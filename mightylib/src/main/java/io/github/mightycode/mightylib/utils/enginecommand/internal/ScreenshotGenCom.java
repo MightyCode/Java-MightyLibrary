@@ -25,6 +25,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 public final class ScreenshotGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "screenshot";
+    // In the folder of the player data
     private static final String DEFAULT_FOLDER = "screenshots";
 
     // Region options: two corners, or a corner and a size
@@ -34,7 +35,7 @@ public final class ScreenshotGenCom extends BaseCommand {
 
     public ScreenshotGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.USER,
-                "Save the next frame as a PNG, in " + DEFAULT_FOLDER + "/screenshot_[date].png by default");
+                "Save the next frame as a PNG, in " + DEFAULT_FOLDER + "/screenshot_[date].png of the player data by default");
     }
 
     @Override
@@ -50,10 +51,10 @@ public final class ScreenshotGenCom extends BaseCommand {
                         .excludes(RECT))
                 .option(Option.of(SCALE, "Reduce the image, factor in ]0, 1] (0.5 : 4 times fewer pixels)")
                         .value("factor", decimal(0.001, 1)).defaultValue(1.0))
-                .executes("Save the next frame in " + DEFAULT_FOLDER, context -> shoot(context, null))
+                .executes("Save the next frame in " + DEFAULT_FOLDER + " of the player data", context -> shoot(context, null))
                 // The player only writes in the default folder
                 .then(argument("path", path(), "Where to save the PNG").level(ECommandLevel.DEV)
-                        .executes("Save the next frame as a PNG at the given path",
+                        .executes("Save the next frame as a PNG at the given path (relative to the working folder)",
                                 context -> shoot(context, context.<Path>get("path").toFile())));
     }
 
@@ -61,7 +62,8 @@ public final class ScreenshotGenCom extends BaseCommand {
         File file = chosen;
         if (file == null) {
             String date = LocalDateTime.now(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS"));
-            file = new File(DEFAULT_FOLDER, "screenshot_" + date + ".png");
+            // Written by ImageIO, not atomically: a screenshot cut by a crash is only a lost image
+            file = Views.engine().playerData().resolve(DEFAULT_FOLDER + "/screenshot_" + date + ".png").toFile();
         }
 
         int[] region = null;

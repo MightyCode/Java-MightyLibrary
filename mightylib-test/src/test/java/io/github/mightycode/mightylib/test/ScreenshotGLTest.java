@@ -114,4 +114,22 @@ class ScreenshotGLTest {
         assertColor(SceneCaptureGLTest.RECTANGLE, image.getRGB(2, 1), "corner of the rectangle");
         assertColor(SceneCaptureGLTest.RECTANGLE, image.getRGB(9, 4), "bottom right");
     }
+
+    // Without a path: screenshots/ of the folder of the player data (the temporary one of the kit)
+    @Test
+    void aScreenshotWithoutPathGoesToThePlayerData(SceneRunner runner) throws Exception {
+        runner.start(SceneCaptureGLTest.RectangleScene::new).untilLoaded();
+
+        CommandResult result = runner.execute("screenshot --rect 0 0 4 4");
+        assertTrue(result.isDeferred(), result.toString());
+        runner.engine().frames(1);
+        CommandResult written = result.getDeferred().get(10, TimeUnit.SECONDS);
+        assertTrue(written.isSuccess(), written.toString());
+
+        File file = new File(written.getData().getString("path"));
+        assertEquals(runner.engine().playerDataFolder().resolve("screenshots"), file.toPath().getParent());
+        assertTrue(file.getName().startsWith("screenshot_") && file.getName().endsWith(".png"), file.getName());
+        assertEquals(4, ImageIO.read(file).getWidth());
+        assertTrue(file.delete());
+    }
 }
