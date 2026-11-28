@@ -12,4 +12,9 @@ public final class WorkersTestAccess {
         Workers.stop();
         Workers.start(count);
     }
+
+    // A test that created the pool stops it: the next engine starts its own with its maxThreads
+    public static void stop() {
+        Workers.stop();
+    }
 }

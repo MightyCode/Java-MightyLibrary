@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.sounds.SilentSoundService;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.TestCommands;
@@ -130,5 +132,23 @@ class HeadlessEngineTest {
         MainLoop.tick(started);
 
         assertEquals(2, started.service(COUNTER).updates);
+    }
+
+    @Test
+    void anExceptionOfTheMainThreadIsAnErrorAndTheEngineStillShutsDown(@TempDir Path resources) {
+        Engine started = start(resources);
+        // Shut down by guarded
+        engine = null;
+
+        int status = MainLoop.guarded(started, () -> {
+            throw new IllegalStateException("main");
+        });
+
+        assertEquals(ListError.UNCAUGHT_EXCEPTION, status);
+        List<LogEntry> errors = started.problems().last(ELogLevel.ERROR, 10);
+        assertTrue(errors.stream().anyMatch(entry -> entry.message().startsWith("Uncaught exception on the main thread")
+                && entry.error() != null && "main".equals(entry.error().getMessage())), errors.toString());
+        // Everything freed: the workers are stopped
+        assertEquals(0, Workers.getThreadCount());
     }
 }

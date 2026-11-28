@@ -83,6 +83,8 @@ public final class TestEngine implements AutoCloseable {
     private boolean closed;
     // Kept between tests by the scene extension: it checks the problems after each test, not at close
     private boolean shared;
+    // Shared: the problems of its shutdown, kept for the scene extension (close does not throw them)
+    private AssertionError sharedShutdownFailure;
     // The test of this engine failed (extension of headless engines): at close, an unmet announce is not reported
     private boolean testFailed;
 
@@ -350,6 +352,13 @@ public final class TestEngine implements AutoCloseable {
         return closed;
     }
 
+    // Shared and closed: the failure of the problems of its shutdown, null if none; given once
+    AssertionError takeSharedShutdownFailure() {
+        AssertionError failure = sharedShutdownFailure;
+        sharedShutdownFailure = null;
+        return failure;
+    }
+
     // Kept between tests by the JUnit extension: the next engine to start closes it first
     void markShared() {
         shared = true;
@@ -414,6 +423,10 @@ public final class TestEngine implements AutoCloseable {
                 // The problems of the shutdown included
                 if (checkProblems && engine != null)
                     failure = problems.failure(!testFailed);
+                // Shared: the problems since the last test, its shutdown included, wherever it is closed from (the
+                // scene extension, or the next engine that starts)
+                else if (shared && engine != null)
+                    sharedShutdownFailure = problems.failure(!testFailed);
                 problems.uninstall();
             }
         }

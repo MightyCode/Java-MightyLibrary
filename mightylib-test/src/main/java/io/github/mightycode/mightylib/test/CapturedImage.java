@@ -6,6 +6,7 @@ import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -39,6 +40,48 @@ public final class CapturedImage {
         for (int i = 0; i < rgb.length; ++i)
             copy[i] = rgb[i] & 0xFFFFFF;
         return new CapturedImage(width, height, copy);
+    }
+
+    /**
+     * The colors of pixels read by {@code glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)} (rows
+     * from the bottom), as an image with rows from the top; the alpha is dropped (see {@link #alphaOfGLPixels}).
+     * @throws IllegalArgumentException if the size is not positive or the buffer holds fewer than width * height pixels
+     */
+    public static CapturedImage ofGLPixels(int width, int height, ByteBuffer pixels) {
+        return fromGLPixels(width, height, pixels, false);
+    }
+
+    /**
+     * The alpha of pixels read as for {@link #ofGLPixels} as a grey image: a framebuffer has a defined alpha, unlike
+     * a window, and a draw that writes a wrong one shows.
+     */
+    public static CapturedImage alphaOfGLPixels(int width, int height, ByteBuffer pixels) {
+        return fromGLPixels(width, height, pixels, true);
+    }
+
+    private static CapturedImage fromGLPixels(int width, int height, ByteBuffer pixels, boolean alpha) {
+        if (width <= 0 || height <= 0)
+            throw new IllegalArgumentException("Image of size " + width + "x" + height);
+        if (pixels.capacity() < width * height * 4)
+            throw new IllegalArgumentException("Image " + width + "x" + height + " of " + pixels.capacity() / 4
+                    + " pixels");
+
+        int[] rgb = new int[width * height];
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                int index = (x + (height - 1 - y) * width) * 4;
+                int value;
+                if (alpha) {
+                    int level = pixels.get(index + 3) & 0xFF;
+                    value = (level << 16) | (level << 8) | level;
+                } else {
+                    value = ((pixels.get(index) & 0xFF) << 16) | ((pixels.get(index + 1) & 0xFF) << 8)
+                            | (pixels.get(index + 2) & 0xFF);
+                }
+                rgb[x + y * width] = value;
+            }
+        }
+        return new CapturedImage(width, height, rgb);
     }
 
     // The final image of a window (RGBA, rows from the top): the alpha is dropped

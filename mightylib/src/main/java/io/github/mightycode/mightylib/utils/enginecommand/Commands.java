@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
 
 import java.io.BufferedReader;
@@ -417,7 +418,7 @@ public final class Commands {
         if (consoleThread != null)
             return;
 
-        consoleThread = new Thread(() -> {
+        consoleThread = EngineThreads.daemon(() -> {
             BufferedReader reader = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
 
             try {
@@ -447,7 +448,6 @@ public final class Commands {
             }
         }, "MightyLibrary-Console");
 
-        consoleThread.setDaemon(true);
         consoleThread.start();
     }
 

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -99,8 +100,7 @@ public final class DebugServer {
                 return false;
 
             if (follow && followThread == null) {
-                followThread = new Thread(this::writeFollowed, "MightyLibrary-DebugFollow");
-                followThread.setDaemon(true);
+                followThread = EngineThreads.daemon(this::writeFollowed, "MightyLibrary-DebugFollow");
                 followThread.start();
                 log.addListener(follower);
             } else if (!follow && followThread != null) {
@@ -167,9 +167,7 @@ public final class DebugServer {
             return false;
         }
 
-        Thread acceptThread = new Thread(this::acceptClients, "MightyLibrary-DebugServer");
-        acceptThread.setDaemon(true);
-        acceptThread.start();
+        EngineThreads.daemon(this::acceptClients, "MightyLibrary-DebugServer").start();
 
         if (getPort() != port)
             System.out.println("--Debug server : port " + port + " already used");
@@ -202,9 +200,7 @@ public final class DebugServer {
             try {
                 Socket client = serverSocket.accept();
 
-                Thread clientThread = new Thread(() -> handleClient(client), "MightyLibrary-DebugClient");
-                clientThread.setDaemon(true);
-                clientThread.start();
+                EngineThreads.daemon(() -> handleClient(client), "MightyLibrary-DebugClient").start();
             } catch (IOException e) {
                 // Closed by stop()
                 return;

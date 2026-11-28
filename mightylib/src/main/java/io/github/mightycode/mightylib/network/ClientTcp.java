@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.network;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 
 import java.io.EOFException;
 import java.io.IOException;
@@ -180,8 +181,6 @@ public final class ClientTcp {
 
     // Named for profilers and thread dumps, daemon so it never keeps the program alive
     private static void startDaemon(Runnable loop, String name) {
-        Thread thread = new Thread(loop, name);
-        thread.setDaemon(true);
-        thread.start();
+        EngineThreads.daemon(loop, name).start();
     }
 }

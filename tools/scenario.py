@@ -21,12 +21,13 @@ Steps are game commands (see `help` in the game) plus:
 
 Output is short: a successful step prints "ok" only (and the file of a screenshot); prefix a step with "?" to
 see its whole answer, for example "?gl summary". Failures always print the whole answer.
-Then the problems the engine received (command "problems": errors and warnings sent through its Logger), and the
-problems of the game log that escape the Logger (uncaught exception, [LWJGL], crash before the engine) or come after
-the last "problems" (shutdown), identical lines counted once.
+Then the problems the engine received (command "problems": errors and warnings sent through its Logger), the
+problems that came after the last "problems" (shutdown), read in the file the engine writes them to
+(-Dmightylib.problems.file, next to the log), identical problems counted once, and the exit code of the game (a crash
+before the engine, an exception of the main thread, an exit with error).
 Without result after --timeout seconds (20 by default) the game is considered blocked: the scenario stops.
 The game is killed after --max-duration seconds whatever it is doing.
-Exit code: 0 if every step succeeded, the engine received no error and the log has no problem, 1 otherwise.
+Exit code: 0 if every step succeeded, the engine received no error and the game exited without error, 1 otherwise.
 
 Machine specific paths can be changed with the environment variables MIGHTY_JAVA (java used to run the game),
 MIGHTY_MVN (maven executable) and MIGHTY_MAVEN_JDK (JAVA_HOME used by maven).
@@ -68,14 +69,8 @@ MONITOR_PROPERTY = "mightylib.window.monitor"
 PLATFORM_PROPERTY = "mightylib.glfw.platform"
 STRICT_RESOURCES_PROPERTY = "mightylib.resources.strict"
 NO_CURSOR_CAPTURE_PROPERTY = "mightylib.input.noCursorCapture"
-# What escapes the Logger of the engine: its lines ("--" and the stack trace that follows) are counted by "problems"
-PROBLEM_PATTERN = re.compile(r"Exception|Exit with error|^\s+at io\.github\.mightycode|Error:"
-                             r"|^\[LWJGL\] .*error|^\s+Description :")
-# Logger lines printed after the last "problems" (shutdown: unload of the last scene, hooks, services), which no
-# command counts: checked with PROBLEM_PATTERN like the rest of the log, plus the OpenAL errors
-SHUTDOWN_PROBLEM_PATTERN = re.compile(r"^--Error when ")
-# Lines of the stack trace printed under a Logger line
-TRACE_PATTERN = re.compile(r"^\s+at |^\s+\.\.\. \d+ more|^Caused by: |^\s+Suppressed: |^[\w$]+(\.[\w$]+)+(: |$)")
+# The engine writes there every problem of its Logger channel, one JSON line each, up to the end of its shutdown
+PROBLEMS_FILE_PROPERTY = "mightylib.problems.file"
 
 
 def run_maven(*goals):
@@ -122,9 +117,12 @@ def launch(log_path, monitor, strict=False, capture_mouse=False, platform=None, 
 
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
+    problems_path = problems_file(log_path)
+    if os.path.exists(problems_path):
+        os.remove(problems_path)
 
     log = open(log_path, "w", encoding="utf-8")
-    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}"]
+    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}", f"-D{PROBLEMS_FILE_PROPERTY}={problems_path}"]
     if monitor:
         options.append(f"-D{MONITOR_PROPERTY}={monitor}")
     if platform:
@@ -363,14 +361,19 @@ def run_steps(port, steps, timeout, log_path=None):
     return success
 
 
-# Number of lines of the game log the last "problems" covers: the Logger lines after it are checked by report_log
+# Number of problems of the problem file the last "problems" covers: the ones after it are reported by report_end
 problems_checked_lines = 0
 
 
-def count_lines(log_path):
-    if log_path is None or not os.path.exists(log_path):
+def problems_file(log_path):
+    # Next to the log: several scenarios with their own log run at the same time
+    return os.path.splitext(log_path)[0] + ".problems.jsonl"
+
+
+def count_lines(path):
+    if path is None or not os.path.exists(path):
         return 0
-    with open(log_path, encoding="utf-8", errors="replace") as file:
+    with open(path, encoding="utf-8", errors="replace") as file:
         return sum(1 for _ in file)
 
 
@@ -378,8 +381,8 @@ def report_problems(connection, reader, log_path=None):
     # The errors and warnings the engine received through its Logger; an error fails the scenario
     global problems_checked_lines
     answer = mighty.send(connection, reader, "problems")
-    # The Logger prints a problem before the command can count it: every line counted is in the log by now
-    problems_checked_lines = count_lines(log_path)
+    # A problem is written in the file before the command can count it: every problem counted is there by now
+    problems_checked_lines = count_lines(problems_file(log_path)) if log_path else 0
     if not answer.get("success"):
         print(f"problems: {compact(answer)}")
         return False
@@ -404,36 +407,40 @@ def stop(process, port):
         print("Game killed: it did not exit after 15 seconds")
 
 
-def report_log(log_path):
-    problems = []
-    logger_trace = False
-    with open(log_path, encoding="utf-8", errors="replace") as file:
-        for index, line in enumerate(file):
-            line = line.rstrip()
-            if index >= problems_checked_lines:
-                # After the last "problems": nothing counted these Logger lines
-                if PROBLEM_PATTERN.search(line) or SHUTDOWN_PROBLEM_PATTERN.search(line):
-                    problems.append(line)
-                continue
-            # A Logger line and its stack trace are counted by "problems"
-            if line.startswith("--"):
-                logger_trace = True
-                continue
-            if logger_trace and TRACE_PATTERN.search(line):
-                continue
-            logger_trace = False
-            if PROBLEM_PATTERN.search(line):
-                problems.append(line)
+def report_end(log_path, returncode):
+    # The problems after the last "problems" (shutdown: unload of the last scene, hooks, services), which no command
+    # counted, then the exit code of the game
+    entries = []
+    path = problems_file(log_path)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as file:
+            for index, line in enumerate(file):
+                if index < problems_checked_lines or not line.strip():
+                    continue
+                try:
+                    entries.append(json.loads(line))
+                except ValueError:
+                    entries.append({"level": "ERROR", "category": "scenario", "message": "unreadable: " + line.strip()})
 
-    # A repeated exception is shown once with its number of occurrences
+    errors = sum(1 for entry in entries if entry.get("level") == "ERROR")
+    # A repeated problem is shown once with its number of occurrences
     counts = {}
-    for line in problems:
-        counts[line] = counts.get(line, 0) + 1
+    for entry in entries:
+        text = f"{entry.get('level')} [{entry.get('category')}] {entry.get('message')}"
+        if entry.get("error"):
+            text += ": " + entry["error"]
+        counts[text] = counts.get(text, 0) + 1
+    print(f"shutdown: {errors} error(s), {len(entries) - errors} warning(s)")
+    for text, count in list(counts.items())[:20]:
+        print("  " + text + (f"  (x{count})" if count > 1 else ""))
 
-    print(f"log: {len(problems)} problem line(s), {len(counts)} distinct ({log_path})")
-    for line, count in list(counts.items())[:20]:
-        print("  " + line + (f"  (x{count})" if count > 1 else ""))
-    return not problems
+    success = errors == 0
+    if returncode is None:
+        print("game: still running")
+    elif returncode != 0:
+        print(f"game: exit code {returncode} ({log_path})")
+        success = False
+    return success
 
 
 def summarize_jfr(path):
@@ -522,10 +529,10 @@ def main():
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
 
-    log_ok = report_log(args.log)
+    end_ok = report_end(args.log, process.poll())
     if args.jfr:
         summarize_jfr(args.jfr_file)
-    return 0 if success and log_ok else 1
+    return 0 if success and end_ok else 1
 
 
 if __name__ == "__main__":
