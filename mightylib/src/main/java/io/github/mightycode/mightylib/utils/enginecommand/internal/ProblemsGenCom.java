@@ -19,7 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
-import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
@@ -43,11 +43,13 @@ public final class ProblemsGenCom extends BaseCommand {
 
     @Override
     protected void syntax(CommandNode root) {
-        root.option(Option.of("level", "Only the last problems of this level").value("level", enumOf(ELogLevel.class)))
+        // The problem levels only: the log keeps nothing else
+        root.option(Option.of("level", "Only the last problems of this level").value("level", choice("error", "warning")))
                 .option(Option.of("last", "How many last problems (" + DEFAULT_LAST + " by default)")
                         .value("count", integer(1, ProblemLog.DEFAULT_CAPACITY)))
                 .executes("The counts and the last problems (their stack traces in the data)",
-                        context -> list(context.getOr("level", null), context.getOr("last", DEFAULT_LAST)))
+                        context -> list(ELogLevel.parse(context.getOr("level", null)),
+                                context.getOr("last", DEFAULT_LAST)))
                 .then(literal("clear", "Forget the problems received: counts and last ones")
                         .executes(context -> {
                             log.get().clear();

@@ -42,6 +42,7 @@ import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
@@ -59,6 +60,7 @@ import org.lwjgl.glfw.GLFWErrorCallback;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -339,6 +341,11 @@ public final class Engine implements IView {
      */
     private int setupCore(IGLElementSink headlessSink) {
         headless = headlessSink != null;
+        // The thresholds of the process are the ones of this engine, from its first message
+        Logger.ResetLevels();
+        Logger.SetLevel(config.getLogLevel());
+        for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
+            Logger.SetLevel(category.getKey(), category.getValue());
         problems.install();
         if (!underTest)
             problemFile.install();
@@ -788,6 +795,8 @@ public final class Engine implements IView {
         problems.uninstall();
         problemFile.uninstall();
         EngineThreads.uninstallDefaultHandler();
+        // The next engine of the process, or the code without engine, starts from the defaults
+        Logger.ResetLevels();
 
         return status;
     }

@@ -12,7 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Paths;
 
 /**
- * Writes each problem of the {@link Logger} channel as one JSON line (level, category, message, error, thread) in the
+ * Writes each problem (WARNING, ERROR) of the {@link Logger} channel as one JSON line (level, category, message, error, thread) in the
  * file named by the system property {@link #PROPERTY}, from the start of the engine to the end of its shutdown: the
  * tools read there the problems the command {@code problems} can no longer give (shutdown), see tools/scenario.py.
  */
@@ -51,7 +51,7 @@ public final class ProblemFile implements ILogListener {
 
     @Override
     public synchronized void onLog(LogEntry entry) {
-        if (writer == null)
+        if (writer == null || !entry.level().isProblem())
             return;
 
         JSONObject line = new JSONObject()

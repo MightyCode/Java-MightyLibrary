@@ -27,6 +27,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -136,6 +137,21 @@ class HeadlessEngineTest {
         assertTrue(started.registrations().loaders().contains(loader));
         assertTrue(started.hasService(COUNTER));
         assertInstanceOf(SilentSoundService.class, started.sound());
+    }
+
+    @Test
+    void theLogThresholdsAreTheOnesOfTheEngineUntilItsShutdown(@TempDir Path resources) {
+        Logger.SetLevel("before", ELogLevel.ERROR);
+        Engine started = start(resources,
+                config -> config.setLogLevel(ELogLevel.WARNING).setLogLevel("gl", ELogLevel.DEBUG));
+
+        assertEquals(ELogLevel.WARNING, Logger.GetLevel());
+        assertEquals(Map.of("gl", ELogLevel.DEBUG), Logger.CategoryLevels());
+
+        engine = null;
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        assertEquals(Logger.DEFAULT_LEVEL, Logger.GetLevel());
+        assertTrue(Logger.CategoryLevels().isEmpty());
     }
 
     @Test

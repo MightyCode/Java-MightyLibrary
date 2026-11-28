@@ -13,6 +13,7 @@ import java.nio.file.Paths;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -58,6 +59,20 @@ class ProblemsKitTest {
             assertNotNull(failure);
             assertSame(boom, failure.getCause());
             assertTrue(failure.getMessage().contains("2 unexpected error(s)"));
+        }
+    }
+
+    @Test
+    void informationIsNotAProblem() {
+        try (TestEngine engine = started()) {
+            Logger.Info(CATEGORY, "Loaded");
+            Logger.Warn(CATEGORY, "Unknown property");
+
+            assertEquals(List.of(ELogLevel.WARNING),
+                    engine.problems().stream().filter(entry -> CATEGORY.equals(entry.category()))
+                            .map(LogEntry::level).collect(Collectors.toList()));
+            assertNull(engine.endTest(false));
+            assertThrows(IllegalArgumentException.class, () -> engine.expectProblem(ELogLevel.INFO, "Loaded"));
         }
     }
 

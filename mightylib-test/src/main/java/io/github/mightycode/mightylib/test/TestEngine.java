@@ -281,11 +281,14 @@ public final class TestEngine implements AutoCloseable {
     /**
      * Announces a problem the current test wants (a failure it provokes): the errors of this level whose message (or
      * exception) matches the regex (Matcher.find) do not fail the test, and the test fails if none comes. Valid until
-     * the end of the current test (lone engine: until close). Any thread may then send it.
+     * the end of the current test (lone engine: until close). Any thread may then send it. WARNING or ERROR only (the
+     * other levels are not problems).
      */
     public TestEngine expectProblem(ELogLevel level, String regex) {
         if (closed)
             throw new IllegalStateException("The test engine is closed");
+        if (level != null && !level.isProblem())
+            throw new IllegalArgumentException("Not a problem level: " + level + ", expected WARNING or ERROR");
         problems.expect(level, regex);
         return this;
     }
