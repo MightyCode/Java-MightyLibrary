@@ -100,3 +100,25 @@ Pas de nouvelle scène : le journal se vérifie par la console de n'importe quel
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/journal-niveaux`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/journal-niveaux`, un commit par étape) : niveaux `DEBUG` < `INFO` < `WARNING` < `ERROR`, seuils global et par catégorie (propriété, `EngineConfig`, appliqués au démarrage du moteur, remis par défaut à son arrêt), écouteurs de problèmes limités à `WARNING`/`ERROR` ; commande `log level` / `log file` ; migration de tous les `System.out` de la bibliothèque, du kit et de la démo (dumps qui rendent leur texte, catégories `scenes`, `network`, `demo`) avec `NoDirectStdoutTest` et `DemoNoDirectOutputTest` ; fichier du journal `logs/latest.log` (rotation, plafond, vidage, ordre d'arrêt) ; console par niveau (type `LOG`, couleurs, `console level`, `console logs` étendu) ; `ScrollList` (molette = sélection) ; `Workers.start` (ERROR de taille).
+
+**Écarts au plan et raisons**
+- Question restante tranchée par l'utilisateur : `PlayerData` refuse d'écrire ou de supprimer sous `logs/` (ERROR, future en échec), fait à l'étape 5 avec son test.
+- `scenario.py` : son étape locale `log PATTERN` interceptait la commande `log` ; `log level …` et `log file` vont désormais au jeu (commit à part).
+- `Logger.KnownCategories()` ajouté pour la complétion des catégories de `log level` (catégories du moteur, avec seuil, et celles des messages passés).
+- `log level reset` revient aux seuils par défaut (`info`, aucune catégorie), pas à ceux de la configuration du moteur.
+- `ProblemsGenCom --level` n'accepte plus que `error|warning` ; `TestEngine.expectProblem` refuse un niveau qui n'est pas un problème.
+- Le kit écrit aussi ses lignes `--Reference …` par `Logger` (catégorie `test`, même ligne pour `tools/references.py`), et `NoDirectStdoutTest` couvre ses sources.
+- `CSVFile.columnsName()` imprimait chaque nom de colonne à chaque appel : impression supprimée (reste de débogage).
+- Réseau : messages de connexion en `INFO` et messages échangés en `DEBUG`, sans passage en `WARNING` des échecs (le réseau est à reprendre, `later.md`).
+- Pool des workers : une extension JUnit auto-détectée de la bibliothèque (`WorkersPoolExtension`) arrête le pool après chaque classe, plutôt qu'un `@AfterAll` par test ; aucun test du kit ni de la démo n'a déclenché l'ERROR.
+
+**Vérifié et comment** : `mvn -o -q test` complet (bibliothèque, kit, démo, tests GL compris) vert à chaque étape ; en jeu par `scenario.py` : `log level debug --category gl` puis changement de scène = lignes `DEBUG` (`Unloading gl …`, objets GL) et toujours les `INFO` ; deux lancements = `data/logs/latest.log` + `2026-11-28_22-13-05.log`, lignes au format prévu, `Exit without error` en dernière ligne, `log file` répond ; console ouverte avec `console level debug` : lignes `DEBUG` en gris foncé (capture de la zone de la console), `console level warning` répond.
+
+**À vérifier à la main**
+- Console ouverte dans `Scene2D` : couleurs par niveau (une `WARNING` orange : lancer avec `-Dmightylib.colorSpace=srgb`), `console level warning` ne garde que les `WARNING`/`ERROR` du journal, `console logs off` cache aussi les lignes `LOG`.
+- `log level debug --category gl` puis changement de scène : lignes `Loading gl` / `Unloading gl`.
+- Dossier du joueur `data/logs/` après deux lancements : `latest.log` + un fichier daté.
+- `MenuScene` : souris sur la liste, molette = la ligne venue sous la souris est sélectionnée, puis Bas part de cette ligne (la capture ne distingue pas survol et sélection, et le `Bas` simulé n'a pas déplacé la sélection dans le menu, à cause de son focus : à voir à la main ; `ScrollListGLTest` le vérifie sur une liste seule).
