@@ -24,6 +24,7 @@ import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
 import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -41,6 +42,8 @@ import org.json.JSONObject;
  */
 public class DemoPlugin implements IPlugin {
     public static final String NAMESPACE = "demo";
+    // Category of the messages of the demo in the Logger channel
+    public static final String CATEGORY = NAMESPACE;
 
     // Events seen by the hooks (main thread)
     private int started;
@@ -103,7 +106,7 @@ public class DemoPlugin implements IPlugin {
                 })
                 .onWindowOpened(window -> ++windowsOpened)
                 .onWindowClosed(window -> ++windowsClosed)
-                .onShutdown(() -> System.out.println("--Demo: shutdown after " + sceneChanges + " scene change(s)"));
+                .onShutdown(() -> Logger.Info(CATEGORY, "Demo: shutdown after " + sceneChanges + " scene change(s)"));
 
         registry.commands().register(new BaseCommand(registry.id("lifecycle"), ECommandLevel.DEV,
                 "The events of the life of the engine seen by the hooks of the demo") {

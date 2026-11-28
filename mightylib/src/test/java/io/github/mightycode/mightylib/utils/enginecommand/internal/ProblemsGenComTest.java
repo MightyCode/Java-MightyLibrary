@@ -52,6 +52,23 @@ class ProblemsGenComTest {
     }
 
     @Test
+    void infoAndDebugAreNotProblems() {
+        send(ELogLevel.INFO, "engine", "Start program", null);
+        send(ELogLevel.DEBUG, "gl", "Loading gl", null);
+        send(ELogLevel.WARNING, "gl", "Performance warning", null);
+
+        CommandResult result = commands.execute("problems");
+        assertEquals("0 error(s), 1 warning(s)\n  gl: 1 warning\nLast 1:\n  WARNING [gl] Performance warning",
+                result.getMessage());
+        assertEquals(1, log.size());
+
+        // Only the problem levels are offered
+        assertFalse(commands.execute("problems --level info").isSuccess());
+        // A threshold of the channel hides no problem from the command
+        assertTrue(log.receivesAllProblems());
+    }
+
+    @Test
     void levelAndLastFilterTheLastProblems() {
         for (int i = 0; i < 5; ++i) {
             send(ELogLevel.ERROR, "engine", "error " + i, null);

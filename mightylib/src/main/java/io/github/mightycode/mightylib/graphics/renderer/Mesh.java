@@ -510,8 +510,8 @@ public class Mesh {
     }
 
 
-    public final void printStatus(){
-        System.out.println("ebo" +  ebo + " vaos  " + vaoEntries.size() + " size " + indicesSize);
+    public final String status(){
+        return "ebo " + ebo + ", vaos " + vaoEntries.size() + ", size " + indicesSize;
     }
 
 

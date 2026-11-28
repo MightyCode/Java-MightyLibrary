@@ -5,8 +5,11 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
+import io.github.mightycode.mightylib.utils.internal.LogLevels;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.ResourceWatcher;
@@ -19,8 +22,10 @@ import org.joml.Vector2i;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -71,6 +76,15 @@ public final class EngineConfig {
     private int consoleLogCapacity = ConsoleLog.DEFAULT_CAPACITY;
     private boolean consoleLogsShown = true;
     private boolean consoleDataShown;
+    private ELogLevel logLevel = Logger.DEFAULT_LEVEL;
+    private final Map<String, ELogLevel> categoryLogLevels = new LinkedHashMap<>();
+    private String parsedLogLevelProperty;
+    private LogLevels parsedLogLevels;
+    // Unset: on, except in a test engine of the kit
+    private boolean logFile = true;
+    private boolean logFileSet;
+    private int logFileCount = LogFile.DEFAULT_COUNT;
+    private long logFileMaxBytes = LogFile.DEFAULT_MAX_BYTES;
 
     private final List<IPlugin> plugins = new ArrayList<>();
 
@@ -276,6 +290,10 @@ public final class EngineConfig {
     public static final String CONSOLE_LOGS_PROPERTY = "mightylib.console.logs";
     // shown or hidden: the data of the command results in the console at the start (see setConsoleDataShown)
     public static final String CONSOLE_DATA_PROPERTY = "mightylib.console.data";
+    // <level>[,<category>=<level>...]: the thresholds of the Logger channel (see setLogLevel)
+    public static final String LOG_LEVEL_PROPERTY = "mightylib.logs.level";
+    // true or false: the log file of the session (see setLogFile)
+    public static final String LOG_FILE_PROPERTY = "mightylib.logs.file";
     // silent: the silent sound service, whatever plugin provides the sound (see isSoundForcedSilent)
     public static final String SOUND_PROPERTY = "mightylib.sound";
 
@@ -362,6 +380,50 @@ public final class EngineConfig {
     }
 
     /**
+     * Global threshold of the {@link Logger} channel ({@link Logger#DEFAULT_LEVEL} by default): the messages under it
+     * are dropped, in the categories without a threshold of their own. Applied when the engine starts, the command
+     * "log level" changes it. The option -Dmightylib.logs.level=&lt;level&gt;[,&lt;category&gt;=&lt;level&gt;...]
+     * overrides it (info,resources=debug).
+     */
+    public EngineConfig setLogLevel(ELogLevel level) {
+        this.logLevel = Objects.requireNonNull(level, "level");
+        return this;
+    }
+
+    /**
+     * The log file of the session, logs/latest.log of the folder of the player (true by default; off in a test engine
+     * of the kit unless set here): each message of the Logger channel that passes its threshold, the previous
+     * sessions kept beside it (setLogFileCount). The option -Dmightylib.logs.file=true|false overrides it.
+     */
+    public EngineConfig setLogFile(boolean logFile) {
+        this.logFile = logFile;
+        this.logFileSet = true;
+        return this;
+    }
+
+    /** The sessions kept in the folder logs/, this one included (5 by default, at least 1). */
+    public EngineConfig setLogFileCount(int logFileCount) {
+        this.logFileCount = logFileCount;
+        return this;
+    }
+
+    /** The size of the log file at most (10 MB by default): past it, a last line says so and nothing more is written. */
+    public EngineConfig setLogFileMaxBytes(long logFileMaxBytes) {
+        this.logFileMaxBytes = logFileMaxBytes;
+        return this;
+    }
+
+    /** Threshold of one category of the {@link Logger} channel; null: the global one (see setLogLevel). */
+    public EngineConfig setLogLevel(String category, ELogLevel level) {
+        Objects.requireNonNull(category, "category");
+        if (level == null)
+            categoryLogLevels.remove(category);
+        else
+            categoryLogLevels.put(category, level);
+        return this;
+    }
+
+    /**
      * What the game (or a mod) adds to the engine: loaders, commands... registered at the start, in the order of the
      * calls, after the content of the engine. One plugin per namespace.
      */
@@ -429,6 +491,8 @@ public final class EngineConfig {
             throw new IllegalStateException("EngineConfig: the console log capacity must be positive");
         if (fps <= 0 || tps <= 0)
             throw new IllegalStateException("EngineConfig: fps and tps must be positive");
+        if (logFileCount < 1 || logFileMaxBytes < 1)
+            throw new IllegalStateException("EngineConfig: the log file keeps at least 1 session of at least 1 byte");
     }
 
     public Supplier<Scene> getStartScene() { return startScene; }
@@ -547,6 +611,60 @@ public final class EngineConfig {
     // The launch option wins; an unknown value keeps the configuration, with a line in the log
     public boolean isConsoleDataShown() {
         return ShownOption(CONSOLE_DATA_PROPERTY, consoleDataShown);
+    }
+
+    // The global threshold of the launch option wins
+    public ELogLevel getLogLevel() {
+        LogLevels option = logLevelOption();
+        return option == null || option.global() == null ? logLevel : option.global();
+    }
+
+    // The configured category thresholds, then the ones of the launch option over them
+    public Map<String, ELogLevel> getCategoryLogLevels() {
+        Map<String, ELogLevel> levels = new LinkedHashMap<>(categoryLogLevels);
+        LogLevels option = logLevelOption();
+        if (option != null)
+            levels.putAll(option.categories());
+        return levels;
+    }
+
+    // The launch option wins; an unknown value keeps the configuration, with a line in the log
+    public boolean isLogFile() {
+        return isLogFile(false);
+    }
+
+    // A test engine of the kit writes no log file unless the configuration asks for one
+    boolean isLogFile(boolean underTest) {
+        boolean configured = logFileSet ? logFile : !underTest;
+        String property = System.getProperty(LOG_FILE_PROPERTY);
+        if (property == null)
+            return configured;
+
+        switch (property.trim().toLowerCase(Locale.ROOT)) {
+            case "true":
+                return true;
+            case "false":
+                return false;
+            default:
+                Logger.Warn(Logger.CATEGORY_CONFIG, LOG_FILE_PROPERTY + " : unknown value ->" + property
+                        + "<-, expected true or false");
+                return configured;
+        }
+    }
+
+    public int getLogFileCount() { return logFileCount; }
+    public long getLogFileMaxBytes() { return logFileMaxBytes; }
+
+    // The launch option read once per value: its invalid items are reported once
+    private LogLevels logLevelOption() {
+        String property = System.getProperty(LOG_LEVEL_PROPERTY);
+        if (property == null)
+            return null;
+        if (!property.equals(parsedLogLevelProperty)) {
+            parsedLogLevels = LogLevels.Parse(LOG_LEVEL_PROPERTY, property);
+            parsedLogLevelProperty = property;
+        }
+        return parsedLogLevels;
     }
 
     // A launch option shown|hidden, or the configured value when it is absent or unknown (with a line in the log)

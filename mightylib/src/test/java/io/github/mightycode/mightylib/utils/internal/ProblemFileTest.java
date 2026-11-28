@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
@@ -34,8 +35,18 @@ class ProblemFileTest {
 
         Logger.Error(CATEGORY, "first", new IllegalStateException("cause"));
         Logger.Warn(CATEGORY, "second");
+        // Not problems
+        Logger.Info(CATEGORY, "information");
+        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+        try {
+            Logger.Debug(CATEGORY, "detail");
+        } finally {
+            Logger.SetLevel(CATEGORY, null);
+        }
         // Read while the engine runs
         assertEquals(2, Files.readAllLines(path, StandardCharsets.UTF_8).size());
+        // A threshold of the channel hides no problem from the tools
+        assertTrue(file.receivesAllProblems());
 
         file.uninstall();
         Logger.Error(CATEGORY, "after the uninstall");

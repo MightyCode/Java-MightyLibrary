@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -18,6 +19,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.longValue;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
@@ -70,7 +72,12 @@ public final class ConsoleGenCom extends BaseCommand {
                         .then(argument("count", integer(1, Integer.MAX_VALUE), "Number of lines, the last ones")
                                 .executes(context -> copy(context, context.get("count")))))
                 // The program output is seen in DEV only
-                .then(literal("logs", "Show or hide the program output (stdout, stderr) in the console")
+                .then(literal("level", "The messages of the log (Logger) shown: this level and the more severe ones")
+                        .level(ECommandLevel.DEV)
+                        .executes(context -> logLevel(null))
+                        .then(argument("level", enumOf(ELogLevel.class), "debug, info, warning or error")
+                                .executes(context -> logLevel(context.get("level")))))
+                .then(literal("logs", "Show or hide the program output (stdout, stderr, messages of the log) in the console")
                         .level(ECommandLevel.DEV)
                         .executes(context -> logs(null))
                         .then(argument("state", choice("on", "off"), "Show the program output or hide it")
@@ -126,6 +133,18 @@ public final class ConsoleGenCom extends BaseCommand {
         console.setLogsShown(shown == null ? !console.areLogsShown() : shown);
         return CommandResult.ok(console.areLogsShown() ? "Logs shown" : "Logs hidden",
                 new JSONObject().put("logsShown", console.areLogsShown()));
+    }
+
+    // null: the current level
+    private static CommandResult logLevel(ELogLevel level) {
+        IConsoleService console = Views.engine().console();
+        if (console == null)
+            return status(null);
+
+        if (level != null)
+            console.setLogLevel(level);
+        String name = console.getLogLevel().name().toLowerCase(Locale.ROOT);
+        return CommandResult.ok("Log messages shown from " + name, new JSONObject().put("logLevel", name));
     }
 
     // null: switch

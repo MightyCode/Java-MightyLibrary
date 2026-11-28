@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.console;
 
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.services.IEngineService;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.apiguardian.api.API;
 import org.json.JSONObject;
@@ -39,7 +40,7 @@ public interface IConsoleService extends IEngineService {
 
     EMode getMode();
 
-    // The program output among the lines shown
+    // The program output (stdout, stderr, messages of the Logger channel) among the lines shown
     void setLogsShown(boolean shown);
 
     boolean areLogsShown();
@@ -48,6 +49,11 @@ public interface IConsoleService extends IEngineService {
     void setDataShown(boolean shown);
 
     boolean isDataShown();
+
+    // The messages of the Logger channel shown: this level and the more severe ones (INFO by default)
+    void setLogLevel(ELogLevel level);
+
+    ELogLevel getLogLevel();
 
     /**
      * Copy the last lines of the console to the clipboard of the system: the lines the level sees, without the hidden

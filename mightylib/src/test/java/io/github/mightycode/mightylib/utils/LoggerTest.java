@@ -23,6 +23,134 @@ class LoggerTest {
     void removeListeners() {
         for (ILogListener listener : added)
             Logger.RemoveListener(listener);
+        Logger.ResetLevels();
+    }
+
+    @Test
+    void levelsAreOrderedFromTheMostVerbose() {
+        assertArrayEquals(new ELogLevel[] {ELogLevel.DEBUG, ELogLevel.INFO, ELogLevel.WARNING, ELogLevel.ERROR},
+                ELogLevel.values());
+        assertTrue(ELogLevel.ERROR.isAtLeast(ELogLevel.WARNING));
+        assertTrue(ELogLevel.INFO.isAtLeast(ELogLevel.INFO));
+        assertFalse(ELogLevel.DEBUG.isAtLeast(ELogLevel.INFO));
+        assertFalse(ELogLevel.INFO.isProblem());
+        assertTrue(ELogLevel.WARNING.isProblem());
+        assertEquals(ELogLevel.WARNING, ELogLevel.parse(" warn "));
+        assertEquals(ELogLevel.DEBUG, ELogLevel.parse("Debug"));
+        assertNull(ELogLevel.parse("verbose"));
+        assertNull(ELogLevel.parse(null));
+    }
+
+    @Test
+    void infoAndDebugGoToTheStandardOutputDebugIsOffByDefault() {
+        assertEquals(ELogLevel.INFO, Logger.GetLevel());
+        Recorder recorder = record();
+        String[] err = new String[1];
+        String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
+            Logger.Info(CATEGORY, "started");
+            Logger.Debug(CATEGORY, "detail");
+        }));
+
+        assertEquals("--started" + System.lineSeparator(), out);
+        assertEquals("", err[0]);
+        List<LogEntry> entries = recorder.entries();
+        assertEquals(1, entries.size());
+        assertEquals(ELogLevel.INFO, entries.get(0).level());
+    }
+
+    @Test
+    void underTheGlobalThresholdNothingIsPrintedNorSent() {
+        Recorder recorder = record();
+        Logger.SetLevel(ELogLevel.ERROR);
+        String[] err = new String[1];
+        String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
+            Logger.Info(CATEGORY, "info");
+            Logger.Warn(CATEGORY, "warning");
+            Logger.Error(CATEGORY, "error");
+        }));
+
+        assertEquals("", out);
+        assertEquals("--error" + System.lineSeparator(), err[0]);
+        assertEquals(List.of("error"), messages(recorder));
+    }
+
+    @Test
+    void aWarningUnderItsThresholdStillReachesTheListenersOfProblems() {
+        Recorder recorder = record();
+        List<LogEntry> problems = new ArrayList<>();
+        add(new ILogListener() {
+            @Override
+            public void onLog(LogEntry entry) {
+                problems.add(entry);
+            }
+
+            @Override
+            public boolean receivesAllProblems() {
+                return true;
+            }
+        });
+        Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
+        String[] err = new String[1];
+        String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
+            Logger.Info(CATEGORY, "info");
+            Logger.Warn(CATEGORY, "warning");
+        }));
+
+        // Neither printed nor given to the other listeners
+        assertEquals("", out);
+        assertEquals("", err[0]);
+        assertTrue(recorder.entries().isEmpty());
+        // The problem only, not the information
+        assertEquals(1, problems.size());
+        assertEquals(ELogLevel.WARNING, problems.get(0).level());
+        assertEquals("warning", problems.get(0).message());
+    }
+
+    @Test
+    void aCategoryThresholdThenBackToTheGlobalOne() {
+        Recorder recorder = record();
+        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+        assertEquals(ELogLevel.DEBUG, Logger.GetLevel(CATEGORY));
+        assertEquals(ELogLevel.INFO, Logger.GetLevel("other"));
+        assertEquals(1, Logger.CategoryLevels().size());
+        OutputCapture.of(() -> {
+            Logger.Debug(CATEGORY, "seen");
+            Logger.Debug("other", "dropped");
+        });
+        assertEquals(List.of("seen"), messages(recorder));
+
+        // The category takes the global threshold again, whatever it is now
+        Logger.SetLevel(CATEGORY, null);
+        Logger.SetLevel(ELogLevel.WARNING);
+        assertEquals(ELogLevel.WARNING, Logger.GetLevel(CATEGORY));
+        OutputCapture.of(() -> Logger.Info(CATEGORY, "dropped too"));
+        assertEquals(List.of("seen"), messages(recorder));
+
+        Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
+        Logger.ResetLevels();
+        assertEquals(Logger.DEFAULT_LEVEL, Logger.GetLevel(CATEGORY));
+        assertTrue(Logger.CategoryLevels().isEmpty());
+    }
+
+    @Test
+    void isEnabledFollowsTheThresholds() {
+        assertTrue(Logger.isEnabled(ELogLevel.INFO, CATEGORY));
+        assertFalse(Logger.isEnabled(ELogLevel.DEBUG, CATEGORY));
+        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+        assertTrue(Logger.isEnabled(ELogLevel.DEBUG, CATEGORY));
+        assertFalse(Logger.isEnabled(ELogLevel.DEBUG, "other"));
+        Logger.SetLevel(ELogLevel.ERROR);
+        // ERROR always passes: no threshold is above it
+        assertTrue(Logger.isEnabled(ELogLevel.ERROR, "other"));
+        assertFalse(Logger.isEnabled(ELogLevel.WARNING, "other"));
+        // A null category is refused, with or without category thresholds
+        assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
+        Logger.ResetLevels();
+        assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
+    }
+
+    private static List<String> messages(Recorder recorder) {
+        return recorder.entries().stream().map(LogEntry::message).collect(Collectors.toList());
     }
 
     private Recorder record() {

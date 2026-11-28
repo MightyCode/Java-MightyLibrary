@@ -72,8 +72,16 @@ final class ProblemRecorder implements ILogListener {
         Logger.RemoveListener(this);
     }
 
+    // A threshold of the game does not hide a problem from its tests
+    @Override
+    public boolean receivesAllProblems() {
+        return true;
+    }
+
     @Override
     public void onLog(LogEntry entry) {
+        if (!entry.level().isProblem())
+            return;
         Throwable where = entry.error() == null && entry.level() == ELogLevel.ERROR
                 ? new Throwable("Sent through Logger here (thread " + entry.thread() + ")") : null;
         synchronized (this) {

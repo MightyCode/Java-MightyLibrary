@@ -29,6 +29,7 @@ import io.github.mightycode.mightylib.utils.math.MightyMath;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -400,7 +401,7 @@ public class MenuScene extends Scene {
     private void fail(String message) {
         error = message;
         errorKey = currentKey();
-        Logger.Warn("demo", "Menu: " + message);
+        Logger.Warn(DemoPlugin.CATEGORY, "Menu: " + message);
     }
 
     // The scene the panel is about : the one under the mouse, otherwise the selected one

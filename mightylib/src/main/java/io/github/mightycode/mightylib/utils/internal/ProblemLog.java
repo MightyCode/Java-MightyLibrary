@@ -16,7 +16,8 @@ import java.util.TreeMap;
 
 /**
  * The problems the engine received (command {@code problems}): the last ones in a ring, and their counts by level and
- * by category since the start or the last {@link #clear()}. Fed by the {@link Logger} channel from any thread.
+ * by category since the start or the last {@link #clear()}. Fed by the {@link Logger} channel from any thread, WARNING
+ * and ERROR only.
  * Guarded by the instance: synchronize on it to read several values of one state.
  */
 public final class ProblemLog implements ILogListener {
@@ -55,8 +56,16 @@ public final class ProblemLog implements ILogListener {
         Logger.RemoveListener(this);
     }
 
+    // A threshold of the channel does not hide a problem from the command problems
+    @Override
+    public boolean receivesAllProblems() {
+        return true;
+    }
+
     @Override
     public synchronized void onLog(LogEntry entry) {
+        if (!entry.level().isProblem())
+            return;
         if (last.size() == capacity)
             last.removeFirst();
         last.addLast(entry);

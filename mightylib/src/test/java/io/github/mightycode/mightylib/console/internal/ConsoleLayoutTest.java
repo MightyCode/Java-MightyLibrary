@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.console.internal;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import java.time.Instant;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
@@ -281,6 +284,33 @@ class ConsoleLayoutTest {
         assertEquals(List.of("l1", "out2"), shown(layout));
         layout.setHiddenTypes(EnumSet.of(ConsoleLog.EType.OUT, ConsoleLog.EType.RESULT));
         assertEquals(List.of("err10"), shown(layout));
+    }
+
+    @Test
+    void theLogLinesUnderTheLevelAreHiddenTheAnchorKept() {
+        ConsoleLog log = new ConsoleLog(10);
+        add(log, "l1");
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug2", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "warn3", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug4", null, "main", Instant.EPOCH));
+        ConsoleLayout layout = layout(log, 2);
+        layout.scroll(1);
+        assertEquals(List.of("debug2", "warn3"), shown(layout));
+        ConsoleLayout.Anchor anchor = layout.anchor();
+
+        layout.setLogLevel(ELogLevel.INFO);
+        assertEquals(List.of("l1", "warn3"), shown(layout));
+        assertEquals(anchor, layout.anchor());
+
+        // A message under the level rebuilds nothing
+        layout.scrollToEnd();
+        Panel panel = new Panel(layout);
+        panel.redraws();
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug5", null, "main", Instant.EPOCH));
+        assertFalse(panel.redraws());
+        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "error6", null, "main", Instant.EPOCH));
+        assertTrue(panel.redraws());
+        assertEquals(List.of("warn3", "error6"), shown(layout));
     }
 
     @Test

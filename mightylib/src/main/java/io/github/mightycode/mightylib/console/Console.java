@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
@@ -31,6 +32,7 @@ import org.json.JSONObject;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -51,6 +53,8 @@ import static org.lwjgl.glfw.GLFW.glfwFocusWindow;
 public final class Console implements IConsoleService {
     // Over every other overlay
     public static final int OVERLAY_LAYER = 1000;
+    // The messages of the Logger channel shown at the start
+    public static final ELogLevel DEFAULT_LOG_LEVEL = ELogLevel.INFO;
 
     private static final float OVERLAY_HEIGHT = 0.45f;
     private static final Color4f OVERLAY_BACKGROUND = new Color4f(0f, 0f, 0f, 0.55f);
@@ -73,6 +77,8 @@ public final class Console implements IConsoleService {
     private EMode mode = EMode.CLOSED;
     // Types of log lines the console doesn't show (the log keeps them), shared by the overlay and the window
     private final Set<ConsoleLog.EType> hiddenTypes = EnumSet.noneOf(ConsoleLog.EType.class);
+    // The messages of the Logger channel under it are not shown (the log keeps them), shared as hiddenTypes
+    private volatile ELogLevel logLevel = DEFAULT_LOG_LEVEL;
 
     // Overlay of the main window, created at its first display
     private ConsoleView overlayView;
@@ -166,15 +172,33 @@ public final class Console implements IConsoleService {
         if (shown) {
             hiddenTypes.remove(ConsoleLog.EType.OUT);
             hiddenTypes.remove(ConsoleLog.EType.ERR);
+            hiddenTypes.remove(ConsoleLog.EType.LOG);
         } else {
             hiddenTypes.add(ConsoleLog.EType.OUT);
             hiddenTypes.add(ConsoleLog.EType.ERR);
+            hiddenTypes.add(ConsoleLog.EType.LOG);
         }
     }
 
     @Override
     public boolean areLogsShown() {
-        return !hiddenTypes.contains(ConsoleLog.EType.OUT) || !hiddenTypes.contains(ConsoleLog.EType.ERR);
+        return !hiddenTypes.contains(ConsoleLog.EType.OUT) || !hiddenTypes.contains(ConsoleLog.EType.ERR)
+                || !hiddenTypes.contains(ConsoleLog.EType.LOG);
+    }
+
+    /**
+     * The messages of the Logger channel shown by the console: this level and the more severe ones (INFO by default);
+     * the log keeps the others. Independent of the thresholds of the channel (command log level), which drop the
+     * messages before anyone receives them.
+     */
+    @Override
+    public void setLogLevel(ELogLevel level) {
+        logLevel = Objects.requireNonNull(level, "level");
+    }
+
+    @Override
+    public ELogLevel getLogLevel() {
+        return logLevel;
     }
 
     /** Show or hide the data of the command results (JSON) in the console; the log keeps it, as setLogsShown. */
@@ -207,7 +231,9 @@ public final class Console implements IConsoleService {
     @Override
     public String copyLast(int count, ECommandLevel level, boolean all, long upToId) {
         Set<ConsoleLog.EType> hidden = all ? Collections.emptySet() : getHiddenTypes();
-        String text = LogSelection.LastLinesText(log, level, line -> !hidden.contains(line.getType()), count, upToId);
+        ELogLevel threshold = all ? ELogLevel.DEBUG : logLevel;
+        String text = LogSelection.LastLinesText(log, level,
+                line -> !hidden.contains(line.getType()) && line.passes(threshold), count, upToId);
         if (!text.isEmpty())
             engine.contexts().requireMainWindow().getSystemInfo().setClipboardContent(text);
         return text;

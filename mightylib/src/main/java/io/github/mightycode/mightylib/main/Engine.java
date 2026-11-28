@@ -42,8 +42,11 @@ import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -59,6 +62,7 @@ import org.lwjgl.glfw.GLFWErrorCallback;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -95,6 +99,12 @@ public final class Engine implements IView {
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
+    // The messages of the Logger channel in the console log, with their level (LogCapture leaves them out)
+    private final ILogListener consoleLogListener = entry -> {
+        ConsoleLog log = consoleLog;
+        if (log != null)
+            log.addLog(entry);
+    };
 
     private boolean glfwStarted;
     // Set before glfwInit, freed by shutdown
@@ -209,9 +219,15 @@ public final class Engine implements IView {
     private final ProblemLog problems = new ProblemLog();
     // The same problems written in the file of a tool (tools/scenario.py), shutdown included
     private final ProblemFile problemFile = new ProblemFile();
+    // The log of the session in the folder of the player, from the creation of the player data to the very end of the
+    // shutdown; null without log file
+    private LogFile logFile;
 
     @API(status = INTERNAL)
     public ProblemLog problems() { return problems; }
+
+    @API(status = INTERNAL)
+    public LogFile logFile() { return logFile; }
 
     /**
      * The service of this key, as its contract.
@@ -275,9 +291,10 @@ public final class Engine implements IView {
     // Decide the screen of the window before its creation: system property, else the selector of the project
     private MonitorInfo chooseMonitor() {
         List<MonitorInfo> monitors = Monitors.List();
-        System.out.println("--Monitors :");
+        StringBuilder list = new StringBuilder("Monitors :");
         for (MonitorInfo monitor : monitors)
-            System.out.println("--  " + monitor);
+            list.append("\n  ").append(monitor);
+        Logger.Info(Logger.CATEGORY_ENGINE, list.toString());
 
         String property = System.getProperty(MonitorSelectors.PROPERTY);
         IMonitorSelector selector = property != null && !property.trim().isEmpty()
@@ -285,9 +302,10 @@ public final class Engine implements IView {
 
         MonitorInfo chosen = selector == null ? null : selector.select(monitors);
         if (chosen == null)
-            System.out.println("--Window on the primary monitor" + (property != null ? " (no monitor matches " + property + ")" : ""));
+            Logger.Info(Logger.CATEGORY_ENGINE, "Window on the primary monitor"
+                    + (property != null ? " (no monitor matches " + property + ")" : ""));
         else
-            System.out.println("--Window on monitor " + chosen.getIndex() + " : " + chosen.getName());
+            Logger.Info(Logger.CATEGORY_ENGINE, "Window on monitor " + chosen.getIndex() + " : " + chosen.getName());
 
         return chosen;
     }
@@ -342,12 +360,22 @@ public final class Engine implements IView {
         problems.install();
         if (!underTest)
             problemFile.install();
+        // The thresholds of the process are the ones of this engine; after the listeners of problems: reading the
+        // option -Dmightylib.logs.level reports its invalid items
+        Logger.ResetLevels();
+        Logger.SetLevel(config.getLogLevel());
+        for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
+            Logger.SetLevel(category.getKey(), category.getValue());
         // The uncaught exceptions of the threads of the game too, unless it handles them itself
         EngineThreads.installDefaultHandler();
         config.validate(!headless);
         MainThread.setCurrentAsMain();
         Workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()));
+        if (config.isLogFile(underTest)) {
+            logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
+            logFile.install(playerData.folder());
+        }
         MainLoop.setMode(config.getMode());
         Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
 
@@ -361,13 +389,14 @@ public final class Engine implements IView {
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
             LogCapture.install(consoleLog);
+            Logger.AddListener(consoleLogListener);
         }
 
-        System.out.println("--Start program" + (headless ? " without window." : "."));
+        Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
 
         // Before the window: a mistake of a plugin stops the engine before anything is opened.
         // The console shows itself in the main window: none without window
-        System.out.println("--Register the plugins.");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Register the plugins.");
         try {
             registrations = EngineRegistry.Collect(new EnginePlugin(config,
                     () -> hasService(EngineServices.SHADERS) ? shaders() : null, playerData, access != null && !headless),
@@ -386,7 +415,7 @@ public final class Engine implements IView {
             return ListError.PLUGIN_REGISTRATION_FAIL;
         }
         contexts.setResourceSources(resourceSources);
-        System.out.println("--Resource sources : " + resourceSources.sources().stream()
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Resource sources : " + resourceSources.sources().stream()
                 .map(IResourceSource::name).collect(Collectors.joining(" < ")));
         contexts.setInputRegistry(registrations.inputs());
         contexts.setInputManagerFactory(registrations.inputManagerFactory());
@@ -394,12 +423,12 @@ public final class Engine implements IView {
 
         GameTime.setFixedDeltaTime(1f / config.getTps());
 
-        System.out.println("--Create Resources");
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Create Resources");
         resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),
                 resourceSources, registrations.loaders());
         resources.setStrict(isStrictResources());
         if (isStrictResources())
-            System.out.println("--Strict resources: a resource that fails stops the program");
+            Logger.Info(Logger.CATEGORY_RESOURCES, "Strict resources: a resource that fails stops the program");
 
         if (config.getWatchResources() != null) {
             resources.watcher().configure(config.getWatchResources(), config.getWatchResourcesInterval());
@@ -413,7 +442,7 @@ public final class Engine implements IView {
 
         // Before the scenes and the game: they add their commands to it
         if (maxAccess == null && System.getProperty(EngineConfig.COMMAND_ACCESS_PROPERTY) != null)
-            System.out.println("--" + EngineConfig.COMMAND_ACCESS_PROPERTY + " ignored: this game has no command access");
+            Logger.Info(Logger.CATEGORY_CONFIG, EngineConfig.COMMAND_ACCESS_PROPERTY + " ignored: this game has no command access");
 
         commands = new Commands(maxAccess == null ? ECommandLevel.USER : maxAccess,
                 access == null ? ECommandLevel.USER : access);
@@ -431,13 +460,13 @@ public final class Engine implements IView {
             commands.addListener(new CommandEcho(consoleLog));
 
         // After the resources and the commands, before the scenes: they can use the services
-        System.out.println("--Create the services");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Create the services");
         services = new ServiceSet();
         if (underTest) {
-            System.out.println("--Run by the test kit: no sound device");
+            Logger.Info(Logger.CATEGORY_SOUND, "Run by the test kit: no sound device");
             services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
         } else if (config.isSoundForcedSilent()) {
-            System.out.println("--" + EngineConfig.SOUND_PROPERTY + "=silent: no sound device");
+            Logger.Info(Logger.CATEGORY_SOUND, EngineConfig.SOUND_PROPERTY + "=silent: no sound device");
             services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
         }
         if (!services.create(this, registrations.services()))
@@ -450,12 +479,12 @@ public final class Engine implements IView {
 
     // The window, GL and what shows the game: scene manager, loading, start scene, console, debug server, icon
     private int setupWindow() {
-        System.out.println("--Load libraries.");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Load libraries.");
 
         if (loadLibraries() == -1)
             return ListError.LIBRARIES_LOAD_FAIL;
 
-        System.out.println("--Create main context.");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Create main context.");
 
         WindowConfig windowConfig = new WindowConfig(config.getProjectName())
                 .setDisplay(config.getDisplay())
@@ -472,12 +501,11 @@ public final class Engine implements IView {
 
         WindowContext mainWindow = mainContext.getMainWindow();
 
-        System.out.println("\n" + Version.getVersion());
-        System.out.println(glfwGetVersionString());
-        System.out.println("GL VENDOR   : " + glGetString(GL_VENDOR));
-        System.out.println("GL RENDERER : " + glGetString(GL_RENDERER));
-        System.out.println("GL VERSION  : " + glGetString(GL_VERSION));
-        System.out.println("GLSL VERSION :" + glGetString(GL_SHADING_LANGUAGE_VERSION));
+        Logger.Info(Logger.CATEGORY_GL, "LWJGL " + Version.getVersion() + ", GLFW " + glfwGetVersionString()
+                + "\n  GL VENDOR    : " + glGetString(GL_VENDOR)
+                + "\n  GL RENDERER  : " + glGetString(GL_RENDERER)
+                + "\n  GL VERSION   : " + glGetString(GL_VERSION)
+                + "\n  GLSL VERSION : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
 
         GenDeleteResources.Init();
 
@@ -488,7 +516,7 @@ public final class Engine implements IView {
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();
 
-        System.out.println("--Create the scene manager");
+        Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
         sceneManager = registrations.sceneManagerFactory().create(this, mainContext, true, config.getLoadingScene());
         mainContext.setSceneManager(sceneManager);
 
@@ -782,12 +810,18 @@ public final class Engine implements IView {
         if (status != ListError.NO_ERROR)
             Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);
         else
-            System.out.println("Exit without error");
+            Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
 
+        Logger.RemoveListener(consoleLogListener);
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();
         EngineThreads.uninstallDefaultHandler();
+        // The next engine of the process, or the code without engine, starts from the defaults
+        Logger.ResetLevels();
+        // Last: everything above, the writes of the player data included, is in the file
+        if (logFile != null)
+            logFile.uninstall();
 
         return status;
     }

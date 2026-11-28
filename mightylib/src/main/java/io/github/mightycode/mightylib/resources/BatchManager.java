@@ -66,7 +66,7 @@ class BatchManager {
     // The reference of the data is the batch name, or the batch name with the preload prefix
     private void load(String batchName, String reference) {
         resources.runOnMainThread(() -> {
-            System.out.println("--" + (reference.equals(batchName) ? "Load" : "Preload") + " batch: " + batchName);
+            Logger.Info(Logger.CATEGORY_RESOURCES, (reference.equals(batchName) ? "Load" : "Preload") + " batch: " + batchName);
             BatchContent content = collectBatch(batchName);
             for (DataType data : content.listed)
                 resources.addReferenceAndUpdate(data, reference);
@@ -115,7 +115,7 @@ class BatchManager {
 
     private void release(String batchName, String reference) {
         resources.runOnMainThread(() -> {
-            System.out.println("--" + (reference.equals(batchName) ? "Unload" : "Cancel preload of") + " batch: " + batchName);
+            Logger.Info(Logger.CATEGORY_RESOURCES, (reference.equals(batchName) ? "Unload" : "Cancel preload of") + " batch: " + batchName);
 
             // The data referenced by the load, not by the description now (reloaded, new data matching a regex...)
             List<BatchLoad> loads = loadedBatches.get(reference);

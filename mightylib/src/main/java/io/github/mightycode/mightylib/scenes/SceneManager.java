@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import java.util.function.Supplier;
 
 // The scene manager of the engine (ISceneManagerFactory: SceneManager::new)
@@ -40,7 +42,7 @@ public final class SceneManager implements ISceneManager {
 
     @Override
     public void init(Scene firstScene, String[] firstArguments){
-        System.out.println("--Init SceneManager");
+        Logger.Info(Logger.CATEGORY_SCENES, "Init SceneManager");
 
         sceneInterface.setNewScene(firstScene, firstArguments);
 
@@ -97,7 +99,7 @@ public final class SceneManager implements ISceneManager {
     private void changeScene() {
         Scene previousScene = currentScene;
         if (previousScene != null) {
-            System.out.println("--Unload scene" + previousScene.getClass().getName());
+            Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + previousScene.getClass().getName());
             previousScene.unloadByManager();
         }
 
@@ -107,7 +109,7 @@ public final class SceneManager implements ISceneManager {
         currentScene = sceneInterface.getNewScene();
         assert currentScene != null;
         currentScene.setSceneManagerInterface(sceneInterface);
-        System.out.println("--Init scene" + currentScene.getClass().getName());
+        Logger.Info(Logger.CATEGORY_SCENES, "Init scene " + currentScene.getClass().getName());
 
         for (String batch : currentScene.getInvolvedBatch())
             engine.resources().loadBatch(batch);
@@ -118,7 +120,8 @@ public final class SceneManager implements ISceneManager {
             for (String batch : previousScene.getInvolvedBatch())
                 engine.resources().unloadBatch(batch);
 
-            GenDeleteResources.PrintAll();
+            if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+                Logger.Debug(Logger.CATEGORY_GL, "GL objects after the change of scene:\n" + GenDeleteResources.DescribeAll());
         }
 
         sceneInterface.cancelPreload();
@@ -174,10 +177,10 @@ public final class SceneManager implements ISceneManager {
     // The current scene is unloaded; the resources are freed by the engine at its end
     @Override
     public void unload(){
-        System.out.println("--Unload SceneManager");
+        Logger.Info(Logger.CATEGORY_SCENES, "Unload SceneManager");
 
         if (currentScene != null){
-            System.out.println("--Unload scene" + currentScene.getClass().getName());
+            Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + currentScene.getClass().getName());
             currentScene.unloadByManager();
         }
     }

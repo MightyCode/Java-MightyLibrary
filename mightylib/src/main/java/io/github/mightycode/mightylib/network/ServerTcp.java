@@ -19,7 +19,7 @@ public final class ServerTcp {
     }
 
     public void tryCreateConnection(){
-        System.out.println(configuration.getPort());
+        Logger.Info(Logger.CATEGORY_NETWORK, "Server on port " + configuration.getPort());
         try {
             serverSocket = new ServerSocket(configuration.getPort());
         } catch (IOException e) {
@@ -86,7 +86,7 @@ public final class ServerTcp {
 
     public String readMessage() {
         if (client == null) {
-            System.out.println("Can't read message while connection not initialized");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Can't read message while connection not initialized");
             return null;
         }
 
@@ -110,7 +110,7 @@ public final class ServerTcp {
     }
     public void closeConnection() {
         if (client == null) {
-            System.out.println("Can't close uncreated connection.");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Can't close uncreated connection.");
             return;
         }
 

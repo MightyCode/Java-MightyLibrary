@@ -100,9 +100,6 @@ public final class CSVFile extends SingleSourceDataType {
     public Set<String> columnsName() {
         Set<String> unmodifiableSet = new HashSet<>();
 
-        for (String name : names)
-            System.out.println(name);
-
         Collections.addAll(unmodifiableSet, names);
         unmodifiableSet.remove(null);
 

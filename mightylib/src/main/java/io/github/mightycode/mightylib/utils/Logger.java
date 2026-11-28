@@ -1,17 +1,29 @@
 package io.github.mightycode.mightylib.utils;
 
+import io.github.mightycode.mightylib.utils.internal.LoggerStreams;
+
 import java.io.PrintStream;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.lwjgl.opengl.GL20.*;
 
 /**
- * Channel of the problems of the process (static like {@link io.github.mightycode.mightylib.main.Workers}: code without
- * access to the engine writes to it). Each problem prints one "--" line to {@link System#err} and is sent to the
- * listeners (engine command {@code problems}, test kit, crash report of a game). Information goes to System.out.
+ * Channel of the messages of the process (static like {@link io.github.mightycode.mightylib.main.Workers}: code without
+ * access to the engine writes to it), at four levels ({@link ELogLevel}). A message under the threshold of its category
+ * (the global threshold when the category has none, {@link #DEFAULT_LEVEL} by default) is dropped at once, except a
+ * WARNING: the listeners of problems still receive it. Otherwise it prints one "--" line, to {@link System#out} for
+ * DEBUG and INFO, to {@link System#err} for the problems (WARNING, ERROR), and is sent to the listeners (log file,
+ * console; the listeners of problems, engine command {@code problems}, test kit, crash report of a game, keep WARNING
+ * and ERROR only).
  */
 public final class Logger {
     // Categories of the engine; a game gives its own
@@ -23,8 +35,20 @@ public final class Logger {
     public static final String CATEGORY_INPUT = "input";
     public static final String CATEGORY_CONFIG = "config";
     public static final String CATEGORY_PLAYER_DATA = "playerData";
+    public static final String CATEGORY_SCENES = "scenes";
+    public static final String CATEGORY_NETWORK = "network";
+
+    /** Global threshold at the start, and after {@link #ResetLevels}. */
+    public static final ELogLevel DEFAULT_LEVEL = ELogLevel.INFO;
 
     private static final String PREFIX = "--";
+
+    // Read on every message from any thread, written rarely (setup, command log)
+    private static volatile ELogLevel globalLevel = DEFAULT_LEVEL;
+    private static final Map<String, ELogLevel> CATEGORY_LEVELS = new ConcurrentHashMap<>();
+    // The categories of the messages that passed their threshold (completion of the command log); adding a category
+    // already there allocates nothing
+    private static final Set<String> SEEN_CATEGORIES = ConcurrentHashMap.newKeySet();
 
     // Read on every problem, written rarely: no lock on the sending thread
     private static final List<ILogListener> LISTENERS = new CopyOnWriteArrayList<>();
@@ -62,7 +86,72 @@ public final class Logger {
         return LISTENERS.remove(listener);
     }
 
-    // ---- Problems ----
+    // ---- Thresholds ----
+
+    /** True if a message of this level and category passes its threshold: test it before building a costly message. */
+    public static boolean isEnabled(ELogLevel level, String category) {
+        // A null category is refused whether a category has a threshold or not
+        Objects.requireNonNull(category, "category");
+        // No allocation: the hash of a String is cached
+        ELogLevel threshold = CATEGORY_LEVELS.isEmpty() ? globalLevel : CATEGORY_LEVELS.getOrDefault(category, globalLevel);
+        return level.isAtLeast(threshold);
+    }
+
+    /** The global threshold, used by the categories without one of their own. */
+    public static ELogLevel GetLevel() {
+        return globalLevel;
+    }
+
+    public static void SetLevel(ELogLevel level) {
+        globalLevel = Objects.requireNonNull(level, "level");
+    }
+
+    /** The threshold of the category: its own, or the global one. */
+    public static ELogLevel GetLevel(String category) {
+        return CATEGORY_LEVELS.getOrDefault(Objects.requireNonNull(category, "category"), globalLevel);
+    }
+
+    /** Gives the category a threshold of its own; null: the category takes the global threshold again. */
+    public static void SetLevel(String category, ELogLevel level) {
+        Objects.requireNonNull(category, "category");
+        if (level == null)
+            CATEGORY_LEVELS.remove(category);
+        else
+            CATEGORY_LEVELS.put(category, level);
+    }
+
+    /** The categories that have a threshold of their own, sorted by name (a copy). */
+    public static Map<String, ELogLevel> CategoryLevels() {
+        return new TreeMap<>(CATEGORY_LEVELS);
+    }
+
+    /** The categories of the engine, the ones with a threshold and the ones of the messages sent so far, sorted. */
+    public static SortedSet<String> KnownCategories() {
+        SortedSet<String> known = new TreeSet<>(List.of(CATEGORY_ENGINE, CATEGORY_GL, CATEGORY_SOUND,
+                CATEGORY_RESOURCES, CATEGORY_SHADERS, CATEGORY_INPUT, CATEGORY_CONFIG, CATEGORY_PLAYER_DATA, CATEGORY_SCENES,
+                CATEGORY_NETWORK));
+        known.addAll(SEEN_CATEGORIES);
+        known.addAll(CATEGORY_LEVELS.keySet());
+        return known;
+    }
+
+    /** Global threshold {@link #DEFAULT_LEVEL}, no category threshold. */
+    public static void ResetLevels() {
+        CATEGORY_LEVELS.clear();
+        globalLevel = DEFAULT_LEVEL;
+    }
+
+    // ---- Messages ----
+
+    /** Verbose detail, off by default: test {@link #isEnabled} before building a costly message. */
+    public static void Debug(String category, String message) {
+        Log(ELogLevel.DEBUG, category, message, null);
+    }
+
+    /** Useful state of the program (start, windows, services, loading). */
+    public static void Info(String category, String message) {
+        Log(ELogLevel.INFO, category, message, null);
+    }
 
     /** Bug: incoherent state, value that cannot happen, error of a library. */
     public static void Error(String category, String message) {
@@ -88,15 +177,26 @@ public final class Logger {
         Log(ELogLevel.ERROR, CATEGORY_ENGINE, message, Objects.requireNonNull(error, "error"));
     }
 
-    /** Sends a problem: prints its line to System.err, then gives it to each listener. */
+    /**
+     * Sends a message: over the threshold of its category, prints its line (System.out for DEBUG and INFO, System.err
+     * for WARNING and ERROR), then gives it to each listener. Under it, nothing, except a problem (WARNING): given to
+     * the listeners of problems only ({@link ILogListener#receivesAllProblems}).
+     */
     // A listener that throws is removed while the list is iterated: the iterator of a CopyOnWriteArrayList reads a copy
     @SuppressWarnings("ModifyCollectionInEnhancedForLoop")
     public static void Log(ELogLevel level, String category, String message, Throwable error) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(message, "message");
+        boolean shown = isEnabled(level, category);
+        if (!shown && !level.isProblem())
+            return;
 
-        Print(System.err, message, error);
+        if (shown) {
+            SEEN_CATEGORIES.add(category);
+            // The real streams while the console copies the program output: it receives the message as a listener
+            Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
+        }
         if (LISTENERS.isEmpty())
             return;
 
@@ -109,7 +209,8 @@ public final class Logger {
         try {
             for (ILogListener listener : LISTENERS) {
                 try {
-                    listener.onLog(entry);
+                    if (shown || listener.receivesAllProblems())
+                        listener.onLog(entry);
                 } catch (RuntimeException | Error e) {
                     // Out of the channel: printed raw, never sent again
                     LISTENERS.remove(listener);

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
@@ -11,6 +12,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -79,20 +81,20 @@ public class MultiWindowScene extends Scene {
         if (keyboard.keyPressed(GLFW_KEY_M) && !isOpen(dialog)) {
             dialog = openWindow(new WindowConfig("Dialog").setSize(640, 360).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
                     .setModal(true), new MessageView("Modal dialog", new Vector2f(0.35f, 0.12f)));
-            System.out.println("--MultiWindowScene: dialog opened");
+            Logger.Info(DemoPlugin.CATEGORY, "MultiWindowScene: dialog opened");
         }
 
         if (keyboard.keyPressed(GLFW_KEY_T) && !isOpen(tools)) {
             tools = openWindow(new WindowConfig("Tools").setSize(480, 270).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT),
                     new SharedSquareView(square));
-            System.out.println("--MultiWindowScene: tool window opened");
+            Logger.Info(DemoPlugin.CATEGORY, "MultiWindowScene: tool window opened");
         }
 
         if (keyboard.keyPressed(GLFW_KEY_C)) {
             contexts.add(engine().openContext(freeContextName(),
                     new WindowConfig("Second context").setSize(640, 360).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT),
                     Scene2D::new));
-            System.out.println("--MultiWindowScene: context opened");
+            Logger.Info(DemoPlugin.CATEGORY, "MultiWindowScene: context opened");
         }
     }
 
@@ -168,7 +170,7 @@ public class MultiWindowScene extends Scene {
             super.update();
 
             if (window().getKeyboardManager().keyPressed(GLFW_KEY_ESCAPE)) {
-                System.out.println("--MultiWindowScene: " + message + " closed by its key");
+                Logger.Info(DemoPlugin.CATEGORY, "MultiWindowScene: " + message + " closed by its key");
                 close();
             }
         }

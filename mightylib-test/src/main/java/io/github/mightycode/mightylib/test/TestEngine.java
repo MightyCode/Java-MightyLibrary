@@ -64,6 +64,10 @@ public final class TestEngine implements AutoCloseable {
     // Namespace of the plugin that stacks the folders of the test above the sources of the game
     static final String SOURCES_NAMESPACE = "mightytest";
 
+    // Category of the messages of the kit in the Logger channel (lines "--Reference ..." read by tools/references.py):
+    // INFO whatever the global threshold of the game, unless its configuration gives this category a threshold
+    static final String LOG_CATEGORY = "test";
+
     private final EngineConfig config;
     private final boolean headless;
     private final List<Path> sources = new ArrayList<>();
@@ -176,6 +180,9 @@ public final class TestEngine implements AutoCloseable {
                 throw new GLUnavailableException("No window with an OpenGL 3.3 core context here");
             throw new IllegalStateException("The engine did not start: error " + status + " (ListError)");
         }
+        // The engine applied the thresholds of the game (reset at its shutdown)
+        if (!Logger.CategoryLevels().containsKey(LOG_CATEGORY))
+            Logger.SetLevel(LOG_CATEGORY, ELogLevel.INFO);
 
         // An error while starting (plugin, service, strict resource of the engine...) is not a test to run
         AssertionError startProblems = problems.failure(false);
@@ -281,11 +288,14 @@ public final class TestEngine implements AutoCloseable {
     /**
      * Announces a problem the current test wants (a failure it provokes): the errors of this level whose message (or
      * exception) matches the regex (Matcher.find) do not fail the test, and the test fails if none comes. Valid until
-     * the end of the current test (lone engine: until close). Any thread may then send it.
+     * the end of the current test (lone engine: until close). Any thread may then send it. WARNING or ERROR only (the
+     * other levels are not problems).
      */
     public TestEngine expectProblem(ELogLevel level, String regex) {
         if (closed)
             throw new IllegalStateException("The test engine is closed");
+        if (level != null && !level.isProblem())
+            throw new IllegalArgumentException("Not a problem level: " + level + ", expected WARNING or ERROR");
         problems.expect(level, regex);
         return this;
     }

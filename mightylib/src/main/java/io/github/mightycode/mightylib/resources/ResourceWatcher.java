@@ -117,7 +117,7 @@ public final class ResourceWatcher {
                 mode == Mode.SERVICE ? FileChangeDetector.Mode.WATCH_SERVICE : FileChangeDetector.Mode.POLLING,
                 intervalMs, DEBOUNCE_MS, REFRESH_MS, this::selectedPaths, this::filesChanged);
         detector.start();
-        System.out.println("--Watch resources: " + mode + " every " + intervalMs + " ms");
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Watch resources: " + mode + " every " + intervalMs + " ms");
     }
 
     private void stopDetector() {
@@ -126,7 +126,7 @@ public final class ResourceWatcher {
 
         detector.stop();
         detector = null;
-        System.out.println("--Watch resources: stopped");
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Watch resources: stopped");
     }
 
     // Watcher thread: the source files of the selected data that can be read again
@@ -229,7 +229,7 @@ public final class ResourceWatcher {
 
             entries.remove();
             DataType data = entry.getKey();
-            System.out.println("--Watch: source of " + data.getClass().getSimpleName() + " " + data.getDataName()
+            Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: source of " + data.getClass().getSimpleName() + " " + data.getDataName()
                     + " changed, reloading");
             //noinspection NonAtomicOperationOnVolatileField
             ++reloadCount;

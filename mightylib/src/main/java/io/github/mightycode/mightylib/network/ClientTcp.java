@@ -36,12 +36,11 @@ public final class ClientTcp {
         try {
             TryingConnection = true;
             socket = new Socket(configuration.getAddress(), configuration.getPort());
-            //System.out.println("[Debug] Socket created successfully.");
             TryingConnection = false;
         } catch (IOException e) {
             TryingConnection = false;
             socket = null;
-            System.out.println("Can't create socket with address : " + configuration.getAddress()
+            Logger.Info(Logger.CATEGORY_NETWORK, "Can't create socket with address : " + configuration.getAddress()
                     + " and port : " + configuration.getPort());
         }
     }
@@ -56,9 +55,8 @@ public final class ClientTcp {
                 OutputStream outputStream = socket.getOutputStream();
                 outputStream.write(message.getBytes(StandardCharsets.UTF_8));
                 outputStream.flush();
-                //System.out.println("[Debug] Client sent message: " + message);
             } else {
-                System.out.println("Unable to send message: Socket is not connected or is closed.");
+                Logger.Info(Logger.CATEGORY_NETWORK, "Unable to send message: Socket is not connected or is closed.");
             }
         } catch (IOException e) {
             Logger.LogException("Network client can't send a message", e);
@@ -72,7 +70,7 @@ public final class ClientTcp {
 
     public String readMessage() {
         if (socket == null || !socket.isConnected()) {
-            System.out.println("Can't read message while connection not initialized or disconnected");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Can't read message while connection not initialized or disconnected");
             return null;
         }
 
@@ -99,11 +97,11 @@ public final class ClientTcp {
             }
 
         } catch (EOFException | SocketException e) {
-            System.out.println("Connection lost with the server. (EOF or SocketException)");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Connection lost with the server. (EOF or SocketException)");
             closeConnection();
             return "Connection lost with the server.";
         } catch (SocketTimeoutException e) {
-            System.out.println("Socket read timed out. Connection may be lost.");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Socket read timed out. Connection may be lost.");
             closeConnection();
             return "Connection lost with the server.";
         } catch (IOException e) {
@@ -116,7 +114,7 @@ public final class ClientTcp {
     private void heartbeatLoop() {
         while (running) {
             if (System.currentTimeMillis() - lastHeartbeat > HEARTBEAT_TIMEOUT_MS) {
-                System.out.println("Heartbeat timeout. Closing connection.");
+                Logger.Info(Logger.CATEGORY_NETWORK, "Heartbeat timeout. Closing connection.");
                 closeConnection();
             }
 
@@ -151,7 +149,7 @@ public final class ClientTcp {
         running = false; // Stop the heartbeat loop
         TryingConnection = false;
         if (socket == null) {
-            System.out.println("Can't close uncreated connection.");
+            Logger.Info(Logger.CATEGORY_NETWORK, "Can't close uncreated connection.");
             return;
         }
 
@@ -162,7 +160,7 @@ public final class ClientTcp {
             socket = null;
         } catch (IOException e) {
             if (e instanceof SocketException && e.getMessage().equals("Socket is closed")) {
-                System.out.println("Socket was already closed.");
+                Logger.Info(Logger.CATEGORY_NETWORK, "Socket was already closed.");
             } else {
                 socket = null;
                 Logger.LogException("Network client can't close the connection", e);

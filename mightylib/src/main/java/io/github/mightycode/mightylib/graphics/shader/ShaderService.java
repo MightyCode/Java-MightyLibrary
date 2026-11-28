@@ -49,7 +49,7 @@ public final class ShaderService implements IShaderService {
         this.batchFormats = Collections.unmodifiableMap(new TreeMap<>(batchFormats));
         this.reloadShaders = Objects.requireNonNull(reloadShaders, "reloadShaders");
 
-        System.out.println("--Read the list of the shaders");
+        Logger.Info(Logger.CATEGORY_SHADERS, "Read the list of the shaders");
         JSONObject merged = FileMethods.mergeEntries(
                 FileMethods.readJSONObjectLayers(sources, FOLDER + LIST_FILE_NAME), "shaders");
         JSONObject shaders = merged.optJSONObject("shaders");

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import org.apiguardian.api.API;
 import org.json.JSONObject;
 
@@ -142,6 +143,16 @@ public final class PlayerData {
         Path file = resolve(path);
         Operation operation = new Operation(logical(file), content);
         CompletableFuture<Void> future = new CompletableFuture<>();
+
+        // The log of the engine is written there (LogFile): a write of the game would mix with it or be rotated away
+        if (file.startsWith(folder.resolve(LogFile.FOLDER))) {
+            IllegalArgumentException refusal = new IllegalArgumentException("Player data: " + operation.name() + " "
+                    + operation.path + " in " + LogFile.FOLDER + "/, the folder of the log of the engine");
+            Logger.Error(Logger.CATEGORY_PLAYER_DATA, refusal.getMessage() + ", refused");
+            future.completeExceptionally(refusal);
+            return future;
+        }
+
         FileQueue queue = null;
         boolean schedule = false;
         synchronized (lock) {

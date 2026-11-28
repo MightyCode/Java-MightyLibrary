@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import org.joml.Vector2f;
@@ -73,7 +74,7 @@ public final class NodesRenderer {
         // Create the array containing the future vertex positions.
         vbo = new float[VBO_SHIFT * nodes.size()];
 
-        System.out.println("Number of nodes : " + nodes.size());
+        Logger.Debug(Logger.CATEGORY_GL, "Number of nodes : " + nodes.size());
     }
 
     /**

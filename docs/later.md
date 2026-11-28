@@ -46,9 +46,6 @@ Chiffres des lignes au 2026-11-28, rapport agrégé de tous les tests (`python t
 - **Hors des zones 2D** (sans test ajouté, la 3D est secondaire) : `network` 16 %, `resources/models` 82 % (chargement exécuté par `Scene3D`, peu vérifié), `graphics/renderer/_3D` 79 %, `graphics/lighting/materials` 53 %, `FreeCamera3DComponent` 78 %, `DebugInfoCamera3D` 87 %.
 - **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 39 % (OpenAL : les tests n'ont que le son muet), `resources/data` 20 %, `utils/valueDebug` 23 %, `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
 
-## Journal et problèmes : suites
-- **Niveau `INFO`** dans `ELogLevel`, pour les messages d'information qui passent aujourd'hui par `System.out` (chargements, fenêtres, services) ; **sortie dans un fichier** du dossier du joueur, par `PlayerData` (journal d'une partie, joint à un rapport de plantage) ; **filtre de la console par niveau** (ERROR, WARNING, information).
-
 ## Bugs relevés en passant (non corrigés)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
 - **Régions de texture : ce qui reste** (les régions sont limitées dans le shader, `architecture.md`, « Lot de dessins 2D ») : extrusion des régions (pixels du bord dupliqués, au chargement ou par un futur empaqueteur d'atlas, comme TexturePacker ou libGDX `duplicatePadding`) pour les textures à mipmaps (`realistic`), dont les niveaux bas mélangent les régions voisines ; régions pour le texte (`Text` et `FontFile.textureBounds` gardent leur retrait d'un demi-texel, atlas `linear` avec marge entre les glyphes) si un atlas de police sans marge apparaît.
@@ -56,8 +53,6 @@ Chiffres des lignes au 2026-11-28, rapport agrégé de tous les tests (`python t
 - **`network` n'est pas sûr entre threads** : les drapeaux sont `volatile` et le compteur de messages atomique, mais `receivedMessages` et `messageToSend` (listes et table ordinaires) sont lus et écrits par le thread réseau et par le moteur sans verrou. À reprendre avec le réseau (file concurrente entre les deux), pas avant.
 - **Corrections de novembre 2026 sans test** (audit des corrections de novembre) : sources en attente d'`OpenALSoundService` (`04100b60`), car les tests n'ont que le son muet, sans périphérique audio ; `Shape2DRenderer.setSizePix(Vector2f)` par l'accroche (`d0dd8eba`), protégé par sa forme (méthode `final` d'une ligne qui appelle l'accroche) ; pas fixe de Box2D (`0a3f47d1`), propre à la démo, JBox2D doit être remplacé (« Physique 2D »).
 - **État d'une carte partagé entre scènes** : une `TileMap` est une ressource partagée et modifiable (`setTileType`) ; les changements d'une scène survivent ou non selon que la ressource reste chargée (autre référence, lot), et un rechargement à chaud les perd (WARNING). Cible durable : la ressource est le modèle, le jeu travaille sur une instance (copie des calques) liée aux sauvegardes ; à décider avec « Sauvegardes et réglages » et « Import Tiled » (`futur-discussion.md`).
-- **`ScrollList` : la molette ne sélectionne pas** : la ligne venue sous la souris par la molette est survolée (`getHovered`, `getActive`), pas sélectionnée (seuls un mouvement de la souris ou un clic sélectionnent) ; Haut ou Bas repartent alors de la sélection, pas de la ligne surlignée (`ScrollListGLTest` décrit le comportement actuel). À trancher : la molette sélectionne la ligne survolée, ou le surlignage suit la sélection.
-- **Pool des workers laissé par des tests sans moteur** : `ResourcesManualTest` crée le pool de `Workers` (taille par défaut) sans l'arrêter ; un moteur démarré ensuite dans la même JVM le réutilise (`Workers.start` ne fait rien si le pool existe) et ignore son `maxThreads`. Cible : ces tests arrêtent le pool qu'ils ont créé (`WorkersTestAccess.stop`), ou `Workers.start` refait le pool d'une autre taille.
 - Sans démo : `ReducedGraph`, `Screenshot`, `network` (`ClientTcp`/`ServerTcp`), `InputSimulation` (hors commandes).
 
 ## Manuel et documentation de l'API (cap proposé, **points précis à discuter avant de commencer**)
@@ -226,7 +221,7 @@ Streaming des musiques longues (tout est décodé en mémoire).
   - conditions de multijoueur (commande réservée à l'hôte) : le mécanisme `requires(CommandCondition.hidden|check)` existe, les conditions viendront avec le réseau (permissions par joueur, `futur-discussion.md`) ;
   - commandes Lua : elles déclareront leur syntaxe par la même API (voir Entités et scripts Lua) ;
   - traduction des messages et aides des commandes du joueur (système de langues) : les descriptions de la syntaxe deviendront des clés de langue.
-- **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : journal fichier tournant (cf. `futur-discussion.md`) relu par la console, filtres par type/source, niveaux de log au lieu de `System.out` préfixé `--`.
+- **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : la console relit le fichier du journal (`logs/latest.log`, `LogFile`) au-delà de son anneau ; filtres par type, source et catégorie.
 
 ## Fenêtres
 - **Sous-fenêtres natives hors Windows** : propriétaire de fenêtre sous Linux (X11 `XSetTransientForHint`, Wayland `xdg_toplevel.set_parent`) et macOS (`addChildWindow`) à la place du simple `GLFW_FLOATING` de `NativeWindowOwner`.
@@ -241,6 +236,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
 - **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 - **Casse des chemins de `PlayerData` sous macOS** : une file par `Path`, sensible à la casse sous macOS alors que son disque ne l'est pas par défaut ; `saves/Slot1.json` et `saves/slot1.json` y font deux files pour un même fichier, sans ordre entre elles (Windows : `Path` insensible, pas de problème). Cible : refuser ou ramener à une seule casse les chemins d'un même fichier (clé par `toRealPath` du dossier parent, ou chemins logiques en minuscules imposés), à trancher avec le support macOS.
+- **Rapport de plantage** : le jeu joint le fichier du journal de la session (`logs/latest.log` du dossier du joueur, à jour au plantage : vidé à chaque `ERROR`) et la session précédente ; écouteur du canal `Logger` pour le résumé (dernières `ERROR`), envoi ou fichier à joindre par le joueur.
 
 ## Poms des jeux : suites
 - **Générateur de projet** (archetype Maven) : à partir du premier jeu hors du dépôt (`mightylib-game-parent`, `mightylib`, `mightylib.mainClass`, une scène 2D vide).

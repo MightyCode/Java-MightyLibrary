@@ -170,8 +170,8 @@ public final class DebugServer {
         EngineThreads.daemon(this::acceptClients, "MightyLibrary-DebugServer").start();
 
         if (getPort() != port)
-            System.out.println("--Debug server : port " + port + " already used");
-        System.out.println("--Debug server listening on " + serverSocket.getInetAddress().getHostAddress() + ":" + getPort());
+            Logger.Info(Logger.CATEGORY_ENGINE, "Debug server : port " + port + " already used");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Debug server listening on " + serverSocket.getInetAddress().getHostAddress() + ":" + getPort());
 
         writePortFile();
 

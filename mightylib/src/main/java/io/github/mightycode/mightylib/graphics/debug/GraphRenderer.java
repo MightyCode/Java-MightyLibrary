@@ -82,7 +82,6 @@ public final class GraphRenderer {
         // Create the array containing the future vertex positions.
         vbo = new float[VBO_SHIFT * edgeNumber];
 
-        //System.out.println("Number of road : " + roadNumber);
     }
 
     public void setEdgeSize(float size){

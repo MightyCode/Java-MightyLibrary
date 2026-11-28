@@ -74,17 +74,17 @@ public final class WaveCollapseRules extends DataType {
             return directions;
         }
 
-        public void printRule() {
+        // One line per direction: its available tiles
+        public String describe() {
+            StringBuilder text = new StringBuilder();
             for (int i = 0; i < directions.size(); ++i){
                 Vector2i direction = directions.get(i);
-                Set<Integer> available = availableTiles.get(i);
-
-                System.out.print("\tDirection " + direction.x + ", " + direction.y + " : ");
-                for (Integer id : available){
-                    System.out.print("  " + id);
-                }
-                System.out.println();
+                text.append("\tDirection ").append(direction.x).append(", ").append(direction.y).append(" : ");
+                for (Integer id : availableTiles.get(i))
+                    text.append("  ").append(id);
+                text.append('\n');
             }
+            return text.toString();
         }
     }
 
@@ -348,13 +348,11 @@ public final class WaveCollapseRules extends DataType {
         return rules.get(chosenTile);
     }
 
-    public void printRules(){
-        System.out.println("Initial rule :");
-        initialRule.printRule();
-
-        for (Map.Entry<Integer, Rule> entry : rules.entrySet()){
-            System.out.println("Rule " + entry.getKey() + " :");
-            entry.getValue().printRule();
-        }
+    // The initial rule, then each rule
+    public String describe(){
+        StringBuilder text = new StringBuilder("Initial rule :\n").append(initialRule.describe());
+        for (Map.Entry<Integer, Rule> entry : rules.entrySet())
+            text.append("Rule ").append(entry.getKey()).append(" :\n").append(entry.getValue().describe());
+        return text.toString();
     }
 }

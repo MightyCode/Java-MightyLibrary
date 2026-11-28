@@ -224,7 +224,7 @@ public final class Resources {
         // Fallbacks first: they replace the data still loading
         loadFallbacks();
 
-        System.out.println("--Load Resources");
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Load Resources");
         if (loadingMethod instanceof BatchResourcesMethod){
             // The batch descriptions first: they are loaded immediately
             loadAllOfType(BatchResources.class);
@@ -793,7 +793,7 @@ public final class Resources {
                     entry.getValue().attachTo(this);
                     registered.put(entry.getKey(), entry.getValue());
                     ++added;
-                    System.out.println("--Watch: new " + ofType.getKey().getSimpleName() + " " + entry.getKey());
+                    Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: new " + ofType.getKey().getSimpleName() + " " + entry.getKey());
                 }
             }
 
@@ -838,7 +838,7 @@ public final class Resources {
     // At the exit: unload everything not being read, whatever its references
     public void unload(){
         watcher.stop();
-        System.out.println("--Unload Resources");
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Unload Resources");
         runOnMainThread(() -> {
             shuttingDown = true;
             for (Map<String, DataType> ofType : resources.values()) {

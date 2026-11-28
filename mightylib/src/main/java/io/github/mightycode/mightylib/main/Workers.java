@@ -24,12 +24,19 @@ public final class Workers {
 
     private Workers() {}
 
-    // Called by MainLoop with EngineConfig.getMaxThreads, before anything uses the workers
+    // Called by MainLoop with EngineConfig.getMaxThreads, before anything uses the workers. A pool of another size
+    // already there (made by code without engine, a test, at its first use) is kept: an ERROR, the engine would not
+    // run with the size it asked for
     static synchronized void start(int count) {
-        if (executor != null)
+        int asked = Math.max(1, count);
+        if (executor != null) {
+            if (asked != threadCount)
+                Logger.Error(Logger.CATEGORY_ENGINE, "Workers: a pool of " + threadCount + " thread(s) already exists, "
+                        + asked + " asked; the pool of " + threadCount + " is kept (stop the pool made without engine)");
             return;
+        }
 
-        threadCount = Math.max(1, count);
+        threadCount = asked;
         AtomicInteger number = new AtomicInteger();
         // A task given to execute that throws: an ERROR of the Logger channel (run and supply keep it in their future)
         ThreadFactory factory = task -> EngineThreads.daemon(task, "MightyLibrary-Worker-" + number.incrementAndGet());

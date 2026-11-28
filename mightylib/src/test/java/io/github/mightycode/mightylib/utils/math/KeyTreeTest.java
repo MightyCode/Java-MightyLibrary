@@ -75,9 +75,9 @@ class KeyTreeTest {
     }
 
     @Test
-    void printingDoesNotFail() {
+    void describeGivesTheSizeThenOneLinePerNode() {
         tree.addNewNode(null, "root", 1);
         tree.addNewNode("root", "child", 2);
-        assertDoesNotThrow(() -> tree.printTree("test tree"));
+        assertEquals("Size of test tree : 2\n-> root : 1\n-> child : 2 child of root", tree.describe("test tree"));
     }
 }

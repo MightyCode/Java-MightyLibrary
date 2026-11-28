@@ -1,6 +1,13 @@
 package io.github.mightycode.mightylib.console.internal;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import java.time.Instant;
+import java.util.EnumSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayOutputStream;
@@ -147,6 +154,85 @@ class ConsoleLogTest {
         log.clear();
         assertEquals(8, log.clearedUpTo(ECommandLevel.DEV));
         assertEquals(9, log.oldestId());
+    }
+
+    @Test
+    void aMessageOfTheLoggerIsALogLineWithItsLevelSeenByDev() {
+        // Room for the stack trace
+        ConsoleLog log = new ConsoleLog(200);
+        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "Performance\nsecond line", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.ERROR, "engine", "Hook failed", new IllegalStateException("boom"), "main",
+                Instant.EPOCH));
+
+        ConsoleLog.Line first = log.get(0);
+        assertEquals(ConsoleLog.EType.LOG, first.getType());
+        assertEquals(ELogLevel.WARNING, first.getLogLevel());
+        assertEquals("gl", first.getSource());
+        assertEquals(ECommandLevel.DEV, first.getLevel());
+        assertEquals("second line", log.get(1).getText());
+        assertEquals("Hook failed: java.lang.IllegalStateException: boom", log.get(2).getText());
+        assertTrue(log.get(3).getText().trim().startsWith("at "), log.get(3).getText());
+        assertEquals(ELogLevel.ERROR, log.get(3).getLogLevel());
+        assertTrue(log.last(200, ECommandLevel.USER).isEmpty());
+
+        assertTrue(first.passes(ELogLevel.WARNING));
+        assertFalse(first.passes(ELogLevel.ERROR));
+        // The other types pass any threshold
+        log.add(ConsoleLog.EType.RESULT, "game", "ok");
+        assertNull(log.get(log.size() - 1).getLogLevel());
+        assertTrue(log.get(log.size() - 1).passes(ELogLevel.ERROR));
+        assertThrows(IllegalArgumentException.class, () -> log.add(ConsoleLog.EType.LOG, null, "x"));
+    }
+
+    @Test
+    void aLogLineUnderTheThresholdChangesNotTheVersion() {
+        ConsoleLog log = new ConsoleLog(10);
+        Set<ConsoleLog.EType> none = EnumSet.noneOf(ConsoleLog.EType.class);
+        long info = log.version(ECommandLevel.DEV, none, ELogLevel.INFO);
+        long all = log.version(ECommandLevel.DEV, none);
+
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "Loading gl", null, "main", Instant.EPOCH));
+        assertEquals(info, log.version(ECommandLevel.DEV, none, ELogLevel.INFO));
+        assertNotEquals(all, log.version(ECommandLevel.DEV, none));
+
+        log.addLog(new LogEntry(ELogLevel.INFO, "gl", "Loaded", null, "main", Instant.EPOCH));
+        assertNotEquals(info, log.version(ECommandLevel.DEV, none, ELogLevel.INFO));
+        // Hidden type: nothing counts
+        info = log.version(ECommandLevel.DEV, EnumSet.of(ConsoleLog.EType.LOG), ELogLevel.DEBUG);
+        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "Failed", null, "main", Instant.EPOCH));
+        assertEquals(info, log.version(ECommandLevel.DEV, EnumSet.of(ConsoleLog.EType.LOG), ELogLevel.DEBUG));
+    }
+
+    // The console listens to the channel: under LogCapture, its lines reach the log once, as LOG lines
+    @Test
+    void aMessageOfTheLoggerIsInTheLogOnceUnderTheCapture() {
+        ConsoleLog log = new ConsoleLog(10);
+        ILogListener console = log::addLog;
+        PrintStream out = System.out;
+        ByteArrayOutputStream real = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(real, true, StandardCharsets.UTF_8));
+        try {
+            LogCapture.install(log);
+            Logger.AddListener(console);
+            try {
+                Logger.Info("console-test", "Loaded");
+                System.out.println("raw line");
+            } finally {
+                Logger.RemoveListener(console);
+                LogCapture.uninstall();
+            }
+        } finally {
+            System.setOut(out);
+        }
+
+        List<ConsoleLog.Line> lines = log.last(10).stream()
+                .filter(line -> "console-test".equals(line.getSource()) || line.getType() == ConsoleLog.EType.OUT)
+                .collect(Collectors.toList());
+        assertEquals(List.of("Loaded", "raw line"), texts(lines));
+        assertEquals(ConsoleLog.EType.LOG, lines.get(0).getType());
+        assertEquals(ConsoleLog.EType.OUT, lines.get(1).getType());
+        // Still printed on the real stream, with its prefix
+        assertTrue(real.toString(StandardCharsets.UTF_8).contains("--Loaded"), real.toString(StandardCharsets.UTF_8));
     }
 
     @Test

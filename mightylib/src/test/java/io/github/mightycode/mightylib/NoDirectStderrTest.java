@@ -46,6 +46,10 @@ class NoDirectStderrTest {
 
     // "file:line: text" of every forbidden write outside the exceptions; line comments are skipped
     static List<String> Find(Path sources, Map<String, String> exceptions) throws IOException {
+        return Find(sources, FORBIDDEN, exceptions);
+    }
+
+    static List<String> Find(Path sources, Pattern forbidden, Map<String, String> exceptions) throws IOException {
         assertTrue(Files.isDirectory(sources), "No sources at " + sources.toAbsolutePath());
         List<Path> files;
         try (Stream<Path> walk = Files.walk(sources)) {
@@ -62,7 +66,7 @@ class NoDirectStderrTest {
                 String line = lines.get(i).trim();
                 if (line.startsWith("//") || line.startsWith("*"))
                     continue;
-                if (FORBIDDEN.matcher(line).find())
+                if (forbidden.matcher(line).find())
                     found.add(relative + ":" + (i + 1) + ": " + line);
             }
         }

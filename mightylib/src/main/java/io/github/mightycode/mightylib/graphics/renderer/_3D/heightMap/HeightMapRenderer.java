@@ -147,7 +147,6 @@ public final class HeightMapRenderer extends MeshRenderer {
                 positions[vertexIndex * 3 + 2] = z / (float)(height - 1);
 
                 heightToColor(rawHeight);
-                //System.out.println(tempColor);
                 colors[vertexIndex] = tempColor.toIntRGBA();
 
                 float heightL = getMappedHeightAt(rawHeights, x - 1, z, width, height);

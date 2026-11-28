@@ -43,7 +43,7 @@ public final class WindowPlatform {
     // After glfwInit
     public static void readPlatform() {
         platform = glfwGetPlatform();
-        System.out.println("--GLFW platform : " + Name());
+        Logger.Info(Logger.CATEGORY_ENGINE, "GLFW platform : " + Name());
     }
 
     public static int Parse(String name) {

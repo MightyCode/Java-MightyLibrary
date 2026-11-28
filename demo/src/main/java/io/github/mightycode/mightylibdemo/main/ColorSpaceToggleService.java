@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
+import io.github.mightycode.mightylib.utils.Logger;
 
 /**
  * F7 (ActionId.TOGGLE_COLOR_SPACE) switches the color space of the current scene of the main window, in every scene
@@ -36,7 +37,7 @@ public final class ColorSpaceToggleService implements IEngineService {
 
         ERenderColorSpace now = engine.colors().resolve(null, scene.colorSpace());
         scene.setColorSpace(now.isLinear() ? ERenderColorSpace.GAMMA : ERenderColorSpace.LINEAR);
-        System.out.println("--Color space of " + scene.getClass().getSimpleName() + " : "
+        Logger.Info(DemoPlugin.CATEGORY, "Color space of " + scene.getClass().getSimpleName() + " : "
                 + scene.colorSpace().lowerName() + " (was " + now.lowerName() + ")");
     }
 }

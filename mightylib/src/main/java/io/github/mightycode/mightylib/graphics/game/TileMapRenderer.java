@@ -259,9 +259,7 @@ public final class TileMapRenderer extends MeshRenderer {
                     TileSet tileSet = tileSetAtlas.getTileSet(tileSetIndex);
 
                     for (AnimatedTile animatedTile : animatedTiles) {
-                        //System.out.println(animatedTile.getAnimationData().getReferenceId() + " " + rawTileType);
                         if (animatedTile.getAnimationData().getReferenceId() == rawTileType) {
-                            //System.out.println("changed to " + animatedTile.getCurrentTileId());
                             rawTileType = animatedTile.getCurrentTileId();
                             animatedTile.addConcernedTile(new AnimatedTileInstance(tileCount, tileSetIndex));
                         }

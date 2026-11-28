@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,7 +56,7 @@ final class Entries<K, V> {
                     + ": nothing registered it");
 
         entries.put(key, new Entry<>(plugin, value));
-        System.out.println("--" + kind + " " + keyName.apply(key) + " of " + existing.plugin + " replaced by "
+        Logger.Info(Logger.CATEGORY_ENGINE, kind + " " + keyName.apply(key) + " of " + existing.plugin + " replaced by "
                 + plugin);
     }
 

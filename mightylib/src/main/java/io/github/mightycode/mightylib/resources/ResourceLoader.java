@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -176,7 +177,7 @@ public abstract class ResourceLoader {
             if (strict)
                 throw new IllegalStateException(message);
 
-            System.out.println("--" + message);
+            Logger.Info(Logger.CATEGORY_RESOURCES, message);
             if (winner == entry) {
                 detected.put(name, entry);
                 fileDetected(data, entry.path(), name);
