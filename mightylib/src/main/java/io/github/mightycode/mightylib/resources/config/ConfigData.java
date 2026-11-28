@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.config;
 
 import io.github.mightycode.mightylib.main.MainThread;
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
@@ -10,11 +11,7 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -243,32 +240,11 @@ public final class ConfigData extends SingleSourceDataType {
                 return;
 
             try {
-                WriteAtomically(write.file, write.content);
+                PlayerData.WriteAtomically(write.file, write.content.getBytes(StandardCharsets.UTF_8));
             } catch (IOException e) {
                 Logger.LogException("Can't write the configuration " + write.file, e);
             }
             writtenVersion = write.version;
-        }
-    }
-
-    // A temporary file next to it, renamed: the file is never half written
-    static void WriteAtomically(Path file, String content) throws IOException {
-        Path absolute = file.toAbsolutePath();
-        Path parent = absolute.getParent();
-        Path name = absolute.getFileName();
-        if (parent == null || name == null)
-            throw new IOException("A configuration file can't be a root: " + file);
-        Files.createDirectories(parent);
-        Path temporary = Files.createTempFile(parent, name.toString(), ".tmp");
-        try {
-            Files.write(temporary, content.getBytes(StandardCharsets.UTF_8));
-            try {
-                Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 
