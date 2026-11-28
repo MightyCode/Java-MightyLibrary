@@ -223,6 +223,38 @@ class PlayerDataTest {
     }
 
     @Test
+    void theFolderOfTheLogIsRefusedWithAnError() {
+        PlayerData data = new PlayerData(folder, Runnable::run);
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        try {
+            OutputCapture.errorsOf(() -> {
+                futures.add(data.write("logs/latest.log", "x"));
+                futures.add(data.delete("logs/2026-11-27_21-30-05.log"));
+                futures.add(data.write("saves/../logs/a.txt", "x"));
+            });
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+
+        for (CompletableFuture<Void> future : futures)
+            assertTrue(future.isCompletedExceptionally());
+        assertEquals(3, entries.size(), entries.toString());
+        assertTrue(entries.stream().allMatch(entry -> entry.level() == ELogLevel.ERROR
+                && entry.message().contains("logs/")), entries.toString());
+        assertFalse(Files.exists(folder.resolve("logs")));
+
+        // A file named like the folder, or the folder deeper, are the game's
+        data.write("logs.txt", "x").join();
+        data.write("saves/logs/a.txt", "x").join();
+        assertTrue(data.exists("logs.txt"));
+        assertTrue(data.exists("saves/logs/a.txt"));
+    }
+
+    @Test
     void aRefusedTaskFailsTheFutureWithAnError() {
         PlayerData data = new PlayerData(folder, task -> {
             throw new RejectedExecutionException("stopped");

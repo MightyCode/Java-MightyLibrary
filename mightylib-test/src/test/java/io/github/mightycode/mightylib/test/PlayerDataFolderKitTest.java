@@ -37,6 +37,18 @@ class PlayerDataFolderKitTest {
     }
 
     @Test
+    void noLogFileUnlessTheConfigurationAsksForOne(@TempDir Path game, @TempDir Path player) {
+        try (TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)).start()) {
+            assertFalse(Files.exists(engine.playerDataFolder().resolve("logs")));
+        }
+
+        try (TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)
+                .setPlayerDataFolder(player.toString()).setLogFile(true)).start()) {
+            assertTrue(Files.exists(player.resolve("logs").resolve("latest.log")));
+        }
+    }
+
+    @Test
     void theWritesGoToATemporaryFolderDeletedAtClose(@TempDir Path game) throws Exception {
         configFile(game);
         TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)).start().loadUntilDone();

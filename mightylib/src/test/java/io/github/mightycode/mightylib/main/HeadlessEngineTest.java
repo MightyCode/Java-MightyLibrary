@@ -100,8 +100,10 @@ class HeadlessEngineTest {
     private Engine start(Path resources, Consumer<EngineConfig> configure) {
         System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
         try {
+            // No log file in the player data folder of the working directory, unless the test asks for one
             EngineConfig config = new EngineConfig()
                     .setResourcesFolder(resources.toString())
+                    .setLogFile(false)
                     .addPlugin(plugin);
             configure.accept(config);
             engine = new Engine(config);
@@ -272,6 +274,48 @@ class HeadlessEngineTest {
         assertFalse(Files.exists(player.resolve("a.txt")));
         // A refused operation does not start the workers again
         assertEquals(0, Workers.getThreadCount());
+    }
+
+    @Test
+    void theLogFileIsInTheFolderOfThePlayerAndClosedAfterItsWrites(@TempDir Path resources, @TempDir Path player)
+            throws IOException {
+        IPlugin saver = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "saver";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.lifecycle().onShutdown(() -> engine.playerData().write("saves/last.json", "{}"));
+            }
+        };
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setLogFile(true)
+                .addPlugin(saver));
+        Path latest = player.resolve("logs").resolve("latest.log");
+        assertEquals(latest, started.logFile().path());
+
+        // The hook writes through the field: emptied once the engine is shut down
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        engine = null;
+        assertNull(started.logFile().path());
+        assertTrue(Files.exists(player.resolve("saves/last.json")));
+        List<String> lines = Files.readAllLines(latest);
+        assertTrue(lines.get(0).endsWith("Start program without window."), lines.get(0));
+        // The very last line of the engine
+        assertTrue(lines.get(lines.size() - 1).endsWith("Exit without error"), lines.toString());
+    }
+
+    @Test
+    void theLaunchOptionTurnsTheLogFileOff(@TempDir Path resources, @TempDir Path player) {
+        System.setProperty(EngineConfig.LOG_FILE_PROPERTY, "false");
+        try {
+            Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setLogFile(true));
+            assertNull(started.logFile());
+            assertFalse(Files.exists(player.resolve("logs")));
+        } finally {
+            System.clearProperty(EngineConfig.LOG_FILE_PROPERTY);
+        }
     }
 
     // The hooks of the plugins, the scenes and the services are released before the wait: they still write

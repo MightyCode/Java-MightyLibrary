@@ -2,31 +2,57 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class LogGenComTest {
+    private LogFile file;
     private final Commands commands = newCommands();
 
-    private static Commands newCommands() {
+    private Commands newCommands() {
         Commands created = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
-        created.register(new LogGenCom(), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+        created.register(new LogGenCom(() -> file), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
         return created;
     }
 
     @AfterEach
     void reset() {
         Logger.ResetLevels();
+        if (file != null)
+            file.uninstall();
+    }
+
+    @Test
+    void theLogFile(@TempDir Path player) {
+        CommandResult none = commands.execute("log file");
+        assertTrue(none.isSuccess(), none.getMessage());
+        assertEquals("No log file", none.getMessage());
+        assertFalse(none.getData().getBoolean("enabled"));
+
+        file = new LogFile(5, 1000);
+        file.install(player);
+        file.onLog(new LogEntry(ELogLevel.ERROR, "test", "x".repeat(990), null, "main", Instant.now()));
+        JSONObject data = commands.execute("log file").getData();
+        assertTrue(data.getBoolean("enabled"));
+        assertEquals(player.resolve("logs").resolve("latest.log").toString(), data.getString("path"));
+        assertEquals(1000, data.getLong("maxBytes"));
+        assertTrue(data.getBoolean("full"));
+        assertTrue(commands.execute("log file").getMessage().endsWith("full: nothing more is written"));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -7,24 +8,35 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Locale;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The thresholds of the Logger channel: the global one and the ones of the categories
+// The thresholds of the Logger channel (the global one and the ones of the categories) and the log file
 public final class LogGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "log";
 
+    private final Supplier<LogFile> file;
+
     public LogGenCom() {
+        this(() -> Views.engine().logFile());
+    }
+
+    // The log file given (tests); it gives null without log file
+    public LogGenCom(Supplier<LogFile> file) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The log of the engine: thresholds of the levels, global and by category");
+                "The log of the engine: thresholds of the levels, global and by category, and its file");
+        this.file = file;
     }
 
     @Override
@@ -41,7 +53,27 @@ public final class LogGenCom extends BaseCommand {
                 .then(argument("level", enumOf(ELogLevel.class), "debug, info, warning or error")
                         .option(category)
                         .executes("Sets the threshold",
-                                context -> set(context.get("level"), context.getOr("category", null)))));
+                                context -> set(context.get("level"), context.getOr("category", null)))))
+                .then(literal("file", "The log file of the session: path, size, full or not")
+                        .executes(context -> file()));
+    }
+
+    private CommandResult file() {
+        LogFile log = file.get();
+        Path path = log == null ? null : log.path();
+        if (path == null)
+            return CommandResult.ok("No log file", new JSONObject().put("enabled", false));
+
+        long size = log.size();
+        boolean full = log.isFull();
+        JSONObject data = new JSONObject()
+                .put("enabled", true)
+                .put("path", path.toString())
+                .put("bytes", size)
+                .put("maxBytes", log.maxBytes())
+                .put("full", full);
+        return CommandResult.ok("Log file " + path + ": " + size + " / " + log.maxBytes() + " bytes"
+                + (full ? ", full: nothing more is written" : ""), data);
     }
 
     private static CommandResult list() {

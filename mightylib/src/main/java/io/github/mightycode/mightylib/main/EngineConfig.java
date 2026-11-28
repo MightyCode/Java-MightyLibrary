@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.LogLevels;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -79,6 +80,11 @@ public final class EngineConfig {
     private final Map<String, ELogLevel> categoryLogLevels = new LinkedHashMap<>();
     private String parsedLogLevelProperty;
     private LogLevels parsedLogLevels;
+    // Unset: on, except in a test engine of the kit
+    private boolean logFile = true;
+    private boolean logFileSet;
+    private int logFileCount = LogFile.DEFAULT_COUNT;
+    private long logFileMaxBytes = LogFile.DEFAULT_MAX_BYTES;
 
     private final List<IPlugin> plugins = new ArrayList<>();
 
@@ -286,6 +292,8 @@ public final class EngineConfig {
     public static final String CONSOLE_DATA_PROPERTY = "mightylib.console.data";
     // <level>[,<category>=<level>...]: the thresholds of the Logger channel (see setLogLevel)
     public static final String LOG_LEVEL_PROPERTY = "mightylib.logs.level";
+    // true or false: the log file of the session (see setLogFile)
+    public static final String LOG_FILE_PROPERTY = "mightylib.logs.file";
     // silent: the silent sound service, whatever plugin provides the sound (see isSoundForcedSilent)
     public static final String SOUND_PROPERTY = "mightylib.sound";
 
@@ -382,6 +390,29 @@ public final class EngineConfig {
         return this;
     }
 
+    /**
+     * The log file of the session, logs/latest.log of the folder of the player (true by default; off in a test engine
+     * of the kit unless set here): each message of the Logger channel that passes its threshold, the previous
+     * sessions kept beside it (setLogFileCount). The option -Dmightylib.logs.file=true|false overrides it.
+     */
+    public EngineConfig setLogFile(boolean logFile) {
+        this.logFile = logFile;
+        this.logFileSet = true;
+        return this;
+    }
+
+    /** The sessions kept in the folder logs/, this one included (5 by default, at least 1). */
+    public EngineConfig setLogFileCount(int logFileCount) {
+        this.logFileCount = logFileCount;
+        return this;
+    }
+
+    /** The size of the log file at most (10 MB by default): past it, a last line says so and nothing more is written. */
+    public EngineConfig setLogFileMaxBytes(long logFileMaxBytes) {
+        this.logFileMaxBytes = logFileMaxBytes;
+        return this;
+    }
+
     /** Threshold of one category of the {@link Logger} channel; null: the global one (see setLogLevel). */
     public EngineConfig setLogLevel(String category, ELogLevel level) {
         Objects.requireNonNull(category, "category");
@@ -460,6 +491,8 @@ public final class EngineConfig {
             throw new IllegalStateException("EngineConfig: the console log capacity must be positive");
         if (fps <= 0 || tps <= 0)
             throw new IllegalStateException("EngineConfig: fps and tps must be positive");
+        if (logFileCount < 1 || logFileMaxBytes < 1)
+            throw new IllegalStateException("EngineConfig: the log file keeps at least 1 session of at least 1 byte");
     }
 
     public Supplier<Scene> getStartScene() { return startScene; }
@@ -594,6 +627,33 @@ public final class EngineConfig {
             levels.putAll(option.categories());
         return levels;
     }
+
+    // The launch option wins; an unknown value keeps the configuration, with a line in the log
+    public boolean isLogFile() {
+        return isLogFile(false);
+    }
+
+    // A test engine of the kit writes no log file unless the configuration asks for one
+    boolean isLogFile(boolean underTest) {
+        boolean configured = logFileSet ? logFile : !underTest;
+        String property = System.getProperty(LOG_FILE_PROPERTY);
+        if (property == null)
+            return configured;
+
+        switch (property.trim().toLowerCase(Locale.ROOT)) {
+            case "true":
+                return true;
+            case "false":
+                return false;
+            default:
+                Logger.Warn(Logger.CATEGORY_CONFIG, LOG_FILE_PROPERTY + " : unknown value ->" + property
+                        + "<-, expected true or false");
+                return configured;
+        }
+    }
+
+    public int getLogFileCount() { return logFileCount; }
+    public long getLogFileMaxBytes() { return logFileMaxBytes; }
 
     // The launch option read once per value: its invalid items are reported once
     private LogLevels logLevelOption() {

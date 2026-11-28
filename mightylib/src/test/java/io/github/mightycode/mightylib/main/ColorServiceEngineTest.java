@@ -32,7 +32,8 @@ public class ColorServiceEngineTest {
     private Engine start(Path resources, EngineConfig config) {
         System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
         try {
-            engine = new Engine(config.setResourcesFolder(resources.toString()));
+            // No log file in the player data folder of the working directory
+            engine = new Engine(config.setResourcesFolder(resources.toString()).setLogFile(false));
             scope = Views.enter(engine);
             assertEquals(ListError.NO_ERROR, engine.setupHeadless(new HeadlessEngineTest.RecordingSink()));
             return engine;

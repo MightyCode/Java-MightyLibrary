@@ -45,6 +45,7 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -211,9 +212,15 @@ public final class Engine implements IView {
     private final ProblemLog problems = new ProblemLog();
     // The same problems written in the file of a tool (tools/scenario.py), shutdown included
     private final ProblemFile problemFile = new ProblemFile();
+    // The log of the session in the folder of the player, from the creation of the player data to the very end of the
+    // shutdown; null without log file
+    private LogFile logFile;
 
     @API(status = INTERNAL)
     public ProblemLog problems() { return problems; }
+
+    @API(status = INTERNAL)
+    public LogFile logFile() { return logFile; }
 
     /**
      * The service of this key, as its contract.
@@ -357,6 +364,10 @@ public final class Engine implements IView {
         MainThread.setCurrentAsMain();
         Workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()));
+        if (config.isLogFile(underTest)) {
+            logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
+            logFile.install(playerData.folder());
+        }
         MainLoop.setMode(config.getMode());
         Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
 
@@ -798,6 +809,9 @@ public final class Engine implements IView {
         EngineThreads.uninstallDefaultHandler();
         // The next engine of the process, or the code without engine, starts from the defaults
         Logger.ResetLevels();
+        // Last: everything above, the writes of the player data included, is in the file
+        if (logFile != null)
+            logFile.uninstall();
 
         return status;
     }

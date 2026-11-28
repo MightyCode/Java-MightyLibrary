@@ -15,6 +15,7 @@ class LogLevelOptionTest {
     @AfterEach
     void clearProperty() {
         System.clearProperty(EngineConfig.LOG_LEVEL_PROPERTY);
+        System.clearProperty(EngineConfig.LOG_FILE_PROPERTY);
     }
 
     @Test
@@ -58,6 +59,23 @@ class LogLevelOptionTest {
         // Without a global level, the option keeps the configured one
         System.setProperty(EngineConfig.LOG_LEVEL_PROPERTY, "input=info");
         assertEquals(ELogLevel.WARNING, config.getLogLevel());
+    }
+
+    @Test
+    void theLogFileIsOnExceptInTheKitUnlessSet() {
+        EngineConfig config = new EngineConfig();
+        assertTrue(config.isLogFile());
+        assertFalse(config.isLogFile(true));
+        config.setLogFile(true);
+        assertTrue(config.isLogFile(true));
+        config.setLogFile(false);
+        assertFalse(config.isLogFile());
+
+        System.setProperty(EngineConfig.LOG_FILE_PROPERTY, "TRUE");
+        assertTrue(config.isLogFile(true));
+        System.setProperty(EngineConfig.LOG_FILE_PROPERTY, "maybe");
+        String err = OutputCapture.errorsOf(() -> assertFalse(config.isLogFile()));
+        assertTrue(err.contains(EngineConfig.LOG_FILE_PROPERTY + " : unknown value ->maybe<-"), err);
     }
 
     @Test
