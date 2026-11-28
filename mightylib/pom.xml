@@ -64,10 +64,17 @@
             <artifactId>apiguardian-api</artifactId>
         </dependency>
 
-        <!-- Tests: the decoders of the sounds use STB and the memory of LWJGL, which load their natives -->
+        <!-- Tests: the decoders of the sounds use STB and the memory of LWJGL, which load their natives; the names of
+             the keys read the constants of GLFW, whose class loads its natives -->
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl</artifactId>
+            <classifier>${lwjgl.natives}</classifier>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-glfw</artifactId>
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
