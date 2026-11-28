@@ -16,6 +16,7 @@ Steps are game commands (see `help` in the game) plus:
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
+                                    ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
                                     (default 0.5, "1s" accepted), release; the cursor stays at X2 Y2
 
@@ -260,6 +261,10 @@ def leak_check(connection, reader, timeout, words):
     return True
 
 
+# Subcommands of the game command log, sent to the game instead of the step log PATTERN
+GAME_LOG_SUBCOMMANDS = ("level", "file")
+
+
 def log_lines(log_path, words):
     if log_path is None or len(words) < 2:
         print("> log\n  ERR usage: log PATTERN [N], not available with --attach")
@@ -335,7 +340,8 @@ def run_steps(port, steps, timeout, log_path=None):
             if words and words[0] == "leakcheck":
                 success = leak_check(connection, reader, timeout, words) and success
                 continue
-            if words and words[0] == "log":
+            # "log level ..." and "log file" are the command log of the game
+            if words and words[0] == "log" and (len(words) < 2 or words[1] not in GAME_LOG_SUBCOMMANDS):
                 success = log_lines(log_path, words) and success
                 continue
             if words and words[0] == "drag":
