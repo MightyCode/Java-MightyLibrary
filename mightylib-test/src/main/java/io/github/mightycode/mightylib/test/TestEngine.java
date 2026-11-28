@@ -330,10 +330,13 @@ public final class TestEngine implements AutoCloseable {
     }
 
     /**
-     * The folder of the player data of this engine (where ConfigData writes): a temporary folder created at start and
-     * deleted at close, or the folder given by the configuration, kept. Still answered after close.
+     * The folder of the player data of this engine (Engine.playerData(), where ConfigData and the game write): a
+     * temporary folder created at start and deleted at close, or the folder given by the configuration, kept. Still
+     * answered after close.
      */
     public Path playerDataFolder() {
+        if (engine != null && engine.playerData() != null)
+            return engine.playerData().folder();
         if (playerDataFolder == null)
             throw new IllegalStateException("The folder of the player data is chosen at start");
         return playerDataFolder;
@@ -413,7 +416,7 @@ public final class TestEngine implements AutoCloseable {
                 KitTimeAccess.reset();
                 KitInputAccess.setRealDevicesIgnored(false);
             } finally {
-                // After the stop of the workers: no write of a configuration comes after the deletion
+                // After the shutdown, which waits for the writes of the player data: none comes after the deletion
                 if (temporaryPlayerData)
                     deleteFolder(playerDataFolder);
                 // Whatever failed above, the next test can start an engine
