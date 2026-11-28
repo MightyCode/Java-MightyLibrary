@@ -212,7 +212,8 @@ public final class LogFile implements ILogListener {
         line.append(" [").append(entry.category()).append("] (").append(entry.thread()).append(") ")
                 .append(entry.message());
         if (entry.error() != null) {
-            line.append(": ").append(entry.error()).append(NEW_LINE);
+            // The stack trace starts with the exception itself: on the line of the message, as in the console
+            line.append(": ");
             StringWriter stack = new StringWriter();
             entry.error().printStackTrace(new PrintWriter(stack));
             line.append(stack);

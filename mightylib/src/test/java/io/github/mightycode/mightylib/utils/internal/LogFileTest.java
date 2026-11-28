@@ -71,8 +71,8 @@ class LogFileTest {
                 new IllegalStateException("boom"), "main", time)).split("\\R");
         assertEquals("2026-11-28 14:03:12.345 ERROR [engine] (main) Hook failed: java.lang.IllegalStateException: boom",
                 withError[0]);
-        assertEquals("java.lang.IllegalStateException: boom", withError[1]);
-        assertTrue(withError[2].trim().startsWith("at "), withError[2]);
+        // The exception once, then its stack
+        assertTrue(withError[1].trim().startsWith("at "), withError[1]);
     }
 
     @Test
