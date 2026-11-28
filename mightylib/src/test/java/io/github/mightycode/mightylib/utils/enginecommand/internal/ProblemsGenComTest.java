@@ -64,6 +64,8 @@ class ProblemsGenComTest {
 
         // Only the problem levels are offered
         assertFalse(commands.execute("problems --level info").isSuccess());
+        // A threshold of the channel hides no problem from the command
+        assertTrue(log.receivesAllProblems());
     }
 
     @Test

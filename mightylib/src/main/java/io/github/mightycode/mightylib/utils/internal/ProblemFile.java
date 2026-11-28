@@ -49,6 +49,12 @@ public final class ProblemFile implements ILogListener {
         writer = null;
     }
 
+    // A threshold of the channel does not hide a problem from the tools
+    @Override
+    public boolean receivesAllProblems() {
+        return true;
+    }
+
     @Override
     public synchronized void onLog(LogEntry entry) {
         if (writer == null || !entry.level().isProblem())

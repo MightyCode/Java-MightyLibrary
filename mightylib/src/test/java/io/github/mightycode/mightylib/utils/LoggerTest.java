@@ -75,6 +75,38 @@ class LoggerTest {
     }
 
     @Test
+    void aWarningUnderItsThresholdStillReachesTheListenersOfProblems() {
+        Recorder recorder = record();
+        List<LogEntry> problems = new ArrayList<>();
+        add(new ILogListener() {
+            @Override
+            public void onLog(LogEntry entry) {
+                problems.add(entry);
+            }
+
+            @Override
+            public boolean receivesAllProblems() {
+                return true;
+            }
+        });
+        Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
+        String[] err = new String[1];
+        String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
+            Logger.Info(CATEGORY, "info");
+            Logger.Warn(CATEGORY, "warning");
+        }));
+
+        // Neither printed nor given to the other listeners
+        assertEquals("", out);
+        assertEquals("", err[0]);
+        assertTrue(recorder.entries().isEmpty());
+        // The problem only, not the information
+        assertEquals(1, problems.size());
+        assertEquals(ELogLevel.WARNING, problems.get(0).level());
+        assertEquals("warning", problems.get(0).message());
+    }
+
+    @Test
     void aCategoryThresholdThenBackToTheGlobalOne() {
         Recorder recorder = record();
         Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);

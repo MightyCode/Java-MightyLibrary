@@ -45,6 +45,8 @@ class ProblemFileTest {
         }
         // Read while the engine runs
         assertEquals(2, Files.readAllLines(path, StandardCharsets.UTF_8).size());
+        // A threshold of the channel hides no problem from the tools
+        assertTrue(file.receivesAllProblems());
 
         file.uninstall();
         Logger.Error(CATEGORY, "after the uninstall");

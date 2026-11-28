@@ -18,10 +18,11 @@ import static org.lwjgl.opengl.GL20.*;
 /**
  * Channel of the messages of the process (static like {@link io.github.mightycode.mightylib.main.Workers}: code without
  * access to the engine writes to it), at four levels ({@link ELogLevel}). A message under the threshold of its category
- * (the global threshold when the category has none, {@link #DEFAULT_LEVEL} by default) is dropped at once. Otherwise
- * it prints one "--" line, to {@link System#out} for DEBUG and INFO, to {@link System#err} for the problems (WARNING,
- * ERROR), and is sent to the listeners (log file, console; the listeners of problems, engine command {@code problems},
- * test kit, crash report of a game, keep WARNING and ERROR only).
+ * (the global threshold when the category has none, {@link #DEFAULT_LEVEL} by default) is dropped at once, except a
+ * WARNING: the listeners of problems still receive it. Otherwise it prints one "--" line, to {@link System#out} for
+ * DEBUG and INFO, to {@link System#err} for the problems (WARNING, ERROR), and is sent to the listeners (log file,
+ * console; the listeners of problems, engine command {@code problems}, test kit, crash report of a game, keep WARNING
+ * and ERROR only).
  */
 public final class Logger {
     // Categories of the engine; a game gives its own
@@ -174,8 +175,9 @@ public final class Logger {
     }
 
     /**
-     * Sends a message: nothing under the threshold of its category; otherwise prints its line (System.out for DEBUG and
-     * INFO, System.err for WARNING and ERROR), then gives it to each listener.
+     * Sends a message: over the threshold of its category, prints its line (System.out for DEBUG and INFO, System.err
+     * for WARNING and ERROR), then gives it to each listener. Under it, nothing, except a problem (WARNING): given to
+     * the listeners of problems only ({@link ILogListener#receivesAllProblems}).
      */
     // A listener that throws is removed while the list is iterated: the iterator of a CopyOnWriteArrayList reads a copy
     @SuppressWarnings("ModifyCollectionInEnhancedForLoop")
@@ -183,12 +185,15 @@ public final class Logger {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(message, "message");
-        if (!isEnabled(level, category))
+        boolean shown = isEnabled(level, category);
+        if (!shown && !level.isProblem())
             return;
-        SEEN_CATEGORIES.add(category);
 
-        // The real streams while the console copies the program output: it receives the message as a listener
-        Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
+        if (shown) {
+            SEEN_CATEGORIES.add(category);
+            // The real streams while the console copies the program output: it receives the message as a listener
+            Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
+        }
         if (LISTENERS.isEmpty())
             return;
 
@@ -201,7 +206,8 @@ public final class Logger {
         try {
             for (ILogListener listener : LISTENERS) {
                 try {
-                    listener.onLog(entry);
+                    if (shown || listener.receivesAllProblems())
+                        listener.onLog(entry);
                 } catch (RuntimeException | Error e) {
                     // Out of the channel: printed raw, never sent again
                     LISTENERS.remove(listener);

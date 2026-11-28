@@ -76,6 +76,23 @@ class ProblemsKitTest {
         }
     }
 
+    // A threshold of the game quiets a category, it does not hide its warnings from the tests
+    @Test
+    void aWarningUnderItsThresholdIsStillRecorded() {
+        try (TestEngine engine = started()) {
+            Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
+            try {
+                Logger.Warn(CATEGORY, "Quiet warning");
+            } finally {
+                Logger.SetLevel(CATEGORY, null);
+            }
+
+            assertTrue(engine.problems().stream().anyMatch(entry -> CATEGORY.equals(entry.category())
+                    && entry.message().equals("Quiet warning")), engine.problems().toString());
+            assertNull(engine.endTest(false));
+        }
+    }
+
     @Test
     void announcedErrorPasses() {
         try (TestEngine engine = started()) {

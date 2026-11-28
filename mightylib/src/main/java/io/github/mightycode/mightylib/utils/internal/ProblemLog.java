@@ -56,6 +56,12 @@ public final class ProblemLog implements ILogListener {
         Logger.RemoveListener(this);
     }
 
+    // A threshold of the channel does not hide a problem from the command problems
+    @Override
+    public boolean receivesAllProblems() {
+        return true;
+    }
+
     @Override
     public synchronized void onLog(LogEntry entry) {
         if (!entry.level().isProblem())
