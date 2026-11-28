@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes.platformer2d;
 
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.jbox2d.common.Vec2;
 
 public class PlayerValues {
@@ -16,6 +18,6 @@ public class PlayerValues {
 
     public void setGroundCount(int groundCount) {
         this.groundCount += groundCount;
-        System.out.println(groundCount);
+        Logger.Debug(DemoPlugin.CATEGORY, "PlatformerBox2D: ground count " + this.groundCount);
     }
 }

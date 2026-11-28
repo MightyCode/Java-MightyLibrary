@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.utils.Logger;
 
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -187,7 +188,7 @@ final class SceneHistory {
             return process.exitValue() == 0 ? output.toString(StandardCharsets.UTF_8) : null;
         } catch (IOException e) {
             // No git: the menu sorts by name only
-            Logger.Warn("demo", "Menu: git unavailable, no dates for the scenes (" + e.getMessage() + ")");
+            Logger.Warn(DemoPlugin.CATEGORY, "Menu: git unavailable, no dates for the scenes (" + e.getMessage() + ")");
             return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

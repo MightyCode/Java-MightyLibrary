@@ -17,18 +17,20 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The demo follows the rule of the library (NoDirectStderrTest of mightylib): its problems go through
- * Logger.Error / Logger.Warn, no direct System.err.print nor printStackTrace(). Read from the sources (working
- * directory of the tests = folder of the module).
+ * The demo follows the rules of the library (NoDirectStderrTest and NoDirectStdoutTest of mightylib): its messages go
+ * through Logger (Error, Warn, Info, Debug), no direct System.err or System.out write nor printStackTrace(). Read from
+ * the sources (working directory of the tests = folder of the module).
  */
-class DemoNoDirectStderrTest {
-    private static final Pattern FORBIDDEN = Pattern.compile("System\\.err\\.print|\\.printStackTrace\\(\\s*\\)");
+class DemoNoDirectOutputTest {
+    private static final Pattern FORBIDDEN = Pattern.compile(
+            "System\\.(?:err|out)\\.(?:print|write|format)|\\.printStackTrace\\(\\s*\\)");
     private static final Path SOURCES = Paths.get("src/main/java");
 
-    // File (relative to the sources) -> why it writes to System.err itself
+    // File (relative to the sources) -> why it writes to System.err or System.out itself
     private static final Map<String, String> EXCEPTIONS = Map.of(
             "io/github/mightycode/mightylibdemo/scenes/ConsoleFeedScene.java",
-            "shows how the console shows the raw program output: one of its lines is a raw System.err line");
+            "shows how the console shows the raw program output: some of its lines are raw System.out and System.err"
+                    + " lines");
 
     @Test
     void demoSourcesUseTheLogger() throws IOException {
@@ -50,8 +52,16 @@ class DemoNoDirectStderrTest {
                     found.add(relative + ":" + (i + 1) + ": " + line);
             }
         }
-        assertTrue(found.isEmpty(), "Direct writes to System.err (use Logger.Error / Logger.Warn):\n"
+        assertTrue(found.isEmpty(), "Direct writes to System.err or System.out (use Logger):\n"
                 + String.join("\n", found));
+    }
+
+    @Test
+    void thePatternFindsTheWrites() {
+        assertTrue(FORBIDDEN.matcher("System.out.println(\"--Demo\");").find());
+        assertTrue(FORBIDDEN.matcher("System.err.print(x);").find());
+        assertTrue(FORBIDDEN.matcher("e.printStackTrace();").find());
+        assertFalse(FORBIDDEN.matcher("System.out.flush();").find());
     }
 
     @Test

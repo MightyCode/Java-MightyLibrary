@@ -10,12 +10,15 @@ import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.MightyMath;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -347,7 +350,8 @@ public class RopeSimulation2D extends Scene {
             windForce.x = (mousePosition.x - (float) windowSize.x / 2) / windowSize.x * GRAVITY * 2;
             windForce.y = (mousePosition.y - (float) windowSize.y / 2) / windowSize.y * GRAVITY * 2;
 
-            System.out.println(windForce.x + " " + windForce.y);
+            if (Logger.isEnabled(ELogLevel.DEBUG, DemoPlugin.CATEGORY))
+                Logger.Debug(DemoPlugin.CATEGORY, "RopeSimulation2D: wind " + windForce.x + " " + windForce.y);
         }
 
         // Update points

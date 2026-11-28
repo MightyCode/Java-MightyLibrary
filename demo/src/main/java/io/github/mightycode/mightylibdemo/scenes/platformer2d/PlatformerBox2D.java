@@ -4,10 +4,13 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.B2Utils;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.scenes.MenuScene;
 import org.jbox2d.callbacks.ContactImpulse;
 import org.jbox2d.callbacks.ContactListener;
@@ -68,13 +71,11 @@ public class PlatformerBox2D extends Scene {
         world.setContactListener(new ContactListener() {
             @Override
             public void beginContact(Contact contact) {
-
-                System.out.println(contact.getFixtureA().getBody().getUserData() + " " +  contact.getFixtureB().getBody().getUserData());
-
                 PlayerManager playerContact = B2Utils.getContactObject(contact, player);
                 StaticBox box = B2Utils.getContactObject(contact, StaticBox.class);
-
-                System.out.println(playerContact + " " + box);
+                if (Logger.isEnabled(ELogLevel.DEBUG, DemoPlugin.CATEGORY))
+                    Logger.Debug(DemoPlugin.CATEGORY, "PlatformerBox2D: contact " + contact.getFixtureA().getBody().getUserData()
+                            + " " + contact.getFixtureB().getBody().getUserData() + ", player " + playerContact + ", box " + box);
 
                 if (playerContact != null && box != null) {
                     playerContact.getValues().setGroundCount(1);

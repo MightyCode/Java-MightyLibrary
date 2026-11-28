@@ -11,9 +11,11 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
 import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRules;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.Timer;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -48,8 +50,6 @@ public class WaveFunctionCollapse2D extends Scene {
 
         mapRenderer = new LayersTileMapRenderer("texture2D", true);
 
-        //rule.printRules();
-
         WaveCollapseRules rule = resources().getResource(WaveCollapseRules.class, "waveCollapseTest");
 
         map = new TileMap(DataType.TYPE_SET_UP.IMMEDIATELY_IN_CURRENT_CONTEXT, "waveCollapseTest", "none");
@@ -61,7 +61,7 @@ public class WaveFunctionCollapse2D extends Scene {
         resources().addPreLoadedResource(map);
 
         waveFunctionCollapseGrid.waveFunctionAlgorithmStep(1);
-        System.out.println(map.tileSetAtlas().getTextureAtlas().isLoaded());
+        Logger.Debug(DemoPlugin.CATEGORY, "WaveFunctionCollapse2D: atlas loaded " + map.tileSetAtlas().getTextureAtlas().isLoaded());
         mapRenderer.setTileMap(map);
 
         DemoCamera.free(this);

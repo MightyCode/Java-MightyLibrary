@@ -15,10 +15,13 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera3D;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.AxisId;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -137,12 +140,12 @@ public class Game3D2D extends Scene {
         float speed2D = 200;
 
         if (inputManager.getState(ActionId.MOVE_UP_2D)) {
-            System.out.println(slimeRenderer.position().y);
-            System.out.println(slimeRenderer.position().y - speed2D * GameTime.DeltaTime());
+            float before = slimeRenderer.position().y;
             slimeRenderer.setPosition(new Vector2f(
                     slimeRenderer.position().x,
                     slimeRenderer.position().y - speed2D * GameTime.DeltaTime()));
-            System.out.println(slimeRenderer.position().y);
+            if (Logger.isEnabled(ELogLevel.DEBUG, DemoPlugin.CATEGORY))
+                Logger.Debug(DemoPlugin.CATEGORY, "Game3D2D: slime y " + before + " -> " + slimeRenderer.position().y);
         }
 
         if (inputManager.getState(ActionId.MOVE_DOWN_2D))
