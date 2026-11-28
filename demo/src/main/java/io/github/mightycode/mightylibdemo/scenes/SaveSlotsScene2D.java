@@ -40,6 +40,10 @@ public class SaveSlotsScene2D extends Scene {
     private CompletableFuture<Void> operation;
     private String operationName = "none";
     private String status = "";
+    // The end of the last operation is shown: the file is looked at again only then, never at each frame
+    private boolean settled = true;
+    // No file for the slot (or a delete waiting)
+    private boolean empty;
 
     private RectangleRenderer square;
     private Text help;
@@ -105,6 +109,7 @@ public class SaveSlotsScene2D extends Scene {
                 .setPosition(new Vector2f(20, 90));
         state.setReferenceCamera(hud);
 
+        setCurrent(current);
         read();
     }
 
@@ -125,12 +130,12 @@ public class SaveSlotsScene2D extends Scene {
             }
         }
         if (keyboard.keyPressed(GLFW_KEY_KP_ADD) || keyboard.keyPressed(GLFW_KEY_EQUAL))
-            current = new Slot(current.count + 1, current.x, current.y);
+            setCurrent(new Slot(current.count + 1, current.x, current.y));
         if (keyboard.keyPressed(GLFW_KEY_KP_SUBTRACT) || keyboard.keyPressed(GLFW_KEY_MINUS))
-            current = new Slot(current.count - 1, current.x, current.y);
+            setCurrent(new Slot(current.count - 1, current.x, current.y));
         if (context().getInputManager().inputPressed(ActionId.LEFT_CLICK)) {
             Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
-            current = new Slot(current.count, mouse.x, mouse.y);
+            setCurrent(new Slot(current.count, mouse.x, mouse.y));
         }
 
         if (keyboard.keyPressed(GLFW_KEY_F5))
@@ -146,20 +151,26 @@ public class SaveSlotsScene2D extends Scene {
     private void ask(String name, CompletableFuture<Void> future) {
         operationName = name;
         operation = future;
+        settled = false;
+        // The operation waiting is seen at once, without reading the disk
+        empty = !playerData.exists(Slot.PathOf(slot));
     }
 
     // Reads the slot: an operation waiting is seen (its content, or empty for a delete)
     private void read() {
         operation = null;
+        settled = true;
         operationName = "read";
+        empty = false;
         try {
             Optional<String> content = playerData.readString(Slot.PathOf(slot));
             if (content.isPresent()) {
-                current = Slot.Parse(content.get());
+                setCurrent(Slot.Parse(content.get()));
                 status = "read";
             } else {
-                current = new Slot(0, current.x, current.y);
+                setCurrent(new Slot(0, current.x, current.y));
                 status = "empty slot";
+                empty = true;
             }
         } catch (IOException e) {
             status = "can't read: " + e.getMessage();
@@ -168,27 +179,28 @@ public class SaveSlotsScene2D extends Scene {
         }
     }
 
+    // The square follows the slot only when it changes
+    private void setCurrent(Slot slot) {
+        current = slot;
+        square.setPosition(new Vector2f(slot.x - SQUARE / 2, slot.y - SQUARE / 2));
+    }
+
     private void refreshState() {
-        if (operation != null) {
+        if (operation != null && !settled) {
             if (!operation.isDone()) {
                 status = "waiting";
-            } else if (operation.isCompletedExceptionally()) {
-                try {
-                    operation.join();
-                    status = "failed";
-                } catch (CompletionException e) {
-                    Throwable cause = e.getCause() != null ? e.getCause() : e;
-                    status = "failed: " + cause.getMessage();
-                }
             } else {
-                status = "delete".equals(operationName) ? "deleted" : "written";
+                settled = true;
+                // Written, deleted or failed: what the disk holds now
+                empty = !playerData.exists(Slot.PathOf(slot));
+                status = Outcome(operation, operationName);
             }
         }
 
         String path = Slot.PathOf(slot);
         StringBuilder text = new StringBuilder();
         text.append("Slot ").append(slot).append(" : ").append(path)
-                .append(playerData.exists(path) ? "" : " (empty)")
+                .append(empty ? " (empty)" : "")
                 .append("\nCounter : ").append(current.count)
                 .append("   square : ").append(Math.round(current.x)).append(", ").append(Math.round(current.y))
                 .append("\nLast operation : ").append(operationName).append(" -> ").append(status)
@@ -197,8 +209,20 @@ public class SaveSlotsScene2D extends Scene {
             shown = text.toString();
             state.setText(shown);
         }
+    }
 
-        square.setPosition(new Vector2f(current.x - SQUARE / 2, current.y - SQUARE / 2));
+    // The state of a finished operation
+    private static String Outcome(CompletableFuture<Void> operation, String operationName) {
+        if (!operation.isCompletedExceptionally())
+            return "delete".equals(operationName) ? "deleted" : "written";
+
+        try {
+            operation.join();
+            return "failed";
+        } catch (CompletionException e) {
+            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            return "failed: " + cause.getMessage();
+        }
     }
 
     @Override
