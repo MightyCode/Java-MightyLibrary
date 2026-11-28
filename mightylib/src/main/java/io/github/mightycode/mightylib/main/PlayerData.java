@@ -6,6 +6,8 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
@@ -13,6 +15,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -245,7 +248,8 @@ public final class PlayerData {
     }
 
     /**
-     * A temporary file next to it, renamed: the file is never half written. Its folders are created.
+     * A temporary file next to it, forced to the disk, then renamed: the file is never half written, even when the
+     * system stops (a power cut) right after. Its folders are created.
      * @throws IOException if it can't be written (a root, a file in the place of a folder, no right, disk full)
      */
     static void WriteAtomically(Path file, byte[] content) throws IOException {
@@ -257,7 +261,13 @@ public final class PlayerData {
         Files.createDirectories(parent);
         Path temporary = Files.createTempFile(parent, name.toString(), ".tmp");
         try {
-            Files.write(temporary, content);
+            // The content on the disk before the renaming: else the system may keep the new name with no content
+            try (FileChannel channel = FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+                ByteBuffer buffer = ByteBuffer.wrap(content);
+                while (buffer.hasRemaining())
+                    channel.write(buffer);
+                channel.force(true);
+            }
             try {
                 Files.move(temporary, absolute, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (AtomicMoveNotSupportedException e) {
