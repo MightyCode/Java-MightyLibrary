@@ -240,6 +240,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Modules automatiques** : le moteur requiert trois modules nommés d'après leur jar (`jbox2d.library`, `jlayer`, `opensimplex`), que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication.
 - **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
 - **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
+- **Casse des chemins de `PlayerData` sous macOS** : une file par `Path`, sensible à la casse sous macOS alors que son disque ne l'est pas par défaut ; `saves/Slot1.json` et `saves/slot1.json` y font deux files pour un même fichier, sans ordre entre elles (Windows : `Path` insensible, pas de problème). Cible : refuser ou ramener à une seule casse les chemins d'un même fichier (clé par `toRealPath` du dossier parent, ou chemins logiques en minuscules imposés), à trancher avec le support macOS.
 
 ## Poms des jeux : suites
 - **Générateur de projet** (archetype Maven) : à partir du premier jeu hors du dépôt (`mightylib-game-parent`, `mightylib`, `mightylib.mainClass`, une scène 2D vide).
