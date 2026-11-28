@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.config;
 
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.ResourceException;
@@ -17,6 +18,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * The configurations: every configs/**.json of the sources, named after their path in the folder without the
@@ -25,6 +27,14 @@ import java.util.Map;
 public final class ConfigDataLoader extends ResourceLoader {
     public static final String FOLDER = "configs";
     private static final String EXTENSION = ".json";
+
+    // Writes the player's layers; its folder holds the source of the player (ResourceSources.PLAYER_OWNER)
+    private final PlayerData playerData;
+
+    // The player's layers are written in this data of the player (Engine.playerData())
+    public ConfigDataLoader(PlayerData playerData) {
+        this.playerData = Objects.requireNonNull(playerData, "playerData");
+    }
 
     @Override
     public Class<? extends DataType> getType() {
@@ -103,7 +113,28 @@ public final class ConfigDataLoader extends ResourceLoader {
                 ConfigData.MergeInto(defaults, layer);
         }
 
-        config.setRead(defaults, player, layers, invalid, invalidPlayer, playerFile(sources, path));
+        Path playerFile = playerFile(sources, path);
+        config.setRead(defaults, player, layers, invalid, invalidPlayer, playerFile, writer(config, playerFile));
+    }
+
+    // The data of the player that writes this file, null if it is not in its folder (read, never written)
+    private PlayerData writer(ConfigData config, Path playerFile) {
+        if (playerFile == null)
+            return null;
+
+        Path written;
+        try {
+            written = playerData.resolve(config.path());
+        } catch (IllegalArgumentException e) {
+            written = null;
+        }
+        if (!playerFile.equals(written)) {
+            Logger.Error(Logger.CATEGORY_CONFIG, "Config " + config.getDataName() + ": the layer of the player " + playerFile
+                    + " is not in the folder of the player data " + playerData.folder() + ", it is never written");
+            return null;
+        }
+
+        return playerData;
     }
 
     private static JSONObject read(IResourceSource source, String path) {

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.shader.ShaderLoader;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
@@ -14,6 +15,7 @@ import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,7 +33,7 @@ class ResourceLoadersTest {
 
     private static List<ResourceLoader> mandatory() {
         IShaderService shaders = new NoShaders();
-        return LibraryLoaders.mandatory(() -> shaders);
+        return LibraryLoaders.mandatory(() -> shaders, new PlayerData(Path.of("")));
     }
 
     // A shader service without shaders
@@ -100,7 +102,7 @@ class ResourceLoadersTest {
         Map<String, DataType> data = new HashMap<>();
         loader.create(data);
         assertTrue(data.isEmpty());
-        assertInstanceOf(ShaderLoader.class, LibraryLoaders.mandatory(() -> service[0]).get(0));
+        assertInstanceOf(ShaderLoader.class, LibraryLoaders.mandatory(() -> service[0], new PlayerData(Path.of(""))).get(0));
     }
 
     // An invalid define of an entry (rule of the service) makes this shader fail alone, before its files are read
@@ -135,6 +137,15 @@ class ResourceLoadersTest {
                 () -> resources.getResource(SoundData.class, "any"));
         assertTrue(error.getMessage().contains("SoundLoader"), error.getMessage());
         assertTrue(Resources.NoLoaderMessage(CsvLikeData.class).contains("its loader"));
+    }
+
+    // Every loader of the library is named by its type, the configurations included (built without a player data)
+    @Test
+    void everyLibraryLoaderIsNamedByItsType() {
+        List<ResourceLoader> library = new ArrayList<>(mandatory());
+        library.addAll(LibraryLoaders.all());
+        for (ResourceLoader loader : library)
+            assertEquals(loader.getClass().getSimpleName(), LibraryLoaders.loaderName(loader.getType()));
     }
 
     // The shader sources are a data like the others (ShaderData), their program a GL element

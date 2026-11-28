@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -11,7 +12,9 @@ import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.sounds.SilentSoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.TestCommands;
@@ -19,9 +22,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -84,11 +93,17 @@ class HeadlessEngineTest {
     }
 
     private Engine start(Path resources) {
+        return start(resources, config -> {});
+    }
+
+    private Engine start(Path resources, Consumer<EngineConfig> configure) {
         System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
         try {
-            engine = new Engine(new EngineConfig()
+            EngineConfig config = new EngineConfig()
                     .setResourcesFolder(resources.toString())
-                    .addPlugin(plugin));
+                    .addPlugin(plugin);
+            configure.accept(config);
+            engine = new Engine(config);
             scope = Views.enter(engine);
             assertEquals(ListError.NO_ERROR, engine.setupHeadless(new RecordingSink()));
             return engine;
@@ -150,5 +165,117 @@ class HeadlessEngineTest {
                 && entry.error() != null && "main".equals(entry.error().getMessage())), errors.toString());
         // Everything freed: the workers are stopped
         assertEquals(0, Workers.getThreadCount());
+    }
+
+    // ---- Player data at the shutdown ----
+
+    // Holds the only worker until released: the operations of the player data wait behind it
+    private static CountDownLatch blockTheWorker() {
+        CountDownLatch release = new CountDownLatch(1);
+        Workers.execute(() -> {
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        return release;
+    }
+
+    private static List<LogEntry> problemsOf(Runnable action) {
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        try {
+            OutputCapture.errorsOf(action);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        return entries;
+    }
+
+    @Test
+    void theShutdownWaitsForASlowWrite(@TempDir Path resources, @TempDir Path player) throws Exception {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
+        assertEquals(player.toAbsolutePath().normalize(), started.playerData().folder());
+        CountDownLatch release = blockTheWorker();
+        CompletableFuture<Void> written = started.playerData().write("saves/slot1.json", "{\"count\": 1}");
+
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+        engine = null;
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        releaser.join(5_000);
+
+        assertTrue(written.isDone() && !written.isCompletedExceptionally());
+        assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
+        assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
+    }
+
+    @Test
+    void aWriteBlockedPastTheWaitIsAnErrorNamingTheFile(@TempDir Path resources, @TempDir Path player) {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
+        started.setPlayerDataShutdownWait(100);
+        // Released by the interruption of the workers, after their own wait
+        blockTheWorker();
+        started.playerData().write("saves/slot1.json", "{}");
+
+        engine = null;
+        List<LogEntry> problems = problemsOf(() -> started.shutdown(ListError.NO_ERROR));
+
+        assertTrue(problems.stream().anyMatch(entry -> entry.level() == ELogLevel.ERROR
+                && Logger.CATEGORY_PLAYER_DATA.equals(entry.category())
+                && entry.message().contains("saves/slot1.json") && entry.message().contains("100 ms")), problems.toString());
+        assertFalse(Files.exists(player.resolve("saves/slot1.json")));
+    }
+
+    @Test
+    void anOperationAskedAfterTheShutdownIsRefused(@TempDir Path resources, @TempDir Path player) {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()));
+        engine = null;
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+
+        List<CompletableFuture<Void>> futures = new ArrayList<>();
+        List<LogEntry> problems = problemsOf(() -> {
+            futures.add(started.playerData().write("a.txt", "x"));
+            futures.add(started.playerData().delete("a.txt"));
+        });
+
+        for (CompletableFuture<Void> future : futures)
+            assertTrue(future.isCompletedExceptionally());
+        assertEquals(2, problems.size(), problems.toString());
+        assertTrue(problems.stream().allMatch(entry -> entry.level() == ELogLevel.ERROR
+                && entry.message().contains("a.txt")), problems.toString());
+        assertFalse(Files.exists(player.resolve("a.txt")));
+        // A refused operation does not start the workers again
+        assertEquals(0, Workers.getThreadCount());
+    }
+
+    // The hooks of the plugins, the scenes and the services are released before the wait: they still write
+    @Test
+    void aHookOfTheShutdownStillWrites(@TempDir Path resources, @TempDir Path player) throws IOException {
+        IPlugin saver = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "saver";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.lifecycle().onShutdown(() -> engine.playerData().write("saves/last.json", "{}"));
+            }
+        };
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).addPlugin(saver));
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        engine = null;
+
+        assertEquals("{}", Files.readString(player.resolve("saves/last.json")));
     }
 }

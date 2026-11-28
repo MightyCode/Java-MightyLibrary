@@ -22,6 +22,7 @@ public final class Logger {
     public static final String CATEGORY_SHADERS = "shaders";
     public static final String CATEGORY_INPUT = "input";
     public static final String CATEGORY_CONFIG = "config";
+    public static final String CATEGORY_PLAYER_DATA = "playerData";
 
     private static final String PREFIX = "--";
 

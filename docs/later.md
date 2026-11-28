@@ -34,7 +34,6 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
 - **macOS** : les tests `gl` exigent `-XstartOnFirstThread` dans l'`argLine` de Surefire (non testé, comme les autres natives macOS).
 - **Serveur dédié** sur le cœur sans GL (`Engine.setupHeadless`) : boucle sans fenêtre (`MainLoop.tick` seul, ou `frame` sans affichage), réseau ; préparé, pas fait.
-- **Données du joueur hors `configs/`** (sauvegardes, captures, journaux) : seule `ConfigData` écrit dans le dossier du joueur. Cible : le moteur expose le chemin de ce dossier (le kit le rend déjà par `TestEngine.playerDataFolder()`) et une écriture atomique partagée avec `ConfigData` (fichier temporaire puis renommage, sur un worker), pour que les tests et les jeux ne réécrivent pas le leur.
 - **Images de référence : suites**
   - Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
@@ -48,7 +47,7 @@ Chiffres des lignes au 2026-11-28, rapport agrégé de tous les tests (`python t
 - **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 39 % (OpenAL : les tests n'ont que le son muet), `resources/data` 20 %, `utils/valueDebug` 23 %, `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
 
 ## Journal et problèmes : suites
-- **Niveau `INFO`** dans `ELogLevel`, pour les messages d'information qui passent aujourd'hui par `System.out` (chargements, fenêtres, services) ; **sortie dans un fichier** du dossier du joueur (journal d'une partie, joint à un rapport de plantage) ; **filtre de la console par niveau** (ERROR, WARNING, information).
+- **Niveau `INFO`** dans `ELogLevel`, pour les messages d'information qui passent aujourd'hui par `System.out` (chargements, fenêtres, services) ; **sortie dans un fichier** du dossier du joueur, par `PlayerData` (journal d'une partie, joint à un rapport de plantage) ; **filtre de la console par niveau** (ERROR, WARNING, information).
 
 ## Bugs relevés en passant (non corrigés)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
@@ -241,6 +240,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Modules automatiques** : le moteur requiert trois modules nommés d'après leur jar (`jbox2d.library`, `jlayer`, `opensimplex`), que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication.
 - **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
 - **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
+- **Casse des chemins de `PlayerData` sous macOS** : une file par `Path`, sensible à la casse sous macOS alors que son disque ne l'est pas par défaut ; `saves/Slot1.json` et `saves/slot1.json` y font deux files pour un même fichier, sans ordre entre elles (Windows : `Path` insensible, pas de problème). Cible : refuser ou ramener à une seule casse les chemins d'un même fichier (clé par `toRealPath` du dossier parent, ou chemins logiques en minuscules imposés), à trancher avec le support macOS.
 
 ## Poms des jeux : suites
 - **Générateur de projet** (archetype Maven) : à partir du premier jeu hors du dépôt (`mightylib-game-parent`, `mightylib`, `mightylib.mainClass`, une scène 2D vide).

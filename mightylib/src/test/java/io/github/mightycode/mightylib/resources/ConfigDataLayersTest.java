@@ -1,6 +1,10 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.ManualExecutor;
+import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -9,6 +13,10 @@ import io.github.mightycode.mightylib.resources.internal.BatchResources;
 import io.github.mightycode.mightylib.resources.source.FilteredSource;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -21,6 +29,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
@@ -42,6 +54,8 @@ class ConfigDataLayersTest {
 
     private Resources resources;
     private ResourceWatcher watcher;
+    // Writes the player's layer; built on the folder of the player by load when a test gives none
+    private PlayerData playerData;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -78,7 +92,7 @@ class ConfigDataLayersTest {
                 .add(ResourceSources.PLAYER_OWNER, new FilteredSource(new FolderSource(player), ConfigDataLoader.FOLDER))
                 .build();
         resources = new Resources(new Resources.BatchResourcesMethod("unused"), 2, sources,
-                Arrays.asList(new ConfigDataLoader(), new BatchLoader()));
+                Arrays.asList(new ConfigDataLoader(playerData != null ? playerData : new PlayerData(player)), new BatchLoader()));
         resources.init();
         resources.loadAllOfType(BatchResources.class);
         resources.loadBatch("configs");
@@ -152,6 +166,54 @@ class ConfigDataLayersTest {
 
         assertThrows(IllegalArgumentException.class, () -> config.set("gamma", new Object()));
         assertThrows(IllegalArgumentException.class, () -> config.set("a..b", 1));
+    }
+
+    // Two changes before the worker runs: one write, of the latest version, and both futures complete with it
+    @Test
+    void twoSetsInARowWriteOnlyTheLatestVersion() throws Exception {
+        ManualExecutor executor = new ManualExecutor();
+        playerData = PlayerDataTestAccess.withExecutor(player, executor);
+        ConfigData config = load();
+
+        CompletableFuture<Void> first = config.set("count", 1);
+        CompletableFuture<Void> second = config.set("count", 2);
+        assertEquals(1, executor.size());
+        assertEquals(Map.of(ConfigData.PathOf(NAME), "write"), playerData.pending());
+        assertFalse(playerFile().has("count"));
+        assertFalse(first.isDone());
+
+        executor.runAll();
+        assertTrue(first.isDone() && second.isDone());
+        assertEquals(2, playerFile().getInt("count"));
+        assertEquals(1.5f, playerFile().getFloat("gamma"));
+    }
+
+    // A data of the player on another folder than the source of the player: an ERROR, and the layer is never written
+    @Test
+    void aPlayerDataOnAnotherFolderNeverWrites() throws Exception {
+        playerData = new PlayerData(game);
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        ConfigData[] config = new ConfigData[1];
+        try {
+            OutputCapture.errorsOf(() -> {
+                try {
+                    config[0] = load();
+                    config[0].set("count", 5).get(5, TimeUnit.SECONDS);
+                } catch (Exception e) {
+                    throw new AssertionError(e);
+                }
+            });
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+
+        assertTrue(entries.stream().anyMatch(entry -> entry.level() == ELogLevel.ERROR
+                && entry.message().contains("is not in the folder of the player data")), entries.toString());
+        assertEquals(5, config[0].getInt("count", 0));
+        assertFalse(playerFile().has("count"));
+        assertFalse(new JSONObject(Files.readString(game.resolve(ConfigData.PathOf(NAME)))).has("count"));
     }
 
     // Several changes in a row: the file holds the last one

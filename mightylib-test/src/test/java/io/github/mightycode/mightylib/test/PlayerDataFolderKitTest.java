@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -9,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -70,6 +72,40 @@ class PlayerDataFolderKitTest {
         Path written = player.resolve(ConfigData.PathOf(NAME));
         assertTrue(Files.exists(written), written + " was deleted");
         assertTrue(new String(Files.readAllBytes(written), StandardCharsets.UTF_8).contains("3"));
+    }
+
+    @Test
+    void aWriteOfThePlayerDataGoesToTheTemporaryFolder(@TempDir Path game) throws Exception {
+        try (TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)).start()) {
+            PlayerData data = engine.engine().playerData();
+            assertEquals(engine.playerDataFolder(), data.folder());
+
+            data.write("saves/slot1.json", "{}").get(10, TimeUnit.SECONDS);
+            assertEquals("{}", Files.readString(engine.playerDataFolder().resolve("saves/slot1.json")));
+            assertFalse(Files.exists(Paths.get("data").resolve("saves/slot1.json")));
+        }
+    }
+
+    // close waits for the write (by the shutdown of the engine), then deletes the folder: nothing written after it
+    @Test
+    void closeWaitsForTheWritesThenDeletesTheFolder(@TempDir Path game) {
+        TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)).start();
+        Path folder = engine.playerDataFolder();
+        CompletableFuture<Void> written = engine.engine().playerData().write("saves/slot1.json", "{}");
+        engine.close();
+
+        assertTrue(written.isDone() && !written.isCompletedExceptionally());
+        assertFalse(Files.exists(folder), folder + " is still there");
+    }
+
+    @Test
+    void aFolderGivenKeepsTheFileWrittenBeforeClose(@TempDir Path game, @TempDir Path player) throws IOException {
+        try (TestEngine engine = MightyTest.headless(HeadlessTestEngineTest.config(game)
+                .setPlayerDataFolder(player.toString())).start()) {
+            engine.engine().playerData().write("saves/slot1.json", "{\"count\": 2}");
+        }
+
+        assertEquals("{\"count\": 2}", Files.readString(player.resolve("saves/slot1.json")));
     }
 
     @Test

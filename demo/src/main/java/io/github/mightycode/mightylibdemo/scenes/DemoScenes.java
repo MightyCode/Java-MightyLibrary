@@ -81,6 +81,7 @@ public final class DemoScenes {
             scene(ShaderDefines2D.class, ShaderDefines2D::new, "The defines of the shaders: two entries of shaders.json on the same files, one tinted by a define of its entry. D sets or removes a global define that inverts the colors (every shader is read again)."),
             scene(SoundFormatsScene.class, SoundFormatsScene::new, "The same sound in each supported format (ogg, wav, mp3, flac), played when the mouse enters its line."),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, "A generated terrain seen with a free camera."),
+            scene(SaveSlotsScene2D.class, SaveSlotsScene2D::new, "The data of the player: three save slots in saves/ of its folder, written on a worker atomically, read again, deleted (F5, F9, Delete)."),
             scene(TextFieldScene2D.class, TextFieldScene2D::new, "The TextField and the focus of the window: while the field has the focus, the scene sees no key."),
             scene(TextPaddingScene.class, TextPaddingScene::new, "The padding of a Text, and a long text wrapped at the spaces with setMaxWidth."),
             scene(TileMapReferences2D.class, TileMapReferences2D::new, "The references of a tile map: the same map drawn nine times, one reference each (LeftUp, Up, None, RightDown...); the cross marks the position of each map, at its corner, the middle of its side or its center."),
