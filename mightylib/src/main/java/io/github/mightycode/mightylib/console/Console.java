@@ -24,7 +24,6 @@ import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.ICommandSource;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import java.util.Objects;
 import org.apiguardian.api.API;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -33,6 +32,7 @@ import org.json.JSONObject;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 

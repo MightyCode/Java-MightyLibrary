@@ -12,8 +12,8 @@ import io.github.mightycode.mightylib.utils.internal.LogFile;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Locale;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 

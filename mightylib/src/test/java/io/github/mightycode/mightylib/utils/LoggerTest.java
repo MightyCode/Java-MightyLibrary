@@ -143,6 +143,10 @@ class LoggerTest {
         // ERROR always passes: no threshold is above it
         assertTrue(Logger.isEnabled(ELogLevel.ERROR, "other"));
         assertFalse(Logger.isEnabled(ELogLevel.WARNING, "other"));
+        // A null category is refused, with or without category thresholds
+        assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
+        Logger.ResetLevels();
+        assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
     }
 
     private static List<String> messages(Recorder recorder) {

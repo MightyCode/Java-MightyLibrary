@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils;
 
 import io.github.mightycode.mightylib.utils.internal.LoggerStreams;
+
 import java.io.PrintStream;
 import java.time.Instant;
 import java.util.List;
@@ -89,6 +90,8 @@ public final class Logger {
 
     /** True if a message of this level and category passes its threshold: test it before building a costly message. */
     public static boolean isEnabled(ELogLevel level, String category) {
+        // A null category is refused whether a category has a threshold or not
+        Objects.requireNonNull(category, "category");
         // No allocation: the hash of a String is cached
         ELogLevel threshold = CATEGORY_LEVELS.isEmpty() ? globalLevel : CATEGORY_LEVELS.getOrDefault(category, globalLevel);
         return level.isAtLeast(threshold);
