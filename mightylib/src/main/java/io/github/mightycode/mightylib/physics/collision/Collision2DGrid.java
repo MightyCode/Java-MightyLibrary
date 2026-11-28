@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.physics.collision;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
@@ -38,7 +39,7 @@ public final class Collision2DGrid {
         this.cellsNumber.x = (int)Math.ceil(mapSize.x / cellsSize.x);
         this.cellsNumber.y = (int)Math.ceil(mapSize.y / cellsSize.y);
 
-        System.out.println("--Initialize collision grid, size(" + mapSize.x + "," + mapSize.y + "), cellNumber (" + cellsNumber.x + "," + cellsNumber.y + ")");
+        Logger.Debug(Logger.CATEGORY_ENGINE, "Initialize collision grid, size(" + mapSize.x + "," + mapSize.y + "), cellNumber (" + cellsNumber.x + "," + cellsNumber.y + ")");
 
         construct();
     }

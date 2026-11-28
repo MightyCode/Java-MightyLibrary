@@ -26,7 +26,7 @@ public final class ClientThread extends CommunicationThread {
     @Override
     public void setup(String configurationName) {
         super.setup(configurationName);
-        System.out.println("[Debug] Setting up the client...");
+        Logger.Debug(Logger.CATEGORY_NETWORK, "Setting up the client...");
         client = new ClientTcp(this.configuration);
     }
 
@@ -57,13 +57,12 @@ public final class ClientThread extends CommunicationThread {
                 // Period of the connection attempts
                 //noinspection BusyWait
                 Thread.sleep(SLEEP_TIME);
-                //System.out.println(messageProcessed + " " + messageReceived + " " + messageToSend.size());
 
                 if (client.isConnected()){
                     if (!messageToSend.isEmpty() && receivedMessageNumber == processedMessageNumber) {
                         String toSend = processedMessageNumber + HEADER_SEPARATION + messageToSend.get(processedMessageNumber);
 
-                        System.out.println("Messaged sent(" + receivedMessageNumber + ") :" + toSend);
+                        Logger.Debug(Logger.CATEGORY_NETWORK, "Message sent(" + receivedMessageNumber + ") :" + toSend);
                         client.sendMessage(toSend);
 
                         processedMessageNumber += 1;
@@ -78,7 +77,7 @@ public final class ClientThread extends CommunicationThread {
                             if (numberMessage >= receivedMessageNumber)
                                 receivedMessageNumber = numberMessage + 1;
 
-                            System.out.println("Messaged received(" + receivedMessageNumber + ") :" + result);
+                            Logger.Debug(Logger.CATEGORY_NETWORK, "Message received(" + receivedMessageNumber + ") :" + result);
 
                             result = result.substring(result.indexOf(HEADER_SEPARATION) + 1);
 
@@ -102,7 +101,7 @@ public final class ClientThread extends CommunicationThread {
             Thread.currentThread().interrupt();
         }
 
-        System.out.println("End of thread client");
+        Logger.Debug(Logger.CATEGORY_NETWORK, "End of thread client");
     }
 
     public boolean hasTimeOut(){

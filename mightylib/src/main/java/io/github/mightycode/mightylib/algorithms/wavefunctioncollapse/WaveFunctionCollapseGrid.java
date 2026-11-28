@@ -137,7 +137,6 @@ public final class WaveFunctionCollapseGrid {
 
                         minimumPossibleTilePositions.get(newSize).add(newPos);
 
-                        //System.out.println("New size list " + minimumPossibleTilePositions.get(newSize).size());
                     }
                 }
             }

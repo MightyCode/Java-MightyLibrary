@@ -189,7 +189,7 @@ public final class ContextManager {
             gamepadManager.init();
             String mappings = ReadMappings(resourceSources);
             if (mappings != null && gamepadManager.addMappings(mappings))
-                System.out.println("--Gamepad mappings loaded from " + GamepadManager.MAPPINGS_FILE);
+                Logger.Info(Logger.CATEGORY_INPUT, "Gamepad mappings loaded from " + GamepadManager.MAPPINGS_FILE);
         }
 
         return gamepadManager;
@@ -252,7 +252,7 @@ public final class ContextManager {
 
     // The scene, the windows and the batches of the scene of a secondary context are freed, the others go on
     private void closeContext(Context context) {
-        System.out.println("--Close context " + context.getName());
+        Logger.Info(Logger.CATEGORY_ENGINE, "Close context " + context.getName());
         contexts.remove(context);
 
         context.unloadViews();

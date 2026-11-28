@@ -18,15 +18,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Guard of the rule "the prefix -- is added by Logger" (CLAUDE.md, logs of the engine): no message given to
- * Logger.LogException, Logger.Error or Logger.Warn starts with "--", whose line would start with "----" (the
+ * Logger.LogException, Logger.Error, Logger.Warn, Logger.Info, Logger.Debug or Logger.Log starts with "--", whose line would start with "----" (the
  * registration of the plugins in Engine and the redraw of a window in Context did, fixed in November 2026). Read
  * from the sources of the library and of the demo (working directory of the tests = folder of the module).
  */
 class LoggerPrefixTest {
-    // The message is the first argument of LogException, the second of Error and Warn (after the category), possibly
-    // on the next line
+    // The message is the first argument of LogException, the second of Error, Warn, Info and Debug (after the
+    // category), the third of Log (after the level and the category), possibly on the next line
     static final Pattern PREFIXED = Pattern.compile(
-            "Logger\\.(?:LogException|Error|Warn)\\(\\s*(?:[\\w.]+\\s*,\\s*)?\"--");
+            "Logger\\.(?:LogException|Error|Warn|Info|Debug|Log)\\(\\s*(?:[\\w.]+\\s*,\\s*){0,2}\"--");
 
     @Test
     void noMessageGivenToTheLoggerHasItsPrefix() throws IOException {
@@ -41,6 +41,8 @@ class LoggerPrefixTest {
         assertTrue(PREFIXED.matcher("Logger.LogException(\"--The registration failed\", e);").find());
         assertTrue(PREFIXED.matcher("Logger.Error(Logger.CATEGORY_GL,\n        \"--Uniform not found\");").find());
         assertTrue(PREFIXED.matcher("Logger.Warn(CATEGORY, \"--Unknown property\");").find());
+        assertTrue(PREFIXED.matcher("Logger.Info(Logger.CATEGORY_ENGINE, \"--Start program\");").find());
+        assertTrue(PREFIXED.matcher("Logger.Log(ELogLevel.DEBUG, CATEGORY,\n \"--Loading\");").find());
         assertTrue(!PREFIXED.matcher("Logger.Warn(CATEGORY, \"Unknown property --x\");").find());
         assertTrue(!PREFIXED.matcher("System.out.println(\"--Load batch\");").find());
     }

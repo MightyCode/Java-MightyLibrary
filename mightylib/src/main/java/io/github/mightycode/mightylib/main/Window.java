@@ -121,7 +121,7 @@ public final class Window {
             return;
         }
 
-        System.out.println("\nWindow with id : " + info.windowId + " created (" + display + ")");
+        Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " created (" + display + ")");
 
         // Placed while still hidden (on Wayland the compositor places it)
         if (!fullscreen && WindowPlatform.CanPlaceWindows()) {
@@ -265,7 +265,7 @@ public final class Window {
 
         // The screen may give a close resolution only
         readFramebufferSize();
-        System.out.println("--Window \"" + info.windowName + "\" : " + display + ", " + info.size.x + "x" + info.size.y);
+        Logger.Info(Logger.CATEGORY_ENGINE, "Window \"" + info.windowName + "\" : " + display + ", " + info.size.x + "x" + info.size.y);
     }
 
     // Called while the system restores the window: placed out of it, at the next frame
@@ -366,7 +366,7 @@ public final class Window {
             // Callbacks set on this window (inputs, framebuffer size): their native part is freed with it
             Callbacks.glfwFreeCallbacks(info.windowId);
             glfwDestroyWindow(info.windowId);
-            System.out.println("Window with id : " + info.windowId + " deleted");
+            Logger.Info(Logger.CATEGORY_ENGINE, "Window with id : " + info.windowId + " deleted");
             info.windowId = 0;
         }
     }

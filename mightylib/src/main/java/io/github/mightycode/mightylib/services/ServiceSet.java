@@ -50,7 +50,7 @@ public final class ServiceSet {
 
             IServiceFactory<?> override = overrides.get(declaration.key());
             if (override != null)
-                System.out.println("--Service " + declaration + " overridden by a launch option");
+                Logger.Info(Logger.CATEGORY_ENGINE, "Service " + declaration + " overridden by a launch option");
 
             IEngineService service = tryCreate(engine, declaration,
                     override != null ? override : declaration.factory(), "",
@@ -60,7 +60,7 @@ public final class ServiceSet {
                 service = tryCreate(engine, declaration, declaration.fallbackFactory(), "fallback of ", false);
                 fallback = service != null;
                 if (fallback)
-                    System.out.println("--Service " + declaration.key() + ": fallback to "
+                    Logger.Info(Logger.CATEGORY_ENGINE, "Service " + declaration.key() + ": fallback to "
                             + service.getClass().getSimpleName());
             }
 

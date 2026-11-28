@@ -202,43 +202,27 @@ public final class GenDeleteResources {
         return all;
     }
 
-    public static void PrintList(EGraphicResources graphicResources) {
+    // The ids alive of one kind, on one line
+    public static String Describe(EGraphicResources graphicResources) {
         switch (graphicResources) {
             case VertexArrayBuffer:
-                System.out.print("VertexArrayObjects (VAOs): ");
-                TableDebug.printi(PerContext(GLContext::vertexArrays));
-                break;
+                return "VertexArrayObjects (VAOs): " + TableDebug.Of(PerContext(GLContext::vertexArrays));
             case VertexBufferObject:
-                System.out.print("VertexBufferObjects (VBOs): ");
-                TableDebug.printi(VBOs);
-                break;
+                return "VertexBufferObjects (VBOs): " + TableDebug.Of(VBOs);
             case ElementBufferObject:
-                System.out.print("ElementBufferObjects (EBOs): ");
-                TableDebug.printi(EBOs);
-                break;
+                return "ElementBufferObjects (EBOs): " + TableDebug.Of(EBOs);
             case PixelBufferObject:
-                System.out.print("PixelBufferObjects (PBOs): ");
-                TableDebug.printi(PBOs);
-                break;
+                return "PixelBufferObjects (PBOs): " + TableDebug.Of(PBOs);
             case Texture:
-                System.out.print("Textures: ");
-                TableDebug.printi(Textures);
-                break;
+                return "Textures: " + TableDebug.Of(Textures);
             case FramebufferObject:
-                System.out.print("FramebufferObjects (FBOs): ");
-                TableDebug.printi(PerContext(GLContext::framebuffers));
-                break;
+                return "FramebufferObjects (FBOs): " + TableDebug.Of(PerContext(GLContext::framebuffers));
             case RenderBufferObject:
-                System.out.print("RenderBufferObjects (RBOs): ");
-                TableDebug.printi(PerContext(GLContext::renderbuffers));
-                break;
+                return "RenderBufferObjects (RBOs): " + TableDebug.Of(PerContext(GLContext::renderbuffers));
             case Program:
-                System.out.print("Programs: ");
-                TableDebug.printi(Programs);
-                break;
+                return "Programs: " + TableDebug.Of(Programs);
             default:
-                System.out.print("Unknown resource type.");
-                break;
+                return "Unknown resource type.";
         }
     }
 
@@ -270,9 +254,11 @@ public final class GenDeleteResources {
         }
     }
 
-    public static void PrintAll() {
-        for (EGraphicResources g : EGraphicResources.values()) {
-            PrintList(g);
-        }
+    // One line per kind
+    public static String DescribeAll() {
+        StringBuilder text = new StringBuilder();
+        for (EGraphicResources g : EGraphicResources.values())
+            text.append(text.length() == 0 ? "" : "\n").append(Describe(g));
+        return text.toString();
     }
 }

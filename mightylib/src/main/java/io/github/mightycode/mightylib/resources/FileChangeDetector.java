@@ -249,7 +249,7 @@ final class FileChangeDetector {
         if (current == MISSING) {
             pending.remove(path);
             if (known != MISSING && reportedMissing.add(path))
-                System.out.println("--Watch: " + path + " no longer exists, previous version kept");
+                Logger.Info(Logger.CATEGORY_RESOURCES, "Watch: " + path + " no longer exists, previous version kept");
             return;
         }
         reportedMissing.remove(path);

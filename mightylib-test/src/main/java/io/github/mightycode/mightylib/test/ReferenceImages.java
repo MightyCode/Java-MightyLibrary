@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Assumptions;
 
 import java.io.IOException;
@@ -33,6 +34,8 @@ public final class ReferenceImages {
     static final String RESOURCES = "references/";
     static final Path DEFAULT_FOLDER = Paths.get("src", "test", "resources", "references");
     static final Path FAILURE_FOLDER = Paths.get("target", "references");
+    // Category of the lines read by tools/references.py ("--Reference updated|unchanged ...")
+    private static final String CATEGORY = "test";
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final String UPDATE_COMMAND = "python tools/references.py --update";
 
@@ -144,18 +147,18 @@ public final class ReferenceImages {
         String reference = key + "/" + name;
         if (previous == null) {
             writePng(image, file);
-            System.out.println("--Reference updated " + reference + " (new)");
+            Logger.Info(CATEGORY, "Reference updated " + reference + " (new)");
             return;
         }
 
         ImageComparison comparison = ImageComparison.compare(previous, image, tolerance);
         if (comparison.matches()) {
-            System.out.println("--Reference unchanged " + reference);
+            Logger.Info(CATEGORY, "Reference unchanged " + reference);
             return;
         }
 
         writePng(image, file);
-        System.out.println("--Reference updated " + reference + " (" + (comparison.isSameSize()
+        Logger.Info(CATEGORY, "Reference updated " + reference + " (" + (comparison.isSameSize()
                 ? comparison.differentPixels() + " different pixels" : comparison.describe()) + ")");
     }
 

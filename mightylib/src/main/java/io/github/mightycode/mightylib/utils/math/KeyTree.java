@@ -56,12 +56,11 @@ public final class KeyTree<K, V>  {
         return Collections.unmodifiableList(values);
     }
 
-    public void printTree(String nameOfObjet){
-        System.out.println("Size of " + nameOfObjet + " : " + keys.size());
-
-        for (KeyTreeNode<K, V> node : values){
-            System.out.print("-> ");
-            node.printNode();
-        }
+    // Its size, then one line per node
+    public String describe(String nameOfObjet){
+        StringBuilder text = new StringBuilder("Size of ").append(nameOfObjet).append(" : ").append(keys.size());
+        for (KeyTreeNode<K, V> node : values)
+            text.append("\n-> ").append(node.describe());
+        return text.toString();
     }
 }

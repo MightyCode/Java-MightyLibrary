@@ -150,9 +150,9 @@ public final class GamepadManager {
         }
 
         if (gamepad.isMapped()) {
-            System.out.println("--Gamepad connected : " + gamepad);
+            Logger.Info(Logger.CATEGORY_INPUT, "Gamepad connected : " + gamepad);
         } else {
-            System.out.println("--Joystick " + gamepad.getId() + " connected without gamepad mapping : " + gamepad.getName()
+            Logger.Info(Logger.CATEGORY_INPUT, "Joystick " + gamepad.getId() + " connected without gamepad mapping : " + gamepad.getName()
                     + ", GUID " + gamepad.getGuid() + " (add an SDL_GameControllerDB line with GamepadManager.addMappings)");
         }
     }
@@ -168,7 +168,7 @@ public final class GamepadManager {
         if (player != Gamepad.NO_PLAYER && player < players.size() && players.get(player) == gamepad)
             players.set(player, null);
 
-        System.out.println("--Gamepad disconnected : " + gamepad);
+        Logger.Info(Logger.CATEGORY_INPUT, "Gamepad disconnected : " + gamepad);
     }
 
     private int firstFreePlayer() {

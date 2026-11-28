@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTree;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
@@ -49,6 +50,6 @@ final class GainTree {
     }
 
     void print() {
-        tree.printTree("List of gains");
+        Logger.Info(Logger.CATEGORY_SOUND, tree.describe("List of gains"));
     }
 }

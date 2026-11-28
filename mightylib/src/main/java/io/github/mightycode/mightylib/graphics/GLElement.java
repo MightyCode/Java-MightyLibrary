@@ -148,7 +148,8 @@ public abstract class GLElement implements LoadingElement {
 
         // Only printed once the dependencies are ready and once per element, even if loaded in several steps
         if (!loadStarted) {
-            System.out.println("Loading gl (" + this.getClass().getSimpleName() + ") " + this.getName());
+            if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+                Logger.Debug(Logger.CATEGORY_GL, "Loading gl (" + this.getClass().getSimpleName() + ") " + this.getName());
             loadStarted = true;
         }
 
@@ -220,7 +221,8 @@ public abstract class GLElement implements LoadingElement {
     public abstract void unload(int remainingMilliseconds);
 
     void unloadByResource(int remainingMilliseconds) {
-        System.out.println("Gl Elements Unloading " + this.getClass().getSimpleName() + " = " + this.getName());
+        if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+            Logger.Debug(Logger.CATEGORY_GL, "Unloading gl (" + this.getClass().getSimpleName() + ") " + this.getName());
         if (reference != 0)
             return;
 

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.utils.Logger;
 import java.util.Objects;
 
 /**
@@ -19,7 +20,7 @@ final class Replaceable<V> {
     void set(String plugin, V value) {
         Objects.requireNonNull(value, kind);
         if (this.value != null)
-            System.out.println("--" + kind + " of " + this.plugin + " replaced by " + plugin);
+            Logger.Info(Logger.CATEGORY_ENGINE, kind + " of " + this.plugin + " replaced by " + plugin);
 
         this.value = value;
         this.plugin = plugin;

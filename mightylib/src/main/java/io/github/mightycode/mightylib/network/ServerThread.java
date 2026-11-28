@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.network;
 
+import io.github.mightycode.mightylib.utils.Logger;
+
 public abstract class ServerThread extends CommunicationThread{
     private ServerTcp server;
     private final boolean listening;
@@ -12,7 +14,7 @@ public abstract class ServerThread extends CommunicationThread{
     @Override
     public void setup(String configurationName){
         super.setup(configurationName);
-        System.out.println("[Debug] Setting up the server...");
+        Logger.Debug(Logger.CATEGORY_NETWORK, "Setting up the server...");
         server = new ServerTcp(this.configuration);
         server.tryCreateConnection();
     }

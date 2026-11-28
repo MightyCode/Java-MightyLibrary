@@ -32,6 +32,8 @@ public final class Logger {
     public static final String CATEGORY_INPUT = "input";
     public static final String CATEGORY_CONFIG = "config";
     public static final String CATEGORY_PLAYER_DATA = "playerData";
+    public static final String CATEGORY_SCENES = "scenes";
+    public static final String CATEGORY_NETWORK = "network";
 
     /** Global threshold at the start, and after {@link #ResetLevels}. */
     public static final ELogLevel DEFAULT_LEVEL = ELogLevel.INFO;
@@ -121,7 +123,8 @@ public final class Logger {
     /** The categories of the engine, the ones with a threshold and the ones of the messages sent so far, sorted. */
     public static SortedSet<String> KnownCategories() {
         SortedSet<String> known = new TreeSet<>(List.of(CATEGORY_ENGINE, CATEGORY_GL, CATEGORY_SOUND,
-                CATEGORY_RESOURCES, CATEGORY_SHADERS, CATEGORY_INPUT, CATEGORY_CONFIG, CATEGORY_PLAYER_DATA));
+                CATEGORY_RESOURCES, CATEGORY_SHADERS, CATEGORY_INPUT, CATEGORY_CONFIG, CATEGORY_PLAYER_DATA, CATEGORY_SCENES,
+                CATEGORY_NETWORK));
         known.addAll(SEEN_CATEGORIES);
         known.addAll(CATEGORY_LEVELS.keySet());
         return known;

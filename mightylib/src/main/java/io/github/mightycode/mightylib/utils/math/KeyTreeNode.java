@@ -28,13 +28,7 @@ public final class KeyTreeNode<K, V> {
         return parent;
     }
 
-    public void printNode(){
-        System.out.print(key + " : " + value);
-
-        if (parent != null){
-            System.out.print(" child of " + parent.getKey());
-        }
-
-        System.out.println();
+    public String describe(){
+        return key + " : " + value + (parent != null ? " child of " + parent.getKey() : "");
     }
 }
