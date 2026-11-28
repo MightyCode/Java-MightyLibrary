@@ -1,0 +1,89 @@
+package io.github.mightycode.mightylib.utils.enginecommand.internal;
+
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Locale;
+import java.util.Map;
+
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
+
+// The thresholds of the Logger channel: the global one and the ones of the categories
+public final class LogGenCom extends BaseCommand {
+    public static final String COMMAND_NAME = "log";
+
+    public LogGenCom() {
+        super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
+                "The log of the engine: thresholds of the levels, global and by category");
+    }
+
+    @Override
+    protected void syntax(CommandNode root) {
+        // A category no message used yet is accepted: its messages may come later
+        Option category = Option.of("category", "The threshold of this category instead of the global one")
+                .value("category", suggest(Logger::KnownCategories));
+
+        root.then(literal("level", "The thresholds: messages under the threshold of their category are dropped")
+                .executes("The global threshold and the ones of the categories", context -> list())
+                .then(literal("reset", "Back to the default thresholds (all of them, or the one of the category)")
+                        .option(category)
+                        .executes(context -> reset(context.getOr("category", null))))
+                .then(argument("level", enumOf(ELogLevel.class), "debug, info, warning or error")
+                        .option(category)
+                        .executes("Sets the threshold",
+                                context -> set(context.get("level"), context.getOr("category", null)))));
+    }
+
+    private static CommandResult list() {
+        ELogLevel global = Logger.GetLevel();
+        Map<String, ELogLevel> categories = Logger.CategoryLevels();
+
+        StringBuilder message = new StringBuilder("Global threshold: ").append(Name(global));
+        JSONObject byCategory = new JSONObject();
+        for (Map.Entry<String, ELogLevel> entry : categories.entrySet()) {
+            message.append("\n  ").append(entry.getKey()).append(": ").append(Name(entry.getValue()));
+            byCategory.put(entry.getKey(), Name(entry.getValue()));
+        }
+
+        JSONObject data = new JSONObject();
+        data.put("global", Name(global));
+        data.put("categories", byCategory);
+        data.put("known", new JSONArray(Logger.KnownCategories()));
+        return CommandResult.ok(message.toString(), data);
+    }
+
+    private static CommandResult set(ELogLevel level, String category) {
+        if (category == null) {
+            Logger.SetLevel(level);
+            return CommandResult.ok("Global threshold: " + Name(level));
+        }
+
+        Logger.SetLevel(category, level);
+        return CommandResult.ok("Threshold of " + category + ": " + Name(level));
+    }
+
+    private static CommandResult reset(String category) {
+        if (category == null) {
+            Logger.ResetLevels();
+            return CommandResult.ok("Thresholds reset, global threshold: " + Name(Logger.GetLevel()));
+        }
+
+        Logger.SetLevel(category, null);
+        return CommandResult.ok("Threshold of " + category + " reset: " + Name(Logger.GetLevel(category))
+                + " (the global one)");
+    }
+
+    private static String Name(ELogLevel level) {
+        return level.name().toLowerCase(Locale.ROOT);
+    }
+}
