@@ -157,6 +157,19 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void anInvalidLogLevelOptionIsAProblemOfTheEngine(@TempDir Path resources) {
+        System.setProperty(EngineConfig.LOG_LEVEL_PROPERTY, "info,gl=verbose");
+        try {
+            OutputCapture.errorsOf(() -> start(resources));
+
+            List<LogEntry> warnings = engine.problems().last(ELogLevel.WARNING, 10);
+            assertTrue(warnings.stream().anyMatch(entry -> entry.message().contains("gl=verbose")), warnings.toString());
+        } finally {
+            System.clearProperty(EngineConfig.LOG_LEVEL_PROPERTY);
+        }
+    }
+
+    @Test
     void ticksAndFramesRunWithoutWindow(@TempDir Path resources) {
         Engine started = start(resources);
 

@@ -357,14 +357,15 @@ public final class Engine implements IView {
      */
     private int setupCore(IGLElementSink headlessSink) {
         headless = headlessSink != null;
-        // The thresholds of the process are the ones of this engine, from its first message
+        problems.install();
+        if (!underTest)
+            problemFile.install();
+        // The thresholds of the process are the ones of this engine; after the listeners of problems: reading the
+        // option -Dmightylib.logs.level reports its invalid items
         Logger.ResetLevels();
         Logger.SetLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
             Logger.SetLevel(category.getKey(), category.getValue());
-        problems.install();
-        if (!underTest)
-            problemFile.install();
         // The uncaught exceptions of the threads of the game too, unless it handles them itself
         EngineThreads.installDefaultHandler();
         config.validate(!headless);
