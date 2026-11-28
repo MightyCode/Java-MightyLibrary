@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 import io.github.mightycode.mightylib.main.Workers;
+import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -59,12 +60,19 @@ class EngineThreadsTest {
 
     @Test
     void aTaskOfTheWorkersThatThrowsIsAnError() throws InterruptedException {
-        Workers.execute(() -> {
-            Thread.currentThread().setName("EngineThreadsTest-worker");
-            throw new IllegalStateException("worker");
-        });
+        boolean poolExisted = Workers.getThreadCount() > 0;
+        try {
+            Workers.execute(() -> {
+                Thread.currentThread().setName("EngineThreadsTest-worker");
+                throw new IllegalStateException("worker");
+            });
 
-        assertEquals("worker", next().error().getMessage());
+            assertEquals("worker", next().error().getMessage());
+        } finally {
+            // Created by this test: stopped, a later engine starts the pool with its own size
+            if (!poolExisted)
+                WorkersTestAccess.stop();
+        }
     }
 
     @Test
