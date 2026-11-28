@@ -304,6 +304,24 @@ class PlayerDataTest {
     }
 
     @Test
+    void aFinishedOperationIsNotPending() {
+        ManualExecutor executor = new ManualExecutor();
+        PlayerData data = new PlayerData(folder, executor);
+        List<Map<String, String>> seen = new ArrayList<>();
+        List<List<String>> notFinished = new ArrayList<>();
+
+        // Its future completes on the worker before the file leaves the queues: the operation is done all the same
+        data.delete("a.json").thenRun(() -> {
+            seen.add(data.pending());
+            notFinished.add(data.awaitPending(0, TimeUnit.MILLISECONDS));
+        });
+        executor.runAll();
+
+        assertEquals(List.of(Map.of()), seen);
+        assertEquals(List.of(List.of()), notFinished);
+    }
+
+    @Test
     void aRootIsNotAFile() {
         Path root = Path.of("").toAbsolutePath().getRoot();
         assertThrows(IOException.class, () -> PlayerData.WriteAtomically(root, new byte[0]));

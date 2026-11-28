@@ -379,7 +379,9 @@ public final class PlayerData {
         Map<String, String> pending = new TreeMap<>();
         for (Map.Entry<Path, FileQueue> entry : files.entrySet()) {
             Operation operation = entry.getValue().next != null ? entry.getValue().next : entry.getValue().running;
-            pending.put(logical(entry.getKey()), operation == null ? "write" : operation.name());
+            // None: the last one is done, its worker completes its futures before the file leaves the queues
+            if (operation != null)
+                pending.put(logical(entry.getKey()), operation.name());
         }
 
         return pending;
