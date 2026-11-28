@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.color;
 
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -49,7 +50,7 @@ class ColorServiceConfigTest {
                 .add(ResourceSources.GAME_OWNER, new FolderSource(game))
                 .add(ResourceSources.PLAYER_OWNER, new FilteredSource(new FolderSource(player), ConfigDataLoader.FOLDER))
                 .build();
-        resources = new Resources(new Resources.AllResourcesMethod(), 2, sources, List.of(new ConfigDataLoader()));
+        resources = new Resources(new Resources.AllResourcesMethod(), 2, sources, List.of(new ConfigDataLoader(new PlayerData(player))));
         service = new ColorService(ERenderColorSpace.GAMMA, resources);
 
         // Nothing before the data exist

@@ -234,8 +234,7 @@ public final class PlayerData {
      * A temporary file next to it, renamed: the file is never half written. Its folders are created.
      * @throws IOException if it can't be written (a root, a file in the place of a folder, no right, disk full)
      */
-    @API(status = INTERNAL)
-    public static void WriteAtomically(Path file, byte[] content) throws IOException {
+    static void WriteAtomically(Path file, byte[] content) throws IOException {
         Path absolute = file.toAbsolutePath();
         Path parent = absolute.getParent();
         Path name = absolute.getFileName();

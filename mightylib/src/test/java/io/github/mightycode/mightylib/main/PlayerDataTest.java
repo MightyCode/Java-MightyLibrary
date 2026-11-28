@@ -14,9 +14,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -42,32 +40,6 @@ class PlayerDataTest {
         if (pool != null) {
             pool.shutdownNow();
             assertTrue(pool.awaitTermination(5, TimeUnit.SECONDS));
-        }
-    }
-
-    // Runs the tasks when the test says: the worker is "blocked" until then
-    private static final class ManualExecutor implements java.util.concurrent.Executor {
-        private final Deque<Runnable> tasks = new ArrayDeque<>();
-
-        @Override
-        public synchronized void execute(Runnable task) {
-            tasks.addLast(task);
-        }
-
-        synchronized int size() {
-            return tasks.size();
-        }
-
-        void runAll() {
-            while (true) {
-                Runnable task;
-                synchronized (this) {
-                    task = tasks.pollFirst();
-                }
-                if (task == null)
-                    return;
-                task.run();
-            }
         }
     }
 

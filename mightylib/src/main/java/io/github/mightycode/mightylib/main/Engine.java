@@ -364,7 +364,7 @@ public final class Engine implements IView {
         System.out.println("--Register the plugins.");
         try {
             registrations = EngineRegistry.Collect(new EnginePlugin(config,
-                    () -> hasService(EngineServices.SHADERS) ? shaders() : null, access != null && !headless),
+                    () -> hasService(EngineServices.SHADERS) ? shaders() : null, playerData, access != null && !headless),
                     config.getPlugins());
         } catch (RuntimeException e) {
             Logger.LogException("The registration of the plugins failed", e);

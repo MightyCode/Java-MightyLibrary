@@ -2,20 +2,16 @@ package io.github.mightycode.mightylib.resources.config;
 
 import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.main.PlayerData;
-import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A configuration in layers, configs/<name>.json: the defaults of every source (engine, game, mods) merged key by key
@@ -23,7 +19,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * ResourceSources.PLAYER_OWNER), the only one written: it holds only the keys the player changed.
  *
  * <p>Read with typed getters and a default ("gamma", or "a.b" for a key of an object). set and remove change the
- * player's layer at once and write it on a worker (a temporary file, then renamed). Watched like the other resources:
+ * player's layer at once and write it by the data of the player (PlayerData: on a worker, atomically, the latest
+ * version only). Watched like the other resources:
  * a file changed on the disk reads the data again (getVersion changes). A layer that can't be read is ignored with a
  * line naming its file: the values of the other layers stay. Main thread.
  */
@@ -37,12 +34,8 @@ public final class ConfigData extends SingleSourceDataType {
     private boolean invalidPlayerLayer;
     // Null: no layer of the player (nothing is written)
     private Path playerFile;
-
-    // The content to write and its version; the worker writes only the latest one
-    private final AtomicReference<PendingWrite> pending = new AtomicReference<>();
-    private final Object writeLock = new Object();
-    private long writtenVersion;
-    private long requestedVersion;
+    // Writes the player's layer (the latest version only); null: never written
+    private PlayerData writer;
 
     public ConfigData(String name) {
         super(TYPE_SET_UP.THREAD_CONTEXT, name, PathOf(name));
@@ -88,17 +81,22 @@ public final class ConfigData extends SingleSourceDataType {
         Path otherFile = other.playerFile;
         other.playerFile = playerFile;
         playerFile = otherFile;
+
+        PlayerData otherWriter = other.writer;
+        other.writer = writer;
+        writer = otherWriter;
     }
 
     // Called by the loader (worker) with what it read
     void setRead(JSONObject defaults, JSONObject player, List<String> layers, List<String> invalidLayers,
-                 boolean invalidPlayerLayer, Path playerFile) {
+                 boolean invalidPlayerLayer, Path playerFile, PlayerData writer) {
         this.defaults = defaults;
         this.player = player;
         this.layers = List.copyOf(layers);
         this.invalidLayers = List.copyOf(invalidLayers);
         this.invalidPlayerLayer = invalidPlayerLayer;
         this.playerFile = playerFile;
+        this.writer = writer;
     }
 
     @Override
@@ -176,7 +174,8 @@ public final class ConfigData extends SingleSourceDataType {
 
     /**
      * Sets a value of the player (a number, a boolean or a string; "a.b" in an object) and writes the player's layer.
-     * The future completes once the file is written (at once when nothing is written).
+     * The future completes once the file is written (at once when nothing is written); it fails with the IOException
+     * if the file can't be written (a WARNING of the category playerData).
      *
      * @throws IllegalArgumentException for another type of value
      */
@@ -218,7 +217,7 @@ public final class ConfigData extends SingleSourceDataType {
     private CompletableFuture<Void> changed() {
         merged = Merge(defaults, player);
 
-        if (playerFile == null) {
+        if (playerFile == null || writer == null) {
             Logger.Warn(Logger.CATEGORY_CONFIG, "Config " + getDataName() + ": no layer of the player, the change is not saved");
             return CompletableFuture.completedFuture(null);
         }
@@ -228,24 +227,8 @@ public final class ConfigData extends SingleSourceDataType {
             return CompletableFuture.completedFuture(null);
         }
 
-        pending.set(new PendingWrite(++requestedVersion, playerFile, player.toString(4)));
-        return Workers.run(this::writeLatest);
-    }
-
-    // On a worker: the latest content only, never an older one after a newer one
-    private void writeLatest() {
-        synchronized (writeLock) {
-            PendingWrite write = pending.get();
-            if (write == null || write.version <= writtenVersion)
-                return;
-
-            try {
-                PlayerData.WriteAtomically(write.file, write.content.getBytes(StandardCharsets.UTF_8));
-            } catch (IOException e) {
-                Logger.LogException("Can't write the configuration " + write.file, e);
-            }
-            writtenVersion = write.version;
-        }
+        // The data of the player writes only the latest version of the file
+        return writer.write(path(), player.toString(4));
     }
 
     private void checkMainThread() {
@@ -320,17 +303,5 @@ public final class ConfigData extends SingleSourceDataType {
             return new JSONArray(((JSONArray) value).toList());
 
         return value;
-    }
-
-    private static final class PendingWrite {
-        final long version;
-        final Path file;
-        final String content;
-
-        PendingWrite(long version, Path file, String content) {
-            this.version = version;
-            this.file = file;
-            this.content = content;
-        }
     }
 }

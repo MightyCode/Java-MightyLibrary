@@ -42,12 +42,15 @@ final class EnginePlugin implements IPlugin {
     private final EngineConfig config;
     // A service, created after the registration: read by the loader of the shaders when it works
     private final Supplier<IShaderService> shaderService;
+    // Writes the player's layers of the configurations
+    private final PlayerData playerData;
     // The player has access to the commands (EngineConfig.getCommandAccess, resolved once)
     private final boolean console;
 
-    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, boolean console) {
+    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, PlayerData playerData, boolean console) {
         this.config = config;
         this.shaderService = shaderService;
+        this.playerData = playerData;
         this.console = console;
     }
 
@@ -58,7 +61,7 @@ final class EnginePlugin implements IPlugin {
 
     @Override
     public void register(EngineRegistry registry) {
-        registry.resources().addAll(LibraryLoaders.mandatory(shaderService));
+        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, playerData));
         // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
         String engineFolder = config.getEngineResourcesFolder();
         if (engineFolder != null)

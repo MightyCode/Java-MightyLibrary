@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollap
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.shader.ShaderLoader;
 import io.github.mightycode.mightylib.graphics.text.FontLoader;
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.animation.AnimationDataLoader;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -17,6 +18,7 @@ import io.github.mightycode.mightylib.resources.texture.IconLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -49,8 +51,9 @@ public final class LibraryLoaders {
      * registry.resources().replace).
      * @param shaderService read by the loader of the shaders when it works (the services are created after the
      *                      registration of the plugins)
+     * @param playerData    writes the player's layers of the configurations (Engine.playerData())
      */
-    public static List<ResourceLoader> mandatory(Supplier<IShaderService> shaderService) {
+    public static List<ResourceLoader> mandatory(Supplier<IShaderService> shaderService, PlayerData playerData) {
         List<ResourceLoader> loaders = new ArrayList<>();
         loaders.add(new ShaderLoader(shaderService));
         loaders.add(new IconLoader());
@@ -58,7 +61,7 @@ public final class LibraryLoaders {
         loaders.add(new AnimationDataLoader());
         loaders.add(new FontLoader());
         loaders.add(new JSONLoader());
-        loaders.add(new ConfigDataLoader());
+        loaders.add(new ConfigDataLoader(playerData));
         loaders.add(new BatchLoader());
         return loaders;
     }
@@ -69,7 +72,8 @@ public final class LibraryLoaders {
             if (loader.getType().equals(type))
                 return loader.getClass().getSimpleName();
         }
-        for (ResourceLoader loader : mandatory(() -> null)) {
+        // Only the types are read: nothing is written in this data of the player
+        for (ResourceLoader loader : mandatory(() -> null, new PlayerData(Path.of("")))) {
             if (loader.getType().equals(type))
                 return loader.getClass().getSimpleName();
         }
