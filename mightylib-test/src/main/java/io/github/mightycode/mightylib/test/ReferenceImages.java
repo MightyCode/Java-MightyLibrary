@@ -34,8 +34,8 @@ public final class ReferenceImages {
     static final String RESOURCES = "references/";
     static final Path DEFAULT_FOLDER = Paths.get("src", "test", "resources", "references");
     static final Path FAILURE_FOLDER = Paths.get("target", "references");
-    // Category of the lines read by tools/references.py ("--Reference updated|unchanged ...")
-    private static final String CATEGORY = "test";
+    // Category of the lines read by tools/references.py ("--Reference updated|unchanged ..."), INFO in a test engine
+    private static final String CATEGORY = TestEngine.LOG_CATEGORY;
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
     private static final String UPDATE_COMMAND = "python tools/references.py --update";
 

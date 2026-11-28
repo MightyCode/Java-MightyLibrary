@@ -9,6 +9,8 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -77,6 +79,19 @@ class HeadlessTestEngineTest {
             assertTrue(dot.isLoaded());
             assertNotNull(engine.glElementRequests());
             assertTrue(KitEngineAccess.isStrictResources(engine.engine()));
+        }
+    }
+
+    // The lines "--Reference ..." of the kit stay printed when a game raises its global threshold (tools/references.py)
+    @Test
+    void theCategoryOfTheKitStaysAtInfoUnlessTheGameSetsIt(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(ELogLevel.WARNING)).start()) {
+            assertEquals(ELogLevel.WARNING, Logger.GetLevel());
+            assertEquals(ELogLevel.INFO, Logger.GetLevel(TestEngine.LOG_CATEGORY));
+        }
+        try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(TestEngine.LOG_CATEGORY, ELogLevel.ERROR))
+                .start()) {
+            assertEquals(ELogLevel.ERROR, Logger.GetLevel(TestEngine.LOG_CATEGORY));
         }
     }
 
