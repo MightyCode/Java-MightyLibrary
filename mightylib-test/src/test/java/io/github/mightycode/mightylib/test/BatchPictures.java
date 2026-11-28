@@ -119,28 +119,7 @@ final class BatchPictures {
 
         // A picture of draw as an image of the kit (rows from the top)
         CapturedImage image(ByteBuffer picture) {
-            int[] rgb = new int[size.x * size.y];
-            for (int y = 0; y < size.y; ++y) {
-                for (int x = 0; x < size.x; ++x) {
-                    int index = (x + (size.y - 1 - y) * size.x) * 4;
-                    rgb[x + y * size.x] = ((picture.get(index) & 0xFF) << 16)
-                            | ((picture.get(index + 1) & 0xFF) << 8) | (picture.get(index + 2) & 0xFF);
-                }
-            }
-            return CapturedImage.of(size.x, size.y, rgb);
-        }
-
-        // The alpha of a picture of draw as a grey image (rows from the top): a framebuffer has a defined alpha,
-        // unlike a window, and a draw that writes a wrong one must show
-        CapturedImage alphaImage(ByteBuffer picture) {
-            int[] grey = new int[size.x * size.y];
-            for (int y = 0; y < size.y; ++y) {
-                for (int x = 0; x < size.x; ++x) {
-                    int alpha = picture.get((x + (size.y - 1 - y) * size.x) * 4 + 3) & 0xFF;
-                    grey[x + y * size.x] = (alpha << 16) | (alpha << 8) | alpha;
-                }
-            }
-            return CapturedImage.of(size.x, size.y, grey);
+            return CapturedImage.ofGLPixels(size.x, size.y, picture);
         }
 
         // Two pictures of draw within the tolerance, their colors and their alpha; the comparison of the colors for
@@ -148,8 +127,8 @@ final class BatchPictures {
         ImageComparison assertSame(ByteBuffer expected, ByteBuffer actual, ImageTolerance tolerance, String what) {
             ImageComparison comparison = ImageComparison.compare(image(expected), image(actual), tolerance);
             comparison.assertMatches(what);
-            ImageComparison.compare(alphaImage(expected), alphaImage(actual), tolerance)
-                    .assertMatches(what + ", alpha");
+            ImageComparison.compare(CapturedImage.alphaOfGLPixels(size.x, size.y, expected),
+                    CapturedImage.alphaOfGLPixels(size.x, size.y, actual), tolerance).assertMatches(what + ", alpha");
             return comparison;
         }
 

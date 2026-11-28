@@ -8,6 +8,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -86,5 +87,28 @@ class CapturedImageTest {
         assertEquals(0xFFFFFF, part.rgb(1, 1));
         assertThrows(IllegalArgumentException.class, () -> sample().crop(2, 0, 2, 1));
         assertThrows(IllegalArgumentException.class, () -> sample().crop(0, 0, 0, 1));
+    }
+
+    @Test
+    void thePixelsReadByGLAreTurnedTopUp() {
+        // 2x2, rows from the bottom as glReadPixels gives them: bottom row red then green, top row blue then white
+        ByteBuffer pixels = ByteBuffer.wrap(new byte[]{
+                (byte) 255, 0, 0, 10, 0, (byte) 255, 0, 20,
+                0, 0, (byte) 255, 30, (byte) 255, (byte) 255, (byte) 255, (byte) 255});
+
+        CapturedImage colors = CapturedImage.ofGLPixels(2, 2, pixels);
+        assertEquals(0x0000FF, colors.rgb(0, 0));
+        assertEquals(0xFFFFFF, colors.rgb(1, 0));
+        assertEquals(0xFF0000, colors.rgb(0, 1));
+        assertEquals(0x00FF00, colors.rgb(1, 1));
+
+        CapturedImage alpha = CapturedImage.alphaOfGLPixels(2, 2, pixels);
+        assertEquals(0x1E1E1E, alpha.rgb(0, 0));
+        assertEquals(0xFFFFFF, alpha.rgb(1, 0));
+        assertEquals(0x0A0A0A, alpha.rgb(0, 1));
+        assertEquals(0x141414, alpha.rgb(1, 1));
+
+        assertThrows(IllegalArgumentException.class, () -> CapturedImage.ofGLPixels(3, 2, pixels));
+        assertThrows(IllegalArgumentException.class, () -> CapturedImage.ofGLPixels(0, 2, pixels));
     }
 }

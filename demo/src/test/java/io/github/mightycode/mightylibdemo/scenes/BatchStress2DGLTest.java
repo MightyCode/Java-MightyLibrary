@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
@@ -71,11 +72,10 @@ class BatchStress2DGLTest {
             Views.engine().setBatch2DMode(mode);
             ByteBuffer batched = capture(scene, scene::displayObjects);
             int calls = scene.batch2D().lastFrameDrawCalls();
-            int different = countDifferent(expected, batched);
             String name = sort + mode;
-            System.out.println("--Mix of 2000, " + name + ": " + calls + " draw calls, " + different
-                    + " channels differ");
-            assertTrue(different <= expected.capacity() / 2000, name + ": " + different + " channels differ");
+            ImageComparison comparison = assertSamePicture(scene, expected, batched, BATCHED_PICTURE, name);
+            System.out.println("--Mix of 2000, " + name + ": " + calls + " draw calls, "
+                    + comparison.differentPixels() + " different pixels");
             if (!sort.isEmpty())
                 assertTrue(calls <= SORTED_MIX_MAX_CALLS, name + ": " + calls + " draw calls");
         }
