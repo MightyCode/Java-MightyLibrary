@@ -139,6 +139,15 @@ class ResourceLoadersTest {
         assertTrue(Resources.NoLoaderMessage(CsvLikeData.class).contains("its loader"));
     }
 
+    // Every loader of the library is named by its type, the configurations included (built without a player data)
+    @Test
+    void everyLibraryLoaderIsNamedByItsType() {
+        List<ResourceLoader> library = new ArrayList<>(mandatory());
+        library.addAll(LibraryLoaders.all());
+        for (ResourceLoader loader : library)
+            assertEquals(loader.getClass().getSimpleName(), LibraryLoaders.loaderName(loader.getType()));
+    }
+
     // The shader sources are a data like the others (ShaderData), their program a GL element
     @Test
     void shaderLoaderServesShaderData() {
