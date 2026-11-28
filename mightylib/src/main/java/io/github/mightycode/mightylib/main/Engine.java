@@ -59,6 +59,7 @@ import org.lwjgl.glfw.GLFWErrorCallback;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -84,6 +85,8 @@ public final class Engine implements IView {
     private Resources resources;
     // The folder and the files of the player, created by the setup; null before
     private PlayerData playerData;
+    // The longest wait for the operations of the player data at the shutdown (tests: shorter)
+    private long playerDataShutdownMilliseconds = 30_000;
     private GLResources glResources;
     private ISceneManager sceneManager;
     private Commands commands;
@@ -117,6 +120,9 @@ public final class Engine implements IView {
     public Resources resources() { return resources; }
     // The data of the player (saves, screenshots, configurations): its folder and its files (null before the start)
     public PlayerData playerData() { return playerData; }
+
+    // Tests: a shorter wait for the player data at the shutdown
+    void setPlayerDataShutdownWait(long milliseconds) { playerDataShutdownMilliseconds = milliseconds; }
     // What the plugins registered, frozen (null before the start)
     public Registrations registrations() { return registrations; }
     // The actions and axes declared by the plugins (null before the start)
@@ -744,6 +750,14 @@ public final class Engine implements IView {
         MainThread.processAll();
 
         contexts.unload();
+
+        // The saves and the configurations of the player, written before the workers stop: everything that may still
+        // write (scenes, services, hooks) is released
+        if (playerData != null) {
+            for (String path : playerData.shutdown(playerDataShutdownMilliseconds, TimeUnit.MILLISECONDS))
+                Logger.Error(Logger.CATEGORY_PLAYER_DATA, "Player data: " + path + " still not written after "
+                        + playerDataShutdownMilliseconds + " ms, the engine stops without it");
+        }
 
         Workers.stop();
 

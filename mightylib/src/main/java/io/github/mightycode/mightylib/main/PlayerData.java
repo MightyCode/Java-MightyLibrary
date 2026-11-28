@@ -40,8 +40,9 @@ import static org.apiguardian.api.API.Status.INTERNAL;
  * done: the futures of the operations it replaced complete with it. Two files are independent. read and exists
  * answer at once and see an operation still waiting (its content, or no file for a delete). Any thread.
  *
- * <p>The engine has one, Engine.playerData(), and waits for its operations when it stops. Another one on the same
- * folder would not keep the order of the engine's one.
+ * <p>The engine has one, Engine.playerData(), and waits for its operations when it stops, after the scenes, the
+ * services and the hooks of the plugins (they may still write): an operation asked later is refused. Another one on
+ * the same folder would not keep the order of the engine's one.
  */
 public final class PlayerData {
     private static final int MAX_FAILURES = 20;
@@ -56,6 +57,8 @@ public final class PlayerData {
     private final Map<Path, FileQueue> files = new HashMap<>();
     // Guarded by lock: the latest failures, the oldest first
     private final Deque<JSONObject> failures = new ArrayDeque<>();
+    // Guarded by lock: the engine stops, no operation is accepted any more
+    private boolean closed;
 
     /**
      * The data of the player in this folder (relative to the working folder, or absolute), written by the workers.
@@ -131,18 +134,29 @@ public final class PlayerData {
         Path file = resolve(path);
         Operation operation = new Operation(logical(file), content);
         CompletableFuture<Void> future = new CompletableFuture<>();
-        FileQueue queue;
-        boolean schedule;
+        FileQueue queue = null;
+        boolean schedule = false;
         synchronized (lock) {
-            queue = files.computeIfAbsent(file, key -> new FileQueue());
-            // The replaced operation is never done: its futures complete with this one
-            if (queue.next != null)
-                operation.futures.addAll(queue.next.futures);
-            operation.futures.add(future);
-            queue.next = operation;
+            if (!closed) {
+                queue = files.computeIfAbsent(file, key -> new FileQueue());
+                // The replaced operation is never done: its futures complete with this one
+                if (queue.next != null)
+                    operation.futures.addAll(queue.next.futures);
+                operation.futures.add(future);
+                queue.next = operation;
 
-            schedule = !queue.draining;
-            queue.draining = true;
+                schedule = !queue.draining;
+                queue.draining = true;
+            }
+        }
+
+        // A mistake of the game: everything that writes is released before the shutdown of the player data
+        if (queue == null) {
+            IllegalStateException failure = new IllegalStateException("Player data: " + operation.name() + " "
+                    + operation.path + " asked after the shutdown of the engine");
+            Logger.Error(Logger.CATEGORY_PLAYER_DATA, failure.getMessage() + ", refused");
+            future.completeExceptionally(failure);
+            return future;
         }
 
         if (schedule) {
@@ -323,6 +337,19 @@ public final class PlayerData {
 
             return new ArrayList<>(pendingLocked().keySet());
         }
+    }
+
+    /**
+     * The engine stops: refuses the operations asked from now on, then waits for the others, at most this long.
+     * @return the paths of the files whose operations are not finished, sorted
+     */
+    @API(status = INTERNAL)
+    public List<String> shutdown(long timeout, TimeUnit unit) {
+        synchronized (lock) {
+            closed = true;
+        }
+
+        return awaitPending(timeout, unit);
     }
 
     // The operations waiting or running, by path, sorted: "write" or "delete"
