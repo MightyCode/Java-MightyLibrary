@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.console.internal;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 
 import java.util.ArrayList;
@@ -95,6 +96,8 @@ public final class ConsoleLayout {
     private ECommandLevel viewer = ECommandLevel.USER;
     // Types of lines not shown (console logs off: the program output)
     private final Set<ConsoleLog.EType> hiddenTypes = EnumSet.noneOf(ConsoleLog.EType.class);
+    // The LOG lines under it are not shown
+    private ELogLevel logLevel = ELogLevel.DEBUG;
     private final Predicate<ConsoleLog.Line> filter = this::isShown;
 
     // null: follow the end of the log
@@ -162,6 +165,15 @@ public final class ConsoleLayout {
         dirty = true;
     }
 
+    /** The messages of the Logger channel (LOG lines) under this level are not shown; the anchor stays, as for the types. */
+    public void setLogLevel(ELogLevel level) {
+        if (level == logLevel)
+            return;
+
+        logLevel = level;
+        dirty = true;
+    }
+
     // The width of the characters changed (font size)
     public void invalidate() {
         dirty = true;
@@ -171,7 +183,7 @@ public final class ConsoleLayout {
 
     /** Compute the rows again if the log (what the viewer sees), the scroll or the settings changed. */
     public void refresh() {
-        if (dirty || log.version(viewer, hiddenTypes) != builtVersion)
+        if (dirty || log.version(viewer, hiddenTypes, logLevel) != builtVersion)
             build();
     }
 
@@ -212,7 +224,7 @@ public final class ConsoleLayout {
         dirty = false;
         ++buildCount;
         // Read before the lines: a line added meanwhile changes it, the next refresh builds again
-        builtVersion = log.version(viewer, hiddenTypes);
+        builtVersion = log.version(viewer, hiddenTypes, logLevel);
         rows = Collections.emptyList();
         bottom = null;
         atEnd = true;
@@ -564,9 +576,9 @@ public final class ConsoleLayout {
         return text.length();
     }
 
-    // Not of a hidden type (the level is checked by the log)
+    // Not of a hidden type nor a message under the log level (the level of the viewer is checked by the log)
     private boolean isShown(ConsoleLog.Line line) {
-        return !hiddenTypes.contains(line.getType());
+        return !hiddenTypes.contains(line.getType()) && line.passes(logLevel);
     }
 
     public float width(CharSequence text, int start, int end) {

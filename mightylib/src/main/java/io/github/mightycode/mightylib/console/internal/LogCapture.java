@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.console.internal;
 
+import io.github.mightycode.mightylib.utils.internal.LoggerStreams;
+
 import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.io.PrintStream;
@@ -7,7 +9,8 @@ import java.nio.charset.Charset;
 
 /**
  * Copies the program output (System.out and System.err) to a console log, line by line, while it is still written
- * to the real streams. Static: the standard streams belong to the process.
+ * to the real streams. Static: the standard streams belong to the process. The Logger channel prints to the real
+ * streams meanwhile (LoggerStreams): its messages reach the log once, by the listener of the engine, with their level.
  */
 public final class LogCapture {
     private static PrintStream originalOut;
@@ -24,6 +27,8 @@ public final class LogCapture {
 
         System.setOut(tee(originalOut, log, ConsoleLog.EType.OUT, streamCharset("sun.stdout.encoding")));
         System.setErr(tee(originalErr, log, ConsoleLog.EType.ERR, streamCharset("sun.stderr.encoding")));
+        // The lines of the Logger channel go to the real streams: the console receives them by its listener
+        LoggerStreams.set(originalOut, originalErr);
     }
 
     public static synchronized void uninstall() {
@@ -32,6 +37,7 @@ public final class LogCapture {
 
         System.out.flush();
         System.err.flush();
+        LoggerStreams.set(null, null);
         System.setOut(originalOut);
         System.setErr(originalErr);
         originalOut = null;

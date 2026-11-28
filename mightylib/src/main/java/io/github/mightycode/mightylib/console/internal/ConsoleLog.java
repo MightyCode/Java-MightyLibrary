@@ -1,7 +1,11 @@
 package io.github.mightycode.mightylib.console.internal;
 
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -21,6 +25,8 @@ public final class ConsoleLog {
     public enum EType {
         // Program output (System.out, System.err): for the developer only
         OUT, ERR,
+        // Message of the Logger channel, with its level: for the developer only
+        LOG,
         COMMAND, RESULT, ERROR,
         // Data of a command result (JSON, for the developer), hidden by the console by default
         DATA,
@@ -34,13 +40,16 @@ public final class ConsoleLog {
         private final String source;
         private final String text;
         private final ECommandLevel level;
+        // Level of a LOG line, null for the other types
+        private final ELogLevel logLevel;
 
-        Line(long id, EType type, String source, String text, ECommandLevel level) {
+        Line(long id, EType type, String source, String text, ECommandLevel level, ELogLevel logLevel) {
             this.id = id;
             this.type = type;
             this.source = source;
             this.text = text;
             this.level = level;
+            this.logLevel = logLevel;
         }
 
         // Increasing from 1, never reused
@@ -52,6 +61,10 @@ public final class ConsoleLog {
         // Source of a command or of its result (game, stdin, server...), null for the program output
         public String getSource() { return source; }
         public String getText() { return text; }
+        // The level of a message of the Logger channel (LOG), null for the other types
+        public ELogLevel getLogLevel() { return logLevel; }
+        // Not a LOG line, or one of this level or more severe
+        public boolean passes(ELogLevel threshold) { return logLevel == null || logLevel.isAtLeast(threshold); }
 
         @Override
         public String toString() {
@@ -71,6 +84,8 @@ public final class ConsoleLog {
     // Per viewer level and type of line: changes only when what this level sees of this type changes (a hidden line
     // changes nothing, a type filtered out by the display neither)
     private final long[][] typeVersions = new long[ECommandLevel.values().length][EType.values().length];
+    // The same for the LOG lines, per level of message (typeVersions does not count them)
+    private final long[][] logVersions = new long[ECommandLevel.values().length][ELogLevel.values().length];
     // Per viewer level: the lines up to this id were cleared for it (clear by a level below DEV)
     private final long[] clearedUpTo = new long[ECommandLevel.values().length];
 
@@ -96,6 +111,26 @@ public final class ConsoleLog {
 
     /** Add one entry, split on the line breaks, seen from the level on. Gives the lines added. */
     public List<Line> add(EType type, String source, String text, ECommandLevel level) {
+        if (type == EType.LOG)
+            throw new IllegalArgumentException("A LOG line has a level of message: addLog");
+        return add(type, source, text, level, null);
+    }
+
+    /**
+     * Add a message of the Logger channel (type LOG, seen by DEV), split on the line breaks, then its stack trace.
+     * Gives the lines added.
+     */
+    public List<Line> addLog(LogEntry entry) {
+        String text = entry.message();
+        if (entry.error() != null) {
+            StringWriter stack = new StringWriter();
+            entry.error().printStackTrace(new PrintWriter(stack));
+            text = text + ": " + stack;
+        }
+        return add(EType.LOG, entry.category(), text, ECommandLevel.DEV, entry.level());
+    }
+
+    private List<Line> add(EType type, String source, String text, ECommandLevel level, ELogLevel logLevel) {
         if (text == null)
             return Collections.emptyList();
 
@@ -108,13 +143,17 @@ public final class ConsoleLog {
         List<Line> added = new ArrayList<>(count);
         synchronized (this) {
             for (int i = 0; i < count; ++i) {
-                Line line = new Line(nextId++, type, source, split[i], level);
+                Line line = new Line(nextId++, type, source, split[i], level, logLevel);
                 append(line);
                 added.add(line);
             }
             ++version;
             for (ECommandLevel viewer : ECommandLevel.values()) {
-                if (viewer.includes(level))
+                if (!viewer.includes(level))
+                    continue;
+                if (logLevel != null)
+                    ++logVersions[viewer.ordinal()][logLevel.ordinal()];
+                else
                     ++typeVersions[viewer.ordinal()][type.ordinal()];
             }
         }
@@ -141,9 +180,14 @@ public final class ConsoleLog {
                     continue;
 
                 if (!level.includes(current.level)) {
-                    lines[index] = new Line(current.id, current.type, current.source, current.text, level);
+                    lines[index] = new Line(current.id, current.type, current.source, current.text, level,
+                            current.logLevel);
                     for (ECommandLevel viewer : ECommandLevel.values()) {
-                        if (viewer.includes(level) && !viewer.includes(current.level))
+                        if (!viewer.includes(level) || viewer.includes(current.level))
+                            continue;
+                        if (current.logLevel != null)
+                            ++logVersions[viewer.ordinal()][current.logLevel.ordinal()];
+                        else
                             ++typeVersions[viewer.ordinal()][current.type.ordinal()];
                     }
                     changed = true;
@@ -215,11 +259,23 @@ public final class ConsoleLog {
 
     // Changes only when what the viewer sees of the types not hidden changes (a sum of counters that only increase)
     public synchronized long version(ECommandLevel viewer, Set<EType> hiddenTypes) {
+        return version(viewer, hiddenTypes, ELogLevel.DEBUG);
+    }
+
+    // The same, the LOG lines under the threshold not counted
+    public synchronized long version(ECommandLevel viewer, Set<EType> hiddenTypes, ELogLevel logThreshold) {
         long[] versions = typeVersions[viewer.ordinal()];
         long sum = 0;
         for (EType type : EType.values()) {
             if (!hiddenTypes.contains(type))
                 sum += versions[type.ordinal()];
+        }
+        if (!hiddenTypes.contains(EType.LOG)) {
+            long[] logs = logVersions[viewer.ordinal()];
+            for (ELogLevel logLevel : ELogLevel.values()) {
+                if (logLevel.isAtLeast(logThreshold))
+                    sum += logs[logLevel.ordinal()];
+            }
         }
 
         return sum;

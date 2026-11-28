@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils;
 
+import io.github.mightycode.mightylib.utils.internal.LoggerStreams;
 import java.io.PrintStream;
 import java.time.Instant;
 import java.util.List;
@@ -186,7 +187,8 @@ public final class Logger {
             return;
         SEEN_CATEGORIES.add(category);
 
-        Print(level.isProblem() ? System.err : System.out, message, error);
+        // The real streams while the console copies the program output: it receives the message as a listener
+        Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
         if (LISTENERS.isEmpty())
             return;
 

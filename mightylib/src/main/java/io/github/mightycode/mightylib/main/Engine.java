@@ -43,6 +43,7 @@ import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
@@ -98,6 +99,12 @@ public final class Engine implements IView {
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
+    // The messages of the Logger channel in the console log, with their level (LogCapture leaves them out)
+    private final ILogListener consoleLogListener = entry -> {
+        ConsoleLog log = consoleLog;
+        if (log != null)
+            log.addLog(entry);
+    };
 
     private boolean glfwStarted;
     // Set before glfwInit, freed by shutdown
@@ -381,6 +388,7 @@ public final class Engine implements IView {
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
             LogCapture.install(consoleLog);
+            Logger.AddListener(consoleLogListener);
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
@@ -803,6 +811,7 @@ public final class Engine implements IView {
         else
             Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
 
+        Logger.RemoveListener(consoleLogListener);
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();

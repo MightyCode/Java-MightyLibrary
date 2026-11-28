@@ -214,6 +214,13 @@ class CommandLevelsTest {
         assertEquals(List.of("off", "on"), commands.complete("console logs ", DEVELOPER).getCandidates());
         assertTrue(run(commands, "console logs maybe", DEVELOPER).getMessage().contains("maybe"));
 
+        // The level of the log messages shown too
+        assertTrue(run(commands, "console level debug", PLAYER).getMessage().startsWith("Unknown argument ->level<-"));
+        assertFalse(commands.complete("console ", PLAYER).getCandidates().contains("level"));
+        assertEquals(List.of("debug", "error", "info", "warning"),
+                commands.complete("console level ", DEVELOPER).getCandidates());
+        assertFalse(run(commands, "console level loud", DEVELOPER).isSuccess());
+
         // The data of the results too
         assertTrue(run(commands, "console data on", PLAYER).getMessage().startsWith("Unknown argument ->data<-"));
         assertFalse(commands.complete("console ", PLAYER).getCandidates().contains("data"));

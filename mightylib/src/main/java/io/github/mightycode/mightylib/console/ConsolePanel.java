@@ -153,6 +153,7 @@ final class ConsolePanel {
         layout.setGeometry(width - 2 * PADDING, rowCount, lineHeight);
         layout.setViewer(console.getViewerLevel());
         layout.setHiddenTypes(console.getHiddenTypes());
+        layout.setLogLevel(console.getLogLevel());
         // A line hidden from the viewer (program output for the player) rebuilds nothing
         layout.refresh();
         // The layout also builds on a scroll or a mouse read between two displays
@@ -236,7 +237,7 @@ final class ConsolePanel {
 
             ConsoleLayout.Row content = shown.get(index);
             row.setFontSize(fontSize);
-            row.setColor(ConsoleColors.of(content.line().getType()));
+            row.setColor(ConsoleColors.of(content.line()));
             row.setText(content.text());
             row.setPosition(new Vector2f(x + PADDING, rowTop(inputTop, i)));
         }
