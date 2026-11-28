@@ -91,6 +91,8 @@ public final class Engine implements IView {
     private ConsoleLog consoleLog;
 
     private boolean glfwStarted;
+    // Set before glfwInit, freed by shutdown
+    private GLFWErrorCallback glfwErrorCallback;
     // Started without window nor GL (setupHeadless)
     private boolean headless;
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
@@ -241,7 +243,10 @@ public final class Engine implements IView {
 
     private int loadLibraries() {
         // GLFW errors (window or context creation, misuse...) go to the Logger channel
-        GLFWErrors.callback().set();
+        glfwErrorCallback = GLFWErrors.callback();
+        // The previous callback is not the engine's (each engine frees its own at shutdown)
+        //noinspection resource
+        glfwSetErrorCallback(glfwErrorCallback);
 
         WindowPlatform.applyInitHint();
 
@@ -736,14 +741,15 @@ public final class Engine implements IView {
 
         Workers.stop();
 
-        // Terminate GLFW and free the error callback
-        if (glfwStarted) {
+        // Terminate GLFW, then free the error callback: also when glfwInit failed (it is set before)
+        if (glfwStarted)
             glfwTerminate();
-            // Freed just below (Callback.free is its close)
+        if (glfwErrorCallback != null) {
+            // Returns glfwErrorCallback, freed just below
             //noinspection resource
-            GLFWErrorCallback callback = glfwSetErrorCallback(null);
-            if (callback != null)
-                callback.free();
+            glfwSetErrorCallback(null);
+            glfwErrorCallback.free();
+            glfwErrorCallback = null;
         }
         // The sound device, once everything is released
         if (services != null)
