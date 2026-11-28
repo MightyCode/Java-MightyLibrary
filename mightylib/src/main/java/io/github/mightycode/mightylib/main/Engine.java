@@ -43,6 +43,8 @@ import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
+import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -192,6 +194,8 @@ public final class Engine implements IView {
 
     // The problems of the Logger channel received from the start to the shutdown (command problems)
     private final ProblemLog problems = new ProblemLog();
+    // The same problems written in the file of a tool (tools/scenario.py), shutdown included
+    private final ProblemFile problemFile = new ProblemFile();
 
     @API(status = INTERNAL)
     public ProblemLog problems() { return problems; }
@@ -236,8 +240,8 @@ public final class Engine implements IView {
     // ---- Start ----
 
     private int loadLibraries() {
-        // GLFW errors (window or context creation...) are written with the program errors
-        GLFWErrorCallback.createPrint(System.err).set();
+        // GLFW errors (window or context creation, misuse...) go to the Logger channel
+        GLFWErrors.callback().set();
 
         WindowPlatform.applyInitHint();
 
@@ -320,6 +324,10 @@ public final class Engine implements IView {
     private int setupCore(IGLElementSink headlessSink) {
         headless = headlessSink != null;
         problems.install();
+        if (!underTest)
+            problemFile.install();
+        // The uncaught exceptions of the threads of the game too, unless it handles them itself
+        EngineThreads.installDefaultHandler();
         config.validate(!headless);
         MainThread.setCurrentAsMain();
         Workers.start(config.getMaxThreads());
@@ -752,6 +760,8 @@ public final class Engine implements IView {
 
         LogCapture.uninstall();
         problems.uninstall();
+        problemFile.uninstall();
+        EngineThreads.uninstallDefaultHandler();
 
         return status;
     }

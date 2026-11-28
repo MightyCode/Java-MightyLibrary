@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -30,11 +31,8 @@ public final class Workers {
 
         threadCount = Math.max(1, count);
         AtomicInteger number = new AtomicInteger();
-        ThreadFactory factory = task -> {
-            Thread thread = new Thread(task, "MightyLibrary-Worker-" + number.incrementAndGet());
-            thread.setDaemon(true);
-            return thread;
-        };
+        // A task given to execute that throws: an ERROR of the Logger channel (run and supply keep it in their future)
+        ThreadFactory factory = task -> EngineThreads.daemon(task, "MightyLibrary-Worker-" + number.incrementAndGet());
 
         executor = Executors.newFixedThreadPool(threadCount, factory);
     }

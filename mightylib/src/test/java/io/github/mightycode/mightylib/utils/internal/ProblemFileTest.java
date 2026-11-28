@@ -1,0 +1,56 @@
+package io.github.mightycode.mightylib.utils.internal;
+
+import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The problems of the Logger channel written as JSON lines in the file of the system property (tools/scenario.py)
+class ProblemFileTest {
+    private static final String CATEGORY = "problem-file-test";
+
+    private final ProblemFile file = new ProblemFile();
+
+    @AfterEach
+    void stop() {
+        file.uninstall();
+        System.clearProperty(ProblemFile.PROPERTY);
+    }
+
+    @Test
+    void eachProblemIsOneJsonLineUntilUninstall(@TempDir Path folder) throws IOException {
+        Path path = folder.resolve("problems.jsonl");
+        System.setProperty(ProblemFile.PROPERTY, path.toString());
+        file.install();
+
+        Logger.Error(CATEGORY, "first", new IllegalStateException("cause"));
+        Logger.Warn(CATEGORY, "second");
+        // Read while the engine runs
+        assertEquals(2, Files.readAllLines(path, StandardCharsets.UTF_8).size());
+
+        file.uninstall();
+        Logger.Error(CATEGORY, "after the uninstall");
+
+        List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+        assertEquals(2, lines.size(), lines.toString());
+        JSONObject first = new JSONObject(lines.get(0));
+        assertEquals("ERROR", first.getString("level"));
+        assertEquals(CATEGORY, first.getString("category"));
+        assertEquals("first", first.getString("message"));
+        assertEquals("java.lang.IllegalStateException: cause", first.getString("error"));
+        assertEquals(Thread.currentThread().getName(), first.getString("thread"));
+
+        JSONObject second = new JSONObject(lines.get(1));
+        assertEquals("WARNING", second.getString("level"));
+        assertFalse(second.has("error"));
+    }
+}

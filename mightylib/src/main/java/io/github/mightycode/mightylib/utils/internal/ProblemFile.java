@@ -1,0 +1,75 @@
+package io.github.mightycode.mightylib.utils.internal;
+
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
+
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+
+/**
+ * Writes each problem of the {@link Logger} channel as one JSON line (level, category, message, error, thread) in the
+ * file named by the system property {@link #PROPERTY}, from the start of the engine to the end of its shutdown: the
+ * tools read there the problems the command {@code problems} can no longer give (shutdown), see tools/scenario.py.
+ */
+public final class ProblemFile implements ILogListener {
+    public static final String PROPERTY = "mightylib.problems.file";
+
+    private BufferedWriter writer;
+
+    /** Opens the file of the property (replaced) and listens to the channel; nothing without the property. */
+    public synchronized void install() {
+        String path = System.getProperty(PROPERTY);
+        if (writer != null || path == null || path.isEmpty())
+            return;
+
+        try {
+            writer = Files.newBufferedWriter(Paths.get(path), StandardCharsets.UTF_8);
+        } catch (IOException | RuntimeException e) {
+            Logger.Warn(Logger.CATEGORY_ENGINE, "Problems can't be written in " + path + " : " + e);
+            return;
+        }
+        Logger.AddListener(this);
+    }
+
+    public synchronized void uninstall() {
+        if (writer == null)
+            return;
+
+        Logger.RemoveListener(this);
+        try {
+            writer.close();
+        } catch (IOException e) {
+            Logger.Warn(Logger.CATEGORY_ENGINE, "Problem file not closed: " + e);
+        }
+        writer = null;
+    }
+
+    @Override
+    public synchronized void onLog(LogEntry entry) {
+        if (writer == null)
+            return;
+
+        JSONObject line = new JSONObject()
+                .put("level", entry.level().name())
+                .put("category", entry.category())
+                .put("message", entry.message())
+                .put("thread", entry.thread());
+        if (entry.error() != null)
+            line.put("error", entry.error().toString());
+
+        try {
+            writer.write(line.toString());
+            writer.newLine();
+            // Read while the game runs, and after a crash
+            writer.flush();
+        } catch (IOException e) {
+            // Printed only: a listener that logs is not called again for its own problem
+            Logger.Warn(Logger.CATEGORY_ENGINE, "Problem not written in the problem file: " + e);
+        }
+    }
+}

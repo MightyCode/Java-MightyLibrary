@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.function.IntSupplier;
+
 public final class MainLoop {
     private final static float NANO_IN_SECOND = 1000000000.0f;
 
@@ -39,13 +41,24 @@ public final class MainLoop {
 
         // The engine is the current view outside the scenes: start, commands, loading
         try (Views.Scope ignored = Views.enter(engine)) {
-            int setupStatus = engine.setup();
-            if (setupStatus != ListError.NO_ERROR)
-                return engine.shutdown(setupStatus);
-
-            int status = loop(engine);
-            return engine.shutdown(status);
+            return guarded(engine, () -> {
+                int setupStatus = engine.setup();
+                return setupStatus != ListError.NO_ERROR ? setupStatus : loop(engine);
+            });
         }
+    }
+
+    // Runs the setup and the loop, then the shutdown even when they throw: the exception is an ERROR of the Logger
+    // channel and the status ListError.UNCAUGHT_EXCEPTION. Called by run and by the tests.
+    static int guarded(Engine engine, IntSupplier setupAndLoop) {
+        int status;
+        try {
+            status = setupAndLoop.getAsInt();
+        } catch (RuntimeException | Error e) {
+            Logger.Error(Logger.CATEGORY_ENGINE, "Uncaught exception on the main thread, the engine stops", e);
+            status = ListError.UNCAUGHT_EXCEPTION;
+        }
+        return engine.shutdown(status);
     }
 
     // One tick: time, then update of the engine. Returns the CPU time spent (nanoseconds).

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources;
 
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 
 import java.io.IOException;
 import java.nio.file.ClosedWatchServiceException;
@@ -116,8 +117,7 @@ final class FileChangeDetector {
         }
 
         running = true;
-        thread = new Thread(this::loop, "ResourceFileWatcher");
-        thread.setDaemon(true);
+        thread = EngineThreads.daemon(this::loop, "ResourceFileWatcher");
         thread.start();
     }
 

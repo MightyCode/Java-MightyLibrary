@@ -11,4 +11,6 @@ public final class ListError {
     public static final int LIFECYCLE_HOOK_FAIL = 5;
     // A service failed at its creation and has no fallback
     public static final int SERVICE_FAIL = 6;
+    // An exception escaped the setup or the loop on the main thread (MainLoop.run): the engine was shut down
+    public static final int UNCAUGHT_EXCEPTION = 7;
 }
