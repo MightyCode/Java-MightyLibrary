@@ -266,8 +266,9 @@ public final class ScrollList {
         }
         hovered = newHovered;
 
-        // The mouse moving over a row, or clicking it, selects it
-        if ((mouseMoved || clicked) && hovered >= 0 && selection.select(hovered))
+        // The mouse moving over a row, the wheel bringing a row under it, or a click selects it: Up and Down go on from
+        // the row the mouse shows
+        if ((mouseMoved || wheeled || clicked) && hovered >= 0 && selection.select(hovered))
             needRefill = true;
 
         if (needRefill)

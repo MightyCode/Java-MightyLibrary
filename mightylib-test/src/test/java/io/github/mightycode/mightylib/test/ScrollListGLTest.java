@@ -23,8 +23,8 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * A scroll list driven by the mouse and the keyboard: the wheel scrolls it under the mouse only, the mouse over the
- * text of a row hovers and selects it, a keyboard move hides the hover until the mouse moves, a click activates the
- * row under the mouse and Enter the selected one. Inputs simulated by the runner, the list updated in their tick.
+ * text of a row (moved, or the row brought under it by the wheel) hovers and selects it, a keyboard move hides the hover
+ * until the mouse moves, a click activates the row under the mouse and Enter the selected one. Inputs simulated by the runner, the list updated in their tick.
  */
 @MightySceneTest(config = ScrollListGLTest.Config.class)
 class ScrollListGLTest {
@@ -160,19 +160,19 @@ class ScrollListGLTest {
             assertEquals(2, list.getSelected());
             assertEquals(2, list.getActive());
 
-            // Scrolled under the mouse: the item under it is hovered, not selected (only a move or a click selects)
+            // Scrolled under the mouse: the item brought under it is hovered and selected, as by a move
             runner.scroll(0f, -1f);
             fixture.update();
             assertEquals(2, list.getFirstVisible());
             assertEquals(4, list.getHovered());
-            assertEquals(2, list.getSelected());
+            assertEquals(4, list.getSelected());
 
-            // A keyboard move: the hover is hidden, the selection moves from the selected row
+            // A keyboard move: the hover is hidden, the selection moves on from the row the wheel selected
             runner.key(GLFW_KEY_DOWN, 1);
             fixture.update();
             assertNull(list.getHovered(), "hidden by the keyboard");
-            assertEquals(3, list.getSelected());
-            assertEquals(3, list.getActive());
+            assertEquals(5, list.getSelected());
+            assertEquals(5, list.getActive());
 
             // Until the mouse moves again
             fixture.update();
