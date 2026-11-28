@@ -93,3 +93,21 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/donnees-du-joueur`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : `SaveSlotsScene2D` (enregistrer, relancer, relire, supprimer), fichiers dans `data/saves/` et `data/screenshots/`.
+
+## Bilan
+**Fait** (un commit par étape, branche `feature/donnees-du-joueur`) : `PlayerData` (`Engine.playerData()`, catégorie `playerData`, `WriteAtomically` déplacé) ; `ConfigData` écrit par `PlayerData`, reçue par son loader (question tranchée : `new ConfigDataLoader(PlayerData)`, par `LibraryLoaders.mandatory(shaders, playerData)` depuis `EnginePlugin`) ; attente à l'arrêt et refus ensuite ; kit (`TestEngine.playerDataFolder()` par `PlayerData`) ; `screenshot` dans `<dossier du joueur>/screenshots/` ; commande `playerdata` ; scène `SaveSlotsScene2D` ; docs.
+
+**Écarts au plan et précisions** :
+- Chemins : un `\` est aussi refusé (un chemin écrit sous Windows avec `\` serait un nom de fichier sous Linux) ; le dossier lui-même (`.`, `a/..`) aussi.
+- `read`/`readString` déclarent `IOException` : un fichier présent mais illisible lève l'exception au lieu de rendre vide (une sauvegarde illisible ne doit pas passer pour absente, comme la règle « couche illisible jamais réécrite » de `ConfigData`).
+- Futures des opérations remplacées : complètent avec l'opération qui les remplace (succès ou échec de celle-ci).
+- « Début de l'arrêt » = le début de l'attente, après les scènes, les services, les crochets des plugins et `contexts.unload` : une scène ou un crochet qui sauvegarde à la fermeture est accepté (test `aHookOfTheShutdownStillWrites`) ; tout ce qui vient après est refusé.
+- Accès internes : `shutdown(délai)` (fermeture puis attente) en plus de `awaitPending` ; `pending()` rend `Map<chemin, "write"|"delete">` et `failures()` des `JSONObject` (`path`, `operation`, `message`, `date`) plutôt que des types imbriqués (un type `INTERNAL` est interdit dans un package exporté, `ApiStatusTest`).
+- `PlayerData` a un constructeur public (`new PlayerData(Path)`) : les tests de `ConfigData` sans moteur et `LibraryLoaders.loaderName` en construisent une ; deux `PlayerData` sur le même dossier ne partagent pas l'ordre (documenté).
+- `ConfigDataLoader` vérifie que la couche du joueur est dans le dossier de sa `PlayerData` : sinon ERROR `config`, jamais écrite (`aPlayerDataOnAnotherFolderNeverWrites`). Une écriture de configuration qui échoue fait maintenant échouer la future (WARNING `playerData`) au lieu d'un ERROR avec une future complétée.
+- Démo : `+`/`-` = `KP_ADD`/`KP_SUBTRACT` ou les touches `=`/`-` (positions US de GLFW) ; le carré se déplace au clic gauche seulement.
+- Plancher de couverture non relevé : 83,02 % pour un plancher de 82 %, marge trop faible pour 83 sur la CI.
+
+**Vérifié** : `mvn -o -q test` complet (GL compris) vert ; `python tools/coverage.py --check` ; en jeu : `screenshot` → `data/screenshots/screenshot_<date>.png` ; `?playerdata` ; `SaveSlotsScene2D` : emplacement 2, `+` deux fois, F5 → `data/saves/slot2.json` écrit, relancé : l'emplacement relu (compteur 1 puis 3 après deux `+`), Suppr → fichier supprimé ; `input key hold D`, `input scroll 3`, `?camera` (caméra déplacée et zoomée) ; 0 ERROR, 0 WARNING dans les scénarios.
+
+**À vérifier à la main** : `SaveSlotsScene2D` : enregistrer (F5) un emplacement, quitter le jeu, relancer, relire (F9 ou touche de l'emplacement), supprimer (Suppr) ; le texte d'état (« waiting », « written », « deleted ») ; `data/saves/` et `data/screenshots/` sur le disque.

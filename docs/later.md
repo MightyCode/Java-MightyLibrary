@@ -34,7 +34,6 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
 - **macOS** : les tests `gl` exigent `-XstartOnFirstThread` dans l'`argLine` de Surefire (non testé, comme les autres natives macOS).
 - **Serveur dédié** sur le cœur sans GL (`Engine.setupHeadless`) : boucle sans fenêtre (`MainLoop.tick` seul, ou `frame` sans affichage), réseau ; préparé, pas fait.
-- **Données du joueur hors `configs/`** (sauvegardes, captures, journaux) : seule `ConfigData` écrit dans le dossier du joueur. Cible : le moteur expose le chemin de ce dossier (le kit le rend déjà par `TestEngine.playerDataFolder()`) et une écriture atomique partagée avec `ConfigData` (fichier temporaire puis renommage, sur un worker), pour que les tests et les jeux ne réécrivent pas le leur.
 - **Images de référence : suites**
   - Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
@@ -48,7 +47,7 @@ Chiffres des lignes au 2026-11-28, rapport agrégé de tous les tests (`python t
 - **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 39 % (OpenAL : les tests n'ont que le son muet), `resources/data` 20 %, `utils/valueDebug` 23 %, `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
 
 ## Journal et problèmes : suites
-- **Niveau `INFO`** dans `ELogLevel`, pour les messages d'information qui passent aujourd'hui par `System.out` (chargements, fenêtres, services) ; **sortie dans un fichier** du dossier du joueur (journal d'une partie, joint à un rapport de plantage) ; **filtre de la console par niveau** (ERROR, WARNING, information).
+- **Niveau `INFO`** dans `ELogLevel`, pour les messages d'information qui passent aujourd'hui par `System.out` (chargements, fenêtres, services) ; **sortie dans un fichier** du dossier du joueur, par `PlayerData` (journal d'une partie, joint à un rapport de plantage) ; **filtre de la console par niveau** (ERROR, WARNING, information).
 
 ## Bugs relevés en passant (non corrigés)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
