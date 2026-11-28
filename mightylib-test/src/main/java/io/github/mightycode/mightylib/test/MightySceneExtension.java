@@ -10,13 +10,16 @@ import org.junit.platform.commons.support.AnnotationSupport;
 import org.opentest4j.TestAbortedException;
 
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
  * The extension of @MightySceneTest: one engine with a hidden window per configuration, kept in the root store
- * (closed at the end of the run, or when another engine starts), leak check around each test.
+ * (closed at the end of the run, or when another engine starts), leak check around each test. The errors of the
+ * shutdown of a kept engine fail the run when the root store closes, named by the last class that used the engine.
  */
 public final class MightySceneExtension implements BeforeEachCallback, AfterEachCallback, ParameterResolver {
     private static final ExtensionContext.Namespace NAMESPACE =
@@ -33,6 +36,9 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
         boolean strictResources;
         // GL unavailable here: every scene test is skipped with this reason
         String unavailable;
+        // The last test class that used the engine, and the failures of the shutdowns of the engines closed so far
+        String user;
+        final List<AssertionError> shutdownFailures = new ArrayList<>();
 
         // The engine was started from these settings (the problems and leaks of a test do not count)
         boolean sameSettings(MightySceneTest settings) {
@@ -46,11 +52,29 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
             strictResources = settings.strictResources();
         }
 
+        // check false: closed after a test that failed, the problems of the shutdown may come from its failure
+        void closeEngine(boolean check) {
+            if (engine == null)
+                return;
+            TestEngine closing = engine;
+            engine = null;
+            closing.close();
+            AssertionError failure = closing.takeSharedShutdownFailure();
+            if (check && failure != null)
+                shutdownFailures.add(Named("the tests of " + user + " (shutdown of their engine)", failure));
+        }
+
+        // The root store closes (end of the run): JUnit reports the failure on the run
         @Override
         public void close() {
-            if (engine != null)
-                engine.close();
-            engine = null;
+            closeEngine(true);
+            if (shutdownFailures.isEmpty())
+                return;
+            AssertionError first = shutdownFailures.get(0);
+            for (AssertionError other : shutdownFailures.subList(1, shutdownFailures.size()))
+                first.addSuppressed(other);
+            shutdownFailures.clear();
+            throw first;
         }
     }
 
@@ -71,7 +95,7 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
 
         boolean same = kept.engine != null && !kept.engine.isClosed() && kept.sameSettings(settings);
         if (!same) {
-            kept.close();
+            kept.closeEngine(true);
             TestEngine engine = MightyTest.withWindow(MightyEngineExtension.newConfig(settings.config()));
             for (String source : settings.sources())
                 engine.addSource(Paths.get(source));
@@ -87,6 +111,7 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
             kept.engine = engine;
             kept.remember(settings);
         }
+        kept.user = context.getRequiredTestClass().getSimpleName();
 
         return kept.engine.scenes();
     }
@@ -126,7 +151,7 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
         } catch (RuntimeException e) {
             // The engine may be in a bad state: the next test starts a new one
             AssertionError problems = kept.engine.endTest(true);
-            kept.close();
+            kept.closeEngine(false);
             if (problems != null)
                 e.addSuppressed(problems);
             throw e;
@@ -138,7 +163,7 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
         // next test: the next test starts a new engine
         Throwable thrown = context.getExecutionException().orElse(null);
         if (thrown != null && !(thrown instanceof AssertionError))
-            kept.close();
+            kept.closeEngine(false);
         AssertionError failure = Combined(leak, problems);
         if (failure != null)
             throw Named(context.getDisplayName(), failure);
