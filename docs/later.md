@@ -42,9 +42,9 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
 - **Plusieurs moteurs de test en parallèle** : impossible tant que `MainThread`, `Workers`, `GameTime`, `Views`… sont statiques (le kit refuse un second moteur) ; l'exécution parallèle de JUnit reste à éteindre pour les tests du kit.
 
 ## Couverture : ce qui reste
-Chiffres des lignes au 2026-11-28, rapport agrégé de tous les tests (`python tools/coverage.py`, plancher 82 % dans `tools/coverage_floor.json`). Une ligne exécutée par le test de fumée n'est pas vérifiée : ces zones ont des chemins exécutés sans assertion.
+Chiffres des lignes au 2026-11-29, rapport agrégé de tous les tests (`python tools/coverage.py`, plancher 83 % dans `tools/coverage_floor.json`). Une ligne exécutée par le test de fumée n'est pas vérifiée : ces zones ont des chemins exécutés sans assertion.
 - **Hors des zones 2D** (sans test ajouté, la 3D est secondaire) : `network` 16 %, `resources/models` 82 % (chargement exécuté par `Scene3D`, peu vérifié), `graphics/renderer/_3D` 79 %, `graphics/lighting/materials` 53 %, `FreeCamera3DComponent` 78 %, `DebugInfoCamera3D` 87 %.
-- **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 39 % (OpenAL : les tests n'ont que le son muet), `resources/data` 20 %, `utils/valueDebug` 23 %, `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
+- **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 39 % (OpenAL : les tests n'ont que le son muet), `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
 
 ## Bugs relevés en passant (non corrigés)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
