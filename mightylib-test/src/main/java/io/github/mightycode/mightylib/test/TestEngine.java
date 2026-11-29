@@ -74,7 +74,8 @@ public final class TestEngine implements AutoCloseable {
     // End of the messages of a misuse of the threads: why, and what to do instead
     static final String PARALLEL_HINT = ". The kit runs one engine per JVM, on one thread: with the parallel"
             + " execution of JUnit, keep the classes that use it in @Execution(SAME_THREAD), or run the tests faster"
-            + " with the forks of Surefire (forkCount, reuseForks=true)";
+            + " with the forks of Surefire (forkCount, reuseForks=true); a test body on another thread"
+            + " (assertTimeoutPreemptively, @Timeout(threadMode = SEPARATE_THREAD)) can't drive the engine either";
 
     private final EngineConfig config;
     private final boolean headless;

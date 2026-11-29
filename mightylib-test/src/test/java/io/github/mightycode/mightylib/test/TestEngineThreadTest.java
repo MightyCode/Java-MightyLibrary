@@ -35,6 +35,7 @@ class TestEngineThreadTest {
         assertTrue(message.contains("\"" + Thread.currentThread().getName() + "\""), message);
         assertTrue(message.contains("\"" + OTHER_THREAD + "\""), message);
         assertTrue(message.contains("forkCount"), message);
+        assertTrue(message.contains("assertTimeoutPreemptively"), message);
     }
 
     @Test
