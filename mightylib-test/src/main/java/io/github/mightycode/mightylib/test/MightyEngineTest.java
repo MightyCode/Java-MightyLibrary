@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EngineConfig;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
@@ -20,6 +22,8 @@ import java.util.function.Supplier;
 @Documented
 @Inherited
 @ExtendWith(MightyEngineExtension.class)
+// One engine per JVM, on one thread: the class and its methods run on one thread, an explicit CONCURRENT is refused
+@Execution(ExecutionMode.SAME_THREAD)
 public @interface MightyEngineTest {
     // The configuration of the game: a class with a constructor without parameter, called for each test
     Class<? extends Supplier<EngineConfig>> config();

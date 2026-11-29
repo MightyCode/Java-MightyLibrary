@@ -257,25 +257,33 @@ class VectorShapeBatchGLTest {
                     shapes.add(shape);
                 }
             }
-            requestBatchPrograms(runner, scene, shapes);
+            // Freed even when a comparison fails (the reference of a new driver): the next tests see no leak
+            try {
+                requestBatchPrograms(runner, scene, shapes);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
-                Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+                try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+                    Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
+                    capture.assertEveryModeDrawsTheSame(scene, drawing);
+                    // The modes agree with each other; the picture alone also agrees with the series of the machine
+                    // (a fault shared by every mode, a wrong stroke or shape, would pass the comparison of the modes)
+                    Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                    ReferenceImages.assertMatches(capture.image(capture.draw(scene, drawing)),
+                            "VectorShapeBatch-mixed");
 
-                Camera2D camera = scene.camera2D();
-                camera.setZoomLevel(1.6f);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
-                camera.setZoomLevel(1f);
+                    Camera2D camera = scene.camera2D();
+                    camera.setZoomLevel(1.6f);
+                    capture.assertEveryModeDrawsTheSame(scene, drawing);
+                    camera.setZoomLevel(1f);
 
-                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                capture.draw(scene, drawing);
-                assertEquals(shapes.size(), scene.batch2D().lastFrameDraws());
-                assertEquals(1, scene.batch2D().lastFrameDrawCalls());
-            }
-
-            try (Views.Scope ignored = Views.enter(scene)) {
-                shapes.forEach(VectorShape2DRenderer::unload);
+                    Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                    capture.draw(scene, drawing);
+                    assertEquals(shapes.size(), scene.batch2D().lastFrameDraws());
+                    assertEquals(1, scene.batch2D().lastFrameDrawCalls());
+                }
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    shapes.forEach(VectorShape2DRenderer::unload);
+                }
             }
         });
     }

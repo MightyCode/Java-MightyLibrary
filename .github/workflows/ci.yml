@@ -46,14 +46,15 @@ jobs:
         run: >-
           xvfb-run -a mvn -B -P coverage verify -Dmightylib.test.requireGL=true -Dmightylib.test.requireDemoAssets=true
           -Dmightylib.test.requireReferences=true
-      # The images of the failed comparisons (actual, expected, diff), per key: read them, or take the actual ones as
-      # the new series with tools/references.py --from-ci
+      # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
+      # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
+      # tools/references.py --from-ci [--module demo|kit]. The wildcard keeps the module in the paths of the artifact
       - name: Images of the failed comparisons
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: references
-          path: demo/target/references/
+          path: '*/target/references/'
           if-no-files-found: ignore
       # The coverage per package in the summary of the job, then the floor of the lines (tools/coverage_floor.json,
       # raised by hand in the commit that adds tests)

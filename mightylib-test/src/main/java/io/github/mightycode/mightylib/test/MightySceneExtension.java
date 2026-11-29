@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import org.junit.jupiter.api.extension.AfterEachCallback;
+import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.BeforeEachCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
@@ -20,8 +21,11 @@ import java.util.Objects;
  * The extension of @MightySceneTest: one engine with a hidden window per configuration, kept in the root store
  * (closed at the end of the run, or when another engine starts), leak check around each test. The errors of the
  * shutdown of a kept engine fail the run when the root store closes, named by the last class that used the engine.
+ * A class or a test that JUnit runs in parallel fails (MightyEngineExtension.RequireSequential); a kept engine is never
+ * used nor closed from another thread than the one that started it (TestEngine.requireThread).
  */
-public final class MightySceneExtension implements BeforeEachCallback, AfterEachCallback, ParameterResolver {
+public final class MightySceneExtension implements BeforeAllCallback, BeforeEachCallback, AfterEachCallback,
+        ParameterResolver {
     private static final ExtensionContext.Namespace NAMESPACE =
             ExtensionContext.Namespace.create(MightySceneExtension.class);
 
@@ -57,6 +61,8 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
             if (engine == null)
                 return;
             TestEngine closing = engine;
+            // Kept, not lost, when closed from another thread: the error names both threads
+            closing.requireThread();
             engine = null;
             closing.close();
             AssertionError failure = closing.takeSharedShutdownFailure();
@@ -123,7 +129,13 @@ public final class MightySceneExtension implements BeforeEachCallback, AfterEach
     }
 
     @Override
+    public void beforeAll(ExtensionContext context) {
+        MightyEngineExtension.RequireSequential(context);
+    }
+
+    @Override
     public void beforeEach(ExtensionContext context) {
+        MightyEngineExtension.RequireSequential(context);
         SceneRunner runner = runner(context);
         runner.toEmptyScene();
         if (settings(context).checkLeaks())
