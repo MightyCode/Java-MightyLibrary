@@ -262,6 +262,10 @@ class VectorShapeBatchGLTest {
             try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
                 Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
                 capture.assertEveryModeDrawsTheSame(scene, drawing);
+                // The modes agree with each other; the picture alone also agrees with the series of the machine (a
+                // fault shared by every mode, a wrong stroke or shape, would pass the comparison of the modes)
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                ReferenceImages.assertMatches(capture.image(capture.draw(scene, drawing)), "VectorShapeBatch-mixed");
 
                 Camera2D camera = scene.camera2D();
                 camera.setZoomLevel(1.6f);

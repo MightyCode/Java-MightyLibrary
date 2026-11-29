@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Reference images of the image tests (ReferenceImages of the test kit, ReferenceImagesGLTest of the demo).
+"""Reference images of the image tests (ReferenceImages of the test kit): the tests of the demo
+(ReferenceImagesGLTest) and the GL tests of the kit (VectorShapeBatchGLTest...), one series per module.
 
 Usage:
     python tools/references.py --key                    # the key of the series of this machine (runs GLContextTest)
-    python tools/references.py --update                 # the captures of this machine become its series, then git status
-    python tools/references.py --update --test Class    # the same for one test class of the demo
+    python tools/references.py --update                 # the captures of this machine become its series (both modules)
+    python tools/references.py --update --module kit    # the same for one module: demo, kit or all (default)
+    python tools/references.py --update --test Class    # the same for one test class (of the modules chosen)
     python tools/references.py --from-ci [RUN_ID]       # the series of the CI (linux-mesa-llvmpipe, any processor of
                                                         # its runner) from the artifact "references" of the last
-                                                        # failed run of the current branch
+                                                        # failed run of the current branch (--module as well)
+The test classes of a module are the ones whose source calls ReferenceImages.assertMatches (no list to keep; the
+tests of ReferenceImages itself excluded).
 A window opens hidden for the tests. Read the changed images (git diff) before committing them.
 Machine specific paths: see tools/scenario.py.
 """
@@ -23,13 +27,38 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenario  # noqa: E402
 
 ROOT = scenario.ROOT
-SERIES = os.path.join(ROOT, "demo", "src", "test", "resources", "references")
+# The modules that have a series of references: name -> folder of the module (its series in
+# src/test/resources/references, its failed comparisons in target/references)
+MODULES = {
+    "demo": "demo",
+    "kit": "mightylib-test",
+}
 # The series of the CI: llvmpipe, one series for the Intel and AMD processors of the runners (RendererKey)
 CI_KEY = "linux-mesa-llvmpipe"
 ARTIFACT = "references"
-DEFAULT_TEST = "ReferenceImagesGLTest"
+ASSERT_CALL = "ReferenceImages.assertMatches"
 KEY_LINE = re.compile(r"^--Reference key: (\S+)", re.MULTILINE)
 REFERENCE_LINE = re.compile(r"^--Reference (updated|unchanged) .*$", re.MULTILINE)
+
+
+def series(module):
+    return os.path.join(ROOT, MODULES[module], "src", "test", "resources", "references")
+
+
+def test_classes(module):
+    """The test classes of the module that compare images: their source calls ReferenceImages.assertMatches."""
+    sources = os.path.join(ROOT, MODULES[module], "src", "test", "java")
+    found = []
+    for folder, _, names in os.walk(sources):
+        for name in names:
+            if not name.endswith(".java"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as source:
+                text = source.read()
+                # Not the tests of ReferenceImages itself (they set its properties and use their own folder)
+                if ASSERT_CALL in text and "ReferenceImages.UPDATE_PROPERTY" not in text:
+                    found.append(name[:-len(".java")])
+    return sorted(found)
 
 
 def maven(*arguments):
@@ -55,20 +84,27 @@ def key():
     print(found.group(1))
 
 
-def update(test):
-    output = maven("test", "-pl", "demo", "-am", "-Dtest=" + test, "-Dsurefire.failIfNoSpecifiedTests=false",
-                   "-Dmightylib.test.updateReferences=true")
-    lines = [line.group(0) for line in REFERENCE_LINE.finditer(output)]
-    for line in lines:
-        print(line)
-    if not lines:
-        print("No reference written: no test of " + test + " compared an image")
-    git_status()
+def update(modules, test):
+    for module in modules:
+        classes = test_classes(module)
+        if test:
+            classes = [name for name in classes if name == test]
+        if not classes:
+            print("--" + module + ": no test class compares images" + (" (" + test + ")" if test else ""))
+            continue
+        output = maven("test", "-pl", MODULES[module], "-am", "-Dtest=" + ",".join(classes),
+                       "-Dsurefire.failIfNoSpecifiedTests=false", "-Dmightylib.test.updateReferences=true")
+        lines = [line.group(0) for line in REFERENCE_LINE.finditer(output)]
+        for line in lines:
+            print(line)
+        if not lines:
+            print("--" + module + ": no reference written, no test of " + ", ".join(classes) + " compared an image")
+    git_status(modules)
 
 
-def git_status():
-    status = subprocess.run(["git", "status", "--short", "--", os.path.relpath(SERIES, ROOT)], cwd=ROOT,
-                            capture_output=True, text=True)
+def git_status(modules):
+    paths = [os.path.relpath(series(module), ROOT) for module in modules]
+    status = subprocess.run(["git", "status", "--short", "--", *paths], cwd=ROOT, capture_output=True, text=True)
     print(status.stdout.strip() or "References unchanged in git")
 
 
@@ -95,29 +131,30 @@ def last_failed_run():
     return run
 
 
-def from_ci(run):
+def from_ci(run, modules):
     run = run or last_failed_run()
     with tempfile.TemporaryDirectory(prefix="mightylib-references-") as folder:
         gh("run", "download", run, "--name", ARTIFACT, "--dir", folder)
         copied = 0
-        # The artifact holds a folder per key: the series of the CI only
-        for key in sorted(os.listdir(folder)):
-            source = os.path.join(folder, key)
-            if not os.path.isdir(source) or key != CI_KEY:
+        for module in modules:
+            # The workflow uploads */target/references/: the artifact holds <module>/target/references/<key>/<name>.actual.png
+            source = os.path.join(folder, MODULES[module], "target", "references", CI_KEY)
+            if not os.path.isdir(source):
                 continue
-            target = os.path.join(SERIES, key)
+            target = os.path.join(series(module), CI_KEY)
             for name in sorted(os.listdir(source)):
                 if not name.endswith(".actual.png"):
                     continue
                 os.makedirs(target, exist_ok=True)
                 reference = name[:-len(".actual.png")] + ".png"
                 shutil.copyfile(os.path.join(source, name), os.path.join(target, reference))
-                print("--Reference from the CI " + key + "/" + reference)
+                print("--Reference from the CI " + module + ": " + CI_KEY + "/" + reference)
                 copied += 1
     if not copied:
-        print("No capture of the series " + CI_KEY + " in the artifact " + ARTIFACT + " of the run " + run)
+        print("No capture of the series " + CI_KEY + " for " + ", ".join(modules) + " in the artifact " + ARTIFACT
+              + " of the run " + run)
         sys.exit(1)
-    git_status()
+    git_status(modules)
 
 
 def main():
@@ -127,15 +164,19 @@ def main():
     actions.add_argument("--update", action="store_true", help="the captures of this machine become its series")
     actions.add_argument("--from-ci", nargs="?", const="", metavar="RUN_ID",
                          help="the series " + CI_KEY + " from the artifact of a failed run of the CI")
-    parser.add_argument("--test", default=DEFAULT_TEST, help="test class of the demo for --update")
+    parser.add_argument("--module", choices=[*MODULES, "all"], default="all",
+                        help="the module whose series changes (--update, --from-ci): demo, kit or all (default)")
+    parser.add_argument("--test", help="one test class for --update (default: every class of the module that "
+                                       "compares images)")
     arguments = parser.parse_args()
+    modules = list(MODULES) if arguments.module == "all" else [arguments.module]
 
     if arguments.key:
         key()
     elif arguments.update:
-        update(arguments.test)
+        update(modules, arguments.test)
     else:
-        from_ci(arguments.from_ci)
+        from_ci(arguments.from_ci, modules)
 
 
 if __name__ == "__main__":
