@@ -76,7 +76,7 @@ Crédits : « Survival guitar backpack » par Berk Gedik ([Sketchfab](https://sk
 **Ressources :**
 - Chargement automatique des ressources d'une pile de sources (dossiers, classpath, jar ; celles du moteur dans son jar, remplaçables par le jeu). ✅
 - Chargement et déchargement de ressources par bloc. ✅
-- Support des fichiers pratiques comme json, csv. ✅
+- Support des fichiers pratiques comme json. ✅
 - Chargement de fichiers atlas et de fichiers map (format propre au moteur). ✅
 - Import de cartes Tiled (`.tmx`/`.tmj`). ❌
 - Chargement threadé des ressources + parallélisation. ✅
