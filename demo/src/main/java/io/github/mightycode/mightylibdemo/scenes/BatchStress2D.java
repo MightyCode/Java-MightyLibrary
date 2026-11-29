@@ -205,7 +205,7 @@ public class BatchStress2D extends Scene {
 
         Animation2DRenderer slime = new Animation2DRenderer("texture2D");
         slime.init(animator);
-        slime.setHorizontalFlip(place % 2 == 1);
+        slime.setHorizontalFlip(place % 2 != 0);
         slime.setScale(new Vector2f(1 + random.nextFloat()));
         slime.setPosition(new Vector2f(random.nextFloat() * area.x, random.nextFloat() * area.y));
         speeds.add((random.nextFloat() - 0.5f) * 4f);

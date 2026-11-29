@@ -114,7 +114,11 @@ public final class LogFile implements ILogListener {
         List<String> previous = new ArrayList<>();
         try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
             for (Path file : files) {
-                String name = file.getFileName().toString();
+                // An entry of a directory always has a name; a root path (no name) is not a session
+                Path fileName = file.getFileName();
+                if (fileName == null)
+                    continue;
+                String name = fileName.toString();
                 if (PREVIOUS.matcher(name).matches() && Files.isRegularFile(file))
                     previous.add(name);
             }

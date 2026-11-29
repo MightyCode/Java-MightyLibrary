@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -294,7 +295,7 @@ public final class TestEngine implements AutoCloseable {
     public TestEngine expectProblem(ELogLevel level, String regex) {
         if (closed)
             throw new IllegalStateException("The test engine is closed");
-        if (level != null && !level.isProblem())
+        if (!Objects.requireNonNull(level, "level").isProblem())
             throw new IllegalArgumentException("Not a problem level: " + level + ", expected WARNING or ERROR");
         problems.expect(level, regex);
         return this;
