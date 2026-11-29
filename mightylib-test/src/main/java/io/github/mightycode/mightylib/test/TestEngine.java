@@ -42,7 +42,9 @@ import java.util.concurrent.atomic.AtomicReference;
  * An engine driven by a test: started from the configuration of the game (same plugins), it only runs when the test
  * calls step. Its time is manual: each step moves it by one tick (1 / TPS), advance moves it further.
  * Created by MightyTest; close it (try-with-resources) to stop it and reset the process-wide state of the engine.
- * Main thread = the thread that started it: call it from that thread only.
+ * Main thread = the thread that started it: call it from that thread only (any other thread throws, naming both).
+ * One engine per JVM, on one thread: the parallel execution of JUnit is refused for the tests of the kit, the forks of
+ * Surefire run them faster (forkCount, reuseForks=true).
  * <p>
  * It listens to the problems of the Logger channel from start to close: an error that no
  * {@link #expectProblem announce} covers fails the test (the JUnit extensions check after each test, a lone engine at
@@ -69,6 +71,11 @@ public final class TestEngine implements AutoCloseable {
     // INFO whatever the global threshold of the game, unless its configuration gives this category a threshold
     static final String LOG_CATEGORY = "test";
 
+    // End of the messages of a misuse of the threads: why, and what to do instead
+    static final String PARALLEL_HINT = ". The kit runs one engine per JVM, on one thread: with the parallel"
+            + " execution of JUnit, keep the classes that use it in @Execution(SAME_THREAD), or run the tests faster"
+            + " with the forks of Surefire (forkCount, reuseForks=true)";
+
     private final EngineConfig config;
     private final boolean headless;
     private final List<Path> sources = new ArrayList<>();
@@ -85,6 +92,8 @@ public final class TestEngine implements AutoCloseable {
     // Read by GameTime from any thread (workers included)
     private final AtomicLong clock = new AtomicLong();
     private boolean owner;
+    // The thread that started the engine (its main thread): the only one that may drive or close it
+    private volatile Thread thread;
     private boolean closed;
     // Kept between tests by the scene extension: it checks the problems after each test, not at close
     private boolean shared;
@@ -134,11 +143,16 @@ public final class TestEngine implements AutoCloseable {
             throw new IllegalStateException("This EngineConfig already started a test engine: give a new one to each"
                     + " engine (a Supplier<EngineConfig>, as the JUnit annotations do)");
         TestEngine idle = SHARED.get();
-        if (idle != null && idle != this)
+        if (idle != null && idle != this) {
+            // Never closed from another thread (its GL context is current on its own): the parallel execution of JUnit
+            idle.requireThread();
             idle.close();
+        }
         if (!RUNNING.compareAndSet(false, true))
-            throw new IllegalStateException("Another test engine runs: close it first (one engine per JVM at a time)");
+            throw new IllegalStateException("Another test engine runs: close it first (one engine per JVM at a time)"
+                    + PARALLEL_HINT);
         owner = true;
+        thread = Thread.currentThread();
 
         try {
             usePlayerDataFolder();
@@ -237,6 +251,7 @@ public final class TestEngine implements AutoCloseable {
 
     /** Moves the time without running the engine: the next tick sees this much more time (GameTime.DeltaTime). */
     public TestEngine advance(float seconds) {
+        requireThread();
         if (seconds < 0)
             throw new IllegalArgumentException("The time only moves forward");
 
@@ -397,10 +412,30 @@ public final class TestEngine implements AutoCloseable {
     void requireStarted() {
         if (engine == null || closed)
             throw new IllegalStateException("The test engine is not started (start) or is closed");
+        requireThread();
     }
 
     /**
-     * Stops the engine, frees everything, resets the process-wide state. Can be called twice.
+     * Started: the current thread is the one that started the engine (its main thread, where its GL context is
+     * current). Nothing to check before start.
+     * @throws IllegalStateException naming both threads otherwise
+     */
+    void requireThread() {
+        Thread started = thread;
+        Thread current = Thread.currentThread();
+        if (started == null || started == current)
+            return;
+        throw new IllegalStateException("Test engine started on " + Name(started) + ", used from " + Name(current)
+                + ": an engine is driven and closed from the thread that started it" + PARALLEL_HINT);
+    }
+
+    private static String Name(Thread thread) {
+        return "\"" + thread.getName() + "\" (id " + thread.getId() + ")";
+    }
+
+    /**
+     * Stops the engine, frees everything, resets the process-wide state. Can be called twice. From the thread that
+     * started it only (IllegalStateException otherwise, nothing freed).
      * @throws AssertionError once everything is freed, if an error no announce covers came since the start (or since
      * the last test of the JUnit extension of headless engines), or if an announce was never met
      */
@@ -413,6 +448,8 @@ public final class TestEngine implements AutoCloseable {
     private void close(boolean checkProblems) {
         if (closed)
             return;
+        // Before anything is freed: the engine stays usable from its own thread
+        requireThread();
         closed = true;
 
         AssertionError failure = null;
