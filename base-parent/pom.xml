@@ -107,6 +107,33 @@
                 <lwjgl.natives>natives-windows-arm64</lwjgl.natives>
             </properties>
         </profile>
+        <!-- macOS: GLFW (and so the window of the tests with GL) must be created on the first thread of the process, so
+             the forked JVM of Surefire starts with -XstartOnFirstThread (its tests run on the main thread of the fork,
+             which is then that first thread). NOT TESTED: no Mac was available. The empty argLine property exists only
+             so that @{argLine} is never left as is when no agent sets it; the JaCoCo agent of the coverage profile
+             (prepare-agent) overwrites it when active, and its option stays in front of this one. -->
+        <profile>
+            <id>macos-first-thread</id>
+            <activation>
+                <os>
+                    <family>mac</family>
+                </os>
+            </activation>
+            <properties>
+                <argLine></argLine>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>@{argLine} -XstartOnFirstThread</argLine>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <!-- Static analysis, never part of the normal build: mvn -P analyse process-test-classes (see tools/analyse.py
              for the engine). Error Prone runs inside javac (forked: JDK 17+ needs the add-exports and add-opens options
              below), SpotBugs reads the bytecode afterward. All findings are reported, none fails the build. A project
