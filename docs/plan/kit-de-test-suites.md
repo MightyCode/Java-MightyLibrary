@@ -115,3 +115,20 @@ Aucune scène : le plan ne touche que le kit, ses outils et les poms.
   - Tests : un nouveau `TestEngineThreadTest` (plutôt que `HeadlessTestEngineTest`) ; `EngineExtensionTest` lance quatre classes imbriquées par `EngineTestKit` : classe du kit sous `mode.default` et `mode.classes.default` `concurrent` = acceptée (deux tests réussis), classe `CONCURRENT`, méthode `CONCURRENT` et classe `@MightySceneTest` `CONCURRENT` = refusées avec le message, classe `CONCURRENT` sans le parallèle activé = acceptée. Avant chaque lancement, le test ferme le moteur gardé des tests GL de l'exécution (sinon la JUnit lancée, sur les threads de son pool, refuse à bon droit de le fermer).
 - Vérifié : `mvn -o -q test` (tous les modules, GL compris) ; forks `mvn -o -q test -pl mightylib-test -am -DforkCount=2 -DreuseForks=true` : kit vert, mais `DrawBatch2DTest.trianglesAtOnceAllocateNothing` (bibliothèque) instable sous les forks (un passage sur deux), noté dans `later.md`, « Bugs relevés en passant » ; avec `-P coverage` : deux sessions (une par fork) dans `jacoco.exec` de `mightylib` et de `mightylib-test`.
 
+### Étape 3 — références du kit
+- Fait : `VectorShapeBatchGLTest.mixedShapesAreOneDrawCall` compare l'image `off` des sept formes mêlées à `VectorShapeBatch-mixed` (série `windows-nvidia` écrite, relue : sept formes sur trois rangées, contours variés). `tools/references.py` : `--module demo|kit|all`, classes trouvées par recherche de `ReferenceImages.assertMatches` (les tests de `ReferenceImages` lui-même exclus : ils posent ses propriétés), `SERIES` par module, `--from-ci` qui lit `<module>/target/references/<clé>/`. `ci.yml` téléverse `*/target/references/`.
+- Écart au plan : le chemin de l'artefact est le joker `*/target/references/` et non deux chemins, pour que le module soit toujours dans l'arborescence de l'artefact (avec deux chemins, la racine commune dépend de ceux qui contiennent des fichiers ; non vérifié, car la CI n'a pas tourné). `--from-ci` ne reconnaît plus l'ancienne disposition (clés à la racine de l'artefact).
+- Vérifié : `--update --module kit` (série créée), `--update --test Nothing` (message), `--key`, `VectorShapeBatchGLTest` avec `requireReferences=true` (exit 0).
+
+### Étape 4 — profil macOS
+- Fait : profil `macos-first-thread` dans `base-parent` (propriété `argLine` vide, `<argLine>@{argLine} -XstartOnFirstThread</argLine>`), commentaire qui dit « non testé » et pourquoi la propriété vide. Vérifié sur Windows : `mvn -o -q test` et `-P coverage` (`jacoco.exec` du kit présent), `package`, et `help:effective-pom -Pmacos-first-thread` donne bien l'`argLine`.
+
+### Étape 5 — documents
+- Fait : `architecture.md` (deux puces et la mention macOS du kit), `debug-tools.md`, `decisions.md` (puce « Un moteur de test par JVM »), `later.md` (références du kit et profil macOS retirés de « Kit de test : suites », section « État par moteur » relue), `CLAUDE.md`, `licence.md` (étape 2), `current.md` rendu à son en-tête. Le plan n'est pas supprimé (`/pr-ml`).
+
+### À vérifier à la main par l'utilisateur
+- L'image `mightylib-test/src/test/resources/references/windows-nvidia/VectorShapeBatch-mixed.png` (relue ici, à regarder aussi).
+- Pousser la branche : la CI échoue d'abord sur la série `linux-mesa-llvmpipe` absente du kit (`requireReferences`) ; puis `python tools/references.py --from-ci --module kit`, relire l'image, commiter, pousser ; vérifier au passage la disposition de l'artefact (`<module>/target/references/<clé>/`). `python tools/references.py --update` sans `--module` (les deux modules) à lancer une fois sur la machine.
+- Profil macOS sur un Mac si l'occasion se présente.
+- Forks de Surefire : `DrawBatch2DTest.trianglesAtOnceAllocateNothing` instable (`later.md`).
+

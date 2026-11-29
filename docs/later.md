@@ -32,13 +32,12 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
 ## Kit de test : suites
 - **Statut `STABLE`** du package `io.github.mightycode.mightylib.test` avant la première version publiée (« Distribution et versions »), une fois éprouvé par un vrai jeu.
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
-- **macOS** : les tests `gl` exigent `-XstartOnFirstThread` dans l'`argLine` de Surefire (non testé, comme les autres natives macOS).
+- **macOS** : profil `macos-first-thread` (`-XstartOnFirstThread` dans l'`argLine` de Surefire) non vérifié sur un Mac, comme les autres natives macOS.
 - **Images de référence : suites**
   - Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
-  - Références pour les tests GL du kit, sans scène de démo (un dossier `mightylib-test/src/test/resources/references/`, et un artefact de la CI qui distingue les modules : il ne prend aujourd'hui que `demo/target/references/`).
   - Repli par le framebuffer de la scène si un pilote ne relit pas une fenêtre cachée (`SceneRunner.capture` échoue alors avec ce message ; aucun cas connu).
-- **Plusieurs moteurs de test en parallèle** : gros point « État par moteur » ; en attendant, un moteur par JVM et l'exécution parallèle de JUnit refusée par le kit.
+- **Plusieurs moteurs de test en parallèle** : gros point « État par moteur » ; en attendant, un moteur par JVM et l'exécution parallèle de JUnit refusée par le kit (des forks de Surefire à la place).
 
 ## Couverture : ce qui reste
 Chiffres des lignes au 2026-11-29, rapport agrégé de tous les tests (`python tools/coverage.py`, plancher 83 % dans `tools/coverage_floor.json`). Une ligne exécutée par le test de fumée n'est pas vérifiée : ces zones ont des chemins exécutés sans assertion.
