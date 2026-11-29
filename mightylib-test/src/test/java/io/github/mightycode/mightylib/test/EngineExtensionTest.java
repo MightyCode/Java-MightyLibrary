@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.platform.engine.TestExecutionResult;
@@ -55,8 +57,19 @@ class EngineExtensionTest {
         check(engine);
     }
 
-    // Classes run by a JUnit launched from the tests below (not by the build: Surefire skips the nested classes)
+    // Given by run() only, read by the condition of the nested classes
+    private static final String INNER_RUN_PROPERTY = "mightylib.test.engineExtensionTest.innerRun";
+    private static final String INNER_RUN = "io.github.mightycode.mightylib.test.EngineExtensionTest#isInnerRun";
+
+    // The nested classes run only in the JUnit launched by run(): Surefire skips them, but a scan of the package
+    // (IntelliJ on the module) finds them as top-level classes
+    static boolean isInnerRun(ExtensionContext context) {
+        return context.getConfigurationParameter(INNER_RUN_PROPERTY).map(Boolean::parseBoolean).orElse(false);
+    }
+
+    // Classes run by a JUnit launched from the tests below, never on their own (isInnerRun)
     @MightyEngineTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
     static class KitClass {
         @Test
         void first(TestEngine engine) {
@@ -70,6 +83,7 @@ class EngineExtensionTest {
     }
 
     @MightyEngineTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
     @Execution(ExecutionMode.CONCURRENT)
     static class ConcurrentKitClass {
         @Test
@@ -79,6 +93,7 @@ class EngineExtensionTest {
     }
 
     @MightyEngineTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
     static class ConcurrentKitMethod {
         @Test
         @Execution(ExecutionMode.CONCURRENT)
@@ -89,6 +104,7 @@ class EngineExtensionTest {
 
     // The scene extension refuses before any engine (no GL needed)
     @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
     @Execution(ExecutionMode.CONCURRENT)
     static class ConcurrentSceneClass {
         @Test
@@ -103,6 +119,7 @@ class EngineExtensionTest {
         MightyTest.headless(new Config().get()).start().close();
         return EngineTestKit.engine("junit-jupiter")
                 .selectors(selectClass(type))
+                .configurationParameter(INNER_RUN_PROPERTY, "true")
                 .configurationParameter(MightyEngineExtension.PARALLEL_PROPERTY, Boolean.toString(parallel))
                 .configurationParameter("junit.jupiter.execution.parallel.mode.default", "concurrent")
                 .configurationParameter("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
