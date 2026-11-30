@@ -62,10 +62,12 @@ class ModuleDescriptorTest {
                 .filter(requires -> requires.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE))
                 .map(ModuleDescriptor.Requires::name)
                 .collect(Collectors.toCollection(TreeSet::new));
-        assertEquals(new TreeSet<>(Set.of("java.desktop", "jbox2d.library", "org.joml", "org.json")), transitive);
+        assertEquals(new TreeSet<>(Set.of("java.desktop", "jbox2d.library", "org.apiguardian.api", "org.joml", "org.json")),
+                transitive);
     }
 
-    // The statuses are annotations only: the module runs without apiguardian
+    // The statuses are annotations only: the module runs and a game compiles without apiguardian (static), the
+    // modules that read the engine read it when present (transitive: the annotations of exported types)
     @Test
     void apiguardianIsOptional() throws Exception {
         ModuleDescriptor.Requires apiguardian = descriptor().requires().stream()
@@ -73,5 +75,6 @@ class ModuleDescriptorTest {
                 .findFirst()
                 .orElseThrow();
         assertTrue(apiguardian.modifiers().contains(ModuleDescriptor.Requires.Modifier.STATIC));
+        assertTrue(apiguardian.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE));
     }
 }

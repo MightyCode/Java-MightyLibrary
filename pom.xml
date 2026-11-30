@@ -87,12 +87,9 @@
                 <configuration>
                     <!-- Appended to the options of the profile analyse of mightylib-base-parent -->
                     <compilerArgs combine.children="append">
-                        <!-- Off, accepted: some public members of exported types expose a type of an internal
-                             package (Engine.consoleLog, Window.getGLContext, GLResources.shared...: docs/decisions.md);
-                             removing them needs an internal gateway (docs/current.md). The alert also hides a type of
-                             another module exposed without "requires transitive": when a dependency enters the API,
-                             compile once with -Xlint:exports and compare with the list of docs/current.md -->
-                        <arg>-Xlint:-exports</arg>
+                        <!-- On (an alert, no -Werror): an exported type that exposes a type of an internal package
+                             or of a module read without "requires transitive" (ApiStatusTest checks the same) -->
+                        <arg>-Xlint:exports</arg>
                         <!-- Off, accepted: JBox2D, JLayer and OpenSimplex have no module name, the engine requires
                              them as automatic modules named after their jar -->
                         <arg>-Xlint:-requires-automatic</arg>

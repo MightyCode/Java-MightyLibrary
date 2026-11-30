@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -195,22 +194,6 @@ class ApiStatusTest {
                 + String.join("\n", problems));
     }
 
-    // Members of exported types still to be moved out of the public API (docs/plan/passerelle-interne.md), named
-    // "type#member" relative to the root package ("new" for a constructor, "supertypes" for the supertypes): must be
-    // empty at the end. A name listed here without a problem left makes the test fail, to be removed with its member
-    private static final Set<String> INTERNAL_MEMBERS_TO_MOVE = Set.of();
-
-    private static final Set<String> SIGNATURES_TO_MOVE = Set.of();
-
-    // The name of a member in the lists above
-    private static String key(Class<?> type, String member) {
-        return type.getName().substring(ROOT.length() + 1) + "#" + member;
-    }
-
-    private static String memberName(Member member) {
-        return member instanceof Constructor ? "new" : member.getName();
-    }
-
     private static boolean exportedPackage(String packageName) {
         return packageStatus(packageName) != API.Status.INTERNAL;
     }
@@ -264,35 +247,19 @@ class ApiStatusTest {
         return members;
     }
 
-    // Compares the problems found with the list of names still to move, both ways
-    private static void assertOnlyListed(Map<String, List<String>> problems, Set<String> listed, String what) {
-        List<String> unlisted = new ArrayList<>();
-        problems.forEach((name, descriptions) -> {
-            if (!listed.contains(name))
-                unlisted.addAll(descriptions);
-        });
-        Set<String> stale = new TreeSet<>(listed);
-        stale.removeAll(problems.keySet());
-
-        assertTrue(unlisted.isEmpty(), what + ":\n" + String.join("\n", unlisted));
-        assertTrue(stale.isEmpty(), "Names to remove from the list, their problem is gone:\n"
-                + String.join("\n", stale));
-    }
-
     // No member of an exported type is INTERNAL: what serves another package of the engine is package-private, in an
     // internal package, or reached through the access class of its package
     @Test
     void noInternalMemberInExportedTypes() throws Exception {
-        Map<String, List<String>> problems = new TreeMap<>();
+        List<String> problems = new ArrayList<>();
         for (Class<?> type : exportedTypes()) {
             for (Member member : members(type)) {
                 if (declared((AnnotatedElement) member) == API.Status.INTERNAL)
-                    problems.computeIfAbsent(key(type, memberName(member)), k -> new ArrayList<>())
-                            .add(member.toString());
+                    problems.add(member.toString());
             }
         }
 
-        assertOnlyListed(problems, INTERNAL_MEMBERS_TO_MOVE, "INTERNAL members of exported types");
+        assertTrue(problems.isEmpty(), "INTERNAL members of exported types:\n" + String.join("\n", problems));
     }
 
     // The modules another module reads through the engine: java.base and the closure of its "requires transitive"
@@ -392,8 +359,8 @@ class ApiStatusTest {
                 : named.getName() + " (module " + module.get() + ", not transitive)";
     }
 
-    private static void checkTypes(String name, String where, List<Type> types, Set<String> transitive,
-                                   Map<String, List<String>> problems) throws URISyntaxException {
+    private static void checkTypes(String where, List<Type> types, Set<String> transitive, List<String> problems)
+            throws URISyntaxException {
         Set<Class<?>> named = new LinkedHashSet<>();
         Set<Type> seen = new HashSet<>();
         for (Type type : types)
@@ -401,7 +368,7 @@ class ApiStatusTest {
         for (Class<?> type : named) {
             String reason = hidden(type, transitive);
             if (reason != null)
-                problems.computeIfAbsent(name, k -> new ArrayList<>()).add(where + " names " + reason);
+                problems.add(where + " names " + reason);
         }
     }
 
@@ -410,7 +377,7 @@ class ApiStatusTest {
     @Test
     void publicSignaturesNameOnlyVisibleTypes() throws Exception {
         Set<String> transitive = transitiveModules();
-        Map<String, List<String>> problems = new TreeMap<>();
+        List<String> problems = new ArrayList<>();
         for (Class<?> type : exportedTypes()) {
             if (!visible(type))
                 continue;
@@ -419,15 +386,15 @@ class ApiStatusTest {
             supertypes.add(type.getGenericSuperclass());
             supertypes.addAll(List.of(type.getGenericInterfaces()));
             supertypes.addAll(List.of(type.getTypeParameters()));
-            checkTypes(key(type, "supertypes"), type.getName(), supertypes, transitive, problems);
+            checkTypes(type.getName(), supertypes, transitive, problems);
 
             for (Member member : members(type)) {
                 if (visible(type, member.getModifiers()))
-                    checkTypes(key(type, memberName(member)), member.toString(), signature(member), transitive,
-                            problems);
+                    checkTypes(member.toString(), signature(member), transitive, problems);
             }
         }
 
-        assertOnlyListed(problems, SIGNATURES_TO_MOVE, "Public signatures of exported types naming a hidden type");
+        assertTrue(problems.isEmpty(), "Public signatures of exported types naming a hidden type:\n"
+                + String.join("\n", problems));
     }
 }
