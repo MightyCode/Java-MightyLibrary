@@ -48,8 +48,9 @@ class Animation2DBatchGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
-                capture.assertEveryModeDrawsTheSame(scene, () -> renderers.forEach(Animation2DRenderer::display));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.assertEveryModeDrawsTheSame(() -> renderers.forEach(Animation2DRenderer::display));
                 assertEquals(renderers.size(), scene.batch2D().lastFrameDraws());
                 assertEquals(1, scene.batch2D().lastFrameDrawCalls());
 

@@ -11,10 +11,8 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.List;
 
-import static io.github.mightycode.mightylib.test.BatchPictures.drawnPixels;
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -36,8 +34,8 @@ class DebugDraw2DGLTest {
         draw.text(EDebugSpace.SCREEN, 600, 50, "debug\ntext", GREEN, 24, DebugLifetimes.untilRemoved());
     }
 
-    private static ByteBuffer drawn(Capture capture, Scene scene) {
-        return capture.draw(scene, () -> scene.debugDraw().drawFrame(scene.batch2D()));
+    private static CapturedDrawing drawn(Capture capture, Scene scene) {
+        return capture.draw(() -> scene.debugDraw().drawFrame(scene.batch2D()));
     }
 
     @Test
@@ -48,16 +46,18 @@ class DebugDraw2DGLTest {
             }
             // The materials are made at the first frame drawn, their programs sent with the time of the frames
             runner.frames(2);
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 drawn(capture, scene);
             }
             runner.frames(8);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 int expected = -1;
                 for (EBatch2DMode mode : EBatch2DMode.values()) {
                     Views.engine().setBatch2DMode(mode);
-                    int pixels = drawnPixels(drawn(capture, scene));
+                    int pixels = drawn(capture, scene).drawnPixels();
                     assertTrue(pixels > 2000, mode + ": " + pixels + " pixels drawn");
                     if (expected < 0)
                         expected = pixels;
@@ -70,7 +70,7 @@ class DebugDraw2DGLTest {
                 // Removed: nothing drawn
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                 scene.debugDraw().clear();
-                assertTrue(drawnPixels(drawn(capture, scene)) == 0);
+                assertTrue(drawn(capture, scene).drawnPixels() == 0);
 
                 // The materials given back (checked by the leak check of the kit)
                 scene.debugDraw().delete();

@@ -69,9 +69,10 @@ class Batch2DCostBenchTest {
     // The batch programs of the shapes load in the background: frames to let them arrive
     private static void drawOnce(SceneRunner runner, Scene scene, List<Renderer> renderers) {
         runner.frames(8);
-        try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            Capture capture = new Capture(runner);
             Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-            capture.draw(scene, () -> renderers.forEach(Renderer::display));
+            capture.draw(() -> renderers.forEach(Renderer::display));
         }
         runner.frames(8);
     }
@@ -96,7 +97,8 @@ class Batch2DCostBenchTest {
 
             Camera2D camera = scene.camera2D();
             Vector2f position = camera.getCamPosCopy();
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 DrawBatch2D batch = scene.batch2D();
                 for (int view = 0; view < 2; ++view) {
                     camera.setPos(view == 0 ? position : new Vector2f(position).add(1_000_000f, 1_000_000f));

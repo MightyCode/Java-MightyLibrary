@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -14,6 +15,7 @@ import org.joml.Vector2i;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -165,6 +167,39 @@ public final class SceneRunner {
                     + " for a window of " + size.x + "x" + size.y + " (scale of the screen?): compare at a scale of 1");
 
         return CapturedImage.of(image);
+    }
+
+    /**
+     * The drawing done offscreen, on {@link CapturedDrawing#DEFAULT_BACKGROUND}: see
+     * {@link #captureDrawing(int, Runnable)}.
+     */
+    public CapturedDrawing captureDrawing(Runnable drawing) {
+        return captureDrawing(CapturedDrawing.DEFAULT_BACKGROUND, drawing);
+    }
+
+    /**
+     * Runs the drawing (renderers' display, draws of the 2D batch) in the view of the scene, in a framebuffer of the
+     * virtual size of its window cleared to the opaque background (0xRRGGBB), then ends the view of its 2D batch (its
+     * draws sent, counted as its last frame: DrawBatch2D.lastFrameDraws) and reads the drawing back. No frame is
+     * displayed and the time does not move; the bound framebuffer, the viewport and the clear color are given back.
+     * Unlike capture, the result does not depend on the window: same size whatever the scale of the screen, alpha
+     * defined. On the thread of the engine (the test's).
+     */
+    public CapturedDrawing captureDrawing(int background, Runnable drawing) {
+        engine.requireStarted();
+        Scene scene = scene();
+        if (scene == null)
+            throw new IllegalStateException("No scene to draw in: start one first");
+
+        Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
+        try (Views.Scope ignored = Views.enter(scene)) {
+            ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
+                    ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
+                        drawing.run();
+                        scene.batch2D().endView();
+                    });
+            return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
+        }
     }
 
     // ---- Inputs of the main window ----

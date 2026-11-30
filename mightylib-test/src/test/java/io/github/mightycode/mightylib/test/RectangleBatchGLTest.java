@@ -18,7 +18,6 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -91,25 +90,26 @@ class RectangleBatchGLTest {
             // The textures and the batch shader are sent with the time of the frames
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Engine engine = Views.engine();
                 Runnable drawing = () -> renderers.forEach(RectangleRenderer::display);
 
                 engine.setBatch2DMode(EBatch2DMode.OFF);
-                ByteBuffer alone = capture.draw(scene, drawing);
+                CapturedDrawing alone = capture.draw(drawing);
                 assertEquals(0, scene.batch2D().lastFrameDraws());
 
                 engine.setBatch2DMode(EBatch2DMode.ORPHAN);
-                ByteBuffer orphan = capture.draw(scene, drawing);
+                CapturedDrawing orphan = capture.draw(drawing);
                 assertEquals(renderers.size() - 1, scene.batch2D().lastFrameDraws());
                 // The one with a value of its own cut the batch
                 assertTrue(scene.batch2D().lastFrameBarrierCauses().containsKey(RectangleRenderer.class.getName()));
 
                 engine.setBatch2DMode(EBatch2DMode.RING);
-                ByteBuffer ring = capture.draw(scene, drawing);
+                CapturedDrawing ring = capture.draw(drawing);
 
                 engine.setBatch2DMode(EBatch2DMode.INSTANCED);
-                ByteBuffer instanced = capture.draw(scene, drawing);
+                CapturedDrawing instanced = capture.draw(drawing);
                 // The rectangles are drawn by instances (the one with a value of its own, alone)
                 assertTrue(scene.batch2D().lastFrameInstancedDrawCalls() > 0);
                 assertEquals(scene.batch2D().lastFrameDrawCalls(), scene.batch2D().lastFrameInstancedDrawCalls());
@@ -211,13 +211,14 @@ class RectangleBatchGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                ByteBuffer renderer = capture.draw(scene, sprite::display);
+                CapturedDrawing renderer = capture.draw(sprite::display);
 
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                 // RectangularFace (x, y, z, w) = (u0, u1, v0, v1); drawRegion takes (u0, v0, u1, v1)
-                ByteBuffer explicit = capture.draw(scene, () -> assertTrue(scene.batch2D().drawRegion(material,
+                CapturedDrawing explicit = capture.draw(() -> assertTrue(scene.batch2D().drawRegion(material,
                         new Vector2f(400, 300), new Vector2f(300, 180), new Vector2f(0.5f, 0.5f), 0.7f,
                         new Vector4f(0.1f, 0.2f, 0.6f, 0.5f), EFlip.Horizontal, null)));
 

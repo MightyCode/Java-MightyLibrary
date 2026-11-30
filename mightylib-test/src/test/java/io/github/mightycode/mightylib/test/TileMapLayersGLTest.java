@@ -12,7 +12,6 @@ import io.github.mightycode.mightylib.test.BatchPictures.Capture;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.function.Consumer;
@@ -53,7 +52,8 @@ class TileMapLayersGLTest {
             }
             try {
                 runner.frames(5);
-                try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    Capture capture = new Capture(runner);
                     test.accept(new Fixture(scene, map, layers, capture));
                 }
             } finally {
@@ -77,17 +77,13 @@ class TileMapLayersGLTest {
             this.capture = capture;
         }
 
-        ByteBuffer draw(Runnable drawing) {
-            return capture.draw(scene, drawing);
+        CapturedDrawing draw(Runnable drawing) {
+            return capture.draw(drawing);
         }
 
         // The color at the center of the tile (x, y), 0xRRGGBB
-        int tile(ByteBuffer picture, int x, int y) {
-            int pixelX = LEFT + x * SCALE + SCALE / 2;
-            int pixelY = TOP + y * SCALE + SCALE / 2;
-            int index = (pixelX + (capture.size.y - 1 - pixelY) * capture.size.x) * 4;
-            return ((picture.get(index) & 0xFF) << 16) | ((picture.get(index + 1) & 0xFF) << 8)
-                    | (picture.get(index + 2) & 0xFF);
+        int tile(CapturedDrawing picture, int x, int y) {
+            return picture.image().rgb(LEFT + x * SCALE + SCALE / 2, TOP + y * SCALE + SCALE / 2);
         }
 
         int indices(String category) {
@@ -119,19 +115,19 @@ class TileMapLayersGLTest {
         withLayers(runner, "layers", fixture -> {
             for (EBatch2DMode mode : EBatch2DMode.values()) {
                 Views.engine().setBatch2DMode(mode);
-                ByteBuffer all = fixture.draw(fixture.layers::display);
+                CapturedDrawing all = fixture.draw(fixture.layers::display);
                 assertColor(BLUE, fixture.tile(all, 1, 0), mode + ": Front over Back");
                 assertColor(RED, fixture.tile(all, 0, 0), mode + ": Back");
                 assertColor(CLEAR, fixture.tile(all, 2, 1), mode + ": empty tile");
             }
 
-            ByteBuffer back = fixture.draw(() -> fixture.layers.display("Back"));
+            CapturedDrawing back = fixture.draw(() -> fixture.layers.display("Back"));
             assertColor(RED, fixture.tile(back, 1, 0), "Back alone");
-            ByteBuffer front = fixture.draw(() -> fixture.layers.display("Front"));
+            CapturedDrawing front = fixture.draw(() -> fixture.layers.display("Front"));
             assertColor(BLUE, fixture.tile(front, 1, 0), "Front alone");
             assertColor(CLEAR, fixture.tile(front, 0, 0), "Front alone");
             // An unknown category draws nothing
-            ByteBuffer none = fixture.draw(() -> fixture.layers.display("Middle"));
+            CapturedDrawing none = fixture.draw(() -> fixture.layers.display("Middle"));
             assertColor(CLEAR, fixture.tile(none, 1, 0), "unknown category");
         });
     }
@@ -158,7 +154,7 @@ class TileMapLayersGLTest {
                 assertTrue(uploadedBy(fixture.layers::update) > 0, "built again");
                 assertEquals(6 * TILE_INDICES, fixture.indices("Back"));
                 assertEquals(TILE_INDICES, fixture.indices("Front"));
-                ByteBuffer changed = fixture.draw(fixture.layers::display);
+                CapturedDrawing changed = fixture.draw(fixture.layers::display);
                 assertColor(GREEN, fixture.tile(changed, 2, 1), "filled tile");
                 assertColor(BLUE, fixture.tile(changed, 0, 0), "changed tile");
                 assertColor(BLUE, fixture.tile(changed, 1, 0), "Front kept");
@@ -169,7 +165,7 @@ class TileMapLayersGLTest {
                 map.setTileType(1, 1, 0, -1);
                 fixture.layers.update();
                 assertEquals(0, fixture.indices("Front"));
-                ByteBuffer emptied = fixture.draw(fixture.layers::display);
+                CapturedDrawing emptied = fixture.draw(fixture.layers::display);
                 assertColor(RED, fixture.tile(emptied, 1, 0), "Back under the emptied Front tile");
             } finally {
                 map.setTileType(0, 2, 1, -1);
@@ -192,7 +188,7 @@ class TileMapLayersGLTest {
                 fixture.layers.getTileMapRenderer("Back").update();
                 assertEquals(6 * TILE_INDICES, fixture.indices("Back"));
                 assertEquals(2 * TILE_INDICES, fixture.indices("Front"));
-                ByteBuffer changed = fixture.draw(fixture.layers::display);
+                CapturedDrawing changed = fixture.draw(fixture.layers::display);
                 assertColor(GREEN, fixture.tile(changed, 2, 1), "Back tile");
                 assertColor(BLUE, fixture.tile(changed, 0, 1), "Front tile");
             } finally {
@@ -220,14 +216,14 @@ class TileMapLayersGLTest {
     @Test
     void everyAnimatedTileAdvancesInTheSameUpdate(SceneRunner runner) {
         withLayers(runner, "animated", fixture -> {
-            ByteBuffer before = fixture.draw(fixture.layers::display);
+            CapturedDrawing before = fixture.draw(fixture.layers::display);
             assertColor(RED, fixture.tile(before, 0, 0), "first frame of the first animation");
             assertColor(BLUE, fixture.tile(before, 1, 0), "first frame of the second animation");
 
             // A tick of 0.6 s and more: past the first frame of both (0.5 s)
             runner.engine().advance(0.6f).step();
             fixture.layers.update();
-            ByteBuffer after = fixture.draw(fixture.layers::display);
+            CapturedDrawing after = fixture.draw(fixture.layers::display);
             assertColor(GREEN, fixture.tile(after, 0, 0), "second frame of the first animation");
             assertColor(GREEN, fixture.tile(after, 1, 0), "second frame of the second animation");
         });

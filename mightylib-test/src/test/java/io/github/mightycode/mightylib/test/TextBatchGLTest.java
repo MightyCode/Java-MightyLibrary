@@ -45,8 +45,9 @@ class TextBatchGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
-                capture.assertEveryModeDrawsTheSame(scene, () -> texts.forEach(Text::display));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.assertEveryModeDrawsTheSame(() -> texts.forEach(Text::display));
                 assertEquals(texts.size(), scene.batch2D().lastFrameDraws());
                 assertEquals(1, scene.batch2D().lastFrameDrawCalls());
 

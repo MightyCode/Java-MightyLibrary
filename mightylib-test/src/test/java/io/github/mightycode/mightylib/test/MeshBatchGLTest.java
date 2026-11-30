@@ -95,8 +95,9 @@ class MeshBatchGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
-                capture.assertEveryModeDrawsTheSame(scene, () -> {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.assertEveryModeDrawsTheSame(() -> {
                     matrix.display();
                     graph.display();
                     nodes.display();

@@ -29,7 +29,6 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -134,7 +133,8 @@ class ViewCullingGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Engine engine = Views.engine();
                 Camera2D camera = scene.camera2D();
                 Vector2f position = camera.getCamPosCopy();
@@ -150,11 +150,11 @@ class ViewCullingGLTest {
                     camera.setRotation(0);
                     camera.setZoomLevel(1);
                     camera.setPos(new Vector2f());
-                    capture.draw(scene, drawing);
+                    capture.draw(drawing);
                     int culledBefore = batch.lastFrameCulled();
                     assertTrue(culledBefore > 0);
                     renderers.forEach(renderer -> renderer.setViewCulling(false));
-                    capture.draw(scene, drawing);
+                    capture.draw(drawing);
                     assertEquals(0, batch.lastFrameCulled());
                     assertEquals(0, batch.lastFrameCullTested());
                     assertEquals(renderers.size(), batch.lastFrameDraws());
@@ -167,7 +167,7 @@ class ViewCullingGLTest {
                             () -> renderers.get(0).setViewCullMargin(Float.NaN));
                     assertEquals(0f, renderers.get(0).getViewCullMargin());
                     renderers.forEach(renderer -> renderer.setViewCullMargin(10000));
-                    capture.draw(scene, drawing);
+                    capture.draw(drawing);
                     assertEquals(0, batch.lastFrameCulled());
                     assertEquals(renderers.size(), batch.lastFrameCullTested());
                 } finally {
@@ -201,12 +201,12 @@ class ViewCullingGLTest {
             String name = "view " + view[0] + ", " + view[1] + " zoom " + view[2] + " rotation " + view[3];
 
             engine.setViewCulling2D(false);
-            ByteBuffer all = capture.draw(scene, drawing);
+            CapturedDrawing all = capture.draw(drawing);
             assertEquals(draws, batch.lastFrameDraws(), name);
             assertEquals(0, batch.lastFrameCullTested(), name);
 
             engine.setViewCulling2D(true);
-            ByteBuffer culled = capture.draw(scene, drawing);
+            CapturedDrawing culled = capture.draw(drawing);
             capture.assertSame(all, culled, SAME, name);
             assertEquals(draws, batch.lastFrameCullTested(), name);
             assertEquals(0, batch.lastFrameCullNoBounds(), name);
@@ -215,8 +215,8 @@ class ViewCullingGLTest {
             System.out.println("--" + name + ": " + batch.lastFrameCulled() + " culled of " + draws);
 
             // Drawn alone (no culling) = batched with the culling, in every mode
-            if (drawnPixels(culled) > 200)
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+            if (culled.drawnPixels() > 200)
+                capture.assertEveryModeDrawsTheSame(drawing);
             engine.setBatch2DMode(EBatch2DMode.ORPHAN);
         }
 
@@ -288,7 +288,8 @@ class ViewCullingGLTest {
             }
             VectorShapeBatchGLTest.requestBatchPrograms(runner, scene, shapes);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Camera2D camera = scene.camera2D();
                 Vector2f position = camera.getCamPosCopy();
                 Vector2f zoom = camera.getZoomLevel();
@@ -303,14 +304,14 @@ class ViewCullingGLTest {
                     camera.setRotation(0);
                     camera.setZoomLevel(1);
                     camera.setPos(new Vector2f());
-                    ByteBuffer reaching = capture.draw(scene, () -> edges.subList(0, 4)
+                    CapturedDrawing reaching = capture.draw(() -> edges.subList(0, 4)
                             .forEach(VectorShape2DRenderer::display));
                     assertEquals(4, batch.lastFrameDraws());
-                    assertTrue(drawnPixels(reaching) > 20, "the edges reaching in are drawn");
+                    assertTrue(reaching.drawnPixels() > 20, "the edges reaching in are drawn");
                     for (VectorShape2DRenderer edge : edges.subList(4, 8)) {
-                        ByteBuffer beyond = capture.draw(scene, edge::display);
+                        CapturedDrawing beyond = capture.draw(edge::display);
                         assertEquals(1, batch.lastFrameCulled(), edge.getClass().getSimpleName());
-                        assertEquals(0, drawnPixels(beyond));
+                        assertEquals(0, beyond.drawnPixels());
                     }
                 } finally {
                     camera.setPos(position);
@@ -337,9 +338,10 @@ class ViewCullingGLTest {
             }
             runner.frames(3);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 DrawBatch2D batch = scene.batch2D();
-                Vector2i screen = capture.size;
+                Vector2i screen = scene.context().getWindow().getInfo().getVirtualSizeCopy();
                 Runnable drawing = () -> {
                     for (int i = 0; i < 20; ++i) {
                         Vector2f at = new Vector2f(-screen.x + i * screen.x * 3f / 19, screen.y * 0.5f);
@@ -352,10 +354,10 @@ class ViewCullingGLTest {
                 Engine engine = Views.engine();
                 try {
                     engine.setViewCulling2D(false);
-                    ByteBuffer all = capture.draw(scene, drawing);
+                    CapturedDrawing all = capture.draw(drawing);
                     assertEquals(40, batch.lastFrameDraws());
                     engine.setViewCulling2D(true);
-                    ByteBuffer culled = capture.draw(scene, drawing);
+                    CapturedDrawing culled = capture.draw(drawing);
                     capture.assertSame(all, culled, SAME, "culled");
                     assertEquals(40, batch.lastFrameCullTested());
                     assertTrue(batch.lastFrameCulled() > 10, "culled: " + batch.lastFrameCulled());
