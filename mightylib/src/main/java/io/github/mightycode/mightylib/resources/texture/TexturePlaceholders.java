@@ -16,7 +16,7 @@ import static org.lwjgl.opengl.GL13.*;
  * yet (draws nothing instead of failing) or that failed, created at the first use; and the pixel buffers of
  * TextureUploader, freed once nothing is left to send. Deleted with GLResources. Main thread only.
  */
-public final class TexturePlaceholders implements IGLSharedState {
+final class TexturePlaceholders implements IGLSharedState {
     private int placeholderId = -1;
 
     // 1x1 transparent 2D texture

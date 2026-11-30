@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.valueDebug.TableDebug;
-import org.apiguardian.api.API;
 import org.lwjgl.opengl.GL30;
 
 import java.util.ArrayList;
@@ -14,7 +13,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.opengl.GL30.*;
 
 public final class GenDeleteResources {
@@ -69,27 +67,6 @@ public final class GenDeleteResources {
         GLContext.current().addVertexArray(vao);
 
         return vao;
-    }
-
-    // Deleted at once when the owner is the current context, at its next makeCurrent otherwise
-    @API(status = INTERNAL)
-    public static void DeleteVertexArrays(GLContext owner, Integer vao) {
-        CheckMainThread("DeleteVertexArrays");
-        DeleteInOwner(owner, () -> {
-            owner.removeVertexArray(vao);
-            GL30.glDeleteVertexArrays(vao);
-        });
-    }
-
-    private static void DeleteInOwner(GLContext owner, Runnable deletion) {
-        // Destroyed with its window: the driver freed its objects
-        if (owner.isDestroyed())
-            return;
-
-        if (owner == GLContext.currentOrNull())
-            deletion.run();
-        else
-            owner.deleteLater(deletion);
     }
 
     public static int GenBuffers() {
@@ -168,29 +145,11 @@ public final class GenDeleteResources {
         return fbo;
     }
 
-    @API(status = INTERNAL)
-    public static void DeleteFramebuffers(GLContext owner, Integer fbo) {
-        CheckMainThread("DeleteFramebuffers");
-        DeleteInOwner(owner, () -> {
-            owner.removeFramebuffer(fbo);
-            glDeleteFramebuffers(fbo);
-        });
-    }
-
     public static int GenRenderBuffers() {
         CheckMainThread("GenRenderBuffers");
         int rbo = glGenRenderbuffers();
         GLContext.current().addRenderbuffer(rbo);
         return rbo;
-    }
-
-    @API(status = INTERNAL)
-    public static void DeleteRenderBuffers(GLContext owner, Integer rbo) {
-        CheckMainThread("DeleteRenderBuffers");
-        DeleteInOwner(owner, () -> {
-            owner.removeRenderbuffer(rbo);
-            glDeleteRenderbuffers(rbo);
-        });
     }
 
     // What the contexts alive own, of one kind (ids of different contexts can be equal)

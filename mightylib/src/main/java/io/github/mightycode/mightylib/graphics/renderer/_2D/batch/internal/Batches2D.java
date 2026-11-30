@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.graphics.internal.IPendingDraws;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -66,7 +67,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
      * formats of its registry at the first call.
      */
     public static Batches2D of(Engine engine) {
-        return engine.glResources().shared(Batches2D.class, () -> new Batches2D(engine.config().getBatch2DMode(),
+        return GraphicsAccess.glResources().shared(engine.glResources(), Batches2D.class, () -> new Batches2D(engine.config().getBatch2DMode(),
                 engine.config().isViewCulling2D(), engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
     }
 
@@ -77,7 +78,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
     // The batches of the engine of these GL resources, created at its start
     public static Batches2D of(GLResources glResources) {
-        return glResources.shared(Batches2D.class, () -> {
+        return GraphicsAccess.glResources().shared(glResources, Batches2D.class, () -> {
             throw new IllegalStateException("The 2D batches are created at the start of the engine");
         });
     }

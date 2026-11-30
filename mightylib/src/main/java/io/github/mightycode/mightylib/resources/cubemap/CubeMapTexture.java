@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.resources.cubemap;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.resources.texture.ETextureColorSpace;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -52,7 +53,8 @@ public final class CubeMapTexture extends GLElement {
         if (fallback instanceof CubeMapTexture && fallback != this && fallback.isLoaded())
             return ((CubeMapTexture) fallback).textureId;
 
-        return glResources().shared(CubeMapPlaceholders.class, CubeMapPlaceholders::new).placeholderId();
+        return GraphicsAccess.glResources().shared(glResources(), CubeMapPlaceholders.class, CubeMapPlaceholders::new)
+                .placeholderId();
     }
 
     @Override

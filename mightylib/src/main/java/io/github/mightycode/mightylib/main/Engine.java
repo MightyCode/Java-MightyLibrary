@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.console.internal.LogCapture;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
@@ -26,6 +27,7 @@ import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.source.FilteredSource;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
@@ -449,7 +451,7 @@ public final class Engine implements IView {
 
         // The batches send the GL elements of their data (textures) during the loading
         if (headless)
-            resources.setGLElementSink(headlessSink);
+            ResourcesAccess.resources().setGLElementSink(resources, headlessSink);
         TextureUploader.setMode(config.getTextureUpload());
 
         // Before the scenes and the game: they add their commands to it
@@ -523,8 +525,8 @@ public final class Engine implements IView {
 
         // The batches send the GL elements of their data (textures) during the loading
         glResources = new GLResources(config.getMaxGLUploadMillisecondsPerFrame());
-        glResources.setStrict(isStrictResources());
-        resources.setGLElementSink(glResources);
+        GraphicsAccess.glResources().setStrict(glResources, isStrictResources());
+        ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();
 

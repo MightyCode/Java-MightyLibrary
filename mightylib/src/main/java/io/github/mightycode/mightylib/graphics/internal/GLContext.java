@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.internal;
 
+import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.lwjgl.opengl.ARBDebugOutput;
@@ -389,6 +390,44 @@ public final class GLContext {
     public Set<Integer> framebuffers() { return fbos; }
 
     public Set<Integer> renderbuffers() { return rbos; }
+
+    /*
+     * Deletion of an object of this context: at once when it is the current one, at its next makeCurrent otherwise;
+     * nothing once it is destroyed (the driver freed its objects). Main thread.
+     */
+    public void deleteVertexArray(int vao) {
+        deleteOwned("deleteVertexArray", () -> {
+            removeVertexArray(vao);
+            GL30.glDeleteVertexArrays(vao);
+        });
+    }
+
+    public void deleteFramebuffer(int fbo) {
+        deleteOwned("deleteFramebuffer", () -> {
+            removeFramebuffer(fbo);
+            GL30.glDeleteFramebuffers(fbo);
+        });
+    }
+
+    public void deleteRenderbuffer(int rbo) {
+        deleteOwned("deleteRenderbuffer", () -> {
+            removeRenderbuffer(rbo);
+            GL30.glDeleteRenderbuffers(rbo);
+        });
+    }
+
+    private void deleteOwned(String operation, Runnable deletion) {
+        if (Logger.isGLErrorCheck() && !MainThread.isMainThread())
+            throw new IllegalStateException(operation + " called from thread " + Thread.currentThread().getName()
+                    + ", GL calls must run on the main thread (MainThread.execute)");
+        if (destroyed)
+            return;
+
+        if (this == currentOrNull())
+            deletion.run();
+        else
+            deleteLater(deletion);
+    }
 
     // The deletion is done at the next makeCurrent of this context
     public void deleteLater(Runnable deletion) {

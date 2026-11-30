@@ -119,8 +119,8 @@ public final class KitGraphicsAccess {
             glBindFramebuffer(GL_FRAMEBUFFER, previousFramebuffer);
             GLContext.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
             glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-            GenDeleteResources.DeleteFramebuffers(context, framebuffer);
-            GenDeleteResources.DeleteRenderBuffers(context, depth);
+            context.deleteFramebuffer(framebuffer);
+            context.deleteRenderbuffer(depth);
             GenDeleteResources.DeleteTexture(texture);
         }
     }

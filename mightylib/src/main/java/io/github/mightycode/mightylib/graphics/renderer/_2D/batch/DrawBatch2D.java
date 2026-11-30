@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
@@ -821,7 +822,7 @@ public final class DrawBatch2D {
     public int state(Material material, Camera camera) {
         Objects.requireNonNull(material, "material");
         BatchStateTable stateTable = stateTable();
-        int part = material.batchPart(stateTable);
+        int part = RendererAccess.material().batchPart(material, stateTable);
         if (part < 0)
             return -1;
 

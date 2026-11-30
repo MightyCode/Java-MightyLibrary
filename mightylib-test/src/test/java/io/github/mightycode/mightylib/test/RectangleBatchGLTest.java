@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -173,16 +174,16 @@ class RectangleBatchGLTest {
 
             try (Views.Scope ignored = Views.enter(scene)) {
                 DrawBatch2D batch = scene.batch2D();
-                int first = material.batchPart(batch.stateTable());
+                int first = RendererAccess.material().batchPart(material, batch.stateTable());
                 assertTrue(first >= 0);
-                assertEquals(first, material.batchPart(batch.stateTable()));
+                assertEquals(first, RendererAccess.material().batchPart(material, batch.stateTable()));
 
                 material.setBlendMode(EBlendMode.MULTIPLY);
-                int multiply = material.batchPart(batch.stateTable());
+                int multiply = RendererAccess.material().batchPart(material, batch.stateTable());
                 assertNotEquals(first, multiply);
 
                 material.setBlendMode(EBlendMode.ALPHA);
-                assertEquals(first, material.batchPart(batch.stateTable()));
+                assertEquals(first, RendererAccess.material().batchPart(material, batch.stateTable()));
                 batch.endView();
                 material.release();
             }

@@ -139,7 +139,7 @@ final class FormatArrays {
     void delete(boolean contextAlive) {
         for (Arrays found : arrays.values()) {
             if (contextAlive)
-                GenDeleteResources.DeleteVertexArrays(owner, found.vao);
+                owner.deleteVertexArray(found.vao);
             if (found.templateVertices != -1)
                 GenDeleteResources.DeleteBuffers(found.templateVertices);
             if (found.templateIndices != -1)
