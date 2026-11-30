@@ -6,6 +6,11 @@ import org.joml.Matrix4fc;
 public final class CullBoundsForTests {
     private CullBoundsForTests() {}
 
+    // Cleared for a draw of this model matrix (null: identity) by this class, without size of a pixel
+    public static ViewCullBounds cleared(Matrix4fc model, Class<?> owner) {
+        return new ViewCullBounds().clear(model, owner);
+    }
+
     // Cleared for this draw, one pixel of the viewport being the world vectors (xx, xy) along x and (yx, yy) along y
     public static ViewCullBounds of(Matrix4fc model, Class<?> owner, float xx, float xy, float yx, float yy) {
         return new ViewCullBounds().clear(model, owner).pixelToWorld(xx, xy, yx, yy);

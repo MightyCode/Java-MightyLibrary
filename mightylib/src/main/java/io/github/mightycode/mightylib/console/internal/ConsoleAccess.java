@@ -5,7 +5,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
-/** The access of the other packages of the engine to the package-private members of the package console (AccessSlot). */
+/** The access of the engine to the package-private members of the package console (AccessSlot). */
 public final class ConsoleAccess {
     private ConsoleAccess() {}
 

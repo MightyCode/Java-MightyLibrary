@@ -6,7 +6,7 @@ import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 import java.util.List;
 
-/** The access of the other packages of the engine to the package-private members of the package resources (AccessSlot). */
+/** The access of the engine to the package-private members of the package resources (AccessSlot). */
 public final class ResourcesAccess {
     private ResourcesAccess() {}
 

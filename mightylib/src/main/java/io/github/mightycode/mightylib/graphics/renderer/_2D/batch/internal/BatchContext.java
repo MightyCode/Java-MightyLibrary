@@ -40,7 +40,7 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
     @Override
     public void begin(DrawBatch2D batch) {
         if (active != null && active != batch)
-            active.barrier(CAUSE_VIEW);
+            BatchAccess.drawBatch().barrier(active, CAUSE_VIEW);
         active = batch;
     }
 
@@ -85,14 +85,14 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
     @Override
     public void flush(Object cause) {
         if (active != null)
-            active.barrier(cause);
+            BatchAccess.drawBatch().barrier(active, cause);
     }
 
     // The draws waiting are dropped, the vertex arrays died with the context: the buffers wait for another context
     @Override
     public void contextDestroyed() {
         if (active != null)
-            active.discard();
+            BatchAccess.drawBatch().discard(active);
         owner.contextDestroyed(this);
     }
 

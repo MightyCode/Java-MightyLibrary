@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.debug;
 
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -12,7 +13,6 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import org.apiguardian.api.API;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * Drawings for debugging, asked from anywhere in the code of a view (IView.debugDraw), without renderer: lines,
@@ -60,9 +59,29 @@ public final class DebugDraw2D {
     private final Vector4f glyph = new Vector4f();
     private final CharacterQuads characters = new CharacterQuads();
 
+    // The views (Scene, WindowView) reach the members below through DebugAccess
+    static {
+        DebugAccess.setDebugDraw2D(new Access());
+    }
+
+    private static final class Access implements DebugAccess.IDebugDraw2DAccess {
+        @Override
+        public DebugDraw2D create(DebugDraws owner, IView view, String viewName) {
+            return new DebugDraw2D(owner, view, viewName);
+        }
+
+        @Override
+        public void updateStarted(DebugDraw2D drawings) { drawings.updateStarted(); }
+
+        @Override
+        public void drawFrame(DebugDraw2D drawings, DrawBatch2D batch) { drawings.drawFrame(batch); }
+
+        @Override
+        public void delete(DebugDraw2D drawings) { drawings.delete(); }
+    }
+
     /** The drawings of a view, registered in the debug drawings of its engine (named for the command debugdraw). */
-    @API(status = INTERNAL)
-    public DebugDraw2D(DebugDraws owner, IView view, String viewName) {
+    DebugDraw2D(DebugDraws owner, IView view, String viewName) {
         this.owner = Objects.requireNonNull(owner, "owner");
         this.view = Objects.requireNonNull(view, "view");
         owner.register(this, viewName);
@@ -209,8 +228,7 @@ public final class DebugDraw2D {
      * A tick of update of the view starts: the drawings of one frame asked by the previous tick (several ticks in a
      * frame) are dropped, those of this tick replace them; the others are kept.
      */
-    @API(status = INTERNAL)
-    public void updateStarted() {
+    void updateStarted() {
         queue.endFrame();
     }
 
@@ -218,8 +236,7 @@ public final class DebugDraw2D {
      * End of the display of the view (Scene, WindowView), once per frame: the lifetimes are asked, then the
      * drawings alive are drawn in the batch after a barrier (over everything), then those of one frame dropped.
      */
-    @API(status = INTERNAL)
-    public void drawFrame(DrawBatch2D batch) {
+    void drawFrame(DrawBatch2D batch) {
         if (!owner.isEnabled()) {
             queue.clear();
             return;
@@ -428,8 +445,7 @@ public final class DebugDraw2D {
     }
 
     /** The view is left or its window closed: the drawings are dropped, the materials released. */
-    @API(status = INTERNAL)
-    public void delete() {
+    void delete() {
         queue.clear();
         if (lineMaterial != null) {
             lineMaterial.release();

@@ -67,8 +67,9 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
      * formats of its registry at the first call.
      */
     public static Batches2D of(Engine engine) {
-        return GraphicsAccess.glResources().shared(engine.glResources(), Batches2D.class, () -> new Batches2D(engine.config().getBatch2DMode(),
-                engine.config().isViewCulling2D(), engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
+        return GraphicsAccess.glResources().shared(engine.glResources(), Batches2D.class,
+                () -> new Batches2D(engine.config().getBatch2DMode(), engine.config().isViewCulling2D(),
+                        engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
     }
 
     // The formats whose vertex arrays are made with the buffers of each mode (the others at their first draw)
@@ -231,7 +232,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
     /** A batch of a view of this engine, named for the command batch (forgotten with its view). */
     public DrawBatch2D createBatch(String viewName) {
-        DrawBatch2D batch = new DrawBatch2D(this);
+        DrawBatch2D batch = BatchAccess.drawBatch().create(this);
         views.put(batch, viewName);
         return batch;
     }
@@ -243,7 +244,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     public JSONObject describe() {
         JSONArray viewArray = new JSONArray();
         for (Map.Entry<DrawBatch2D, String> view : views.entrySet())
-            viewArray.put(view.getKey().describe().put("view", view.getValue()));
+            viewArray.put(BatchAccess.drawBatch().describe(view.getKey()).put("view", view.getValue()));
 
         JSONArray contextArray = new JSONArray();
         for (BatchContext batchContext : contexts)
@@ -292,7 +293,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
         for (BatchContext batchContext : contexts) {
             if (batchContext.active() != null)
-                batchContext.active().discard();
+                BatchAccess.drawBatch().discard(batchContext.active());
             if (canDelete)
                 batchContext.delete(!batchContext.context().isDestroyed());
             if (batchContext.context().pendingDraws() == batchContext)

@@ -198,17 +198,9 @@ class ApiStatusTest {
     // Members of exported types still to be moved out of the public API (docs/plan/passerelle-interne.md), named
     // "type#member" relative to the root package ("new" for a constructor, "supertypes" for the supertypes): must be
     // empty at the end. A name listed here without a problem left makes the test fail, to be removed with its member
-    private static final Set<String> INTERNAL_MEMBERS_TO_MOVE = Set.of(
-            "graphics.debug.DebugDraw2D#delete", "graphics.debug.DebugDraw2D#drawFrame",
-            "graphics.debug.DebugDraw2D#new", "graphics.debug.DebugDraw2D#updateStarted",
-            "graphics.renderer._2D.batch.DrawBatch2D#barrier", "graphics.renderer._2D.batch.DrawBatch2D#cullBounds",
-            "graphics.renderer._2D.batch.DrawBatch2D#describe", "graphics.renderer._2D.batch.DrawBatch2D#discard",
-            "graphics.renderer._2D.batch.DrawBatch2D#endView", "graphics.renderer._2D.batch.DrawBatch2D#new",
-            "graphics.renderer._2D.batch.DrawBatch2D#stateTable", "graphics.renderer._2D.batch.DrawBatch2D#triangles",
-            "graphics.renderer._2D.batch.ViewCullBounds#clear");
+    private static final Set<String> INTERNAL_MEMBERS_TO_MOVE = Set.of();
 
-    private static final Set<String> SIGNATURES_TO_MOVE = Set.of(
-            "graphics.renderer._2D.batch.DrawBatch2D#new", "graphics.renderer._2D.batch.DrawBatch2D#stateTable");
+    private static final Set<String> SIGNATURES_TO_MOVE = Set.of();
 
     // The name of a member in the lists above
     private static String key(Class<?> type, String member) {

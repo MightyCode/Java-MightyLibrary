@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
 import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -35,7 +36,7 @@ class DebugDraw2DGLTest {
     }
 
     private static CapturedDrawing drawn(Capture capture, Scene scene) {
-        return capture.draw(() -> scene.debugDraw().drawFrame(scene.batch2D()));
+        return capture.draw(() -> DebugAccess.debugDraw2D().drawFrame(scene.debugDraw(), scene.batch2D()));
     }
 
     @Test
@@ -73,7 +74,7 @@ class DebugDraw2DGLTest {
                 assertTrue(drawn(capture, scene).drawnPixels() == 0);
 
                 // The materials given back (checked by the leak check of the kit)
-                scene.debugDraw().delete();
+                DebugAccess.debugDraw2D().delete(scene.debugDraw());
             }
         });
     }

@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
-/** The access of the other packages of the engine to the package-private members of the package renderer (AccessSlot). */
+/** The access of the engine to the package-private members of the package renderer (AccessSlot). */
 public final class RendererAccess {
     private RendererAccess() {}
 

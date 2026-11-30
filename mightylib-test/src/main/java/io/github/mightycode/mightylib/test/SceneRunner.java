@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -196,7 +197,7 @@ public final class SceneRunner {
             ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
                     ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
                         drawing.run();
-                        scene.batch2D().endView();
+                        BatchAccess.drawBatch().endView(scene.batch2D());
                     });
             return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
         }

@@ -13,7 +13,7 @@ import org.json.JSONObject;
 import java.util.List;
 import java.util.Map;
 
-/** The access of the other packages of the engine to the package-private members of the package main (AccessSlot). */
+/** The access of the engine to the package-private members of the package main (AccessSlot). */
 public final class MainAccess {
     private MainAccess() {}
 

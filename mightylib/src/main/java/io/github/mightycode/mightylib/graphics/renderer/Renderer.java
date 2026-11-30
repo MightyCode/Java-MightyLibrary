@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
@@ -261,7 +262,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         if (!(projectionValue.getObject() instanceof Matrix4f) || !(viewValue.getObject() instanceof Matrix4f))
             return -1;
 
-        BatchStateTable table = batch.stateTable();
+        BatchStateTable table = BatchAccess.drawBatch().stateTable(batch);
         int part = material.batchPart(table);
         if (part < 0)
             return -1;
@@ -361,11 +362,11 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         if (!viewCulling || !batch.isViewCulling())
             return false;
 
-        ViewCullBounds bounds = batch.cullBounds(place, model, getClass());
+        ViewCullBounds bounds = BatchAccess.drawBatch().cullBounds(batch, place, model, getClass());
         if (viewCullBounds(bounds))
             bounds.margin(viewCullMargin, 0f);
         else
-            bounds.clear(model, getClass());
+            BatchAccess.viewCullBounds().clear(bounds, model, getClass());
         return batch.isCulled(place, bounds);
     }
 

@@ -1,9 +1,11 @@
 package io.github.mightycode.mightylib.scenes;
 
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
@@ -199,7 +201,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     @Override
     public final DebugDraw2D debugDraw() {
         if (debugDraw == null)
-            debugDraw = new DebugDraw2D(engine.debugDraws(), this, getClass().getSimpleName());
+            debugDraw = DebugAccess.debugDraw2D().create(engine.debugDraws(), this, getClass().getSimpleName());
         return debugDraw;
     }
 
@@ -209,7 +211,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             return;
 
         debugDrawn = true;
-        debugDraw.drawFrame(batch2D());
+        DebugAccess.debugDraw2D().drawFrame(debugDraw, batch2D());
     }
 
     /**
@@ -386,7 +388,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             } else {
                 // A new tick: the drawings of one frame asked by the previous tick are replaced by those of this one
                 if (debugDraw != null)
-                    debugDraw.updateStarted();
+                    DebugAccess.debugDraw2D().updateStarted(debugDraw);
                 update();
             }
         }
@@ -441,7 +443,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
                 drawDebug();
             // The draws of the scene are sent before another view draws
             if (batch2D != null)
-                batch2D.endView();
+                BatchAccess.drawBatch().endView(batch2D);
         }
     }
 
@@ -569,7 +571,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         if (scRenderer != null)
             scRenderer.unload();
         if (debugDraw != null)
-            debugDraw.delete();
+            DebugAccess.debugDraw2D().delete(debugDraw);
 
         // An object added as updatable and displayable is unloaded once (it would release its GL elements twice)
         Set<Object> unloaded = Collections.newSetFromMap(new IdentityHashMap<>());

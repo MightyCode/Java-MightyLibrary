@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
@@ -77,6 +78,11 @@ class RectangleBatchGLTest {
         return renderers;
     }
 
+    // The part of the material in the batch, the batch started
+    private static int partOf(Material material, DrawBatch2D batch) {
+        return RendererAccess.material().batchPart(material, BatchAccess.drawBatch().stateTable(batch));
+    }
+
     @Test
     void theBatchedPictureIsThePictureDrawnAlone(SceneRunner runner) {
         // The value the batch does not give is in no shader: reported, as for any absent uniform
@@ -146,14 +152,14 @@ class RectangleBatchGLTest {
 
             try (Views.Scope ignored = Views.enter(scene)) {
                 renderers.forEach(RectangleRenderer::display);
-                scene.batch2D().endView();
+                BatchAccess.drawBatch().endView(scene.batch2D());
                 assertEquals(50, scene.batch2D().lastFrameDraws());
                 assertEquals(1, scene.batch2D().lastFrameDrawCalls());
 
                 // A change of one material: its own state, the run is cut around it
                 renderers.get(25).setBlendMode(EBlendMode.ADDITIVE);
                 renderers.forEach(RectangleRenderer::display);
-                scene.batch2D().endView();
+                BatchAccess.drawBatch().endView(scene.batch2D());
                 assertEquals(3, scene.batch2D().lastFrameDrawCalls());
 
                 renderers.forEach(RectangleRenderer::unload);
@@ -174,17 +180,17 @@ class RectangleBatchGLTest {
 
             try (Views.Scope ignored = Views.enter(scene)) {
                 DrawBatch2D batch = scene.batch2D();
-                int first = RendererAccess.material().batchPart(material, batch.stateTable());
+                int first = partOf(material, batch);
                 assertTrue(first >= 0);
-                assertEquals(first, RendererAccess.material().batchPart(material, batch.stateTable()));
+                assertEquals(first, partOf(material, batch));
 
                 material.setBlendMode(EBlendMode.MULTIPLY);
-                int multiply = RendererAccess.material().batchPart(material, batch.stateTable());
+                int multiply = partOf(material, batch);
                 assertNotEquals(first, multiply);
 
                 material.setBlendMode(EBlendMode.ALPHA);
-                assertEquals(first, RendererAccess.material().batchPart(material, batch.stateTable()));
-                batch.endView();
+                assertEquals(first, partOf(material, batch));
+                BatchAccess.drawBatch().endView(batch);
                 material.release();
             }
         });

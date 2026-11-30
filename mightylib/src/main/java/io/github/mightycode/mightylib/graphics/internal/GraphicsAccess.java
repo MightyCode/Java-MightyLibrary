@@ -6,7 +6,7 @@ import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 
 import java.util.function.Supplier;
 
-/** The access of the other packages of the engine to the package-private members of the package graphics (AccessSlot). */
+/** The access of the engine to the package-private members of the package graphics (AccessSlot). */
 public final class GraphicsAccess {
     private GraphicsAccess() {}
 

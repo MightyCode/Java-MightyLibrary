@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
@@ -59,5 +61,8 @@ class AccessSlotTest {
         assertNotNull(GraphicsAccess.glResources());
         assertNotNull(RendererAccess.material());
         assertNotNull(ResourcesAccess.resources());
+        assertNotNull(BatchAccess.drawBatch());
+        assertNotNull(BatchAccess.viewCullBounds());
+        assertNotNull(DebugAccess.debugDraw2D());
     }
 }

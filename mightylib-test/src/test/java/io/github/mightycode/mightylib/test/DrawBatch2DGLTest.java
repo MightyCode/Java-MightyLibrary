@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer.RenderState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
@@ -83,7 +84,7 @@ class DrawBatch2DGLTest {
         final Engine engine = Views.engine();
         final GLResources glResources = engine.glResources();
         final Batches2D batches = Batches2D.of(engine);
-        final DrawBatch2D batch = new DrawBatch2D(batches);
+        final DrawBatch2D batch = BatchAccess.drawBatch().create(batches);
         final Shader shader;
         final Texture white;
         final int texture;
@@ -117,7 +118,7 @@ class DrawBatch2DGLTest {
         }
 
         int state(String name) {
-            BatchStateTable table = batch.stateTable();
+            BatchStateTable table = BatchAccess.drawBatch().stateTable(batch);
             return table.state(table.materialPart(new SpritePart(name, shader, white)),
                     table.camera(projection, view), false);
         }
@@ -191,7 +192,7 @@ class DrawBatch2DGLTest {
             fixture.bind();
             int state = fixture.state("a");
             fixture.drawCells((x, y) -> state, (x, y) -> color(x, y, 0));
-            fixture.batch.endView();
+            BatchAccess.drawBatch().endView(fixture.batch);
 
             assertEquals(CELLS * CELLS, fixture.batch.lastFrameDraws());
             assertEquals(1, fixture.batch.lastFrameDrawCalls());
@@ -207,7 +208,7 @@ class DrawBatch2DGLTest {
             int b = fixture.state("b");
             // By the index of the draw: no two neighbors share a state
             fixture.drawCells((x, y) -> (x + y * CELLS) % 2 == 0 ? a : b, (x, y) -> color(x, y, 7));
-            fixture.batch.endView();
+            BatchAccess.drawBatch().endView(fixture.batch);
 
             assertEquals(CELLS * CELLS, fixture.batch.lastFrameDrawCalls());
             fixture.assertCells((x, y) -> color(x, y, 7), "alternated");
@@ -227,7 +228,7 @@ class DrawBatch2DGLTest {
                 fixture.drawCells((x, y) -> state, (x, y) -> color(x, y, shift + 100));
                 GLContext.FlushCurrentDraws("test");
                 fixture.drawCells((x, y) -> fixture.state("a"), (x, y) -> color(x, y, shift));
-                fixture.batch.endView();
+                BatchAccess.drawBatch().endView(fixture.batch);
 
                 assertEquals(1, fixture.batch.lastFrameBarriers());
                 fixture.assertCells((x, y) -> color(x, y, shift), "ring round " + round);
@@ -248,7 +249,7 @@ class DrawBatch2DGLTest {
                 assertEquals(modes[i], fixture.batch.mode());
                 int state = fixture.state("a");
                 fixture.drawCells((x, y) -> state, (x, y) -> color(x, y, shift));
-                fixture.batch.endView();
+                BatchAccess.drawBatch().endView(fixture.batch);
                 fixture.assertCells((x, y) -> color(x, y, shift), "mode " + modes[i]);
             }
         }
@@ -339,7 +340,7 @@ class DrawBatch2DGLTest {
     }
 
     private static int formatState(Fixture fixture, BatchFormat format, int program) {
-        BatchStateTable table = fixture.batch.stateTable();
+        BatchStateTable table = BatchAccess.drawBatch().stateTable(fixture.batch);
         return table.state(table.materialPart(new FormatPart(format, program)),
                 table.camera(fixture.projection, fixture.view), false);
     }
@@ -366,7 +367,7 @@ class DrawBatch2DGLTest {
                         for (int x = 0; x < CELLS; ++x)
                             drawCell(fixture, x, y, sprite, shadedState, squareState, color(x, y, shift));
                     }
-                    fixture.batch.endView();
+                    BatchAccess.drawBatch().endView(fixture.batch);
 
                     assertTrue(fixture.batch.lastFrameFormatCalls().keySet().containsAll(
                             java.util.List.of("shaded", "square")));
