@@ -150,3 +150,21 @@ Aucune. Fixé à l'étape 1 : constante `inputs.Simulation.UNTIL_RELEASE` (petit
 ### Étape 8 — lot 2D et dessins de debug
 - `BatchAccess` (`batch.internal`) : `IDrawBatchAccess` (constructeur, `stateTable`, `triangles` avec région, `cullBounds`, `barrier`, `discard`, `endView`, `describe`) et `IViewCullBoundsAccess` (`clear`) ; `DebugAccess` (nouveau package `graphics.debug.internal`) : constructeur, `updateStarted`, `drawFrame`, `delete` de `DebugDraw2D`. Membres package-private ; appelants (`console`, `main`, `scenes`, `graphics.renderer`, `batch.internal`), kit (`SceneRunner.captureDrawing`, tests du lot et des dessins de debug) et tests de la bibliothèque (`CullBoundsForTests.cleared`, `DebugDrawComTest`) adaptés.
 - Listes d'exceptions de la garde vides. Tests verts. En jeu (`Scene2D`) : `batch` (mode, appels, culling), `debugdraw`, `debugdraw on`, `console log` répondent, 0 problème.
+
+### Étape 9 — fin
+- Listes d'exceptions de `ApiStatusTest` supprimées (les deux vérifications exigent zéro problème) ; `-Xlint:exports` actif dans le `pom.xml` (commentaire réécrit) ; apiguardian `requires static transitive` (`ModuleDescriptorTest`) : la compilation de `mightylib` ne donne plus aucune alerte. `mvn -o package` vert (1569 tests de la bibliothèque, 184 du kit, 101 de la démo). Démo en module : `scenario.py --modulepath` (`Scene2D` : `gl summary`, `problems` ; `VectorShapes2D` : `batch`), 0 problème.
+- Docs : `architecture.md` (packages `internal`, classes d'accès, garde, apiguardian, `captureDrawing`/`CapturedDrawing`, `mouseHold`, `Simulation.UNTIL_RELEASE`, suppression par `GLContext`), `decisions.md` (règle et ordre de traitement, pourquoi), `CLAUDE.md` (conventions, tests couverts, règle `GenDeleteResources` nuancée), `bonnes-pratiques.md` (point 7), `current.md` (objectif retiré), `licence.md` (`OggDecoder.readVorbis`). Plan gardé (supprimé par `/pr-ml`).
+
+### Écarts au plan (résumé)
+- `SoundDataType` supprimé (`readVorbis` package-private dans `OggDecoder`) ; `Icon.getPixels()` (RGBA) au lieu d'un type interne.
+- `GenDeleteResources.Delete…(GLContext, …)` → `GLContext.delete…` ; placeholders package-private au lieu d'une composition.
+- Capture : nouveau type `CapturedDrawing` (couleurs + alpha) ; framebuffer avec profondeur et stencil.
+- Un `AccessSlot` commun aux classes d'accès ; nouveaux packages `graphics.renderer.internal` et `graphics.debug.internal`.
+- apiguardian transitif (décidé avec l'utilisateur à l'étape 1).
+- Toutes les étapes faites sur Opus 5.5 (confirmé par l'utilisateur).
+
+### À vérifier à la main
+- Console en jeu : ouvrir la console (overlay) dans `Scene2D`, taper `problems`, `log level`, `batch`, `debugdraw on` (dessins visibles), `console copy 3` (presse-papiers).
+- Démo en module : `python tools/scenario.py --modulepath "scene Scene2D" wait-loaded "?gl summary"`.
+- Scènes `Scene2D`, `VectorShapes2D` (glisser au clic droit), `TileMap*`, `BatchStress2D` : rendu inchangé.
+- Icône de fenêtre (`EngineConfig.setIconName`) : aucune scène de la démo n'en pose ; dans un jeu qui en a une, l'icône apparaît (hors Wayland), sans WARNING.
