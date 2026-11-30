@@ -1,11 +1,11 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
 import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
@@ -132,7 +132,7 @@ public final class InputGenCom extends BaseCommand {
                         .then(pressAction(actions)))
                 .then(literal("hold", "Press an action until it is released")
                         .then(argument("action", actions, "Name or id of an action").executes(guarded(context ->
-                                press(inputManager(), context.get("action"), InputSimulation.UNTIL_RELEASE)))))
+                                press(inputManager(), context.get("action"), Simulation.UNTIL_RELEASE)))))
                 .then(literal("release", "Release a held action")
                         .then(argument("action", actions, "Name or id of an action").executes(guarded(context ->
                                 release(inputManager(), context.get("action"))))))
@@ -181,7 +181,7 @@ public final class InputGenCom extends BaseCommand {
                         .then(literal("hold", "Hold a key until it is released")
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
-                                    inputManager().getKeyboardManager().simulateKey(code, InputSimulation.UNTIL_RELEASE);
+                                    inputManager().getKeyboardManager().simulateKey(code, Simulation.UNTIL_RELEASE);
                                     return CommandResult.ok("Key " + keyName(code) + " held from the next tick");
                                 }))))
                         .then(literal("release", "Release a held key")
@@ -206,7 +206,7 @@ public final class InputGenCom extends BaseCommand {
                         .then(argument("axis", axes, "Name or id of an axis")
                                 .then(literal("hold", "Hold the axis at a value until it is released")
                                         .then(argument("value", decimal(), "Value of the axis")
-                                                .executes(guarded(context -> moveAxis(context, InputSimulation.UNTIL_RELEASE)))))
+                                                .executes(guarded(context -> moveAxis(context, Simulation.UNTIL_RELEASE)))))
                                 .then(literal("release", "Release the axis").executes(guarded(context -> {
                                     InputAxis axis = findAxis(inputManager(), context.get("axis"));
                                     inputManager().simulateAxisRelease(axis);
@@ -233,7 +233,7 @@ public final class InputGenCom extends BaseCommand {
     private static CommandResult holdButton(int button, boolean hold) {
         MouseManager mouseManager = inputManager().getMouseManager();
         if (hold)
-            mouseManager.simulateButton(button, InputSimulation.UNTIL_RELEASE);
+            mouseManager.simulateButton(button, Simulation.UNTIL_RELEASE);
         else
             mouseManager.simulateButtonRelease(button);
 
@@ -277,7 +277,7 @@ public final class InputGenCom extends BaseCommand {
         float value = context.<Double>get("value").floatValue();
         inputManager().simulateAxis(axis, value, ticks);
 
-        if (ticks == InputSimulation.UNTIL_RELEASE)
+        if (ticks == Simulation.UNTIL_RELEASE)
             return CommandResult.ok(axis + " held at " + value + " from the next tick");
         return CommandResult.ok(axis + " at " + value + " from the next tick during " + ticks + " tick(s)");
     }
@@ -291,7 +291,7 @@ public final class InputGenCom extends BaseCommand {
         inputManager.simulatePress(action, ticks);
 
         return CommandResult.ok(action + " pressed from the next tick"
-                + (ticks == InputSimulation.UNTIL_RELEASE ? " until -> input release " + action + " <-" : " during " + ticks + " tick(s)"));
+                + (ticks == Simulation.UNTIL_RELEASE ? " until -> input release " + action + " <-" : " during " + ticks + " tick(s)"));
     }
 
     private static CommandResult release(IInputManager inputManager, String actionName) {

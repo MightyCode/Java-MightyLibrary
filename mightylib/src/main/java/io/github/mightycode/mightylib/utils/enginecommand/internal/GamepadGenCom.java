@@ -1,10 +1,10 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -143,7 +143,7 @@ public final class GamepadGenCom extends BaseCommand {
                         .then(literal("hold", "Hold a button until it is released")
                                 .then(argument("button", buttons, "The button").executes(guarded(context -> {
                                     int button = Gamepad.parseButton(context.get("button"));
-                                    gamepad(manager(), context.get("id"), true).simulateButton(button, InputSimulation.UNTIL_RELEASE);
+                                    gamepad(manager(), context.get("id"), true).simulateButton(button, Simulation.UNTIL_RELEASE);
                                     return CommandResult.ok(Gamepad.buttonName(button) + " held from the next tick");
                                 }))))
                         .then(literal("release", "Release a button")
@@ -156,7 +156,7 @@ public final class GamepadGenCom extends BaseCommand {
                                 .then(argument("axis", axes, "LEFT_X, LEFT_Y, RIGHT_X, RIGHT_Y, LEFT_TRIGGER, RIGHT_TRIGGER")
                                         .then(literal("hold", "Hold the axis at a value until it is released")
                                                 .then(argument("value", decimal(-1, 1), "Value of the axis")
-                                                        .executes(guarded(context -> moveAxis(context, InputSimulation.UNTIL_RELEASE)))))
+                                                        .executes(guarded(context -> moveAxis(context, Simulation.UNTIL_RELEASE)))))
                                         .then(literal("release", "Release the axis").executes(guarded(context -> {
                                             int axis = Gamepad.parseAxis(context.get("axis"));
                                             gamepad(manager(), context.get("id"), true).simulateAxisRelease(axis);
@@ -180,7 +180,7 @@ public final class GamepadGenCom extends BaseCommand {
         gamepad(manager(), context.get("id"), true).simulateAxis(axis, value, ticks);
 
         String name = Gamepad.axisName(axis);
-        if (ticks == InputSimulation.UNTIL_RELEASE)
+        if (ticks == Simulation.UNTIL_RELEASE)
             return CommandResult.ok(name + " held at " + value + " from the next tick");
         return CommandResult.ok(name + " at " + value + " from the next tick during " + ticks + " tick(s)");
     }

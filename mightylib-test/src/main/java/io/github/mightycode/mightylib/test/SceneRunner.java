@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -194,7 +194,7 @@ public final class SceneRunner {
     }
 
     public SceneRunner hold(InputAction action) {
-        return press(action, InputSimulation.UNTIL_RELEASE);
+        return press(action, Simulation.UNTIL_RELEASE);
     }
 
     public SceneRunner hold(String action) {
@@ -217,7 +217,7 @@ public final class SceneRunner {
     }
 
     public SceneRunner keyHold(int key) {
-        return key(key, InputSimulation.UNTIL_RELEASE);
+        return key(key, Simulation.UNTIL_RELEASE);
     }
 
     public SceneRunner keyRelease(int key) {
@@ -241,6 +241,17 @@ public final class SceneRunner {
     public SceneRunner click(int button, float x, float y) {
         mouse(x, y);
         inputs().getMouseManager().simulateButton(button, 1);
+        return this;
+    }
+
+    /** Holds the button (GLFW code) from the next tick until mouseRelease, wherever the cursor goes (drag). */
+    public SceneRunner mouseHold(int button) {
+        inputs().getMouseManager().simulateButton(button, Simulation.UNTIL_RELEASE);
+        return this;
+    }
+
+    public SceneRunner mouseRelease(int button) {
+        inputs().getMouseManager().simulateButtonRelease(button);
         return this;
     }
 

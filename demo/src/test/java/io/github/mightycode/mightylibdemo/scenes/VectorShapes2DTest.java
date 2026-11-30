@@ -2,7 +2,6 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.MouseManager;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
@@ -61,10 +60,8 @@ class VectorShapes2DTest {
         float zoom = scene.camera2D().getZoomLevel().x;
 
         // Through the action demo:right_click: a simulated button reaches it
-        mouse.simulateButton(GLFW_MOUSE_BUTTON_RIGHT, InputSimulation.UNTIL_RELEASE);
-        runner.frames(2).mouse(380, 260).frames(2);
-        mouse.simulateButtonRelease(GLFW_MOUSE_BUTTON_RIGHT);
-        runner.frames(2);
+        runner.mouseHold(GLFW_MOUSE_BUTTON_RIGHT).frames(2).mouse(380, 260).frames(2)
+                .mouseRelease(GLFW_MOUSE_BUTTON_RIGHT).frames(2);
 
         Vector2f dragged = mouse.pos().sub(from);
         Vector2f expected = new Vector2f(cameraBefore).sub(new Vector2f(dragged).div(zoom));

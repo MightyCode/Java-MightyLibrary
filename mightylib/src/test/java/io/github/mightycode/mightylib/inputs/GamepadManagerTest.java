@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.inputs;
 
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -283,7 +282,7 @@ class GamepadManagerTest {
         assertEquals(1, second.getPlayer());
 
         second.simulateButton(GLFW_GAMEPAD_BUTTON_X, 2);
-        second.simulateAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, 1, InputSimulation.UNTIL_RELEASE);
+        second.simulateAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, 1, Simulation.UNTIL_RELEASE);
         assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_X), "Applied at the next postUpdate");
 
         manager.postUpdate();

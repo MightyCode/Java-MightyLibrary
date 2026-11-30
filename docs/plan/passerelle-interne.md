@@ -89,7 +89,7 @@ Aucune scène nouvelle : le changement ne modifie aucun comportement. Les deux t
 - État statique des accès : « État par moteur » de `later.md` (les classes d'accès sont sans état, rien à reprendre).
 
 ## Questions restantes
-- Noms des classes d'accès et de la constante (`MainAccess`… ; `IInputManager.UNTIL_RELEASE` ou une petite classe publique `inputs.Simulation`) : à fixer à l'étape 1, au vu du classement.
+Aucune. Fixé à l'étape 1 : constante `inputs.Simulation.UNTIL_RELEASE` (petite classe publique `final`) ; une classe d'accès par package propriétaire, nommée `<Package>Access` dans son package `internal` (`main.internal.MainAccess`, `console.internal.ConsoleAccess`…, nouveau package `internal` si besoin) ; apiguardian passe en `requires static transitive` à l'étape 9 (comme JUnit 5 : `-Xlint:exports` alerte sinon sur les 6 annotations `@API` de type qui restent ; un jeu compile toujours sans apiguardian), `ModuleDescriptorTest` mis à jour.
 
 ## Modèles recommandés
 - Discussion A, étapes 1 à 3 (garde par réflexion, API du kit) : Claude Opus 5.5, effort `high` (conception de la garde et d'une API publique du kit).

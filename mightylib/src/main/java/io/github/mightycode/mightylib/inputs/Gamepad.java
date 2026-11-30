@@ -309,7 +309,7 @@ public final class Gamepad {
         return false;
     }
 
-    // Press a button during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Press a button during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     public void simulateButton(int button, int ticks) {
         buttonSimulation.press(checkButton(button), ticks);
     }
@@ -319,7 +319,7 @@ public final class Gamepad {
     }
 
     /**
-     * Set an axis during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick, in the range
+     * Set an axis during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick, in the range
      * of getAxis (sticks from -1 to 1, triggers from 0 to 1). The dead zones still apply.
      */
     public void simulateAxis(int axis, float value, int ticks) {

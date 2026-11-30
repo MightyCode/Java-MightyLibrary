@@ -254,7 +254,7 @@ public class MouseManager {
         return simulatedCursor != null;
     }
 
-    // Press a button during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Press a button during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     public void simulateButton(int buttonId, int ticks) {
         checkButton(buttonId);
         buttonSimulation.press(buttonId, ticks);

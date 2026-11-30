@@ -33,6 +33,21 @@ class SceneRunnerTest {
         }
     }
 
+    // Counts the frames where the right button is down, and its presses
+    public static final class MouseScene extends Scene {
+        int down;
+        int pressed;
+
+        @Override
+        public void update() {
+            super.update();
+            if (context().getMouseManager().getButton(GLFW.GLFW_MOUSE_BUTTON_RIGHT))
+                ++down;
+            if (context().getMouseManager().buttonPressed(GLFW.GLFW_MOUSE_BUTTON_RIGHT))
+                ++pressed;
+        }
+    }
+
     // Opens a second context and never closes it
     public static final class ContextScene extends Scene {
         Context opened;
@@ -54,6 +69,8 @@ class SceneRunnerTest {
         public void register(EngineRegistry registry) {
             registry.scenes().register(Identifier.of("kitscenes", "key_scene"), KeyScene.class, KeyScene::new,
                     "Counts the presses of SPACE");
+            registry.scenes().register(Identifier.of("kitscenes", "mouse_scene"), MouseScene.class, MouseScene::new,
+                    "Counts the frames where the right button is down");
             registry.scenes().register(Identifier.of("kitscenes", "context_scene"), ContextScene.class,
                     ContextScene::new, "Opens a second context and never closes it");
         }
@@ -85,6 +102,26 @@ class SceneRunnerTest {
         runner.frames(2);
         assertEquals(0, scene.pressed);
         runner.key(GLFW.GLFW_KEY_SPACE, 1).frames(3);
+        assertEquals(1, scene.pressed);
+    }
+
+    // Held at every frame until released, pressed once, then up for good
+    @Test
+    void aMouseButtonIsHeldUntilReleased(SceneRunner runner) {
+        runner.start("mouse_scene").untilLoaded();
+        MouseScene scene = assertInstanceOf(MouseScene.class, runner.scene());
+
+        runner.mouseHold(GLFW.GLFW_MOUSE_BUTTON_RIGHT).frames(2);
+        int held = scene.down;
+        assertTrue(held >= 1, "down from the next tick");
+        runner.frames(10);
+        assertEquals(held + 10, scene.down);
+        assertEquals(1, scene.pressed);
+
+        runner.mouseRelease(GLFW.GLFW_MOUSE_BUTTON_RIGHT).frames(2);
+        int released = scene.down;
+        runner.frames(5);
+        assertEquals(released, scene.down);
         assertEquals(1, scene.pressed);
     }
 

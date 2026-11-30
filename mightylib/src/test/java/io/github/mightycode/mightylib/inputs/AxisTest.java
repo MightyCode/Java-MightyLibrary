@@ -7,7 +7,6 @@ import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisSum;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -94,7 +93,7 @@ class AxisTest {
     @Test
     void simulatedAxisReplacesItsBindings() {
         axes(1, 0);
-        inputManager.simulateAxis(STICK, 42, InputSimulation.UNTIL_RELEASE);
+        inputManager.simulateAxis(STICK, 42, Simulation.UNTIL_RELEASE);
         assertEquals(1, inputManager.getAxis(STICK), 1e-6, "Applied at the next update");
 
         inputManager.updateAxisSimulation();

@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 
+import static io.github.mightycode.mightylib.inputs.Simulation.UNTIL_RELEASE;
+
 /**
  * Simulated presses of ids (actions, keys or mouse buttons) from commands, scripts, later replays,
  * stored then applied when the inputs of the next tick are computed.
@@ -15,9 +17,6 @@ import java.util.Set;
  * Main thread only.
  */
 public final class InputSimulation {
-    // Hold until a release is asked
-    public static final int UNTIL_RELEASE = -1;
-
     private static class SimulatedEvent {
         private final int actionId;
         // Number of ticks, UNTIL_RELEASE, or 0 to release
@@ -48,7 +47,7 @@ public final class InputSimulation {
     // Press the action during a number of ticks (or UNTIL_RELEASE) from the next tick
     public void press(int actionId, int ticks) {
         if (ticks <= 0 && ticks != UNTIL_RELEASE)
-            throw new IllegalArgumentException("Number of ticks must be positive or UNTIL_RELEASE");
+            throw new IllegalArgumentException("Number of ticks must be positive or Simulation.UNTIL_RELEASE");
 
         pendingEvents.add(new SimulatedEvent(actionId, ticks));
     }

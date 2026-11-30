@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.inputs;
 
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
@@ -105,7 +104,7 @@ class MouseRawTest {
         mouse.postUpdate();
         assertFalse(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT));
 
-        mouse.simulateButton(GLFW_MOUSE_BUTTON_RIGHT, InputSimulation.UNTIL_RELEASE);
+        mouse.simulateButton(GLFW_MOUSE_BUTTON_RIGHT, Simulation.UNTIL_RELEASE);
         mouse.postUpdate();
         assertTrue(mouse.getButton(GLFW_MOUSE_BUTTON_RIGHT));
         assertTrue(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT));
