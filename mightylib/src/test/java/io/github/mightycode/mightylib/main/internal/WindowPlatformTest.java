@@ -19,4 +19,12 @@ class WindowPlatformTest {
     void anUnknownNameLetsGlfwChoose() {
         assertEquals(GLFW_ANY_PLATFORM, WindowPlatform.Parse("mir"));
     }
+
+    // GTK of libdecor cannot be initialized twice in a process: the second glfwInit crashed or hung under Wayland
+    @Test
+    void libdecorOnlyAtTheFirstGlfwInitOfTheProcess() {
+        assertEquals(GLFW_WAYLAND_PREFER_LIBDECOR, WindowPlatform.LibdecorHint(0));
+        assertEquals(GLFW_WAYLAND_DISABLE_LIBDECOR, WindowPlatform.LibdecorHint(1));
+        assertEquals(GLFW_WAYLAND_DISABLE_LIBDECOR, WindowPlatform.LibdecorHint(7));
+    }
 }
