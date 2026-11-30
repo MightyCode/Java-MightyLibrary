@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.CullBoundsForTests;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -17,8 +18,8 @@ class ShapeCullBoundsTest {
     // A pixel of worldPerPixel world units, the camera turned by angle (the size of a pixel stays the same)
     private static ViewCullBounds bounds(Matrix4f model, float worldPerPixel, float angle) {
         float cos = (float) Math.cos(angle), sin = (float) Math.sin(angle);
-        return new ViewCullBounds().clear(model, ShapeCullBoundsTest.class)
-                .pixelToWorld(cos * worldPerPixel, sin * worldPerPixel, -sin * worldPerPixel, cos * worldPerPixel);
+        return CullBoundsForTests.of(model, ShapeCullBoundsTest.class,
+                cos * worldPerPixel, sin * worldPerPixel, -sin * worldPerPixel, cos * worldPerPixel);
     }
 
     private static ShapeStroke stroke(float width, EStrokeAlignment alignment, EStrokeUnit unit) {
@@ -34,8 +35,7 @@ class ShapeCullBoundsTest {
     void theSizeOfAPixelIsTheOneOfTheShaders() {
         assertEquals(0.5f, bounds(null, 0.5f, 0f).worldPerPixel(), EPSILON);
         assertEquals(0.5f, bounds(null, 0.5f, 0.7f).worldPerPixel(), EPSILON);
-        assertEquals(3f, new ViewCullBounds().clear(null, getClass()).pixelToWorld(1, 0, 0, 3).worldPerPixel(),
-                EPSILON);
+        assertEquals(3f, CullBoundsForTests.of(null, getClass(), 1, 0, 0, 3).worldPerPixel(), EPSILON);
         assertTrue(Float.isNaN(new ViewCullBounds().clear(null, getClass()).worldPerPixel()));
 
         // In the space of the model: a scale of 4 makes a pixel 4 times smaller, a turned model changes nothing

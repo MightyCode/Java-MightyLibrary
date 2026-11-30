@@ -75,8 +75,7 @@ public final class ViewCullBounds {
      * The world vectors of one pixel of the viewport of the draw, along the x of the screen (xx, xy) and its y (yx,
      * yy): what worldPerPixel and localPerPixel are computed from.
      */
-    @API(status = INTERNAL)
-    public ViewCullBounds pixelToWorld(float xx, float xy, float yx, float yy) {
+    ViewCullBounds pixelToWorld(float xx, float xy, float yx, float yy) {
         pixelXX = xx;
         pixelXY = xy;
         pixelYX = yx;

@@ -200,7 +200,7 @@ class ApiStatusTest {
     // empty at the end. A name listed here without a problem left makes the test fail, to be removed with its member
     private static final Set<String> INTERNAL_MEMBERS_TO_MOVE = Set.of(
             "console.Console#getLog", "console.Console#new", "console.IConsoleService#getLog",
-            "graphics.GLResources#isStrict", "graphics.GLResources#setStrict", "graphics.GLResources#shared",
+            "graphics.GLResources#setStrict", "graphics.GLResources#shared",
             "graphics.debug.DebugDraw2D#delete", "graphics.debug.DebugDraw2D#drawFrame",
             "graphics.debug.DebugDraw2D#new", "graphics.debug.DebugDraw2D#updateStarted",
             "graphics.renderer.Material#batchPart",
@@ -209,13 +209,12 @@ class ApiStatusTest {
             "graphics.renderer._2D.batch.DrawBatch2D#endView", "graphics.renderer._2D.batch.DrawBatch2D#new",
             "graphics.renderer._2D.batch.DrawBatch2D#stateTable", "graphics.renderer._2D.batch.DrawBatch2D#triangles",
             "graphics.renderer._2D.batch.ViewCullBounds#clear",
-            "graphics.renderer._2D.batch.ViewCullBounds#pixelToWorld",
             "graphics.utils.GenDeleteResources#DeleteFramebuffers",
             "graphics.utils.GenDeleteResources#DeleteRenderBuffers",
             "graphics.utils.GenDeleteResources#DeleteVertexArrays",
             "main.Engine#consoleLog", "main.Engine#logFile", "main.Engine#problems",
-            "main.PlayerData#awaitPending", "main.PlayerData#failures", "main.PlayerData#pending",
-            "main.PlayerData#shutdown", "main.Window#createNewWindow", "main.Window#getGLContext",
+            "main.PlayerData#failures", "main.PlayerData#pending",
+            "main.Window#getGLContext",
             "resources.Resources#loaders", "resources.Resources#setGLElementSink",
             "resources.texture.Icon#getBuffer", "sounds.SoundDataType#readVorbis");
 
@@ -228,7 +227,7 @@ class ApiStatusTest {
             "graphics.utils.GenDeleteResources#DeleteRenderBuffers",
             "graphics.utils.GenDeleteResources#DeleteVertexArrays",
             "main.Engine#consoleLog", "main.Engine#logFile", "main.Engine#problems",
-            "main.Window#createNewWindow", "main.Window#getGLContext",
+            "main.Window#getGLContext",
             "resources.Resources#setGLElementSink", "resources.cubemap.CubeMapPlaceholders#supertypes",
             "resources.texture.Icon#getBuffer", "resources.texture.TexturePlaceholders#supertypes",
             "sounds.SoundDataType#readVorbis");

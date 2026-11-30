@@ -96,8 +96,7 @@ public final class Window {
      * Create the window and its OpenGL context, shared with the given one (the engine's hidden root context)
      * so that textures, buffers and programs are usable here too. On failure the window stays not created.
      */
-    @API(status = INTERNAL)
-    public void createNewWindow(GLContext shareWith){
+    void createNewWindow(GLContext shareWith){
         if (info.windowId != 0)
             destroyWindow();
 

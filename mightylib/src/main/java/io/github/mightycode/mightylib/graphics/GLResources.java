@@ -63,8 +63,7 @@ public final class GLResources implements IGLElementSink {
         this.strict = strict;
     }
 
-    @API(status = INTERNAL)
-    public boolean isStrict() {
+    boolean isStrict() {
         return strict;
     }
 

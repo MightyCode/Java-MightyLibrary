@@ -349,8 +349,7 @@ public final class PlayerData {
      * Waits until no operation waits or runs, at most this long.
      * @return the paths of the files whose operations are not finished, sorted (empty: everything is done)
      */
-    @API(status = INTERNAL)
-    public List<String> awaitPending(long timeout, TimeUnit unit) {
+    List<String> awaitPending(long timeout, TimeUnit unit) {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
         synchronized (lock) {
             try {
@@ -369,8 +368,7 @@ public final class PlayerData {
      * The engine stops: refuses the operations asked from now on, then waits for the others, at most this long.
      * @return the paths of the files whose operations are not finished, sorted
      */
-    @API(status = INTERNAL)
-    public List<String> shutdown(long timeout, TimeUnit unit) {
+    List<String> shutdown(long timeout, TimeUnit unit) {
         synchronized (lock) {
             closed = true;
         }
