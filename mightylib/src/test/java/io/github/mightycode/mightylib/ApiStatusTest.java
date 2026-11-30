@@ -215,8 +215,7 @@ class ApiStatusTest {
             "main.Engine#consoleLog", "main.Engine#logFile", "main.Engine#problems",
             "main.PlayerData#failures", "main.PlayerData#pending",
             "main.Window#getGLContext",
-            "resources.Resources#loaders", "resources.Resources#setGLElementSink",
-            "resources.texture.Icon#getBuffer", "sounds.SoundDataType#readVorbis");
+            "resources.Resources#loaders", "resources.Resources#setGLElementSink");
 
     private static final Set<String> SIGNATURES_TO_MOVE = Set.of(
             "console.Console#getLog", "console.Console#new", "console.IConsoleService#getLog",
@@ -229,8 +228,7 @@ class ApiStatusTest {
             "main.Engine#consoleLog", "main.Engine#logFile", "main.Engine#problems",
             "main.Window#getGLContext",
             "resources.Resources#setGLElementSink", "resources.cubemap.CubeMapPlaceholders#supertypes",
-            "resources.texture.Icon#getBuffer", "resources.texture.TexturePlaceholders#supertypes",
-            "sounds.SoundDataType#readVorbis");
+            "resources.texture.TexturePlaceholders#supertypes");
 
     // The name of a member in the lists above
     private static String key(Class<?> type, String member) {

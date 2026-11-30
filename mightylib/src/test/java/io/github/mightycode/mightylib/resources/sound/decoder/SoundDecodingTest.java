@@ -1,8 +1,9 @@
-package io.github.mightycode.mightylib.sounds;
+package io.github.mightycode.mightylib.resources.sound.decoder;
 
 import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.sounds.SoundLoadInfo;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.stb.STBVorbisInfo;
 import org.lwjgl.system.MemoryUtil;
@@ -27,7 +28,7 @@ class SoundDecodingTest {
     private static ShortBuffer decode(int chunkSamples, Runnable checkCancelled, int[] channels) throws Exception {
         ByteBuffer file = SOURCES.readNative(FILE);
         try (STBVorbisInfo info = STBVorbisInfo.malloc()) {
-            ShortBuffer pcm = SoundDataType.readVorbis(file, info, checkCancelled, chunkSamples);
+            ShortBuffer pcm = OggDecoder.readVorbis(file, info, checkCancelled, chunkSamples);
             channels[0] = info.channels();
             return pcm;
         } finally {
@@ -69,7 +70,7 @@ class SoundDecodingTest {
     void notAVorbisFileFails() throws IOException {
         ByteBuffer file = SOURCES.readNative("sounds.gaintree");
         try (STBVorbisInfo info = STBVorbisInfo.malloc()) {
-            assertThrows(IllegalStateException.class, () -> SoundDataType.readVorbis(file, info, () -> {}, 1000));
+            assertThrows(IllegalStateException.class, () -> OggDecoder.readVorbis(file, info, () -> {}, 1000));
         } finally {
             MemoryUtil.memFree(file);
         }

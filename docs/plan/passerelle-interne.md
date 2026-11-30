@@ -131,3 +131,7 @@ Aucune. Fixé à l'étape 1 : constante `inputs.Simulation.UNTIL_RELEASE` (petit
 
 ### Étape 4 — package-private
 - `GLResources.isStrict`, `PlayerData.awaitPending`/`shutdown`, `Window.createNewWindow`, `ViewCullBounds.pixelToWorld` : package-private. `ShapeCullBoundsTest` (package `shape`) passe par `CullBoundsForTests` (tests, package `batch`). Tests verts.
+
+### Étape 5 — types LWJGL
+- `SoundDataType` (seulement `readVorbis` et sa constante) supprimé : `readVorbis` et `DECODE_CHUNK_SAMPLES` package-private dans `OggDecoder`, son seul appelant ; `SoundDecodingTest` suit dans `resources.sound.decoder`.
+- Écart : `Icon` garde ses pixels RGBA (`getPixels()`, `ByteBuffer` en lecture seule, `null` avant chargement) au lieu d'un `GLFWImage.Buffer` ; `Window.setIcon` construit l'image GLFW le temps de l'appel (GLFW copie les pixels), WARNING si l'icône n'est pas chargée. Plus simple qu'un type interne ou un accès : la donnée de l'icône n'a rien de LWJGL. Tests verts ; icône vérifiée en jeu avec l'étape 6.

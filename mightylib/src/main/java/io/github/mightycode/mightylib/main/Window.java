@@ -9,9 +9,11 @@ import org.apiguardian.api.API;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
+import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
 import static org.apiguardian.api.API.Status.INTERNAL;
@@ -337,7 +339,16 @@ public final class Window {
         // Wayland takes the icon from the .desktop file of the application
         if (!WindowPlatform.CanSetWindowIcon())
             return;
-        glfwSetWindowIcon(info.windowId, icon.getBuffer());
+        ByteBuffer pixels = icon.getPixels();
+        if (pixels == null) {
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "The icon " + icon.getDataName() + " is not loaded: not set");
+            return;
+        }
+        // GLFW copies the pixels during the call
+        try (GLFWImage.Buffer images = GLFWImage.malloc(1)) {
+            images.get(0).set(icon.getWidth(), icon.getHeight(), pixels);
+            glfwSetWindowIcon(info.windowId, images);
+        }
     }
 
     // The OpenGL context of this window, where the objects that are not shared (vertex arrays, framebuffers) live
