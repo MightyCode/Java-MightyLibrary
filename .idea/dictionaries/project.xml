@@ -102,6 +102,7 @@
       <w>leftdown</w>
       <w>leftup</w>
       <w>lerp</w>
+      <w>libdecor</w>
       <w>lightpos</w>
       <w>listdir</w>
       <w>litcrates</w>

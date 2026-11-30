@@ -4,6 +4,7 @@ package io.github.mightycode.mightylib.main.internal;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.lwjgl.glfw.GLFW.*;
 
@@ -19,10 +20,20 @@ public final class WindowPlatform {
 
     private static int platform = GLFW_ANY_PLATFORM;
 
+    // glfwInit calls of the process. Under Wayland, libdecor (window decorations) loads its GTK plugin at the first
+    // one, and GTK cannot be initialized again once glfwTerminate unloaded it (crash or hang in gtk_init_check): the
+    // next ones (test kit, an engine created again) go without libdecor
+    private static final AtomicInteger INITS = new AtomicInteger();
+
     private WindowPlatform() {}
 
-    // Before glfwInit: the platform asked by the system property, if any and supported
+    // Before glfwInit: libdecor only at the first one, and the platform asked by the system property, if any and supported
     public static void applyInitHint() {
+        int previousInits = INITS.getAndIncrement();
+        glfwInitHint(GLFW_WAYLAND_LIBDECOR, LibdecorHint(previousInits));
+        if (previousInits == 1)
+            Logger.Info(Logger.CATEGORY_ENGINE, "GLFW initialized again in this process: Wayland windows without libdecor decorations");
+
         String wanted = System.getProperty(PROPERTY);
         if (wanted == null || wanted.isEmpty())
             return;
@@ -44,6 +55,11 @@ public final class WindowPlatform {
     public static void readPlatform() {
         platform = glfwGetPlatform();
         Logger.Info(Logger.CATEGORY_ENGINE, "GLFW platform : " + Name());
+    }
+
+    // GLFW_WAYLAND_LIBDECOR hint for a glfwInit after previousInits others in the process
+    public static int LibdecorHint(int previousInits) {
+        return previousInits == 0 ? GLFW_WAYLAND_PREFER_LIBDECOR : GLFW_WAYLAND_DISABLE_LIBDECOR;
     }
 
     public static int Parse(String name) {
