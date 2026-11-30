@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -29,7 +30,7 @@ public final class LogGenCom extends BaseCommand {
     private final Supplier<LogFile> file;
 
     public LogGenCom() {
-        this(() -> Views.engine().logFile());
+        this(() -> MainAccess.engine().logFile(Views.engine()));
     }
 
     // The log file given (tests); it gives null without log file

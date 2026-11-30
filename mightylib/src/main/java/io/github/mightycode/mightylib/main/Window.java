@@ -2,10 +2,10 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.utils.Screenshot;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.apiguardian.api.API;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
@@ -16,7 +16,6 @@ import org.lwjgl.system.MemoryStack;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.system.MemoryStack.stackPush;
@@ -352,8 +351,12 @@ public final class Window {
     }
 
     // The OpenGL context of this window, where the objects that are not shared (vertex arrays, framebuffers) live
-    @API(status = INTERNAL)
-    public GLContext getGLContext() { return glContext; }
+    GLContext getGLContext() { return glContext; }
+
+    // The other packages of the engine reach it through MainAccess
+    static {
+        MainAccess.setWindow(Window::getGLContext);
+    }
 
     // Make the OpenGL context of this window the current one
     public void bindWindow() {

@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.PlayerDataTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
@@ -178,7 +179,7 @@ class ConfigDataLayersTest {
         CompletableFuture<Void> first = config.set("count", 1);
         CompletableFuture<Void> second = config.set("count", 2);
         assertEquals(1, executor.size());
-        assertEquals(Map.of(ConfigData.PathOf(NAME), "write"), playerData.pending());
+        assertEquals(Map.of(ConfigData.PathOf(NAME), "write"), MainAccess.playerData().pending(playerData));
         assertFalse(playerFile().has("count"));
         assertFalse(first.isDone());
 

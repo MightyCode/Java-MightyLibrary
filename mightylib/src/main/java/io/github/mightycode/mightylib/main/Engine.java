@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batch
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
@@ -54,7 +55,6 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
-import org.apiguardian.api.API;
 import org.joml.Vector2i;
 import org.lwjgl.Version;
 import org.lwjgl.glfw.GLFWErrorCallback;
@@ -67,7 +67,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11C.*;
 import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
@@ -212,8 +211,7 @@ public final class Engine implements IView {
     }
 
     // What the console shows: program output and commands of every source; null without console nor debug mode
-    @API(status = INTERNAL)
-    public ConsoleLog consoleLog() { return consoleLog; }
+    ConsoleLog consoleLog() { return consoleLog; }
 
     // The problems of the Logger channel received from the start to the shutdown (command problems)
     private final ProblemLog problems = new ProblemLog();
@@ -223,11 +221,25 @@ public final class Engine implements IView {
     // shutdown; null without log file
     private LogFile logFile;
 
-    @API(status = INTERNAL)
-    public ProblemLog problems() { return problems; }
+    ProblemLog problems() { return problems; }
 
-    @API(status = INTERNAL)
-    public LogFile logFile() { return logFile; }
+    LogFile logFile() { return logFile; }
+
+    // The other packages of the engine reach them through MainAccess
+    static {
+        MainAccess.setEngine(new Access());
+    }
+
+    private static final class Access implements MainAccess.IEngineAccess {
+        @Override
+        public ConsoleLog consoleLog(Engine engine) { return engine.consoleLog(); }
+
+        @Override
+        public ProblemLog problems(Engine engine) { return engine.problems(); }
+
+        @Override
+        public LogFile logFile(Engine engine) { return engine.logFile(); }
+    }
 
     /**
      * The service of this key, as its contract.

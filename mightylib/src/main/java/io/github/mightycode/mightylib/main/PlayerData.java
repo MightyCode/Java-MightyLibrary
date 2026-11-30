@@ -1,8 +1,8 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
-import org.apiguardian.api.API;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -32,7 +32,6 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * The data of the player (saves, screenshots, the player's layer of the configurations): one folder
@@ -377,8 +376,7 @@ public final class PlayerData {
     }
 
     // The operations waiting or running, by path, sorted: "write" or "delete"
-    @API(status = INTERNAL)
-    public Map<String, String> pending() {
+    Map<String, String> pending() {
         synchronized (lock) {
             return pendingLocked();
         }
@@ -396,9 +394,21 @@ public final class PlayerData {
         return pending;
     }
 
+    // The other packages of the engine reach them through MainAccess
+    static {
+        MainAccess.setPlayerData(new Access());
+    }
+
+    private static final class Access implements MainAccess.IPlayerDataAccess {
+        @Override
+        public Map<String, String> pending(PlayerData data) { return data.pending(); }
+
+        @Override
+        public List<JSONObject> failures(PlayerData data) { return data.failures(); }
+    }
+
     // The latest failures (at most 20), the oldest first: path, operation, message, date
-    @API(status = INTERNAL)
-    public List<JSONObject> failures() {
+    List<JSONObject> failures() {
         synchronized (lock) {
             List<JSONObject> copies = new ArrayList<>(failures.size());
             for (JSONObject failure : failures)

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -39,8 +40,8 @@ public final class PlayerDataGenCom extends BaseCommand {
 
     private CommandResult describe() {
         PlayerData data = playerData.get();
-        Map<String, String> pending = data.pending();
-        List<JSONObject> failures = data.failures();
+        Map<String, String> pending = MainAccess.playerData().pending(data);
+        List<JSONObject> failures = MainAccess.playerData().failures(data);
 
         StringBuilder message = new StringBuilder("Player data: ").append(data.folder());
         JSONArray pendingData = new JSONArray();

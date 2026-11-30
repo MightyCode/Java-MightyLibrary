@@ -1,0 +1,59 @@
+package io.github.mightycode.mightylib.main.internal;
+
+import io.github.mightycode.mightylib.console.internal.ConsoleLog;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
+import io.github.mightycode.mightylib.utils.internal.ProblemLog;
+import org.json.JSONObject;
+
+import java.util.List;
+import java.util.Map;
+
+/** The access of the other packages of the engine to the package-private members of the package main (AccessSlot). */
+public final class MainAccess {
+    private MainAccess() {}
+
+    public interface IEngineAccess {
+        // What the console shows: program output and commands of every source; null without console nor debug mode
+        ConsoleLog consoleLog(Engine engine);
+
+        // The problems of the Logger channel received from the start to the shutdown (command problems)
+        ProblemLog problems(Engine engine);
+
+        // The log of the session in the folder of the player; null without log file
+        LogFile logFile(Engine engine);
+    }
+
+    public interface IWindowAccess {
+        // The OpenGL context of the window, where the objects that are not shared (vertex arrays, framebuffers) live
+        GLContext glContext(Window window);
+    }
+
+    public interface IPlayerDataAccess {
+        // The operations waiting or running, by path, sorted: "write" or "delete"
+        Map<String, String> pending(PlayerData data);
+
+        // The latest failures (at most 20), the oldest first: path, operation, message, date
+        List<JSONObject> failures(PlayerData data);
+    }
+
+    private static final AccessSlot<IEngineAccess> ENGINE = new AccessSlot<>(Engine.class);
+    private static final AccessSlot<IWindowAccess> WINDOW = new AccessSlot<>(Window.class);
+    private static final AccessSlot<IPlayerDataAccess> PLAYER_DATA = new AccessSlot<>(PlayerData.class);
+
+    public static IEngineAccess engine() { return ENGINE.get(); }
+
+    public static void setEngine(IEngineAccess access) { ENGINE.set(access); }
+
+    public static IWindowAccess window() { return WINDOW.get(); }
+
+    public static void setWindow(IWindowAccess access) { WINDOW.set(access); }
+
+    public static IPlayerDataAccess playerData() { return PLAYER_DATA.get(); }
+
+    public static void setPlayerData(IPlayerDataAccess access) { PLAYER_DATA.set(access); }
+}
