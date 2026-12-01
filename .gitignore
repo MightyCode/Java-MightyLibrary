@@ -1,4 +1,6 @@
 /data/
+# Data of the player written by the game of the lesson, run from its folder (manual/getting-started)
+/manual/getting-started/data/
 out/
 target/
 screenshots/

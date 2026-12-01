@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- The parent of every game: the natives of LWJGL, mvn exec:java, the complete jar and the test kit -->
+    <parent>
+        <groupId>io.github.mightycode</groupId>
+        <artifactId>mightylib-game-parent</artifactId>
+        <version>1.1-SNAPSHOT</version>
+        <!-- Empty: the parent comes from the local Maven repository (mvn install of the engine) -->
+        <relativePath/>
+    </parent>
+
+    <groupId>com.example</groupId>
+    <artifactId>coin-collector</artifactId>
+    <version>1.0-SNAPSHOT</version>
+
+    <properties>
+        <!-- The class that starts the game: mvn exec:java and the complete jar -->
+        <mightylib.mainClass>com.example.coins.Main</mightylib.mainClass>
+    </properties>
+
+    <dependencies>
+        <!-- The engine (its version comes from the parent) -->
+        <dependency>
+            <groupId>io.github.mightycode</groupId>
+            <artifactId>mightylib</artifactId>
+        </dependency>
+
+        <!-- JUnit for the tests (the test kit comes from the parent) -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>
