@@ -11,8 +11,8 @@ Create `src/test/java/com/example/coins/CoinSceneTest.java`:
 [[example:CoinSceneTest]]
 
 The annotation [[api:MightySceneTest]] comes from the test kit of the engine, which the parent pom adds to your
-tests. It starts the engine with the settings that `config` gives (here those of your game, through `Main.createConfig`), in a hidden window: no window shows up while
-the tests run. Each test method receives a [[api:SceneRunner]], which drives the game:
+tests. It starts the engine with the settings that `config` gives (here those of your game, through
+`Main.createConfig`), in a hidden window: no window shows up while the tests run. Each test method receives a [[api:SceneRunner]], which drives the game:
 
 - `start(CoinScene::new)` changes to your scene, and `untilLoaded()` waits until it is launched;
 - `key(GLFW_KEY_RIGHT, 10)` holds the right arrow during the next 10 ticks, and `frames(10)` runs 10 ticks and

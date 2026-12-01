@@ -1,5 +1,5 @@
 ---
-translation_of: fc9c90b98885
+translation_of: 72d915154321
 ---
 
 # Créer un jeu
@@ -100,7 +100,8 @@ Ajoutez la vitesse du joueur aux champs :
 
 [[example:CoinScene#keyboard-fields]]
 
-Redéfinissez `update` et lisez-y les flèches :
+Redéfinissez `update` : appelez d'abord `super.update()` (il met à jour ce que la scène contient), puis lisez les
+flèches :
 
 [[example:CoinScene#keyboard]]
 

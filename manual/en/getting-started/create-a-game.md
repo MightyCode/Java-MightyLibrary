@@ -94,7 +94,7 @@ Add the speed of the player to the fields:
 
 [[example:CoinScene#keyboard-fields]]
 
-Override `update` and read the arrow keys in it:
+Override `update`: call `super.update()` first (it updates what the scene holds), then read the arrow keys:
 
 [[example:CoinScene#keyboard]]
 

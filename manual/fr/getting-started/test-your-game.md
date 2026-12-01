@@ -1,5 +1,5 @@
 ---
-translation_of: b562fe949e5b
+translation_of: 0e10bc301833
 ---
 
 # Tester votre jeu
