@@ -308,7 +308,8 @@ def maven_api_command(mvn, environ):
 
 
 def generate_api():
-    """Runs Maven; on a failure, raises with the end of its output."""
+    """Runs Maven; False when it fails (a doclint warning included), after the end of its output. Raises when Maven
+    cannot be run (an error of the machine, not of the build)."""
     environment = dict(os.environ)
     if scenario.MAVEN_JDK:
         environment["JAVA_HOME"] = scenario.MAVEN_JDK
@@ -321,7 +322,10 @@ def generate_api():
     if result.returncode != 0:
         output = (result.stdout + result.stderr).strip().splitlines()
         print("\n".join(output[-MAVEN_TAIL:]), file=sys.stderr)
-        raise ManualError("the Javadoc failed (Maven, exit code %d); --no-api builds without it" % result.returncode)
+        print("manual: the Javadoc failed (Maven, exit code %d); --no-api builds without it" % result.returncode,
+              file=sys.stderr)
+        return False
+    return True
 
 
 def _javadoc_file(source, destination):
@@ -417,8 +421,8 @@ def tools_python(no_venv):
 def build(langs, python, api):
     """Builds the languages, then the redirection and the 404 page of the root. False when MkDocs fails. api:
     "generate" (Maven, then copied), "copy" (the Javadoc already generated) or "none" (the waiting page)."""
-    if api == "generate":
-        generate_api()
+    if api == "generate" and not generate_api():
+        return False
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
@@ -456,9 +460,13 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
 
 
 def serve(port, python, api):
-    """The Javadoc is generated once (not when the sources of the engine change): the next builds copy it."""
+    """The Javadoc is generated once (not when the sources of the engine change): the builds copy it. Without it,
+    nothing to serve: stops."""
+    if api == "generate":
+        if not generate_api():
+            raise ManualError("the Javadoc failed (Maven); --no-api serves without it")
+        api = "copy"
     build(LANGUAGES, python, api)
-    api = "none" if api == "none" else "copy"
     os.makedirs(SITE_DIR, exist_ok=True)
     handler = functools.partial(_QuietHandler, directory=SITE_DIR)
     try:

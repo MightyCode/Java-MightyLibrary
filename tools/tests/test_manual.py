@@ -253,6 +253,21 @@ class ApiTest(TempDirTest):
                           "javadoc:javadoc"], local)
         self.assertEqual([part for part in local if part != "-o"], manual.maven_api_command("mvn", {"CI": "true"}))
 
+    def test_failed_javadoc_is_a_failed_build(self):
+        # Exit code 1 (build failed), not 2 (error); nothing built after it
+        def fail():
+            return False
+
+        def never(*args, **kwargs):
+            raise AssertionError("built after a failed Javadoc")
+
+        generate, stage = manual.generate_api, manual.stage_language
+        manual.generate_api, manual.stage_language = fail, never
+        try:
+            self.assertFalse(manual.build(["en"], sys.executable, "generate"))
+        finally:
+            manual.generate_api, manual.stage_language = generate, stage
+
     def test_folders_of_maven(self):
         self.assertEqual(os.path.join(manual.ROOT, "mightylib", "target", "reports", "apidocs"),
                          manual.API_DOCS["api"])
