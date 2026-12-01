@@ -7,7 +7,7 @@ import java.util.Map;
 
 /**
  * Where the batches hold the GL elements of the data they list (GLResources in the engine, none in the tests
- * without GL): a loaded batch sends them to the graphic card during the loading, a preloaded one after the rest.
+ * without GL): a loaded batch sends them to the graphics card during the loading, a preloaded one after the rest.
  * Main thread only.
  */
 public interface IGLElementSink {

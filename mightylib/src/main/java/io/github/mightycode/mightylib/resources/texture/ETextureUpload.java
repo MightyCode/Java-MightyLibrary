@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.resources.texture;
 
 /**
- * How the big textures are sent to the graphic card, by strips of rows (see TextureUploader).
+ * How the big textures are sent to the graphics card, by strips of rows (see TextureUploader).
  * The result depends on the driver and the card: measure it with the command "textureupload bench".
  */
 public enum ETextureUpload {
