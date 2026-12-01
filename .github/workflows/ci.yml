@@ -72,12 +72,19 @@ jobs:
           if-no-files-found: ignore
 
   # The user manual (manual/, tools/manual.py), apart from the tests of the engine and in parallel: tests of its
-  # preprocessing, strict build of every language (a broken link, a missing anchor or a page out of the navigation
-  # fails). On dev only, the site becomes the artifact of GitHub Pages, published by the job deploy
+  # preprocessing, strict build of every language with the Javadoc of the library and of the kit (a broken link, a
+  # missing anchor, a page out of the navigation or a doclint warning fails). On dev only, the site becomes the
+  # artifact of GitHub Pages, published by the job deploy
   manual:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      # The Javadoc: tools/manual.py build runs Maven (online, the variable CI is set)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
