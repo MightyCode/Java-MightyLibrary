@@ -15,10 +15,10 @@
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="Java-MightyLibrary" options="-Xlint:-exports -Xlint:-requires-automatic" />
-      <module name="mightylib" options="-Xlint:-exports -Xlint:-requires-automatic" />
+      <module name="mightylib" options="-Xlint:exports -Xlint:-requires-automatic" />
       <module name="mightylib-demo" options="" />
-      <module name="mightylib-parent" options="-Xlint:-exports -Xlint:-requires-automatic" />
-      <module name="mightylib-test" options="-Xlint:-exports -Xlint:-requires-automatic" />
+      <module name="mightylib-parent" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib-test" options="-Xlint:exports -Xlint:-requires-automatic" />
     </option>
   </component>
 </project>

@@ -96,3 +96,5 @@ fabric.properties
 .idea/caches/build_file_checksums.ser
 # Python bytecode cache of the tools
 __pycache__/
+# Python tools of the user manual (python tools/manual.py)
+.venv-manual/

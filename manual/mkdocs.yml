@@ -1,0 +1,62 @@
+# Configuration shared by every language of the user manual. Not built directly: tools/manual.py writes the
+# mkdocs.yml of each language (docs_dir, site_dir, site_url, theme.language, search language, extra.alternate,
+# theme.custom_dir), which inherits this one (INHERIT). No MkDocs plugin nor hook: the logic of the project is the
+# preprocessing of tools/manual.py (docs/decisions.md).
+site_name: MightyLibrary
+copyright: © MightyCode
+
+theme:
+  name: material
+  # The fonts of the system: nothing loaded from Google Fonts (the address of the visitors is not sent to Google)
+  font: false
+  features:
+    - navigation.tabs
+    - content.code.copy
+  # Follows the system, with a button to switch
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+extra:
+  # No "Made with Material for MkDocs" in the footer
+  generator: false
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+# --strict fails on every warning: these make a broken link, a missing anchor or a page out of the navigation one
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+    absolute_links: warn
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
+
+# Paths relative to the pages of a language (manual/<lang>/), the same in every language. The titles come from each
+# page (its title in the front matter, else its first title), so they are translated with it. Diátaxis: a tutorial
+# (getting started), explanation (concepts), how-to guides (guides, extending, recipes), reference
+nav:
+  - index.md
+  - getting-started/index.md
+  - concepts/index.md
+  - guides/index.md
+  - extending/index.md
+  - recipes/index.md
+  - reference/index.md
