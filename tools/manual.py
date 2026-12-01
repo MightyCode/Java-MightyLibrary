@@ -28,6 +28,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
@@ -160,7 +161,8 @@ def _relative(path, start):
 def language_config(lang, manual_dir, lang_dir, site_dir):
     """The mkdocs.yml of a language: inherits manual/mkdocs.yml (MkDocs merges the mappings, a list replaces the
     parent's). Relative paths are relative to this file, the parent's included: they are all here."""
-    alternate = [{"name": LANGUAGE_NAMES[other], "link": "/Java-MightyLibrary/%s/%s/" % (VERSION, other),
+    site_path = urllib.parse.urlsplit(SITE_URL).path
+    alternate = [{"name": LANGUAGE_NAMES[other], "link": "%s%s/%s/" % (site_path, VERSION, other),
                   "lang": other} for other in LANGUAGES]
     return {
         "INHERIT": _relative(os.path.join(manual_dir, "mkdocs.yml"), lang_dir),
