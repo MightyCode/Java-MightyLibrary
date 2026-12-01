@@ -1,12 +1,41 @@
 /**
  * MightyLibrary, a 2D and 3D game engine on LWJGL (OpenGL 3.3, GLFW, OpenAL): windows, scenes, resources loaded in
  * the background, 2D rendering in batches, text, GUI, inputs, sounds and an in-game console. A game describes itself
- * in an {@link io.github.mightycode.mightylib.main.EngineConfig}, its scenes included, and runs it with
+ * in an {@link io.github.mightycode.mightylib.main.EngineConfig}, its start scene included, and runs it with
  * {@link io.github.mightycode.mightylib.main.MainLoop#run}.
  *
  * <p>Each package declares a status ({@code @API(status = ...)}, shown on its page): {@code STABLE} is the contract
  * promised for the version 1.0, {@code EXPERIMENTAL} may still change in any version. The internal packages of the
  * engine are neither exported nor shown here.
+ *
+ * <p>Experimental packages (every other package is stable):
+ * <ul>
+ * <li>{@link io.github.mightycode.mightylib.algorithms}</li>
+ * <li>{@link io.github.mightycode.mightylib.algorithms.astar}</li>
+ * <li>{@link io.github.mightycode.mightylib.algorithms.dijkstra}</li>
+ * <li>{@link io.github.mightycode.mightylib.algorithms.graph}</li>
+ * <li>{@link io.github.mightycode.mightylib.algorithms.wavefunctioncollapse}</li>
+ * <li>{@link io.github.mightycode.mightylib.console}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.color}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.debug}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.lighting}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.lighting.lights}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.lighting.materials}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.batch}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.heightMap}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.shape}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.terrain}</li>
+ * <li>{@link io.github.mightycode.mightylib.network}</li>
+ * <li>{@link io.github.mightycode.mightylib.physics}</li>
+ * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
+ * <li>{@link io.github.mightycode.mightylib.utils.valueDebug}</li>
+ * </ul>
  *
  * <p>The <a href="{@docRoot}/../">user manual</a> explains how to use the engine.
  */

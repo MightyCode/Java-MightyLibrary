@@ -37,6 +37,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -123,6 +125,33 @@ class ApiStatusTest {
 
         assertTrue(missing.isEmpty(), "Packages without a package-info annotated with @API:\n"
                 + String.join("\n", missing));
+    }
+
+    // The Javadoc of the module lists the EXPERIMENTAL packages (the home page of the published Javadoc, which has no
+    // groups of packages with a single module): the same as their package-info
+    @Test
+    void moduleJavadocListsTheExperimentalPackages() throws Exception {
+        String source = Files.readString(Paths.get("src/main/java/module-info.java"));
+        Matcher list = Pattern.compile("Experimental packages[^<]*\\s*\\*\\s*<ul>(.*?)</ul>", Pattern.DOTALL)
+                .matcher(source);
+        assertTrue(list.find(), "No list \"Experimental packages\" in the Javadoc of module-info.java");
+        Set<String> listed = new TreeSet<>();
+        Matcher link = Pattern.compile("\\{@link ([\\w.]+)}").matcher(list.group(1));
+        while (link.find())
+            listed.add(link.group(1));
+
+        Set<String> experimental = new TreeSet<>();
+        for (String name : classNames()) {
+            if (packageStatus(packageOf(name)) == API.Status.EXPERIMENTAL)
+                experimental.add(packageOf(name));
+        }
+
+        Set<String> missing = new TreeSet<>(experimental);
+        missing.removeAll(listed);
+        Set<String> extra = new TreeSet<>(listed);
+        extra.removeAll(experimental);
+        assertTrue(missing.isEmpty() && extra.isEmpty(), "The list of the experimental packages of the Javadoc of "
+                + "module-info.java. Missing: " + missing + ". Not experimental: " + extra);
     }
 
     // A package named "internal" is INTERNAL, and every INTERNAL package is named "internal"
