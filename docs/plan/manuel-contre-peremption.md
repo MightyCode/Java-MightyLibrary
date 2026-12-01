@@ -96,5 +96,37 @@ Un commit par étape ; chacune peut être fusionnée seule après l'étape 1 (sa
 - Ajouter ici une section « Bilan » : fait, écarts au plan et raison, vérifié et comment, à vérifier à la main par l'utilisateur (site local par `python tools/manual.py serve` : accueil anglais et français avec l'exemple et le lien vers `Scene`, bandeau d'une page française en retard après une modification d'essai de la page anglaise, pages Commands et Demo scenes ; job `manual` de la CI vert sur la branche). La commiter.
 - Pousser la branche. **Pas de PR** : c'est la discussion B. Donner le nom de la branche.
 
+## Bilan
+### Fait
+- Étapes 1 à 9, un commit chacune (`git log dev..feature/manual-staleness`) : module `manual/examples` (`HelloScene2D` et son test), inclusion `[[example:…]]` et collecteur des problèmes de toutes les pages (`BuildError`, code 1), liens `[[api:…]]` sur les index de la Javadoc, pages générées Commands (`ManualCommandsTest`) et Demo scenes (`ManualDemoScenesTest`) dans le même appel de Maven que la Javadoc, empreinte `translation_of` avec `translations` et `stamp` (les 7 pages françaises relues, à jour, tamponnées), `affected`, accueil avec la première scène dans les deux langues, documents de la liste.
+
+### Écarts au plan, et pourquoi
+- Texte par défaut d'un lien vers un constructeur : `` `Camera2D()` `` (et non `` `Camera2D.Camera2D()` ``).
+- Inclusion : un fichier d'une autre extension s'inclut par son nom complet (`[[example:config.json]]`, langage du bloc par l'extension) ; un marqueur après du code est accepté (la ligne garde son code, comme dans la JEP) ; un `[[example:…]]` au milieu d'une ligne est un problème (sinon il resterait tel quel en silence).
+- Liens : un `[[api:…]]` dans du code en ligne n'est pas traité non plus (pour pouvoir montrer la syntaxe).
+- Empreinte : les lignes vides au début et à la fin du texte anglais sont aussi ignorées (ajouter un en-tête YAML à une page anglaise ne la rend pas « en retard »). Le lien du bandeau vers la page anglaise est un `<a>` HTML relatif : un lien Markdown vers un autre site de langue serait refusé par la validation stricte de MkDocs.
+- `affected` : un type changé nommé dans un bloc de code délimité compte aussi (pas seulement le code en ligne).
+- `Section.pages` ajouté à `NAV` (pages générées de la section Reference, titrées par leur page) ; `maven.javadoc.skip` dans les poms de la démo et des exemples (le `javadoc:javadoc` de l'appel unique les traverse) ; `assembly.skipAssembly` dans celui des exemples (pas de jar complet) ; `serve` ne scrute plus les `target/` de `manual/` (Maven y écrit pendant la construction).
+- L'appel de Maven passe en phase `test` sur tout le réacteur (filtré par `-Dtest`) : il compile aussi les tests des modules, quelques secondes de plus que `compile`.
+
+### Vérifié, et comment
+- `mvn -o -q package` (étape 1 : exemples compilés et testés contre les jars) ; `mvn -o -q test` complet à la fin : vert ; `HelloScene2DTest` (fenêtre cachée) vert.
+- `python -m unittest discover -s tools/tests` : 98 tests verts.
+- `python tools/manual.py build` (Javadoc et données) : vert ; 32 commandes et 45 scènes rendues ; `|` du code gardé dans sa cellule.
+- Bandeau d'une page française en retard : construction avec une ligne d'essai ajoutée à `manual/en/concepts/index.md` (annulée) : admonition et lien vers `dev/en/concepts/` corrects.
+- Site servi localement (navigateur intégré) : accueil français avec l'exemple inclus, lien `Scene` (200), lien `EngineConfig.setStartScene()` dont l'ancre encodée cible bien le membre (`:target`).
+- `python tools/manual.py affected` : liste l'accueil (« includes HelloScene2D.java, changed ») ; `translations` : 7 pages à jour.
+- `python tools/analyse.py` : `manual/examples` couvert, 0 remarque (les 2 de `mightylib` sont antérieures à la branche).
+
+### Remarques
+- `-pl manual/examples` sans `-am` prend la bibliothèque du dépôt local Maven, périmée ici (5 commandes manquaient) : `tools/manual.py` passe `-am`, `debug-tools.md` le rappelle.
+- Un `serve` lancé à côté d'un `build` reconstruit en même temps et verrouille des fichiers sous Windows (un `serve` ouvert hors de la session a été arrêté avec l'accord de l'utilisateur) : noté dans `debug-tools.md`.
+
+### À vérifier à la main par l'utilisateur
+- `python tools/manual.py serve`, puis `http://localhost:8000/dev/en/` et `dev/fr/` : section « A first scene » / « Une première scène » avec le code de `HelloScene2D`, liens vers `Scene` et `EngineConfig.setStartScene()` qui ouvrent la Javadoc au bon endroit.
+- Ajouter une phrase d'essai à `manual/en/concepts/index.md` pendant le `serve` : la page française Concepts montre le bandeau avec le lien vers l'anglais ; annuler la phrase.
+- Reference : pages Commands et Demo scenes (dans les deux langues, en anglais), liens des sources vers GitHub.
+- Job `manual` de la CI vert sur la branche (premier passage de l'appel de Maven étendu en ligne).
+
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/manual-staleness`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
