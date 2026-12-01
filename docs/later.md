@@ -244,6 +244,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 ## Manuel : générateur
 - **Passage à Zensical** (successeur de Material for MkDocs, même équipe) quand il a l'i18n (ou en gardant une construction par langue), avant la fin des correctifs de Material (5 mai 2027) : changer la commande de construction de `tools/manual.py`, vérifier `INHERIT`, la surcharge `partials/alternate.html` et la recherche par langue (`decisions.md`).
 - **Libellés de section traduits** : la navigation est aujourd'hui une liste de pages (un onglet par page d'index, titre tiré de la page) ; une section avec sous-pages demande un libellé dans `nav`, commun aux langues. Le prétraitement le traduira (libellé tiré du titre de l'`index.md` de la section, ou table par langue) quand la première section aura des sous-pages.
+- **Balises `hreflang` de l'en-tête vers la même page** : Material les écrit depuis `extra.alternate` (un lien fixe par langue, l'accueil), donc chaque page annonce aux moteurs de recherche l'accueil de l'autre langue comme sa traduction. Les corriger demande de surcharger tout le bloc `site_meta` de `base.html` (contraire à « une surcharge de gabarit seulement ») : à revoir avec le passage à Zensical, ou quand le référencement du manuel comptera.
 
 ## Poms des jeux : suites
 - **Générateur de projet** (archetype Maven) : à partir du premier jeu hors du dépôt (`mightylib-game-parent`, `mightylib`, `mightylib.mainClass`, une scène 2D vide).
