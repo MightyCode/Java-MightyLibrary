@@ -46,6 +46,10 @@ jobs:
         run: >-
           xvfb-run -a mvn -B -P coverage verify -Dmightylib.test.requireGL=true -Dmightylib.test.requireDemoAssets=true
           -Dmightylib.test.requireReferences=true
+      # The game of the getting started lesson (manual/getting-started), built as its reader does: the engine
+      # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
+      - name: Game of the getting started lesson
+        run: xvfb-run -a python3 tools/manual.py getting-started --require-gl
       # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
       # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
       # tools/references.py --from-ci [--module demo|kit]. The wildcard keeps the module in the paths of the artifact
