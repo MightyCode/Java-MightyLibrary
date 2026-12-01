@@ -393,6 +393,12 @@ class ApiLinksTest(TempDirTest):
         links("[[api:Missing]]", page)
         self.assertEqual(5, links.unchecked)
 
+    def test_no_api_text_of_a_constructor_is_the_checked_one(self):
+        page = manual.Page("en", "index.md")
+        for target in ("Camera2D#Camera2D", "Resources.AllResourcesMethod#AllResourcesMethod()"):
+            checked = self.link("[[api:%s]]" % target)
+            self.assertEqual(checked[1:checked.index("]")], manual.api_links(None)("[[api:%s]]" % target, page))
+
     def test_unreadable_index(self):
         with self.assertRaises(manual.ManualError):
             manual.load_api_index({"api": os.path.join(self.tmp, "nothing")})

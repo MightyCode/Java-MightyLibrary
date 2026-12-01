@@ -565,6 +565,9 @@ class ApiLinks:
         member = member.strip()
         if not member:
             return "`%s`" % shown
+        # A constructor (the name of the type) shows as the checked link does: Type()
+        if _member_name(member).strip() == type_name[-1]:
+            return "`%s()`" % shown
         if "(" in member:
             return "`%s.%s()`" % (shown, _member_name(member))
         return "`%s.%s`" % (shown, member)
