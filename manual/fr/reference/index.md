@@ -8,6 +8,9 @@ La description exacte du moteur, à consulter plutôt qu'à lire du début à la
 
 - **[Commandes](commands.md)** (en anglais) : chaque commande de la console, son niveau, ses usages, ses
   arguments et ses options.
+- **[Scènes de la démo](demo-scenes.md)** (en anglais) : les scènes de la démo du dépôt, chacune avec sa source à
+  lire.
 
 Ces pages sont générées par la construction à partir du code (la Javadoc depuis les sources, les commandes depuis la
-syntaxe que chaque commande déclare), donc toujours à jour ; elles restent en anglais.
+syntaxe que chaque commande déclare, les scènes depuis la liste de la démo), donc toujours à jour ; elles restent en
+anglais.

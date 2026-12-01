@@ -22,6 +22,9 @@
              list) -->
         <mightylib.errorprone.args>-Xep:UnnecessaryParentheses:OFF -Xep:MissingSummary:OFF -Xep:EmptyBlockTag:OFF -Xep:InvalidLink:OFF -Xep:StringSplitter:OFF -Xep:InconsistentCapitalization:OFF -Xep:ReferenceEquality:OFF -Xep:EnumOrdinal:OFF</mightylib.errorprone.args>
         <mightylib.spotbugs.exclude>${maven.multiModuleProjectDirectory}/tools/spotbugs-exclude.xml</mightylib.spotbugs.exclude>
+        <!-- No Javadoc: tools/manual.py runs javadoc:javadoc with this module (for the data of the page Demo scenes),
+             only the library and the kit publish theirs -->
+        <maven.javadoc.skip>true</maven.javadoc.skip>
     </properties>
 
     <dependencies>

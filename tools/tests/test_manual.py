@@ -437,8 +437,10 @@ class CommandsPageTest(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="manual-test-")
         try:
             write(os.path.join(tmp, "commands.json"), json.dumps(self.DATA))
+            write(os.path.join(tmp, "demo-scenes.json"), json.dumps(DemoScenesPageTest.DATA))
             pages = manual.render_generated(tmp)
             self.assertEqual(self.page(), pages["reference/commands.md"])
+            self.assertEqual(manual.render_demo_scenes(DemoScenesPageTest.DATA), pages["reference/demo-scenes.md"])
             os.remove(os.path.join(tmp, "commands.json"))
             with self.assertRaises(manual.ManualError):
                 manual.render_generated(tmp)
@@ -452,6 +454,21 @@ class CommandsPageTest(unittest.TestCase):
     def test_generated_pages_in_the_navigation(self):
         reference = [entry for entry in manual.NAV if isinstance(entry, manual.Section)][0]
         self.assertEqual(set(manual.GENERATED_PAGES), set(reference.pages))
+
+
+class DemoScenesPageTest(unittest.TestCase):
+    DATA = {"scenes": [
+        {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "description": "Tiles | texts"},
+        {"id": "demo:box2d", "source": "demo/src/main/java/demo/Box2D.java", "description": "Physics <JBox2D>"}]}
+
+    def test_one_line_per_scene_sorted_with_its_source_on_github(self):
+        page = manual.render_demo_scenes(self.DATA)
+        self.assertTrue(page.startswith("# Demo scenes\n"))
+        self.assertIn("These scenes belong to the demo of the repository, not to the engine.", page)
+        self.assertLess(page.index("demo:box2d"), page.index("demo:scene2d"))
+        self.assertIn("| `demo:scene2d` | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
+                      "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
+        self.assertIn("| `demo:box2d` | Physics &lt;JBox2D&gt; |", page)
 
 
 class ConfigTest(TempDirTest):
@@ -572,8 +589,8 @@ class ApiTest(TempDirTest):
 
     def test_maven_offline_unless_in_the_ci(self):
         local = manual.maven_api_command("mvn", {}, "/data dir")
-        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test,manual/examples", "-am",
-                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest",
+        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test,manual/examples,demo", "-am",
+                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest,ManualDemoScenesTest",
                           "-Dsurefire.failIfNoSpecifiedTests=false", "-Dmightylib.manual.out=/data dir"], local)
         self.assertEqual([part for part in local if part != "-o"],
                          manual.maven_api_command("mvn", {"CI": "true"}, "/data dir"))

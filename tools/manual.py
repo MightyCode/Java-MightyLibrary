@@ -72,9 +72,9 @@ API_DOCS = {
 # One call of Maven for the Javadoc and the data of the generated pages. The kit resolves the library from the
 # reactor, and links its Javadoc (generated first); the other modules skip javadoc:javadoc (maven.javadoc.skip of
 # their pom). The tests that write the data run alone, off without the property DATA_PROPERTY
-DATA_TESTS = ("ManualCommandsTest",)
+DATA_TESTS = ("ManualCommandsTest", "ManualDemoScenesTest")
 DATA_PROPERTY = "mightylib.manual.out"
-API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test,manual/examples", "-am", "test", "javadoc:javadoc",
+API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test,manual/examples,demo", "-am", "test", "javadoc:javadoc",
                    "-Dtest=" + ",".join(DATA_TESTS), "-Dsurefire.failIfNoSpecifiedTests=false"]
 # Where those tests write their JSON
 DATA_DIR = os.path.join(OUT_DIR, "data")
@@ -120,7 +120,7 @@ NAV = (
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
                                    ("Test kit API", "reference/test-api/index.html")),
-            pages=("reference/commands.md",)),
+            pages=("reference/commands.md", "reference/demo-scenes.md")),
 )
 
 
@@ -795,9 +795,27 @@ def render_commands(data):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+# The sources of the demo on GitHub, branch dev (the manual of dev describes it)
+DEMO_SOURCES_URL = "https://github.com/MightyCode/Java-MightyLibrary/blob/dev/"
+
+
+def render_demo_scenes(data):
+    """reference/demo-scenes.md from demo-scenes.json ({"scenes": [{id, source, description}]})."""
+    lines = ["# Demo scenes", "", GENERATED_WARNING % "the scenes of the demo", "",
+             "These scenes belong to the demo of the repository, not to the engine. Each one tries a part of the "
+             "engine and its source shows how to use it; run one with `scene <identifier>` in the console of the "
+             "demo.", ""]
+    rows = [[markdown_code(scene["id"]), markdown_text(scene.get("description", "")),
+             "[%s](%s%s)" % (markdown_text(scene["source"].rsplit("/", 1)[-1]), DEMO_SOURCES_URL, scene["source"])]
+            for scene in sorted(data["scenes"], key=lambda s: s["id"])]
+    lines += _table(["Scene", "Description", "Source"], rows)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # {page relative to docs/: (its title, the file of DATA_DIR it comes from, the function that renders it)}
 GENERATED_PAGES = {
     "reference/commands.md": ("Commands", "commands.json", render_commands),
+    "reference/demo-scenes.md": ("Demo scenes", "demo-scenes.json", render_demo_scenes),
 }
 
 
