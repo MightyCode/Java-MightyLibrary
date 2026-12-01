@@ -28,9 +28,11 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.parse
@@ -40,6 +42,8 @@ import scenario  # noqa: E402 (after the path of tools/): the paths of Maven
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
+# The sources of the module manual/examples (main and test), included in the pages by [[example:...]]
+EXAMPLES_DIR = os.path.join(MANUAL_DIR, "examples", "src")
 OUT_DIR = os.path.join(ROOT, "target", "manual")
 BUILD_DIR = os.path.join(OUT_DIR, "build")
 SITE_DIR = os.path.join(OUT_DIR, "site")
@@ -73,7 +77,16 @@ UV_VERSION = "0.13.10"
 
 
 class ManualError(Exception):
-    pass
+    """An error of the manual, or several (one message each: the problems of the pages of a build, all listed)."""
+
+    def __init__(self, *messages):
+        super().__init__("\n".join(messages))
+        self.messages = list(messages)
+
+
+class BuildError(ManualError):
+    """The pages are wrong (a missing example, a broken API link...): the build failed (exit code 1), unlike the
+    other errors (the machine, the arguments: exit code 2)."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,8 +122,33 @@ class Page:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Transforms: pure functions (text, page) -> text, applied in order to every Markdown page of every language.
-# The next objectives of the manual add theirs here (API links, included examples...).
+# Transforms: pure functions (text, page) -> text, applied in order to every Markdown page of every language. One
+# that needs data (the examples, the index of the API) is made by a factory that takes it. A transform raises
+# ManualError with one message per problem of the page; apply_transforms gathers them, the build lists all of them.
+
+def _fence(line):
+    """(character, length) of the fence of code a line opens or closes (``` or ~~~, any indentation), else None."""
+    stripped = line.lstrip()
+    for char in "`~":
+        if stripped.startswith(char * 3):
+            return char, len(stripped) - len(stripped.lstrip(char))
+    return None
+
+
+def outside_code(lines):
+    """Yields (index, line) of the lines that are not in a fenced block of code (nor its fences)."""
+    opened = None
+    for i, line in enumerate(lines):
+        fence = _fence(line)
+        if opened is None:
+            if fence is not None:
+                opened = fence
+            else:
+                yield i, line
+        elif fence is not None and fence[0] == opened[0] and fence[1] >= opened[1] \
+                and not line.strip().lstrip(fence[0]):
+            opened = None
+
 
 def _front_matter_end(lines):
     """Index of the first line after the YAML front matter (0 without one)."""
@@ -139,12 +177,155 @@ def fallback_notice(text, page):
     return "\n".join(lines)
 
 
+# Included examples: [[example:File#region]] alone on its line. The regions are marked as in the JEP 413 (snippets
+# of the Javadoc): // @start region=name ... // @end [region=name]
+EXAMPLE_LINE = re.compile(r"^(?P<indent>\s*)\[\[example:(?P<file>[^#\]]+)(?:#(?P<region>[^\]]+))?\]\]\s*$")
+EXAMPLE_ANYWHERE = re.compile(r"\[\[example:")
+SNIPPET_TAG = re.compile(r"^(?P<code>.*?)//\s*@(?P<tag>start|end|highlight|replace|link)\b(?P<attributes>.*)$")
+REGION_ATTRIBUTE = re.compile(r"\bregion\s*=\s*(?:\"(?P<quoted>[^\"]*)\"|(?P<plain>[^\s\"]+))")
+# The language of the block of code, by the extension of the file
+EXAMPLE_LANGUAGES = {".java": "java", ".xml": "xml", ".json": "json", ".properties": "properties", ".glsl": "glsl"}
+
+
+def example_files(examples_dir):
+    """{file name: [relative paths (with /)]} of the files under examples_dir (main and test sources)."""
+    files = {}
+    if os.path.isdir(examples_dir):
+        for rel in _files(examples_dir):
+            files.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+    return files
+
+
+def _region_name(attributes):
+    match = REGION_ATTRIBUTE.search(attributes)
+    if match is None:
+        return None
+    return match.group("quoted") if match.group("quoted") is not None else match.group("plain")
+
+
+def snippet_regions(text):
+    """(lines without the markers, {region: (first, end) in those lines}) of a source with regions of the JEP 413.
+    A marker after code keeps the code on its line; the other tags of the JEP are refused (shown as they are
+    otherwise). Raises ManualError with every problem of the file."""
+    lines, regions, opened, errors = [], {}, [], []
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        match = SNIPPET_TAG.match(line)
+        if match is None:
+            lines.append(line)
+            continue
+        tag, name = match.group("tag"), _region_name(match.group("attributes"))
+        has_code = bool(match.group("code").strip())
+        if has_code:
+            lines.append(match.group("code").rstrip())
+        # A marker after code: its region starts or ends with that line
+        at_end = len(lines)
+        if tag == "start":
+            if name is None:
+                errors.append("line %d: @start without region=name" % number)
+            elif name in regions or any(name == other for other, _ in opened):
+                errors.append("line %d: region %s already defined" % (number, name))
+            else:
+                opened.append((name, at_end - 1 if has_code else at_end))
+        elif tag == "end":
+            if not opened:
+                errors.append("line %d: @end without an open region" % number)
+                continue
+            index = len(opened) - 1
+            if name is not None:
+                index = next((i for i in range(len(opened) - 1, -1, -1) if opened[i][0] == name), None)
+                if index is None:
+                    errors.append("line %d: @end of region %s, which is not open" % (number, name))
+                    continue
+            region, first = opened.pop(index)
+            regions[region] = (first, at_end)
+        else:
+            errors.append("line %d: @%s is not supported by the manual (only @start and @end)" % (number, tag))
+    for name, _ in opened:
+        errors.append("region %s has no @end" % name)
+    if errors:
+        raise ManualError(*errors)
+    return lines, regions
+
+
+def example_block(text, region):
+    """The lines of the block of code of an example: the file (or its region), dedented, its markers removed."""
+    lines, regions = snippet_regions(text)
+    if region is not None:
+        if region not in regions:
+            raise ManualError("no region %s (regions: %s)" % (region, ", ".join(sorted(regions)) or "none"))
+        first, end = regions[region]
+        lines = lines[first:end]
+    return textwrap.dedent("\n".join(lines)).strip("\n").split("\n")
+
+
+def include_examples(examples_dir):
+    """The transform that replaces each [[example:File#region]] alone on its line (outside code) by a block of code
+    of that file of examples_dir, found by its name (.java when it has no extension), or of its region."""
+    files = example_files(examples_dir)
+
+    def transform(text, page):
+        lines = text.split("\n")
+        errors = []
+        replaced = {}
+        for i, line in outside_code(lines):
+            match = EXAMPLE_LINE.match(line)
+            if match is None:
+                if EXAMPLE_ANYWHERE.search(line):
+                    errors.append("an example is included alone on its line: %s" % line.strip())
+                continue
+            name, region, indent = match.group("file").strip(), match.group("region"), match.group("indent")
+            reference = "[[example:%s%s]]" % (name, "" if region is None else "#" + region)
+            file_name = name if "." in name else name + ".java"
+            found = files.get(file_name, [])
+            if not found:
+                errors.append("%s: no file %s in %s" % (reference, file_name, _relative(examples_dir, ROOT)))
+                continue
+            if len(found) > 1:
+                errors.append("%s: several files %s (%s)" % (reference, file_name, ", ".join(found)))
+                continue
+            with open(os.path.join(examples_dir, *found[0].split("/")), encoding="utf-8") as f:
+                source = f.read()
+            try:
+                code = example_block(source, region)
+            except ManualError as e:
+                errors.extend("%s (%s): %s" % (reference, found[0], message) for message in e.messages)
+                continue
+            fence = "```"
+            while any(fence in code_line for code_line in code):
+                fence += "`"
+            language = EXAMPLE_LANGUAGES.get(os.path.splitext(file_name)[1], "")
+            replaced[i] = [indent + fence + language] + [(indent + code_line).rstrip() for code_line in code] \
+                + [indent + fence]
+        if errors:
+            raise ManualError(*errors)
+        result = []
+        for i, line in enumerate(lines):
+            result.extend(replaced.get(i, [line]))
+        return "\n".join(result)
+
+    return transform
+
+
 TRANSFORMS = [fallback_notice]
 
 
+def page_transforms():
+    """The transforms of the build: the examples included first (their blocks of code are not read by the next
+    ones), then TRANSFORMS."""
+    return [include_examples(EXAMPLES_DIR)] + TRANSFORMS
+
+
 def apply_transforms(text, page, transforms=None):
+    """The text after every transform; a transform that fails leaves the text as it was for the next ones (their
+    problems are listed too). Raises ManualError with every problem of the page, each prefixed by the page."""
+    errors = []
     for transform in TRANSFORMS if transforms is None else transforms:
-        text = transform(text, page)
+        try:
+            text = transform(text, page)
+        except ManualError as e:
+            errors.extend("%s/%s: %s" % (page.lang, page.path, message) for message in e.messages)
+    if errors:
+        raise ManualError(*errors)
     return text
 
 
@@ -178,21 +359,28 @@ def collect_files(manual_dir, lang):
 
 
 def stage_language(lang, manual_dir, lang_dir, transforms=None):
-    """Writes the preprocessed pages of a language into lang_dir/docs/ (emptied first)."""
+    """Writes the preprocessed pages of a language into lang_dir/docs/ (emptied first). Raises BuildError with the
+    problems of every page (all pages are preprocessed first)."""
     docs = os.path.join(lang_dir, "docs")
     if os.path.exists(docs):
         shutil.rmtree(docs)
+    errors = []
     for rel, (source, fallback) in sorted(collect_files(manual_dir, lang).items()):
         destination = os.path.join(docs, *rel.split("/"))
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         if rel.endswith(".md"):
             with open(source, encoding="utf-8") as f:
                 text = f.read()
-            text = apply_transforms(text, Page(lang, rel, fallback), transforms)
+            try:
+                text = apply_transforms(text, Page(lang, rel, fallback), transforms)
+            except ManualError as e:
+                errors.extend(e.messages)
             with open(destination, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         else:
             shutil.copyfile(source, destination)
+    if errors:
+        raise BuildError(*errors)
 
 
 def _relative(path, start):
@@ -423,12 +611,25 @@ def build(langs, python, api):
     "generate" (Maven, then copied), "copy" (the Javadoc already generated) or "none" (the waiting page)."""
     if api == "generate" and not generate_api():
         return False
+    # Every language preprocessed before MkDocs: the problems of all their pages listed at once
+    errors = []
+    transforms = page_transforms()
+    for lang in langs:
+        lang_dir = os.path.join(BUILD_DIR, lang)
+        try:
+            stage_language(lang, MANUAL_DIR, lang_dir, transforms)
+        except BuildError as e:
+            errors.extend(e.messages)
+        stage_api(os.path.join(lang_dir, "docs"), api == "none")
+    if errors:
+        for message in errors:
+            print("manual: %s" % message, file=sys.stderr)
+        print("manual: %d problem(s) in the pages, the build failed" % len(errors), file=sys.stderr)
+        return False
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
         lang_dir = os.path.join(BUILD_DIR, lang)
-        stage_language(lang, MANUAL_DIR, lang_dir)
-        stage_api(os.path.join(lang_dir, "docs"), api == "none")
         config = write_config(lang, MANUAL_DIR, lang_dir, SITE_DIR)
         print("manual: building %s" % lang, flush=True)
         if subprocess.run([python, "-m", "mkdocs", "build", "--strict", "--config-file", config],
@@ -442,8 +643,10 @@ def build(langs, python, api):
 
 
 def _snapshot(root):
+    """(time, size) of the files under root, outside the output of Maven (target/ of manual/examples)."""
     state = {}
-    for directory, _, names in os.walk(root):
+    for directory, subdirs, names in os.walk(root):
+        subdirs[:] = [name for name in subdirs if name != "target"]
         for name in names:
             path = os.path.join(directory, name)
             try:

@@ -131,6 +131,137 @@ class FallbackNoticeTest(unittest.TestCase):
         self.assertEqual("# Title\n", self.notice("# Title\n", lang="en"))
 
 
+class IncludeExamplesTest(TempDirTest):
+    SCENE = ("package demo;\n"
+             "\n"
+             "// @start region=scene\n"
+             "public class Scene {\n"
+             "    // @start region=\"launch\"\n"
+             "    public void launch() {\n"
+             "        // @start region=body\n"
+             "        draw();\n"
+             "        // @end region=body\n"
+             "    }\n"
+             "    // @end region=launch\n"
+             "}\n"
+             "// @end\n")
+
+    def setUp(self):
+        super().setUp()
+        self.examples = os.path.join(self.tmp, "examples")
+        write(os.path.join(self.examples, "main", "java", "demo", "Scene.java"), self.SCENE)
+
+    def example(self, rel, text):
+        write(os.path.join(self.examples, *rel.split("/")), text)
+
+    def include(self, text):
+        return manual.include_examples(self.examples)(text, manual.Page("en", "guide.md"))
+
+    def errors(self, text):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.include(text)
+        return caught.exception.messages
+
+    def test_whole_file_without_its_markers(self):
+        self.assertEqual("# Page\n```java\npackage demo;\n\npublic class Scene {\n    public void launch() {\n"
+                         "        draw();\n    }\n}\n```\nText.",
+                         self.include("# Page\n[[example:Scene]]\nText."))
+
+    def test_region_and_the_markers_of_its_nested_regions_removed(self):
+        self.assertEqual("```java\npublic class Scene {\n    public void launch() {\n        draw();\n    }\n}\n```",
+                         self.include("[[example:Scene#scene]]"))
+
+    def test_quoted_region_dedented(self):
+        self.assertEqual("```java\npublic void launch() {\n    draw();\n}\n```", self.include("[[example:Scene#launch]]"))
+
+    def test_end_with_the_name_of_its_region(self):
+        self.assertEqual("```java\ndraw();\n```", self.include("[[example:Scene#body]]"))
+
+    def test_end_of_an_outer_region_by_its_name(self):
+        self.example("main/Two.java", "// @start region=outer\na();\n// @start region=inner\nb();\n"
+                                      "// @end region=outer\nc();\n// @end\n")
+        self.assertEqual("```java\na();\nb();\n```", self.include("[[example:Two#outer]]"))
+        self.assertEqual("```java\nb();\nc();\n```", self.include("[[example:Two#inner]]"))
+
+    def test_marker_after_code_keeps_the_code(self):
+        self.example("main/Inline.java", "before();\nfirst(); // @start region=r\nsecond(); // @end\nafter();\n")
+        self.assertEqual("```java\nfirst();\nsecond();\n```", self.include("[[example:Inline#r]]"))
+
+    def test_indentation_of_the_line_kept(self):
+        self.assertEqual('!!! example\n    ```java\n    draw();\n    ```',
+                         self.include('!!! example\n    [[example:Scene#body]]'))
+
+    def test_other_files_by_their_extension(self):
+        self.example("main/resources/config.json", '{"a": 1}\n')
+        self.assertEqual('```json\n{"a": 1}\n```', self.include("[[example:config.json]]"))
+
+    def test_file_of_the_test_sources_found(self):
+        self.example("test/java/demo/SceneTest.java", "class SceneTest {}\n")
+        self.assertEqual("```java\nclass SceneTest {}\n```", self.include("[[example:SceneTest]]"))
+
+    def test_missing_file(self):
+        self.assertIn("no file Missing.java", self.errors("[[example:Missing]]")[0])
+
+    def test_ambiguous_file(self):
+        self.example("test/java/other/Scene.java", "class Scene {}\n")
+        message = self.errors("[[example:Scene]]")[0]
+        self.assertIn("several files Scene.java", message)
+        self.assertIn("main/java/demo/Scene.java", message)
+        self.assertIn("test/java/other/Scene.java", message)
+
+    def test_missing_region(self):
+        message = self.errors("[[example:Scene#nothing]]")[0]
+        self.assertIn("no region nothing", message)
+        self.assertIn("body, launch, scene", message)
+
+    def test_unsupported_tags_of_the_jep_refused(self):
+        self.example("main/Tags.java", "a(); // @highlight substring=a\nb(); // @replace regex=b replacement=c\n"
+                                       "// @link substring=a target=A\n")
+        messages = self.errors("[[example:Tags]]")
+        self.assertEqual(3, len(messages))
+        for tag, message in zip(("highlight", "replace", "link"), messages):
+            self.assertIn("@%s is not supported" % tag, message)
+
+    def test_broken_regions_refused(self):
+        self.example("main/Broken.java", "// @end\n// @start\n// @start region=a\n// @start region=a\n"
+                                         "// @end region=z\n")
+        messages = self.errors("[[example:Broken]]")
+        self.assertEqual(5, len(messages), messages)
+
+    def test_lines_in_a_block_of_code_ignored(self):
+        text = "```markdown\n[[example:Missing]]\n```\n~~~~\n```\n[[example:Missing]]\n~~~~\nText."
+        self.assertEqual(text, self.include(text))
+
+    def test_inclusion_inside_a_line_refused(self):
+        self.assertIn("alone on its line", self.errors("See [[example:Scene#body]] here.")[0])
+
+    def test_fence_longer_than_the_code(self):
+        self.example("main/Fence.java", "String s = \"```\";\n")
+        self.assertEqual('````java\nString s = "```";\n````', self.include("[[example:Fence]]"))
+
+    def test_problems_of_the_pages_gathered(self):
+        self.source("en", "a.md", "# A\n[[example:Missing]]\n[[example:Scene#nothing]]\n")
+        self.source("en", "b.md", "# B\n[[example:Other]]\n")
+        self.source("en", "ok.md", "# Ok\n[[example:Scene#body]]\n")
+        with self.assertRaises(manual.BuildError) as caught:
+            self.stage("en", [manual.include_examples(self.examples)])
+        messages = caught.exception.messages
+        self.assertEqual(3, len(messages), messages)
+        self.assertTrue(messages[0].startswith("en/a.md: [[example:Missing]]"), messages[0])
+        self.assertTrue(messages[2].startswith("en/b.md: "), messages[2])
+
+    def test_every_transform_runs_when_one_fails(self):
+        def fails(text, page):
+            raise manual.ManualError("first", "second")
+
+        def other(text, page):
+            raise manual.ManualError("third")
+
+        with self.assertRaises(manual.ManualError) as caught:
+            manual.apply_transforms("text", manual.Page("fr", "p.md"), [fails, other])
+        self.assertEqual(["fr/p.md: first", "fr/p.md: second", "fr/p.md: third"], caught.exception.messages)
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
