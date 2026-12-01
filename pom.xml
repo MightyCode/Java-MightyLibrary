@@ -100,8 +100,10 @@
                         <detectLinks>false</detectLinks>
                         <detectOfflineLinks>false</detectOfflineLinks>
                         <notimestamp>true</notimestamp>
-                        <!-- The look of the manual, added to the style of the JDK (src/main/javadoc of the library) -->
-                        <javadocDirectory>${maven.multiModuleProjectDirectory}/mightylib/src/main/javadoc</javadocDirectory>
+                        <!-- The look of the manual, added to the style of the JDK (src/main/javadoc of the library).
+                             From the folder of the module (both are next to the library), so Maven can be run from
+                             any folder -->
+                        <javadocDirectory>${project.basedir}/../mightylib/src/main/javadoc</javadocDirectory>
                         <addStylesheets>
                             <addStylesheet>mightylib.css</addStylesheet>
                         </addStylesheets>
