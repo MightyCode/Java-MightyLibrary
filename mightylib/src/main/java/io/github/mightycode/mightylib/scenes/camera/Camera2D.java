@@ -7,6 +7,10 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+/**
+ * The 2D camera: a position, a zoom around a reference point and a rotation; converts points between the screen and the
+ * world.
+ */
 public class Camera2D extends Camera {
     private final Vector2f camPos;
 

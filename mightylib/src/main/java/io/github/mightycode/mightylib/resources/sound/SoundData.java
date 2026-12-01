@@ -9,6 +9,9 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.Locale;
 
+/**
+ * A sound as a resource: its file decoded into a buffer of the sound device.
+ */
 public class SoundData extends SingleSourceDataType {
     private int bufferId;
     private SoundLoadInfo tempInfo;

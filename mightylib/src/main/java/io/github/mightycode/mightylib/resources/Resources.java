@@ -36,11 +36,20 @@ public final class Resources {
     // Name of the fallback of each type (ResourceLoader.createFallback), and the reference keeping it loaded
     public static final String FALLBACK_NAME = "error";
 
+    /**
+     * How the resources are loaded at the start of the engine: all of them, or by batch.
+     */
     public static abstract class LoadingMethod{
         // Package-private: the hierarchy is closed, Resources knows only the methods below
         LoadingMethod() {}
     }
+    /**
+     * Every resource loaded at the start.
+     */
     public static final class AllResourcesMethod extends LoadingMethod{}
+    /**
+     * A first batch loaded at the start, the other batches when a scene asks for them.
+     */
     public static final class BatchResourcesMethod extends LoadingMethod{
         private final String firstBatch;
         public BatchResourcesMethod(String firstBatch){

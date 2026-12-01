@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.math;
 
+/**
+ * A mutable integer identifier, incremented or decremented.
+ */
 public final class ID {
     public int id;
 

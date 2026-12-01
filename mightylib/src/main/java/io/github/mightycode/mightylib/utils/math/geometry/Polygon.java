@@ -7,7 +7,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Objects;
 
+/**
+ * A 2D polygon given by its vertices, with its bounding box; built vertex by vertex by a PolygonBuilder.
+ */
 public final class Polygon {
+    /**
+     * Builds the vertices of a polygon one by one.
+     */
     public static final class PolygonBuilder {
         private final ArrayList<Vector2f> vertices;
 

@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
-// Where the stroke of a vector shape lies around its edge
+/**
+ * Where the stroke of a vector shape lies around its edge: inside, centered (the default) or outside.
+ */
 public enum EStrokeAlignment {
     // Inside the edge: the shape keeps its size
     INNER(0f),

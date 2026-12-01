@@ -7,6 +7,9 @@ import io.github.mightycode.mightylib.resources.texture.ETextureColorSpace;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.joml.Vector2f;
 
+/**
+ * A font as a resource: its atlas texture and its characters, which measure and place a text.
+ */
 public final class FontFace extends SingleSourceDataType {
     // Folder of the fonts, in the folder of the resources
     static final String FONTS_FOLDER = "textures/fonts/";

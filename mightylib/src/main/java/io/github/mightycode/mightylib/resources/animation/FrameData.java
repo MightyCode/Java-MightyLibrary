@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.resources.TextFormat;
 import org.joml.Vector2i;
 import org.joml.Vector4i;
 
+/**
+ * A frame of an animation: its rectangle in the texture, its hot point and its duration.
+ */
 public final class FrameData {
     private static final int PART_NUMBER = 7;
 

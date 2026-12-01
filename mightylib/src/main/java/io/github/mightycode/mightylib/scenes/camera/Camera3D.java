@@ -7,7 +7,14 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 
+/**
+ * The 3D camera: a position, a direction and a view angle, in perspective or orthographic; moved by the game or by a
+ * FreeCamera3DComponent.
+ */
 public final class Camera3D extends Camera {
+    /**
+     * The projection of a 3D camera: perspective or orthographic.
+     */
     public enum EViewMode {
         Perspective,
         Orthographic

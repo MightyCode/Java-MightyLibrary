@@ -17,6 +17,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
+/**
+ * A text that shows the state of a 2D camera (position, zoom, rotation...), the values chosen by name.
+ */
 public final class DebugInfoCamera2D implements IUpdatableDisplayable {
     // Names accepted by addInfo
     static final List<String> KNOWN_INFO = Collections.unmodifiableList(Arrays.asList("position", "rotation", "zoom"));

@@ -4,6 +4,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * A tree whose nodes are found by their key, each with its value and its parent.
+ */
 public final class KeyTree<K, V>  {
     public final K NoRoot;
     private final ArrayList<K> keys;

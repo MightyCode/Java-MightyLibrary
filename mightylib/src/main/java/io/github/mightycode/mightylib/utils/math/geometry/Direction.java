@@ -5,6 +5,9 @@ import org.joml.Vector4f;
 
 import java.util.Locale;
 
+/**
+ * Helpers on the directions: combination, offset of an anchor in a box, conversion from a text or from a vector.
+ */
 public final class Direction {
     private Direction() {}
 

@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import org.joml.Vector2i;
 
+/**
+ * What is known of a window: its GLFW handle, its size and its ratio.
+ */
 public final class WindowInfo {
     public boolean isWindowCreated() { return windowId != 0; }
 

@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.inputs.inputType;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
-// Binding of a registered action in an IInputManager
+/**
+ * The binding of a registered action to an input, in an IInputManager.
+ */
 public final class ActionInput implements IAction {
     private final InputAction action;
     private final IAction input;

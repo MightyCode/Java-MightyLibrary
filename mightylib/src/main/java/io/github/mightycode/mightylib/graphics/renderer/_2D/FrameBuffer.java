@@ -8,6 +8,10 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import static org.lwjgl.opengl.GL30.*;
 
+/**
+ * An off-screen target: what is drawn while it is bound goes into a texture of its size, which can then be drawn. Used
+ * and deleted in the context that created it.
+ */
 public final class FrameBuffer implements IRenderTextureBindable {
     // Framebuffers are not shared between contexts: it is used and deleted in the context that created it
     private final GLContext owner = GLContext.current();

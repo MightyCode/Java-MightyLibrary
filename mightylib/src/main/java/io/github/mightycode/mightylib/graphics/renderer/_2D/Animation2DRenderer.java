@@ -14,6 +14,9 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+/**
+ * Draws the current frame of an animation on a rectangle.
+ */
 public final class Animation2DRenderer extends MeshRenderer {
     private static final int[] INDICES = RectangularFace.IndicesForSquare();
 

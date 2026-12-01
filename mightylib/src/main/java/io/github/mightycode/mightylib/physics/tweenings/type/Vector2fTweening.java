@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.physics.tweenings.type;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
 import org.joml.Vector2f;
 
+/**
+ * A tweening of a 2D vector.
+ */
 public final class Vector2fTweening extends Tweening<Vector2f> {
     private Vector2f beginningValue;
     private Vector2f endingValue;

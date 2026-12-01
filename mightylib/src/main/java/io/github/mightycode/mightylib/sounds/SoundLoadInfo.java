@@ -5,7 +5,9 @@ import org.lwjgl.system.MemoryUtil;
 import java.nio.ShortBuffer;
 import java.util.Objects;
 
-// Decoded samples of a sound, until they are sent to OpenAL
+/**
+ * The decoded samples of a sound, until they are sent to the sound device.
+ */
 public final class SoundLoadInfo {
     private final int channels;
     private final int sampleRate;

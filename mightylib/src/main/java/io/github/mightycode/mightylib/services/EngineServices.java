@@ -6,7 +6,10 @@ import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 
-// The keys of the services registered by the engine (a plugin replaces them with registry.services().replace)
+/**
+ * The keys of the services registered by the engine (shaders, colors, sound...): a plugin replaces one with
+ * registry.services().replace.
+ */
 public final class EngineServices {
     private EngineServices() {}
 

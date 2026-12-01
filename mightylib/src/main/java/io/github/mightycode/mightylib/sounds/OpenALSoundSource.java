@@ -7,7 +7,9 @@ import org.lwjgl.openal.AL10;
 
 import static org.lwjgl.openal.AL10.alGenSources;
 
-// A source of the OpenAL service: created by OpenALSoundService.lateUpdate once its delay ended
+/**
+ * A source of the OpenAL sound service: a sound played at a position, created once its delay ended.
+ */
 public final class OpenALSoundSource implements ISoundSource {
     private SoundData soundData;
     private int sourceId;

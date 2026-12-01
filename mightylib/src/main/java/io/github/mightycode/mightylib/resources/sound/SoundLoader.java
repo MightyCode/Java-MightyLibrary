@@ -16,6 +16,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+/**
+ * Loads the sounds of the resources (SoundData) with the decoder of their extension; a game adds its own decoders.
+ */
 public final class SoundLoader extends ResourceLoader {
     // The file formats supported (SoundDecoder), a decoder added later replaces the one of the same extension
     private final List<SoundDecoder> decoders = new ArrayList<>();

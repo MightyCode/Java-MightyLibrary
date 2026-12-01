@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.main;
 
 import org.lwjgl.glfw.GLFW;
 
+/**
+ * Access to the system from a window: its clipboard.
+ */
 public final class SystemInfo {
     private final WindowInfo info;
 

@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.graphics.text;
 
+/**
+ * A character of a font: its place in the atlas of the font, its size and its offsets.
+ */
 public final class FontChar {
     private int id;
 

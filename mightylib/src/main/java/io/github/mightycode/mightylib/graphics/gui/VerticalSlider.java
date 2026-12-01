@@ -7,6 +7,9 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.MightyMath;
 import org.joml.Vector2f;
 
+/**
+ * A slider whose button moves along a vertical bar.
+ */
 @SuppressWarnings("SuspiciousNameCombination")
 public final class VerticalSlider extends Slider {
     public VerticalSlider(Camera2D referenceCamera, IInputManager inputManager, MouseManager mouseManager,

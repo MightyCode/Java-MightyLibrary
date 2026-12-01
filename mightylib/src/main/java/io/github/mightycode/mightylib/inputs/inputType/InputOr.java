@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.inputs.inputType;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
+/**
+ * Either of two inputs: on when one of them is, as strong as the strongest of the two.
+ */
 public final class InputOr implements IAction {
     private final IAction input1;
     private final IAction input2;

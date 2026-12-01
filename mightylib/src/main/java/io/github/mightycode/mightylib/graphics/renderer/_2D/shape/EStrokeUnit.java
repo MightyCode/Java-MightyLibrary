@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
-// Unit of the width of a stroke or a line
+/**
+ * The unit of the width of a stroke or a line: world units, which follow the zoom of the camera (the default), or
+ * pixels of the screen.
+ */
 public enum EStrokeUnit {
     // World units (the default): the width follows the zoom of the camera
     WORLD(0f),

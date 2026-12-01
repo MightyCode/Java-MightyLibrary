@@ -7,6 +7,10 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+/**
+ * Draws a whole tile map, one category of layers at a time in the order of the map (the back ones first): the game can
+ * draw its own objects between two categories.
+ */
 public final class LayersTileMapRenderer {
     // In the order of the categories of the map: the order display() draws them in (the back ones first)
     private final Map<String, TileMapRenderer> layerTileMapRenderer;

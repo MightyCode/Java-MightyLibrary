@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.resources.ResourceLoader;
 
 import java.util.Map;
 
+/**
+ * Loads the texture atlases of the resources (TextureDataAtlas).
+ */
 public final class TextureDataAtlasLoader extends ResourceLoader {
 
     @Override

@@ -9,6 +9,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Several textures packed into one image, each found by its name and its place in the atlas.
+ */
 public final class TextureDataAtlas extends TextureData {
     // Ordered list by texture size
     private List<TextureData> textures;

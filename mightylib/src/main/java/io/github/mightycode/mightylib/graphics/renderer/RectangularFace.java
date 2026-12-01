@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
 import io.github.mightycode.mightylib.utils.math.geometry.ERotation;
 import org.joml.Vector4f;
 
+/**
+ * The texture coordinates of a rectangle: a region of a texture, flipped and rotated by quarter turns.
+ */
 public final class RectangularFace {
     private EFlip flip;
     private ERotation rotation;

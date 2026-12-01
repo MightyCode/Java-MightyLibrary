@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
+/**
+ * Moves a 2D camera by dragging the mouse while an action is held.
+ */
 public final class DraggingCameraComponent implements IUpdatable {
     private IInputManager inputManager;
     private MouseManager mouseManager;

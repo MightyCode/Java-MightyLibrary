@@ -9,6 +9,9 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * A tile set as a resource: a texture cut into tiles, with their animations, rotations and flips.
+ */
 public final class TileSet extends SingleSourceDataType {
     private String texture;
     private TextureData textureData;
@@ -16,6 +19,9 @@ public final class TileSet extends SingleSourceDataType {
     private final Vector2i tileNumber;
     private boolean useRotation, useFlip;
 
+    /**
+     * The animation of a tile of a tile set: the tile shown at each frame and its duration.
+     */
     public static final class TileAnimation {
         final int refId;
         final int[] ids;

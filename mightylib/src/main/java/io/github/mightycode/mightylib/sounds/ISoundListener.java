@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.sounds;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-// Where the sounds are heard from (ISoundService.getListener)
+/**
+ * Where the sounds are heard from (ISoundService.getListener): a position and a speed, in 2D or 3D.
+ */
 public interface ISoundListener {
     void setPosition(Vector3f position);
 

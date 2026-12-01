@@ -7,7 +7,13 @@ import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 
+/**
+ * Moves a 2D camera with four actions (left, right, up, down), faster while the quick action is held.
+ */
 public final class MovingCameraComponent implements IUpdatable {
+    /**
+     * The actions of a MovingCameraComponent: the four directions and the quick speed.
+     */
     public static final class Inputs {
         public InputAction MoveLeft, MoveRight, MoveUp, MoveDown, QuickSpeed;
 

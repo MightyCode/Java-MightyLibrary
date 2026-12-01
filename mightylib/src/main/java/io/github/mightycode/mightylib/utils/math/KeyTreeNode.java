@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.math;
 
+/**
+ * A node of a KeyTree: its key, its value, its parent and its children.
+ */
 public final class KeyTreeNode<K, V> {
     private final K key;
     private V value;

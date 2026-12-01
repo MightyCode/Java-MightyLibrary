@@ -11,6 +11,10 @@ import java.nio.file.NoSuchFileException;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * The characters of a font read from its file: their places in the atlas, their sizes and offsets, and the height of a
+ * line.
+ */
 public final class FontFile {
     private static final int SPACE_CHAR_CODE = 32;
     private static final double HALF_TEXEL = 0.5;

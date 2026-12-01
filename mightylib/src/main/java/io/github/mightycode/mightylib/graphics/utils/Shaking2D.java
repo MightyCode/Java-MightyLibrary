@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.graphics.utils;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import org.joml.Vector2f;
 
+/**
+ * A shake of the screen or of an object: an offset moved by a tweening of a 2D vector.
+ */
 public final class Shaking2D {
     private final Vector2fTweening tweening;
     private final Vector2f value;

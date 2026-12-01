@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.inputs.inputType;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
+/**
+ * An input an action can be bound to: whether it is held, its strength from 0 to 1, and whether it was just pressed.
+ */
 public interface IAction {
     boolean getState(IInputManager inputManager);
 

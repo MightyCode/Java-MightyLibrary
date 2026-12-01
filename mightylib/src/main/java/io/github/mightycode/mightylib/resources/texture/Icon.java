@@ -7,6 +7,9 @@ import org.lwjgl.BufferUtils;
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
 
+/**
+ * An image as a resource, for the icon of the windows.
+ */
 public final class Icon extends SingleSourceDataType {
     private int width;
     private int height;

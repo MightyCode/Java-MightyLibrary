@@ -18,7 +18,10 @@ import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 public final class FreeCamera3DComponent implements IUpdatable {
     public static final float DEFAULT_QUICK_FACTOR = 3;
 
-    // Axes, except QuickSpeed (an action) ; null : not used
+    /**
+     * The inputs of a free 3D camera: the axes to move and to look around, an action for the quick speed; null for an
+     * input not used.
+     */
     public static final class Inputs {
         public InputAxis MoveRight, MoveForward, MoveUp;
         public InputAxis LookRight, LookUp;

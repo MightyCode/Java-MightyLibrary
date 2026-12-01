@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.resources.map;
 
 import org.joml.Vector2i;
 
+/**
+ * A layer of a tile map: the type of each of its tiles, in a category of layers.
+ */
 public final class TileLayer {
     public static final String DEFAULT_CATEGORY_NAME = "Default";
     private final Vector2i mapSize;

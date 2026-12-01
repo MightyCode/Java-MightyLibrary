@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.resources.map;
 
 import java.util.Objects;
 
+/**
+ * The position of a tile in a map: its column, its row and its layer.
+ */
 public final class TilePosition implements Comparable<TilePosition>, Cloneable {
     private int x, y, layer;
 

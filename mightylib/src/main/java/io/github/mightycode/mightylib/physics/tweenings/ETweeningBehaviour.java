@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.physics.tweenings;
 
 import java.util.Locale;
 
+/**
+ * Which end of the curve of a tweening eases: the start (In), the end (Out) or both (InOut).
+ */
 public enum ETweeningBehaviour {
     In,
     Out,
