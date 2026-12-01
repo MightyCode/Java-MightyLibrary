@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Static analysis in one call: Error Prone (inside javac) and SpotBugs (bytecode) through the Maven profile
-`analyse`, then a text summary per module (mightylib, mightylib-test, demo,
-manual/examples). About 30 seconds; the game's target/classes is not
-touched (each module writes to its own target/static-analysis).
+`analyse`, then a text summary per module (mightylib, mightylib-test, demo, manual/examples). About 30 seconds; the
+game's target/classes is not touched (each module writes to its own target/static-analysis).
 
 Usage:
     python tools/analyse.py                          # run both tools, count findings per pattern
