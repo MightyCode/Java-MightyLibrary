@@ -55,6 +55,9 @@ module io.github.mightycode.mightylib {
     // Annotations only (statuses of the API), optional at run time and at the compilation of a game; transitive as
     // they annotate exported types (-Xlint:exports), as JUnit 5 does
     requires static transitive org.apiguardian.api;
+    // The key codes of GLFW (GLFW_KEY_*) are the vocabulary of the keys in the API (KeyboardManager, bindings): a
+    // game reads them without requiring GLFW itself (org.lwjgl comes with it, transitive in GLFW)
+    requires transitive org.lwjgl.glfw;
 
     requires jdk.jfr;
     // Provider of the jar file systems (ClasspathSource), only looked up at run time: named so that an image built
@@ -62,7 +65,6 @@ module io.github.mightycode.mightylib {
     requires jdk.zipfs;
     requires org.lwjgl;
     requires org.lwjgl.assimp;
-    requires org.lwjgl.glfw;
     requires org.lwjgl.openal;
     requires org.lwjgl.opengl;
     requires org.lwjgl.stb;

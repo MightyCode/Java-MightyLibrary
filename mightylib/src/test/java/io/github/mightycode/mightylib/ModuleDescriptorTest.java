@@ -62,8 +62,8 @@ class ModuleDescriptorTest {
                 .filter(requires -> requires.modifiers().contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE))
                 .map(ModuleDescriptor.Requires::name)
                 .collect(Collectors.toCollection(TreeSet::new));
-        assertEquals(new TreeSet<>(Set.of("java.desktop", "jbox2d.library", "org.apiguardian.api", "org.joml", "org.json")),
-                transitive);
+        assertEquals(new TreeSet<>(Set.of("java.desktop", "jbox2d.library", "org.apiguardian.api", "org.joml", "org.json",
+                "org.lwjgl.glfw")), transitive);
     }
 
     // The statuses are annotations only: the module runs and a game compiles without apiguardian (static), the
