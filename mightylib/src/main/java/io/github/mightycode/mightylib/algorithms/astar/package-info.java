@@ -1,3 +1,6 @@
+/**
+ * A* path finding on a graph of nodes.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.algorithms.astar;
 

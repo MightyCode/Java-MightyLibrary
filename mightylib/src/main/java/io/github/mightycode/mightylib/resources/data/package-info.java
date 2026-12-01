@@ -1,3 +1,6 @@
+/**
+ * JSON files loaded as resources.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.resources.data;
 

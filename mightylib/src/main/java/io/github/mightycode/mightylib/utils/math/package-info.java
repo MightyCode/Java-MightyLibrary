@@ -1,3 +1,6 @@
+/**
+ * Mathematics: helpers, identifiers, trees of keys, dates and durations.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.utils.math;
 

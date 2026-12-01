@@ -1,3 +1,6 @@
+/**
+ * Text: fonts and their characters, laid out in a box (alignment, wrapping) and drawn.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.graphics.text;
 

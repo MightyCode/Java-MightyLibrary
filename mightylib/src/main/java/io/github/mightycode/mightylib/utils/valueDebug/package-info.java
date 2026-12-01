@@ -1,3 +1,6 @@
+/**
+ * Debug dumps: values written as text tables.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.utils.valueDebug;
 

@@ -1,3 +1,6 @@
+/**
+ * Tweenings: a value moved from a start to an end over a duration, along an easing curve.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.physics.tweenings;
 

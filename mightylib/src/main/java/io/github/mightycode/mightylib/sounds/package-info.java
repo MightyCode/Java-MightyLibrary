@@ -1,3 +1,7 @@
+/**
+ * The sound: the sound service (OpenAL, or silent), its sources and listener, and the tree of gains (master, music,
+ * effects...).
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.sounds;
 

@@ -1,3 +1,6 @@
+/**
+ * Graphic utilities: creation and deletion of the OpenGL objects, screenshots, screen shake.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.graphics.utils;
 

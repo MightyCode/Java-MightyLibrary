@@ -1,3 +1,7 @@
+/**
+ * Services: the parts of the engine a game can replace (sound, shaders, colors...), created in the order of their
+ * dependencies.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.services;
 

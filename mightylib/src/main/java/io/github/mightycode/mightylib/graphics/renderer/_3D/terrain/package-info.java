@@ -1,3 +1,6 @@
+/**
+ * Terrains in 3D: a generated mesh, colored by its normals.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.graphics.renderer._3D.terrain;
 

@@ -1,3 +1,6 @@
+/**
+ * Simple 3D shapes: cubes.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.graphics.renderer._3D.shape;
 

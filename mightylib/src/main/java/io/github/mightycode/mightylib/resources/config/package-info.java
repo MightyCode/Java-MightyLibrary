@@ -1,3 +1,6 @@
+/**
+ * Configurations in layers: JSON files of every source (engine, game, mods) merged key by key.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.resources.config;
 

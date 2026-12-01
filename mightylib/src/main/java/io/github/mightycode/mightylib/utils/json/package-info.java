@@ -1,3 +1,6 @@
+/**
+ * Helpers to read JSON objects.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.utils.json;
 
