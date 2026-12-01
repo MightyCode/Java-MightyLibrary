@@ -5,6 +5,7 @@
   python tools/manual.py serve [--port 8000] [--no-api]    build, serve on localhost, build again when manual/ changes
   python tools/manual.py translations           pages of each translation: missing, out of date, up to date
   python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
+  python tools/manual.py affected [--base dev] [--json]   pages to read again after the changes since the base
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -1154,6 +1155,109 @@ def clean():
     print("manual: %s deleted" % _relative(OUT_DIR, ROOT))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Pages to read again after a change of the code (affected)
+
+# The sources whose public types the pages describe
+API_SOURCES = ("mightylib/src/main/java/", "mightylib-test/src/main/java/")
+EXAMPLES_SOURCES = "manual/examples/src/"
+PUBLIC_TYPE = re.compile(r"\bpublic\s+(?:(?:static|final|abstract|sealed|non-sealed|strictfp)\s+)*"
+                         r"(?:class|interface|enum|@interface|record)\s+(?P<name>[A-Za-z_]\w*)")
+
+
+def changed_types(path, text):
+    """The public types of a changed source of the API: its top-level type (the name of the file) and the public
+    types it declares (nested ones included). text: None for a deleted file."""
+    names = {posixpath.basename(path)[:-len(".java")]}
+    if text is not None:
+        names.update(match.group("name") for match in PUBLIC_TYPE.finditer(text))
+    return names
+
+
+def _code_texts(lines):
+    """The code of a page: its fenced blocks and its inline code."""
+    texts, opened = [], None
+    for line in lines:
+        fence = _fence(line)
+        if opened is None and fence is not None:
+            opened = fence
+        elif opened is not None:
+            if fence is not None and fence[0] == opened[0] and fence[1] >= opened[1] \
+                    and not line.strip().lstrip(fence[0]):
+                opened = None
+            else:
+                texts.append(line)
+        else:
+            texts.extend(match.group(0) for match in INLINE_CODE.finditer(line))
+    return texts
+
+
+def affected_pages(changed, read, pages):
+    """[(page, [reasons])] of the pages to read again: a link [[api:...]] to a changed type or one of its members, an
+    included example that changed, a changed type named in code (whole word). changed: paths of the changed files
+    relative to the root (with /); read(path): the text of a changed file, None when deleted; pages: {page: text}."""
+    types, examples = set(), set()
+    for path in changed:
+        if path.endswith(".java") and path.startswith(API_SOURCES):
+            types |= changed_types(path, read(path))
+        elif path.startswith(EXAMPLES_SOURCES):
+            examples.add(posixpath.basename(path))
+    result = []
+    for page in sorted(pages):
+        lines = pages[page].split("\n")
+        reasons = []
+        for _, line in outside_code(lines):
+            for match in API_LINK.finditer(line):
+                parts = match.group("target").partition("#")[0].strip().split(".")
+                hit = sorted(types.intersection(parts))
+                if hit:
+                    reasons.append("links to %s (%s)" % (hit[-1], match.group(0)))
+            example = EXAMPLE_LINE.match(line)
+            if example is not None:
+                name = example.group("file").strip()
+                name = name if "." in name else name + ".java"
+                if name in examples:
+                    reasons.append("includes %s, changed" % name)
+        code = "\n".join(_code_texts(lines))
+        for name in sorted(types):
+            if re.search(r"(?<!\w)%s(?!\w)" % re.escape(name), code):
+                reasons.append("names %s in code" % name)
+        if reasons:
+            result.append((page, _unique(reasons)))
+    return result
+
+
+def _git(*arguments):
+    result = subprocess.run(["git"] + list(arguments), cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                            errors="replace")
+    if result.returncode != 0:
+        raise ManualError("git %s: %s" % (" ".join(arguments), result.stderr.strip()))
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def affected(base):
+    """affected_pages for the changes since the merge base with base, uncommitted and new files included, over the
+    pages of the reference language."""
+    merge_base = _git("merge-base", base, "HEAD")[0]
+    changed = sorted(set(_git("diff", "--name-only", merge_base))
+                     | set(_git("ls-files", "--others", "--exclude-standard")))
+
+    def read(path):
+        try:
+            with open(os.path.join(ROOT, *path.split("/")), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    reference = os.path.join(MANUAL_DIR, REFERENCE_LANGUAGE)
+    pages = {}
+    for rel in _files(reference):
+        if rel.endswith(".md"):
+            with open(os.path.join(reference, *rel.split("/")), encoding="utf-8") as f:
+                pages["manual/%s/%s" % (REFERENCE_LANGUAGE, rel)] = f.read()
+    return affected_pages(changed, read, pages)
+
+
 def print_translations(report):
     """The pages of each translation that need work, then the count of those up to date."""
     titles = (("missing", "not translated (the English page is shown)"),
@@ -1184,6 +1288,9 @@ def main():
     commands.add_parser("translations", help="pages of each translation: missing, out of date, up to date")
     stamp_parser = commands.add_parser("stamp", help="write the fingerprint of the English page into translated pages")
     stamp_parser.add_argument("pages", nargs="+", help="translated pages (manual/fr/...), once translated")
+    affected_parser = commands.add_parser("affected", help="pages of manual/en/ to read again after the changes")
+    affected_parser.add_argument("--base", default="dev", help="changes since the merge base with it (default: dev)")
+    affected_parser.add_argument("--json", action="store_true", help="JSON: [{page, reasons}]")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
@@ -1201,6 +1308,15 @@ def main():
         elif args.command == "stamp":
             for page in args.pages:
                 print("manual: %s stamped %s" % (page, stamp(page)))
+        elif args.command == "affected":
+            pages = affected(args.base)
+            if args.json:
+                print(json.dumps([{"page": page, "reasons": reasons} for page, reasons in pages], indent=2))
+            elif not pages:
+                print("manual: no page to read again")
+            else:
+                for page, reasons in pages:
+                    print("%s: %s" % (page, "; ".join(reasons)))
         elif args.command == "lock":
             lock()
         else:

@@ -567,6 +567,60 @@ class TranslationTest(TempDirTest):
                                  "current": ["a.md"]}}, report)
 
 
+class AffectedTest(unittest.TestCase):
+    CAMERA = "mightylib/src/main/java/io/github/mightycode/mightylib/scenes/camera/Camera2D.java"
+    RESOURCES = "mightylib/src/main/java/io/github/mightycode/mightylib/resources/Resources.java"
+    SOURCES = {
+        CAMERA: "package x;\npublic class Camera2D {\n    public void setZoomLevel(float z) {}\n}\n",
+        RESOURCES: "package x;\npublic final class Resources {\n    public static final class AllResourcesMethod {}\n"
+                   "    private static class Hidden {}\n    public interface ILoader {}\n}\n",
+    }
+
+    def affected(self, changed, pages):
+        return dict(manual.affected_pages(changed, self.SOURCES.get, pages))
+
+    def test_link_to_the_type_or_one_of_its_members(self):
+        pages = {"a.md": "See [[api:Camera2D]].", "b.md": "Zoom: [[api:Camera2D#setZoomLevel(float)|zoom]].",
+                 "c.md": "[[api:io.github.mightycode.mightylib.scenes.camera.Camera2D]]", "d.md": "[[api:Scene]]"}
+        self.assertEqual(["a.md", "b.md", "c.md"], sorted(self.affected([self.CAMERA], pages)))
+        self.assertIn("links to Camera2D", self.affected([self.CAMERA], pages)["b.md"][0])
+
+    def test_included_example_that_changed(self):
+        pages = {"a.md": "[[example:HelloScene2D#scene]]", "b.md": "[[example:config.json]]", "c.md": "[[example:X]]"}
+        changed = ["manual/examples/src/main/java/m/HelloScene2D.java", "manual/examples/src/main/resources/config.json"]
+        result = self.affected(changed, pages)
+        self.assertEqual(["a.md", "b.md"], sorted(result))
+        self.assertEqual(["includes HelloScene2D.java, changed"], result["a.md"])
+
+    def test_type_named_in_code_without_link(self):
+        pages = {"a.md": "Call `camera.Camera2D.setZoomLevel()`.", "b.md": "```java\nCamera2D c = scene.camera2D();\n```",
+                 "c.md": "Camera2D in plain text is not code."}
+        self.assertEqual(["a.md", "b.md"], sorted(self.affected([self.CAMERA], pages)))
+        self.assertEqual(["names Camera2D in code"], self.affected([self.CAMERA], pages)["a.md"])
+
+    def test_part_of_a_word_ignored(self):
+        pages = {"a.md": "`Camera2DTest`, `MyCamera2D`, [[api:Camera2DTest]]"}
+        self.assertEqual({}, self.affected([self.CAMERA], pages))
+
+    def test_public_nested_types(self):
+        pages = {"a.md": "[[api:Resources.AllResourcesMethod]]", "b.md": "`ILoader`", "c.md": "`Hidden`"}
+        self.assertEqual(["a.md", "b.md"], sorted(self.affected([self.RESOURCES], pages)))
+
+    def test_deleted_file_by_its_name(self):
+        changed = ["mightylib-test/src/main/java/io/github/mightycode/mightylib/test/Gone.java"]
+        self.assertEqual(["a.md"], list(self.affected(changed, {"a.md": "`Gone`"})))
+
+    def test_files_outside_the_main_sources_ignored(self):
+        changed = ["mightylib/src/test/java/x/Camera2D.java", "demo/src/main/java/x/Camera2D.java",
+                   "docs/Camera2D.java", "manual/en/a.md"]
+        self.assertEqual({}, self.affected(changed, {"a.md": "[[api:Camera2D]] `Camera2D`"}))
+
+    def test_public_types_of_a_source(self):
+        self.assertEqual({"Resources", "AllResourcesMethod", "ILoader"},
+                         manual.changed_types(self.RESOURCES, self.SOURCES[self.RESOURCES]))
+        self.assertEqual({"Camera2D"}, manual.changed_types(self.CAMERA, None))
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
