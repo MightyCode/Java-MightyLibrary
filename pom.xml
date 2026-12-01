@@ -28,8 +28,8 @@
     </modules>
 
     <properties>
-        <!-- Off: Javadoc and parentheses style (the project writes little Javadoc, and the IntelliJ analyzer already
-             covers the style rules of bonnes-pratiques.md).
+        <!-- Off: Javadoc and parentheses style (doclint checks the published Javadoc, mvn javadoc:javadoc, and the
+             IntelliJ analyzer already covers the style rules of bonnes-pratiques.md).
              StringSplitter: its fix is Guava's Splitter, the library stays without Guava.
              InconsistentCapitalization: the public fields of pure data structures start with an uppercase letter
              (WindowCreationInfo, BasicMaterial), their parameters do not.
@@ -80,6 +80,41 @@
     </profiles>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- The Javadoc of the library and of the test kit, published with the manual (tools/manual.py build):
+                     mvn javadoc:javadoc, never bound to a phase. What both share; each module adds its own options -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <configuration>
+                        <!-- Every check but the missing comments: a broken {@link}, an invalid HTML or an unknown
+                             @param fails the build, as any warning -->
+                        <doclint>all,-missing</doclint>
+                        <failOnWarnings>true</failOnWarnings>
+                        <!-- Protected too: the hooks of the extensible classes -->
+                        <show>protected</show>
+                        <!-- Java SE only (its element lists come with the plugin: nothing downloaded); the kit
+                             links the library itself. JOML, org.json and JBox2D are named, not linked -->
+                        <detectJavaApiLink>true</detectJavaApiLink>
+                        <detectLinks>false</detectLinks>
+                        <detectOfflineLinks>false</detectOfflineLinks>
+                        <notimestamp>true</notimestamp>
+                        <!-- The look of the manual, added to the style of the JDK (src/main/javadoc of the library).
+                             From the folder of the module (both are next to the library), so Maven can be run from
+                             any folder -->
+                        <javadocDirectory>${project.basedir}/../mightylib/src/main/javadoc</javadocDirectory>
+                        <addStylesheets>
+                            <addStylesheet>mightylib.css</addStylesheet>
+                        </addStylesheets>
+                        <!-- On every page, at the right of the top bar: back to the page Reference of the manual
+                             (reference/api/ and reference/test-api/ are its folders) -->
+                        <header><![CDATA[<a href="{@docRoot}/../">Manual</a>]]></header>
+                        <bottom>© MightyCode</bottom>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

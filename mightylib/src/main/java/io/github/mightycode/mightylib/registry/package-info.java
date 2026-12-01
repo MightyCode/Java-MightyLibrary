@@ -1,3 +1,7 @@
+/**
+ * The registry of the engine: what a game and its plugins declare (scenes, commands, inputs, resources, services,
+ * shaders, lifecycle hooks) under namespaced identifiers.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.registry;
 

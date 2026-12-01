@@ -1,3 +1,6 @@
+/**
+ * Cube maps: six faces loaded as one texture (skyboxes).
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.resources.cubemap;
 

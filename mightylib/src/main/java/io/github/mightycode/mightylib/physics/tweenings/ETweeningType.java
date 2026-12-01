@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.physics.tweenings;
 
 import java.util.Locale;
 
+/**
+ * The easing curve of a tweening: linear, quadratic, cubic...
+ */
 public enum ETweeningType {
     Linear,
     Quadratic,

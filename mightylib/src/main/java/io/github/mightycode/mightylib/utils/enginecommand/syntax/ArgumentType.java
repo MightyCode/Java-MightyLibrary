@@ -12,7 +12,7 @@ public interface ArgumentType<T> {
     /**
      * @param context the values read before this word (an argument can depend on a previous one)
      * @throws CommandSyntaxException when the word is refused, CommandSyntaxException.expected(...) for the usual
-     *                                "Expected ... for <name>, got ->word<-"
+     *                                {@code "Expected ... for <name>, got ->word<-"}
      */
     T parse(String word, CommandContext context);
 

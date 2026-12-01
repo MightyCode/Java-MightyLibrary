@@ -5,6 +5,9 @@ import org.joml.Vector4f;
 
 import java.awt.*;
 
+/**
+ * An RGBA color, each component from 0 to 1.
+ */
 public final class Color4f extends Vector4f {
 
     public Color4f() {

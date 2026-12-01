@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.sounds;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
-// The listener of the silent service: keeps its position and speed
+/**
+ * The listener of the silent sound service: keeps its position and its speed.
+ */
 public final class SilentSoundListener implements ISoundListener {
     private final Vector3f position = new Vector3f();
     private final Vector3f speed = new Vector3f();

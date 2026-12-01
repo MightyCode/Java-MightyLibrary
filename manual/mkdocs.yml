@@ -1,7 +1,7 @@
 # Configuration shared by every language of the user manual. Not built directly: tools/manual.py writes the
 # mkdocs.yml of each language (docs_dir, site_dir, site_url, theme.language, search language, extra.alternate,
-# theme.custom_dir), which inherits this one (INHERIT). No MkDocs plugin nor hook: the logic of the project is the
-# preprocessing of tools/manual.py (docs/decisions.md).
+# theme.custom_dir, nav), which inherits this one (INHERIT). No MkDocs plugin nor hook: the logic of the project is
+# the preprocessing of tools/manual.py (docs/decisions.md).
 site_name: MightyLibrary
 copyright: © MightyCode
 
@@ -49,14 +49,5 @@ validation:
     absolute_links: warn
     unrecognized_links: warn
 
-# Paths relative to the pages of a language (manual/<lang>/), the same in every language. The titles come from each
-# page (its title in the front matter, else its first title), so they are translated with it. Diátaxis: a tutorial
-# (getting started), explanation (concepts), how-to guides (guides, extending, recipes), reference
-nav:
-  - index.md
-  - getting-started/index.md
-  - concepts/index.md
-  - guides/index.md
-  - extending/index.md
-  - recipes/index.md
-  - reference/index.md
+# The navigation is written in the mkdocs.yml of each language by tools/manual.py (NAV): the title of a section is
+# the one of its page, so translated with it

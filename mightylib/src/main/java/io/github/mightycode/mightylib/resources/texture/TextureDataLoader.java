@@ -29,6 +29,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Loads the textures of the resources (TextureData): those textures.json lists and the images found in the folders of
+ * the textures.
+ */
 public final class TextureDataLoader extends ResourceLoader {
     private static final String TEXTURES_FOLDER = "textures";
     private static final String LIST_TEXTURES = TEXTURES_FOLDER + "/textures.json";

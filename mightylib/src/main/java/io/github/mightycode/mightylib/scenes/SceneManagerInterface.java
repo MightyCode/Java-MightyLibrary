@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.resources.Resources;
 
 import java.util.function.Supplier;
 
+/**
+ * What a scene asks of its scene manager: the next scene, or a scene whose batches are loaded in advance.
+ */
 public final class SceneManagerInterface {
     private String[] changeArgs;
     private Scene newScene;

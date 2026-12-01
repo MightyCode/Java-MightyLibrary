@@ -9,6 +9,10 @@ import org.joml.Vector2i;
 
 import java.util.HashMap;
 
+/**
+ * A tile map as a resource: layers of tiles over tile sets, changed by the code tile by tile (each change raises its
+ * version).
+ */
 public final class TileMap extends SingleSourceDataType {
     // Increased at each tile changed and at each reload (main thread): readers compare it to the version they used
     private int tilesVersion;

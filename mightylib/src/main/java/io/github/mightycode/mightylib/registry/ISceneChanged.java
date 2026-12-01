@@ -3,7 +3,10 @@ package io.github.mightycode.mightylib.registry;
 import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.scenes.Scene;
 
-// A new scene of a context is running (loaded, first frame complete): see LifecycleSection.onSceneChanged
+/**
+ * Called when a new scene of a context is running (loaded, its first frame complete): see
+ * LifecycleSection.onSceneChanged.
+ */
 @FunctionalInterface
 public interface ISceneChanged {
     /**

@@ -1,3 +1,6 @@
+/**
+ * 2D physics with JBox2D: conversions between the engine and JBox2D.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.physics;
 

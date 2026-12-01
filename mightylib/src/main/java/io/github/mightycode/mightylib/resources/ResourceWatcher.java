@@ -31,6 +31,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * (not placeholders nor data created by the code). Modifications and creations reload; a deleted file is ignored.
  */
 public final class ResourceWatcher {
+    /**
+     * How the watcher of the resources detects the files that changed.
+     */
     public enum Mode {
         /** Compare date and size of the files each interval: works everywhere (default). */
         POLLING,

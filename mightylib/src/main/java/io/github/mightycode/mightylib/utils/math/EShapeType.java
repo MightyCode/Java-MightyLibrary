@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.math;
 
+/**
+ * The kinds of shapes of the 2D collisions.
+ */
 public enum EShapeType {
     Undefined,
     Square,

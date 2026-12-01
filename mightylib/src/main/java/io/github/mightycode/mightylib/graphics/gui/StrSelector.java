@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.main.WindowContext;
 import org.joml.Vector2f;
 
+/**
+ * A value selector over a list of strings.
+ */
 public final class StrSelector extends ValueSelector<String> {
     /** Selector at the top right of the window (default position). */
     public StrSelector(String[] values, WindowContext context){

@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.physics.tweenings;
 
 import java.util.Locale;
 
+/**
+ * How a tweening plays: once or in a loop, forward, reversed or mirrored (there and back).
+ */
 public enum ETweeningOption {
     Direct,
     DirectMirrored,

@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.graphics.shader;
 
-// The uniforms given by the renderers to every shader that declares them (Renderer): their names in the GLSL files
+/**
+ * The names, in the GLSL files, of the uniforms the renderers give to every shader that declares them (projection,
+ * view, model, color...).
+ */
 public final class ShaderUniforms {
     private ShaderUniforms() {}
 

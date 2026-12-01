@@ -11,6 +11,9 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Loads the fonts of the resources (FontFace), with a fallback font made of boxes.
+ */
 public final class FontLoader extends ResourceLoader {
     @Override
     public Class<? extends DataType> getType() {

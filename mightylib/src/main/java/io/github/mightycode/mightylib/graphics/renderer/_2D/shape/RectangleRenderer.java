@@ -7,6 +7,10 @@ import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
 import io.github.mightycode.mightylib.utils.math.geometry.ERotation;
 import org.joml.Vector2f;
 
+/**
+ * Draws a rectangle, colored or textured, of a size around a reference point: sprites, and the base of the other
+ * rectangular renderers.
+ */
 public class RectangleRenderer extends Shape2DRenderer {
     private final RectangularFace face;
 

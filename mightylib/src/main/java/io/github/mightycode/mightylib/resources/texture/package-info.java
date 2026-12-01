@@ -1,3 +1,6 @@
+/**
+ * Textures: images loaded as resources, in a color space, uploaded to the GPU, gathered in atlases.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.resources.texture;
 

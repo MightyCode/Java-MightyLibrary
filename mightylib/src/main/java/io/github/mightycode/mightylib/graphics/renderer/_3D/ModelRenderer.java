@@ -15,7 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Display a Model (ModelLoader): one Mesh per mesh of the model, sent to the graphic card one mesh per frame
+ * Display a Model (ModelLoader): one Mesh per mesh of the model, sent to the graphics card one mesh per frame
  * within the GLResources budget, meshes are displayed as soon as they are sent.
  * Each mesh binds its diffuse map on unit 0 and its specular map on unit 1.
  */

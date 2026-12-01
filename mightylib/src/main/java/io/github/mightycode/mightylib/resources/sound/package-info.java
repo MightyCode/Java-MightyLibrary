@@ -1,3 +1,6 @@
+/**
+ * Sounds loaded as resources, decoded into buffers of the sound device.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.resources.sound;
 

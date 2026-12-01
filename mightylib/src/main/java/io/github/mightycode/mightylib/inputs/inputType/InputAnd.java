@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.inputs.inputType;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
 
+/**
+ * Two inputs held together: on when both are, as strong as the weakest of the two.
+ */
 public final class InputAnd implements IAction {
     private final IAction input1;
     private final IAction input2;

@@ -74,6 +74,9 @@ public abstract class DataType extends UUID implements LoadingElement {
     // Written by the main thread only (nextVersion), volatile for the readers on other threads
     private volatile int version;
 
+    /**
+     * Where the loading steps of a data run: right away on the calling thread, on the main thread, or on a worker.
+     */
     public enum TYPE_SET_UP {
         IMMEDIATELY_IN_CURRENT_CONTEXT,
         MAIN_CONTEXT,

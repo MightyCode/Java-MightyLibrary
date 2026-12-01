@@ -82,4 +82,33 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- The Javadoc of the kit (target/reports/apidocs): its package only, the bridges in the packages of the
+                 engine stay out. Published next to the one of the library (reference/test-api/ and reference/api/ of
+                 the manual): its links to the library are relative, read from the element list of the library's
+                 Javadoc (generated first, as the reactor builds the library first) -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <doctitle>MightyLibrary test kit ${project.version} API</doctitle>
+                    <windowtitle>MightyLibrary test kit ${project.version} API</windowtitle>
+                    <subpackages>io.github.mightycode.mightylib.test</subpackages>
+                    <additionalOptions combine.children="append">
+                        <!-- The kit is on the classpath, the library a module: expected, the links stay right (they
+                             go through the folder of the module), so an information, not a warning -->
+                        <additionalOption>--link-modularity-mismatch info</additionalOption>
+                    </additionalOptions>
+                    <offlineLinks>
+                        <offlineLink>
+                            <url>../api/</url>
+                            <location>${project.basedir}/../mightylib/target/reports/apidocs</location>
+                        </offlineLink>
+                    </offlineLinks>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

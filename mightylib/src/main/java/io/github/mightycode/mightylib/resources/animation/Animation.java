@@ -10,6 +10,10 @@ import org.joml.Vector4i;
 
 import java.util.Objects;
 
+/**
+ * Plays an animation: steps through its frames with the time, a speed and looping, and gives the current frame; shows a
+ * fallback until its data is loaded.
+ */
 public final class Animation {
     private AnimationData animationData;
 

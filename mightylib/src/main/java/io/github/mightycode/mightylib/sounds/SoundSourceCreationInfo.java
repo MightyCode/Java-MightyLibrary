@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.sounds;
 import io.github.mightycode.mightylib.utils.Timer;
 import org.joml.Vector3f;
 
+/**
+ * The settings of a new sound source: its sound, position, speed, gain, looping...
+ */
 public final class SoundSourceCreationInfo {
     public String name;
     public Vector3f position;

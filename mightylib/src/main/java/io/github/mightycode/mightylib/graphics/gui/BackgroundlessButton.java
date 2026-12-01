@@ -9,6 +9,9 @@ import org.joml.Vector4f;
 
 import java.util.Objects;
 
+/**
+ * A button made of a text only, with another text shown in its place while it is selected.
+ */
 public final class BackgroundlessButton extends GUI {
     private final WindowContext context;
     private final Text text, overlapsText;

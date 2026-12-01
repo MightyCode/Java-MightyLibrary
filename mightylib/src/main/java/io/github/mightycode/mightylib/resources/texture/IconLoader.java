@@ -11,6 +11,9 @@ import java.nio.file.NoSuchFileException;
 import java.io.IOException;
 import java.util.Map;
 
+/**
+ * Loads the icons of the resources (Icon).
+ */
 public final class IconLoader extends ResourceLoader {
 
     @Override

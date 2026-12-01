@@ -26,7 +26,7 @@ Le manuel (`manual/`) est le site de l'utilisateur du jar : comment se servir du
 - **Guides** (`guides/`) : une tâche précise avec ce que le moteur fournit déjà.
 - **Extending** (`extending/`) : remplacer ou étendre une partie (héritage d'une classe de base, injection), ce qu'on peut changer, ce qu'on doit appeler.
 - **Recipes** (`recipes/`) : solution courte à copier, sans l'explication complète.
-- **Reference** (`reference/`) : API (Javadoc) et pages générées, à consulter.
+- **Reference** (`reference/`) : API (Javadoc de la bibliothèque `reference/api/` et du kit `reference/test-api/`, générée par `tools/manual.py`, en anglais seulement, aussi sur le site français : la page de la section le dit) et pages générées, à consulter. Le texte de l'API s'écrit dans les sources (`CLAUDE.md`, conventions), jamais dans `manual/`.
 
 ## Fichiers
 - Noms en kebab-case anglais, identiques en français (`concepts/scene-life-cycle.md`) ; une section = un dossier avec son `index.md`.

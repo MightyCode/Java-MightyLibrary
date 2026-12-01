@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 
+/**
+ * An animation as a resource: its texture and its frames, read from an .anim file.
+ */
 public class AnimationData extends SingleSourceDataType {
     private FrameData[] framesData;
     private String textureName;

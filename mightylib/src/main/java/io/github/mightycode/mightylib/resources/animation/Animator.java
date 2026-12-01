@@ -7,6 +7,9 @@ import io.github.mightycode.mightylib.utils.Logger;
 import java.util.HashMap;
 import java.util.Objects;
 
+/**
+ * The named animations of an object, and the current one: the animation played is changed by name.
+ */
 public final class Animator {
     private final HashMap<String, Animation> animations;
     // Given to the animations it creates; null: those of the engine of the current view

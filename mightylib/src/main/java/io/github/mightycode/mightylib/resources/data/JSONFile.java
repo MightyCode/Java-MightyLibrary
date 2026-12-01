@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import org.json.JSONObject;
 
+/**
+ * A JSON file as a resource.
+ */
 public class JSONFile extends SingleSourceDataType {
     private JSONObject object;
     public JSONFile(String dataName, String path) {

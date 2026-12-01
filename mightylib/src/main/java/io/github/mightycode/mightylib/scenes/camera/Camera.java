@@ -7,6 +7,9 @@ import org.joml.Matrix4f;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * The base of the cameras: the projection and view matrices given to the shaders, with a version raised at each change.
+ */
 public abstract class Camera extends UUID {
     // Ids of the cameras only (UUID ids are shared with renderers), to target a camera with the camera command
     private static final AtomicInteger CAMERA_COUNT = new AtomicInteger();

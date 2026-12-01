@@ -8,6 +8,9 @@ import java.util.List;
  * Main thread only. Entries are reused from one frame to the next: nothing is allocated once the frames are stable.
  */
 public final class DrawnTexts {
+    /**
+     * A text drawn during the last frame: its content, its box on the screen and its font size.
+     */
     public static final class Entry {
         private String text = "";
         private float x;

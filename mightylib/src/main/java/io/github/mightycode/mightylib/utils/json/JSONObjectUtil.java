@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.utils.json;
 
 import org.json.JSONObject;
 
+/**
+ * Helpers to read the fields of a JSON object.
+ */
 public final class JSONObjectUtil {
     private JSONObjectUtil() {}
 

@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.utils;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
 
+/**
+ * Counts the time of the game up to a duration: started, updated at each tick, finished once the duration is reached.
+ */
 public final class Timer {
     /**
      * Time of activation.

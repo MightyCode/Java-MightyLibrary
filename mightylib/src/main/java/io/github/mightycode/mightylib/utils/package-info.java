@@ -1,3 +1,6 @@
+/**
+ * Utilities: the log of the engine and its levels, timers, loading elements.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.utils;
 

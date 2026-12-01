@@ -5,6 +5,9 @@ import io.github.mightycode.mightylib.resources.*;
 import java.util.Map;
 import java.util.Objects;
 
+/**
+ * Loads the animations of the resources (AnimationData).
+ */
 public final class AnimationDataLoader extends ResourceLoader {
     private static final int TEXTURE_POS = 0;
     private static final int SIZE_FRAME_POS = 1;

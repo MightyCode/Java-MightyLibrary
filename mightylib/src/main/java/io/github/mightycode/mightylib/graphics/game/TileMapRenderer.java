@@ -22,6 +22,10 @@ import org.joml.Vector4fc;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Draws the layers of one category of a tile map in one mesh, only the tiles in view. An animated tile rewrites only
+ * its texture coordinates; a tile changed by the code rebuilds the mesh at the next update.
+ */
 public final class TileMapRenderer extends MeshRenderer {
     // Tile of the map using an animation: where it is in the buffers, to update only its texture position
     private static class AnimatedTileInstance {

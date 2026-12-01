@@ -6,6 +6,9 @@ import org.joml.Vector2i;
 import java.util.ArrayList;
 import java.util.Map;
 
+/**
+ * Loads the tile maps of the resources (TileMap).
+ */
 public final class TileMapLoader extends ResourceLoader {
 
     @Override

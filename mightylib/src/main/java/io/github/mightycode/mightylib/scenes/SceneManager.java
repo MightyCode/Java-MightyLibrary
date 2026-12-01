@@ -15,7 +15,10 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import java.util.function.Supplier;
 
-// The scene manager of the engine (ISceneManagerFactory: SceneManager::new)
+/**
+ * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, shows a
+ * loading scene while the next one loads, and runs the commands of the engine in the main context.
+ */
 public final class SceneManager implements ISceneManager {
     private final SceneManagerInterface sceneInterface;
     private Scene currentScene;

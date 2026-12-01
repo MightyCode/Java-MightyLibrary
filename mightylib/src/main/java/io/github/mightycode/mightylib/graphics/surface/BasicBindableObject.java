@@ -2,6 +2,9 @@ package io.github.mightycode.mightylib.graphics.surface;
 
 import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
 
+/**
+ * The parameters of a texture to bind (IGLBindable), set one by one.
+ */
 public final class BasicBindableObject implements IGLBindable{
     private int qualityType;
     private int textureType;

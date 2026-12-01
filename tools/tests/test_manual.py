@@ -134,7 +134,7 @@ class FallbackNoticeTest(unittest.TestCase):
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
-        path = manual.write_config(lang, self.manual_dir, lang_dir, self.site_dir)
+        path = manual.write_config(lang, self.manual_dir, lang_dir, self.site_dir, nav=("index.md",))
         with open(path, encoding="utf-8") as f:
             self.assertTrue(f.readline().startswith("#"))
             return json.loads(f.read())
@@ -149,6 +149,7 @@ class ConfigTest(TempDirTest):
             self.assertEqual("../../site/dev/" + lang, config["site_dir"])
             self.assertEqual("../../manual/mkdocs.yml", config["INHERIT"])
             self.assertEqual("../../manual/overrides", config["theme"]["custom_dir"])
+            self.assertEqual(["index.md"], config["nav"])
 
     def test_alternate_lists_every_language(self):
         alternate = self.config("fr")["extra"]["alternate"]
@@ -174,6 +175,106 @@ class ConfigTest(TempDirTest):
         self.assertFalse(os.path.exists(os.path.join(self.site_dir, "404.html")))
 
 
+class NavTest(TempDirTest):
+    NAV = ("index.md", manual.Section("reference/index.md", (("API", "reference/api/index.html"),)))
+
+    def setUp(self):
+        super().setUp()
+        self.source("en", "index.md", "# Home\n")
+        self.source("en", "reference/index.md", "# Reference\n\nText.\n")
+
+    def nav(self, lang):
+        return manual.language_nav(self.stage(lang), self.NAV)
+
+    def test_section_named_by_its_page_then_its_links(self):
+        self.assertEqual(["index.md", {"Reference": ["reference/index.md", {"API": "reference/api/index.html"}]}],
+                         self.nav("en"))
+
+    def test_section_title_translated_with_its_page(self):
+        self.source("fr", "index.md", "# Accueil\n")
+        self.source("fr", "reference/index.md", "# Référence\n")
+        self.assertEqual(["Référence"], list(self.nav("fr")[1]))
+
+    def test_section_of_an_untranslated_page_keeps_its_title(self):
+        self.source("fr", "index.md", "# Accueil\n")
+        self.assertEqual(["Reference"], list(self.nav("fr")[1]))
+
+    def test_title_of_the_front_matter_first(self):
+        self.source("en", "reference/index.md", "---\ntitle: \"Look up\"\n---\n\n# Reference\n")
+        self.assertEqual(["Look up"], list(self.nav("en")[1]))
+
+    def test_page_without_title_refused(self):
+        self.source("en", "reference/index.md", "Text only.\n")
+        with self.assertRaises(manual.ManualError):
+            self.nav("en")
+
+
+class ApiTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.api_docs = {"api": os.path.join(self.tmp, "apidocs"), "test-api": os.path.join(self.tmp, "kit")}
+        write(os.path.join(self.api_docs["api"], "index.html"), "library")
+        write(os.path.join(self.api_docs["api"], "pkg", "Type.html"), "type")
+        write(os.path.join(self.api_docs["api"], "legal", "jquery.md"), "notice")
+        write(os.path.join(self.api_docs["test-api"], "index.html"), "kit")
+        self.source("en", "index.md", "# Home\n")
+        self.source("fr", "index.md", "# Accueil\n")
+
+    def stage_api(self, lang, placeholder=False):
+        docs = self.stage(lang)
+        manual.stage_api(docs, placeholder, self.api_docs)
+        return docs
+
+    def test_copied_into_every_language(self):
+        for lang in manual.LANGUAGES:
+            docs = self.stage_api(lang)
+            self.assertEqual("library", read(os.path.join(docs, "reference", "api", "index.html")), lang)
+            self.assertEqual("type", read(os.path.join(docs, "reference", "api", "pkg", "Type.html")), lang)
+            self.assertEqual("kit", read(os.path.join(docs, "reference", "test-api", "index.html")), lang)
+
+    def test_markdown_files_of_the_javadoc_are_not_pages(self):
+        legal = os.path.join(self.stage_api("en"), "reference", "api", "legal")
+        self.assertEqual(["jquery.md.txt"], os.listdir(legal))
+
+    def test_waiting_page_with_no_api(self):
+        docs = self.stage_api("fr", placeholder=True)
+        for name in self.api_docs:
+            self.assertEqual(["index.html"], os.listdir(os.path.join(docs, "reference", name)))
+            self.assertIn("--no-api", read(os.path.join(docs, "reference", name, "index.html")))
+
+    def test_missing_javadoc_refused(self):
+        shutil.rmtree(self.api_docs["test-api"])
+        with self.assertRaises(manual.ManualError):
+            self.stage_api("en")
+
+    def test_maven_offline_unless_in_the_ci(self):
+        local = manual.maven_api_command("mvn", {})
+        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test", "-am", "compile",
+                          "javadoc:javadoc"], local)
+        self.assertEqual([part for part in local if part != "-o"], manual.maven_api_command("mvn", {"CI": "true"}))
+
+    def test_failed_javadoc_is_a_failed_build(self):
+        # Exit code 1 (build failed), not 2 (error); nothing built after it
+        def fail():
+            return False
+
+        def never(*args, **kwargs):
+            raise AssertionError("built after a failed Javadoc")
+
+        generate, stage = manual.generate_api, manual.stage_language
+        manual.generate_api, manual.stage_language = fail, never
+        try:
+            self.assertFalse(manual.build(["en"], sys.executable, "generate"))
+        finally:
+            manual.generate_api, manual.stage_language = generate, stage
+
+    def test_folders_of_maven(self):
+        self.assertEqual(os.path.join(manual.ROOT, "mightylib", "target", "reports", "apidocs"),
+                         manual.API_DOCS["api"])
+        self.assertEqual(os.path.join(manual.ROOT, "mightylib-test", "target", "reports", "apidocs"),
+                         manual.API_DOCS["test-api"])
+
+
 class RealManualTest(unittest.TestCase):
     """The sources of the repository: every language has its pages, the shared configuration exists."""
 
@@ -182,6 +283,12 @@ class RealManualTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(manual.MANUAL_DIR, "overrides", "partials", "alternate.html")))
         for lang in manual.LANGUAGES:
             self.assertTrue(os.path.isfile(os.path.join(manual.MANUAL_DIR, lang, "index.md")), lang)
+
+    def test_every_page_of_the_navigation_exists_in_the_reference_language(self):
+        reference = os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)
+        for entry in manual.NAV:
+            page = entry.page if isinstance(entry, manual.Section) else entry
+            self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
 
     def test_every_translated_page_exists_in_the_reference_language(self):
         reference = set(manual._files(os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)))

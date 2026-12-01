@@ -1,3 +1,6 @@
+/**
+ * Wave Function Collapse: a grid filled with tiles that respect the adjacency rules read from a file.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.algorithms.wavefunctioncollapse;
 

@@ -25,7 +25,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Shared GL elements (textures...), sent to the graphic card by the main loop with the time left in each frame.
+ * Shared GL elements (textures...), sent to the graphics card by the main loop with the time left in each frame.
  * Asking for an element never blocks: it is queued and loaded in the next frames.
  * An element wanted now (urgent reference: renderer, loaded batch) is loaded before those only preloaded
  * (preloaded batch), and only the urgent ones keep a loading screen waiting.

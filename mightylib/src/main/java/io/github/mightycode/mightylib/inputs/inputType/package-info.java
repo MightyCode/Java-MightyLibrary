@@ -1,3 +1,6 @@
+/**
+ * The bindings of the actions and the axes: keys, mouse buttons, gamepad buttons and axes, and their combinations.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.inputs.inputType;
 

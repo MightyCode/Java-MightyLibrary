@@ -2,6 +2,10 @@ package io.github.mightycode.mightylib.main.utils;
 
 import java.util.function.LongSupplier;
 
+/**
+ * The time of the game: the duration of the last frame and of a tick (fixed, 1 / TPS, for deterministic simulations
+ * such as physics), read from a clock that the tests replace.
+ */
 public final class GameTime {
     private static final LongSupplier SYSTEM_CLOCK = System::nanoTime;
 

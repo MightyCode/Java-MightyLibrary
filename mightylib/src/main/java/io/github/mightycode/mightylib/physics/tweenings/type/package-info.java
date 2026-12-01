@@ -1,3 +1,6 @@
+/**
+ * Tweenings of a float and of a 2D vector.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.physics.tweenings.type;
 

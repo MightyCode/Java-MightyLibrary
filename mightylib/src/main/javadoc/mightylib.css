@@ -1,0 +1,22 @@
+/* Added after the stylesheet of the JDK (addStylesheets of maven-javadoc-plugin), never in its place: the look of the
+   user manual (Material for MkDocs, light scheme), its system fonts and its indigo. Variables of the stylesheet of
+   the javadoc of JDK 21. Shared by the Javadoc of the library and of the test kit. */
+:root {
+    --body-font-family: -apple-system, BlinkMacSystemFont, Helvetica, Arial, sans-serif;
+    --block-font-family: var(--body-font-family);
+    --code-font-family: SFMono-Regular, Consolas, Menlo, monospace;
+    --navbar-background-color: #4051b5;
+    --subnav-background-color: #e8eaf6;
+    --selected-background-color: #526cfe;
+    --selected-text-color: #ffffff;
+    --selected-link-color: #ffffff;
+    --title-color: #000000;
+    --link-color: #4051b5;
+    --link-color-active: #526cfe;
+}
+
+/* The link back to the manual (-header), at the right of the top bar */
+.about-language a {
+    color: var(--navbar-text-color);
+    font-weight: bold;
+}

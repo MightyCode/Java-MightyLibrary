@@ -15,6 +15,10 @@ import java.util.function.Function;
 
 import static org.lwjgl.opengl.GL30.*;
 
+/**
+ * Creation and deletion of the OpenGL objects (buffers, textures, programs, vertex arrays...), followed by kind to find
+ * leaks. Main thread only.
+ */
 public final class GenDeleteResources {
     private static boolean Initialized = false;
     private static Set<Integer> VBOs;
@@ -27,6 +31,9 @@ public final class GenDeleteResources {
 
     private GenDeleteResources(){}
 
+    /**
+     * The kinds of OpenGL objects that GenDeleteResources creates and follows.
+     */
     public enum EGraphicResources {
         VertexArrayBuffer,
         VertexBufferObject,

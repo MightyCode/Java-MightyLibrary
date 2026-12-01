@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.resources;
 
-// Helpers for the line-based formats (.tileset, .tilemap, .anim, .atlas): every error is a
-// ResourceException naming the file and the line (1-based), never a raw NumberFormatException.
+/**
+ * Helpers for the line-based formats of the engine (.tileset, .tilemap, .anim, .atlas): every error is a
+ * ResourceException that names the file and the line.
+ */
 public final class TextFormat {
     private TextFormat() {}
 

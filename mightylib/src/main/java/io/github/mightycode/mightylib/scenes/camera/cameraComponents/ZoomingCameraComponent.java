@@ -8,7 +8,10 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
-// Same as MovingSceneComponent and DraggingSceneComponent
+/**
+ * Zooms a 2D camera with the mouse wheel, around the mouse; while an action is held, the wheel zooms the horizontal
+ * axis only.
+ */
 public final class ZoomingCameraComponent implements IUpdatable {
 
     private IInputManager inputManager;

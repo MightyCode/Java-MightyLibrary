@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 
+/**
+ * Helpers for the files: copies, text read from the sources of the resources.
+ */
 public final class FileMethods {
     private FileMethods() {}
 

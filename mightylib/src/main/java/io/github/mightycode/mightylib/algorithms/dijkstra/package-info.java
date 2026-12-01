@@ -1,3 +1,6 @@
+/**
+ * Dijkstra's shortest paths on a graph of nodes.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.algorithms.dijkstra;
 

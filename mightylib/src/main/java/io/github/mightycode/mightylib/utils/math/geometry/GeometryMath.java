@@ -4,6 +4,9 @@ import org.joml.Vector2f;
 
 import java.util.List;
 
+/**
+ * Geometry in 2D: cross products, convex corners, triangulation of polygons by ears.
+ */
 public final class GeometryMath {
     public static float CrossProductLength(float Ax, float Ay, float Bx,
                                            float By, float Cx, float Cy) {

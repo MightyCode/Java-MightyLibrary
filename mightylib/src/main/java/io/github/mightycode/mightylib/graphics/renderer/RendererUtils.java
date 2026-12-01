@@ -4,6 +4,10 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+/**
+ * Helpers of the renderers: the positions of a rectangle from its size and its reference, the vectors of a light for
+ * the shaders.
+ */
 public final class RendererUtils {
     private RendererUtils() {}
 

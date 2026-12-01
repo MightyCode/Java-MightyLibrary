@@ -20,6 +20,9 @@ import java.util.function.Supplier;
  * it. Frozen once built.
  */
 public final class SceneRegistry {
+    /**
+     * A registered scene: its identifier, its class and its description.
+     */
     public static final class Entry {
         private final Identifier identifier;
         private final Class<? extends Scene> type;

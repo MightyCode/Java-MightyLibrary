@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.main;
 
+/**
+ * The exit codes of the engine (MainLoop.run): no error, or the step of the start that failed.
+ */
 public final class ListError {
     private ListError() {}
 

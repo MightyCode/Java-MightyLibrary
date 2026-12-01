@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.math.color;
 
+/**
+ * Named colors, each call a new copy: white, greys, black and the main hues.
+ */
 public final class ColorList {
     private static final Color4f WHITE = new Color4f(1.0f, 1.0f, 1.0f, 1.0f);
     public static Color4f White() { return WHITE.copy();}

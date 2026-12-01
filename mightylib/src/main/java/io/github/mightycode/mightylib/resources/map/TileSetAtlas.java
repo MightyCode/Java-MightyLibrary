@@ -8,6 +8,9 @@ import org.joml.Vector2i;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * The tile sets of a map gathered for its rendering: which tile set a tile belongs to, and their textures.
+ */
 public final class TileSetAtlas {
     // Content of the map, built with it and never registered in Resources (its textures are the map's dependencies)
     private final TextureDataAtlas textureAtlas;

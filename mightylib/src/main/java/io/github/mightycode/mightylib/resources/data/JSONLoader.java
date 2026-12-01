@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.resources.ResourceLoader;
 
 import java.util.Map;
 
+/**
+ * Loads the JSON files of the resources (JSONFile).
+ */
 public final class JSONLoader extends ResourceLoader {
     @Override
     public Class<? extends DataType> getType() {

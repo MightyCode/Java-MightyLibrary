@@ -10,6 +10,10 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.function.IntSupplier;
 
+/**
+ * The entry point of a game: runs the engine with its configuration until the game ends, and returns its exit code
+ * (ListError).
+ */
 public final class MainLoop {
     private final static float NANO_IN_SECOND = 1000000000.0f;
 

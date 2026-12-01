@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """User manual (MkDocs + Material for MkDocs): build, serve, lock its Python tools.
 
-  python tools/manual.py build [--lang en|fr]   preprocess manual/, then build target/manual/site/ (strict)
-  python tools/manual.py serve [--port 8000]    build, serve on localhost, build again when manual/ changes
+  python tools/manual.py build [--lang en|fr] [--no-api]   Javadoc, preprocess manual/, build target/manual/site/
+  python tools/manual.py serve [--port 8000] [--no-api]    build, serve on localhost, build again when manual/ changes
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -13,7 +13,12 @@ installs the lock file in it).
 The project logic is a preprocessing in this script, MkDocs only sees Markdown and its configuration: per language,
 the pages of manual/<lang>/ are copied into target/manual/build/<lang>/docs/ (the French site completed by the
 English pages it lacks, with a notice), each page goes through TRANSFORMS, a mkdocs.yml of the language is written
-(it inherits manual/mkdocs.yml), then `mkdocs build --strict` builds target/manual/site/<VERSION>/<lang>/.
+(it inherits manual/mkdocs.yml, with the navigation of NAV), then `mkdocs build --strict` builds
+target/manual/site/<VERSION>/<lang>/.
+
+The Javadoc of the library and of the test kit (English only) is generated first by Maven (paths of tools/scenario.py,
+offline unless the variable CI is set) and copied into reference/api/ and reference/test-api/ of every language;
+--no-api writes a waiting page there instead (no Java needed). serve generates it once, at its start.
 Exit codes: 0 ok, 1 build failed, 2 error (message on one line).
 """
 import argparse
@@ -29,6 +34,9 @@ import sys
 import threading
 import time
 import urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import scenario  # noqa: E402 (after the path of tools/): the paths of Maven
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
@@ -50,12 +58,45 @@ LANGUAGE_NAMES = {"en": "English", "fr": "Français"}
 # Notice at the top of a page shown in a language it is not translated to yet
 FALLBACK_NOTICES = {"fr": "Cette page n'est pas encore traduite ; voici la version anglaise."}
 
+# The Javadoc published under reference/ of every language: {folder: what Maven generates there}
+API_DOCS = {
+    "api": os.path.join(ROOT, "mightylib", "target", "reports", "apidocs"),
+    "test-api": os.path.join(ROOT, "mightylib-test", "target", "reports", "apidocs"),
+}
+# The kit resolves the library from the reactor, and links its Javadoc (generated first)
+API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test", "-am", "compile", "javadoc:javadoc"]
+# Lines of the output of Maven shown when it fails
+MAVEN_TAIL = 40
+
 MIN_PYTHON = (3, 11)
 UV_VERSION = "0.13.10"
 
 
 class ManualError(Exception):
     pass
+
+
+@dataclasses.dataclass(frozen=True)
+class Section:
+    """An entry of the navigation that groups others: its first page names it (its title, so translated with it),
+    then its links, (title, path) each, to files of docs/ that are not pages (the Javadoc, titled in English)."""
+    page: str
+    links: tuple = ()
+
+
+# The navigation, the same in every language, paths relative to the pages of a language (manual/<lang>/). The titles
+# come from each page (its title in the front matter, else its first title), so they are translated with it.
+# Diátaxis: a tutorial (getting started), explanation (concepts), how-to guides (guides, extending, recipes), reference
+NAV = (
+    "index.md",
+    "getting-started/index.md",
+    "concepts/index.md",
+    "guides/index.md",
+    "extending/index.md",
+    "recipes/index.md",
+    Section("reference/index.md", (("API", "reference/api/index.html"),
+                                   ("Test kit API", "reference/test-api/index.html"))),
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -158,9 +199,36 @@ def _relative(path, start):
     return os.path.relpath(path, start).replace(os.sep, "/")
 
 
-def language_config(lang, manual_dir, lang_dir, site_dir):
+def page_title(path):
+    """The title of a page: the title of its front matter, else its first title."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    end = _front_matter_end(lines)
+    for line in lines[1:end - 1]:
+        if line.startswith("title:"):
+            return line[len("title:"):].strip().strip("\"'")
+    for line in lines[end:]:
+        if line.startswith("# "):
+            return line[2:].strip()
+    raise ManualError("%s has no title" % path)
+
+
+def language_nav(docs, nav=NAV):
+    """The navigation of a language (its pages already in docs/): the titles of its sections read from their page."""
+    entries = []
+    for entry in nav:
+        if isinstance(entry, Section):
+            title = page_title(os.path.join(docs, *entry.page.split("/")))
+            entries.append({title: [entry.page] + [{name: path} for name, path in entry.links]})
+        else:
+            entries.append(entry)
+    return entries
+
+
+def language_config(lang, manual_dir, lang_dir, site_dir, nav=NAV):
     """The mkdocs.yml of a language: inherits manual/mkdocs.yml (MkDocs merges the mappings, a list replaces the
-    parent's). Relative paths are relative to this file, the parent's included: they are all here."""
+    parent's). Relative paths are relative to this file, the parent's included: they are all here. Its pages must
+    already be in lang_dir/docs/ (the titles of the sections)."""
     site_path = urllib.parse.urlsplit(SITE_URL).path
     alternate = [{"name": LANGUAGE_NAMES[other], "link": "%s%s/%s/" % (site_path, VERSION, other),
                   "lang": other} for other in LANGUAGES]
@@ -172,16 +240,18 @@ def language_config(lang, manual_dir, lang_dir, site_dir):
         "theme": {"language": lang, "custom_dir": _relative(os.path.join(manual_dir, "overrides"), lang_dir)},
         "plugins": [{"search": {"lang": [lang]}}],
         "extra": {"alternate": alternate},
+        "nav": language_nav(os.path.join(lang_dir, "docs"), nav),
     }
 
 
-def write_config(lang, manual_dir, lang_dir, site_dir):
+def write_config(lang, manual_dir, lang_dir, site_dir, nav=NAV):
     """Writes lang_dir/mkdocs.yml (JSON, which YAML reads) and returns its path."""
     path = os.path.join(lang_dir, "mkdocs.yml")
     os.makedirs(lang_dir, exist_ok=True)
+    config = language_config(lang, manual_dir, lang_dir, site_dir, nav)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write("# Generated by tools/manual.py from manual/mkdocs.yml, do not edit\n")
-        json.dump(language_config(lang, manual_dir, lang_dir, site_dir), f, indent=2, ensure_ascii=False)
+        json.dump(config, f, indent=2, ensure_ascii=False)
         f.write("\n")
     return path
 
@@ -214,6 +284,72 @@ def write_root_404(site_dir):
     page = os.path.join(site_dir, VERSION, REFERENCE_LANGUAGE, "404.html")
     if os.path.isfile(page):
         shutil.copyfile(page, os.path.join(site_dir, "404.html"))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Javadoc
+
+API_PLACEHOLDER = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>API not built</title>
+</head>
+<body>
+<p>API not built: run python tools/manual.py build without --no-api.</p>
+</body>
+</html>
+"""
+
+
+def maven_api_command(mvn, environ):
+    """The command that generates the Javadoc: offline (the dependencies of the machine) unless in the CI."""
+    return [mvn, "-B", "-q"] + ([] if environ.get("CI") else ["-o"]) + API_MAVEN_GOALS
+
+
+def generate_api():
+    """Runs Maven; False when it fails (a doclint warning included), after the end of its output. Raises when Maven
+    cannot be run (an error of the machine, not of the build)."""
+    environment = dict(os.environ)
+    if scenario.MAVEN_JDK:
+        environment["JAVA_HOME"] = scenario.MAVEN_JDK
+    print("manual: generating the Javadoc (Maven)", flush=True)
+    try:
+        result = subprocess.run(maven_api_command(scenario.MVN, os.environ), cwd=ROOT, env=environment,
+                                capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError as e:
+        raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
+    if result.returncode != 0:
+        output = (result.stdout + result.stderr).strip().splitlines()
+        print("\n".join(output[-MAVEN_TAIL:]), file=sys.stderr)
+        print("manual: the Javadoc failed (Maven, exit code %d); --no-api builds without it" % result.returncode,
+              file=sys.stderr)
+        return False
+    return True
+
+
+def _javadoc_file(source, destination):
+    """Copies a file of the Javadoc; its Markdown files (legal/, the notices of jQuery) become .md.txt: static files,
+    as the rest of the Javadoc, not pages of MkDocs. Nothing links them."""
+    if destination.endswith(".md"):
+        destination += ".txt"
+    return shutil.copy2(source, destination)
+
+
+def stage_api(docs, placeholder, api_docs=None):
+    """Writes the Javadoc into docs/reference/<folder>/ for every folder of API_DOCS, or the waiting page."""
+    for name, source in (API_DOCS if api_docs is None else api_docs).items():
+        destination = os.path.join(docs, "reference", name)
+        if os.path.exists(destination):
+            shutil.rmtree(destination)
+        if placeholder:
+            os.makedirs(destination)
+            with open(os.path.join(destination, "index.html"), "w", encoding="utf-8", newline="\n") as f:
+                f.write(API_PLACEHOLDER)
+        elif not os.path.isfile(os.path.join(source, "index.html")):
+            raise ManualError("no Javadoc in %s: build without --no-api" % _relative(source, ROOT))
+        else:
+            shutil.copytree(source, destination, copy_function=_javadoc_file)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -282,13 +418,17 @@ def tools_python(no_venv):
 # ---------------------------------------------------------------------------------------------------------------------
 # Commands
 
-def build(langs, python):
-    """Builds the languages, then the redirection and the 404 page of the root. False when MkDocs fails."""
+def build(langs, python, api):
+    """Builds the languages, then the redirection and the 404 page of the root. False when MkDocs fails. api:
+    "generate" (Maven, then copied), "copy" (the Javadoc already generated) or "none" (the waiting page)."""
+    if api == "generate" and not generate_api():
+        return False
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
         lang_dir = os.path.join(BUILD_DIR, lang)
         stage_language(lang, MANUAL_DIR, lang_dir)
+        stage_api(os.path.join(lang_dir, "docs"), api == "none")
         config = write_config(lang, MANUAL_DIR, lang_dir, SITE_DIR)
         print("manual: building %s" % lang, flush=True)
         if subprocess.run([python, "-m", "mkdocs", "build", "--strict", "--config-file", config],
@@ -319,8 +459,14 @@ class _QuietHandler(http.server.SimpleHTTPRequestHandler):
         pass
 
 
-def serve(port, python):
-    build(LANGUAGES, python)
+def serve(port, python, api):
+    """The Javadoc is generated once (not when the sources of the engine change): the builds copy it. Without it,
+    nothing to serve: stops."""
+    if api == "generate":
+        if not generate_api():
+            raise ManualError("the Javadoc failed (Maven); --no-api serves without it")
+        api = "copy"
+    build(LANGUAGES, python, api)
     os.makedirs(SITE_DIR, exist_ok=True)
     handler = functools.partial(_QuietHandler, directory=SITE_DIR)
     try:
@@ -337,7 +483,7 @@ def serve(port, python):
             current = _snapshot(MANUAL_DIR)
             if current != state:
                 state = current
-                build(LANGUAGES, python)
+                build(LANGUAGES, python, api)
     except KeyboardInterrupt:
         pass
     finally:
@@ -372,16 +518,22 @@ def main():
     build_parser.add_argument("--lang", choices=LANGUAGES, help="one language only (default: all)")
     serve_parser = commands.add_parser("serve", parents=[common], help="build, serve, build again on changes")
     serve_parser.add_argument("--port", type=int, default=8000)
+    for command_parser in (build_parser, serve_parser):
+        command_parser.add_argument("--no-api", action="store_true",
+                                    help="no Javadoc (no Maven): a waiting page in its place")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
     no_venv = getattr(args, "no_venv", False)
     try:
-        if args.command == "build":
-            return 0 if build([args.lang] if args.lang else list(LANGUAGES), tools_python(no_venv)) else 1
-        if args.command == "serve":
-            serve(args.port, tools_python(no_venv))
-        elif args.command == "lock":
+        if args.command in ("build", "serve"):
+            python = tools_python(no_venv)
+            api = "none" if args.no_api else "generate"
+            if args.command == "serve":
+                serve(args.port, python, api)
+                return 0
+            return 0 if build([args.lang] if args.lang else list(LANGUAGES), python, api) else 1
+        if args.command == "lock":
             lock()
         else:
             clean()

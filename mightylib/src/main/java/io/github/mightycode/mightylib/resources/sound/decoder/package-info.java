@@ -1,3 +1,6 @@
+/**
+ * Decoders of the sound files: WAV, Ogg Vorbis, FLAC and MP3.
+ */
 @API(status = EXPERIMENTAL)
 package io.github.mightycode.mightylib.resources.sound.decoder;
 

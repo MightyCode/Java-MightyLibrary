@@ -5,6 +5,10 @@ import io.github.mightycode.mightylib.utils.Logger;
 import static org.lwjgl.opengl.GL12.*;
 import static org.lwjgl.opengl.GL30.glGenerateMipmap;
 
+/**
+ * The filtering and wrapping of a texture, by named sets: realistic (linear with mipmaps, clamped), linear, pixel art
+ * (nearest, repeated).
+ */
 public final class TextureParameters {
     private TextureParameters() {}
 

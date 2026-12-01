@@ -4,7 +4,9 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.openal.AL10;
 
-// The listener of the OpenAL service
+/**
+ * The listener of the OpenAL sound service.
+ */
 public final class OpenALSoundListener implements ISoundListener {
     private final Vector3f position;
     private final Vector3f speed;

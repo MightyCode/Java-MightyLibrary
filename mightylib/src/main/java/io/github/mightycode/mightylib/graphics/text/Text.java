@@ -12,6 +12,10 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+/**
+ * A text drawn with a font: its characters placed in a box, with a size, a reference point, an alignment, padding and
+ * wrapping.
+ */
 public final class Text extends MeshRenderer {
     private static final int NUMBER_INDICES = 4;
     private static final int SIZE_INDICES = 6;

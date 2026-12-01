@@ -10,6 +10,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+/**
+ * A list of GUI elements by id, whose selection follows the mouse and the navigation actions: the selected element is
+ * the one activated.
+ */
 public final class GUIList {
     private final IInputManager inputManager;
     private final MouseManager mouseManager;

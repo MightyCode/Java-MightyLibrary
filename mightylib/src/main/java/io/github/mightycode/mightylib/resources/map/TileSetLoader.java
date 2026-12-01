@@ -8,6 +8,9 @@ import org.joml.Vector2i;
 
 import java.util.Map;
 
+/**
+ * Loads the tile sets of the resources (TileSet).
+ */
 public final class TileSetLoader extends ResourceLoader {
 
     @Override

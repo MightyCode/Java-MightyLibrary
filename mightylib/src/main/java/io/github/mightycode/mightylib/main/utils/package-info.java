@@ -1,3 +1,6 @@
+/**
+ * The time of the game and the statistics of the engine, and what can be updated and displayed.
+ */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.main.utils;
 

@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.main.WindowContext;
 import org.joml.Vector2f;
 
+/**
+ * A value selector over the constants of an enum, shown by their name.
+ */
 public final class EnumSelector<T extends Enum<?>> extends ValueSelector<T> {
     /** Selector at the top right of the window (default position). */
     public EnumSelector(T[] values, WindowContext context){
