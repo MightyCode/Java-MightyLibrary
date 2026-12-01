@@ -206,9 +206,13 @@ TRANSLATION_HASH_LENGTH = 12
 
 
 def front_matter_value(text, key):
-    """The value of a key of the front matter (a line "key: value"), None without it."""
+    """The value of a key of the front matter (a line "key: value"), None without it (or without front matter: a
+    line "key: value" of the text is not one)."""
     lines = text.replace("\r\n", "\n").split("\n")
-    for line in lines[1:_front_matter_end(lines) - 1]:
+    end = _front_matter_end(lines)
+    if end == 0:
+        return None
+    for line in lines[1:end - 1]:
         if line.startswith(key + ":"):
             return line[len(key) + 1:].strip().strip("\"'")
     return None
@@ -695,12 +699,12 @@ def _relative(path, start):
 def page_title(path):
     """The title of a page: the title of its front matter, else its first title."""
     with open(path, encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    end = _front_matter_end(lines)
-    for line in lines[1:end - 1]:
-        if line.startswith("title:"):
-            return line[len("title:"):].strip().strip("\"'")
-    for line in lines[end:]:
+        text = f.read()
+    title = front_matter_value(text, "title")
+    if title:
+        return title
+    lines = text.replace("\r\n", "\n").split("\n")
+    for line in lines[_front_matter_end(lines):]:
         if line.startswith("# "):
             return line[2:].strip()
     raise ManualError("%s has no title" % path)

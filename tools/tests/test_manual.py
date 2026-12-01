@@ -530,6 +530,12 @@ class TranslationTest(TempDirTest):
             self.check("# Scènes\n")
         self.assertIn("stamp manual/fr/concepts/scenes.md", caught.exception.messages[0])
 
+    def test_key_in_the_text_without_front_matter_is_not_a_fingerprint(self):
+        text = "# Scènes\n\n%s: %s\n\nFin.\n" % (manual.TRANSLATION_KEY, self.fingerprint)
+        self.assertIsNone(manual.front_matter_value(text, manual.TRANSLATION_KEY))
+        with self.assertRaises(manual.ManualError):
+            self.check(text)
+
     def test_reference_language_and_fallback_pages_not_checked(self):
         transform = manual.translation_notices(self.manual_dir)
         self.assertEqual("# Scenes\n", transform("# Scenes\n", manual.Page("en", "concepts/scenes.md")))
@@ -709,6 +715,10 @@ class NavTest(TempDirTest):
     def test_title_of_the_front_matter_first(self):
         self.source("en", "reference/index.md", "---\ntitle: \"Look up\"\n---\n\n# Reference\n")
         self.assertEqual(["Look up"], list(self.nav("en")[1]))
+
+    def test_key_title_in_the_text_without_front_matter_is_not_the_title(self):
+        self.source("en", "reference/index.md", "# Reference\n\ntitle: not a key\n\nEnd.\n")
+        self.assertEqual(["Reference"], list(self.nav("en")[1]))
 
     def test_page_without_title_refused(self):
         self.source("en", "reference/index.md", "Text only.\n")
