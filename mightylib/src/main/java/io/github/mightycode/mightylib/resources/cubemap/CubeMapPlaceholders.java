@@ -18,7 +18,7 @@ import static org.lwjgl.opengl.GL13.GL_TEXTURE_CUBE_MAP_POSITIVE_X;
  * State shared by the cubemaps (GLResources.shared): a 1x1 transparent cubemap bound while neither a cubemap nor
  * the fallback one is loaded, created at the first use, deleted with GLResources. Main thread only.
  */
-public final class CubeMapPlaceholders implements IGLSharedState {
+final class CubeMapPlaceholders implements IGLSharedState {
     private int placeholderId = -1;
 
     int placeholderId() {

@@ -665,7 +665,7 @@ public class Mesh {
 
         // Each vertex array is deleted in its own context
         for (VaoEntry entry : vaoEntries)
-            GenDeleteResources.DeleteVertexArrays(entry.context, entry.id);
+            entry.context.deleteVertexArray(entry.id);
         vaoEntries.clear();
         lastEntry = null;
 

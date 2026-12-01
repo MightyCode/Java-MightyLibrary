@@ -135,7 +135,7 @@ public final class KeyboardManager {
 
     public List<KeyEvent> getRawKeyEvents() { return keyEvents; }
 
-    // Press a key (GLFW_KEY_...) during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Press a key (GLFW_KEY_...) during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     public void simulateKey(int keyId, int ticks) {
         CheckKey(keyId);
         keySimulation.press(keyId, ticks);

@@ -17,7 +17,7 @@ public final class SharedObjects implements IGLSharedState {
 
     /** The registry of the engine of these resources, created at the first call. */
     public static SharedObjects of(GLResources glResources) {
-        return glResources.shared(SharedObjects.class, SharedObjects::new);
+        return GraphicsAccess.glResources().shared(glResources, SharedObjects.class, SharedObjects::new);
     }
 
     public LiveObjects<Mesh> meshes() {

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.console;
 
+import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.console.internal.ConsoleInput;
 import io.github.mightycode.mightylib.console.internal.ConsoleLayout;
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
@@ -24,7 +25,6 @@ import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.ICommandSource;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import org.apiguardian.api.API;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.json.JSONObject;
@@ -36,7 +36,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT_SHIFT;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_LEFT;
@@ -93,8 +92,12 @@ public final class Console implements IConsoleService {
     private boolean cursorShownBefore = true;
     private boolean displayFailed;
 
-    @API(status = INTERNAL)
-    public Console(Engine engine, ConsoleLog log, Commands commands, String fontName) {
+    // Created by the plugin of the engine through ConsoleAccess
+    static {
+        ConsoleAccess.setConsole(Console::new);
+    }
+
+    private Console(Engine engine, ConsoleLog log, Commands commands, String fontName) {
         this.engine = engine;
         this.log = log;
         this.commands = commands;
@@ -242,9 +245,8 @@ public final class Console implements IConsoleService {
     // The types of lines not shown (read by the panels at each display)
     Set<ConsoleLog.EType> getHiddenTypes() { return Collections.unmodifiableSet(hiddenTypes); }
 
-    @API(status = INTERNAL)
-    @Override
-    public ConsoleLog getLog() { return log; }
+    // What the console shows (the log of the engine)
+    ConsoleLog getLog() { return log; }
 
     @Override
     public EMode getMode() { return mode; }

@@ -3,13 +3,12 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.test.CapturedDrawing;
 import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import org.junit.jupiter.api.Test;
-
-import java.nio.ByteBuffer;
 
 import static io.github.mightycode.mightylibdemo.scenes.TileMapBatchGLTest.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -47,18 +46,18 @@ class BatchStress2DGLTest {
             try {
                 // Unsorted: each batched mode is the picture drawn alone
                 Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                ByteBuffer alone = capture(scene, scene::displayObjects);
-                int drawn = drawnPixels(alone);
+                CapturedDrawing alone = runner.captureDrawing(scene::displayObjects);
+                int drawn = alone.drawnPixels();
                 assertTrue(drawn > 50_000, drawn + " pixels drawn");
-                assertEveryModeDraws(scene, alone, "");
+                assertEveryModeDraws(runner, scene, alone, "");
 
                 // Sorted by state: the overlapping objects of other states change order (drawn alone, the draws are
                 // never sorted), the same picture in each batched mode, in a handful of draw calls
                 scene.setDrawSortKey(DrawSortKeys.layerThenState());
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                ByteBuffer sorted = capture(scene, scene::displayObjects);
-                assertEquals(drawn, drawnPixels(sorted), alone.capacity() / 2000, "the same objects drawn, sorted");
-                assertEveryModeDraws(scene, sorted, "sorted ");
+                CapturedDrawing sorted = runner.captureDrawing(scene::displayObjects);
+                assertEquals(drawn, sorted.drawnPixels(), alone.width() * alone.height() / 500, "the same objects drawn, sorted");
+                assertEveryModeDraws(runner, scene, sorted, "sorted ");
             } finally {
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                 scene.setDrawSortKey(null);
@@ -67,13 +66,14 @@ class BatchStress2DGLTest {
     }
 
     // Each batched mode draws the expected picture; sorted, in at most SORTED_MIX_MAX_CALLS draw calls
-    private static void assertEveryModeDraws(BatchStress2D scene, ByteBuffer expected, String sort) {
+    private static void assertEveryModeDraws(SceneRunner runner, BatchStress2D scene, CapturedDrawing expected,
+                                             String sort) {
         for (EBatch2DMode mode : BATCHED) {
             Views.engine().setBatch2DMode(mode);
-            ByteBuffer batched = capture(scene, scene::displayObjects);
+            CapturedDrawing batched = runner.captureDrawing(scene::displayObjects);
             int calls = scene.batch2D().lastFrameDrawCalls();
             String name = sort + mode;
-            ImageComparison comparison = assertSamePicture(scene, expected, batched, BATCHED_PICTURE, name);
+            ImageComparison comparison = assertSamePicture(expected, batched, BATCHED_PICTURE, name);
             System.out.println("--Mix of 2000, " + name + ": " + calls + " draw calls, "
                     + comparison.differentPixels() + " different pixels");
             if (!sort.isEmpty())
@@ -90,7 +90,7 @@ class BatchStress2DGLTest {
             try {
                 for (EBatch2DMode mode : BATCHED) {
                     Views.engine().setBatch2DMode(mode);
-                    capture(scene, scene::displayObjects);
+                    runner.captureDrawing(scene::displayObjects);
                     assertEquals(1, scene.batch2D().lastFrameDrawCalls(), mode.toString());
                 }
             } finally {

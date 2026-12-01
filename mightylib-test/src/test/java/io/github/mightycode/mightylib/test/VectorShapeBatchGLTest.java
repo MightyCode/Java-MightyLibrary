@@ -33,7 +33,6 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -144,9 +143,10 @@ class VectorShapeBatchGLTest {
     static void requestBatchPrograms(SceneRunner runner, io.github.mightycode.mightylib.scenes.Scene scene,
                                              List<? extends VectorShape2DRenderer> shapes) {
         runner.frames(8);
-        try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            Capture capture = new Capture(runner);
             Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-            capture.draw(scene, () -> shapes.forEach(VectorShape2DRenderer::display));
+            capture.draw(() -> shapes.forEach(VectorShape2DRenderer::display));
         }
         runner.frames(8);
     }
@@ -162,13 +162,14 @@ class VectorShapeBatchGLTest {
             }
             requestBatchPrograms(runner, scene, shapes);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+                capture.assertEveryModeDrawsTheSame(drawing);
 
                 // Every shape batched: each a draw of instances (the shapes of one state together)
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                capture.draw(scene, drawing);
+                capture.draw(drawing);
                 assertEquals(shapes.size(), scene.batch2D().lastFrameDraws());
                 assertEquals(0, scene.batch2D().lastFrameBarriers());
                 assertEquals(scene.batch2D().lastFrameDrawCalls(), scene.batch2D().lastFrameInstancedDrawCalls());
@@ -200,9 +201,10 @@ class VectorShapeBatchGLTest {
             }
             requestBatchPrograms(runner, scene, circles);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                capture.draw(scene, () -> circles.forEach(CircleRenderer::display));
+                capture.draw(() -> circles.forEach(CircleRenderer::display));
                 assertEquals(40, scene.batch2D().lastFrameDraws());
                 assertEquals(1, scene.batch2D().lastFrameDrawCalls());
             }
@@ -261,22 +263,23 @@ class VectorShapeBatchGLTest {
             try {
                 requestBatchPrograms(runner, scene, shapes);
 
-                try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    Capture capture = new Capture(runner);
                     Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
-                    capture.assertEveryModeDrawsTheSame(scene, drawing);
+                    capture.assertEveryModeDrawsTheSame(drawing);
                     // The modes agree with each other; the picture alone also agrees with the series of the machine
                     // (a fault shared by every mode, a wrong stroke or shape, would pass the comparison of the modes)
                     Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                    ReferenceImages.assertMatches(capture.image(capture.draw(scene, drawing)),
+                    ReferenceImages.assertMatches(capture.draw(drawing).image(),
                             "VectorShapeBatch-mixed");
 
                     Camera2D camera = scene.camera2D();
                     camera.setZoomLevel(1.6f);
-                    capture.assertEveryModeDrawsTheSame(scene, drawing);
+                    capture.assertEveryModeDrawsTheSame(drawing);
                     camera.setZoomLevel(1f);
 
                     Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                    capture.draw(scene, drawing);
+                    capture.draw(drawing);
                     assertEquals(shapes.size(), scene.batch2D().lastFrameDraws());
                     assertEquals(1, scene.batch2D().lastFrameDrawCalls());
                 }
@@ -289,11 +292,14 @@ class VectorShapeBatchGLTest {
     }
 
     // Pixels of exactly the color (r, g, b)
-    private static int pixelsOf(ByteBuffer picture, int r, int g, int b) {
+    private static int pixelsOf(CapturedDrawing picture, int r, int g, int b) {
+        int rgb = (r << 16) | (g << 8) | b;
         int count = 0;
-        for (int i = 0; i < picture.capacity(); i += 4) {
-            if ((picture.get(i) & 0xFF) == r && (picture.get(i + 1) & 0xFF) == g && (picture.get(i + 2) & 0xFF) == b)
-                ++count;
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                if (picture.image().rgb(x, y) == rgb)
+                    ++count;
+            }
         }
         return count;
     }
@@ -325,20 +331,21 @@ class VectorShapeBatchGLTest {
             all.add(inCommon);
             requestBatchPrograms(runner, scene, all);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+                capture.assertEveryModeDrawsTheSame(drawing);
 
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                capture.draw(scene, drawing);
+                capture.draw(drawing);
                 assertEquals(3, scene.batch2D().lastFrameDraws());
                 assertEquals(3, scene.batch2D().lastFrameDrawCalls());
 
                 // Alone: the diamond; in the common program: its whole quad magenta
                 Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                assertEquals(0, pixelsOf(capture.draw(scene, inCommon::display), 255, 0, 255));
+                assertEquals(0, pixelsOf(capture.draw(inCommon::display), 255, 0, 255));
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                ByteBuffer batched = capture.draw(scene, inCommon::display);
+                CapturedDrawing batched = capture.draw(inCommon::display);
                 assertEquals(1, scene.batch2D().lastFrameDraws());
                 assertTrue(pixelsOf(batched, 255, 0, 255) >= 100 * 100, pixelsOf(batched, 255, 0, 255) + " magenta");
             }
@@ -407,19 +414,20 @@ class VectorShapeBatchGLTest {
             }
             requestBatchPrograms(runner, scene, shapes);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+                capture.assertEveryModeDrawsTheSame(drawing);
 
                 // Zoomed in: the widths in screen pixels stay, the others grow
                 Camera2D camera = scene.camera2D();
                 camera.setZoomLevel(1.7f);
-                capture.assertEveryModeDrawsTheSame(scene, drawing);
+                capture.assertEveryModeDrawsTheSame(drawing);
                 camera.setZoomLevel(1f);
 
                 // Every shape in one draw call: the widths and colors are values of the vertices
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                capture.draw(scene, drawing);
+                capture.draw(drawing);
                 assertEquals(shapes.size(), scene.batch2D().lastFrameDraws());
                 assertEquals(0, scene.batch2D().lastFrameBarriers());
                 assertTrue(scene.batch2D().lastFrameFormatCalls().get("stroke") <= 2,

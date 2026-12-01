@@ -118,13 +118,13 @@ public final class FrameBuffer implements IRenderTextureBindable {
     }
 
     public void unload(){
-        GenDeleteResources.DeleteFramebuffers(owner, fbo);
+        owner.deleteFramebuffer(fbo);
         Logger.CheckOpenGLError("Delete FrameBuffer : " + fbo);
 
         GenDeleteResources.DeleteTexture(renderTextureId);
         Logger.CheckOpenGLError("Delete Texture : " + renderTextureId);
 
-        GenDeleteResources.DeleteRenderBuffers(owner, rbo);
+        owner.deleteRenderbuffer(rbo);
         Logger.CheckOpenGLError("Delete RenderBuffer : " + rbo);
     }
 }

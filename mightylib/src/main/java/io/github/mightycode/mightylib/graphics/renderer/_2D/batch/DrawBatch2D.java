@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchSendEvent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
@@ -8,14 +9,13 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
-import org.apiguardian.api.API;
-import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 import org.joml.Vector2fc;
 import org.joml.Vector4fc;
@@ -30,7 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * The 2D draws of a view, sent together: each batched draw writes its vertices (already transformed) or its instances
@@ -158,9 +157,46 @@ public final class DrawBatch2D {
     // The box of the draw tested by the view culling, reused
     private final ViewCullBounds cullBounds = new ViewCullBounds();
 
+    // The other packages of the engine reach the members below through BatchAccess
+    static {
+        BatchAccess.setDrawBatch(new Access());
+    }
+
+    private static final class Access implements BatchAccess.IDrawBatchAccess {
+        @Override
+        public DrawBatch2D create(IBatchBackend backend) { return new DrawBatch2D(backend); }
+
+        @Override
+        public BatchStateTable stateTable(DrawBatch2D batch) { return batch.stateTable(); }
+
+        @Override
+        public void triangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model, float[] positions,
+                              float[] textures, float[] colors, int vertexCount, int color, int[] triangleIndices,
+                              int indexCount, Vector4fc region) {
+            batch.triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color,
+                    triangleIndices, indexCount, region);
+        }
+
+        @Override
+        public ViewCullBounds cullBounds(DrawBatch2D batch, int state, Matrix4fc model, Class<?> owner) {
+            return batch.cullBounds(state, model, owner);
+        }
+
+        @Override
+        public void barrier(DrawBatch2D batch, Object cause) { batch.barrier(cause); }
+
+        @Override
+        public void discard(DrawBatch2D batch) { batch.discard(); }
+
+        @Override
+        public void endView(DrawBatch2D batch) { batch.endView(); }
+
+        @Override
+        public JSONObject describe(DrawBatch2D batch) { return batch.describe(); }
+    }
+
     /** A batch of a view (Scene, WindowView), with the mode and the targets of its engine. */
-    @API(status = INTERNAL)
-    public DrawBatch2D(IBatchBackend backend) {
+    DrawBatch2D(IBatchBackend backend) {
         this.backend = Objects.requireNonNull(backend, "backend");
     }
 
@@ -200,8 +236,7 @@ public final class DrawBatch2D {
      * started batch keeps the ids valid until its flush). A table without room for one more state (BatchStateTable
      * .hasRoom) is emptied first: the draws waiting are sent (a barrier), then the batch starts again.
      */
-    @API(status = INTERNAL)
-    public BatchStateTable stateTable() {
+    BatchStateTable stateTable() {
         start();
         if (!table.hasRoom()) {
             barrier(CAUSE_TABLE_FULL);
@@ -544,8 +579,7 @@ public final class DrawBatch2D {
      * other values or instances (nothing written)
      * @throws IllegalStateException in the middle of another draw
      */
-    @API(status = INTERNAL)
-    public void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
+    void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount) {
         triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color, triangleIndices,
                 indexCount, null);
@@ -555,8 +589,7 @@ public final class DrawBatch2D {
      * The same draw limited to a region of the texture: left, right, top, bottom in its x, y, z, w (textureRegion),
      * null for no limit.
      */
-    @API(status = INTERNAL)
-    public void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
+    void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount,
                           Vector4fc region) {
         if (vertexCount < 0 || indexCount < 0 || positions.length < 2 * vertexCount
@@ -685,8 +718,7 @@ public final class DrawBatch2D {
      * The box reused by the draws of this batch, cleared for a draw of this state (asked to this batch): its model
      * matrix, the class of what draws, the size of a pixel of the camera of the state in the viewport.
      */
-    @API(status = INTERNAL)
-    public ViewCullBounds cullBounds(int state, Matrix4fc model, Class<?> owner) {
+    ViewCullBounds cullBounds(int state, Matrix4fc model, Class<?> owner) {
         cullBounds.clear(model, owner);
         if (table == null || !table.isCurrent(state))
             return cullBounds;
@@ -821,7 +853,7 @@ public final class DrawBatch2D {
     public int state(Material material, Camera camera) {
         Objects.requireNonNull(material, "material");
         BatchStateTable stateTable = stateTable();
-        int part = material.batchPart(stateTable);
+        int part = RendererAccess.material().batchPart(material, stateTable);
         if (part < 0)
             return -1;
 
@@ -959,8 +991,7 @@ public final class DrawBatch2D {
      * Sends the draws asked so far because of cause (the class of a renderer drawn alone, or a name): counted as a
      * barrier of the frame when draws were waiting.
      */
-    @API(status = INTERNAL)
-    public void barrier(Object cause) {
+    void barrier(Object cause) {
         if (target == null || sending)
             return;
 
@@ -972,8 +1003,7 @@ public final class DrawBatch2D {
     }
 
     /** The context of the waiting draws is destroyed: they are dropped, the batch is no longer started. */
-    @API(status = INTERNAL)
-    public void discard() {
+    void discard() {
         if (target == null)
             return;
 
@@ -983,8 +1013,7 @@ public final class DrawBatch2D {
     }
 
     /** End of the display of the view: the draws are sent, the counters of the frame kept as the last frame's. */
-    @API(status = INTERNAL)
-    public void endView() {
+    void endView() {
         send(true);
 
         EngineStats.countViewCull(current.cullTested, current.culled, current.cullNoBounds);
@@ -1411,8 +1440,7 @@ public final class DrawBatch2D {
      * The batch for the command batch: started or not, its sort key (its toString, null for the order of the calls),
      * the counters of the last frame of its view, the causes of its barriers and its draw calls by format.
      */
-    @API(status = INTERNAL)
-    public JSONObject describe() {
+    JSONObject describe() {
         JSONObject causes = new JSONObject();
         for (Map.Entry<String, int[]> cause : lastFrameBarrierCauses().entrySet())
             causes.put(cause.getKey(), new JSONObject().put("count", cause.getValue()[0])

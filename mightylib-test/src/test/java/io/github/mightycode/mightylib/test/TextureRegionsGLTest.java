@@ -27,7 +27,6 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -155,7 +154,8 @@ class TextureRegionsGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 try {
                     Runnable drawing = () -> {
                         renderers.forEach(Renderer::display);
@@ -191,22 +191,22 @@ class TextureRegionsGLTest {
     private static void checkEveryMode(Scene scene, Capture capture, Runnable drawing, boolean linear) {
         Engine engine = Views.engine();
         engine.setBatch2DMode(EBatch2DMode.OFF);
-        ByteBuffer alone = capture.draw(scene, drawing);
+        CapturedDrawing alone = capture.draw(drawing);
         checkFrames(capture, alone, linear, EBatch2DMode.OFF);
         for (EBatch2DMode mode : EBatch2DMode.values()) {
             if (mode == EBatch2DMode.OFF)
                 continue;
 
             engine.setBatch2DMode(mode);
-            ByteBuffer batched = capture.draw(scene, drawing);
+            CapturedDrawing batched = capture.draw(drawing);
             assertTrue(scene.batch2D().lastFrameDraws() > 0, mode + ": nothing batched");
             checkFrames(capture, batched, linear, mode);
             capture.assertSame(alone, batched, BATCHED, mode.toString());
         }
     }
 
-    private static void checkFrames(Capture capture, ByteBuffer picture, boolean linear, EBatch2DMode mode) {
-        CapturedImage image = capture.image(picture);
+    private static void checkFrames(Capture capture, CapturedDrawing picture, boolean linear, EBatch2DMode mode) {
+        CapturedImage image = picture.image();
         for (int draw = 0; draw < DRAWS; ++draw)
             checkFrame(image, draw, linear, mode + ", draw " + draw);
     }

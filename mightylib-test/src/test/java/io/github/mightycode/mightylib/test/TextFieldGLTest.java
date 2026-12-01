@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 import java.util.function.Consumer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
@@ -156,42 +155,39 @@ class TextFieldGLTest {
     void theBackgroundHintSelectionAndCursorShow(SceneRunner runner) {
         withField(runner, fixture -> {
             TextField field = fixture.field;
-            try (BatchPictures.Capture capture = new BatchPictures.Capture(fixture.scene)) {
-                ByteBuffer idle = capture.draw(fixture.scene, field::display);
-                assertTrue(BatchPictures.drawnPixels(idle) > 1000, "the background drawn");
+            CapturedDrawing idle = runner.captureDrawing(field::display);
+            assertTrue(idle.drawnPixels() > 1000, "the background drawn");
 
-                field.setHint("name");
-                ByteBuffer hinted = capture.draw(fixture.scene, field::display);
-                assertDifferent(capture, idle, hinted, "hint shown while empty");
+            field.setHint("name");
+            CapturedDrawing hinted = runner.captureDrawing(field::display);
+            assertDifferent(idle, hinted, "hint shown while empty");
 
-                field.setText("some text");
-                ByteBuffer withText = capture.draw(fixture.scene, field::display);
-                assertDifferent(capture, hinted, withText, "text in place of the hint");
+            field.setText("some text");
+            CapturedDrawing withText = runner.captureDrawing(field::display);
+            assertDifferent(hinted, withText, "text in place of the hint");
 
-                fixture.click(X + WIDTH / 2f, MIDDLE_Y);
-                assertTrue(field.hasFocus());
-                ByteBuffer focused = capture.draw(fixture.scene, field::display);
-                assertDifferent(capture, withText, focused, "focused background");
+            fixture.click(X + WIDTH / 2f, MIDDLE_Y);
+            assertTrue(field.hasFocus());
+            CapturedDrawing focused = runner.captureDrawing(field::display);
+            assertDifferent(withText, focused, "focused background");
 
-                // Shift+Home: the text before the cursor selected (Ctrl+A depends on the layout of the keyboard)
-                runner.keyHold(GLFW_KEY_LEFT_SHIFT);
-                fixture.update();
-                fixture.key(GLFW_KEY_HOME);
-                runner.keyRelease(GLFW_KEY_LEFT_SHIFT);
-                fixture.update();
-                ByteBuffer selected = capture.draw(fixture.scene, field::display);
-                assertDifferent(capture, focused, selected, "selection shown");
+            // Shift+Home: the text before the cursor selected (Ctrl+A depends on the layout of the keyboard)
+            runner.keyHold(GLFW_KEY_LEFT_SHIFT);
+            fixture.update();
+            fixture.key(GLFW_KEY_HOME);
+            runner.keyRelease(GLFW_KEY_LEFT_SHIFT);
+            fixture.update();
+            CapturedDrawing selected = runner.captureDrawing(field::display);
+            assertDifferent(focused, selected, "selection shown");
 
-                // Clicked after the end of the text: the whole text was selected, replaced by what is typed
-                fixture.type("X");
-                assertEquals("X", field.getText());
-            }
+            // Clicked after the end of the text: the whole text was selected, replaced by what is typed
+            fixture.type("X");
+            assertEquals("X", field.getText());
         });
     }
 
-    private static void assertDifferent(BatchPictures.Capture capture, ByteBuffer before, ByteBuffer after,
-                                        String what) {
-        ImageComparison comparison = ImageComparison.compare(capture.image(before), capture.image(after));
+    private static void assertDifferent(CapturedDrawing before, CapturedDrawing after, String what) {
+        ImageComparison comparison = ImageComparison.compare(before.image(), after.image());
         assertFalse(comparison.matches(), what + ": the same picture");
     }
 }

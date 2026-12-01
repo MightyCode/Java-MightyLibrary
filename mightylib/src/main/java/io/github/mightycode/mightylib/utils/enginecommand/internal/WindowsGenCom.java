@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -85,7 +86,7 @@ public final class WindowsGenCom extends BaseCommand {
         json.put("virtualSize", window.getWindow().getInfo().getVirtualSizeRef().x + "x"
                 + window.getWindow().getInfo().getVirtualSizeRef().y);
 
-        GLContext gl = window.getWindow().getGLContext();
+        GLContext gl = MainAccess.window().glContext(window.getWindow());
         if (gl != null) {
             JSONObject objects = new JSONObject();
             objects.put("vertexArrays", gl.vertexArrays().size());

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.resources.texture;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
@@ -188,7 +189,7 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
 
     // Shared by the textures of the GLResources: placeholders, upload buffers
     private TexturePlaceholders placeholders() {
-        return glResources().shared(TexturePlaceholders.class, TexturePlaceholders::new);
+        return GraphicsAccess.glResources().shared(glResources(), TexturePlaceholders.class, TexturePlaceholders::new);
     }
 
     // Data giving the size: the fallback one while this one is not loaded

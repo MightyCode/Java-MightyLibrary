@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -48,8 +49,9 @@ class Animation2DBatchGLTest {
             }
             runner.frames(5);
 
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
-                capture.assertEveryModeDrawsTheSame(scene, () -> renderers.forEach(Animation2DRenderer::display));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.assertEveryModeDrawsTheSame(() -> renderers.forEach(Animation2DRenderer::display));
                 assertEquals(renderers.size(), scene.batch2D().lastFrameDraws());
                 assertEquals(1, scene.batch2D().lastFrameDrawCalls());
 
@@ -149,7 +151,7 @@ class Animation2DBatchGLTest {
                             allocated[size] = changeFrames(animation, renderer, size == 0 ? 1000 : 4000);
                             EngineStats.endSecond(1, 1, 0, 0);
                             long uploaded = EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
-                            scene.batch2D().endView();
+                            BatchAccess.drawBatch().endView(scene.batch2D());
                             assertEquals(0, uploaded, "the mesh sends nothing while batched");
                         }
                         // The first pass grows the buffers of the batch

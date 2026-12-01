@@ -50,7 +50,7 @@ public interface IInputManager {
     // Value of the axis for this tick, 0 if not bound
     float getAxis(InputAxis axis);
 
-    // Set the axis to a value during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     void simulateAxis(InputAxis axis, float value, int ticks);
 
     void simulateAxisRelease(InputAxis axis);
@@ -86,7 +86,7 @@ public interface IInputManager {
 
     Collection<ActionInput> getActions();
 
-    // Press the action during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Press the action during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     void simulatePress(InputAction action, int ticks);
 
     // Release the simulated action from the next tick

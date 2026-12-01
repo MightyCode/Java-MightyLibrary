@@ -2,17 +2,16 @@ package io.github.mightycode.mightylib.resources;
 
 import io.github.mightycode.mightylib.resources.internal.BatchResources;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.apiguardian.api.API;
 import org.json.JSONObject;
 
 import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * Registry and loading pipeline of the data read from the disk.
@@ -111,8 +110,7 @@ public final class Resources {
     }
 
     // The loaders, in their order (those of the plugins, the engine first); unmodifiable
-    @API(status = INTERNAL)
-    public List<ResourceLoader> loaders() {
+    List<ResourceLoader> loaders() {
         return loaders;
     }
 
@@ -136,9 +134,21 @@ public final class Resources {
     // Where the batches hold the GL elements of their data (GLResources); null: nothing is sent to the card
     private IGLElementSink glElementSink;
 
-    @API(status = INTERNAL)
-    public void setGLElementSink(IGLElementSink glElementSink) {
+    void setGLElementSink(IGLElementSink glElementSink) {
         this.glElementSink = glElementSink;
+    }
+
+    // The other packages of the engine reach them through ResourcesAccess
+    static {
+        ResourcesAccess.setResources(new Access());
+    }
+
+    private static final class Access implements ResourcesAccess.IResourcesAccess {
+        @Override
+        public List<ResourceLoader> loaders(Resources resources) { return resources.loaders(); }
+
+        @Override
+        public void setGLElementSink(Resources resources, IGLElementSink sink) { resources.setGLElementSink(sink); }
     }
 
     IGLElementSink glElementSink() {

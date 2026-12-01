@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.console;
 
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
@@ -80,7 +81,7 @@ final class ConsoleView implements IView {
     // End of the draws of the console: its batched draws are sent before another view draws
     void endView() {
         if (batch2D != null)
-            batch2D.endView();
+            BatchAccess.drawBatch().endView(batch2D);
     }
 
     // Drawn straight on the window, which is not sRGB: never linear, whatever the mode of the engine

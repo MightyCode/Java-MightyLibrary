@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -31,7 +32,7 @@ public final class ProblemsGenCom extends BaseCommand {
     private final Supplier<ProblemLog> log;
 
     public ProblemsGenCom() {
-        this(() -> Views.engine().problems());
+        this(() -> MainAccess.engine().problems(Views.engine()));
     }
 
     // The log given (tests)

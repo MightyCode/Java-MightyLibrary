@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.resources.texture;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.lwjgl.BufferUtils;
 
@@ -16,7 +15,7 @@ import static org.lwjgl.opengl.GL13.*;
  * yet (draws nothing instead of failing) or that failed, created at the first use; and the pixel buffers of
  * TextureUploader, freed once nothing is left to send. Deleted with GLResources. Main thread only.
  */
-public final class TexturePlaceholders implements IGLSharedState {
+final class TexturePlaceholders implements IGLSharedState {
     private int placeholderId = -1;
 
     // 1x1 transparent 2D texture

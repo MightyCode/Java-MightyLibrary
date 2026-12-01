@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.CircleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectangleRenderer;
@@ -69,9 +70,10 @@ class Batch2DCostBenchTest {
     // The batch programs of the shapes load in the background: frames to let them arrive
     private static void drawOnce(SceneRunner runner, Scene scene, List<Renderer> renderers) {
         runner.frames(8);
-        try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            Capture capture = new Capture(runner);
             Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-            capture.draw(scene, () -> renderers.forEach(Renderer::display));
+            capture.draw(() -> renderers.forEach(Renderer::display));
         }
         runner.frames(8);
     }
@@ -96,7 +98,8 @@ class Batch2DCostBenchTest {
 
             Camera2D camera = scene.camera2D();
             Vector2f position = camera.getCamPosCopy();
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 DrawBatch2D batch = scene.batch2D();
                 for (int view = 0; view < 2; ++view) {
                     camera.setPos(view == 0 ? position : new Vector2f(position).add(1_000_000f, 1_000_000f));
@@ -126,7 +129,7 @@ class Batch2DCostBenchTest {
             for (int i = 0, size = renderers.size(); i < size; ++i)
                 renderers.get(i).display();
             long displayed = System.nanoTime();
-            batch.endView();
+            BatchAccess.drawBatch().endView(batch);
             long sent = System.nanoTime();
             // The GPU catches up outside the measure
             GL11.glFinish();

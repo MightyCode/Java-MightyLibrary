@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
@@ -7,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.VirtualSceneRenderer
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
@@ -81,7 +83,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     @Override
     public final DebugDraw2D debugDraw() {
         if (debugDraw == null)
-            debugDraw = new DebugDraw2D(engine().debugDraws(), this, getClass().getSimpleName());
+            debugDraw = DebugAccess.debugDraw2D().create(engine().debugDraws(), this, getClass().getSimpleName());
         return debugDraw;
     }
 
@@ -91,7 +93,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             return;
 
         debugDrawn = true;
-        debugDraw.drawFrame(batch2D());
+        DebugAccess.debugDraw2D().drawFrame(debugDraw, batch2D());
     }
 
     /**
@@ -342,7 +344,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         try (Views.Scope ignored = Views.enter(this)) {
             // A new tick: the drawings of one frame asked by the previous tick are replaced by those of this one
             if (debugDraw != null)
-                debugDraw.updateStarted();
+                DebugAccess.debugDraw2D().updateStarted(debugDraw);
             update();
         }
     }
@@ -364,7 +366,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             drawDebug();
             // The draws of the view are sent before another view draws
             if (batch2D != null)
-                batch2D.endView();
+                BatchAccess.drawBatch().endView(batch2D);
         }
     }
 
@@ -373,7 +375,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             engine.commands().removeOwnedBy(CommandOwner.Of(this, "window"));
             unload();
             if (debugDraw != null)
-                debugDraw.delete();
+                DebugAccess.debugDraw2D().delete(debugDraw);
         }
     }
 }

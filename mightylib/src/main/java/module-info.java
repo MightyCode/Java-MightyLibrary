@@ -17,8 +17,9 @@ module io.github.mightycode.mightylib {
     // Automatic module, named after its jar (no module name of its own: see docs/later.md); in the public API
     // (physics.B2Utils: Vec2, Contact)
     requires transitive jbox2d.library;
-    // Annotations only, optional at run time; not transitive, so that a game compiles without apiguardian
-    requires static org.apiguardian.api;
+    // Annotations only (statuses of the API), optional at run time and at the compilation of a game; transitive as
+    // they annotate exported types (-Xlint:exports), as JUnit 5 does
+    requires static transitive org.apiguardian.api;
 
     requires jdk.jfr;
     // Provider of the jar file systems (ClasspathSource), only looked up at run time: named so that an image built

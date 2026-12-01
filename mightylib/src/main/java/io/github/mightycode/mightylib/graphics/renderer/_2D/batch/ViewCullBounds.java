@@ -1,9 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch;
 
-import org.apiguardian.api.API;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+
 import org.joml.Matrix4fc;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * The box of a batched draw for the view culling (DrawBatch2D.isCulled): a box in the space of the model (local,
@@ -54,12 +54,16 @@ public final class ViewCullBounds {
         return this;
     }
 
+    // The renderers clear the box through BatchAccess
+    static {
+        BatchAccess.setViewCullBounds(ViewCullBounds::clear);
+    }
+
     /**
      * Before the box of a draw is asked: no box, no margin, the model matrix of the draw (null: the identity), the
      * class of what draws.
      */
-    @API(status = INTERNAL)
-    public ViewCullBounds clear(Matrix4fc model, Class<?> owner) {
+    ViewCullBounds clear(Matrix4fc model, Class<?> owner) {
         hasBox = false;
         local = false;
         minX = minY = maxX = maxY = 0f;
@@ -75,8 +79,7 @@ public final class ViewCullBounds {
      * The world vectors of one pixel of the viewport of the draw, along the x of the screen (xx, xy) and its y (yx,
      * yy): what worldPerPixel and localPerPixel are computed from.
      */
-    @API(status = INTERNAL)
-    public ViewCullBounds pixelToWorld(float xx, float xy, float yx, float yy) {
+    ViewCullBounds pixelToWorld(float xx, float xy, float yx, float yy) {
         pixelXX = xx;
         pixelXY = xy;
         pixelYX = yx;

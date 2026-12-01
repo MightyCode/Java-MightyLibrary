@@ -205,7 +205,7 @@ public final class InputManager implements IInputManager {
         return axisInput.axisBinding().getAxis(this);
     }
 
-    // Set the axis to a value during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Set the axis to a value during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     @Override
     public void simulateAxis(InputAxis axis, float value, int ticks){
         int index = registry.index(axis);
@@ -372,7 +372,7 @@ public final class InputManager implements IInputManager {
         return actionConfigurations.values();
     }
 
-    // Press the action during a number of ticks (or InputSimulation.UNTIL_RELEASE) from the next tick
+    // Press the action during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     @Override
     public void simulatePress(InputAction action, int ticks) {
         simulation.press(registry.index(action), ticks);

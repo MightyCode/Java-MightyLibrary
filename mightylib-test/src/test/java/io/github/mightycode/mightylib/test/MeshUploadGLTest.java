@@ -10,7 +10,6 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import java.nio.ByteBuffer;
 
 import static io.github.mightycode.mightylib.test.BatchPictures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,13 +47,13 @@ class MeshUploadGLTest {
     }
 
     // The picture of the last drawAndUpload
-    private ByteBuffer picture;
+    private CapturedDrawing picture;
 
     private long drawAndUpload(Capture capture, Scene scene, MeshRenderer renderer) {
-        return uploadedBy(() -> picture = capture.draw(scene, renderer::display));
+        return uploadedBy(() -> picture = capture.draw(renderer::display));
     }
 
-    private static void assertSamePicture(Capture capture, ByteBuffer expected, ByteBuffer actual,
+    private static void assertSamePicture(Capture capture, CapturedDrawing expected, CapturedDrawing actual,
                                           ImageTolerance tolerance) {
         capture.assertSame(expected, actual, tolerance, "the picture of the mesh");
     }
@@ -62,13 +61,14 @@ class MeshUploadGLTest {
     @Test
     void aMeshDrawnAloneSendsItsLastValuesOnce(SceneRunner runner) {
         inScene(runner, scene -> {
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Pattern pattern = new Pattern();
                 MeshRenderer expected = texturedQuad(pattern, false, SLANTED);
                 MeshRenderer updated = texturedQuad(pattern, true, SQUARE);
                 Views.engine().setBatch2DMode(EBatch2DMode.OFF);
                 drawAndUpload(capture, scene, expected);
-                ByteBuffer wanted = picture;
+                CapturedDrawing wanted = picture;
 
                 // Two updates before the draw: nothing sent until it, then the last values once
                 long beforeDraw = uploadedBy(() -> {
@@ -102,13 +102,14 @@ class MeshUploadGLTest {
     @Test
     void aMeshDrawnByTheBatchSendsNothing(SceneRunner runner) {
         inScene(runner, scene -> {
-            try (Views.Scope ignored = Views.enter(scene); Capture capture = new Capture(scene)) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
                 Pattern pattern = new Pattern();
                 MeshRenderer expected = texturedQuad(pattern, false, SLANTED);
                 MeshRenderer updated = texturedQuad(pattern, true, SQUARE);
                 Views.engine().setBatch2DMode(EBatch2DMode.OFF);
                 drawAndUpload(capture, scene, expected);
-                ByteBuffer wanted = picture;
+                CapturedDrawing wanted = picture;
 
                 // What the batch sends for this quad, the mesh up to date
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);

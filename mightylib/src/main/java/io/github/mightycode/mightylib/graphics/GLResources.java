@@ -1,15 +1,14 @@
 package io.github.mightycode.mightylib.graphics;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.apiguardian.api.API;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.opengl.GL11.glFlush;
 
 import java.util.ArrayDeque;
@@ -31,7 +30,7 @@ import java.util.function.Supplier;
  * An element wanted now (urgent reference: renderer, loaded batch) is loaded before those only preloaded
  * (preloaded batch), and only the urgent ones keep a loading screen waiting.
  */
-public final class GLResources implements IGLElementSink {
+public final class GLResources {
     private static final long NANO_IN_MILLISECOND = 1000000L;
 
     private final long maxNanosPerFrame;
@@ -57,14 +56,12 @@ public final class GLResources implements IGLElementSink {
     // Strict resources: a GL element that fails is an error, not a warning (its fallback is used either way)
     private volatile boolean strict;
 
-    /** Strict resources (Resources.setStrict, set by the engine): a GL element that fails is reported as an error. */
-    @API(status = INTERNAL)
-    public void setStrict(boolean strict) {
+    // Strict resources (Resources.setStrict, set by the engine): a GL element that fails is reported as an error
+    void setStrict(boolean strict) {
         this.strict = strict;
     }
 
-    @API(status = INTERNAL)
-    public boolean isStrict() {
+    boolean isStrict() {
         return strict;
     }
 
@@ -229,8 +226,7 @@ public final class GLResources implements IGLElementSink {
      * The state shared by the elements of a type, created by the factory at the first call (main thread), one per
      * class, told when the loading is idle and deleted with GLResources.
      */
-    @API(status = INTERNAL)
-    public <T extends IGLSharedState> T shared(Class<T> type, Supplier<T> factory) {
+    <T extends IGLSharedState> T shared(Class<T> type, Supplier<T> factory) {
         IGLSharedState state = sharedStates.get(type);
         if (state == null) {
             state = factory.get();
@@ -243,7 +239,41 @@ public final class GLResources implements IGLElementSink {
         return type.cast(state);
     }
 
-    // ---- IGLElementSink: the GL elements held by the batches ----
+    // ---- The GL elements held by the batches (IGLElementSink, given to Resources by the engine) ----
+
+    // The other packages of the engine reach them through GraphicsAccess
+    static {
+        GraphicsAccess.setGLResources(new Access());
+    }
+
+    private static final class Access implements GraphicsAccess.IGLResourcesAccess {
+        @Override
+        public void setStrict(GLResources glResources, boolean strict) { glResources.setStrict(strict); }
+
+        @Override
+        public <T extends IGLSharedState> T shared(GLResources glResources, Class<T> type, Supplier<T> factory) {
+            return glResources.shared(type, factory);
+        }
+
+        @Override
+        public IGLElementSink elementSink(GLResources glResources) { return glResources.elementSink; }
+    }
+
+    private final IGLElementSink elementSink = new IGLElementSink() {
+        @Override
+        public GLElement acquire(DataType data, boolean urgent) { return GLResources.this.acquire(data, urgent); }
+
+        @Override
+        public void release(GLElement element, boolean urgent) { GLResources.this.release(element, urgent); }
+
+        @Override
+        public void fallbackDataLoaded(Map<Class<? extends DataType>, DataType> fallbacks) {
+            GLResources.this.fallbackDataLoaded(fallbacks);
+        }
+
+        @Override
+        public void dataReloaded(DataType data) { GLResources.this.dataReloaded(data); }
+    };
 
     /*
      * The elements of the fallback data that have one, shown in place of those that failed or are not loaded yet,
@@ -251,8 +281,7 @@ public final class GLResources implements IGLElementSink {
      * loaded now when it must be ready before anything is drawn (the program of the renderers), its failure then
      * stopping the program since nothing could replace it.
      */
-    @Override
-    public void fallbackDataLoaded(Map<Class<? extends DataType>, DataType> fallbacks) {
+    void fallbackDataLoaded(Map<Class<? extends DataType>, DataType> fallbacks) {
         for (Map.Entry<Class<? extends DataType>, DataType> entry : fallbacks.entrySet()) {
             DataType data = entry.getValue();
             Class<? extends GLElement> type = data.glElementType();
@@ -315,7 +344,7 @@ public final class GLResources implements IGLElementSink {
         return list;
     }
 
-    @Override
+    // Add a reference to the GL element of the data (created the first time); null if the data has none
     public GLElement acquire(DataType data, boolean urgent) {
         Class<? extends GLElement> type = data.glElementType();
         if (type == null)
@@ -339,8 +368,7 @@ public final class GLResources implements IGLElementSink {
     }
 
     // The failed elements made from this data are tried again with its new version
-    @Override
-    public void dataReloaded(DataType data) {
+    void dataReloaded(DataType data) {
         Iterator<GLElement> iterator = failedElements.iterator();
         while (iterator.hasNext()) {
             GLElement element = iterator.next();
@@ -357,7 +385,7 @@ public final class GLResources implements IGLElementSink {
         return addElementOrReturnIfPresent(type, type.cast(element), name, urgent);
     }
 
-    @Override
+    // Give back a reference added by acquire, with the same urgency
     public void release(GLElement element, boolean urgent) {
         releaseResource(element, urgent);
     }

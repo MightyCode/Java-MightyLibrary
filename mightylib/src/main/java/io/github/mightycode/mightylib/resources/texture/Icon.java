@@ -2,26 +2,22 @@ package io.github.mightycode.mightylib.resources.texture;
 
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
-import org.apiguardian.api.API;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.glfw.GLFWImage;
 
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
-
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 public final class Icon extends SingleSourceDataType {
     private int width;
     private int height;
 
     private BufferedImage tempImg;
-    private GLFWImage.Buffer buffer;
+    // RGBA, rows from the top; null until loaded
+    private ByteBuffer pixels;
 
     public Icon(String dataName, String path) {
         super(TYPE_SET_UP.MAIN_CONTEXT, dataName, path);
 
-        buffer = GLFWImage.create(1);
         tempImg = null;
     }
 
@@ -40,9 +36,9 @@ public final class Icon extends SingleSourceDataType {
         width = otherWidth;
         height = otherHeight;
 
-        GLFWImage.Buffer otherBuffer = other.buffer;
-        other.buffer = buffer;
-        buffer = otherBuffer;
+        ByteBuffer otherPixels = other.pixels;
+        other.pixels = pixels;
+        pixels = otherPixels;
     }
 
     public void setBufferedImage(BufferedImage img){
@@ -51,9 +47,9 @@ public final class Icon extends SingleSourceDataType {
 
     @Override
     protected boolean internLoad() {
-        int[] pixels = new int[tempImg.getHeight() * tempImg.getWidth()];
+        int[] argb = new int[tempImg.getHeight() * tempImg.getWidth()];
 
-        tempImg.getRGB(0, 0, tempImg.getWidth(), tempImg.getHeight(), pixels, 0, tempImg.getWidth());
+        tempImg.getRGB(0, 0, tempImg.getWidth(), tempImg.getHeight(), argb, 0, tempImg.getWidth());
 
         ByteBuffer byteBuffer = BufferUtils.createByteBuffer(tempImg.getWidth() * tempImg.getHeight() * 4);
 
@@ -62,7 +58,7 @@ public final class Icon extends SingleSourceDataType {
 
         for (int a = 0; a < height; ++a) {
             for (int b = 0; b < width; ++b) {
-                int pixel = pixels[a * width + b];
+                int pixel = argb[a * width + b];
                 byteBuffer.put((byte) ((pixel >> 16) & 0xFF));
                 byteBuffer.put((byte) ((pixel >> 8)  & 0xFF));
                 byteBuffer.put((byte) ((pixel        & 0xFF)));
@@ -72,8 +68,7 @@ public final class Icon extends SingleSourceDataType {
 
         byteBuffer.flip();
         tempImg = null;
-        GLFWImage iconGI = GLFWImage.create().set(width, height, byteBuffer);
-        buffer.put(0, iconGI);
+        this.pixels = byteBuffer;
 
         return true;
     }
@@ -81,12 +76,13 @@ public final class Icon extends SingleSourceDataType {
     public int getWidth(){ return width; }
     public int getHeight(){ return height; }
 
-    // For Window.setIcon; exposes a type of LWJGL, which the engine does not export (docs/later.md)
-    @API(status = INTERNAL)
-    public GLFWImage.Buffer getBuffer(){ return buffer; }
+    /** The pixels, RGBA (a byte per channel), rows from the top, read only; null until loaded. */
+    public ByteBuffer getPixels() {
+        return pixels == null ? null : pixels.asReadOnlyBuffer();
+    }
 
     @Override
     public void internUnload() {
-        buffer.clear();
+        pixels = null;
     }
 }

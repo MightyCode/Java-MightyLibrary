@@ -72,8 +72,8 @@ public final class BatchGeometry2D {
                                       float[] positions, float[] textures, float[] colors, int vertexCount,
                                       int color, int[] indices, int indexCount, Vector4fc region) {
         // Checked once for the draw, written at once (DrawBatch2D.triangles)
-        batch.triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color, indices,
-                indexCount, region);
+        BatchAccess.drawBatch().triangles(batch, state, layer, depth, model, positions, textures, colors, vertexCount,
+                color, indices, indexCount, region);
     }
 
     /**

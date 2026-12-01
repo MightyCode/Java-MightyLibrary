@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -48,7 +49,7 @@ public final class ConsoleGenCom extends BaseCommand {
                 .then(drive("detach", "The console in a window of its own (F2)", IConsoleService::detach))
                 .then(drive("attach", "The console back on the main window", IConsoleService::attach))
                 .then(literal("clear", "Clear the lines of the console").executes(context -> {
-                    ConsoleLog log = Views.engine().consoleLog();
+                    ConsoleLog log = consoleLog();
                     if (log == null)
                         return CommandResult.error("No console log");
                     // Below DEV, only for the source and the levels below: the developer keeps the log
@@ -57,13 +58,13 @@ public final class ConsoleGenCom extends BaseCommand {
                 }))
                 // The whole log (program output included) is for the developer
                 .then(literal("log", "The last lines of the log, with their id").level(ECommandLevel.DEV)
-                        .executes(context -> log(Views.engine().consoleLog(), DEFAULT_LOG_LINES, null))
+                        .executes(context -> log(consoleLog(), DEFAULT_LOG_LINES, null))
                         .then(literal("since", "The lines written after the line with this id")
                                 .then(argument("id", longValue(0, Long.MAX_VALUE), "Id of a line")
-                                        .executes(context -> log(Views.engine().consoleLog(), 0, context.get("id")))))
+                                        .executes(context -> log(consoleLog(), 0, context.get("id")))))
                         .then(argument("count", integer(1, Integer.MAX_VALUE),
                                 "Number of lines (" + DEFAULT_LOG_LINES + " by default)")
-                                .executes(context -> log(Views.engine().consoleLog(), context.get("count"), null))))
+                                .executes(context -> log(consoleLog(), context.get("count"), null))))
                 .then(literal("copy", "Copy the last lines of the console to the clipboard, as shown"
                         + " (the program output and the data only when they are shown)")
                         .option(Option.of("all", "Copy the program output and the data too, even when the console hides them")
@@ -107,13 +108,19 @@ public final class ConsoleGenCom extends BaseCommand {
         });
     }
 
+    // What the console of the engine shows, null without console nor debug mode
+    private static ConsoleLog consoleLog() {
+        return MainAccess.engine().consoleLog(Views.engine());
+    }
+
     private static CommandResult copy(CommandContext context, int count) {
         IConsoleService console = Views.engine().console();
         if (console == null)
             return status(null);
 
         // Commands run on the main thread just after their echo: the newest COMMAND line is this one, not copied
-        long echo = console.getLog().newestId(ConsoleLog.EType.COMMAND);
+        ConsoleLog log = consoleLog();
+        long echo = log == null ? 0 : log.newestId(ConsoleLog.EType.COMMAND);
         String text = console.copyLast(count, context.currentLevel(), context.has("all"),
                 echo > 0 ? echo - 1 : Long.MAX_VALUE);
         if (text.isEmpty())
@@ -160,7 +167,7 @@ public final class ConsoleGenCom extends BaseCommand {
 
     private CommandResult follow(boolean on) {
         Engine engine = Views.engine();
-        if (engine.consoleLog() == null)
+        if (MainAccess.engine().consoleLog(engine) == null)
             return CommandResult.error("No console log: enable the console or the debug mode");
         if (!commands().getCurrentSource().setFollowLog(on))
             return CommandResult.error("The source " + commands().getCurrentSource().name() + " can't follow the console log");

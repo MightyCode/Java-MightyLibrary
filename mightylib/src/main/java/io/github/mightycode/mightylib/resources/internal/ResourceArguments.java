@@ -121,7 +121,7 @@ public final class ResourceArguments {
                 String type = context.getOr(TYPE, ALL);
                 Set<String> names = new LinkedHashSet<>();
 
-                for (ResourceLoader loader : current.loaders()) {
+                for (ResourceLoader loader : ResourcesAccess.resources().loaders(current)) {
                     if (type.equals(ALL) || type.equals(loader.getResourceNameType()))
                         names.addAll(current.getResourceNames(loader.getType()));
                 }
@@ -201,7 +201,7 @@ public final class ResourceArguments {
     private static List<String> typeNames(Resources resources) {
         List<String> names = new ArrayList<>();
         names.add(ALL);
-        for (ResourceLoader loader : resources.loaders())
+        for (ResourceLoader loader : ResourcesAccess.resources().loaders(resources))
             names.add(loader.getResourceNameType());
         return names;
     }

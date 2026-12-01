@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.graphics.internal.IPendingDraws;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -66,8 +67,9 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
      * formats of its registry at the first call.
      */
     public static Batches2D of(Engine engine) {
-        return engine.glResources().shared(Batches2D.class, () -> new Batches2D(engine.config().getBatch2DMode(),
-                engine.config().isViewCulling2D(), engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
+        return GraphicsAccess.glResources().shared(engine.glResources(), Batches2D.class,
+                () -> new Batches2D(engine.config().getBatch2DMode(), engine.config().isViewCulling2D(),
+                        engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
     }
 
     // The formats whose vertex arrays are made with the buffers of each mode (the others at their first draw)
@@ -77,7 +79,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
     // The batches of the engine of these GL resources, created at its start
     public static Batches2D of(GLResources glResources) {
-        return glResources.shared(Batches2D.class, () -> {
+        return GraphicsAccess.glResources().shared(glResources, Batches2D.class, () -> {
             throw new IllegalStateException("The 2D batches are created at the start of the engine");
         });
     }
@@ -230,7 +232,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
     /** A batch of a view of this engine, named for the command batch (forgotten with its view). */
     public DrawBatch2D createBatch(String viewName) {
-        DrawBatch2D batch = new DrawBatch2D(this);
+        DrawBatch2D batch = BatchAccess.drawBatch().create(this);
         views.put(batch, viewName);
         return batch;
     }
@@ -242,7 +244,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     public JSONObject describe() {
         JSONArray viewArray = new JSONArray();
         for (Map.Entry<DrawBatch2D, String> view : views.entrySet())
-            viewArray.put(view.getKey().describe().put("view", view.getValue()));
+            viewArray.put(BatchAccess.drawBatch().describe(view.getKey()).put("view", view.getValue()));
 
         JSONArray contextArray = new JSONArray();
         for (BatchContext batchContext : contexts)
@@ -291,7 +293,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
         for (BatchContext batchContext : contexts) {
             if (batchContext.active() != null)
-                batchContext.active().discard();
+                BatchAccess.drawBatch().discard(batchContext.active());
             if (canDelete)
                 batchContext.delete(!batchContext.context().isDestroyed());
             if (batchContext.context().pendingDraws() == batchContext)

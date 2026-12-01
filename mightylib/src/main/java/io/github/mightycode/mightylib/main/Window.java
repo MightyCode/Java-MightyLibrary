@@ -2,19 +2,20 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.utils.Screenshot;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.apiguardian.api.API;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
+import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
-import static org.apiguardian.api.API.Status.INTERNAL;
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.system.MemoryStack.stackPush;
@@ -96,8 +97,7 @@ public final class Window {
      * Create the window and its OpenGL context, shared with the given one (the engine's hidden root context)
      * so that textures, buffers and programs are usable here too. On failure the window stays not created.
      */
-    @API(status = INTERNAL)
-    public void createNewWindow(GLContext shareWith){
+    void createNewWindow(GLContext shareWith){
         if (info.windowId != 0)
             destroyWindow();
 
@@ -338,12 +338,25 @@ public final class Window {
         // Wayland takes the icon from the .desktop file of the application
         if (!WindowPlatform.CanSetWindowIcon())
             return;
-        glfwSetWindowIcon(info.windowId, icon.getBuffer());
+        ByteBuffer pixels = icon.getPixels();
+        if (pixels == null) {
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "The icon " + icon.getDataName() + " is not loaded: not set");
+            return;
+        }
+        // GLFW copies the pixels during the call
+        try (GLFWImage.Buffer images = GLFWImage.malloc(1)) {
+            images.get(0).set(icon.getWidth(), icon.getHeight(), pixels);
+            glfwSetWindowIcon(info.windowId, images);
+        }
     }
 
     // The OpenGL context of this window, where the objects that are not shared (vertex arrays, framebuffers) live
-    @API(status = INTERNAL)
-    public GLContext getGLContext() { return glContext; }
+    GLContext getGLContext() { return glContext; }
+
+    // The other packages of the engine reach it through MainAccess
+    static {
+        MainAccess.setWindow(Window::getGLContext);
+    }
 
     // Make the OpenGL context of this window the current one
     public void bindWindow() {

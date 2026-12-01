@@ -1,10 +1,12 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -14,6 +16,7 @@ import org.joml.Vector2i;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -167,6 +170,43 @@ public final class SceneRunner {
         return CapturedImage.of(image);
     }
 
+    /**
+     * The drawing done offscreen, on {@link CapturedDrawing#DEFAULT_BACKGROUND}: see
+     * {@link #captureDrawing(int, Runnable)}.
+     */
+    public CapturedDrawing captureDrawing(Runnable drawing) {
+        return captureDrawing(CapturedDrawing.DEFAULT_BACKGROUND, drawing);
+    }
+
+    /**
+     * Runs the drawing (renderers' display, draws of the 2D batch) in the view of the scene, in a framebuffer of the
+     * virtual size of its window cleared to the opaque background (0xRRGGBB), then ends the view of its 2D batch (its
+     * draws sent, counted as its last frame: DrawBatch2D.lastFrameDraws) and reads the drawing back. No frame is
+     * displayed and the time does not move; the bound framebuffer, the viewport and the clear color are given back.
+     * Unlike capture, the result does not depend on the window: same size whatever the scale of the screen, alpha
+     * defined. On the thread of the engine (the test's).
+     */
+    public CapturedDrawing captureDrawing(int background, Runnable drawing) {
+        engine.requireStarted();
+        Scene scene = scene();
+        if (scene == null)
+            throw new IllegalStateException("No scene to draw in: start one first");
+
+        Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
+        try (Views.Scope ignored = Views.enter(scene)) {
+            ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
+                    ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
+                        // Even if the drawing throws: its draws go to the offscreen framebuffer, not to the next target
+                        try {
+                            drawing.run();
+                        } finally {
+                            BatchAccess.drawBatch().endView(scene.batch2D());
+                        }
+                    });
+            return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
+        }
+    }
+
     // ---- Inputs of the main window ----
 
     public IInputManager inputs() {
@@ -194,7 +234,7 @@ public final class SceneRunner {
     }
 
     public SceneRunner hold(InputAction action) {
-        return press(action, InputSimulation.UNTIL_RELEASE);
+        return press(action, Simulation.UNTIL_RELEASE);
     }
 
     public SceneRunner hold(String action) {
@@ -217,7 +257,7 @@ public final class SceneRunner {
     }
 
     public SceneRunner keyHold(int key) {
-        return key(key, InputSimulation.UNTIL_RELEASE);
+        return key(key, Simulation.UNTIL_RELEASE);
     }
 
     public SceneRunner keyRelease(int key) {
@@ -241,6 +281,17 @@ public final class SceneRunner {
     public SceneRunner click(int button, float x, float y) {
         mouse(x, y);
         inputs().getMouseManager().simulateButton(button, 1);
+        return this;
+    }
+
+    /** Holds the button (GLFW code) from the next tick until mouseRelease, wherever the cursor goes (drag). */
+    public SceneRunner mouseHold(int button) {
+        inputs().getMouseManager().simulateButton(button, Simulation.UNTIL_RELEASE);
+        return this;
+    }
+
+    public SceneRunner mouseRelease(int button) {
+        inputs().getMouseManager().simulateButtonRelease(button);
         return this;
     }
 

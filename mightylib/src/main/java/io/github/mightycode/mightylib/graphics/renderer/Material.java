@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindab
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
@@ -21,7 +22,6 @@ import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.apiguardian.api.API;
 
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
-import static org.apiguardian.api.API.Status.INTERNAL;
 
 /**
  * How things are drawn, shared by the renderers that draw them alike: the program (its fallback while it loads or
@@ -435,14 +435,18 @@ public final class Material implements IUniformTarget {
 
     // ---- 2D batches ----
 
+    // The 2D batch reaches its part through RendererAccess
+    static {
+        RendererAccess.setMaterial(Material::batchPart);
+    }
+
     /**
      * The id of the part of this material in the 2D batches of the table (its batch program, textures, state and
      * values), -1 when its draws can't be batched now: its program is not loaded, its shader has no batch equivalent
      * ("batch" in shaders.json), or the batch program is not loaded yet. Built again when the version, the program
      * or the table generation changes, otherwise an int read (asked at each batched draw). Main thread.
      */
-    @API(status = INTERNAL)
-    public int batchPart(BatchStateTable table) {
+    int batchPart(BatchStateTable table) {
         if (!shader.isLoaded())
             return -1;
         if (!batchShaderResolved)

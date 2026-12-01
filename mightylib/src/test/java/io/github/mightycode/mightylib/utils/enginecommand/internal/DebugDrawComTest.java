@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
 import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
 import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
@@ -33,7 +34,7 @@ class DebugDrawComTest {
     void setUp() {
         MainThreadTestAccess.setCurrentAsMain();
         draws = new DebugDraws(true);
-        draw = new DebugDraw2D(draws, new IView() {
+        draw = DebugAccess.debugDraw2D().create(draws, new IView() {
             @Override
             public Engine engine() {
                 return null;

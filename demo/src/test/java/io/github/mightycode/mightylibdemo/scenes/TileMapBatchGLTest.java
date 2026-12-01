@@ -2,15 +2,13 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
-import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.renderer.RenderState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
-import io.github.mightycode.mightylib.test.CapturedImage;
+import io.github.mightycode.mightylib.test.CapturedDrawing;
 import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.ImageTolerance;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -22,12 +20,8 @@ import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
-import org.lwjgl.BufferUtils;
-
-import java.nio.ByteBuffer;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.lwjgl.opengl.GL30C.*;
 
 /**
  * The tile map of Scene2D in the 2D batch (only its visible tiles written): the same picture as drawn alone, whatever
@@ -35,63 +29,17 @@ import static org.lwjgl.opengl.GL30C.*;
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class TileMapBatchGLTest {
-    // The picture of the drawing in a framebuffer of the size of the camera of the scene (also BatchStress2DGLTest)
-    static ByteBuffer capture(Scene scene, Runnable drawing) {
-        Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
-        int texture = glGenTextures();
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, (ByteBuffer) null);
-        int framebuffer = glGenFramebuffers();
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        int[] viewport = new int[4];
-        glGetIntegerv(GL_VIEWPORT, viewport);
-        GLContext.setViewport(0, 0, size.x, size.y);
-        RenderState.invalidateContextState();
-
-        glClearColor(0.2f, 0.3f, 0.4f, 1f);
-        GLContext.ClearColorAndDepth();
-        drawing.run();
-        scene.batch2D().endView();
-        ByteBuffer pixels = BufferUtils.createByteBuffer(size.x * size.y * 4);
-        glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(framebuffer);
-        GLContext.forgetTexture(texture);
-        glDeleteTextures(texture);
-        GLContext.setViewport(viewport[0], viewport[1], viewport[2], viewport[3]);
-        RenderState.invalidateContextState();
-        return pixels;
-    }
-
     // The same picture drawn two ways: no channel differs by more than 1 (the rounding of the vertices may differ)
     static final ImageTolerance SAME_PICTURE = ImageTolerance.STRICT.withChannelDifference(1);
     // A batched draw against the same draw alone: a few pixels of the edges may differ (also BatchStress2DGLTest)
     static final ImageTolerance BATCHED_PICTURE = SAME_PICTURE.withDifferentFraction(1 / 2000.0)
             .withReason("the vertices of a batched draw may be rounded otherwise than alone, at the edges");
 
-    // Two pictures of capture within the tolerance, their colors and their alpha; the comparison of the colors
-    static ImageComparison assertSamePicture(Scene scene, ByteBuffer expected, ByteBuffer actual,
-                                             ImageTolerance tolerance, String what) {
-        Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
-        ImageComparison colors = ImageComparison.compare(CapturedImage.ofGLPixels(size.x, size.y, expected),
-                CapturedImage.ofGLPixels(size.x, size.y, actual), tolerance);
-        colors.assertMatches(what);
-        ImageComparison.compare(CapturedImage.alphaOfGLPixels(size.x, size.y, expected),
-                CapturedImage.alphaOfGLPixels(size.x, size.y, actual), tolerance).assertMatches(what + ", alpha");
-        return colors;
-    }
-
-    // Pixels not of the clear color of capture
-    static int drawnPixels(ByteBuffer picture) {
-        int drawn = 0;
-        for (int i = 0; i < picture.capacity(); i += 4) {
-            if (Math.abs((picture.get(i) & 0xFF) - 51) > 2 || Math.abs((picture.get(i + 1) & 0xFF) - 77) > 2
-                    || Math.abs((picture.get(i + 2) & 0xFF) - 102) > 2)
-                ++drawn;
-        }
-        return drawn;
+    // Two drawings within the tolerance, their colors and their alpha; the comparison of the colors (also
+    // BatchStress2DGLTest)
+    static ImageComparison assertSamePicture(CapturedDrawing expected, CapturedDrawing actual, ImageTolerance tolerance,
+                                             String what) {
+        return actual.assertMatches(expected, tolerance, what);
     }
 
     // Puts the point of the map (in parts of its size) at the center of the screen, with this zoom and rotation
@@ -146,25 +94,25 @@ class TileMapBatchGLTest {
                     String at = "at " + view[0] + ", " + view[1] + " zoom " + view[2];
 
                     Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                    ByteBuffer expected = capture(scene, leftUp::display);
-                    assertTrue(drawnPixels(expected) > 1000, at);
-                    assertSamePicture(scene, expected, capture(scene, centered::display), SAME_PICTURE, at + " alone");
+                    CapturedDrawing expected = runner.captureDrawing(leftUp::display);
+                    assertTrue(expected.drawnPixels() > 1000, at);
+                    assertSamePicture(expected, runner.captureDrawing(centered::display), SAME_PICTURE, at + " alone");
 
                     Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                     EngineStats.endSecond(1, 1, 0, 0);
-                    capture(scene, leftUp::display);
+                    runner.captureDrawing(leftUp::display);
                     EngineStats.endSecond(1, 1, 0, 0);
                     double leftUpDrawn = EngineStats.toJson().getDouble("tilesDrawnPerFrame");
-                    ByteBuffer batched = capture(scene, centered::display);
+                    CapturedDrawing batched = runner.captureDrawing(centered::display);
                     EngineStats.endSecond(1, 1, 0, 0);
                     JSONObject stats = EngineStats.toJson();
                     assertEquals(leftUpDrawn, stats.getDouble("tilesDrawnPerFrame"), 0.0, at + ": tiles written");
-                    assertSamePicture(scene, expected, batched, BATCHED_PICTURE, at + " batched");
+                    assertSamePicture(expected, batched, BATCHED_PICTURE, at + " batched");
                 }
                 // Zoomed in: tiles left out, others written
                 look(camera, screen, mapSize, views[1]);
                 EngineStats.endSecond(1, 1, 0, 0);
-                capture(scene, centered::display);
+                runner.captureDrawing(centered::display);
                 EngineStats.endSecond(1, 1, 0, 0);
                 JSONObject stats = EngineStats.toJson();
                 assertTrue(stats.getDouble("tilesCulledPerFrame") > 0, stats.toString());
@@ -208,9 +156,9 @@ class TileMapBatchGLTest {
                     look(camera, screen, mapSize, view);
 
                     Views.engine().setBatch2DMode(EBatch2DMode.OFF);
-                    ByteBuffer alone = capture(scene, map::display);
+                    CapturedDrawing alone = runner.captureDrawing(map::display);
                     // Tiles on the screen, none out of the map
-                    int drawn = drawnPixels(alone);
+                    int drawn = alone.drawnPixels();
                     System.out.println("--Tile map at " + view[0] + ", " + view[1] + " zoom " + camera.getZoomLevel().x + ": "
                             + drawn + " pixels drawn");
                     if (view[0] < -1)
@@ -222,7 +170,7 @@ class TileMapBatchGLTest {
                             EBatch2DMode.INSTANCED}) {
                         Views.engine().setBatch2DMode(mode);
                         EngineStats.endSecond(1, 1, 0, 0);
-                        ByteBuffer batched = capture(scene, map::display);
+                        CapturedDrawing batched = runner.captureDrawing(map::display);
                         // The tiles written and those left out are the tiles of the map
                         EngineStats.endSecond(1, 1, 0, 0);
                         JSONObject stats = EngineStats.toJson();
@@ -236,7 +184,7 @@ class TileMapBatchGLTest {
                             assertEquals(0, stats.getDouble("tilesDrawnPerFrame"), mode.toString());
                         else
                             assertTrue(stats.getDouble("tilesDrawnPerFrame") > 0, mode.toString());
-                        assertSamePicture(scene, alone, batched, BATCHED_PICTURE,
+                        assertSamePicture(alone, batched, BATCHED_PICTURE,
                                 mode + " at " + view[0] + ", " + view[1] + " zoom " + view[2] + " rotation " + view[3]);
                     }
                 }
