@@ -385,6 +385,75 @@ class ApiLinksTest(TempDirTest):
             manual.load_api_index({"api": os.path.join(self.tmp, "nothing")})
 
 
+class CommandsPageTest(unittest.TestCase):
+    DATA = {"commands": [
+        {"id": "mightylib:zoom", "level": "user", "description": "Zoom of the camera",
+         "branches": [{"usage": "zoom <level>", "description": "Sets the zoom",
+                       "arguments": [{"name": "level", "type": "decimal 0.25..4", "optional": False,
+                                      "variadic": False, "description": "Zoom level"}],
+                       "options": [{"name": "camera", "values": [{"name": "name", "type": "word"}],
+                                    "repeatable": True, "description": "A camera | its name"}]},
+                      {"usage": "zoom", "arguments": [], "options": []}]},
+        {"id": "mightylib:as", "level": "dev",
+         "branches": [{"usage": "as <user|cheat|dev> <line...>",
+                       "arguments": [{"name": "level", "type": "choice", "values": ["user", "cheat", "dev"],
+                                      "optional": False, "variadic": False},
+                                     {"name": "line", "type": "command line", "optional": True, "variadic": True}],
+                       "options": [{"name": "timeout", "values": [{"name": "seconds", "type": "integer >= 1"}],
+                                    "repeatable": False, "default": 300, "description": "Seconds <max>"}]}]}]}
+
+    def page(self):
+        return manual.render_commands(self.DATA)
+
+    def test_sorted_by_identifier_with_their_level(self):
+        page = self.page()
+        self.assertLess(page.index("## mightylib:as"), page.index("## mightylib:zoom"))
+        self.assertIn("Level: `user`. Zoom of the camera", page)
+        self.assertIn("Level: `dev`.\n", page)
+
+    def test_usages(self):
+        page = self.page()
+        self.assertIn("| `zoom <level>` | Sets the zoom |", page)
+        self.assertIn("| `zoom` |  |", page)
+        self.assertIn("| `as <user|cheat|dev> <line...>` |  |", page)
+
+    def test_arguments_with_their_values_and_notes(self):
+        page = self.page()
+        self.assertIn("| `level` | choice: `user`, `cheat`, `dev` |  |", page)
+        self.assertIn("| `line` | command line | (optional, repeated) |", page)
+        self.assertIn("| `level` | decimal 0.25..4 | Zoom level |", page)
+
+    def test_options_repeatable_with_default(self):
+        page = self.page()
+        self.assertIn("| `--camera <name>` | `name` word | A camera \\| its name (repeatable) |", page)
+        self.assertIn("| `--timeout <seconds>` | `seconds` integer &gt;= 1 | Seconds &lt;max&gt; (default `300`) |", page)
+
+    def test_markdown_escaped(self):
+        self.assertEqual("a \\| b \\*c\\* &lt;d&gt; \\_e\\_", manual.markdown_text("a | b *c* <d> _e_"))
+        self.assertEqual("``a`b``", manual.markdown_code("a`b"))
+        self.assertEqual("`` `a ``", manual.markdown_code("`a"))
+
+    def test_generated_pages_or_waiting_pages(self):
+        tmp = tempfile.mkdtemp(prefix="manual-test-")
+        try:
+            write(os.path.join(tmp, "commands.json"), json.dumps(self.DATA))
+            pages = manual.render_generated(tmp)
+            self.assertEqual(self.page(), pages["reference/commands.md"])
+            os.remove(os.path.join(tmp, "commands.json"))
+            with self.assertRaises(manual.ManualError):
+                manual.render_generated(tmp)
+        finally:
+            shutil.rmtree(tmp)
+        waiting = manual.render_generated(None)
+        self.assertEqual(set(manual.GENERATED_PAGES), set(waiting))
+        self.assertIn("--no-api", waiting["reference/commands.md"])
+        self.assertTrue(waiting["reference/commands.md"].startswith("# Commands\n"))
+
+    def test_generated_pages_in_the_navigation(self):
+        reference = [entry for entry in manual.NAV if isinstance(entry, manual.Section)][0]
+        self.assertEqual(set(manual.GENERATED_PAGES), set(reference.pages))
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
@@ -502,10 +571,12 @@ class ApiTest(TempDirTest):
             self.stage_api("en")
 
     def test_maven_offline_unless_in_the_ci(self):
-        local = manual.maven_api_command("mvn", {})
-        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test", "-am", "compile",
-                          "javadoc:javadoc"], local)
-        self.assertEqual([part for part in local if part != "-o"], manual.maven_api_command("mvn", {"CI": "true"}))
+        local = manual.maven_api_command("mvn", {}, "/data dir")
+        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test,manual/examples", "-am",
+                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest",
+                          "-Dsurefire.failIfNoSpecifiedTests=false", "-Dmightylib.manual.out=/data dir"], local)
+        self.assertEqual([part for part in local if part != "-o"],
+                         manual.maven_api_command("mvn", {"CI": "true"}, "/data dir"))
 
     def test_failed_javadoc_is_a_failed_build(self):
         # Exit code 1 (build failed), not 2 (error); nothing built after it
@@ -543,6 +614,11 @@ class RealManualTest(unittest.TestCase):
         for entry in manual.NAV:
             page = entry.page if isinstance(entry, manual.Section) else entry
             self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+
+    def test_no_source_page_where_a_page_is_generated(self):
+        for lang in manual.LANGUAGES:
+            for page in manual.GENERATED_PAGES:
+                self.assertFalse(os.path.exists(os.path.join(manual.MANUAL_DIR, lang, *page.split("/"))), page)
 
     def test_every_translated_page_exists_in_the_reference_language(self):
         reference = set(manual._files(os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)))

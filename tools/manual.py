@@ -17,8 +17,9 @@ English pages it lacks, with a notice), each page goes through TRANSFORMS, a mkd
 target/manual/site/<VERSION>/<lang>/.
 
 The Javadoc of the library and of the test kit (English only) is generated first by Maven (paths of tools/scenario.py,
-offline unless the variable CI is set) and copied into reference/api/ and reference/test-api/ of every language;
---no-api writes a waiting page there instead (no Java needed). serve generates it once, at its start.
+offline unless the variable CI is set) and copied into reference/api/ and reference/test-api/ of every language; the
+same call runs the tests DATA_TESTS, which write the data of the generated pages (GENERATED_PAGES, in English in
+every language). --no-api writes waiting pages instead (no Java needed). serve generates them once, at its start.
 Exit codes: 0 ok, 1 build failed, 2 error (message on one line).
 """
 import argparse
@@ -68,8 +69,15 @@ API_DOCS = {
     "api": os.path.join(ROOT, "mightylib", "target", "reports", "apidocs"),
     "test-api": os.path.join(ROOT, "mightylib-test", "target", "reports", "apidocs"),
 }
-# The kit resolves the library from the reactor, and links its Javadoc (generated first)
-API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test", "-am", "compile", "javadoc:javadoc"]
+# One call of Maven for the Javadoc and the data of the generated pages. The kit resolves the library from the
+# reactor, and links its Javadoc (generated first); the other modules skip javadoc:javadoc (maven.javadoc.skip of
+# their pom). The tests that write the data run alone, off without the property DATA_PROPERTY
+DATA_TESTS = ("ManualCommandsTest",)
+DATA_PROPERTY = "mightylib.manual.out"
+API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test,manual/examples", "-am", "test", "javadoc:javadoc",
+                   "-Dtest=" + ",".join(DATA_TESTS), "-Dsurefire.failIfNoSpecifiedTests=false"]
+# Where those tests write their JSON
+DATA_DIR = os.path.join(OUT_DIR, "data")
 # Lines of the output of Maven shown when it fails
 MAVEN_TAIL = 40
 
@@ -93,9 +101,11 @@ class BuildError(ManualError):
 @dataclasses.dataclass(frozen=True)
 class Section:
     """An entry of the navigation that groups others: its first page names it (its title, so translated with it),
-    then its links, (title, path) each, to files of docs/ that are not pages (the Javadoc, titled in English)."""
+    then its other pages (paths, titled by their page), then its links, (title, path) each, to files of docs/ that
+    are not pages (the Javadoc, titled in English)."""
     page: str
     links: tuple = ()
+    pages: tuple = ()
 
 
 # The navigation, the same in every language, paths relative to the pages of a language (manual/<lang>/). The titles
@@ -109,7 +119,8 @@ NAV = (
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
-                                   ("Test kit API", "reference/test-api/index.html"))),
+                                   ("Test kit API", "reference/test-api/index.html")),
+            pages=("reference/commands.md",)),
 )
 
 
@@ -557,7 +568,7 @@ def language_nav(docs, nav=NAV):
     for entry in nav:
         if isinstance(entry, Section):
             title = page_title(os.path.join(docs, *entry.page.split("/")))
-            entries.append({title: [entry.page] + [{name: path} for name, path in entry.links]})
+            entries.append({title: [entry.page] + list(entry.pages) + [{name: path} for name, path in entry.links]})
         else:
             entries.append(entry)
     return entries
@@ -640,28 +651,32 @@ API_PLACEHOLDER = """<!DOCTYPE html>
 """
 
 
-def maven_api_command(mvn, environ):
-    """The command that generates the Javadoc: offline (the dependencies of the machine) unless in the CI."""
-    return [mvn, "-B", "-q"] + ([] if environ.get("CI") else ["-o"]) + API_MAVEN_GOALS
+def maven_api_command(mvn, environ, data_dir):
+    """The command that generates the Javadoc and the data of the generated pages (into data_dir): offline (the
+    dependencies of the machine) unless in the CI."""
+    return [mvn, "-B", "-q"] + ([] if environ.get("CI") else ["-o"]) + API_MAVEN_GOALS \
+        + ["-D%s=%s" % (DATA_PROPERTY, data_dir)]
 
 
 def generate_api():
-    """Runs Maven; False when it fails (a doclint warning included), after the end of its output. Raises when Maven
-    cannot be run (an error of the machine, not of the build)."""
+    """Runs Maven; False when it fails (a doclint warning or a failed test included), after the end of its output.
+    Raises when Maven cannot be run (an error of the machine, not of the build)."""
     environment = dict(os.environ)
     if scenario.MAVEN_JDK:
         environment["JAVA_HOME"] = scenario.MAVEN_JDK
-    print("manual: generating the Javadoc (Maven)", flush=True)
+    print("manual: generating the Javadoc and the data of the generated pages (Maven)", flush=True)
+    if os.path.exists(DATA_DIR):
+        shutil.rmtree(DATA_DIR)
     try:
-        result = subprocess.run(maven_api_command(scenario.MVN, os.environ), cwd=ROOT, env=environment,
+        result = subprocess.run(maven_api_command(scenario.MVN, os.environ, DATA_DIR), cwd=ROOT, env=environment,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as e:
         raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
     if result.returncode != 0:
         output = (result.stdout + result.stderr).strip().splitlines()
         print("\n".join(output[-MAVEN_TAIL:]), file=sys.stderr)
-        print("manual: the Javadoc failed (Maven, exit code %d); --no-api builds without it" % result.returncode,
-              file=sys.stderr)
+        print("manual: the Javadoc or the data of the generated pages failed (Maven, exit code %d); --no-api "
+              "builds without them" % result.returncode, file=sys.stderr)
         return False
     return True
 
@@ -688,6 +703,127 @@ def stage_api(docs, placeholder, api_docs=None):
             raise ManualError("no Javadoc in %s: build without --no-api" % _relative(source, ROOT))
         else:
             shutil.copytree(source, destination, copy_function=_javadoc_file)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Generated pages: written at each build into docs/ of every language, in English (as the Javadoc), from the JSON
+# the tests DATA_TESTS write into DATA_DIR. Never written by hand, never committed.
+
+GENERATED_WARNING = "<!-- Generated by tools/manual.py from %s, do not edit -->"
+WAITING_PAGE = "# {title}\n\nNot generated: build without --no-api.\n"
+
+
+def markdown_text(text):
+    """Plain text in Markdown (a cell of a table included): no HTML, no emphasis, no column."""
+    for char in "\\`*_[]|":
+        text = text.replace(char, "\\" + char)
+    return text.replace("<", "&lt;").replace(">", "&gt;").replace("\n", " ")
+
+
+def markdown_code(text):
+    """Inline code (the tables of Python-Markdown leave the | of code alone)."""
+    fence = "`"
+    while fence in text:
+        fence += "`"
+    padding = " " if text.startswith("`") or text.endswith("`") else ""
+    return "%s%s%s%s%s" % (fence, padding, text, padding, fence)
+
+
+def _type_text(value):
+    """The type of an argument or a value of an option, with its choices."""
+    text = markdown_text(value.get("type", ""))
+    if value.get("values"):
+        text += ": " + ", ".join(markdown_code(str(choice)) for choice in value["values"])
+    return text
+
+
+def _table(header, rows):
+    if not rows:
+        return []
+    lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return lines + [""]
+
+
+def _unique(items):
+    seen, result = set(), []
+    for item in items:
+        key = json.dumps(item, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result
+
+
+def render_commands(data):
+    """reference/commands.md from commands.json ({"commands": [help in JSON of each command]})."""
+    lines = ["# Commands", "", GENERATED_WARNING % "the help of the commands", "",
+             "Every command of the engine, as a developer sees it in the console: a game adds its own, and a player "
+             "only sees those of their level (`user`, then `cheat`, then `dev`). Each command gives the same help "
+             "with `help <command>` or `<command> --help`.", ""]
+    for command in sorted(data["commands"], key=lambda c: c["id"]):
+        lines += ["## %s" % markdown_text(command["id"]), "",
+                  "Level: %s." % markdown_code(command["level"]) +
+                  (" " + markdown_text(command["description"]) if command.get("description") else ""), ""]
+        branches = command.get("branches", [])
+        lines += _table(["Usage", "Description"],
+                        [[markdown_code(b["usage"]), markdown_text(b.get("description", ""))] for b in branches])
+        arguments = _unique(a for b in branches for a in b.get("arguments", []))
+        rows = []
+        for argument in arguments:
+            notes = [note for note, on in (("optional", argument.get("optional")),
+                                           ("repeated", argument.get("variadic"))) if on]
+            description = markdown_text(argument.get("description", ""))
+            if notes:
+                description = ("%s (%s)" % (description, ", ".join(notes))).strip()
+            rows.append([markdown_code(argument["name"]), _type_text(argument), description])
+        lines += _table(["Argument", "Type", "Description"], rows)
+        rows = []
+        for option in _unique(o for b in branches for o in b.get("options", [])):
+            words = " ".join(["--" + option["name"]] + ["<%s>" % v["name"] for v in option.get("values", [])])
+            values = "; ".join("%s %s" % (markdown_code(v["name"]), _type_text(v)) for v in option.get("values", []))
+            notes = []
+            if "default" in option:
+                notes.append("default %s" % markdown_code(json.dumps(option["default"])))
+            if option.get("repeatable"):
+                notes.append("repeatable")
+            description = markdown_text(option.get("description", ""))
+            if notes:
+                description = ("%s (%s)" % (description, ", ".join(notes))).strip()
+            rows.append([markdown_code(words), values, description])
+        lines += _table(["Option", "Values", "Description"], rows)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# {page relative to docs/: (its title, the file of DATA_DIR it comes from, the function that renders it)}
+GENERATED_PAGES = {
+    "reference/commands.md": ("Commands", "commands.json", render_commands),
+}
+
+
+def render_generated(data_dir):
+    """{page: Markdown} of the generated pages: rendered from data_dir, or waiting pages when data_dir is None."""
+    pages = {}
+    for page, (title, name, render) in GENERATED_PAGES.items():
+        if data_dir is None:
+            pages[page] = WAITING_PAGE.format(title=title)
+            continue
+        path = os.path.join(data_dir, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as e:
+            raise ManualError("cannot read %s (written by Maven): %s" % (_relative(path, ROOT), e))
+        pages[page] = render(data)
+    return pages
+
+
+def stage_generated(docs, pages):
+    for page, text in pages.items():
+        destination = os.path.join(docs, *page.split("/"))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        with open(destination, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -765,6 +901,7 @@ def build(langs, python, api):
     errors = []
     links = api_links(None if api == "none" else load_api_index())
     transforms = page_transforms(links)
+    generated = render_generated(None if api == "none" else DATA_DIR)
     for lang in langs:
         lang_dir = os.path.join(BUILD_DIR, lang)
         try:
@@ -772,6 +909,7 @@ def build(langs, python, api):
         except BuildError as e:
             errors.extend(e.messages)
         stage_api(os.path.join(lang_dir, "docs"), api == "none")
+        stage_generated(os.path.join(lang_dir, "docs"), generated)
     if errors:
         for message in errors:
             print("manual: %s" % message, file=sys.stderr)

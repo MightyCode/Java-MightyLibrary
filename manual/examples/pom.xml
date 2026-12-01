@@ -21,6 +21,9 @@
         <maven.deploy.skip>true</maven.deploy.skip>
         <!-- No complete jar (profile game-jar of the parent): the examples are not a game to distribute -->
         <assembly.skipAssembly>true</assembly.skipAssembly>
+        <!-- No Javadoc: tools/manual.py runs javadoc:javadoc with this module (for its data), only the library and
+             the kit publish theirs -->
+        <maven.javadoc.skip>true</maven.javadoc.skip>
         <!-- Profile analyse: the values of the engine (as the demo, this module does not inherit from the root pom) -->
         <mightylib.errorprone.args>-Xep:UnnecessaryParentheses:OFF -Xep:MissingSummary:OFF -Xep:EmptyBlockTag:OFF -Xep:InvalidLink:OFF -Xep:StringSplitter:OFF -Xep:InconsistentCapitalization:OFF -Xep:ReferenceEquality:OFF -Xep:EnumOrdinal:OFF</mightylib.errorprone.args>
         <mightylib.spotbugs.exclude>${maven.multiModuleProjectDirectory}/tools/spotbugs-exclude.xml</mightylib.spotbugs.exclude>
