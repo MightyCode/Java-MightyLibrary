@@ -3,6 +3,8 @@
 
   python tools/manual.py build [--lang en|fr] [--no-api]   Javadoc, preprocess manual/, build target/manual/site/
   python tools/manual.py serve [--port 8000] [--no-api]    build, serve on localhost, build again when manual/ changes
+  python tools/manual.py translations           pages of each translation: missing, out of date, up to date
+  python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -63,6 +65,9 @@ LANGUAGES = ("en", "fr")
 LANGUAGE_NAMES = {"en": "English", "fr": "Français"}
 # Notice at the top of a page shown in a language it is not translated to yet
 FALLBACK_NOTICES = {"fr": "Cette page n'est pas encore traduite ; voici la version anglaise."}
+# Notice at the top of a translated page whose English page changed since its translation ({href}: the English page)
+STALE_NOTICES = {"fr": 'La version anglaise de cette page a changé depuis sa traduction : '
+                       '<a href="{href}">version anglaise</a>.'}
 
 # The Javadoc published under reference/ of every language: {folder: what Maven generates there}
 API_DOCS = {
@@ -171,22 +176,150 @@ def _front_matter_end(lines):
     return 0
 
 
-def fallback_notice(text, page):
-    """The notice of an untranslated page, under its first title (the title stays first: it names the page)."""
-    notice = FALLBACK_NOTICES.get(page.lang)
-    if not page.fallback or notice is None:
-        return text
+def _insert_notice(text, kind, notice):
+    """An admonition without title under the first title of the page (the title stays first: it names the page)."""
     lines = text.split("\n")
     at = _front_matter_end(lines)
     while at < len(lines) and not lines[at].strip():
         at += 1
     if at < len(lines) and lines[at].startswith("# "):
         at += 1
-    block = ["", '!!! note ""', "    " + notice]
+    block = ["", '!!! %s ""' % kind, "    " + notice]
     if at < len(lines) and lines[at].strip():
         block.append("")
     lines[at:at] = block
     return "\n".join(lines)
+
+
+def fallback_notice(text, page):
+    """The notice of an untranslated page, under its first title."""
+    notice = FALLBACK_NOTICES.get(page.lang)
+    if not page.fallback or notice is None:
+        return text
+    return _insert_notice(text, "note", notice)
+
+
+# The fingerprint of the English text a translation was made from, in the front matter of the translated page
+TRANSLATION_KEY = "translation_of"
+TRANSLATION_HASH_LENGTH = 12
+
+
+def front_matter_value(text, key):
+    """The value of a key of the front matter (a line "key: value"), None without it."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    for line in lines[1:_front_matter_end(lines) - 1]:
+        if line.startswith(key + ":"):
+            return line[len(key) + 1:].strip().strip("\"'")
+    return None
+
+
+def translation_hash(text):
+    """The fingerprint of a page of the reference language: the first characters of the sha256 of its text without
+    its front matter, its line ends LF, the spaces at the end of its lines and its blank lines around removed (an
+    edit that changes nothing visible keeps it)."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    body = "\n".join(line.rstrip() for line in lines[_front_matter_end(lines):]).strip("\n")
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:TRANSLATION_HASH_LENGTH]
+
+
+def _page_url(path):
+    """The URL of a page relative to the root of its language (directory URLs of MkDocs)."""
+    url = path[:-len(".md")]
+    if url == "index" or url.endswith("/index"):
+        return url[:-len("index")]
+    return url + "/"
+
+
+def translation_state(text, reference_text):
+    """"missing" (no fingerprint), "stale" (the page of the reference language changed since) or "current"."""
+    stamp = front_matter_value(text, TRANSLATION_KEY)
+    if not stamp:
+        return "missing"
+    return "current" if stamp == translation_hash(reference_text) else "stale"
+
+
+def translation_notices(manual_dir):
+    """The transform that checks the fingerprint of each translated page against its page of the reference language
+    in manual_dir: missing = a problem of the build; stale = the translation kept, with a notice under its title and a
+    link to the English page."""
+
+    def transform(text, page):
+        if page.lang == REFERENCE_LANGUAGE or page.fallback:
+            return text
+        reference = os.path.join(manual_dir, REFERENCE_LANGUAGE, *page.path.split("/"))
+        if not os.path.isfile(reference):
+            return text
+        with open(reference, encoding="utf-8") as f:
+            state = translation_state(text, f.read())
+        if state == "missing":
+            raise ManualError("no %s in its front matter: python tools/manual.py stamp manual/%s/%s once translated"
+                              % (TRANSLATION_KEY, page.lang, page.path))
+        if state == "current":
+            return text
+        url = _page_url(page.path)
+        href = "../" * (url.count("/") + 1) + REFERENCE_LANGUAGE + "/" + url
+        return _insert_notice(text, "warning", STALE_NOTICES[page.lang].format(href=href))
+
+    return transform
+
+
+def stamp(path, manual_dir=None):
+    """Writes the fingerprint of the current page of the reference language into the front matter of the translated
+    page path (manual/<lang>/...): the rest of the page is left as it is. Returns the fingerprint."""
+    manual_dir = MANUAL_DIR if manual_dir is None else manual_dir
+    rel = os.path.relpath(os.path.abspath(path), manual_dir).replace(os.sep, "/")
+    lang, _, page = rel.partition("/")
+    if rel.startswith("..") or lang not in LANGUAGES or not page.endswith(".md"):
+        raise ManualError("%s is not a page of manual/<language>/" % path)
+    if lang == REFERENCE_LANGUAGE:
+        raise ManualError("%s is a page of the reference language: only translations are stamped" % path)
+    reference = os.path.join(manual_dir, REFERENCE_LANGUAGE, *page.split("/"))
+    if not os.path.isfile(reference) or not os.path.isfile(path):
+        raise ManualError("%s or its page of the reference language does not exist" % path)
+    with open(reference, encoding="utf-8") as f:
+        fingerprint = translation_hash(f.read())
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(newline)
+    end = _front_matter_end(lines)
+    entry = "%s: %s" % (TRANSLATION_KEY, fingerprint)
+    if end == 0:
+        lines[0:0] = ["---", entry, "---", ""] if lines and lines[0].strip() else ["---", entry, "---"]
+    else:
+        keys = [i for i in range(1, end - 1) if lines[i].startswith(TRANSLATION_KEY + ":")]
+        if keys:
+            lines[keys[0]] = entry
+        else:
+            lines.insert(end - 1, entry)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(newline.join(lines))
+    return fingerprint
+
+
+def translations_report(manual_dir=None):
+    """{language: {"missing": [...], "unstamped": [...], "stale": [...], "current": [...]}} of every translation:
+    pages of the reference language it lacks, translated pages without fingerprint, out of date, up to date."""
+    manual_dir = MANUAL_DIR if manual_dir is None else manual_dir
+    reference_dir = os.path.join(manual_dir, REFERENCE_LANGUAGE)
+    pages = [rel for rel in _files(reference_dir) if rel.endswith(".md")]
+    report = {}
+    for lang in LANGUAGES:
+        if lang == REFERENCE_LANGUAGE:
+            continue
+        states = {"missing": [], "unstamped": [], "stale": [], "current": []}
+        for rel in pages:
+            translated = os.path.join(manual_dir, lang, *rel.split("/"))
+            if not os.path.isfile(translated):
+                states["missing"].append(rel)
+                continue
+            with open(translated, encoding="utf-8") as f:
+                text = f.read()
+            with open(os.path.join(reference_dir, *rel.split("/")), encoding="utf-8") as f:
+                state = translation_state(text, f.read())
+            states["unstamped" if state == "missing" else state].append(rel)
+        report[lang] = states
+    return report
 
 
 # Included examples: [[example:File#region]] alone on its line. The regions are marked as in the JEP 413 (snippets
@@ -472,8 +605,9 @@ TRANSFORMS = [fallback_notice]
 
 def page_transforms(links=None):
     """The transforms of the build: the examples included first (their blocks of code are not read by the next
-    ones), the links to the API (an ApiLinks), then TRANSFORMS."""
-    return [include_examples(EXAMPLES_DIR)] + ([links] if links is not None else []) + TRANSFORMS
+    ones), the links to the API (an ApiLinks), the fingerprints of the translations, then TRANSFORMS."""
+    return [include_examples(EXAMPLES_DIR)] + ([links] if links is not None else []) \
+        + [translation_notices(MANUAL_DIR)] + TRANSFORMS
 
 
 def apply_transforms(text, page, transforms=None):
@@ -1020,6 +1154,20 @@ def clean():
     print("manual: %s deleted" % _relative(OUT_DIR, ROOT))
 
 
+def print_translations(report):
+    """The pages of each translation that need work, then the count of those up to date."""
+    titles = (("missing", "not translated (the English page is shown)"),
+              ("unstamped", "translated without fingerprint (the build fails): python tools/manual.py stamp"),
+              ("stale", "out of date (the English page changed since)"))
+    for lang, states in report.items():
+        print("%s: %d up to date" % (lang, len(states["current"])))
+        for state, title in titles:
+            if states[state]:
+                print("  %s:" % title)
+                for page in states[state]:
+                    print("    manual/%s/%s" % (lang, page))
+
+
 def main():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--no-venv", action="store_true", default=argparse.SUPPRESS,
@@ -1033,6 +1181,9 @@ def main():
     for command_parser in (build_parser, serve_parser):
         command_parser.add_argument("--no-api", action="store_true",
                                     help="no Javadoc (no Maven): a waiting page in its place")
+    commands.add_parser("translations", help="pages of each translation: missing, out of date, up to date")
+    stamp_parser = commands.add_parser("stamp", help="write the fingerprint of the English page into translated pages")
+    stamp_parser.add_argument("pages", nargs="+", help="translated pages (manual/fr/...), once translated")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
@@ -1045,7 +1196,12 @@ def main():
                 serve(args.port, python, api)
                 return 0
             return 0 if build([args.lang] if args.lang else list(LANGUAGES), python, api) else 1
-        if args.command == "lock":
+        if args.command == "translations":
+            print_translations(translations_report())
+        elif args.command == "stamp":
+            for page in args.pages:
+                print("manual: %s stamped %s" % (page, stamp(page)))
+        elif args.command == "lock":
             lock()
         else:
             clean()

@@ -471,6 +471,102 @@ class DemoScenesPageTest(unittest.TestCase):
         self.assertIn("| `demo:box2d` | Physics &lt;JBox2D&gt; |", page)
 
 
+class TranslationTest(TempDirTest):
+    ENGLISH = "---\ntitle: Scenes\n---\n\n# Scenes\n\nA scene.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.source("en", "concepts/scenes.md", self.ENGLISH)
+        self.fingerprint = manual.translation_hash(self.ENGLISH)
+
+    def french(self, text):
+        self.source("fr", "concepts/scenes.md", text)
+        return os.path.join(self.manual_dir, "fr", "concepts", "scenes.md")
+
+    def check(self, text):
+        transform = manual.translation_notices(self.manual_dir)
+        return transform(text, manual.Page("fr", "concepts/scenes.md"))
+
+    def test_fingerprint_of_the_text_only(self):
+        self.assertEqual(12, len(self.fingerprint))
+        self.assertEqual(self.fingerprint, manual.translation_hash("# Scenes\r\n\r\nA scene.   \r\n\r\n"))
+        self.assertEqual(self.fingerprint, manual.translation_hash("---\ntitle: Other\n---\n# Scenes\n\nA scene."))
+        self.assertNotEqual(self.fingerprint, manual.translation_hash("# Scenes\n\nA scene!\n"))
+
+    def test_current_translation_untouched(self):
+        text = "---\ntranslation_of: %s\n---\n\n# Scènes\n\nUne scène.\n" % self.fingerprint
+        self.assertEqual(text, self.check(text))
+
+    def test_stale_translation_kept_with_a_notice_and_a_link_to_the_english_page(self):
+        text = "---\ntranslation_of: 000000000000\n---\n\n# Scènes\n\nUne scène.\n"
+        notice = manual.STALE_NOTICES["fr"].format(href="../../../en/concepts/scenes/")
+        self.assertEqual("---\ntranslation_of: 000000000000\n---\n\n# Scènes\n\n!!! warning \"\"\n    %s\n\n"
+                         "Une scène.\n" % notice, self.check(text))
+
+    def test_link_to_the_english_home_page(self):
+        self.source("en", "index.md", "# Home\n")
+        transform = manual.translation_notices(self.manual_dir)
+        text = transform("---\ntranslation_of: x\n---\n# Accueil\n", manual.Page("fr", "index.md"))
+        self.assertIn('href="../en/"', text)
+        self.source("en", "guides/index.md", "# Guides\n")
+        text = transform("---\ntranslation_of: x\n---\n# Guides\n", manual.Page("fr", "guides/index.md"))
+        self.assertIn('href="../../en/guides/"', text)
+
+    def test_translation_without_fingerprint_refused(self):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.check("# Scènes\n")
+        self.assertIn("stamp manual/fr/concepts/scenes.md", caught.exception.messages[0])
+
+    def test_reference_language_and_fallback_pages_not_checked(self):
+        transform = manual.translation_notices(self.manual_dir)
+        self.assertEqual("# Scenes\n", transform("# Scenes\n", manual.Page("en", "concepts/scenes.md")))
+        self.assertEqual("# Scenes\n", transform("# Scenes\n", manual.Page("fr", "concepts/scenes.md", True)))
+
+    def test_stamp_only_changes_the_front_matter(self):
+        path = self.french("---\ntitle: Scènes\ntranslation_of: 000000000000\n---\n\n# Scènes\n\nUne scène.  \n")
+        self.assertEqual(self.fingerprint, manual.stamp(path, self.manual_dir))
+        self.assertEqual("---\ntitle: Scènes\ntranslation_of: %s\n---\n\n# Scènes\n\nUne scène.  \n"
+                         % self.fingerprint, read(path))
+        self.assertEqual("current", manual.translation_state(read(path), self.ENGLISH))
+
+    def test_stamp_adds_the_key_or_the_front_matter(self):
+        path = self.french("---\ntitle: Scènes\n---\n# Scènes\n")
+        manual.stamp(path, self.manual_dir)
+        self.assertEqual("---\ntitle: Scènes\ntranslation_of: %s\n---\n# Scènes\n" % self.fingerprint, read(path))
+        path = self.french("# Scènes\n")
+        manual.stamp(path, self.manual_dir)
+        self.assertEqual("---\ntranslation_of: %s\n---\n\n# Scènes\n" % self.fingerprint, read(path))
+
+    def test_stamp_keeps_windows_line_ends(self):
+        path = os.path.join(self.manual_dir, "fr", "concepts", "scenes.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"# Sc\r\n\r\nText.\r\n")
+        manual.stamp(path, self.manual_dir)
+        with open(path, "rb") as f:
+            self.assertEqual(("---\r\ntranslation_of: %s\r\n---\r\n\r\n# Sc\r\n\r\nText.\r\n"
+                              % self.fingerprint).encode(), f.read())
+
+    def test_stamp_refuses_other_pages(self):
+        self.french("# Scènes\n")
+        for path in (os.path.join(self.manual_dir, "en", "concepts", "scenes.md"),
+                     os.path.join(self.manual_dir, "fr", "missing.md"),
+                     os.path.join(self.tmp, "elsewhere.md")):
+            with self.assertRaises(manual.ManualError):
+                manual.stamp(path, self.manual_dir)
+
+    def test_report_of_each_translation(self):
+        self.source("en", "a.md", "# A\n")
+        self.source("en", "b.md", "# B\n")
+        self.source("en", "c.md", "# C\n")
+        self.source("fr", "a.md", "---\ntranslation_of: %s\n---\n# A\n" % manual.translation_hash("# A\n"))
+        self.source("fr", "b.md", "---\ntranslation_of: 000000000000\n---\n# B\n")
+        self.french("# Scènes\n")
+        report = manual.translations_report(self.manual_dir)
+        self.assertEqual({"fr": {"missing": ["c.md"], "unstamped": ["concepts/scenes.md"], "stale": ["b.md"],
+                                 "current": ["a.md"]}}, report)
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
@@ -631,6 +727,10 @@ class RealManualTest(unittest.TestCase):
         for entry in manual.NAV:
             page = entry.page if isinstance(entry, manual.Section) else entry
             self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+
+    def test_every_translated_page_has_its_fingerprint(self):
+        for lang, states in manual.translations_report().items():
+            self.assertEqual([], states["unstamped"], lang)
 
     def test_no_source_page_where_a_page_is_generated(self):
         for lang in manual.LANGUAGES:

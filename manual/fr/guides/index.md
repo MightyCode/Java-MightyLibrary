@@ -1,3 +1,7 @@
+---
+translation_of: f35be40151fd
+---
+
 # Guides
 
 Comment faire une tâche précise avec ce que le moteur fournit déjà : vous savez ce que vous voulez, un guide montre

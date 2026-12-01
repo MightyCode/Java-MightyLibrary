@@ -1,3 +1,7 @@
+---
+translation_of: 2c1d8080cfa2
+---
+
 # Référence
 
 La description exacte du moteur, à consulter plutôt qu'à lire du début à la fin.
