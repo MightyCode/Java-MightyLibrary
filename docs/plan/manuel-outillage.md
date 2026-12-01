@@ -101,3 +101,35 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/manual-tooling`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan », puis, après la fusion, le job `deploy` de `dev` réussi et le site en ligne à `https://mightycode.github.io/Java-MightyLibrary/` (redirection vers `dev/en/`, sélecteur vers `dev/fr/`).
+
+## Bilan
+### Fait
+- Étape 1 (`72fcb72b`) : `tools/manual.py` (`build`, `serve`, `lock`, `clean`, `--no-venv` avant ou après la commande), `tools/manual-requirements.in`/`.txt` (verrou universel `uv`, sha256), `manual/mkdocs.yml`, surcharge `manual/overrides/partials/alternate.html`, `.gitignore` (`.venv-manual/`).
+- Étape 2 (`c698c4b6`) : `tools/tests/test_manual.py`, 19 tests `unittest` sans MkDocs.
+- Étape 3 (`46d45170`) : jobs `manual` et `deploy` de `ci.yml`.
+- Étape 4 (`fd483fac`) : accueil et six index de section, en anglais et en français ; pages provisoires retirées.
+- Étape 5 (`bfaf824e`) : `docs/manuel.md`, `architecture.md` (« Manuel »), `debug-tools.md` (« Manuel »), `decisions.md`, `licence.md`, `later.md`, `current.md`, `CLAUDE.md`.
+
+### Écarts au plan
+- **Material for MkDocs 9.8.2 au lieu de la dernière 9.7.x** : la 9.8 (2026-10-24) est la suite de la ligne de maintenance (« primarily a security release », Python 3.11 au moins, aucun changement du sélecteur de langue, de la recherche ni des gabarits) ; 9.8.2 corrige une faille (dans le plugin `privacy`, non utilisé). Fin de vie annoncée : 5 mai 2027.
+- **Le prétraitement est arrivé dès l'étape 1** (repli et `TRANSFORMS` compris) : `build` en a besoin pour construire le français ; l'étape 2 n'a ajouté que les tests (et une retouche des lignes vides du bandeau).
+- **Configuration par langue en JSON qui hérite du fichier commun par `INHERIT`** (option de configuration de MkDocs, pas un plugin) : pas d'analyseur YAML hors de la bibliothèque standard, et les tests lisent le fichier généré par `json`. Les chemins relatifs (dont `theme.custom_dir`) sont tous dans le fichier généré : MkDocs les résout depuis lui.
+- **Extension `tables` ajoutée** (tableau « Where to go » de l'accueil).
+- **Navigation** : une liste de pages (un onglet par index de section, titre tiré de la page), pas de sections à libellé : un libellé de `nav` serait commun aux langues. Traduction des libellés quand une section aura des sous-pages : `later.md`, « Manuel : générateur ». L'accueil s'appelle Home/Accueil dans la navigation par `title:` de son en-tête YAML.
+- **Bandeau sous le premier titre** (pas au-dessus) : le titre reste le premier élément de la page ; admonition `note` sans titre.
+- **Test en plus** : aucune page n'existe en français seulement (`RealManualTest`), en plus de l'accueil de chaque langue.
+- **Actions** : `actions/setup-python@v7`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5` (dernières versions majeures) ; `actions/checkout@v5` comme le job `test`. Le job `deploy` a `concurrency: pages` (un déploiement à la fois).
+- Bandeaux d'avertissement de Material (fin de vie, MkDocs 2.0) coupés à la construction (`NO_MKDOCS_2_WARNING=1`) : connus, notés dans `decisions.md`.
+
+### Vérifié
+- `build` : réussit, `target/manual/site/index.html` redirige vers `dev/en/`, `dev/en/` et `dev/fr/` existent ; un lien vers une page absente et une ancre absente font échouer (code 1, deux avertissements en mode strict).
+- `--no-venv` : construction avec le Python du venv lancé directement, option avant et après la commande.
+- `serve` (panneau navigateur) : la racine redirige vers `dev/en/` ; le sélecteur passe de `dev/en/details/` à `dev/fr/details/` (page de test de l'étape 1, anglaise seulement, affichée en français avec son bandeau et l'interface en français) ; reconstruction après modification d'un fichier de `manual/` ; squelette : onglets traduits (Accueil, Premiers pas, Concepts, Guides, Extension, Recettes, Référence), liens du sélecteur relatifs vers la même page, recherche en français (« moteur ») et en anglais (« injection »), bascule clair/sombre (palette du système au départ).
+- Tests : `python -m unittest discover -s tools/tests` (19 OK).
+- CI de la branche : job `manual` réussi, job `deploy` sauté (hors de `dev`).
+
+### À vérifier par l'utilisateur
+- **Réglages GitHub, avant la fusion** : Settings → Pages → Source « GitHub Actions » ; Settings → Environments → `github-pages` → Deployment branches and tags : ajouter `dev`.
+- Site local (`python tools/manual.py serve`, puis `http://localhost:8000/`) : navigation par onglets (fenêtre assez large), sélecteur de langue sur la même page, recherche dans chaque langue, bascule clair/sombre. Bandeau d'une page non traduite : supprimer localement une page française (par exemple `manual/fr/recipes/index.md`), la page « Recipes » du site français montre la page anglaise avec le bandeau, puis la restaurer (`git checkout manual/fr`).
+- **Polices** : Material charge Roboto depuis Google Fonts (adresse IP des visiteurs envoyée à Google). Noté dans `later.md` (« Distribution et versions ») ; à trancher (polices du système par `theme.font: false`, ou servies par le site) si le site doit être connu avant.
+- Après la fusion (discussion B) : job `deploy` de `dev` réussi, `https://mightycode.github.io/Java-MightyLibrary/` redirige vers `dev/en/`, sélecteur vers `dev/fr/`.
