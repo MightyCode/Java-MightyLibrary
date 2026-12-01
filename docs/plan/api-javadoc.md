@@ -94,3 +94,32 @@ Aucune scène : rien ne change au moteur à l'exécution.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/api-javadoc`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (un commit par étape)
+1. Plugin Javadoc 3.12.0 (version dans `base-parent`), doclint `all,-missing` + `failOnWarnings` ; bibliothèque en mode module (packages exportés seuls), kit limité à son package, lié à la bibliothèque par `-linkoffline ../api/` ; 8 erreurs doclint corrigées ; Javadoc de `module-info.java` réécrite pour l'utilisateur (note des ressources sans `opens` gardée en `//`).
+2. `tools/manual.py` : Maven lancé par `build` (`-o` sauf `CI`), copie dans `reference/api/` et `reference/test-api/` des deux langues, `--no-api` et sa page d'attente, `serve` qui génère une fois ; `reference/index.md` en/fr ; job `manual` de la CI avec Java 21 ; tests Python (nav, copie, page d'attente, commande Maven, pages de `NAV`).
+3. Liste des packages `EXPERIMENTAL` dans la Javadoc du module, vérifiée par `ApiStatusTest` ; feuille de style ajoutée à celle du JDK, en-tête « Manual », pied « © MightyCode ».
+4. Javadoc des 63 `package-info` exportés.
+5. Javadoc des 126 types publics des packages `STABLE` qui n'en avaient pas (113 de premier niveau, 13 imbriqués ; les `//` qui décrivaient déjà le type devenus sa Javadoc) ; `PublicJavadocTest` (rouge avant : les 126 types listés ; tests du scanner sur de petites sources, dont un type public sans Javadoc).
+6. Docs : `CLAUDE.md`, `decisions.md`, `bonnes-pratiques.md` (point 16), `architecture.md`, `debug-tools.md`, `manuel.md`, `current.md`, `later.md`, `licence.md`, commentaire Error Prone du `pom.xml`.
+
+### Écarts au plan
+- **Pas de groupes Stable / Experimental** : avec un seul module, `index.html` redirige vers la page du module et `-group` est sans effet (essayé, option bien passée). Décidé avec l'utilisateur : liste des packages `EXPERIMENTAL` écrite dans la Javadoc de `module-info.java`, vérifiée par `ApiStatusTest` ; `manual.py` ne calcule aucun groupe, pas de propriété Maven.
+- **Navigation écrite par langue** (décidé avec l'utilisateur) : une section exige un titre écrit dans `nav` ; `manual/mkdocs.yml` n'a plus de `nav`, `NAV` de `manual.py` l'écrit dans le `mkdocs.yml` de chaque langue, le titre d'une section tiré de sa page (« Référence » en français). La ligne « Libellés de section traduits » de `later.md` est donc supprimée.
+- **Options communes du plugin dans le `pluginManagement` du pom racine** (et non répétées dans les deux modules) ; la feuille de style dans `mightylib/src/main/javadoc/`, lue aussi par le kit (`javadocDirectory`).
+- **`--link-modularity-mismatch info`** pour le kit : javadoc avertit qu'un code du classpath lie une Javadoc en module ; les liens sont justes (vérifiés), l'avertissement aurait fait échouer `failOnWarnings`.
+- **Fichiers Markdown de la Javadoc** (`legal/jquery.md`, `legal/jqueryUI.md`) copiés en `.md.txt` : sinon MkDocs en fait des pages (hors navigation : échec en `--strict`). Avis gardés et publiés (`licence.md`).
+- **Pied de page** « © MightyCode » : celui du plugin disait « All rights reserved », contraire à la GPL v3 du projet.
+- **`show` = `protected`** (le plan ne le disait pas) : les accroches des classes extensibles sont publiées.
+
+### Vérifié
+- `mvn -o -q -pl mightylib,mightylib-test -am compile javadoc:javadoc` sans erreur ni avertissement ; aucun package `internal` dans `mightylib/target/reports/apidocs` (64 lignes d'`element-list` : le module et 63 packages) ; liens du kit vers la bibliothèque relatifs (`../../…/api/io.github.mightycode.mightylib/…`), un lien suivi sur le serveur local (200).
+- `mvn -o -q test` vert (tous modules, GL compris) ; `PublicJavadocTest` rouge avant l'étape 5, vert après ; `ApiStatusTest` rouge sur une liste privée d'un package.
+- `python -m unittest discover -s tools/tests` (33 tests) ; `python tools/manual.py build` et `build --no-api` sans erreur.
+- Navigateur intégré (`serve`) : page du module en français avec le style (barre indigo, lien « MANUAL »), lien « Manual » qui ramène à `dev/fr/reference/` ; nav : section « Référence » avec « API » et « Test kit API ».
+
+### À vérifier à la main (utilisateur)
+- `python tools/manual.py serve`, puis `http://localhost:8000/dev/en/` et `/dev/fr/` : onglet Reference → API et Test kit API dans les deux langues ; page du module (statuts expliqués, liste des packages expérimentaux, descriptions des packages) ; `@API(status=EXPERIMENTAL)` affiché sur la page d'un package expérimental (`network`) ; lien « Manual » de retour depuis une page profonde des deux Javadoc ; lisibilité du style (polices, couleurs, tableaux, recherche).
+- Relecture des Javadoc écrites (texte pour l'utilisateur du jar) : `git diff dev -- mightylib/src/main/java`.
+- Après la fusion sur `dev` : le job `manual` de la CI (Maven en ligne, Java 21) et le site publié.
