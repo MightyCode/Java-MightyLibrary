@@ -262,6 +262,129 @@ class IncludeExamplesTest(TempDirTest):
         self.assertEqual(["fr/p.md: first", "fr/p.md: second", "fr/p.md: third"], caught.exception.messages)
 
 
+def write_index(folder, name, entries):
+    write(os.path.join(folder, "%s-search-index.js" % name),
+          "%sSearchIndex = %s;updateSearchResults();" % (name, json.dumps(entries)))
+
+
+class ApiLinksTest(TempDirTest):
+    CAMERA = "io.github.mightycode.mightylib.scenes.camera"
+
+    def setUp(self):
+        super().setUp()
+        library, kit = os.path.join(self.tmp, "library"), os.path.join(self.tmp, "kit")
+        write_index(library, "package", [{"l": "All Packages", "u": "allpackages-index.html"},
+                                         {"m": "mightylib", "l": self.CAMERA},
+                                         {"m": "mightylib", "l": "io.github.mightycode.mightylib.resources"},
+                                         {"m": "mightylib", "l": "io.github.mightycode.mightylib.other"}])
+        write_index(library, "type", [{"l": "All Classes and Interfaces", "u": "allclasses-index.html"},
+                                      {"p": self.CAMERA, "l": "Camera2D"},
+                                      {"p": "io.github.mightycode.mightylib.resources", "l": "Resources"},
+                                      {"p": "io.github.mightycode.mightylib.resources",
+                                       "l": "Resources.AllResourcesMethod"},
+                                      {"p": "io.github.mightycode.mightylib.resources", "l": "Shared"}])
+        write_index(library, "member", [
+            {"p": self.CAMERA, "c": "Camera2D", "l": "Camera2D(WindowInfo, Vector2f)",
+             "u": "%3Cinit%3E(io.github.mightycode.mightylib.main.WindowInfo,org.joml.Vector2f)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(float)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(Vector2f)", "u": "setZoomLevel(org.joml.Vector2f)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "ZOOM_MAX"},
+            {"p": "io.github.mightycode.mightylib.resources", "c": "Resources.AllResourcesMethod",
+             "l": "AllResourcesMethod()", "u": "%3Cinit%3E()"}])
+        write_index(kit, "package", [{"l": "All Packages", "u": "allpackages-index.html"},
+                                     {"l": "io.github.mightycode.mightylib.test"}])
+        write_index(kit, "type", [{"p": "io.github.mightycode.mightylib.test", "l": "SceneRunner"},
+                                  {"p": "io.github.mightycode.mightylib.test", "l": "Shared"}])
+        write_index(kit, "member", [{"p": "io.github.mightycode.mightylib.test", "c": "SceneRunner",
+                                     "l": "frames(int)"}])
+        self.index = manual.load_api_index({"api": library, "test-api": kit})
+
+    def link(self, text, path="index.md"):
+        return manual.api_links(self.index)(text, manual.Page("en", path))
+
+    def errors(self, text):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.link(text)
+        return caught.exception.messages
+
+    CAMERA_PAGE = "reference/api/mightylib/io/github/mightycode/mightylib/scenes/camera/Camera2D.html"
+
+    def test_type(self):
+        self.assertEqual("See [`Camera2D`](%s)." % self.CAMERA_PAGE, self.link("See [[api:Camera2D]]."))
+
+    def test_member_by_its_name_is_its_first_overload(self):
+        self.assertEqual("[`Camera2D.setZoomLevel()`](%s#setZoomLevel%%28float%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel]]"))
+
+    def test_exact_signature(self):
+        self.assertEqual("[`Camera2D.setZoomLevel()`](%s#setZoomLevel%%28org.joml.Vector2f%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel(Vector2f)]]"))
+        self.assertEqual(self.link("[[api:Camera2D#setZoomLevel(Vector2f)]]"),
+                         self.link("[[api:Camera2D#setZoomLevel( Vector2f )]]"))
+
+    def test_field_and_constructor(self):
+        self.assertEqual("[`Camera2D.ZOOM_MAX`](%s#ZOOM_MAX)" % self.CAMERA_PAGE, self.link("[[api:Camera2D#ZOOM_MAX]]"))
+        self.assertIn("[`Camera2D()`](%s#%%3Cinit%%3E%%28io.github" % self.CAMERA_PAGE,
+                      self.link("[[api:Camera2D#Camera2D]]"))
+
+    def test_missing_overload_lists_the_others(self):
+        message = self.errors("[[api:Camera2D#setZoomLevel(int)]]")[0]
+        self.assertIn("no member setZoomLevel(int)", message)
+        self.assertIn("setZoomLevel(float), setZoomLevel(Vector2f)", message)
+
+    def test_missing_type_and_member(self):
+        self.assertIn("no type Camera3D", self.errors("[[api:Camera3D]]")[0])
+        self.assertIn("no member zoom in", self.errors("[[api:Camera2D#zoom]]")[0])
+
+    def test_qualified_name(self):
+        self.assertEqual("[`Camera2D`](%s)" % self.CAMERA_PAGE,
+                         self.link("[[api:io.github.mightycode.mightylib.scenes.camera.Camera2D]]"))
+
+    def test_simple_name_in_the_library_and_the_kit_is_ambiguous(self):
+        message = self.errors("[[api:Shared]]")[0]
+        self.assertIn("io.github.mightycode.mightylib.resources.Shared", message)
+        self.assertIn("io.github.mightycode.mightylib.test.Shared", message)
+        self.assertIn("reference/test-api/io/github/mightycode/mightylib/test/Shared.html",
+                      self.link("[[api:io.github.mightycode.mightylib.test.Shared]]"))
+
+    def test_type_of_the_kit_without_module(self):
+        self.assertEqual("[`SceneRunner.frames()`](reference/test-api/io/github/mightycode/mightylib/test/"
+                         "SceneRunner.html#frames%28int%29)", self.link("[[api:SceneRunner#frames]]"))
+
+    def test_nested_type(self):
+        self.assertEqual("[`Resources.AllResourcesMethod`](reference/api/mightylib/io/github/mightycode/mightylib/"
+                         "resources/Resources.AllResourcesMethod.html)", self.link("[[api:Resources.AllResourcesMethod]]"))
+
+    def test_text_of_the_link(self):
+        self.assertEqual("[the zoom](%s#setZoomLevel%%28float%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel|the zoom]]"))
+
+    def test_relative_from_a_deep_page(self):
+        self.assertEqual("[`Camera2D`](../../%s)" % self.CAMERA_PAGE, self.link("[[api:Camera2D]]", "guides/a/b.md"))
+
+    def test_code_ignored(self):
+        text = "```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [[api:Camera2D]]."
+        self.assertEqual("```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [`Camera2D`](%s)."
+                         % self.CAMERA_PAGE, self.link(text))
+
+    def test_every_broken_link_of_a_page_listed(self):
+        self.assertEqual(2, len(self.errors("[[api:A]] and [[api:B]]\n[[api:Camera2D]]")))
+
+    def test_no_api_shows_the_text_without_link_and_counts(self):
+        links = manual.api_links(None)
+        page = manual.Page("en", "index.md")
+        self.assertEqual("`Camera2D` `Camera2D.setZoomLevel()` zoom `Camera2D.ZOOM_MAX`",
+                         links("[[api:Camera2D]] [[api:Camera2D#setZoomLevel(float)]] [[api:Camera2D#x|zoom]] "
+                               "[[api:io.github.Camera2D#ZOOM_MAX]]", page))
+        self.assertEqual(4, links.unchecked)
+        links("[[api:Missing]]", page)
+        self.assertEqual(5, links.unchecked)
+
+    def test_unreadable_index(self):
+        with self.assertRaises(manual.ManualError):
+            manual.load_api_index({"api": os.path.join(self.tmp, "nothing")})
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)

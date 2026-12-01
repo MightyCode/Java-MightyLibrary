@@ -28,6 +28,7 @@ import hashlib
 import http.server
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -306,13 +307,162 @@ def include_examples(examples_dir):
     return transform
 
 
+# Links to the API: [[api:Type]], [[api:Type#member]], [[api:Type#member(Signature)]], [[api:package.Type...]],
+# with |text to change the text of the link
+API_LINK = re.compile(r"\[\[api:(?P<target>[^\]|]+)(?:\|(?P<text>[^\]]+))?\]\]")
+INLINE_CODE = re.compile(r"(`+).+?\1")
+
+
+@dataclasses.dataclass(frozen=True)
+class ApiType:
+    """A type of the published API: the folder of its Javadoc (a key of API_DOCS), its module (None outside a
+    module), its package and its name in it (Outer.Inner for a nested type), and its members (label, anchor) in
+    the order of the index."""
+    folder: str
+    module: object
+    package: str
+    name: str
+    members: tuple = ()
+
+    @property
+    def qualified(self):
+        return self.package + "." + self.name
+
+    def page(self):
+        """Its page, relative to docs/."""
+        parts = ["reference", self.folder] + ([self.module] if self.module else []) + self.package.split(".")
+        return "/".join(parts + [self.name + ".html"])
+
+
+def _search_index(path):
+    """The entries of a search index of the Javadoc (name = [...];updateSearchResults();)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        return json.loads(text[text.index("=") + 1:text.rindex("]") + 1])
+    except (OSError, ValueError) as e:
+        raise ManualError("cannot read the index of the Javadoc %s: %s" % (_relative(path, ROOT), e))
+
+
+def load_api_index(api_docs=None):
+    """The types of the published API, those of the library first, then those of the kit (order of API_DOCS)."""
+    types = []
+    for folder, source in (API_DOCS if api_docs is None else api_docs).items():
+        modules = {entry["l"]: entry.get("m") for entry in _search_index(os.path.join(source, "package-search-index.js"))}
+        members = {}
+        for entry in _search_index(os.path.join(source, "member-search-index.js")):
+            members.setdefault((entry["p"], entry["c"]), []).append((entry["l"], entry.get("u", entry["l"])))
+        for entry in _search_index(os.path.join(source, "type-search-index.js")):
+            if "p" in entry:
+                package, name = entry["p"], entry["l"]
+                types.append(ApiType(folder, modules.get(package), package, name,
+                                     tuple(members.get((package, name), ()))))
+    return types
+
+
+def _member_name(label):
+    return label.split("(", 1)[0]
+
+
+class ApiLinks:
+    """The transform that turns each [[api:...]] (outside code) into a link to the Javadoc. index: load_api_index,
+    or None without the Javadoc (--no-api): the text of the link alone, not checked, counted in unchecked."""
+
+    def __init__(self, index):
+        self.index = index
+        self.unchecked = 0
+
+    def resolve(self, target):
+        """(text, page relative to docs/ with its anchor) of a target. Raises ManualError."""
+        type_name, _, member = target.strip().partition("#")
+        type_name, member = type_name.strip(), member.strip()
+        found = [api_type for api_type in self.index if type_name in (api_type.name, api_type.qualified)]
+        if not found:
+            raise ManualError("no type %s in the published API" % type_name)
+        if len(found) > 1:
+            raise ManualError("%s is ambiguous: %s" % (type_name, ", ".join(t.qualified for t in found)))
+        api_type = found[0]
+        if not member:
+            return "`%s`" % api_type.name, api_type.page()
+        if "(" in member:
+            wanted = member.replace(" ", "")
+            matches = [m for m in api_type.members if m[0].replace(" ", "") == wanted]
+        else:
+            matches = [m for m in api_type.members if _member_name(m[0]) == member]
+        if not matches:
+            overloads = [m[0] for m in api_type.members if _member_name(m[0]) == _member_name(member)]
+            raise ManualError("no member %s in %s%s" % (member, api_type.qualified,
+                                                         " (it has: %s)" % ", ".join(overloads) if overloads else ""))
+        label, anchor = matches[0]
+        name = _member_name(label)
+        if anchor.startswith("%3Cinit%3E"):
+            text = "`%s()`" % api_type.name
+        elif "(" in label:
+            text = "`%s.%s()`" % (api_type.name, name)
+        else:
+            text = "`%s.%s`" % (api_type.name, name)
+        # Parentheses in the anchor: encoded, a Markdown destination ends at a parenthesis
+        return text, api_type.page() + "#" + anchor.replace("(", "%28").replace(")", "%29")
+
+    @staticmethod
+    def _default_text(target):
+        type_name, _, member = target.strip().partition("#")
+        type_name = type_name.strip().split(".")
+        # A qualified name shows its type alone (the first part that starts with an uppercase letter)
+        start = next((i for i, part in enumerate(type_name) if part[:1].isupper()), len(type_name) - 1)
+        shown = ".".join(type_name[start:])
+        member = member.strip()
+        if not member:
+            return "`%s`" % shown
+        if "(" in member:
+            return "`%s.%s()`" % (shown, _member_name(member))
+        return "`%s.%s`" % (shown, member)
+
+    def __call__(self, text, page):
+        lines = text.split("\n")
+        errors = []
+
+        def replace(match):
+            target, given = match.group("target"), match.group("text")
+            if self.index is None:
+                self.unchecked += 1
+                return given.strip() if given else self._default_text(target)
+            try:
+                shown, destination = self.resolve(target)
+            except ManualError as e:
+                errors.extend("%s: %s" % (match.group(0), message) for message in e.messages)
+                return match.group(0)
+            relative = posixpath.relpath(destination, posixpath.dirname(page.path) or ".")
+            return "[%s](%s)" % (given.strip() if given else shown, relative)
+
+        for i, line in outside_code(lines):
+            if "[[api:" not in line:
+                continue
+            # Inline code is left as it is (a page may show the syntax)
+            parts, at = [], 0
+            for code in INLINE_CODE.finditer(line):
+                parts.append(API_LINK.sub(replace, line[at:code.start()]))
+                parts.append(code.group(0))
+                at = code.end()
+            parts.append(API_LINK.sub(replace, line[at:]))
+            lines[i] = "".join(parts)
+        if errors:
+            raise ManualError(*errors)
+        return "\n".join(lines)
+
+
+def api_links(index):
+    """The transform of the links to the API (ApiLinks)."""
+    return ApiLinks(index)
+
+
 TRANSFORMS = [fallback_notice]
 
 
-def page_transforms():
+def page_transforms(links=None):
     """The transforms of the build: the examples included first (their blocks of code are not read by the next
-    ones), then TRANSFORMS."""
-    return [include_examples(EXAMPLES_DIR)] + TRANSFORMS
+    ones), the links to the API (an ApiLinks), then TRANSFORMS."""
+    return [include_examples(EXAMPLES_DIR)] + ([links] if links is not None else []) + TRANSFORMS
 
 
 def apply_transforms(text, page, transforms=None):
@@ -613,7 +763,8 @@ def build(langs, python, api):
         return False
     # Every language preprocessed before MkDocs: the problems of all their pages listed at once
     errors = []
-    transforms = page_transforms()
+    links = api_links(None if api == "none" else load_api_index())
+    transforms = page_transforms(links)
     for lang in langs:
         lang_dir = os.path.join(BUILD_DIR, lang)
         try:
@@ -626,6 +777,8 @@ def build(langs, python, api):
             print("manual: %s" % message, file=sys.stderr)
         print("manual: %d problem(s) in the pages, the build failed" % len(errors), file=sys.stderr)
         return False
+    if links.unchecked:
+        print("manual: %d API links not checked (--no-api)" % links.unchecked)
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
