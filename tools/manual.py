@@ -453,8 +453,9 @@ def include_examples(examples_dir):
 
 
 # Links to the API: [[api:Type]], [[api:Type#member]], [[api:Type#member(Signature)]], [[api:package.Type...]],
-# with |text to change the text of the link
-API_LINK = re.compile(r"\[\[api:(?P<target>[^\]|]+)(?:\|(?P<text>[^\]]+))?\]\]")
+# with |text to change the text of the link. A signature may name an array (launch(String[])): [] in the target
+API_LINK = re.compile(r"\[\[api:(?P<target>(?:[^\]|\[]|\[\])+)(?:\|(?P<text>[^\]]+))?\]\]")
+API_ANYWHERE = "[[api:"
 INLINE_CODE = re.compile(r"(`+).+?\1")
 
 
@@ -546,8 +547,9 @@ class ApiLinks:
             text = "`%s.%s()`" % (api_type.name, name)
         else:
             text = "`%s.%s`" % (api_type.name, name)
-        # Parentheses in the anchor: encoded, a Markdown destination ends at a parenthesis
-        return text, api_type.page() + "#" + anchor.replace("(", "%28").replace(")", "%29")
+        # Parentheses and brackets in the anchor: encoded, a Markdown destination ends at a parenthesis
+        encoded = anchor.replace("(", "%28").replace(")", "%29").replace("[", "%5B").replace("]", "%5D")
+        return text, api_type.page() + "#" + encoded
 
     @staticmethod
     def _default_text(target):
@@ -581,15 +583,22 @@ class ApiLinks:
             return "[%s](%s)" % (given.strip() if given else shown, relative)
 
         for i, line in outside_code(lines):
-            if "[[api:" not in line:
+            if API_ANYWHERE not in line:
                 continue
             # Inline code is left as it is (a page may show the syntax)
             parts, at = [], 0
+            texts = []
             for code in INLINE_CODE.finditer(line):
-                parts.append(API_LINK.sub(replace, line[at:code.start()]))
+                texts.append(line[at:code.start()])
+                parts.append(API_LINK.sub(replace, texts[-1]))
                 parts.append(code.group(0))
                 at = code.end()
-            parts.append(API_LINK.sub(replace, line[at:]))
+            texts.append(line[at:])
+            parts.append(API_LINK.sub(replace, texts[-1]))
+            # A [[api: that is not a link (not closed, a character a target cannot have) would stay as it is
+            if any(API_ANYWHERE in API_LINK.sub("", part) for part in texts):
+                errors.append("an API link is not well formed ([[api:Type#member(Signature)|text]]): %s"
+                              % line.strip())
             lines[i] = "".join(parts)
         if errors:
             raise ManualError(*errors)

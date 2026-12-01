@@ -289,6 +289,7 @@ class ApiLinksTest(TempDirTest):
             {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(float)"},
             {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(Vector2f)", "u": "setZoomLevel(org.joml.Vector2f)"},
             {"p": self.CAMERA, "c": "Camera2D", "l": "ZOOM_MAX"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "follow(float[], int...)", "u": "follow(float[],int...)"},
             {"p": "io.github.mightycode.mightylib.resources", "c": "Resources.AllResourcesMethod",
              "l": "AllResourcesMethod()", "u": "%3Cinit%3E()"}])
         write_index(kit, "package", [{"l": "All Packages", "u": "allpackages-index.html"},
@@ -366,6 +367,18 @@ class ApiLinksTest(TempDirTest):
         text = "```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [[api:Camera2D]]."
         self.assertEqual("```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [`Camera2D`](%s)."
                          % self.CAMERA_PAGE, self.link(text))
+
+    def test_signature_with_an_array(self):
+        self.assertEqual("[`Camera2D.follow()`](%s#follow%%28float%%5B%%5D,int...%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#follow(float[], int...)]]"))
+        self.assertEqual("[the path](%s#follow%%28float%%5B%%5D,int...%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#follow(float[],int...)|the path]]"))
+
+    def test_link_not_well_formed_is_a_problem(self):
+        self.assertIn("not well formed", self.errors("See [[api:Camera2D#follow(float[)]] here.")[0])
+        self.assertIn("not well formed", self.errors("See [[api:Camera2D and more")[0])
+        # Shown as syntax in inline code: not a problem
+        self.assertEqual("The syntax `[[api:Camera2D`.", self.link("The syntax `[[api:Camera2D`."))
 
     def test_every_broken_link_of_a_page_listed(self):
         self.assertEqual(2, len(self.errors("[[api:A]] and [[api:B]]\n[[api:Camera2D]]")))
@@ -584,6 +597,10 @@ class AffectedTest(unittest.TestCase):
                  "c.md": "[[api:io.github.mightycode.mightylib.scenes.camera.Camera2D]]", "d.md": "[[api:Scene]]"}
         self.assertEqual(["a.md", "b.md", "c.md"], sorted(self.affected([self.CAMERA], pages)))
         self.assertIn("links to Camera2D", self.affected([self.CAMERA], pages)["b.md"][0])
+
+    def test_link_to_a_signature_with_an_array(self):
+        pages = {"a.md": "Follow: [[api:Camera2D#follow(float[])]]."}
+        self.assertEqual(["a.md"], sorted(self.affected([self.CAMERA], pages)))
 
     def test_included_example_that_changed(self):
         pages = {"a.md": "[[example:HelloScene2D#scene]]", "b.md": "[[example:config.json]]", "c.md": "[[example:X]]"}
