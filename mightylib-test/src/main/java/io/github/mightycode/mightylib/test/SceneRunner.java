@@ -196,8 +196,12 @@ public final class SceneRunner {
         try (Views.Scope ignored = Views.enter(scene)) {
             ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
                     ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
-                        drawing.run();
-                        BatchAccess.drawBatch().endView(scene.batch2D());
+                        // Even if the drawing throws: its draws go to the offscreen framebuffer, not to the next target
+                        try {
+                            drawing.run();
+                        } finally {
+                            BatchAccess.drawBatch().endView(scene.batch2D());
+                        }
                     });
             return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
         }

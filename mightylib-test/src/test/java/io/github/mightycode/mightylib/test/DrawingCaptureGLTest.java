@@ -2,7 +2,12 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
@@ -118,5 +123,33 @@ class DrawingCaptureGLTest {
         int[] after = new int[4];
         glGetIntegerv(GL_VIEWPORT, after);
         assertArrayEquals(viewport, after);
+    }
+
+    // The draws asked to the batch before the drawing throws end with the capture: none waits for the next target
+    @Test
+    void theDrawsOfADrawingThatThrowsEndWithIt(SceneRunner runner) {
+        MarkScene scene = start(runner);
+        RectangleRenderer rectangle;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            rectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            rectangle.setColorMode(new Color4f(1f, 0.5f, 0.2f, 1f));
+            rectangle.setSizePix(50, 40);
+            rectangle.setPosition(new Vector2f(100, 100));
+        }
+        try {
+            // The batch shader is sent with the time of the frames
+            runner.frames(5);
+            assertTrue(scene.batch2D().isEnabled(), "the kit draws in the 2D batch");
+            assertEquals(0, scene.batch2D().lastFrameDraws(), "the scene draws nothing by itself");
+
+            assertThrows(IllegalStateException.class, () -> runner.captureDrawing(() -> {
+                rectangle.display();
+                throw new IllegalStateException("failed drawing");
+            }));
+            assertEquals(1, scene.batch2D().lastFrameDraws(), "the waiting draw ended with the capture");
+            assertEquals(0, runner.captureDrawing(() -> { }).drawnPixels(), "nothing left for the next drawing");
+        } finally {
+            rectangle.unload();
+        }
     }
 }
