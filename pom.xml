@@ -80,6 +80,30 @@
     </profiles>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <!-- The Javadoc of the library and of the test kit, published with the manual (tools/manual.py build):
+                     mvn javadoc:javadoc, never bound to a phase. What both share; each module adds its own options -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <configuration>
+                        <!-- Every check but the missing comments: a broken {@link}, an invalid HTML or an unknown
+                             @param fails the build, as any warning -->
+                        <doclint>all,-missing</doclint>
+                        <failOnWarnings>true</failOnWarnings>
+                        <!-- Protected too: the hooks of the extensible classes -->
+                        <show>protected</show>
+                        <!-- Java SE only (its element lists come with the plugin: nothing downloaded); the kit
+                             links the library itself. JOML, org.json and JBox2D are named, not linked -->
+                        <detectJavaApiLink>true</detectJavaApiLink>
+                        <detectLinks>false</detectLinks>
+                        <detectOfflineLinks>false</detectOfflineLinks>
+                        <notimestamp>true</notimestamp>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>

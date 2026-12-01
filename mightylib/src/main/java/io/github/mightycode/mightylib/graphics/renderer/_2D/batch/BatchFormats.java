@@ -9,7 +9,7 @@ import java.util.Map;
 public final class BatchFormats {
     /**
      * Program sprite2D: per vertex, its position (transformed: world units of the camera of the draw), texture
-     * coordinates, the region of the texture it is limited to (left, right, top, bottom; no limit when right <= left,
+     * coordinates, the region of the texture it is limited to (left, right, top, bottom; no limit when {@code right <= left},
      * utils/textureRegion.glsl) and color (an sRGB RGBA, multiplied with the texture). What DrawBatch2D.vertex writes.
      */
     public static final BatchFormat SPRITE = BatchFormat.builder("sprite")

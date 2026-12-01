@@ -417,7 +417,7 @@ public final class DrawBatch2D {
     /**
      * The region of the texture the next vertices of the draw are limited to (written by vertex), in texture
      * coordinates, min then max even for a flipped draw: the batch shader reads only inside it (the outer rows and
-     * columns of the region whole, never a texel of a neighbor region). No limit when right <= left, the region of
+     * columns of the region whole, never a texel of a neighbor region). No limit when {@code right <= left}, the region of
      * each new draw (beginDraw). Several regions in one draw: each vertex has the region set before it.
      */
     public void textureRegion(float left, float right, float top, float bottom) {

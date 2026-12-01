@@ -1,12 +1,18 @@
 /**
- * The engine as a Java module. Every package is exported except the ".internal" ones (API status INTERNAL, checked by
- * ApiStatusTest and ModuleDescriptorTest). Some public members of exported types still expose an internal type
- * (Engine.consoleLog, Window.getGLContext...): accepted, see docs/decisions.md.
+ * MightyLibrary, a 2D and 3D game engine on LWJGL (OpenGL 3.3, GLFW, OpenAL): windows, scenes, resources loaded in
+ * the background, 2D rendering in batches, text, GUI, inputs, sounds and an in-game console. A game describes itself
+ * in an {@link io.github.mightycode.mightylib.main.EngineConfig}, its scenes included, and runs it with
+ * {@link io.github.mightycode.mightylib.main.MainLoop#run}.
  *
- * <p>The resources of the engine (assets/mightylib/) need no "opens": ClasspathSource looks up the folder
- * "assets/mightylib" (package "assets", not a package of any module, so not encapsulated) then reads it as a path
- * (folder or jar file system), never through the module.
+ * <p>Each package declares a status ({@code @API(status = ...)}, shown on its page): {@code STABLE} is the contract
+ * promised for the version 1.0, {@code EXPERIMENTAL} may still change in any version. The internal packages of the
+ * engine are neither exported nor shown here.
+ *
+ * <p>The <a href="{@docRoot}/../">user manual</a> explains how to use the engine.
  */
+// The resources of the engine (assets/mightylib/) need no "opens": ClasspathSource looks up the folder
+// "assets/mightylib" (package "assets", not a package of any module, so not encapsulated) then reads it as a path
+// (folder or jar file system), never through the module.
 // jbox2d.library is an automatic module in the public API, required transitive on purpose (docs/later.md)
 @SuppressWarnings("requires-transitive-automatic")
 module io.github.mightycode.mightylib {

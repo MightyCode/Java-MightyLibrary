@@ -113,7 +113,7 @@ public abstract class BaseCommand {
     }
 
     /**
-     * Main thread. The help the current source sees: help <cmd> and <cmd> --help. The generated help, with the visible
+     * Main thread. The help the current source sees: {@code help <cmd>} and {@code <cmd> --help}. The generated help, with the visible
      * tree of the syntax in JSON in the data. A command not registered yet declares its syntax first.
      */
     public final CommandResult helpResult() {

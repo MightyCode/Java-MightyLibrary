@@ -91,4 +91,22 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!-- The Javadoc of the module (target/reports/apidocs): only what a game sees, the exported packages and
+                 their public and protected members -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <doctitle>MightyLibrary ${project.version} API</doctitle>
+                    <windowtitle>MightyLibrary ${project.version} API</windowtitle>
+                    <additionalOptions combine.children="append">
+                        <additionalOption>--show-module-contents api</additionalOption>
+                        <additionalOption>--show-packages exported</additionalOption>
+                    </additionalOptions>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

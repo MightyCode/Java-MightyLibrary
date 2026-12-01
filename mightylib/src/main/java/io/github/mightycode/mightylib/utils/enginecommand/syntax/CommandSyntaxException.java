@@ -22,7 +22,7 @@ public final class CommandSyntaxException extends CommandException {
     }
 
     /**
-     * Refusal of a word by a type: the parser writes "Expected [expected] for [argument], got ->[word]<-".
+     * Refusal of a word by a type: the parser writes {@code "Expected [expected] for [argument], got ->[word]<-"}.
      * @param expected what the word should have been, with its article: "an integer", "one of : poll, service"
      */
     public static CommandSyntaxException expected(String expected, String word) {

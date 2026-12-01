@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * A configuration in layers, configs/<name>.json: the defaults of every source (engine, game, mods) merged key by key
+ * A configuration in layers, {@code configs/<name>.json}: the defaults of every source (engine, game, mods) merged key by key
  * (objects merged deeply, the highest source wins), then the layer of the player (the source of its data folder,
  * ResourceSources.PLAYER_OWNER), the only one written: it holds only the keys the player changed.
  *
