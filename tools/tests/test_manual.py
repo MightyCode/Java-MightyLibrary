@@ -266,6 +266,8 @@ class LessonExamplesTest(TempDirTest):
               "class Coins {\n    // @start region=move\n    move();\n    // @end\n}\n")
         write(os.path.join(self.lesson, "target", "classes", "game", "Built.java"), "class Built {}\n")
         write(os.path.join(self.lesson, "src", "target", "Deep.java"), "class Deep {}\n")
+        write(os.path.join(self.lesson, "data", "saves", "Saved.java"), "class Saved {}\n")
+        write(os.path.join(self.lesson, "src", "main", "java", "data", "Kept.java"), "class Kept {}\n")
 
     def include(self, text):
         return manual.include_examples((self.examples, self.lesson), self.tmp)(text, manual.Page("en", "lesson.md"))
@@ -306,6 +308,10 @@ class LessonExamplesTest(TempDirTest):
     def test_target_folders_ignored(self):
         self.assertIn("no file Built.java", self.errors("[[example:Built]]")[0])
         self.assertIn("no file Deep.java", self.errors("[[example:Deep]]")[0])
+
+    def test_data_of_the_player_ignored_at_the_root_only(self):
+        self.assertIn("no file Saved.java", self.errors("[[example:Saved]]")[0])
+        self.assertEqual("```java\nclass Kept {}\n```", self.include("[[example:Kept]]"))
 
 
 class LessonVersionTest(unittest.TestCase):
@@ -730,9 +736,12 @@ class AffectedTest(unittest.TestCase):
                    "manual/getting-started/pom.xml", "manual/getting-started/src/main/java/module-info.java"]
         self.assertEqual(["a.md", "b.md", "c.md"], sorted(self.affected(changed, pages)))
 
-    def test_target_of_the_lesson_ignored(self):
-        changed = ["manual/getting-started/target/classes/CoinScene.java", "manual/examples/pom.xml"]
+    def test_target_and_data_of_the_lesson_ignored(self):
+        changed = ["manual/getting-started/target/classes/CoinScene.java", "manual/examples/pom.xml",
+                   "manual/getting-started/data/CoinScene.java"]
         self.assertEqual({}, self.affected(changed, {"a.md": "[[example:CoinScene]]\n[[example:pom.xml]]"}))
+        changed = ["manual/getting-started/src/main/java/data/CoinScene.java"]
+        self.assertEqual(["a.md"], list(self.affected(changed, {"a.md": "[[example:CoinScene]]"})))
 
     def test_type_named_in_code_without_link(self):
         pages = {"a.md": "Call `camera.Camera2D.setZoomLevel()`.", "b.md": "```java\nCamera2D c = scene.camera2D();\n```",

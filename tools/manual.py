@@ -51,12 +51,22 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
 # The files included in the pages by [[example:...]], found under these roots (paths relative to manual/): the
 # sources of the module manual/examples (main and test) and the game of the getting started lesson (a Maven project
-# outside the reactor, its folders EXAMPLES_SKIPPED excluded)
+# outside the reactor), without the folders example_skipped
 EXAMPLES_DIR = os.path.join(MANUAL_DIR, "examples", "src")
 LESSON_DIR = os.path.join(MANUAL_DIR, "getting-started")
 EXAMPLE_ROOTS = (EXAMPLES_DIR, LESSON_DIR)
-# Folders written by Maven or by the game, never included
+# Folders never included: written by Maven (at any depth), or by the game run from its folder (the folder of the
+# player, directly under a root)
 EXAMPLES_SKIPPED = ("target",)
+EXAMPLES_ROOT_SKIPPED = ("data",)
+
+
+def example_skipped(rel):
+    """Whether a path relative to a root of examples (with /) is in a folder never included."""
+    folders = rel.split("/")[:-1]
+    return bool(set(folders).intersection(EXAMPLES_SKIPPED)) or (bool(folders) and folders[0] in EXAMPLES_ROOT_SKIPPED)
+
+
 # The pom of the engine, whose version the parent of the lesson's pom follows
 ENGINE_POM = os.path.join(ROOT, "pom.xml")
 LESSON_POM = os.path.join(LESSON_DIR, "pom.xml")
@@ -353,13 +363,13 @@ EXAMPLE_LANGUAGES = {".java": "java", ".xml": "xml", ".json": "json", ".properti
 
 
 def example_files(roots, base):
-    """{file name: [paths relative to base (with /)]} of the files under the roots, their folders EXAMPLES_SKIPPED
-    excluded."""
+    """{file name: [paths relative to base (with /)]} of the files under the roots, without the folders
+    example_skipped."""
     files = {}
     for root in roots:
         if not os.path.isdir(root):
             continue
-        for rel in _files(root, EXAMPLES_SKIPPED):
+        for rel in _files(root, EXAMPLES_SKIPPED, EXAMPLES_ROOT_SKIPPED):
             path = _relative(os.path.join(root, *rel.split("/")), base)
             files.setdefault(rel.rsplit("/", 1)[-1], []).append(path)
     return files
@@ -677,11 +687,13 @@ def apply_transforms(text, page, transforms=None):
 # ---------------------------------------------------------------------------------------------------------------------
 # Preprocessing
 
-def _files(root, skipped=()):
-    """Relative paths (with /) of the files under root, without the folders named in skipped (at any depth)."""
+def _files(root, skipped=(), skipped_at_root=()):
+    """Relative paths (with /) of the files under root, without the folders named in skipped (at any depth) or in
+    skipped_at_root (directly under root)."""
     found = []
     for directory, subdirs, names in os.walk(root):
-        subdirs[:] = sorted(name for name in subdirs if name not in skipped)
+        excluded = set(skipped) | (set(skipped_at_root) if directory == root else set())
+        subdirs[:] = sorted(name for name in subdirs if name not in excluded)
         for name in sorted(names):
             found.append(os.path.relpath(os.path.join(directory, name), root).replace(os.sep, "/"))
     return found
@@ -1213,10 +1225,12 @@ def build(langs, python, api):
 
 
 def _snapshot(root):
-    """(time, size) of the files under root, outside the output of Maven (target/ of manual/examples)."""
+    """(time, size) of the files under root, outside the output of Maven (target/) and the folder of the player of the
+    lesson's game (data/ of manual/getting-started)."""
     state = {}
     for directory, subdirs, names in os.walk(root):
-        subdirs[:] = [name for name in subdirs if name != "target"]
+        subdirs[:] = [name for name in subdirs if name != "target"
+                      and not (directory == LESSON_DIR and name in EXAMPLES_ROOT_SKIPPED)]
         for name in names:
             path = os.path.join(directory, name)
             try:
@@ -1286,7 +1300,7 @@ def clean():
 
 # The sources whose public types the pages describe
 API_SOURCES = ("mightylib/src/main/java/", "mightylib-test/src/main/java/")
-# The files the pages include (EXAMPLE_ROOTS, relative to the root), without their folders EXAMPLES_SKIPPED
+# The files the pages include (EXAMPLE_ROOTS, relative to the root), without the folders example_skipped
 EXAMPLES_SOURCES = ("manual/examples/src/", "manual/getting-started/")
 PUBLIC_TYPE = re.compile(r"\bpublic\s+(?:(?:static|final|abstract|sealed|non-sealed|strictfp)\s+)*"
                          r"(?:class|interface|enum|@interface|record)\s+(?P<name>[A-Za-z_]\w*)")
@@ -1327,7 +1341,7 @@ def affected_pages(changed, read, pages):
     for path in changed:
         if path.endswith(".java") and path.startswith(API_SOURCES):
             types |= changed_types(path, read(path))
-        elif path.startswith(EXAMPLES_SOURCES) and not set(path.split("/")[:-1]).intersection(EXAMPLES_SKIPPED):
+        elif any(path.startswith(source) and not example_skipped(path[len(source):]) for source in EXAMPLES_SOURCES):
             examples.append(path)
     result = []
     for page in sorted(pages):
