@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.main.EEngineMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.MainLoop;
 
-// @start region=main
 public final class Main {
     public static void main(String[] args) {
         // Runs the game until its window closes, then returns the exit code
@@ -23,4 +22,3 @@ public final class Main {
                 // @end
     }
 }
-// @end

@@ -12,7 +12,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT;
 
-// @start region=test
 // The settings of the game, in a hidden window; the test fails on an error of the engine or a leak
 @MightySceneTest(config = CoinSceneTest.GameConfig.class)
 class CoinSceneTest {
@@ -37,4 +36,3 @@ class CoinSceneTest {
         assertEquals(before.y, after.y);
     }
 }
-// @end

@@ -131,7 +131,10 @@ class Section:
 # Diátaxis: a tutorial (getting started), explanation (concepts), how-to guides (guides, extending, recipes), reference
 NAV = (
     "index.md",
-    "getting-started/index.md",
+    # The lesson, its pages in the order they are followed
+    Section("getting-started/index.md",
+            pages=("getting-started/create-a-game.md", "getting-started/test-your-game.md",
+                   "getting-started/debug-console.md", "getting-started/share-your-game.md")),
     "concepts/index.md",
     "guides/index.md",
     "extending/index.md",

@@ -571,7 +571,8 @@ class CommandsPageTest(unittest.TestCase):
         self.assertTrue(waiting["reference/commands.md"].startswith("# Commands\n"))
 
     def test_generated_pages_in_the_navigation(self):
-        reference = [entry for entry in manual.NAV if isinstance(entry, manual.Section)][0]
+        reference = [entry for entry in manual.NAV
+                     if isinstance(entry, manual.Section) and entry.page == "reference/index.md"][0]
         self.assertEqual(set(manual.GENERATED_PAGES), set(reference.pages))
 
 
@@ -924,8 +925,10 @@ class RealManualTest(unittest.TestCase):
     def test_every_page_of_the_navigation_exists_in_the_reference_language(self):
         reference = os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)
         for entry in manual.NAV:
-            page = entry.page if isinstance(entry, manual.Section) else entry
-            self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+            pages = [entry.page] + list(entry.pages) if isinstance(entry, manual.Section) else [entry]
+            for page in pages:
+                if page not in manual.GENERATED_PAGES:
+                    self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
 
     def test_parent_of_the_lesson_at_the_version_of_the_engine(self):
         self.assertEqual([], manual.check_lesson_version())
