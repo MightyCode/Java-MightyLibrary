@@ -28,8 +28,8 @@
     </modules>
 
     <properties>
-        <!-- Off: Javadoc and parentheses style (the project writes little Javadoc, and the IntelliJ analyzer already
-             covers the style rules of bonnes-pratiques.md).
+        <!-- Off: Javadoc and parentheses style (doclint checks the published Javadoc, mvn javadoc:javadoc, and the
+             IntelliJ analyzer already covers the style rules of bonnes-pratiques.md).
              StringSplitter: its fix is Guava's Splitter, the library stays without Guava.
              InconsistentCapitalization: the public fields of pure data structures start with an uppercase letter
              (WindowCreationInfo, BasicMaterial), their parameters do not.
