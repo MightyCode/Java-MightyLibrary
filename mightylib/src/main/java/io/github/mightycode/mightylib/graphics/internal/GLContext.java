@@ -375,15 +375,15 @@ public final class GLContext {
 
     public void addVertexArray(int vao) { vaos.add(vao); }
 
-    public void removeVertexArray(int vao) { vaos.remove(vao); }
+    private void removeVertexArray(int vao) { vaos.remove(vao); }
 
     public void addFramebuffer(int fbo) { fbos.add(fbo); }
 
-    public void removeFramebuffer(int fbo) { fbos.remove(fbo); }
+    private void removeFramebuffer(int fbo) { fbos.remove(fbo); }
 
     public void addRenderbuffer(int rbo) { rbos.add(rbo); }
 
-    public void removeRenderbuffer(int rbo) { rbos.remove(rbo); }
+    private void removeRenderbuffer(int rbo) { rbos.remove(rbo); }
 
     public Set<Integer> vertexArrays() { return vaos; }
 
@@ -430,7 +430,7 @@ public final class GLContext {
     }
 
     // The deletion is done at the next makeCurrent of this context
-    public void deleteLater(Runnable deletion) {
+    private void deleteLater(Runnable deletion) {
         deferred.add(deletion);
     }
 
