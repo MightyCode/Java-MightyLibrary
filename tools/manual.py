@@ -208,6 +208,14 @@ def write_root_redirect(site_dir):
         f.write(REDIRECT_PAGE.format(target="%s/%s/" % (VERSION, REFERENCE_LANGUAGE)))
 
 
+def write_root_404(site_dir):
+    """site_dir/404.html: the 404 page of the reference language, the only one GitHub Pages shows (at the root). Its
+    links are absolute (from site_url): valid there. Nothing when that language was not built."""
+    page = os.path.join(site_dir, VERSION, REFERENCE_LANGUAGE, "404.html")
+    if os.path.isfile(page):
+        shutil.copyfile(page, os.path.join(site_dir, "404.html"))
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Python environment
 
@@ -275,7 +283,7 @@ def tools_python(no_venv):
 # Commands
 
 def build(langs, python):
-    """Builds the languages, then the redirection of the root. False when MkDocs fails."""
+    """Builds the languages, then the redirection and the 404 page of the root. False when MkDocs fails."""
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
@@ -288,6 +296,7 @@ def build(langs, python):
             print("manual: the build of %s failed" % lang, file=sys.stderr)
             return False
     write_root_redirect(SITE_DIR)
+    write_root_404(SITE_DIR)
     print("manual: built in %s" % _relative(SITE_DIR, ROOT))
     return True
 

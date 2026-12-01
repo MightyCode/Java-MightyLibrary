@@ -162,6 +162,17 @@ class ConfigTest(TempDirTest):
         self.assertIn('<meta http-equiv="refresh" content="0; url=dev/en/">', page)
         self.assertIn('<a href="dev/en/">', page)
 
+    def test_root_404_is_the_one_of_the_reference_language(self):
+        write(os.path.join(self.site_dir, "dev", "en", "404.html"), "en 404")
+        write(os.path.join(self.site_dir, "dev", "fr", "404.html"), "fr 404")
+        manual.write_root_404(self.site_dir)
+        self.assertEqual("en 404", read(os.path.join(self.site_dir, "404.html")))
+
+    def test_no_root_404_without_the_reference_language(self):
+        write(os.path.join(self.site_dir, "dev", "fr", "404.html"), "fr 404")
+        manual.write_root_404(self.site_dir)
+        self.assertFalse(os.path.exists(os.path.join(self.site_dir, "404.html")))
+
 
 class RealManualTest(unittest.TestCase):
     """The sources of the repository: every language has its pages, the shared configuration exists."""
