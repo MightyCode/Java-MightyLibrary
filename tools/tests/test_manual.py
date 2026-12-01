@@ -1,0 +1,183 @@
+"""Tests of the preprocessing of the user manual (tools/manual.py), without MkDocs.
+
+  python -m unittest discover -s tools/tests
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import manual  # noqa: E402 (after the path of tools/)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+class TempDirTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="manual-test-")
+        self.manual_dir = os.path.join(self.tmp, "manual")
+        self.build_dir = os.path.join(self.tmp, "build")
+        self.site_dir = os.path.join(self.tmp, "site")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def source(self, lang, rel, text):
+        write(os.path.join(self.manual_dir, lang, *rel.split("/")), text)
+
+    def stage(self, lang, transforms=None):
+        lang_dir = os.path.join(self.build_dir, lang)
+        manual.stage_language(lang, self.manual_dir, lang_dir, transforms)
+        return os.path.join(lang_dir, "docs")
+
+
+class StageTest(TempDirTest):
+    def setUp(self):
+        super().setUp()
+        self.source("en", "index.md", "# Home\n\nWelcome.\n")
+        self.source("en", "concepts/scenes.md", "# Scenes\n\nA scene.\n")
+        self.source("en", "concepts/image.png", "not really an image")
+        self.source("fr", "index.md", "# Accueil\n\nBienvenue.\n")
+
+    def test_tree_of_each_language(self):
+        expected = ["concepts/image.png", "concepts/scenes.md", "index.md"]
+        for lang in manual.LANGUAGES:
+            self.assertEqual(expected, sorted(manual._files(self.stage(lang))), lang)
+
+    def test_english_only_page_copied_in_french_with_the_notice_under_its_title(self):
+        text = read(os.path.join(self.stage("fr"), "concepts", "scenes.md"))
+        notice = manual.FALLBACK_NOTICES["fr"]
+        self.assertEqual("# Scenes\n\n!!! note \"\"\n    %s\n\nA scene.\n" % notice, text)
+
+    def test_translated_page_untouched(self):
+        self.assertEqual("# Accueil\n\nBienvenue.\n", read(os.path.join(self.stage("fr"), "index.md")))
+
+    def test_reference_language_has_no_notice(self):
+        self.assertEqual("# Scenes\n\nA scene.\n", read(os.path.join(self.stage("en"), "concepts", "scenes.md")))
+
+    def test_other_files_of_the_reference_language_copied(self):
+        self.assertEqual("not really an image", read(os.path.join(self.stage("fr"), "concepts", "image.png")))
+
+    def test_page_only_in_the_translation_kept(self):
+        self.source("fr", "extra.md", "# En plus\n")
+        self.assertIn("extra.md", manual._files(self.stage("fr")))
+        self.assertNotIn("extra.md", manual._files(self.stage("en")))
+
+    def test_stale_pages_removed(self):
+        docs = self.stage("en")
+        os.remove(os.path.join(self.manual_dir, "en", "concepts", "scenes.md"))
+        self.stage("en")
+        self.assertFalse(os.path.exists(os.path.join(docs, "concepts", "scenes.md")))
+
+    def test_windows_line_ends_written_as_lf(self):
+        with open(os.path.join(self.manual_dir, "en", "crlf.md"), "wb") as f:
+            f.write(b"# Title\r\n\r\nText.\r\n")
+        with open(os.path.join(self.stage("en"), "crlf.md"), "rb") as f:
+            self.assertEqual(b"# Title\n\nText.\n", f.read())
+
+    def test_missing_language_refused(self):
+        shutil.rmtree(os.path.join(self.manual_dir, "fr"))
+        with self.assertRaises(manual.ManualError):
+            self.stage("fr")
+
+    def test_transforms_applied_in_order_page_by_page(self):
+        seen = []
+
+        def first(text, page):
+            seen.append(("first", page.path))
+            return text + "1"
+
+        def second(text, page):
+            seen.append(("second", page.path))
+            return text + "2" + page.lang + ("F" if page.fallback else "")
+
+        docs = self.stage("fr", [first, second])
+        self.assertEqual([("first", "concepts/scenes.md"), ("second", "concepts/scenes.md"),
+                          ("first", "index.md"), ("second", "index.md")], seen)
+        self.assertTrue(read(os.path.join(docs, "concepts", "scenes.md")).endswith("12frF"))
+        self.assertTrue(read(os.path.join(docs, "index.md")).endswith("12fr"))
+
+
+class FallbackNoticeTest(unittest.TestCase):
+    NOTICE = '!!! note ""\n    ' + manual.FALLBACK_NOTICES["fr"]
+
+    def notice(self, text, lang="fr", fallback=True):
+        return manual.fallback_notice(text, manual.Page(lang, "page.md", fallback))
+
+    def test_under_the_front_matter_and_the_title(self):
+        text = "---\ntitle: Scenes\n---\n\n# Scenes\nText.\n"
+        self.assertEqual("---\ntitle: Scenes\n---\n\n# Scenes\n\n%s\n\nText.\n" % self.NOTICE, self.notice(text))
+
+    def test_at_the_top_without_title(self):
+        self.assertEqual("\n%s\n\nText.\n" % self.NOTICE, self.notice("Text.\n"))
+
+    def test_none_for_a_translated_page(self):
+        self.assertEqual("# Title\n", self.notice("# Title\n", fallback=False))
+
+    def test_none_for_a_language_without_notice(self):
+        self.assertEqual("# Title\n", self.notice("# Title\n", lang="en"))
+
+
+class ConfigTest(TempDirTest):
+    def config(self, lang):
+        lang_dir = os.path.join(self.build_dir, lang)
+        path = manual.write_config(lang, self.manual_dir, lang_dir, self.site_dir)
+        with open(path, encoding="utf-8") as f:
+            self.assertTrue(f.readline().startswith("#"))
+            return json.loads(f.read())
+
+    def test_config_of_each_language(self):
+        for lang in manual.LANGUAGES:
+            config = self.config(lang)
+            self.assertEqual("https://mightycode.github.io/Java-MightyLibrary/dev/%s/" % lang, config["site_url"])
+            self.assertEqual(lang, config["theme"]["language"])
+            self.assertEqual([{"search": {"lang": [lang]}}], config["plugins"])
+            self.assertEqual("docs", config["docs_dir"])
+            self.assertEqual("../../site/dev/" + lang, config["site_dir"])
+            self.assertEqual("../../manual/mkdocs.yml", config["INHERIT"])
+            self.assertEqual("../../manual/overrides", config["theme"]["custom_dir"])
+
+    def test_alternate_lists_every_language(self):
+        alternate = self.config("fr")["extra"]["alternate"]
+        self.assertEqual(list(manual.LANGUAGES), [entry["lang"] for entry in alternate])
+        self.assertEqual("/Java-MightyLibrary/dev/en/", alternate[0]["link"])
+        self.assertEqual("Français", alternate[1]["name"])
+
+    def test_root_redirects_to_the_reference_language(self):
+        manual.write_root_redirect(self.site_dir)
+        page = read(os.path.join(self.site_dir, "index.html"))
+        self.assertIn('<meta http-equiv="refresh" content="0; url=dev/en/">', page)
+        self.assertIn('<a href="dev/en/">', page)
+
+
+class RealManualTest(unittest.TestCase):
+    """The sources of the repository: every language has its pages, the shared configuration exists."""
+
+    def test_sources_exist(self):
+        self.assertTrue(os.path.isfile(os.path.join(manual.MANUAL_DIR, "mkdocs.yml")))
+        self.assertTrue(os.path.isfile(os.path.join(manual.MANUAL_DIR, "overrides", "partials", "alternate.html")))
+        for lang in manual.LANGUAGES:
+            self.assertTrue(os.path.isfile(os.path.join(manual.MANUAL_DIR, lang, "index.md")), lang)
+
+    def test_every_translated_page_exists_in_the_reference_language(self):
+        reference = set(manual._files(os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)))
+        for lang in manual.LANGUAGES:
+            extra = set(manual._files(os.path.join(manual.MANUAL_DIR, lang))) - reference
+            self.assertEqual(set(), extra, lang)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -90,7 +90,9 @@ def fallback_notice(text, page):
         at += 1
     if at < len(lines) and lines[at].startswith("# "):
         at += 1
-    block = ["", '!!! note ""', "    " + notice, ""]
+    block = ["", '!!! note ""', "    " + notice]
+    if at < len(lines) and lines[at].strip():
+        block.append("")
     lines[at:at] = block
     return "\n".join(lines)
 
