@@ -1,5 +1,5 @@
 ---
-translation_of: 24cb80121f53
+translation_of: fc9c90b98885
 ---
 
 # Créer un jeu
@@ -132,7 +132,8 @@ Ajoutez les champs de la pièce et du score :
 
 [[example:CoinScene#score-update]]
 
-Et ajoutez la méthode qui déplace la pièce à un nouvel endroit :
+Et ajoutez les méthodes qui déplacent la pièce à un nouvel endroit, jamais sur le carré (ce qui donnerait un point
+gratuit), et qui disent si le carré la touche :
 
 [[example:CoinScene#score-coin]]
 

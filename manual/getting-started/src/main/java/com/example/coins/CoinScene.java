@@ -104,10 +104,7 @@ public class CoinScene extends Scene {
         // @end
 
         // @start region=score-update
-        // The coin is touched when its center is close enough to the center of the square
-        float centerX = playerPosition.x + PLAYER_SIZE / 2;
-        float centerY = playerPosition.y + PLAYER_SIZE / 2;
-        if (coin.get2DPosition().distance(centerX, centerY) < PLAYER_SIZE / 2 + COIN_RADIUS) {
+        if (touchesPlayer()) {
             score++;
             scoreText.setText("Score: " + score);
             placeCoin();
@@ -127,12 +124,21 @@ public class CoinScene extends Scene {
     }
 
     // @start region=score-coin
-    // A new position at random, the whole coin in the window
+    // A new position at random, the whole coin in the window, never on the square (a point for free)
     private void placeCoin() {
         Vector2i size = windowSize();
-        coin.setPosition(new Vector2f(
-                COIN_RADIUS + random.nextFloat() * (size.x - 2 * COIN_RADIUS),
-                COIN_RADIUS + random.nextFloat() * (size.y - 2 * COIN_RADIUS)));
+        do {
+            coin.setPosition(new Vector2f(
+                    COIN_RADIUS + random.nextFloat() * (size.x - 2 * COIN_RADIUS),
+                    COIN_RADIUS + random.nextFloat() * (size.y - 2 * COIN_RADIUS)));
+        } while (touchesPlayer());
+    }
+
+    // The coin is touched when its center is close enough to the center of the square
+    private boolean touchesPlayer() {
+        float centerX = playerPosition.x + PLAYER_SIZE / 2;
+        float centerY = playerPosition.y + PLAYER_SIZE / 2;
+        return coin.get2DPosition().distance(centerX, centerY) < PLAYER_SIZE / 2 + COIN_RADIUS;
     }
     // @end
 

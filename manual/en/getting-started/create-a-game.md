@@ -125,7 +125,8 @@ At the end of `update`, collect the coin when the square touches it:
 
 [[example:CoinScene#score-update]]
 
-And add the method that moves the coin to a new place:
+And add the methods that move the coin to a new place, never on the square (which would give a point for free), and
+tell whether the square touches it:
 
 [[example:CoinScene#score-coin]]
 
