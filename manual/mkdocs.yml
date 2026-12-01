@@ -7,6 +7,8 @@ copyright: © MightyCode
 
 theme:
   name: material
+  # The fonts of the system: nothing loaded from Google Fonts (the address of the visitors is not sent to Google)
+  font: false
   features:
     - navigation.tabs
     - content.code.copy

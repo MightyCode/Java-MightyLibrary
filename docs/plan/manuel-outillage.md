@@ -119,6 +119,7 @@ Aucune.
 - **Bandeau sous le premier titre** (pas au-dessus) : le titre reste le premier élément de la page ; admonition `note` sans titre.
 - **Test en plus** : aucune page n'existe en français seulement (`RealManualTest`), en plus de l'accueil de chaque langue.
 - **Actions** : `actions/setup-python@v7`, `actions/upload-pages-artifact@v5`, `actions/deploy-pages@v5` (dernières versions majeures) ; `actions/checkout@v5` comme le job `test`. Le job `deploy` a `concurrency: pages` (un déploiement à la fois).
+- **Polices du système** (`theme.font: false`, décision de l'utilisateur pendant la discussion A) : Material chargeait Roboto depuis Google Fonts (adresse IP des visiteurs envoyée à Google) ; le site construit ne cite plus aucun domaine externe (vérifié par `grep` sur `target/manual/site/`).
 - Bandeaux d'avertissement de Material (fin de vie, MkDocs 2.0) coupés à la construction (`NO_MKDOCS_2_WARNING=1`) : connus, notés dans `decisions.md`.
 
 ### Vérifié
@@ -131,5 +132,4 @@ Aucune.
 ### À vérifier par l'utilisateur
 - **Réglages GitHub, avant la fusion** : Settings → Pages → Source « GitHub Actions » ; Settings → Environments → `github-pages` → Deployment branches and tags : ajouter `dev`.
 - Site local (`python tools/manual.py serve`, puis `http://localhost:8000/`) : navigation par onglets (fenêtre assez large), sélecteur de langue sur la même page, recherche dans chaque langue, bascule clair/sombre. Bandeau d'une page non traduite : supprimer localement une page française (par exemple `manual/fr/recipes/index.md`), la page « Recipes » du site français montre la page anglaise avec le bandeau, puis la restaurer (`git checkout manual/fr`).
-- **Polices** : Material charge Roboto depuis Google Fonts (adresse IP des visiteurs envoyée à Google). Noté dans `later.md` (« Distribution et versions ») ; à trancher (polices du système par `theme.font: false`, ou servies par le site) si le site doit être connu avant.
 - Après la fusion (discussion B) : job `deploy` de `dev` réussi, `https://mightycode.github.io/Java-MightyLibrary/` redirige vers `dev/en/`, sélecteur vers `dev/fr/`.
