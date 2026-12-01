@@ -92,3 +92,28 @@ Aucune scène de démo : le jeu de la leçon est son propre exemple, testé par 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/getting-started`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (jeu de la leçon, jar complet, pages dans les deux langues).
+
+## Bilan
+### Fait
+- Étapes 1 à 8, un commit chacune : plan ; GLFW `requires transitive` (`module-info`, `ModuleDescriptorTest`, `decisions.md`) ; jeu de la leçon `manual/getting-started/` (pom, `module-info`, `Main`, `CoinScene`, `CoinSceneTest`) ; `tools/manual.py` (deux racines, fin de chemin, `affected`, contrôle de version, commande `getting-started [--require-gl]`) et ses tests ; étape de la CI ; cinq pages anglaises et `NAV` ; leur traduction française, `stamp` après relecture ; docs.
+- Question restante (JDK minimal) : seuls des JDK 21 et 23 sont installés ici, la page demande donc le JDK 21 pour construire le moteur (le jeu reste en Java 11).
+
+### Écarts au plan
+- Régions : nommées par étape avec un suffixe (`scene-fields`, `scene-launch`, `scene-display`, `keyboard-fields`, `keyboard`, `keyboard-size`, `score-fields`, `score-launch`, `score-update`, `score-coin`, `console`), une région ne pouvant pas apparaître deux fois dans un fichier ; `Main` et `CoinSceneTest` sont inclus entiers (imports compris, plutôt que recopiés dans la page), et `CoinScene` entier en fin de page.
+- Collision : aucun outil public de `physics/collision` pour un cercle, donc le test de distance en une ligne.
+- `.gitignore` : `/manual/getting-started/data/` (dossier du joueur écrit par `exec:java` lancé depuis le projet).
+- `getting-started` : option `--require-gl` plutôt que des arguments Maven libres ; le contrôle de version arrête aussi la commande avant Maven.
+- `NAV` : le test des pages générées cherche la section Reference par sa page (elle n'est plus la seule `Section`) ; le test des pages de la navigation vérifie aussi les pages des sections.
+- `mvn install` sans `-o` une fois sur cette machine : le plugin d'installation n'était pas encore dans le dépôt local.
+
+### Vérifié
+- `mvn -o -q test -pl mightylib -am`, `mvn -o -q package` (après GLFW transitif).
+- `python tools/manual.py getting-started` : moteur installé, `CoinSceneTest` passe (1 test, 0 ignoré).
+- Jar complet lancé 8 s depuis un dossier du scratchpad, puis `mvn exec:java` 25 s : démarrage sans WARNING ni ERROR jusqu'à `Init scene com.example.coins.CoinScene` (fenêtre ouverte, rendu non regardé).
+- `python -m unittest discover -s tools/tests` (120 tests), `python tools/manual.py build` (Javadoc comprise, strict, deux langues), `python tools/manual.py translations` (fr : 11 à jour).
+- CI de la branche verte, étape « Game of the getting started lesson » comprise (test GL exécuté sous xvfb).
+
+### À vérifier à la main
+- Jeu : `mvn -o -f manual/getting-started/pom.xml exec:java` (après `mvn -o -q install -DskipTests` à la racine) : carré orange déplacé aux flèches, arrêté aux bords ; pièce jaune ramassée, nouvelle position, score en haut à gauche ; `²` ouvre la console, `help`, `stats`, `problems`, flèches sans effet console ouverte.
+- Jar complet : `java -jar manual/getting-started/target/coin-collector-1.0-SNAPSHOT-jar-with-dependencies.jar` lancé depuis un autre dossier (y écrit `data/`).
+- Pages : `python tools/manual.py serve`, section Getting started en anglais et en français (ordre des pages, liens « Next », blocs de code, ancre `#lactiver` de la page française « Partager votre jeu »).

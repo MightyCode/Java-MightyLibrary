@@ -1,11 +1,5 @@
-# Gros point actuel — Manuel et documentation de l'API
+# Gros point actuel
 
 **Ce fichier ne contient que ce qui reste à faire, jamais l'historique.** Quand un objectif est atteint (même en partie) : supprimer sa ligne, ou la réécrire pour ne garder que le reste. Aucun « fait », « déjà », « aujourd'hui fait X » : l'état actuel est décrit dans `architecture.md`, l'historique est dans git. Fichier vide → **discuter** avec l'utilisateur du point en tête de `later.md`, puis l'écrire ici (format et cycle de vie : `later.md`, « Écrire `current.md` »). Propositions **à valider avec l'utilisateur avant d'appliquer** ; changements cassants maintenant, avant toute version publiée. Chaque objectif passe par `/planification-ml` avant son implémentation. (U) = le plus urgent.
 
 Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimplémentation (presque) complète possible par héritage + injection. Prérequis de la bibliothèque réutilisable, du modding, du thème et des langues, de Lua et de la physique injectable : chaque commit écrit sans elle ajoute du code à reprendre.
-
-Un site HTML pour l'utilisateur du jar, distinct de `docs/` (notes internes) : manuel d'utilisation et d'explication (comment se servir du moteur, et pourquoi il est construit ainsi), et Javadoc de l'API publique sur le même site. Ce point pose l'infrastructure et ce qui garde le manuel à jour à faible coût, avant les gros points qui ajoutent de l'API (« État par moteur », modding, Lua, physique) : chacun écrit ensuite ses pages à sa fin. Le contenu des systèmes existants n'en fait pas partie (après « État par moteur », qui change l'accès à presque toute l'API). Critère de fin : la CI construit le site (manuel en anglais, structure française, Javadoc sans aucun type interne exposé, `-Xlint:exports` actif) et la page de démarrage rapide inclut un petit jeu compilé contre la seule API publique.
-
-- **Démarrage rapide** (test d'acceptation) :
-  - Cible : page « Getting started » (créer un jeu avec `mightylib-game-parent`, une scène 2D, la lancer), dont le code est un petit jeu d'exemple compilé par la CI contre la seule API publique ; sa traduction française.
-  - À décider : emplacement du jeu d'exemple (dans `manual/examples`, qui compile déjà les exemples du manuel en module Java contre la seule API publique et les teste avec le kit, ou un module à part, dans le build par défaut ou non).
