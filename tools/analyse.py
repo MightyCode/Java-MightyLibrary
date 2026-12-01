@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Static analysis in one call: Error Prone (inside javac) and SpotBugs (bytecode) through the Maven profile
-`analyse`, then a text summary per module (mightylib, demo). About 30 seconds; the game's target/classes is not
-touched (each module writes to its own target/static-analysis).
+`analyse`, then a text summary per module (mightylib, mightylib-test, demo, manual/examples). About 30 seconds; the
+game's target/classes is not touched (each module writes to its own target/static-analysis).
 
 Usage:
     python tools/analyse.py                          # run both tools, count findings per pattern
@@ -26,7 +26,7 @@ import scenario  # noqa: E402
 
 ROOT = scenario.ROOT
 # The Maven modules, in the order of the summary
-MODULES = ("mightylib", "mightylib-test", "demo")
+MODULES = ("mightylib", "mightylib-test", "demo", "manual/examples")
 SOURCES = "src/main/java/"
 LOG = os.path.join(ROOT, "target", "static-analysis.log")
 JAVAC_WARNING = re.compile(r"^\[WARNING\] (.+?\.java):\[(\d+),\d+\] (?:\[(\w+)\] )?(.*)$")
@@ -108,10 +108,12 @@ def is_risk(name):
     return any(name.startswith(prefix) for prefix in RISK)
 
 
-# The module of a path relative to the root (its first folder)
+# The module of a path relative to the root (the module whose folder contains it)
 def module_of(path):
-    first = path.split("/", 1)[0]
-    return first if first in MODULES else "other"
+    for module in MODULES:
+        if path.startswith(module + "/"):
+            return module
+    return "other"
 
 
 def summarize(findings):

@@ -1,3 +1,7 @@
+---
+translation_of: 2c1d8080cfa2
+---
+
 # Référence
 
 La description exacte du moteur, à consulter plutôt qu'à lire du début à la fin.
@@ -6,6 +10,11 @@ La description exacte du moteur, à consulter plutôt qu'à lire du début à la
   package est sur sa page : `STABLE` est le contrat promis pour la version 1.0, `EXPERIMENTAL` peut encore changer.
 - **[API du kit de test](test-api/index.html)** (en anglais) : la Javadoc du kit de test des jeux (`mightylib-test`).
 
-!!! note "Bientôt"
-    **Pages générées** : les commandes de la console (depuis la syntaxe que chaque commande déclare) et les scènes de
-    la démo, écrites par la construction à partir du code, donc toujours à jour.
+- **[Commandes](commands.md)** (en anglais) : chaque commande de la console, son niveau, ses usages, ses
+  arguments et ses options.
+- **[Scènes de la démo](demo-scenes.md)** (en anglais) : les scènes de la démo du dépôt, chacune avec sa source à
+  lire.
+
+Ces pages sont générées par la construction à partir du code (la Javadoc depuis les sources, les commandes depuis la
+syntaxe que chaque commande déclare, les scènes depuis la liste de la démo), donc toujours à jour ; elles restent en
+anglais.

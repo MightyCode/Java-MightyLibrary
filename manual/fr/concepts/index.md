@@ -1,3 +1,7 @@
+---
+translation_of: 8e811a70d107
+---
+
 # Concepts
 
 Comment le moteur fonctionne, et pourquoi il fonctionne ainsi. Ces pages expliquent ; elles ne vous guident pas pas à

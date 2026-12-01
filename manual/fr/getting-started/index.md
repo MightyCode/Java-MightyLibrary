@@ -1,3 +1,7 @@
+---
+translation_of: 896374bbe03d
+---
+
 # Premiers pas
 
 Vos premiers pas avec la bibliothèque, sous forme de leçon guidée : vous la suivez du début à la fin, et vous obtenez

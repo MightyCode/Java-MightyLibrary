@@ -27,6 +27,16 @@ So you have two ways to work. Use the classes that are already implemented: a fe
 an input, and the defaults are enough. Or, to go further, extend the base classes and inject your own
 implementations. The door stays open to replacing almost everything.
 
+## A first scene
+
+A scene is what the engine runs and draws. You extend [[api:Scene]]: `launch` creates what the scene shows once its
+resources are loaded, `update` moves it at each tick, `display` draws it at each frame. This one turns a square:
+
+[[example:HelloScene2D#scene]]
+
+Your game starts it with [[api:EngineConfig#setStartScene]]; [Getting started](getting-started/index.md) walks you
+through a whole game.
+
 ## Where to go
 
 | You want to…                                          | Read                                         |

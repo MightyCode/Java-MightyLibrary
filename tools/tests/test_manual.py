@@ -131,6 +131,525 @@ class FallbackNoticeTest(unittest.TestCase):
         self.assertEqual("# Title\n", self.notice("# Title\n", lang="en"))
 
 
+class IncludeExamplesTest(TempDirTest):
+    SCENE = ("package demo;\n"
+             "\n"
+             "// @start region=scene\n"
+             "public class Scene {\n"
+             "    // @start region=\"launch\"\n"
+             "    public void launch() {\n"
+             "        // @start region=body\n"
+             "        draw();\n"
+             "        // @end region=body\n"
+             "    }\n"
+             "    // @end region=launch\n"
+             "}\n"
+             "// @end\n")
+
+    def setUp(self):
+        super().setUp()
+        self.examples = os.path.join(self.tmp, "examples")
+        write(os.path.join(self.examples, "main", "java", "demo", "Scene.java"), self.SCENE)
+
+    def example(self, rel, text):
+        write(os.path.join(self.examples, *rel.split("/")), text)
+
+    def include(self, text):
+        return manual.include_examples(self.examples)(text, manual.Page("en", "guide.md"))
+
+    def errors(self, text):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.include(text)
+        return caught.exception.messages
+
+    def test_whole_file_without_its_markers(self):
+        self.assertEqual("# Page\n```java\npackage demo;\n\npublic class Scene {\n    public void launch() {\n"
+                         "        draw();\n    }\n}\n```\nText.",
+                         self.include("# Page\n[[example:Scene]]\nText."))
+
+    def test_region_and_the_markers_of_its_nested_regions_removed(self):
+        self.assertEqual("```java\npublic class Scene {\n    public void launch() {\n        draw();\n    }\n}\n```",
+                         self.include("[[example:Scene#scene]]"))
+
+    def test_quoted_region_dedented(self):
+        self.assertEqual("```java\npublic void launch() {\n    draw();\n}\n```", self.include("[[example:Scene#launch]]"))
+
+    def test_end_with_the_name_of_its_region(self):
+        self.assertEqual("```java\ndraw();\n```", self.include("[[example:Scene#body]]"))
+
+    def test_end_of_an_outer_region_by_its_name(self):
+        self.example("main/Two.java", "// @start region=outer\na();\n// @start region=inner\nb();\n"
+                                      "// @end region=outer\nc();\n// @end\n")
+        self.assertEqual("```java\na();\nb();\n```", self.include("[[example:Two#outer]]"))
+        self.assertEqual("```java\nb();\nc();\n```", self.include("[[example:Two#inner]]"))
+
+    def test_marker_after_code_keeps_the_code(self):
+        self.example("main/Inline.java", "before();\nfirst(); // @start region=r\nsecond(); // @end\nafter();\n")
+        self.assertEqual("```java\nfirst();\nsecond();\n```", self.include("[[example:Inline#r]]"))
+
+    def test_indentation_of_the_line_kept(self):
+        self.assertEqual('!!! example\n    ```java\n    draw();\n    ```',
+                         self.include('!!! example\n    [[example:Scene#body]]'))
+
+    def test_other_files_by_their_extension(self):
+        self.example("main/resources/config.json", '{"a": 1}\n')
+        self.assertEqual('```json\n{"a": 1}\n```', self.include("[[example:config.json]]"))
+
+    def test_file_of_the_test_sources_found(self):
+        self.example("test/java/demo/SceneTest.java", "class SceneTest {}\n")
+        self.assertEqual("```java\nclass SceneTest {}\n```", self.include("[[example:SceneTest]]"))
+
+    def test_missing_file(self):
+        self.assertIn("no file Missing.java", self.errors("[[example:Missing]]")[0])
+
+    def test_ambiguous_file(self):
+        self.example("test/java/other/Scene.java", "class Scene {}\n")
+        message = self.errors("[[example:Scene]]")[0]
+        self.assertIn("several files Scene.java", message)
+        self.assertIn("main/java/demo/Scene.java", message)
+        self.assertIn("test/java/other/Scene.java", message)
+
+    def test_missing_region(self):
+        message = self.errors("[[example:Scene#nothing]]")[0]
+        self.assertIn("no region nothing", message)
+        self.assertIn("body, launch, scene", message)
+
+    def test_unsupported_tags_of_the_jep_refused(self):
+        self.example("main/Tags.java", "a(); // @highlight substring=a\nb(); // @replace regex=b replacement=c\n"
+                                       "// @link substring=a target=A\n")
+        messages = self.errors("[[example:Tags]]")
+        self.assertEqual(3, len(messages))
+        for tag, message in zip(("highlight", "replace", "link"), messages):
+            self.assertIn("@%s is not supported" % tag, message)
+
+    def test_broken_regions_refused(self):
+        self.example("main/Broken.java", "// @end\n// @start\n// @start region=a\n// @start region=a\n"
+                                         "// @end region=z\n")
+        messages = self.errors("[[example:Broken]]")
+        self.assertEqual(5, len(messages), messages)
+
+    def test_lines_in_a_block_of_code_ignored(self):
+        text = "```markdown\n[[example:Missing]]\n```\n~~~~\n```\n[[example:Missing]]\n~~~~\nText."
+        self.assertEqual(text, self.include(text))
+
+    def test_inclusion_inside_a_line_refused(self):
+        self.assertIn("alone on its line", self.errors("See [[example:Scene#body]] here.")[0])
+
+    def test_fence_longer_than_the_code(self):
+        self.example("main/Fence.java", "String s = \"```\";\n")
+        self.assertEqual('````java\nString s = "```";\n````', self.include("[[example:Fence]]"))
+
+    def test_problems_of_the_pages_gathered(self):
+        self.source("en", "a.md", "# A\n[[example:Missing]]\n[[example:Scene#nothing]]\n")
+        self.source("en", "b.md", "# B\n[[example:Other]]\n")
+        self.source("en", "ok.md", "# Ok\n[[example:Scene#body]]\n")
+        with self.assertRaises(manual.BuildError) as caught:
+            self.stage("en", [manual.include_examples(self.examples)])
+        messages = caught.exception.messages
+        self.assertEqual(3, len(messages), messages)
+        self.assertTrue(messages[0].startswith("en/a.md: [[example:Missing]]"), messages[0])
+        self.assertTrue(messages[2].startswith("en/b.md: "), messages[2])
+
+    def test_every_transform_runs_when_one_fails(self):
+        def fails(text, page):
+            raise manual.ManualError("first", "second")
+
+        def other(text, page):
+            raise manual.ManualError("third")
+
+        with self.assertRaises(manual.ManualError) as caught:
+            manual.apply_transforms("text", manual.Page("fr", "p.md"), [fails, other])
+        self.assertEqual(["fr/p.md: first", "fr/p.md: second", "fr/p.md: third"], caught.exception.messages)
+
+
+def write_index(folder, name, entries):
+    write(os.path.join(folder, "%s-search-index.js" % name),
+          "%sSearchIndex = %s;updateSearchResults();" % (name, json.dumps(entries)))
+
+
+class ApiLinksTest(TempDirTest):
+    CAMERA = "io.github.mightycode.mightylib.scenes.camera"
+
+    def setUp(self):
+        super().setUp()
+        library, kit = os.path.join(self.tmp, "library"), os.path.join(self.tmp, "kit")
+        write_index(library, "package", [{"l": "All Packages", "u": "allpackages-index.html"},
+                                         {"m": "mightylib", "l": self.CAMERA},
+                                         {"m": "mightylib", "l": "io.github.mightycode.mightylib.resources"},
+                                         {"m": "mightylib", "l": "io.github.mightycode.mightylib.other"}])
+        write_index(library, "type", [{"l": "All Classes and Interfaces", "u": "allclasses-index.html"},
+                                      {"p": self.CAMERA, "l": "Camera2D"},
+                                      {"p": "io.github.mightycode.mightylib.resources", "l": "Resources"},
+                                      {"p": "io.github.mightycode.mightylib.resources",
+                                       "l": "Resources.AllResourcesMethod"},
+                                      {"p": "io.github.mightycode.mightylib.resources", "l": "Shared"}])
+        write_index(library, "member", [
+            {"p": self.CAMERA, "c": "Camera2D", "l": "Camera2D(WindowInfo, Vector2f)",
+             "u": "%3Cinit%3E(io.github.mightycode.mightylib.main.WindowInfo,org.joml.Vector2f)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(float)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "setZoomLevel(Vector2f)", "u": "setZoomLevel(org.joml.Vector2f)"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "ZOOM_MAX"},
+            {"p": self.CAMERA, "c": "Camera2D", "l": "follow(float[], int...)", "u": "follow(float[],int...)"},
+            {"p": "io.github.mightycode.mightylib.resources", "c": "Resources.AllResourcesMethod",
+             "l": "AllResourcesMethod()", "u": "%3Cinit%3E()"}])
+        write_index(kit, "package", [{"l": "All Packages", "u": "allpackages-index.html"},
+                                     {"l": "io.github.mightycode.mightylib.test"}])
+        write_index(kit, "type", [{"p": "io.github.mightycode.mightylib.test", "l": "SceneRunner"},
+                                  {"p": "io.github.mightycode.mightylib.test", "l": "Shared"}])
+        write_index(kit, "member", [{"p": "io.github.mightycode.mightylib.test", "c": "SceneRunner",
+                                     "l": "frames(int)"}])
+        self.index = manual.load_api_index({"api": library, "test-api": kit})
+
+    def link(self, text, path="index.md"):
+        return manual.api_links(self.index)(text, manual.Page("en", path))
+
+    def errors(self, text):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.link(text)
+        return caught.exception.messages
+
+    CAMERA_PAGE = "reference/api/mightylib/io/github/mightycode/mightylib/scenes/camera/Camera2D.html"
+
+    def test_type(self):
+        self.assertEqual("See [`Camera2D`](%s)." % self.CAMERA_PAGE, self.link("See [[api:Camera2D]]."))
+
+    def test_member_by_its_name_is_its_first_overload(self):
+        self.assertEqual("[`Camera2D.setZoomLevel()`](%s#setZoomLevel%%28float%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel]]"))
+
+    def test_exact_signature(self):
+        self.assertEqual("[`Camera2D.setZoomLevel()`](%s#setZoomLevel%%28org.joml.Vector2f%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel(Vector2f)]]"))
+        self.assertEqual(self.link("[[api:Camera2D#setZoomLevel(Vector2f)]]"),
+                         self.link("[[api:Camera2D#setZoomLevel( Vector2f )]]"))
+
+    def test_field_and_constructor(self):
+        self.assertEqual("[`Camera2D.ZOOM_MAX`](%s#ZOOM_MAX)" % self.CAMERA_PAGE, self.link("[[api:Camera2D#ZOOM_MAX]]"))
+        self.assertIn("[`Camera2D()`](%s#%%3Cinit%%3E%%28io.github" % self.CAMERA_PAGE,
+                      self.link("[[api:Camera2D#Camera2D]]"))
+
+    def test_missing_overload_lists_the_others(self):
+        message = self.errors("[[api:Camera2D#setZoomLevel(int)]]")[0]
+        self.assertIn("no member setZoomLevel(int)", message)
+        self.assertIn("setZoomLevel(float), setZoomLevel(Vector2f)", message)
+
+    def test_missing_type_and_member(self):
+        self.assertIn("no type Camera3D", self.errors("[[api:Camera3D]]")[0])
+        self.assertIn("no member zoom in", self.errors("[[api:Camera2D#zoom]]")[0])
+
+    def test_qualified_name(self):
+        self.assertEqual("[`Camera2D`](%s)" % self.CAMERA_PAGE,
+                         self.link("[[api:io.github.mightycode.mightylib.scenes.camera.Camera2D]]"))
+
+    def test_simple_name_in_the_library_and_the_kit_is_ambiguous(self):
+        message = self.errors("[[api:Shared]]")[0]
+        self.assertIn("io.github.mightycode.mightylib.resources.Shared", message)
+        self.assertIn("io.github.mightycode.mightylib.test.Shared", message)
+        self.assertIn("reference/test-api/io/github/mightycode/mightylib/test/Shared.html",
+                      self.link("[[api:io.github.mightycode.mightylib.test.Shared]]"))
+
+    def test_type_of_the_kit_without_module(self):
+        self.assertEqual("[`SceneRunner.frames()`](reference/test-api/io/github/mightycode/mightylib/test/"
+                         "SceneRunner.html#frames%28int%29)", self.link("[[api:SceneRunner#frames]]"))
+
+    def test_nested_type(self):
+        self.assertEqual("[`Resources.AllResourcesMethod`](reference/api/mightylib/io/github/mightycode/mightylib/"
+                         "resources/Resources.AllResourcesMethod.html)", self.link("[[api:Resources.AllResourcesMethod]]"))
+
+    def test_text_of_the_link(self):
+        self.assertEqual("[the zoom](%s#setZoomLevel%%28float%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#setZoomLevel|the zoom]]"))
+
+    def test_relative_from_a_deep_page(self):
+        self.assertEqual("[`Camera2D`](../../%s)" % self.CAMERA_PAGE, self.link("[[api:Camera2D]]", "guides/a/b.md"))
+
+    def test_code_ignored(self):
+        text = "```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [[api:Camera2D]]."
+        self.assertEqual("```\n[[api:Missing]]\n```\nThe syntax `[[api:Missing]]` and [`Camera2D`](%s)."
+                         % self.CAMERA_PAGE, self.link(text))
+
+    def test_signature_with_an_array(self):
+        self.assertEqual("[`Camera2D.follow()`](%s#follow%%28float%%5B%%5D,int...%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#follow(float[], int...)]]"))
+        self.assertEqual("[the path](%s#follow%%28float%%5B%%5D,int...%%29)" % self.CAMERA_PAGE,
+                         self.link("[[api:Camera2D#follow(float[],int...)|the path]]"))
+
+    def test_link_not_well_formed_is_a_problem(self):
+        self.assertIn("not well formed", self.errors("See [[api:Camera2D#follow(float[)]] here.")[0])
+        self.assertIn("not well formed", self.errors("See [[api:Camera2D and more")[0])
+        # Shown as syntax in inline code: not a problem
+        self.assertEqual("The syntax `[[api:Camera2D`.", self.link("The syntax `[[api:Camera2D`."))
+
+    def test_every_broken_link_of_a_page_listed(self):
+        self.assertEqual(2, len(self.errors("[[api:A]] and [[api:B]]\n[[api:Camera2D]]")))
+
+    def test_no_api_shows_the_text_without_link_and_counts(self):
+        links = manual.api_links(None)
+        page = manual.Page("en", "index.md")
+        self.assertEqual("`Camera2D` `Camera2D.setZoomLevel()` zoom `Camera2D.ZOOM_MAX`",
+                         links("[[api:Camera2D]] [[api:Camera2D#setZoomLevel(float)]] [[api:Camera2D#x|zoom]] "
+                               "[[api:io.github.Camera2D#ZOOM_MAX]]", page))
+        self.assertEqual(4, links.unchecked)
+        links("[[api:Missing]]", page)
+        self.assertEqual(5, links.unchecked)
+
+    def test_no_api_text_of_a_constructor_is_the_checked_one(self):
+        page = manual.Page("en", "index.md")
+        for target in ("Camera2D#Camera2D", "Resources.AllResourcesMethod#AllResourcesMethod()"):
+            checked = self.link("[[api:%s]]" % target)
+            self.assertEqual(checked[1:checked.index("]")], manual.api_links(None)("[[api:%s]]" % target, page))
+
+    def test_unreadable_index(self):
+        with self.assertRaises(manual.ManualError):
+            manual.load_api_index({"api": os.path.join(self.tmp, "nothing")})
+
+
+class CommandsPageTest(unittest.TestCase):
+    DATA = {"commands": [
+        {"id": "mightylib:zoom", "level": "user", "description": "Zoom of the camera",
+         "branches": [{"usage": "zoom <level>", "description": "Sets the zoom",
+                       "arguments": [{"name": "level", "type": "decimal 0.25..4", "optional": False,
+                                      "variadic": False, "description": "Zoom level"}],
+                       "options": [{"name": "camera", "values": [{"name": "name", "type": "word"}],
+                                    "repeatable": True, "description": "A camera | its name"}]},
+                      {"usage": "zoom", "arguments": [], "options": []}]},
+        {"id": "mightylib:as", "level": "dev",
+         "branches": [{"usage": "as <user|cheat|dev> <line...>",
+                       "arguments": [{"name": "level", "type": "choice", "values": ["user", "cheat", "dev"],
+                                      "optional": False, "variadic": False},
+                                     {"name": "line", "type": "command line", "optional": True, "variadic": True}],
+                       "options": [{"name": "timeout", "values": [{"name": "seconds", "type": "integer >= 1"}],
+                                    "repeatable": False, "default": 300, "description": "Seconds <max>"}]}]}]}
+
+    def page(self):
+        return manual.render_commands(self.DATA)
+
+    def test_sorted_by_identifier_with_their_level(self):
+        page = self.page()
+        self.assertLess(page.index("## mightylib:as"), page.index("## mightylib:zoom"))
+        self.assertIn("Level: `user`. Zoom of the camera", page)
+        self.assertIn("Level: `dev`.\n", page)
+
+    def test_usages(self):
+        page = self.page()
+        self.assertIn("| `zoom <level>` | Sets the zoom |", page)
+        self.assertIn("| `zoom` |  |", page)
+        self.assertIn("| `as <user|cheat|dev> <line...>` |  |", page)
+
+    def test_arguments_with_their_values_and_notes(self):
+        page = self.page()
+        self.assertIn("| `level` | choice: `user`, `cheat`, `dev` |  |", page)
+        self.assertIn("| `line` | command line | (optional, repeated) |", page)
+        self.assertIn("| `level` | decimal 0.25..4 | Zoom level |", page)
+
+    def test_options_repeatable_with_default(self):
+        page = self.page()
+        self.assertIn("| `--camera <name>` | `name` word | A camera \\| its name (repeatable) |", page)
+        self.assertIn("| `--timeout <seconds>` | `seconds` integer &gt;= 1 | Seconds &lt;max&gt; (default `300`) |", page)
+
+    def test_markdown_escaped(self):
+        self.assertEqual("a \\| b \\*c\\* &lt;d&gt; \\_e\\_", manual.markdown_text("a | b *c* <d> _e_"))
+        self.assertEqual("``a`b``", manual.markdown_code("a`b"))
+        self.assertEqual("`` `a ``", manual.markdown_code("`a"))
+
+    def test_generated_pages_or_waiting_pages(self):
+        tmp = tempfile.mkdtemp(prefix="manual-test-")
+        try:
+            write(os.path.join(tmp, "commands.json"), json.dumps(self.DATA))
+            write(os.path.join(tmp, "demo-scenes.json"), json.dumps(DemoScenesPageTest.DATA))
+            pages = manual.render_generated(tmp)
+            self.assertEqual(self.page(), pages["reference/commands.md"])
+            self.assertEqual(manual.render_demo_scenes(DemoScenesPageTest.DATA), pages["reference/demo-scenes.md"])
+            os.remove(os.path.join(tmp, "commands.json"))
+            with self.assertRaises(manual.ManualError):
+                manual.render_generated(tmp)
+        finally:
+            shutil.rmtree(tmp)
+        waiting = manual.render_generated(None)
+        self.assertEqual(set(manual.GENERATED_PAGES), set(waiting))
+        self.assertIn("--no-api", waiting["reference/commands.md"])
+        self.assertTrue(waiting["reference/commands.md"].startswith("# Commands\n"))
+
+    def test_generated_pages_in_the_navigation(self):
+        reference = [entry for entry in manual.NAV if isinstance(entry, manual.Section)][0]
+        self.assertEqual(set(manual.GENERATED_PAGES), set(reference.pages))
+
+
+class DemoScenesPageTest(unittest.TestCase):
+    DATA = {"scenes": [
+        {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "description": "Tiles | texts"},
+        {"id": "demo:box2d", "source": "demo/src/main/java/demo/Box2D.java", "description": "Physics <JBox2D>"}]}
+
+    def test_one_line_per_scene_sorted_with_its_source_on_github(self):
+        page = manual.render_demo_scenes(self.DATA)
+        self.assertTrue(page.startswith("# Demo scenes\n"))
+        self.assertIn("These scenes belong to the demo of the repository, not to the engine.", page)
+        self.assertLess(page.index("demo:box2d"), page.index("demo:scene2d"))
+        self.assertIn("| `demo:scene2d` | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
+                      "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
+        self.assertIn("| `demo:box2d` | Physics &lt;JBox2D&gt; |", page)
+
+
+class TranslationTest(TempDirTest):
+    ENGLISH = "---\ntitle: Scenes\n---\n\n# Scenes\n\nA scene.\n"
+
+    def setUp(self):
+        super().setUp()
+        self.source("en", "concepts/scenes.md", self.ENGLISH)
+        self.fingerprint = manual.translation_hash(self.ENGLISH)
+
+    def french(self, text):
+        self.source("fr", "concepts/scenes.md", text)
+        return os.path.join(self.manual_dir, "fr", "concepts", "scenes.md")
+
+    def check(self, text):
+        transform = manual.translation_notices(self.manual_dir)
+        return transform(text, manual.Page("fr", "concepts/scenes.md"))
+
+    def test_fingerprint_of_the_text_only(self):
+        self.assertEqual(12, len(self.fingerprint))
+        self.assertEqual(self.fingerprint, manual.translation_hash("# Scenes\r\n\r\nA scene.   \r\n\r\n"))
+        self.assertEqual(self.fingerprint, manual.translation_hash("---\ntitle: Other\n---\n# Scenes\n\nA scene."))
+        self.assertNotEqual(self.fingerprint, manual.translation_hash("# Scenes\n\nA scene!\n"))
+
+    def test_current_translation_untouched(self):
+        text = "---\ntranslation_of: %s\n---\n\n# Scènes\n\nUne scène.\n" % self.fingerprint
+        self.assertEqual(text, self.check(text))
+
+    def test_stale_translation_kept_with_a_notice_and_a_link_to_the_english_page(self):
+        text = "---\ntranslation_of: 000000000000\n---\n\n# Scènes\n\nUne scène.\n"
+        notice = manual.STALE_NOTICES["fr"].format(href="../../../en/concepts/scenes/")
+        self.assertEqual("---\ntranslation_of: 000000000000\n---\n\n# Scènes\n\n!!! warning \"\"\n    %s\n\n"
+                         "Une scène.\n" % notice, self.check(text))
+
+    def test_link_to_the_english_home_page(self):
+        self.source("en", "index.md", "# Home\n")
+        transform = manual.translation_notices(self.manual_dir)
+        text = transform("---\ntranslation_of: x\n---\n# Accueil\n", manual.Page("fr", "index.md"))
+        self.assertIn('href="../en/"', text)
+        self.source("en", "guides/index.md", "# Guides\n")
+        text = transform("---\ntranslation_of: x\n---\n# Guides\n", manual.Page("fr", "guides/index.md"))
+        self.assertIn('href="../../en/guides/"', text)
+
+    def test_translation_without_fingerprint_refused(self):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.check("# Scènes\n")
+        self.assertIn("stamp manual/fr/concepts/scenes.md", caught.exception.messages[0])
+
+    def test_key_in_the_text_without_front_matter_is_not_a_fingerprint(self):
+        text = "# Scènes\n\n%s: %s\n\nFin.\n" % (manual.TRANSLATION_KEY, self.fingerprint)
+        self.assertIsNone(manual.front_matter_value(text, manual.TRANSLATION_KEY))
+        with self.assertRaises(manual.ManualError):
+            self.check(text)
+
+    def test_reference_language_and_fallback_pages_not_checked(self):
+        transform = manual.translation_notices(self.manual_dir)
+        self.assertEqual("# Scenes\n", transform("# Scenes\n", manual.Page("en", "concepts/scenes.md")))
+        self.assertEqual("# Scenes\n", transform("# Scenes\n", manual.Page("fr", "concepts/scenes.md", True)))
+
+    def test_stamp_only_changes_the_front_matter(self):
+        path = self.french("---\ntitle: Scènes\ntranslation_of: 000000000000\n---\n\n# Scènes\n\nUne scène.  \n")
+        self.assertEqual(self.fingerprint, manual.stamp(path, self.manual_dir))
+        self.assertEqual("---\ntitle: Scènes\ntranslation_of: %s\n---\n\n# Scènes\n\nUne scène.  \n"
+                         % self.fingerprint, read(path))
+        self.assertEqual("current", manual.translation_state(read(path), self.ENGLISH))
+
+    def test_stamp_adds_the_key_or_the_front_matter(self):
+        path = self.french("---\ntitle: Scènes\n---\n# Scènes\n")
+        manual.stamp(path, self.manual_dir)
+        self.assertEqual("---\ntitle: Scènes\ntranslation_of: %s\n---\n# Scènes\n" % self.fingerprint, read(path))
+        path = self.french("# Scènes\n")
+        manual.stamp(path, self.manual_dir)
+        self.assertEqual("---\ntranslation_of: %s\n---\n\n# Scènes\n" % self.fingerprint, read(path))
+
+    def test_stamp_keeps_windows_line_ends(self):
+        path = os.path.join(self.manual_dir, "fr", "concepts", "scenes.md")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(b"# Sc\r\n\r\nText.\r\n")
+        manual.stamp(path, self.manual_dir)
+        with open(path, "rb") as f:
+            self.assertEqual(("---\r\ntranslation_of: %s\r\n---\r\n\r\n# Sc\r\n\r\nText.\r\n"
+                              % self.fingerprint).encode(), f.read())
+
+    def test_stamp_refuses_other_pages(self):
+        self.french("# Scènes\n")
+        for path in (os.path.join(self.manual_dir, "en", "concepts", "scenes.md"),
+                     os.path.join(self.manual_dir, "fr", "missing.md"),
+                     os.path.join(self.tmp, "elsewhere.md")):
+            with self.assertRaises(manual.ManualError):
+                manual.stamp(path, self.manual_dir)
+
+    def test_report_of_each_translation(self):
+        self.source("en", "a.md", "# A\n")
+        self.source("en", "b.md", "# B\n")
+        self.source("en", "c.md", "# C\n")
+        self.source("fr", "a.md", "---\ntranslation_of: %s\n---\n# A\n" % manual.translation_hash("# A\n"))
+        self.source("fr", "b.md", "---\ntranslation_of: 000000000000\n---\n# B\n")
+        self.french("# Scènes\n")
+        report = manual.translations_report(self.manual_dir)
+        self.assertEqual({"fr": {"missing": ["c.md"], "unstamped": ["concepts/scenes.md"], "stale": ["b.md"],
+                                 "current": ["a.md"]}}, report)
+
+
+class AffectedTest(unittest.TestCase):
+    CAMERA = "mightylib/src/main/java/io/github/mightycode/mightylib/scenes/camera/Camera2D.java"
+    RESOURCES = "mightylib/src/main/java/io/github/mightycode/mightylib/resources/Resources.java"
+    SOURCES = {
+        CAMERA: "package x;\npublic class Camera2D {\n    public void setZoomLevel(float z) {}\n}\n",
+        RESOURCES: "package x;\npublic final class Resources {\n    public static final class AllResourcesMethod {}\n"
+                   "    private static class Hidden {}\n    public interface ILoader {}\n}\n",
+    }
+
+    def affected(self, changed, pages):
+        return dict(manual.affected_pages(changed, self.SOURCES.get, pages))
+
+    def test_link_to_the_type_or_one_of_its_members(self):
+        pages = {"a.md": "See [[api:Camera2D]].", "b.md": "Zoom: [[api:Camera2D#setZoomLevel(float)|zoom]].",
+                 "c.md": "[[api:io.github.mightycode.mightylib.scenes.camera.Camera2D]]", "d.md": "[[api:Scene]]"}
+        self.assertEqual(["a.md", "b.md", "c.md"], sorted(self.affected([self.CAMERA], pages)))
+        self.assertIn("links to Camera2D", self.affected([self.CAMERA], pages)["b.md"][0])
+
+    def test_link_to_a_signature_with_an_array(self):
+        pages = {"a.md": "Follow: [[api:Camera2D#follow(float[])]]."}
+        self.assertEqual(["a.md"], sorted(self.affected([self.CAMERA], pages)))
+
+    def test_included_example_that_changed(self):
+        pages = {"a.md": "[[example:HelloScene2D#scene]]", "b.md": "[[example:config.json]]", "c.md": "[[example:X]]"}
+        changed = ["manual/examples/src/main/java/m/HelloScene2D.java", "manual/examples/src/main/resources/config.json"]
+        result = self.affected(changed, pages)
+        self.assertEqual(["a.md", "b.md"], sorted(result))
+        self.assertEqual(["includes HelloScene2D.java, changed"], result["a.md"])
+
+    def test_type_named_in_code_without_link(self):
+        pages = {"a.md": "Call `camera.Camera2D.setZoomLevel()`.", "b.md": "```java\nCamera2D c = scene.camera2D();\n```",
+                 "c.md": "Camera2D in plain text is not code."}
+        self.assertEqual(["a.md", "b.md"], sorted(self.affected([self.CAMERA], pages)))
+        self.assertEqual(["names Camera2D in code"], self.affected([self.CAMERA], pages)["a.md"])
+
+    def test_part_of_a_word_ignored(self):
+        pages = {"a.md": "`Camera2DTest`, `MyCamera2D`, [[api:Camera2DTest]]"}
+        self.assertEqual({}, self.affected([self.CAMERA], pages))
+
+    def test_public_nested_types(self):
+        pages = {"a.md": "[[api:Resources.AllResourcesMethod]]", "b.md": "`ILoader`", "c.md": "`Hidden`"}
+        self.assertEqual(["a.md", "b.md"], sorted(self.affected([self.RESOURCES], pages)))
+
+    def test_deleted_file_by_its_name(self):
+        changed = ["mightylib-test/src/main/java/io/github/mightycode/mightylib/test/Gone.java"]
+        self.assertEqual(["a.md"], list(self.affected(changed, {"a.md": "`Gone`"})))
+
+    def test_files_outside_the_main_sources_ignored(self):
+        changed = ["mightylib/src/test/java/x/Camera2D.java", "demo/src/main/java/x/Camera2D.java",
+                   "docs/Camera2D.java", "manual/en/a.md"]
+        self.assertEqual({}, self.affected(changed, {"a.md": "[[api:Camera2D]] `Camera2D`"}))
+
+    def test_public_types_of_a_source(self):
+        self.assertEqual({"Resources", "AllResourcesMethod", "ILoader"},
+                         manual.changed_types(self.RESOURCES, self.SOURCES[self.RESOURCES]))
+        self.assertEqual({"Camera2D"}, manual.changed_types(self.CAMERA, None))
+
+
 class ConfigTest(TempDirTest):
     def config(self, lang):
         lang_dir = os.path.join(self.build_dir, lang)
@@ -203,6 +722,10 @@ class NavTest(TempDirTest):
         self.source("en", "reference/index.md", "---\ntitle: \"Look up\"\n---\n\n# Reference\n")
         self.assertEqual(["Look up"], list(self.nav("en")[1]))
 
+    def test_key_title_in_the_text_without_front_matter_is_not_the_title(self):
+        self.source("en", "reference/index.md", "# Reference\n\ntitle: not a key\n\nEnd.\n")
+        self.assertEqual(["Reference"], list(self.nav("en")[1]))
+
     def test_page_without_title_refused(self):
         self.source("en", "reference/index.md", "Text only.\n")
         with self.assertRaises(manual.ManualError):
@@ -248,10 +771,12 @@ class ApiTest(TempDirTest):
             self.stage_api("en")
 
     def test_maven_offline_unless_in_the_ci(self):
-        local = manual.maven_api_command("mvn", {})
-        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test", "-am", "compile",
-                          "javadoc:javadoc"], local)
-        self.assertEqual([part for part in local if part != "-o"], manual.maven_api_command("mvn", {"CI": "true"}))
+        local = manual.maven_api_command("mvn", {}, "/data dir")
+        self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test,manual/examples,demo", "-am",
+                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest,ManualDemoScenesTest",
+                          "-Dsurefire.failIfNoSpecifiedTests=false", "-Dmightylib.manual.out=/data dir"], local)
+        self.assertEqual([part for part in local if part != "-o"],
+                         manual.maven_api_command("mvn", {"CI": "true"}, "/data dir"))
 
     def test_failed_javadoc_is_a_failed_build(self):
         # Exit code 1 (build failed), not 2 (error); nothing built after it
@@ -289,6 +814,15 @@ class RealManualTest(unittest.TestCase):
         for entry in manual.NAV:
             page = entry.page if isinstance(entry, manual.Section) else entry
             self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+
+    def test_every_translated_page_has_its_fingerprint(self):
+        for lang, states in manual.translations_report().items():
+            self.assertEqual([], states["unstamped"], lang)
+
+    def test_no_source_page_where_a_page_is_generated(self):
+        for lang in manual.LANGUAGES:
+            for page in manual.GENERATED_PAGES:
+                self.assertFalse(os.path.exists(os.path.join(manual.MANUAL_DIR, lang, *page.split("/"))), page)
 
     def test_every_translated_page_exists_in_the_reference_language(self):
         reference = set(manual._files(os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)))

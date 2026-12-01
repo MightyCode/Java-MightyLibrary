@@ -1,3 +1,7 @@
+---
+translation_of: 2f6c7c255932
+---
+
 # Extension
 
 Comment remplacer ou étendre une partie du moteur quand les implémentations fournies ne suffisent pas : hériter d'une

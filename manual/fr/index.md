@@ -1,5 +1,6 @@
 ---
 title: Accueil
+translation_of: 287fdb1cbc10
 ---
 
 # MightyLibrary
@@ -26,6 +27,17 @@ Le moteur propose trois choses ensemble :
 Vous avez donc deux façons de travailler. Utiliser les classes déjà implémentées : quelques lignes ouvrent une
 fenêtre, dessinent et lisent une entrée, et les valeurs par défaut suffisent. Ou, pour aller plus loin, hériter des
 classes de base et injecter vos propres implémentations. La porte reste ouverte au remplacement de presque tout.
+
+## Une première scène
+
+Une scène est ce que le moteur fait tourner et dessine. Vous héritez de [[api:Scene]] : `launch` crée ce que la scène
+montre une fois ses ressources chargées, `update` le fait bouger à chaque tick, `display` le dessine à chaque image.
+Celle-ci fait tourner un carré :
+
+[[example:HelloScene2D#scene]]
+
+Votre jeu la lance avec [[api:EngineConfig#setStartScene]] ; [Premiers pas](getting-started/index.md) vous guide à
+travers un jeu complet.
 
 ## Où aller
 

@@ -3,6 +3,9 @@
 
   python tools/manual.py build [--lang en|fr] [--no-api]   Javadoc, preprocess manual/, build target/manual/site/
   python tools/manual.py serve [--port 8000] [--no-api]    build, serve on localhost, build again when manual/ changes
+  python tools/manual.py translations           pages of each translation: missing, out of date, up to date
+  python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
+  python tools/manual.py affected [--base dev] [--json]   pages to read again after the changes since the base
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -17,8 +20,9 @@ English pages it lacks, with a notice), each page goes through TRANSFORMS, a mkd
 target/manual/site/<VERSION>/<lang>/.
 
 The Javadoc of the library and of the test kit (English only) is generated first by Maven (paths of tools/scenario.py,
-offline unless the variable CI is set) and copied into reference/api/ and reference/test-api/ of every language;
---no-api writes a waiting page there instead (no Java needed). serve generates it once, at its start.
+offline unless the variable CI is set) and copied into reference/api/ and reference/test-api/ of every language; the
+same call runs the tests DATA_TESTS, which write the data of the generated pages (GENERATED_PAGES, in English in
+every language). --no-api writes waiting pages instead (no Java needed). serve generates them once, at its start.
 Exit codes: 0 ok, 1 build failed, 2 error (message on one line).
 """
 import argparse
@@ -28,9 +32,12 @@ import hashlib
 import http.server
 import json
 import os
+import posixpath
+import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.parse
@@ -40,6 +47,8 @@ import scenario  # noqa: E402 (after the path of tools/): the paths of Maven
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
+# The sources of the module manual/examples (main and test), included in the pages by [[example:...]]
+EXAMPLES_DIR = os.path.join(MANUAL_DIR, "examples", "src")
 OUT_DIR = os.path.join(ROOT, "target", "manual")
 BUILD_DIR = os.path.join(OUT_DIR, "build")
 SITE_DIR = os.path.join(OUT_DIR, "site")
@@ -57,14 +66,24 @@ LANGUAGES = ("en", "fr")
 LANGUAGE_NAMES = {"en": "English", "fr": "Français"}
 # Notice at the top of a page shown in a language it is not translated to yet
 FALLBACK_NOTICES = {"fr": "Cette page n'est pas encore traduite ; voici la version anglaise."}
+# Notice at the top of a translated page whose English page changed since its translation ({href}: the English page)
+STALE_NOTICES = {"fr": 'La version anglaise de cette page a changé depuis sa traduction : '
+                       '<a href="{href}">version anglaise</a>.'}
 
 # The Javadoc published under reference/ of every language: {folder: what Maven generates there}
 API_DOCS = {
     "api": os.path.join(ROOT, "mightylib", "target", "reports", "apidocs"),
     "test-api": os.path.join(ROOT, "mightylib-test", "target", "reports", "apidocs"),
 }
-# The kit resolves the library from the reactor, and links its Javadoc (generated first)
-API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test", "-am", "compile", "javadoc:javadoc"]
+# One call of Maven for the Javadoc and the data of the generated pages. The kit resolves the library from the
+# reactor, and links its Javadoc (generated first); the other modules skip javadoc:javadoc (maven.javadoc.skip of
+# their pom). The tests that write the data run alone, off without the property DATA_PROPERTY
+DATA_TESTS = ("ManualCommandsTest", "ManualDemoScenesTest")
+DATA_PROPERTY = "mightylib.manual.out"
+API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test,manual/examples,demo", "-am", "test", "javadoc:javadoc",
+                   "-Dtest=" + ",".join(DATA_TESTS), "-Dsurefire.failIfNoSpecifiedTests=false"]
+# Where those tests write their JSON
+DATA_DIR = os.path.join(OUT_DIR, "data")
 # Lines of the output of Maven shown when it fails
 MAVEN_TAIL = 40
 
@@ -73,15 +92,26 @@ UV_VERSION = "0.13.10"
 
 
 class ManualError(Exception):
-    pass
+    """An error of the manual, or several (one message each: the problems of the pages of a build, all listed)."""
+
+    def __init__(self, *messages):
+        super().__init__("\n".join(messages))
+        self.messages = list(messages)
+
+
+class BuildError(ManualError):
+    """The pages are wrong (a missing example, a broken API link...): the build failed (exit code 1), unlike the
+    other errors (the machine, the arguments: exit code 2)."""
 
 
 @dataclasses.dataclass(frozen=True)
 class Section:
     """An entry of the navigation that groups others: its first page names it (its title, so translated with it),
-    then its links, (title, path) each, to files of docs/ that are not pages (the Javadoc, titled in English)."""
+    then its other pages (paths, titled by their page), then its links, (title, path) each, to files of docs/ that
+    are not pages (the Javadoc, titled in English)."""
     page: str
     links: tuple = ()
+    pages: tuple = ()
 
 
 # The navigation, the same in every language, paths relative to the pages of a language (manual/<lang>/). The titles
@@ -95,7 +125,8 @@ NAV = (
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
-                                   ("Test kit API", "reference/test-api/index.html"))),
+                                   ("Test kit API", "reference/test-api/index.html")),
+            pages=("reference/commands.md", "reference/demo-scenes.md")),
 )
 
 
@@ -109,8 +140,33 @@ class Page:
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Transforms: pure functions (text, page) -> text, applied in order to every Markdown page of every language.
-# The next objectives of the manual add theirs here (API links, included examples...).
+# Transforms: pure functions (text, page) -> text, applied in order to every Markdown page of every language. One
+# that needs data (the examples, the index of the API) is made by a factory that takes it. A transform raises
+# ManualError with one message per problem of the page; apply_transforms gathers them, the build lists all of them.
+
+def _fence(line):
+    """(character, length) of the fence of code a line opens or closes (``` or ~~~, any indentation), else None."""
+    stripped = line.lstrip()
+    for char in "`~":
+        if stripped.startswith(char * 3):
+            return char, len(stripped) - len(stripped.lstrip(char))
+    return None
+
+
+def outside_code(lines):
+    """Yields (index, line) of the lines that are not in a fenced block of code (nor its fences)."""
+    opened = None
+    for i, line in enumerate(lines):
+        fence = _fence(line)
+        if opened is None:
+            if fence is not None:
+                opened = fence
+            else:
+                yield i, line
+        elif fence is not None and fence[0] == opened[0] and fence[1] >= opened[1] \
+                and not line.strip().lstrip(fence[0]):
+            opened = None
+
 
 def _front_matter_end(lines):
     """Index of the first line after the YAML front matter (0 without one)."""
@@ -121,30 +177,467 @@ def _front_matter_end(lines):
     return 0
 
 
-def fallback_notice(text, page):
-    """The notice of an untranslated page, under its first title (the title stays first: it names the page)."""
-    notice = FALLBACK_NOTICES.get(page.lang)
-    if not page.fallback or notice is None:
-        return text
+def _insert_notice(text, kind, notice):
+    """An admonition without title under the first title of the page (the title stays first: it names the page)."""
     lines = text.split("\n")
     at = _front_matter_end(lines)
     while at < len(lines) and not lines[at].strip():
         at += 1
     if at < len(lines) and lines[at].startswith("# "):
         at += 1
-    block = ["", '!!! note ""', "    " + notice]
+    block = ["", '!!! %s ""' % kind, "    " + notice]
     if at < len(lines) and lines[at].strip():
         block.append("")
     lines[at:at] = block
     return "\n".join(lines)
 
 
+def fallback_notice(text, page):
+    """The notice of an untranslated page, under its first title."""
+    notice = FALLBACK_NOTICES.get(page.lang)
+    if not page.fallback or notice is None:
+        return text
+    return _insert_notice(text, "note", notice)
+
+
+# The fingerprint of the English text a translation was made from, in the front matter of the translated page
+TRANSLATION_KEY = "translation_of"
+TRANSLATION_HASH_LENGTH = 12
+
+
+def front_matter_value(text, key):
+    """The value of a key of the front matter (a line "key: value"), None without it (or without front matter: a
+    line "key: value" of the text is not one)."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    end = _front_matter_end(lines)
+    if end == 0:
+        return None
+    for line in lines[1:end - 1]:
+        if line.startswith(key + ":"):
+            return line[len(key) + 1:].strip().strip("\"'")
+    return None
+
+
+def translation_hash(text):
+    """The fingerprint of a page of the reference language: the first characters of the sha256 of its text without
+    its front matter, its line ends LF, the spaces at the end of its lines and its blank lines around removed (an
+    edit that changes nothing visible keeps it)."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    body = "\n".join(line.rstrip() for line in lines[_front_matter_end(lines):]).strip("\n")
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:TRANSLATION_HASH_LENGTH]
+
+
+def _page_url(path):
+    """The URL of a page relative to the root of its language (directory URLs of MkDocs)."""
+    url = path[:-len(".md")]
+    if url == "index" or url.endswith("/index"):
+        return url[:-len("index")]
+    return url + "/"
+
+
+def translation_state(text, reference_text):
+    """"missing" (no fingerprint), "stale" (the page of the reference language changed since) or "current"."""
+    stamp = front_matter_value(text, TRANSLATION_KEY)
+    if not stamp:
+        return "missing"
+    return "current" if stamp == translation_hash(reference_text) else "stale"
+
+
+def translation_notices(manual_dir):
+    """The transform that checks the fingerprint of each translated page against its page of the reference language
+    in manual_dir: missing = a problem of the build; stale = the translation kept, with a notice under its title and a
+    link to the English page."""
+
+    def transform(text, page):
+        if page.lang == REFERENCE_LANGUAGE or page.fallback:
+            return text
+        reference = os.path.join(manual_dir, REFERENCE_LANGUAGE, *page.path.split("/"))
+        if not os.path.isfile(reference):
+            return text
+        with open(reference, encoding="utf-8") as f:
+            state = translation_state(text, f.read())
+        if state == "missing":
+            raise ManualError("no %s in its front matter: python tools/manual.py stamp manual/%s/%s once translated"
+                              % (TRANSLATION_KEY, page.lang, page.path))
+        if state == "current":
+            return text
+        url = _page_url(page.path)
+        href = "../" * (url.count("/") + 1) + REFERENCE_LANGUAGE + "/" + url
+        return _insert_notice(text, "warning", STALE_NOTICES[page.lang].format(href=href))
+
+    return transform
+
+
+def stamp(path, manual_dir=None):
+    """Writes the fingerprint of the current page of the reference language into the front matter of the translated
+    page path (manual/<lang>/...): the rest of the page is left as it is. Returns the fingerprint."""
+    manual_dir = MANUAL_DIR if manual_dir is None else manual_dir
+    rel = os.path.relpath(os.path.abspath(path), manual_dir).replace(os.sep, "/")
+    lang, _, page = rel.partition("/")
+    if rel.startswith("..") or lang not in LANGUAGES or not page.endswith(".md"):
+        raise ManualError("%s is not a page of manual/<language>/" % path)
+    if lang == REFERENCE_LANGUAGE:
+        raise ManualError("%s is a page of the reference language: only translations are stamped" % path)
+    reference = os.path.join(manual_dir, REFERENCE_LANGUAGE, *page.split("/"))
+    if not os.path.isfile(reference) or not os.path.isfile(path):
+        raise ManualError("%s or its page of the reference language does not exist" % path)
+    with open(reference, encoding="utf-8") as f:
+        fingerprint = translation_hash(f.read())
+    with open(path, encoding="utf-8", newline="") as f:
+        text = f.read()
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.split(newline)
+    end = _front_matter_end(lines)
+    entry = "%s: %s" % (TRANSLATION_KEY, fingerprint)
+    if end == 0:
+        lines[0:0] = ["---", entry, "---", ""] if lines and lines[0].strip() else ["---", entry, "---"]
+    else:
+        keys = [i for i in range(1, end - 1) if lines[i].startswith(TRANSLATION_KEY + ":")]
+        if keys:
+            lines[keys[0]] = entry
+        else:
+            lines.insert(end - 1, entry)
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(newline.join(lines))
+    return fingerprint
+
+
+def translations_report(manual_dir=None):
+    """{language: {"missing": [...], "unstamped": [...], "stale": [...], "current": [...]}} of every translation:
+    pages of the reference language it lacks, translated pages without fingerprint, out of date, up to date."""
+    manual_dir = MANUAL_DIR if manual_dir is None else manual_dir
+    reference_dir = os.path.join(manual_dir, REFERENCE_LANGUAGE)
+    pages = [rel for rel in _files(reference_dir) if rel.endswith(".md")]
+    report = {}
+    for lang in LANGUAGES:
+        if lang == REFERENCE_LANGUAGE:
+            continue
+        states = {"missing": [], "unstamped": [], "stale": [], "current": []}
+        for rel in pages:
+            translated = os.path.join(manual_dir, lang, *rel.split("/"))
+            if not os.path.isfile(translated):
+                states["missing"].append(rel)
+                continue
+            with open(translated, encoding="utf-8") as f:
+                text = f.read()
+            with open(os.path.join(reference_dir, *rel.split("/")), encoding="utf-8") as f:
+                state = translation_state(text, f.read())
+            states["unstamped" if state == "missing" else state].append(rel)
+        report[lang] = states
+    return report
+
+
+# Included examples: [[example:File#region]] alone on its line. The regions are marked as in the JEP 413 (snippets
+# of the Javadoc): // @start region=name ... // @end [region=name]
+EXAMPLE_LINE = re.compile(r"^(?P<indent>\s*)\[\[example:(?P<file>[^#\]]+)(?:#(?P<region>[^\]]+))?\]\]\s*$")
+EXAMPLE_ANYWHERE = re.compile(r"\[\[example:")
+SNIPPET_TAG = re.compile(r"^(?P<code>.*?)//\s*@(?P<tag>start|end|highlight|replace|link)\b(?P<attributes>.*)$")
+REGION_ATTRIBUTE = re.compile(r"\bregion\s*=\s*(?:\"(?P<quoted>[^\"]*)\"|(?P<plain>[^\s\"]+))")
+# The language of the block of code, by the extension of the file
+EXAMPLE_LANGUAGES = {".java": "java", ".xml": "xml", ".json": "json", ".properties": "properties", ".glsl": "glsl"}
+
+
+def example_files(examples_dir):
+    """{file name: [relative paths (with /)]} of the files under examples_dir (main and test sources)."""
+    files = {}
+    if os.path.isdir(examples_dir):
+        for rel in _files(examples_dir):
+            files.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+    return files
+
+
+def _region_name(attributes):
+    match = REGION_ATTRIBUTE.search(attributes)
+    if match is None:
+        return None
+    return match.group("quoted") if match.group("quoted") is not None else match.group("plain")
+
+
+def snippet_regions(text):
+    """(lines without the markers, {region: (first, end) in those lines}) of a source with regions of the JEP 413.
+    A marker after code keeps the code on its line; the other tags of the JEP are refused (shown as they are
+    otherwise). Raises ManualError with every problem of the file."""
+    lines, regions, opened, errors = [], {}, [], []
+    for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), 1):
+        match = SNIPPET_TAG.match(line)
+        if match is None:
+            lines.append(line)
+            continue
+        tag, name = match.group("tag"), _region_name(match.group("attributes"))
+        has_code = bool(match.group("code").strip())
+        if has_code:
+            lines.append(match.group("code").rstrip())
+        # A marker after code: its region starts or ends with that line
+        at_end = len(lines)
+        if tag == "start":
+            if name is None:
+                errors.append("line %d: @start without region=name" % number)
+            elif name in regions or any(name == other for other, _ in opened):
+                errors.append("line %d: region %s already defined" % (number, name))
+            else:
+                opened.append((name, at_end - 1 if has_code else at_end))
+        elif tag == "end":
+            if not opened:
+                errors.append("line %d: @end without an open region" % number)
+                continue
+            index = len(opened) - 1
+            if name is not None:
+                index = next((i for i in range(len(opened) - 1, -1, -1) if opened[i][0] == name), None)
+                if index is None:
+                    errors.append("line %d: @end of region %s, which is not open" % (number, name))
+                    continue
+            region, first = opened.pop(index)
+            regions[region] = (first, at_end)
+        else:
+            errors.append("line %d: @%s is not supported by the manual (only @start and @end)" % (number, tag))
+    for name, _ in opened:
+        errors.append("region %s has no @end" % name)
+    if errors:
+        raise ManualError(*errors)
+    return lines, regions
+
+
+def example_block(text, region):
+    """The lines of the block of code of an example: the file (or its region), dedented, its markers removed."""
+    lines, regions = snippet_regions(text)
+    if region is not None:
+        if region not in regions:
+            raise ManualError("no region %s (regions: %s)" % (region, ", ".join(sorted(regions)) or "none"))
+        first, end = regions[region]
+        lines = lines[first:end]
+    return textwrap.dedent("\n".join(lines)).strip("\n").split("\n")
+
+
+def include_examples(examples_dir):
+    """The transform that replaces each [[example:File#region]] alone on its line (outside code) by a block of code
+    of that file of examples_dir, found by its name (.java when it has no extension), or of its region."""
+    files = example_files(examples_dir)
+
+    def transform(text, page):
+        lines = text.split("\n")
+        errors = []
+        replaced = {}
+        for i, line in outside_code(lines):
+            match = EXAMPLE_LINE.match(line)
+            if match is None:
+                if EXAMPLE_ANYWHERE.search(line):
+                    errors.append("an example is included alone on its line: %s" % line.strip())
+                continue
+            name, region, indent = match.group("file").strip(), match.group("region"), match.group("indent")
+            reference = "[[example:%s%s]]" % (name, "" if region is None else "#" + region)
+            file_name = name if "." in name else name + ".java"
+            found = files.get(file_name, [])
+            if not found:
+                errors.append("%s: no file %s in %s" % (reference, file_name, _relative(examples_dir, ROOT)))
+                continue
+            if len(found) > 1:
+                errors.append("%s: several files %s (%s)" % (reference, file_name, ", ".join(found)))
+                continue
+            with open(os.path.join(examples_dir, *found[0].split("/")), encoding="utf-8") as f:
+                source = f.read()
+            try:
+                code = example_block(source, region)
+            except ManualError as e:
+                errors.extend("%s (%s): %s" % (reference, found[0], message) for message in e.messages)
+                continue
+            fence = "```"
+            while any(fence in code_line for code_line in code):
+                fence += "`"
+            language = EXAMPLE_LANGUAGES.get(os.path.splitext(file_name)[1], "")
+            replaced[i] = [indent + fence + language] + [(indent + code_line).rstrip() for code_line in code] \
+                + [indent + fence]
+        if errors:
+            raise ManualError(*errors)
+        result = []
+        for i, line in enumerate(lines):
+            result.extend(replaced.get(i, [line]))
+        return "\n".join(result)
+
+    return transform
+
+
+# Links to the API: [[api:Type]], [[api:Type#member]], [[api:Type#member(Signature)]], [[api:package.Type...]],
+# with |text to change the text of the link. A signature may name an array (launch(String[])): [] in the target
+API_LINK = re.compile(r"\[\[api:(?P<target>(?:[^\]|\[]|\[\])+)(?:\|(?P<text>[^\]]+))?\]\]")
+API_ANYWHERE = "[[api:"
+INLINE_CODE = re.compile(r"(`+).+?\1")
+
+
+@dataclasses.dataclass(frozen=True)
+class ApiType:
+    """A type of the published API: the folder of its Javadoc (a key of API_DOCS), its module (None outside a
+    module), its package and its name in it (Outer.Inner for a nested type), and its members (label, anchor) in
+    the order of the index."""
+    folder: str
+    module: object
+    package: str
+    name: str
+    members: tuple = ()
+
+    @property
+    def qualified(self):
+        return self.package + "." + self.name
+
+    def page(self):
+        """Its page, relative to docs/."""
+        parts = ["reference", self.folder] + ([self.module] if self.module else []) + self.package.split(".")
+        return "/".join(parts + [self.name + ".html"])
+
+
+def _search_index(path):
+    """The entries of a search index of the Javadoc (name = [...];updateSearchResults();)."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        return json.loads(text[text.index("=") + 1:text.rindex("]") + 1])
+    except (OSError, ValueError) as e:
+        raise ManualError("cannot read the index of the Javadoc %s: %s" % (_relative(path, ROOT), e))
+
+
+def load_api_index(api_docs=None):
+    """The types of the published API, those of the library first, then those of the kit (order of API_DOCS)."""
+    types = []
+    for folder, source in (API_DOCS if api_docs is None else api_docs).items():
+        modules = {entry["l"]: entry.get("m") for entry in _search_index(os.path.join(source, "package-search-index.js"))}
+        members = {}
+        for entry in _search_index(os.path.join(source, "member-search-index.js")):
+            members.setdefault((entry["p"], entry["c"]), []).append((entry["l"], entry.get("u", entry["l"])))
+        for entry in _search_index(os.path.join(source, "type-search-index.js")):
+            if "p" in entry:
+                package, name = entry["p"], entry["l"]
+                types.append(ApiType(folder, modules.get(package), package, name,
+                                     tuple(members.get((package, name), ()))))
+    return types
+
+
+def _member_name(label):
+    return label.split("(", 1)[0]
+
+
+class ApiLinks:
+    """The transform that turns each [[api:...]] (outside code) into a link to the Javadoc. index: load_api_index,
+    or None without the Javadoc (--no-api): the text of the link alone, not checked, counted in unchecked."""
+
+    def __init__(self, index):
+        self.index = index
+        self.unchecked = 0
+
+    def resolve(self, target):
+        """(text, page relative to docs/ with its anchor) of a target. Raises ManualError."""
+        type_name, _, member = target.strip().partition("#")
+        type_name, member = type_name.strip(), member.strip()
+        found = [api_type for api_type in self.index if type_name in (api_type.name, api_type.qualified)]
+        if not found:
+            raise ManualError("no type %s in the published API" % type_name)
+        if len(found) > 1:
+            raise ManualError("%s is ambiguous: %s" % (type_name, ", ".join(t.qualified for t in found)))
+        api_type = found[0]
+        if not member:
+            return "`%s`" % api_type.name, api_type.page()
+        if "(" in member:
+            wanted = member.replace(" ", "")
+            matches = [m for m in api_type.members if m[0].replace(" ", "") == wanted]
+        else:
+            matches = [m for m in api_type.members if _member_name(m[0]) == member]
+        if not matches:
+            overloads = [m[0] for m in api_type.members if _member_name(m[0]) == _member_name(member)]
+            raise ManualError("no member %s in %s%s" % (member, api_type.qualified,
+                                                         " (it has: %s)" % ", ".join(overloads) if overloads else ""))
+        label, anchor = matches[0]
+        name = _member_name(label)
+        if anchor.startswith("%3Cinit%3E"):
+            text = "`%s()`" % api_type.name
+        elif "(" in label:
+            text = "`%s.%s()`" % (api_type.name, name)
+        else:
+            text = "`%s.%s`" % (api_type.name, name)
+        # Parentheses and brackets in the anchor: encoded, a Markdown destination ends at a parenthesis
+        encoded = anchor.replace("(", "%28").replace(")", "%29").replace("[", "%5B").replace("]", "%5D")
+        return text, api_type.page() + "#" + encoded
+
+    @staticmethod
+    def _default_text(target):
+        type_name, _, member = target.strip().partition("#")
+        type_name = type_name.strip().split(".")
+        # A qualified name shows its type alone (the first part that starts with an uppercase letter)
+        start = next((i for i, part in enumerate(type_name) if part[:1].isupper()), len(type_name) - 1)
+        shown = ".".join(type_name[start:])
+        member = member.strip()
+        if not member:
+            return "`%s`" % shown
+        # A constructor (the name of the type) shows as the checked link does: Type()
+        if _member_name(member).strip() == type_name[-1]:
+            return "`%s()`" % shown
+        if "(" in member:
+            return "`%s.%s()`" % (shown, _member_name(member))
+        return "`%s.%s`" % (shown, member)
+
+    def __call__(self, text, page):
+        lines = text.split("\n")
+        errors = []
+
+        def replace(match):
+            target, given = match.group("target"), match.group("text")
+            if self.index is None:
+                self.unchecked += 1
+                return given.strip() if given else self._default_text(target)
+            try:
+                shown, destination = self.resolve(target)
+            except ManualError as e:
+                errors.extend("%s: %s" % (match.group(0), message) for message in e.messages)
+                return match.group(0)
+            relative = posixpath.relpath(destination, posixpath.dirname(page.path) or ".")
+            return "[%s](%s)" % (given.strip() if given else shown, relative)
+
+        for i, line in outside_code(lines):
+            if API_ANYWHERE not in line:
+                continue
+            # Inline code is left as it is (a page may show the syntax)
+            parts, at = [], 0
+            texts = []
+            for code in INLINE_CODE.finditer(line):
+                texts.append(line[at:code.start()])
+                parts.append(API_LINK.sub(replace, texts[-1]))
+                parts.append(code.group(0))
+                at = code.end()
+            texts.append(line[at:])
+            parts.append(API_LINK.sub(replace, texts[-1]))
+            # A [[api: that is not a link (not closed, a character a target cannot have) would stay as it is
+            if any(API_ANYWHERE in API_LINK.sub("", part) for part in texts):
+                errors.append("an API link is not well formed ([[api:Type#member(Signature)|text]]): %s"
+                              % line.strip())
+            lines[i] = "".join(parts)
+        if errors:
+            raise ManualError(*errors)
+        return "\n".join(lines)
+
+
+def api_links(index):
+    """The transform of the links to the API (ApiLinks)."""
+    return ApiLinks(index)
+
+
 TRANSFORMS = [fallback_notice]
 
 
+def page_transforms(links=None):
+    """The transforms of the build: the examples included first (their blocks of code are not read by the next
+    ones), the links to the API (an ApiLinks), the fingerprints of the translations, then TRANSFORMS."""
+    return [include_examples(EXAMPLES_DIR)] + ([links] if links is not None else []) \
+        + [translation_notices(MANUAL_DIR)] + TRANSFORMS
+
+
 def apply_transforms(text, page, transforms=None):
+    """The text after every transform; a transform that fails leaves the text as it was for the next ones (their
+    problems are listed too). Raises ManualError with every problem of the page, each prefixed by the page."""
+    errors = []
     for transform in TRANSFORMS if transforms is None else transforms:
-        text = transform(text, page)
+        try:
+            text = transform(text, page)
+        except ManualError as e:
+            errors.extend("%s/%s: %s" % (page.lang, page.path, message) for message in e.messages)
+    if errors:
+        raise ManualError(*errors)
     return text
 
 
@@ -178,21 +671,28 @@ def collect_files(manual_dir, lang):
 
 
 def stage_language(lang, manual_dir, lang_dir, transforms=None):
-    """Writes the preprocessed pages of a language into lang_dir/docs/ (emptied first)."""
+    """Writes the preprocessed pages of a language into lang_dir/docs/ (emptied first). Raises BuildError with the
+    problems of every page (all pages are preprocessed first)."""
     docs = os.path.join(lang_dir, "docs")
     if os.path.exists(docs):
         shutil.rmtree(docs)
+    errors = []
     for rel, (source, fallback) in sorted(collect_files(manual_dir, lang).items()):
         destination = os.path.join(docs, *rel.split("/"))
         os.makedirs(os.path.dirname(destination), exist_ok=True)
         if rel.endswith(".md"):
             with open(source, encoding="utf-8") as f:
                 text = f.read()
-            text = apply_transforms(text, Page(lang, rel, fallback), transforms)
+            try:
+                text = apply_transforms(text, Page(lang, rel, fallback), transforms)
+            except ManualError as e:
+                errors.extend(e.messages)
             with open(destination, "w", encoding="utf-8", newline="\n") as f:
                 f.write(text)
         else:
             shutil.copyfile(source, destination)
+    if errors:
+        raise BuildError(*errors)
 
 
 def _relative(path, start):
@@ -202,12 +702,12 @@ def _relative(path, start):
 def page_title(path):
     """The title of a page: the title of its front matter, else its first title."""
     with open(path, encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    end = _front_matter_end(lines)
-    for line in lines[1:end - 1]:
-        if line.startswith("title:"):
-            return line[len("title:"):].strip().strip("\"'")
-    for line in lines[end:]:
+        text = f.read()
+    title = front_matter_value(text, "title")
+    if title:
+        return title
+    lines = text.replace("\r\n", "\n").split("\n")
+    for line in lines[_front_matter_end(lines):]:
         if line.startswith("# "):
             return line[2:].strip()
     raise ManualError("%s has no title" % path)
@@ -219,7 +719,7 @@ def language_nav(docs, nav=NAV):
     for entry in nav:
         if isinstance(entry, Section):
             title = page_title(os.path.join(docs, *entry.page.split("/")))
-            entries.append({title: [entry.page] + [{name: path} for name, path in entry.links]})
+            entries.append({title: [entry.page] + list(entry.pages) + [{name: path} for name, path in entry.links]})
         else:
             entries.append(entry)
     return entries
@@ -302,28 +802,32 @@ API_PLACEHOLDER = """<!DOCTYPE html>
 """
 
 
-def maven_api_command(mvn, environ):
-    """The command that generates the Javadoc: offline (the dependencies of the machine) unless in the CI."""
-    return [mvn, "-B", "-q"] + ([] if environ.get("CI") else ["-o"]) + API_MAVEN_GOALS
+def maven_api_command(mvn, environ, data_dir):
+    """The command that generates the Javadoc and the data of the generated pages (into data_dir): offline (the
+    dependencies of the machine) unless in the CI."""
+    return [mvn, "-B", "-q"] + ([] if environ.get("CI") else ["-o"]) + API_MAVEN_GOALS \
+        + ["-D%s=%s" % (DATA_PROPERTY, data_dir)]
 
 
 def generate_api():
-    """Runs Maven; False when it fails (a doclint warning included), after the end of its output. Raises when Maven
-    cannot be run (an error of the machine, not of the build)."""
+    """Runs Maven; False when it fails (a doclint warning or a failed test included), after the end of its output.
+    Raises when Maven cannot be run (an error of the machine, not of the build)."""
     environment = dict(os.environ)
     if scenario.MAVEN_JDK:
         environment["JAVA_HOME"] = scenario.MAVEN_JDK
-    print("manual: generating the Javadoc (Maven)", flush=True)
+    print("manual: generating the Javadoc and the data of the generated pages (Maven)", flush=True)
+    if os.path.exists(DATA_DIR):
+        shutil.rmtree(DATA_DIR)
     try:
-        result = subprocess.run(maven_api_command(scenario.MVN, os.environ), cwd=ROOT, env=environment,
+        result = subprocess.run(maven_api_command(scenario.MVN, os.environ, DATA_DIR), cwd=ROOT, env=environment,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
     except OSError as e:
         raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
     if result.returncode != 0:
         output = (result.stdout + result.stderr).strip().splitlines()
         print("\n".join(output[-MAVEN_TAIL:]), file=sys.stderr)
-        print("manual: the Javadoc failed (Maven, exit code %d); --no-api builds without it" % result.returncode,
-              file=sys.stderr)
+        print("manual: the Javadoc or the data of the generated pages failed (Maven, exit code %d); --no-api "
+              "builds without them" % result.returncode, file=sys.stderr)
         return False
     return True
 
@@ -350,6 +854,145 @@ def stage_api(docs, placeholder, api_docs=None):
             raise ManualError("no Javadoc in %s: build without --no-api" % _relative(source, ROOT))
         else:
             shutil.copytree(source, destination, copy_function=_javadoc_file)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Generated pages: written at each build into docs/ of every language, in English (as the Javadoc), from the JSON
+# the tests DATA_TESTS write into DATA_DIR. Never written by hand, never committed.
+
+GENERATED_WARNING = "<!-- Generated by tools/manual.py from %s, do not edit -->"
+WAITING_PAGE = "# {title}\n\nNot generated: build without --no-api.\n"
+
+
+def markdown_text(text):
+    """Plain text in Markdown (a cell of a table included): no HTML, no emphasis, no column."""
+    for char in "\\`*_[]|":
+        text = text.replace(char, "\\" + char)
+    return text.replace("<", "&lt;").replace(">", "&gt;").replace("\n", " ")
+
+
+def markdown_code(text):
+    """Inline code (the tables of Python-Markdown leave the | of code alone)."""
+    fence = "`"
+    while fence in text:
+        fence += "`"
+    padding = " " if text.startswith("`") or text.endswith("`") else ""
+    return "%s%s%s%s%s" % (fence, padding, text, padding, fence)
+
+
+def _type_text(value):
+    """The type of an argument or a value of an option, with its choices."""
+    text = markdown_text(value.get("type", ""))
+    if value.get("values"):
+        text += ": " + ", ".join(markdown_code(str(choice)) for choice in value["values"])
+    return text
+
+
+def _table(header, rows):
+    if not rows:
+        return []
+    lines = ["| " + " | ".join(header) + " |", "|" + "|".join("---" for _ in header) + "|"]
+    lines += ["| " + " | ".join(row) + " |" for row in rows]
+    return lines + [""]
+
+
+def _unique(items):
+    seen, result = set(), []
+    for item in items:
+        key = json.dumps(item, sort_keys=True)
+        if key not in seen:
+            seen.add(key)
+            result.append(item)
+    return result
+
+
+def render_commands(data):
+    """reference/commands.md from commands.json ({"commands": [help in JSON of each command]})."""
+    lines = ["# Commands", "", GENERATED_WARNING % "the help of the commands", "",
+             "Every command of the engine, as a developer sees it in the console: a game adds its own, and a player "
+             "only sees those of their level (`user`, then `cheat`, then `dev`). Each command gives the same help "
+             "with `help <command>` or `<command> --help`.", ""]
+    for command in sorted(data["commands"], key=lambda c: c["id"]):
+        lines += ["## %s" % markdown_text(command["id"]), "",
+                  "Level: %s." % markdown_code(command["level"]) +
+                  (" " + markdown_text(command["description"]) if command.get("description") else ""), ""]
+        branches = command.get("branches", [])
+        lines += _table(["Usage", "Description"],
+                        [[markdown_code(b["usage"]), markdown_text(b.get("description", ""))] for b in branches])
+        arguments = _unique(a for b in branches for a in b.get("arguments", []))
+        rows = []
+        for argument in arguments:
+            notes = [note for note, on in (("optional", argument.get("optional")),
+                                           ("repeated", argument.get("variadic"))) if on]
+            description = markdown_text(argument.get("description", ""))
+            if notes:
+                description = ("%s (%s)" % (description, ", ".join(notes))).strip()
+            rows.append([markdown_code(argument["name"]), _type_text(argument), description])
+        lines += _table(["Argument", "Type", "Description"], rows)
+        rows = []
+        for option in _unique(o for b in branches for o in b.get("options", [])):
+            words = " ".join(["--" + option["name"]] + ["<%s>" % v["name"] for v in option.get("values", [])])
+            values = "; ".join("%s %s" % (markdown_code(v["name"]), _type_text(v)) for v in option.get("values", []))
+            notes = []
+            if "default" in option:
+                notes.append("default %s" % markdown_code(json.dumps(option["default"])))
+            if option.get("repeatable"):
+                notes.append("repeatable")
+            description = markdown_text(option.get("description", ""))
+            if notes:
+                description = ("%s (%s)" % (description, ", ".join(notes))).strip()
+            rows.append([markdown_code(words), values, description])
+        lines += _table(["Option", "Values", "Description"], rows)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# The sources of the demo on GitHub, branch dev (the manual of dev describes it)
+DEMO_SOURCES_URL = "https://github.com/MightyCode/Java-MightyLibrary/blob/dev/"
+
+
+def render_demo_scenes(data):
+    """reference/demo-scenes.md from demo-scenes.json ({"scenes": [{id, source, description}]})."""
+    lines = ["# Demo scenes", "", GENERATED_WARNING % "the scenes of the demo", "",
+             "These scenes belong to the demo of the repository, not to the engine. Each one tries a part of the "
+             "engine and its source shows how to use it; run one with `scene <identifier>` in the console of the "
+             "demo.", ""]
+    rows = [[markdown_code(scene["id"]), markdown_text(scene.get("description", "")),
+             "[%s](%s%s)" % (markdown_text(scene["source"].rsplit("/", 1)[-1]), DEMO_SOURCES_URL, scene["source"])]
+            for scene in sorted(data["scenes"], key=lambda s: s["id"])]
+    lines += _table(["Scene", "Description", "Source"], rows)
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+# {page relative to docs/: (its title, the file of DATA_DIR it comes from, the function that renders it)}
+GENERATED_PAGES = {
+    "reference/commands.md": ("Commands", "commands.json", render_commands),
+    "reference/demo-scenes.md": ("Demo scenes", "demo-scenes.json", render_demo_scenes),
+}
+
+
+def render_generated(data_dir):
+    """{page: Markdown} of the generated pages: rendered from data_dir, or waiting pages when data_dir is None."""
+    pages = {}
+    for page, (title, name, render) in GENERATED_PAGES.items():
+        if data_dir is None:
+            pages[page] = WAITING_PAGE.format(title=title)
+            continue
+        path = os.path.join(data_dir, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError) as e:
+            raise ManualError("cannot read %s (written by Maven): %s" % (_relative(path, ROOT), e))
+        pages[page] = render(data)
+    return pages
+
+
+def stage_generated(docs, pages):
+    for page, text in pages.items():
+        destination = os.path.join(docs, *page.split("/"))
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        with open(destination, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -423,12 +1066,30 @@ def build(langs, python, api):
     "generate" (Maven, then copied), "copy" (the Javadoc already generated) or "none" (the waiting page)."""
     if api == "generate" and not generate_api():
         return False
+    # Every language preprocessed before MkDocs: the problems of all their pages listed at once
+    errors = []
+    links = api_links(None if api == "none" else load_api_index())
+    transforms = page_transforms(links)
+    generated = render_generated(None if api == "none" else DATA_DIR)
+    for lang in langs:
+        lang_dir = os.path.join(BUILD_DIR, lang)
+        try:
+            stage_language(lang, MANUAL_DIR, lang_dir, transforms)
+        except BuildError as e:
+            errors.extend(e.messages)
+        stage_api(os.path.join(lang_dir, "docs"), api == "none")
+        stage_generated(os.path.join(lang_dir, "docs"), generated)
+    if errors:
+        for message in errors:
+            print("manual: %s" % message, file=sys.stderr)
+        print("manual: %d problem(s) in the pages, the build failed" % len(errors), file=sys.stderr)
+        return False
+    if links.unchecked:
+        print("manual: %d API links not checked (--no-api)" % links.unchecked)
     # The notice of Material for MkDocs at each build (end of life, MkDocs 2.0): known, see docs/decisions.md
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")
     for lang in langs:
         lang_dir = os.path.join(BUILD_DIR, lang)
-        stage_language(lang, MANUAL_DIR, lang_dir)
-        stage_api(os.path.join(lang_dir, "docs"), api == "none")
         config = write_config(lang, MANUAL_DIR, lang_dir, SITE_DIR)
         print("manual: building %s" % lang, flush=True)
         if subprocess.run([python, "-m", "mkdocs", "build", "--strict", "--config-file", config],
@@ -442,8 +1103,10 @@ def build(langs, python, api):
 
 
 def _snapshot(root):
+    """(time, size) of the files under root, outside the output of Maven (target/ of manual/examples)."""
     state = {}
-    for directory, _, names in os.walk(root):
+    for directory, subdirs, names in os.walk(root):
+        subdirs[:] = [name for name in subdirs if name != "target"]
         for name in names:
             path = os.path.join(directory, name)
             try:
@@ -508,6 +1171,123 @@ def clean():
     print("manual: %s deleted" % _relative(OUT_DIR, ROOT))
 
 
+# ---------------------------------------------------------------------------------------------------------------------
+# Pages to read again after a change of the code (affected)
+
+# The sources whose public types the pages describe
+API_SOURCES = ("mightylib/src/main/java/", "mightylib-test/src/main/java/")
+EXAMPLES_SOURCES = "manual/examples/src/"
+PUBLIC_TYPE = re.compile(r"\bpublic\s+(?:(?:static|final|abstract|sealed|non-sealed|strictfp)\s+)*"
+                         r"(?:class|interface|enum|@interface|record)\s+(?P<name>[A-Za-z_]\w*)")
+
+
+def changed_types(path, text):
+    """The public types of a changed source of the API: its top-level type (the name of the file) and the public
+    types it declares (nested ones included). text: None for a deleted file."""
+    names = {posixpath.basename(path)[:-len(".java")]}
+    if text is not None:
+        names.update(match.group("name") for match in PUBLIC_TYPE.finditer(text))
+    return names
+
+
+def _code_texts(lines):
+    """The code of a page: its fenced blocks and its inline code."""
+    texts, opened = [], None
+    for line in lines:
+        fence = _fence(line)
+        if opened is None and fence is not None:
+            opened = fence
+        elif opened is not None:
+            if fence is not None and fence[0] == opened[0] and fence[1] >= opened[1] \
+                    and not line.strip().lstrip(fence[0]):
+                opened = None
+            else:
+                texts.append(line)
+        else:
+            texts.extend(match.group(0) for match in INLINE_CODE.finditer(line))
+    return texts
+
+
+def affected_pages(changed, read, pages):
+    """[(page, [reasons])] of the pages to read again: a link [[api:...]] to a changed type or one of its members, an
+    included example that changed, a changed type named in code (whole word). changed: paths of the changed files
+    relative to the root (with /); read(path): the text of a changed file, None when deleted; pages: {page: text}."""
+    types, examples = set(), set()
+    for path in changed:
+        if path.endswith(".java") and path.startswith(API_SOURCES):
+            types |= changed_types(path, read(path))
+        elif path.startswith(EXAMPLES_SOURCES):
+            examples.add(posixpath.basename(path))
+    result = []
+    for page in sorted(pages):
+        lines = pages[page].split("\n")
+        reasons = []
+        for _, line in outside_code(lines):
+            for match in API_LINK.finditer(line):
+                parts = match.group("target").partition("#")[0].strip().split(".")
+                hit = sorted(types.intersection(parts))
+                if hit:
+                    reasons.append("links to %s (%s)" % (hit[-1], match.group(0)))
+            example = EXAMPLE_LINE.match(line)
+            if example is not None:
+                name = example.group("file").strip()
+                name = name if "." in name else name + ".java"
+                if name in examples:
+                    reasons.append("includes %s, changed" % name)
+        code = "\n".join(_code_texts(lines))
+        for name in sorted(types):
+            if re.search(r"(?<!\w)%s(?!\w)" % re.escape(name), code):
+                reasons.append("names %s in code" % name)
+        if reasons:
+            result.append((page, _unique(reasons)))
+    return result
+
+
+def _git(*arguments):
+    result = subprocess.run(["git"] + list(arguments), cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                            errors="replace")
+    if result.returncode != 0:
+        raise ManualError("git %s: %s" % (" ".join(arguments), result.stderr.strip()))
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def affected(base):
+    """affected_pages for the changes since the merge base with base, uncommitted and new files included, over the
+    pages of the reference language."""
+    merge_base = _git("merge-base", base, "HEAD")[0]
+    changed = sorted(set(_git("diff", "--name-only", merge_base))
+                     | set(_git("ls-files", "--others", "--exclude-standard")))
+
+    def read(path):
+        try:
+            with open(os.path.join(ROOT, *path.split("/")), encoding="utf-8") as f:
+                return f.read()
+        except OSError:
+            return None
+
+    reference = os.path.join(MANUAL_DIR, REFERENCE_LANGUAGE)
+    pages = {}
+    for rel in _files(reference):
+        if rel.endswith(".md"):
+            with open(os.path.join(reference, *rel.split("/")), encoding="utf-8") as f:
+                pages["manual/%s/%s" % (REFERENCE_LANGUAGE, rel)] = f.read()
+    return affected_pages(changed, read, pages)
+
+
+def print_translations(report):
+    """The pages of each translation that need work, then the count of those up to date."""
+    titles = (("missing", "not translated (the English page is shown)"),
+              ("unstamped", "translated without fingerprint (the build fails): python tools/manual.py stamp"),
+              ("stale", "out of date (the English page changed since)"))
+    for lang, states in report.items():
+        print("%s: %d up to date" % (lang, len(states["current"])))
+        for state, title in titles:
+            if states[state]:
+                print("  %s:" % title)
+                for page in states[state]:
+                    print("    manual/%s/%s" % (lang, page))
+
+
 def main():
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--no-venv", action="store_true", default=argparse.SUPPRESS,
@@ -521,6 +1301,12 @@ def main():
     for command_parser in (build_parser, serve_parser):
         command_parser.add_argument("--no-api", action="store_true",
                                     help="no Javadoc (no Maven): a waiting page in its place")
+    commands.add_parser("translations", help="pages of each translation: missing, out of date, up to date")
+    stamp_parser = commands.add_parser("stamp", help="write the fingerprint of the English page into translated pages")
+    stamp_parser.add_argument("pages", nargs="+", help="translated pages (manual/fr/...), once translated")
+    affected_parser = commands.add_parser("affected", help="pages of manual/en/ to read again after the changes")
+    affected_parser.add_argument("--base", default="dev", help="changes since the merge base with it (default: dev)")
+    affected_parser.add_argument("--json", action="store_true", help="JSON: [{page, reasons}]")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
@@ -533,7 +1319,21 @@ def main():
                 serve(args.port, python, api)
                 return 0
             return 0 if build([args.lang] if args.lang else list(LANGUAGES), python, api) else 1
-        if args.command == "lock":
+        if args.command == "translations":
+            print_translations(translations_report())
+        elif args.command == "stamp":
+            for page in args.pages:
+                print("manual: %s stamped %s" % (page, stamp(page)))
+        elif args.command == "affected":
+            pages = affected(args.base)
+            if args.json:
+                print(json.dumps([{"page": page, "reasons": reasons} for page, reasons in pages], indent=2))
+            elif not pages:
+                print("manual: no page to read again")
+            else:
+                for page, reasons in pages:
+                    print("%s: %s" % (page, "; ".join(reasons)))
+        elif args.command == "lock":
             lock()
         else:
             clean()
