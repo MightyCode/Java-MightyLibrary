@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.mightycode</groupId>
+        <artifactId>mightylib-game-parent</artifactId>
+        <version>1.1-SNAPSHOT</version>
+        <relativePath>../../game-parent/pom.xml</relativePath>
+    </parent>
+
+    <!-- The examples of the user manual (manual/en/, manual/fr/): built as a game is, against the library only (its
+         module-info reads nothing else), so an example that uses a package the library does not export does not
+         compile. tools/manual.py includes their regions in the pages; each example that runs has its test, with the
+         test kit. Never published. -->
+    <artifactId>mightylib-manual-examples</artifactId>
+
+    <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
+        <!-- No complete jar (profile game-jar of the parent): the examples are not a game to distribute -->
+        <assembly.skipAssembly>true</assembly.skipAssembly>
+        <!-- Profile analyse: the values of the engine (as the demo, this module does not inherit from the root pom) -->
+        <mightylib.errorprone.args>-Xep:UnnecessaryParentheses:OFF -Xep:MissingSummary:OFF -Xep:EmptyBlockTag:OFF -Xep:InvalidLink:OFF -Xep:StringSplitter:OFF -Xep:InconsistentCapitalization:OFF -Xep:ReferenceEquality:OFF -Xep:EnumOrdinal:OFF</mightylib.errorprone.args>
+        <mightylib.spotbugs.exclude>${maven.multiModuleProjectDirectory}/tools/spotbugs-exclude.xml</mightylib.spotbugs.exclude>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.mightycode</groupId>
+            <artifactId>mightylib</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.joml</groupId>
+            <artifactId>joml</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

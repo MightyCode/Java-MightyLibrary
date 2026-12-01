@@ -25,6 +25,8 @@
         <module>mightylib</module>
         <module>mightylib-test</module>
         <module>demo</module>
+        <!-- The examples of the user manual, compiled and tested as a game (manual/ stays outside Maven otherwise) -->
+        <module>manual/examples</module>
     </modules>
 
     <properties>
