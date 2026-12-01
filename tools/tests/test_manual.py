@@ -155,7 +155,7 @@ class IncludeExamplesTest(TempDirTest):
         write(os.path.join(self.examples, *rel.split("/")), text)
 
     def include(self, text):
-        return manual.include_examples(self.examples)(text, manual.Page("en", "guide.md"))
+        return manual.include_examples((self.examples,), self.tmp)(text, manual.Page("en", "guide.md"))
 
     def errors(self, text):
         with self.assertRaises(manual.ManualError) as caught:
@@ -244,12 +244,118 @@ class IncludeExamplesTest(TempDirTest):
         self.source("en", "b.md", "# B\n[[example:Other]]\n")
         self.source("en", "ok.md", "# Ok\n[[example:Scene#body]]\n")
         with self.assertRaises(manual.BuildError) as caught:
-            self.stage("en", [manual.include_examples(self.examples)])
+            self.stage("en", [manual.include_examples((self.examples,), self.tmp)])
         messages = caught.exception.messages
         self.assertEqual(3, len(messages), messages)
         self.assertTrue(messages[0].startswith("en/a.md: [[example:Missing]]"), messages[0])
         self.assertTrue(messages[2].startswith("en/b.md: "), messages[2])
 
+
+class LessonExamplesTest(TempDirTest):
+    """Two roots of examples: the sources of the examples and the project of the lesson."""
+
+    def setUp(self):
+        super().setUp()
+        self.examples = os.path.join(self.tmp, "examples", "src")
+        self.lesson = os.path.join(self.tmp, "getting-started")
+        write(os.path.join(self.examples, "main", "java", "module-info.java"), "module examples {}\n")
+        write(os.path.join(self.examples, "main", "java", "demo", "Hello.java"), "class Hello {}\n")
+        write(os.path.join(self.lesson, "pom.xml"), "<project/>\n")
+        write(os.path.join(self.lesson, "src", "main", "java", "module-info.java"), "module game {}\n")
+        write(os.path.join(self.lesson, "src", "main", "java", "game", "Coins.java"),
+              "class Coins {\n    // @start region=move\n    move();\n    // @end\n}\n")
+        write(os.path.join(self.lesson, "target", "classes", "game", "Built.java"), "class Built {}\n")
+        write(os.path.join(self.lesson, "src", "target", "Deep.java"), "class Deep {}\n")
+        write(os.path.join(self.lesson, "data", "saves", "Saved.java"), "class Saved {}\n")
+        write(os.path.join(self.lesson, "src", "main", "java", "data", "Kept.java"), "class Kept {}\n")
+
+    def include(self, text):
+        return manual.include_examples((self.examples, self.lesson), self.tmp)(text, manual.Page("en", "lesson.md"))
+
+    def errors(self, text):
+        with self.assertRaises(manual.ManualError) as caught:
+            self.include(text)
+        return caught.exception.messages
+
+    def test_files_of_both_roots(self):
+        self.assertEqual("```java\nclass Hello {}\n```", self.include("[[example:Hello]]"))
+        self.assertEqual("```java\nmove();\n```", self.include("[[example:Coins#move]]"))
+        self.assertEqual("```xml\n<project/>\n```", self.include("[[example:pom.xml]]"))
+
+    def test_ambiguous_name_lists_the_paths(self):
+        message = self.errors("[[example:module-info.java]]")[0]
+        self.assertIn("several files module-info.java", message)
+        self.assertIn("examples/src/main/java/module-info.java", message)
+        self.assertIn("getting-started/src/main/java/module-info.java", message)
+
+    def test_end_of_a_path_lifts_the_ambiguity(self):
+        self.assertEqual("```java\nmodule game {}\n```",
+                         self.include("[[example:getting-started/src/main/java/module-info.java]]"))
+        self.assertEqual("```java\nmodule examples {}\n```",
+                         self.include("[[example:examples/src/main/java/module-info.java]]"))
+
+    def test_end_of_a_path_still_ambiguous(self):
+        self.assertIn("several files main/java/module-info.java",
+                      self.errors("[[example:main/java/module-info.java]]")[0])
+
+    def test_end_of_a_path_at_a_folder_only(self):
+        self.assertIn("no file started/src/main/java/module-info.java",
+                      self.errors("[[example:started/src/main/java/module-info.java]]")[0])
+
+    def test_path_without_extension_is_java(self):
+        self.assertEqual("```java\nmove();\n```", self.include("[[example:game/Coins#move]]"))
+
+    def test_target_folders_ignored(self):
+        self.assertIn("no file Built.java", self.errors("[[example:Built]]")[0])
+        self.assertIn("no file Deep.java", self.errors("[[example:Deep]]")[0])
+
+    def test_data_of_the_player_ignored_at_the_root_only(self):
+        self.assertIn("no file Saved.java", self.errors("[[example:Saved]]")[0])
+        self.assertEqual("```java\nclass Kept {}\n```", self.include("[[example:Kept]]"))
+
+
+class LessonVersionTest(unittest.TestCase):
+    ENGINE = ('<project xmlns="http://maven.apache.org/POM/4.0.0"><parent><artifactId>mightylib-base-parent'
+              '</artifactId><version>2.0</version></parent><artifactId>mightylib-parent</artifactId></project>')
+
+    @staticmethod
+    def lesson(artifact, version):
+        return ('<project xmlns="http://maven.apache.org/POM/4.0.0"><parent><artifactId>%s</artifactId>'
+                '<version>%s</version><relativePath/></parent><artifactId>coin-collector</artifactId>'
+                '<version>1.0</version></project>' % (artifact, version))
+
+    def test_same_version(self):
+        self.assertEqual([], manual.lesson_version_problems(self.lesson("mightylib-game-parent", "2.0"), self.ENGINE))
+
+    def test_other_version(self):
+        problems = manual.lesson_version_problems(self.lesson("mightylib-game-parent", "1.9"), self.ENGINE)
+        self.assertEqual(1, len(problems))
+        self.assertIn("1.9", problems[0])
+        self.assertIn("the engine is 2.0", problems[0])
+
+    def test_other_parent(self):
+        problems = manual.lesson_version_problems(self.lesson("something-else", "2.0"), self.ENGINE)
+        self.assertIn("not mightylib-game-parent", problems[0])
+
+    def test_own_version_of_the_engine_first(self):
+        engine = self.ENGINE.replace("<artifactId>mightylib-parent</artifactId>",
+                                     "<artifactId>mightylib-parent</artifactId><version>3.0</version>")
+        self.assertEqual("3.0", manual.pom_version(engine))
+
+    def test_invalid_pom(self):
+        with self.assertRaises(manual.ManualError):
+            manual.lesson_version_problems("<project>", self.ENGINE)
+
+    def test_maven_commands(self):
+        engine, game = manual.lesson_maven_commands("mvn", {}, False)
+        self.assertEqual(["mvn", "-B", "-q", "-o", "install", "-DskipTests"], engine)
+        self.assertEqual(["mvn", "-B", "-o", "-f", "manual/getting-started/pom.xml", "verify"], game)
+        engine, game = manual.lesson_maven_commands("mvn", {"CI": "true"}, True)
+        self.assertNotIn("-o", engine + game)
+        self.assertEqual("-Dmightylib.test.requireGL=true", game[-1])
+
+
+class TransformsTest(unittest.TestCase):
     def test_every_transform_runs_when_one_fails(self):
         def fails(text, page):
             raise manual.ManualError("first", "second")
@@ -471,7 +577,8 @@ class CommandsPageTest(unittest.TestCase):
         self.assertTrue(waiting["reference/commands.md"].startswith("# Commands\n"))
 
     def test_generated_pages_in_the_navigation(self):
-        reference = [entry for entry in manual.NAV if isinstance(entry, manual.Section)][0]
+        reference = [entry for entry in manual.NAV
+                     if isinstance(entry, manual.Section) and entry.page == "reference/index.md"][0]
         self.assertEqual(set(manual.GENERATED_PAGES), set(reference.pages))
 
 
@@ -620,6 +727,21 @@ class AffectedTest(unittest.TestCase):
         result = self.affected(changed, pages)
         self.assertEqual(["a.md", "b.md"], sorted(result))
         self.assertEqual(["includes HelloScene2D.java, changed"], result["a.md"])
+
+    def test_included_file_of_the_lesson_that_changed(self):
+        pages = {"a.md": "[[example:CoinScene#keyboard]]", "b.md": "[[example:pom.xml]]",
+                 "c.md": "[[example:getting-started/src/main/java/module-info.java]]",
+                 "d.md": "[[example:examples/src/main/java/module-info.java]]"}
+        changed = ["manual/getting-started/src/main/java/com/example/coins/CoinScene.java",
+                   "manual/getting-started/pom.xml", "manual/getting-started/src/main/java/module-info.java"]
+        self.assertEqual(["a.md", "b.md", "c.md"], sorted(self.affected(changed, pages)))
+
+    def test_target_and_data_of_the_lesson_ignored(self):
+        changed = ["manual/getting-started/target/classes/CoinScene.java", "manual/examples/pom.xml",
+                   "manual/getting-started/data/CoinScene.java"]
+        self.assertEqual({}, self.affected(changed, {"a.md": "[[example:CoinScene]]\n[[example:pom.xml]]"}))
+        changed = ["manual/getting-started/src/main/java/data/CoinScene.java"]
+        self.assertEqual(["a.md"], list(self.affected(changed, {"a.md": "[[example:CoinScene]]"})))
 
     def test_type_named_in_code_without_link(self):
         pages = {"a.md": "Call `camera.Camera2D.setZoomLevel()`.", "b.md": "```java\nCamera2D c = scene.camera2D();\n```",
@@ -812,8 +934,13 @@ class RealManualTest(unittest.TestCase):
     def test_every_page_of_the_navigation_exists_in_the_reference_language(self):
         reference = os.path.join(manual.MANUAL_DIR, manual.REFERENCE_LANGUAGE)
         for entry in manual.NAV:
-            page = entry.page if isinstance(entry, manual.Section) else entry
-            self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+            pages = [entry.page] + list(entry.pages) if isinstance(entry, manual.Section) else [entry]
+            for page in pages:
+                if page not in manual.GENERATED_PAGES:
+                    self.assertTrue(os.path.isfile(os.path.join(reference, *page.split("/"))), page)
+
+    def test_parent_of_the_lesson_at_the_version_of_the_engine(self):
+        self.assertEqual([], manual.check_lesson_version())
 
     def test_every_translated_page_has_its_fingerprint(self):
         for lang, states in manual.translations_report().items():

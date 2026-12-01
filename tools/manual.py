@@ -6,6 +6,7 @@
   python tools/manual.py translations           pages of each translation: missing, out of date, up to date
   python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
   python tools/manual.py affected [--base dev] [--json]   pages to read again after the changes since the base
+  python tools/manual.py getting-started [--require-gl]   install the engine, build and test the lesson's game
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -41,14 +42,35 @@ import textwrap
 import threading
 import time
 import urllib.parse
+from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenario  # noqa: E402 (after the path of tools/): the paths of Maven
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
-# The sources of the module manual/examples (main and test), included in the pages by [[example:...]]
+# The files included in the pages by [[example:...]], found under these roots (paths relative to manual/): the
+# sources of the module manual/examples (main and test) and the game of the getting started lesson (a Maven project
+# outside the reactor), without the folders example_skipped
 EXAMPLES_DIR = os.path.join(MANUAL_DIR, "examples", "src")
+LESSON_DIR = os.path.join(MANUAL_DIR, "getting-started")
+EXAMPLE_ROOTS = (EXAMPLES_DIR, LESSON_DIR)
+# Folders never included: written by Maven (at any depth), or by the game run from its folder (the folder of the
+# player, directly under a root)
+EXAMPLES_SKIPPED = ("target",)
+EXAMPLES_ROOT_SKIPPED = ("data",)
+
+
+def example_skipped(rel):
+    """Whether a path relative to a root of examples (with /) is in a folder never included."""
+    folders = rel.split("/")[:-1]
+    return bool(set(folders).intersection(EXAMPLES_SKIPPED)) or (bool(folders) and folders[0] in EXAMPLES_ROOT_SKIPPED)
+
+
+# The pom of the engine, whose version the parent of the lesson's pom follows
+ENGINE_POM = os.path.join(ROOT, "pom.xml")
+LESSON_POM = os.path.join(LESSON_DIR, "pom.xml")
+GAME_PARENT = "mightylib-game-parent"
 OUT_DIR = os.path.join(ROOT, "target", "manual")
 BUILD_DIR = os.path.join(OUT_DIR, "build")
 SITE_DIR = os.path.join(OUT_DIR, "site")
@@ -119,7 +141,10 @@ class Section:
 # Diátaxis: a tutorial (getting started), explanation (concepts), how-to guides (guides, extending, recipes), reference
 NAV = (
     "index.md",
-    "getting-started/index.md",
+    # The lesson, its pages in the order they are followed
+    Section("getting-started/index.md",
+            pages=("getting-started/create-a-game.md", "getting-started/test-your-game.md",
+                   "getting-started/debug-console.md", "getting-started/share-your-game.md")),
     "concepts/index.md",
     "guides/index.md",
     "extending/index.md",
@@ -337,13 +362,28 @@ REGION_ATTRIBUTE = re.compile(r"\bregion\s*=\s*(?:\"(?P<quoted>[^\"]*)\"|(?P<pla
 EXAMPLE_LANGUAGES = {".java": "java", ".xml": "xml", ".json": "json", ".properties": "properties", ".glsl": "glsl"}
 
 
-def example_files(examples_dir):
-    """{file name: [relative paths (with /)]} of the files under examples_dir (main and test sources)."""
+def example_files(roots, base):
+    """{file name: [paths relative to base (with /)]} of the files under the roots, without the folders
+    example_skipped."""
     files = {}
-    if os.path.isdir(examples_dir):
-        for rel in _files(examples_dir):
-            files.setdefault(rel.rsplit("/", 1)[-1], []).append(rel)
+    for root in roots:
+        if not os.path.isdir(root):
+            continue
+        for rel in _files(root, EXAMPLES_SKIPPED, EXAMPLES_ROOT_SKIPPED):
+            path = _relative(os.path.join(root, *rel.split("/")), base)
+            files.setdefault(rel.rsplit("/", 1)[-1], []).append(path)
     return files
+
+
+def example_file_name(name):
+    """The file an inclusion names: .java added to a last part without extension."""
+    return name if "." in name.rsplit("/", 1)[-1] else name + ".java"
+
+
+def matches_example(path, name):
+    """Whether path (with /) is the file of an inclusion: a name alone, or the end of a path (at a /) when the name
+    has a folder."""
+    return path == name or path.endswith("/" + name)
 
 
 def _region_name(attributes):
@@ -408,10 +448,12 @@ def example_block(text, region):
     return textwrap.dedent("\n".join(lines)).strip("\n").split("\n")
 
 
-def include_examples(examples_dir):
+def include_examples(roots, base):
     """The transform that replaces each [[example:File#region]] alone on its line (outside code) by a block of code
-    of that file of examples_dir, found by its name (.java when it has no extension), or of its region."""
-    files = example_files(examples_dir)
+    of that file under the roots, or of its region. The file is found by its name (.java when it has no extension),
+    or by the end of its path relative to base when the name is ambiguous: [[example:lesson/src/module-info.java]]."""
+    files = example_files(roots, base)
+    where = ", ".join(_relative(root, ROOT) for root in roots)
 
     def transform(text, page):
         lines = text.split("\n")
@@ -425,15 +467,16 @@ def include_examples(examples_dir):
                 continue
             name, region, indent = match.group("file").strip(), match.group("region"), match.group("indent")
             reference = "[[example:%s%s]]" % (name, "" if region is None else "#" + region)
-            file_name = name if "." in name else name + ".java"
-            found = files.get(file_name, [])
+            file_name = example_file_name(name)
+            found = [path for path in files.get(file_name.rsplit("/", 1)[-1], []) if matches_example(path, file_name)]
             if not found:
-                errors.append("%s: no file %s in %s" % (reference, file_name, _relative(examples_dir, ROOT)))
+                errors.append("%s: no file %s in %s" % (reference, file_name, where))
                 continue
             if len(found) > 1:
-                errors.append("%s: several files %s (%s)" % (reference, file_name, ", ".join(found)))
+                errors.append("%s: several files %s (%s), name one by the end of its path"
+                              % (reference, file_name, ", ".join(found)))
                 continue
-            with open(os.path.join(examples_dir, *found[0].split("/")), encoding="utf-8") as f:
+            with open(os.path.join(base, *found[0].split("/")), encoding="utf-8") as f:
                 source = f.read()
             try:
                 code = example_block(source, region)
@@ -443,7 +486,7 @@ def include_examples(examples_dir):
             fence = "```"
             while any(fence in code_line for code_line in code):
                 fence += "`"
-            language = EXAMPLE_LANGUAGES.get(os.path.splitext(file_name)[1], "")
+            language = EXAMPLE_LANGUAGES.get(posixpath.splitext(file_name)[1], "")
             replaced[i] = [indent + fence + language] + [(indent + code_line).rstrip() for code_line in code] \
                 + [indent + fence]
         if errors:
@@ -623,7 +666,7 @@ TRANSFORMS = [fallback_notice]
 def page_transforms(links=None):
     """The transforms of the build: the examples included first (their blocks of code are not read by the next
     ones), the links to the API (an ApiLinks), the fingerprints of the translations, then TRANSFORMS."""
-    return [include_examples(EXAMPLES_DIR)] + ([links] if links is not None else []) \
+    return [include_examples(EXAMPLE_ROOTS, MANUAL_DIR)] + ([links] if links is not None else []) \
         + [translation_notices(MANUAL_DIR)] + TRANSFORMS
 
 
@@ -644,11 +687,13 @@ def apply_transforms(text, page, transforms=None):
 # ---------------------------------------------------------------------------------------------------------------------
 # Preprocessing
 
-def _files(root):
-    """Relative paths (with /) of the files under root."""
+def _files(root, skipped=(), skipped_at_root=()):
+    """Relative paths (with /) of the files under root, without the folders named in skipped (at any depth) or in
+    skipped_at_root (directly under root)."""
     found = []
     for directory, subdirs, names in os.walk(root):
-        subdirs.sort()
+        excluded = set(skipped) | (set(skipped_at_root) if directory == root else set())
+        subdirs[:] = sorted(name for name in subdirs if name not in excluded)
         for name in sorted(names):
             found.append(os.path.relpath(os.path.join(directory, name), root).replace(os.sep, "/"))
     return found
@@ -1061,13 +1106,90 @@ def tools_python(no_venv):
 # ---------------------------------------------------------------------------------------------------------------------
 # Commands
 
+POM_NAMESPACE = {"m": "http://maven.apache.org/POM/4.0.0"}
+
+
+def _pom(text, name):
+    try:
+        return ElementTree.fromstring(text)
+    except ElementTree.ParseError as e:
+        raise ManualError("%s: not a valid pom (%s)" % (name, e))
+
+
+def pom_version(text, name="pom.xml"):
+    """The version of the project of a pom: its own, else the one of its parent (inherited)."""
+    project = _pom(text, name)
+    version = project.findtext("m:version", namespaces=POM_NAMESPACE) \
+        or project.findtext("m:parent/m:version", namespaces=POM_NAMESPACE)
+    if not version:
+        raise ManualError("%s: no version" % name)
+    return version.strip()
+
+
+def lesson_version_problems(lesson_pom, engine_pom):
+    """The problems of the pom of the lesson against the pom of the engine (texts): its parent is GAME_PARENT, at the
+    version of the engine, so that a new version of the engine does not leave the lesson on the previous one."""
+    project = _pom(lesson_pom, "manual/getting-started/pom.xml")
+    artifact = project.findtext("m:parent/m:artifactId", namespaces=POM_NAMESPACE)
+    if artifact is None or artifact.strip() != GAME_PARENT:
+        return ["manual/getting-started/pom.xml: the parent is not %s" % GAME_PARENT]
+    version = (project.findtext("m:parent/m:version", namespaces=POM_NAMESPACE) or "").strip()
+    engine = pom_version(engine_pom)
+    if version != engine:
+        return ["manual/getting-started/pom.xml: parent %s %s, the engine is %s (pom.xml): write %s"
+                % (GAME_PARENT, version or "without version", engine, engine)]
+    return []
+
+
+def check_lesson_version():
+    """lesson_version_problems of the poms of the repository."""
+    with open(LESSON_POM, encoding="utf-8") as f:
+        lesson = f.read()
+    with open(ENGINE_POM, encoding="utf-8") as f:
+        engine = f.read()
+    return lesson_version_problems(lesson, engine)
+
+
+def lesson_maven_commands(mvn, environ, require_gl):
+    """The commands that build the game of the lesson as its reader does: the engine installed in the local Maven
+    repository (its tests skipped), then the game verified (its tests, its complete jar). Offline unless in the CI."""
+    offline = [] if environ.get("CI") else ["-o"]
+    engine = [mvn, "-B", "-q"] + offline + ["install", "-DskipTests"]
+    game = [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"] \
+        + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
+    return [engine, game]
+
+
+def getting_started(require_gl):
+    """Builds the game of the lesson (lesson_maven_commands); False when Maven fails, after its output."""
+    environment = dict(os.environ)
+    if scenario.MAVEN_JDK:
+        environment["JAVA_HOME"] = scenario.MAVEN_JDK
+    problems = check_lesson_version()
+    if problems:
+        for message in problems:
+            print("manual: %s" % message, file=sys.stderr)
+        return False
+    for command in lesson_maven_commands(scenario.MVN, os.environ, require_gl):
+        print("manual: %s" % " ".join(command[1:]), flush=True)
+        try:
+            result = subprocess.run(command, cwd=ROOT, env=environment)
+        except OSError as e:
+            raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
+        if result.returncode != 0:
+            print("manual: the game of the lesson failed (Maven, exit code %d)" % result.returncode, file=sys.stderr)
+            return False
+    print("manual: the game of the lesson builds and passes its tests")
+    return True
+
+
 def build(langs, python, api):
     """Builds the languages, then the redirection and the 404 page of the root. False when MkDocs fails. api:
     "generate" (Maven, then copied), "copy" (the Javadoc already generated) or "none" (the waiting page)."""
     if api == "generate" and not generate_api():
         return False
     # Every language preprocessed before MkDocs: the problems of all their pages listed at once
-    errors = []
+    errors = check_lesson_version()
     links = api_links(None if api == "none" else load_api_index())
     transforms = page_transforms(links)
     generated = render_generated(None if api == "none" else DATA_DIR)
@@ -1103,10 +1225,12 @@ def build(langs, python, api):
 
 
 def _snapshot(root):
-    """(time, size) of the files under root, outside the output of Maven (target/ of manual/examples)."""
+    """(time, size) of the files under root, outside the output of Maven (target/) and the folder of the player of the
+    lesson's game (data/ of manual/getting-started)."""
     state = {}
     for directory, subdirs, names in os.walk(root):
-        subdirs[:] = [name for name in subdirs if name != "target"]
+        subdirs[:] = [name for name in subdirs if name != "target"
+                      and not (directory == LESSON_DIR and name in EXAMPLES_ROOT_SKIPPED)]
         for name in names:
             path = os.path.join(directory, name)
             try:
@@ -1176,7 +1300,8 @@ def clean():
 
 # The sources whose public types the pages describe
 API_SOURCES = ("mightylib/src/main/java/", "mightylib-test/src/main/java/")
-EXAMPLES_SOURCES = "manual/examples/src/"
+# The files the pages include (EXAMPLE_ROOTS, relative to the root), without the folders example_skipped
+EXAMPLES_SOURCES = ("manual/examples/src/", "manual/getting-started/")
 PUBLIC_TYPE = re.compile(r"\bpublic\s+(?:(?:static|final|abstract|sealed|non-sealed|strictfp)\s+)*"
                          r"(?:class|interface|enum|@interface|record)\s+(?P<name>[A-Za-z_]\w*)")
 
@@ -1212,12 +1337,12 @@ def affected_pages(changed, read, pages):
     """[(page, [reasons])] of the pages to read again: a link [[api:...]] to a changed type or one of its members, an
     included example that changed, a changed type named in code (whole word). changed: paths of the changed files
     relative to the root (with /); read(path): the text of a changed file, None when deleted; pages: {page: text}."""
-    types, examples = set(), set()
+    types, examples = set(), []
     for path in changed:
         if path.endswith(".java") and path.startswith(API_SOURCES):
             types |= changed_types(path, read(path))
-        elif path.startswith(EXAMPLES_SOURCES):
-            examples.add(posixpath.basename(path))
+        elif any(path.startswith(source) and not example_skipped(path[len(source):]) for source in EXAMPLES_SOURCES):
+            examples.append(path)
     result = []
     for page in sorted(pages):
         lines = pages[page].split("\n")
@@ -1230,9 +1355,8 @@ def affected_pages(changed, read, pages):
                     reasons.append("links to %s (%s)" % (hit[-1], match.group(0)))
             example = EXAMPLE_LINE.match(line)
             if example is not None:
-                name = example.group("file").strip()
-                name = name if "." in name else name + ".java"
-                if name in examples:
+                name = example_file_name(example.group("file").strip())
+                if any(matches_example(path, name) for path in examples):
                     reasons.append("includes %s, changed" % name)
         code = "\n".join(_code_texts(lines))
         for name in sorted(types):
@@ -1307,6 +1431,10 @@ def main():
     affected_parser = commands.add_parser("affected", help="pages of manual/en/ to read again after the changes")
     affected_parser.add_argument("--base", default="dev", help="changes since the merge base with it (default: dev)")
     affected_parser.add_argument("--json", action="store_true", help="JSON: [{page, reasons}]")
+    lesson_parser = commands.add_parser("getting-started",
+                                        help="install the engine, then build and test the game of the lesson")
+    lesson_parser.add_argument("--require-gl", action="store_true",
+                               help="its tests fail without OpenGL instead of being skipped (the CI)")
     commands.add_parser("lock", help="regenerate " + REQUIREMENTS_TXT)
     commands.add_parser("clean", help="delete target/manual/")
     args = parser.parse_args()
@@ -1319,6 +1447,8 @@ def main():
                 serve(args.port, python, api)
                 return 0
             return 0 if build([args.lang] if args.lang else list(LANGUAGES), python, api) else 1
+        if args.command == "getting-started":
+            return 0 if getting_started(args.require_gl) else 1
         if args.command == "translations":
             print_translations(translations_report())
         elif args.command == "stamp":

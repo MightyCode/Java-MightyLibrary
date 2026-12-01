@@ -7,6 +7,7 @@
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <module name="mightylib" />
+        <module name="mightylib-manual-examples" />
         <module name="mightylib-demo" />
         <module name="mightylib-test" />
       </profile>

@@ -3,6 +3,6 @@
  * what it exports. It exports nothing.
  */
 module io.github.mightycode.mightylibmanual {
-    // JOML, org.json, java.desktop and JBox2D come with the engine (requires transitive)
+    // JOML, org.json, java.desktop, JBox2D and GLFW (the key codes) come with the engine (requires transitive)
     requires io.github.mightycode.mightylib;
 }
