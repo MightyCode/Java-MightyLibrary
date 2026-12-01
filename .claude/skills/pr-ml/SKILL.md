@@ -21,6 +21,7 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
 - Lire `git diff dev...<branche>` par extraits (fichier par fichier) ; ne relire en entier que ce qui le demande.
 - Chercher : bugs (états, cas limites, threads : tout GL sur le thread principal), ressources GL non libérées (`unload`/`release`), fuites, écarts au plan, règles de `CLAUDE.md` non respectées (conventions, commandes déclarées avec syntaxe/niveau, imports de `mightylibdemo` depuis `mightylib`), code mort ou doublon avec un modèle existant, tests manquants (logique sans GL non couverte ; pour un bug corrigé, un test qui le reproduit).
 - Compiler, puis `mvn -o -q test` (commandes de `CLAUDE.md` selon l'OS).
+- Manuel : `python tools/manual.py affected --base dev` liste les pages de `manual/en/` touchées par le diff (liens vers un type changé, exemple inclus changé, type changé nommé en code) ; relire chacune contre le nouveau comportement, et relever comme erreur ce qui est devenu faux. Si `manual/` ou `tools/manual.py` changent : `python tools/manual.py build` et `python -m unittest discover -s tools/tests`.
 - En jeu, si rendu, entrées, fenêtre, scènes ou ressources sont touchés : un seul appel `python tools/scenario.py` sur les scènes concernées (prévenir l'utilisateur qu'une fenêtre s'ouvre) ; `leakcheck <Scène>` si des ressources GL de scène ont changé. Journal : 0 ligne de problème.
 - Rendre la liste des erreurs, du plus grave au moins grave : fichier:ligne, le problème, la correction proposée. « Rien trouvé » est une réponse valable, à dire telle quelle avec ce qui a été vérifié.
 
@@ -31,6 +32,7 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
 
 ## 4. Docs (commit de docs sur la même branche)
 - Appliquer la règle « Fin de chaque objectif » de `CLAUDE.md` (`current.md`/`later.md`, `architecture.md`, relecture).
+- Les pages du manuel listées par `affected` et corrigées (étape 3), dans la même branche ; une page traduite qu'on a remise à jour reçoit son `stamp` (`docs/manuel.md`).
 - En plus : `debug-tools.md` si une commande, un outil ou une étape de `scenario.py` change ; `decisions.md` si une décision durable est née ; `CLAUDE.md` (liste du code couvert par les tests, conventions) ; `licence.md` pour une nouvelle dépendance ou ressource.
 - Le plan de `docs/plan/` de ce sujet : le supprimer (et `docs/plan/` s'il est vide).
 
