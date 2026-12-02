@@ -87,13 +87,10 @@ class TextBatchGLTest {
                         scene.setColorSpace(colorSpace);
                         Views.engine().setBatch2DMode(EBatch2DMode.OFF);
                         CapturedImage alone = capture.draw(text::display).image();
-                        // The inside of each glyph: 10 x 10 opaque texels of one color, drawn x10. The framebuffer of
-                        // the capture is RGBA8, not sRGB: a linear draw is read back linear, not encoded
-                        boolean linear = colorSpace == ERenderColorSpace.LINEAR;
-                        int orange = linear ? toLinear(ORANGE) : ORANGE;
-                        int blue = linear ? toLinear(BLUE) : BLUE;
-                        assertTrue(pixelsOf(alone, orange) > 5_000, colorSpace + ": orange pixels " + pixelsOf(alone, orange));
-                        assertTrue(pixelsOf(alone, blue) > 5_000, colorSpace + ": blue pixels " + pixelsOf(alone, blue));
+                        // The inside of each glyph: 10 x 10 opaque texels of one color, drawn x10; in each color
+                        // space the color written in the atlas (encoded back by the draw or the framebuffer)
+                        assertTrue(pixelsOf(alone, ORANGE) > 5_000, colorSpace + ": orange pixels " + pixelsOf(alone, ORANGE));
+                        assertTrue(pixelsOf(alone, BLUE) > 5_000, colorSpace + ": blue pixels " + pixelsOf(alone, BLUE));
                         capture.assertEveryModeDrawsTheSame(text::display);
                     }
                 } finally {
@@ -102,17 +99,6 @@ class TextBatchGLTest {
                 }
             }
         });
-    }
-
-    // An sRGB color decoded to linear, on 8 bits
-    private static int toLinear(int rgb) {
-        int result = 0;
-        for (int shift = 0; shift <= 16; shift += 8) {
-            double channel = (rgb >> shift & 0xFF) / 255.0;
-            double linear = channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
-            result |= (int) Math.round(linear * 255) << shift;
-        }
-        return result;
     }
 
     // The pixels of this color, each channel within 2 levels
