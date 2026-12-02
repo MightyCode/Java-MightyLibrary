@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.MainThread;
@@ -102,6 +103,17 @@ class HeadlessTestEngineTest {
             assertTrue(result.isSuccess(), result.toString());
             assertEquals(Float.toString(engine.time()), result.getMessage());
         }
+    }
+
+    @Test
+    void theThreadOfTheTestIsBoundToItsEngine(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            assertSame(engine.engine(), Engine.current());
+            engine.step();
+            assertSame(engine.engine(), Engine.current());
+        }
+
+        assertNull(Engine.currentOrNull());
     }
 
     @Test

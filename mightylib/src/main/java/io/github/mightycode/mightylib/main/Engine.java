@@ -124,6 +124,89 @@ public final class Engine implements IView {
         this.config = config;
     }
 
+    // ---- Engine of the thread ----
+
+    private static final ThreadLocal<Engine> CURRENT = new ThreadLocal<>();
+    // The engine last bound and its thread, in one immutable object: read on the hot paths without the ThreadLocal; a
+    // thread that reads the entry of another one sees its thread and asks the ThreadLocal. One per process: two
+    // engines that alternate on their threads go through the ThreadLocal, still right
+    private static Bound lastBound;
+
+    private static final class Bound {
+        final Thread thread;
+        final Engine engine;
+
+        Bound(Thread thread, Engine engine) {
+            this.thread = thread;
+            this.engine = engine;
+        }
+    }
+
+    // The binding of this engine to the thread of its setup, from the start of the setup to the end of the shutdown
+    private ThreadBinding threadBinding;
+
+    /**
+     * Restores the engine bound before it when closed, on the thread that entered it. Package-private: only the engine
+     * binds a thread (its setup, its loop).
+     */
+    static final class ThreadBinding implements AutoCloseable {
+        private final Engine previous;
+
+        private ThreadBinding(Engine previous) {
+            this.previous = previous;
+        }
+
+        @Override
+        public void close() {
+            bindCurrent(previous);
+        }
+    }
+
+    // Binds the engine to the current thread until the binding is closed (try-with-resources)
+    static ThreadBinding bind(Engine engine) {
+        Engine previous = CURRENT.get();
+        bindCurrent(engine);
+        return new ThreadBinding(previous);
+    }
+
+    private static void bindCurrent(Engine engine) {
+        if (engine == null)
+            CURRENT.remove();
+        else
+            CURRENT.set(engine);
+        lastBound = new Bound(Thread.currentThread(), engine);
+    }
+
+    /**
+     * The engine of the current thread: the thread that started it (its main thread, or the thread of a test that
+     * drives it), from the start of its setup to the end of its shutdown.
+     * @throws IllegalStateException on any other thread (a worker, a thread of the game, before the start or after
+     * the shutdown): give the engine explicitly there
+     */
+    public static Engine current() {
+        Engine engine = currentOrNull();
+        if (engine == null)
+            throw new IllegalStateException("No engine on this thread (" + Thread.currentThread().getName()
+                    + "): this code must run on the thread of an engine (its main thread, inside a scene, a command "
+                    + "or a MainThread task), or be given the engine explicitly");
+
+        return engine;
+    }
+
+    /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
+    public static Engine currentOrNull() {
+        Bound entry = lastBound;
+        if (entry != null && entry.thread == Thread.currentThread())
+            return entry.engine;
+        return CURRENT.get();
+    }
+
+    // The thread of the setup is the one of this engine; called first by the setup and by a shutdown without setup
+    private void bindThread() {
+        if (threadBinding == null)
+            threadBinding = bind(this);
+    }
+
     public EngineConfig config() { return config; }
 
     public ContextManager contexts() { return contexts; }
@@ -370,6 +453,8 @@ public final class Engine implements IView {
      * commands, services. A null sink: the window part follows and gives the GL resources as the sink.
      */
     private int setupCore(IGLElementSink headlessSink) {
+        // Before anything that reads the engine of the thread (time, counters)
+        bindThread();
         headless = headlessSink != null;
         problems.install();
         if (!underTest)
@@ -760,8 +845,19 @@ public final class Engine implements IView {
 
     // ---- Stop ----
 
-    // Free everything created by setup (whatever stage it reached), return the status
+    // Free everything created by setup (whatever stage it reached), return the status. The thread stays bound to this
+    // engine until the very end, even when the release throws
     int shutdown(int status) {
+        bindThread();
+        try {
+            return release(status);
+        } finally {
+            threadBinding.close();
+            threadBinding = null;
+        }
+    }
+
+    private int release(int status) {
         lifecycle().shutdown();
 
         if (debugServer != null) {
