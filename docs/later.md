@@ -224,7 +224,7 @@ Streaming des musiques longues (tout est décodé en mémoire).
 
 ## Réseau et serveur dédié
 - **Serveur dédié** sur le cœur sans GL (`Engine.setupHeadless`) : boucle sans fenêtre (`MainLoop.tick` à cadence fixe, ou `frame` sans affichage), arrêt propre, lancement sans fenêtre comme le `--headless` de Godot ; préparé, pas fait.
-- **Protocole** : `ServerTcp` et `ClientTcp` échangent des messages entiers (longueur puis UTF-8, `MessageFrames`) lus sans blocage ; `ClientThread` ajoute son en-tête `numéro|texte` et attend une réponse à chaque message, `ServerThread.run` est vide : la couche des fils et des accusés est à reprendre avec le réseau.
+- **Protocole** : `ServerTcp` et `ClientTcp` échangent des messages entiers (longueur puis UTF-8, `MessageFrames`) lus sans blocage ; `ClientThread` ajoute son en-tête `numéro|texte` et attend une réponse à chaque message, `ServerThread.run` est vide : la couche des fils et des accusés est à reprendre avec le réseau. Lectures par `available()` : un pair qui ferme normalement n'est jamais vu (rien n'arrive plus), seule une connexion coupée lève une exception (côté client, le battement de `connect` ferme après son délai) ; le fil de `ClientTcp.startReading` tourne sans pause et jette les messages qu'il lit.
 - **`network` n'est pas sûr entre threads** : les drapeaux sont `volatile` et le compteur de messages atomique, mais `receivedMessages` et `messageToSend` (listes et table ordinaires) sont lus et écrits par le thread réseau et par le moteur sans verrou. À reprendre avec le réseau (file concurrente entre les deux), pas avant.
 
 ## Distribution et versions (avant le premier jeu publié)
