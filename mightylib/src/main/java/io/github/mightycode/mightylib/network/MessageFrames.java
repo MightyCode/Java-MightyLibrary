@@ -39,7 +39,8 @@ final class MessageFrames {
         if (in.available() < LENGTH_BYTES)
             return null;
 
-        in.mark(LENGTH_BYTES + MAX_BYTES);
+        // Only the length is read before a reset: a larger limit would let the buffer grow to the whole message
+        in.mark(LENGTH_BYTES);
         int length = in.readInt();
         if (length < 0 || length > MAX_BYTES)
             throw new IOException("Message of " + length + " bytes announced, at most " + MAX_BYTES);

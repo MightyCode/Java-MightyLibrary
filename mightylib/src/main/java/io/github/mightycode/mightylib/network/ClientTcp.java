@@ -51,10 +51,21 @@ public final class ClientTcp {
         return TryingConnection;
     }
 
-    // The streams of the messages, with the socket
+    // The streams of the messages, with the socket; the socket is closed if they cannot be opened
     private void open(Socket opened) throws IOException {
-        in = MessageFrames.input(opened);
-        out = MessageFrames.output(opened);
+        try {
+            in = MessageFrames.input(opened);
+            out = MessageFrames.output(opened);
+        } catch (IOException e) {
+            in = null;
+            out = null;
+            try {
+                opened.close();
+            } catch (IOException closing) {
+                e.addSuppressed(closing);
+            }
+            throw e;
+        }
         socket = opened;
     }
 
@@ -78,7 +89,9 @@ public final class ClientTcp {
 
     /**
      * The next whole message of the server, null when none has fully arrived yet (or not connected): never blocks.
-     * A lost connection closes the client and gives "Connection lost with the server.".
+     * A connection reset by the network closes the client and gives "Connection lost with the server.". A server
+     * that closes its side normally is not seen here (nothing more arrives): only the heartbeat started by
+     * {@link #connect()} closes the client, after its time-out.
      */
     public String readMessage() {
         if (socket == null || !socket.isConnected()) {
