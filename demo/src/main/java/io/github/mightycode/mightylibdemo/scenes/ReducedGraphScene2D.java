@@ -130,8 +130,13 @@ public class ReducedGraphScene2D extends Scene {
         for (NodeIntersection intersection : reduced.getNodes()) {
             intersections.add(intersection.getPosition());
             for (NodeIntersectionList link : intersection.getNodes()) {
-                // Each link is known by both of its intersections: drawn once
-                if (link.getReferenceNodeTo().getId() < intersection.getId())
+                // Each link is known by both of its intersections: drawn once. A loop back to the same intersection
+                // is known twice by it, once each way: kept the way its first sub-node has the smaller id
+                long to = link.getReferenceNodeTo().getId();
+                if (to < intersection.getId())
+                    continue;
+                if (to == intersection.getId() && link.size() > 1
+                        && link.get(0).getId() > link.get(link.size() - 1).getId())
                     continue;
                 List<Vector2f> points = new ArrayList<>();
                 points.add(intersection.getPosition());

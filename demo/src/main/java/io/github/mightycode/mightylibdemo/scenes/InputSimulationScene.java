@@ -44,6 +44,8 @@ public class InputSimulationScene extends Scene {
     private long tick;
 
     private Text help;
+    // The tick alone, set again at each tick: the columns change only when their lines do
+    private Text tickText;
     private Text[] columns;
     private final String[] shown = {"", ""};
 
@@ -63,7 +65,8 @@ public class InputSimulationScene extends Scene {
                 "The actions of the game, tick by tick. Press keys, or open the console (key left of 1) and type:\n"
                         + "input list    input key hold D    input key release D    input move_right_2d 30\n"
                         + "input hold enter    input release enter    input axis look_right 0.5 60    ESCAPE : menu");
-        columns = new Text[]{text(new Vector2f(20, 100), 16), text(new Vector2f(660, 100), 16)};
+        tickText = text(new Vector2f(20, 100), 16);
+        columns = new Text[]{text(new Vector2f(20, 124), 16), text(new Vector2f(660, 124), 16)};
         show();
     }
 
@@ -105,7 +108,8 @@ public class InputSimulationScene extends Scene {
     private void show() {
         IInputManager input = context().getInputManager();
         List<String> lines = new ArrayList<>();
-        lines.add("Tick " + tick + " - actions (held, presses, releases, value):");
+        tickText.setText("Tick " + tick);
+        lines.add("Actions (held, presses, releases, value):");
         for (Followed followed : actions) {
             lines.add(String.format(Locale.ROOT, "%s%s  %s  pressed %d%s  released %d%s  %.2f%s",
                     followed.heldTicks > 0 ? "> " : "   ", followed.action,
@@ -135,6 +139,7 @@ public class InputSimulationScene extends Scene {
         clear();
 
         help.display();
+        tickText.display();
         for (Text column : columns)
             column.display();
 
@@ -146,6 +151,7 @@ public class InputSimulationScene extends Scene {
         super.unload();
 
         help.unload();
+        tickText.unload();
         for (Text column : columns)
             column.unload();
     }
