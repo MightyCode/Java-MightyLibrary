@@ -37,7 +37,6 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
   - Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
   - Repli par le framebuffer de la scène si un pilote ne relit pas une fenêtre cachée (`SceneRunner.capture` échoue alors avec ce message ; aucun cas connu).
-- **Plusieurs moteurs de test en parallèle** : gros point « État par moteur » ; en attendant, un moteur par JVM et l'exécution parallèle de JUnit refusée par le kit (des forks de Surefire à la place).
 
 ## Couverture : ce qui reste
 Chiffres des lignes au 2026-11-29 (`sounds` au 2026-12-02), rapport agrégé de tous les tests (`python tools/coverage.py`, plancher 84 % dans `tools/coverage_floor.json`). Une ligne exécutée par le test de fumée n'est pas vérifiée : ces zones ont des chemins exécutés sans assertion.
@@ -48,14 +47,8 @@ Chiffres des lignes au 2026-11-29 (`sounds` au 2026-12-02), rapport agrégé de 
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
 - **Régions de texture : ce qui reste** (les régions sont limitées dans le shader, `architecture.md`, « Lot de dessins 2D ») : extrusion des régions (pixels du bord dupliqués, au chargement ou par un futur empaqueteur d'atlas, comme TexturePacker ou libGDX `duplicatePadding`) pour les textures à mipmaps (`realistic`), dont les niveaux bas mélangent les régions voisines ; régions pour le texte (`Text` et `FontFile.textureBounds` gardent leur retrait d'un demi-texel, atlas `linear` avec marge entre les glyphes) si un atlas de police sans marge apparaît.
 
-## État par moteur (plusieurs moteurs par JVM)
-À faire avant « Modding » : changement cassant de tout le moteur, qui doit précéder Lua, la physique et les mods, sinon ils s'appuient sur les statiques.
-- **Aujourd'hui** : `MainThread`, `Workers`, `GameTime`, `Views`, `GLResources`, `GenDeleteResources`, `Window`, `RealDevices`, `Logger`… sont des états statiques ; une JVM ne porte donc qu'un moteur (le kit de test refuse le parallèle et un second moteur).
-- **Cible durable** : un état par moteur, tenu par l'`Engine` et passé aux services (comme l'`App` de Bevy), plutôt que des statiques comme les `Gdx.*` de libGDX ; les accès statiques de commodité, s'il en reste, ne lisent que le moteur du thread courant.
-- **Coût** : touche presque toutes les classes (accès aux statiques, signatures, tests) ; à découper par classe, le plus indépendant d'abord.
-- **Ce que cela permet** : tests en parallèle dans une JVM, plusieurs moteurs dans un outil (éditeur, serveur et client dans un même processus).
-- **À décider** : forme de l'accès (passage explicite ou moteur du thread), ordre des classes, sort du `Logger` (global par nature).
-- **Ensuite, pages du manuel des systèmes existants** (rendu 2D, ressources, scènes, entrées, commandes…) : écrites après ce point, qui change l'accès à presque toute l'API ; en anglais, la traduction française en lot avant la version publiée.
+## Pages du manuel des systèmes existants
+- Rendu 2D, ressources, scènes, entrées, commandes… : écrites après « État par moteur » (`current.md`), qui change l'accès à presque toute l'API ; en anglais, la traduction française en lot avant la version publiée.
 
 ## Modding (secondaire, ne rien décider qui l'empêche ; pas à implémenter maintenant)
 - Le point d'injection accepte **plusieurs modules** (`EngineConfig.addPlugin`, ordre d'ajout) : reste la découverte des plugins des mods (jars de `mods/` via `ServiceLoader`, sur le classpath ou dans une couche de modules (`ModuleLayer`) quand le jeu est un module, descripteur id/version/dépendances fixant l'ordre d'`addPlugin`), et une phase `finish` après tous les `register` si des mods dépendent du contenu d'autres mods.

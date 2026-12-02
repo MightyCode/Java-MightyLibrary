@@ -4,7 +4,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.3.6, OpenGL 3.3 core, GLFW, OpenAL, STB,
 
 ## Documentation (à lire seulement quand la tâche le demande)
 - `docs/current.md` : seul le gros point en cours (vide : discuter du point en tête de `later.md` ; rappel de la philosophie du moteur ; un `/planification-ml` par objectif).
-- `docs/later.md` : comment écrire `current.md` (but, cycle de vie, format), puis feuille de route globale, gros points suivants dans l'ordre (suites du kit de test, état par moteur puis pages du manuel, modding, effets 2D, physique 2D, entités et scripts Lua, thème, SVG, entrées, son, console, fenêtres, réseau et serveur dédié, distribution et versions avant le premier jeu publié, poms des jeux, plateformes).
+- `docs/later.md` : comment écrire `current.md` (but, cycle de vie, format), puis feuille de route globale, gros points suivants dans l'ordre (suites du kit de test, pages du manuel des systèmes existants, modding, effets 2D, physique 2D, entités et scripts Lua, thème, SVG, entrées, son, console, fenêtres, réseau et serveur dédié, distribution et versions avant le premier jeu publié, poms des jeux, plateformes).
 - `docs/techniquegraphique.md` : suite de `later.md`, techniques de rendu 2D/3D de LearnOpenGL (Blinn-Phong, skybox, culling, ombres, normal mapping, animation squelettique, HDR/bloom…).
 - `docs/futur-discussion.md` : sujets à discuter un jour, sans ordre (l'utilisateur décide quand).
 - `licence.md` : licences de toutes les dépendances, des bibliothèques natives et des ressources, ce qu'elles impliquent, à faire avant distribution (à mettre à jour à chaque nouvelle dépendance ou ressource).
