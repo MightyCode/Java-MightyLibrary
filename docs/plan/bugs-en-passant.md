@@ -126,3 +126,33 @@ Quatre nouvelles scènes, inscrites dans `DemoScenes` avec leur description : `N
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/bugs-en-passant`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 2 : `Allocations` du kit (`bytesPerOperation`, `assertNoAllocationPerOperation`, `leastBytes`), `AllocationsTest`, `KitApiTest` ; copie dans `mightylib/src/test/java/…/mightylib/Allocations.java` ; `DrawBatch2DTest.trianglesAtOnceAllocateNothing`, `IdentifierTest.theHashAllocatesNothing`, `Animation2DBatchGLTest` et `BatchStress2DGLTest` passent par elle.
+- Étape 3 : section « Check that a frame allocates nothing » de `test-your-game.md`, exemple `Sparks` et `SparksTest` (page française non traduite : traduction en lot, `docs/manuel.md`).
+- Étape 4 : `coloredTextF.glsl` lit l'atlas par `textureIn` ; cas d'atlas coloré dans `TextBatchGLTest` (ressource `text-atlas` : police de deux glyphes).
+- Étape 5 : `ALSOFT_DRIVERS=null` dans Surefire de `mightylib` (natives `lwjgl-openal` en test), `OpenALSoundServiceTest` (7 tests) ; `sounds` de 35 % à 74 % (CI de `dev` → local), plancher à 84 %.
+- Étapes 6 à 10 : `ServerTcp.getLocalPort`, format commun `MessageFrames`, `TcpExchangeTest` ; scènes `NetworkScene2D`, `ReducedGraphScene2D`, `ScreenshotScene2D`, `InputSimulationScene` dans `DemoScenes`.
+- Étape 11 : `architecture.md`, `debug-tools.md`, `decisions.md`, `later.md`, `futur-discussion.md`, `CLAUDE.md`.
+
+### Écarts au plan, et pourquoi
+- `Allocations` a aussi des surcharges avec `after` (exécuté après chaque mesure, hors d'elle) : la fin du lot de `DrawBatch2DTest` copie des octets en proportion du nombre de dessins, et `Animation2DBatchGLTest` lit ses compteurs entre deux mesures.
+- Atlas coloré (décision de l'utilisateur) : en plus de `textureIn`, `FontFace` ne force plus l'atlas en `linear` ; il suit `textures.json` (`srgb` par défaut). Avec un atlas `linear`, `textureIn` éclaircissait un atlas coloré en gamma, des deux côtés. Les atlas du moteur sont blancs partout (RGB 255) : rien ne change pour eux.
+- Le test de l'atlas attend en linéaire la valeur linéaire de la couleur : la capture du kit est un `GL_RGBA8`, pas un sRGB (bug noté dans `later.md`).
+- Réseau (décision de l'utilisateur) : le serveur envoyait et lisait longueur + texte, le client le texte brut ; aucun message ne passait de l'un à l'autre. Format commun (longueur puis UTF-8) des deux côtés, lectures sans blocage, `ServerTcp.closeConnection` ferme aussi le port sans client, `ServerThread.doStop` le ferme toujours.
+- `OpenALSoundServiceTest.theNullOutputIsOpenedUnderMaven` vérifie que la sortie `null` est bien celle ouverte (nommée « No Output » sous Linux, « OpenAL Soft on No Output » sous Windows).
+- Bugs notés dans `later.md` (non corrigés) : capture du kit en `RGBA8`, `ReducedGraph` qui ne réduit que la composante de son premier nœud.
+
+### Vérifié, et comment
+- Suite complète `mvn -o test` (Windows, RTX 4080 SUPER) verte après l'étape 4, références d'images comprises ; `mightylib` vert cinq fois de suite avec `-DforkCount=2 -DreuseForks=true` ; le cas d'atlas coloré échoue sur l'ancien code.
+- `OpenALSoundServiceTest` vert sous Windows et en CI Linux (sans serveur audio) ; le premier push n'a échoué que sur le nom du périphérique, corrigé.
+- `python tools/manual.py build` et `python -m unittest discover -s tools/tests` (121 tests) ; `python tools/coverage.py` (total 84,2 % en local).
+- Chaque scène : `DemoScenesSmokeGLTest`, `scenario.py` (`leakcheck` sans fuite, 0 problème ; caméra par `input key hold D`, `input scroll 3`, `?camera` sauf `InputSimulationScene`), capture relue : messages dans les deux sens, graphe réduit, deux PNG écrits (région = cadre jaune), états des actions (`input key hold D`, `input hold enter`).
+
+### À vérifier à la main
+- `NetworkScene2D` : C puis V, les quatre lignes (envoyé, reçu) de chaque message.
+- `ReducedGraphScene2D` : peindre et effacer des murs au clic gauche, le graphe réduit et les nombres suivent.
+- `ScreenshotScene2D` : P et O, fichiers dans `data/screenshots/` (la région = le cadre jaune, à moitié de sa taille), même après avoir déplacé la caméra.
+- `InputSimulationScene` : états suivis au clavier, à la manette et par les commandes `input` de la console.
+- Le texte des scènes existantes inchangé à l'œil (atlas en sRGB : `Scene2D`, `ColorSpaceSplit2D`, la console).
