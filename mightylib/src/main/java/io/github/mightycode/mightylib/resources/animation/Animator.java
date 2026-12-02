@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.animation;
 
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 
 import io.github.mightycode.mightylib.utils.Logger;
@@ -43,12 +44,12 @@ public final class Animator {
     }
 
 
-    // The current animation moves by the time of the tick (GameTime.DeltaTime)
+    /**
+     * The current animation moves by the duration of the last tick of the engine of the current thread
+     * ({@link GameTime#DeltaTime()}).
+     */
     public void update(){
-        if (currentAnimation == null)
-            return;
-
-        currentAnimation.update();
+        update(GameTime.DeltaTime());
     }
 
     // The current animation moves by this time in seconds

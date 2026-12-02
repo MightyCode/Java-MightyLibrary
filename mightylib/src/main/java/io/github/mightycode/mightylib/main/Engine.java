@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.LifecycleHooks;
 import io.github.mightycode.mightylib.registry.Registrations;
@@ -120,9 +121,15 @@ public final class Engine implements IView {
     // Inside glfwPollEvents, see isPollingEvents
     private boolean pollingEvents;
 
+    // The time starts with the engine; its tick is set by the setup from the configuration
+    private final GameTime time = MainUtilsAccess.time().create(System::nanoTime, 1f / 60f);
+
     Engine(EngineConfig config) {
         this.config = config;
     }
+
+    /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
+    public GameTime time() { return time; }
 
     // ---- Engine of the thread ----
 
@@ -520,7 +527,7 @@ public final class Engine implements IView {
         contexts.setInputManagerFactory(registrations.inputManagerFactory());
         registrations.lifecycle().setStrict(isStrictResources());
 
-        GameTime.setFixedDeltaTime(1f / config.getTps());
+        MainUtilsAccess.time().setFixedDeltaTime(time, 1f / config.getTps());
 
         Logger.Info(Logger.CATEGORY_RESOURCES, "Create Resources");
         resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),

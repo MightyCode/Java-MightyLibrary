@@ -35,6 +35,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * an OpenAL buffer; the sources wait for their delay, keep their own settings, follow the gain tree; no ERROR.
  */
 class OpenALSoundServiceTest {
+    // The time of one tick, given to the services
+    private static final float TICK = 1f / 60f;
+
     private static final String SOUND = "select";
 
     @TempDir
@@ -118,7 +121,7 @@ class OpenALSoundServiceTest {
         assertEquals("waiting", source.state());
         assertFalse(source.isReady());
 
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertTrue(source.isReady());
         assertEquals("playing", source.state());
         assertEquals(new Vector3f(1, 2, 3), source.getPosition());
@@ -146,7 +149,7 @@ class OpenALSoundServiceTest {
         // Released before its delay ended: never created, removed by the update
         released.release();
 
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertEquals(List.of(delayed, started), service.getSources());
         assertEquals("waiting", delayed.state());
         assertEquals("playing", started.state());
@@ -160,20 +163,20 @@ class OpenALSoundServiceTest {
     @Test
     void anOwnedSourceLivesUntilReleased() {
         ISoundSource owned = service.createSoundSource(info(SOUND, true));
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         owned.stop();
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertEquals(List.of(owned), service.getSources(), "an owned source stopped stays");
 
         owned.release();
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertTrue(service.getSources().isEmpty());
     }
 
     @Test
     void changeGainUpdatesThePlayingSources() {
         ISoundSource source = service.createSoundSource(info(SOUND, true));
-        service.lateUpdate();
+        service.lateUpdate(TICK);
 
         assertFalse(service.changeGain("absent", 0.5f));
         assertTrue(service.changeGain("global", 2f));
@@ -188,7 +191,7 @@ class OpenALSoundServiceTest {
         SoundSourceCreationInfo info = info(SOUND, true);
         info.loop = true;
         ISoundSource source = service.createSoundSource(info);
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertEquals("playing", source.state());
 
         resources.unload();

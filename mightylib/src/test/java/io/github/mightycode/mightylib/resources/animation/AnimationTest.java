@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.resources.animation;
 
-import io.github.mightycode.mightylib.main.utils.GameTimeControl;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
@@ -198,16 +197,13 @@ class AnimationTest {
         assertFalse(animation.isAnimationFinished());
     }
 
+    // Without time, the animation reads the engine of the thread: none here
     @Test
-    void updateWithoutTimeReadsTheTimeOfTheTick() throws InterruptedException {
+    void updateWithoutTimeNeedsAnEngine() throws InterruptedException {
         Animation animation = walk(false);
-        GameTimeControl.setDeltaTime(FIRST);
-        try {
-            animation.update();
-        } finally {
-            GameTimeControl.reset();
-        }
-        assertEquals(1, animation.getCurrentFrame());
+
+        assertThrows(IllegalStateException.class, animation::update);
+        assertEquals(0, animation.getCurrentFrame());
     }
 
     @Test

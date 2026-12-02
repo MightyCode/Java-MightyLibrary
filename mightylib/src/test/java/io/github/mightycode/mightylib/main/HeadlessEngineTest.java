@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -204,11 +205,17 @@ class HeadlessEngineTest {
         MainLoop.frame(started, System.nanoTime());
         MainLoop.tick(started);
         assertSame(started, Engine.current());
+        // The conveniences of the time read the engine of the thread
+        assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
+        assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
+        assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
+        assertEquals(started.time().currentTime(), GameTime.CurrentTime());
 
         engine = null;
         assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
         assertNull(Engine.currentOrNull());
         assertThrows(IllegalStateException.class, Engine::current);
+        assertThrows(IllegalStateException.class, GameTime::DeltaTime);
     }
 
     @Test

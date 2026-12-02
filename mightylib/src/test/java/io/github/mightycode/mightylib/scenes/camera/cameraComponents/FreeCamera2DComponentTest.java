@@ -4,11 +4,9 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.WindowInfo;
-import io.github.mightycode.mightylib.main.utils.GameTimeControl;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -77,21 +75,15 @@ class FreeCamera2DComponentTest {
 
     @BeforeEach
     void create() throws ReflectiveOperationException {
-        // A tick of a tenth of a second
-        GameTimeControl.setDeltaTime(0.1f);
         camera = new Camera2D(windowInfo(), new Vector2f());
         component = new FreeCamera2DComponent(inputs, mouse, camera, new Vector2i(1280, 720), QUICK);
         mouse.postUpdate();
     }
 
-    @AfterEach
-    void reset() {
-        GameTimeControl.reset();
-    }
-
+    // A tick of a tenth of a second
     private void tick() {
         mouse.postUpdate();
-        component.update();
+        component.update(0.1f);
         pressed.clear();
         released.clear();
     }

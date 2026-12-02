@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.main.internal.FrameEvent;
 import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
-import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -71,7 +71,7 @@ public final class MainLoop {
         TickEvent tickEvent = new TickEvent();
         tickEvent.begin();
         long tickStart = System.nanoTime();
-        GameTime.update();
+        MainUtilsAccess.time().tick(engine.time());
         engine.update();
         long tickWork = System.nanoTime() - tickStart;
         EngineStats.endTick(tickWork);

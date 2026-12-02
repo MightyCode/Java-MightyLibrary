@@ -73,8 +73,14 @@ public final class MovingCameraComponent implements IUpdatable {
         this.inputs = inputs;
     }
 
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     @Override
     public void update(){
+        update(GameTime.DeltaTime());
+    }
+
+    /** Moves the camera from the actions over this time, in seconds. */
+    public void update(float seconds){
         float speed = inputManager.getState(inputs.QuickSpeed) ? quickSpeed : moveSpeed;
 
         // Progressive with a stick, 1 with a key
@@ -82,7 +88,7 @@ public final class MovingCameraComponent implements IUpdatable {
                 inputManager.getValue(inputs.MoveRight) - inputManager.getValue(inputs.MoveLeft),
                 inputManager.getValue(inputs.MoveDown) - inputManager.getValue(inputs.MoveUp));
         ClampLength(direction);
-        direction.mul(speed * GameTime.DeltaTime());
+        direction.mul(speed * seconds);
 
         if (direction.x != 0)
             controlledCamera.moveXinZoom(direction.x);

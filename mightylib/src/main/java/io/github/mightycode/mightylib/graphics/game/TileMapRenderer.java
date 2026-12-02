@@ -71,8 +71,8 @@ public final class TileMapRenderer extends MeshRenderer {
             return animation;
         }
 
-        void update(){
-            countTime += GameTime.DeltaTime();
+        void update(float seconds){
+            countTime += seconds;
             oldTileId = animation.getTileId(currentFrame);
 
             while (countTime > animation.getTime(currentFrame)) {
@@ -382,7 +382,13 @@ public final class TileMapRenderer extends MeshRenderer {
                 builtRows, visibleRange, 2);
     }
 
+    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update(){
+        update(GameTime.DeltaTime());
+    }
+
+    /** Builds the tiles again when the map changed, moves the animated tiles by this time, in seconds. */
+    public void update(float seconds){
         // Reloaded: built again from the new version (same atlas objects), once the atlas texture shows it.
         // Meanwhile, the previous tiles stay with the previous texture, the animations wait.
         if (tilemap.getVersion() != tileMapVersion) {
@@ -399,7 +405,7 @@ public final class TileMapRenderer extends MeshRenderer {
 
         // Every animation must advance each tick, otherwise they drift apart
         for (AnimatedTile animatedTile : animatedTiles) {
-            animatedTile.update();
+            animatedTile.update(seconds);
 
             if (animatedTile.hasBeenUpdated()) {
                 updateAnimatedTileTexture(animatedTile);

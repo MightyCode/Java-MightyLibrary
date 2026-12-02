@@ -1,68 +1,86 @@
 package io.github.mightycode.mightylib.main.utils;
 
-import io.github.mightycode.mightylib.utils.Timer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.atomic.AtomicLong;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
+// The time of one engine, on a manual clock; the engine moves it by its access
 class GameTimeTest {
     private static final long SECOND = 1_000_000_000L;
 
     private final AtomicLong now = new AtomicLong(10 * SECOND);
+    private final GameTime time = MainUtilsAccess.time().create(now::get, 1f / 50f);
 
-    @BeforeEach
-    void manualClock() {
-        GameTime.setClock(now::get);
-    }
-
-    @AfterEach
-    void realClock() {
-        GameTime.reset();
+    private void tick() {
+        MainUtilsAccess.time().tick(time);
     }
 
     @Test
-    void theTimeOnlyMovesWithTheClock() {
-        assertEquals(10f, GameTime.currentTime(), 1e-6);
-        GameTime.update();
-        assertEquals(0f, GameTime.DeltaTime());
+    void theTimeStartsAtItsCreationAndOnlyMovesWithTheClock() {
+        assertEquals(10f, time.currentTime(), 1e-6);
+        assertEquals(0f, time.deltaTime());
+        assertEquals(0f, time.sinceLastTick());
 
         now.addAndGet(SECOND / 4);
-        assertEquals(0.25f, GameTime.getDeltaTSinceLastUpdate(), 1e-6);
-        GameTime.update();
-        assertEquals(0.25f, GameTime.DeltaTime(), 1e-6);
-        assertEquals(10.25f, GameTime.currentTime(), 1e-6);
-        assertEquals(0f, GameTime.getDeltaTSinceLastUpdate());
+        assertEquals(0.25f, time.sinceLastTick(), 1e-6);
+        // Not moved before the tick
+        assertEquals(10f, time.currentTime(), 1e-6);
+        tick();
+        assertEquals(0.25f, time.deltaTime(), 1e-6);
+        assertEquals(10.25f, time.currentTime(), 1e-6);
+        assertEquals(0f, time.sinceLastTick());
+
+        // A tick without time passed
+        tick();
+        assertEquals(0f, time.deltaTime());
     }
 
     @Test
-    void aTimerAdvancesWithTheManualClock() {
-        Timer timer = new Timer();
-        timer.start(1f);
-        GameTime.update();
-        for (int i = 0; i < 4; i++) {
-            now.addAndGet(SECOND / 4);
-            GameTime.update();
-            timer.update();
-        }
-        assertTrue(timer.isFinished());
+    void theDurationOfATickIsTheOneGivenThenTheOneSetByTheEngine() {
+        assertEquals(1f / 50f, time.fixedDeltaTime());
+
+        MainUtilsAccess.time().setFixedDeltaTime(time, 0.1f);
+        assertEquals(0.1f, time.fixedDeltaTime());
     }
 
     @Test
-    void theFrameDurationCanBeSetWithoutWaiting() {
-        GameTime.setDeltaTime(0.5f);
-        assertEquals(0.5f, GameTime.DeltaTime());
+    void anotherClockRestartsTheTimeFromIt() {
+        now.addAndGet(SECOND);
+        tick();
+
+        AtomicLong other = new AtomicLong(3 * SECOND);
+        time.setClock(other::get);
+
+        assertEquals(3f, time.currentTime(), 1e-6);
+        assertEquals(0f, time.deltaTime());
+        other.addAndGet(SECOND / 2);
+        tick();
+        assertEquals(0.5f, time.deltaTime(), 1e-6);
+        assertThrows(IllegalArgumentException.class, () -> time.setClock(null));
     }
 
     @Test
-    void resetGoesBackToTheRealTimeAndDefaultTick() {
-        GameTime.setFixedDeltaTime(0.1f);
-        GameTime.reset();
-        assertEquals(1f / 60f, GameTime.FixedDeltaTime());
-        assertEquals(0f, GameTime.DeltaTime());
+    void twoTimesAreIndependent() {
+        AtomicLong other = new AtomicLong(0);
+        GameTime second = MainUtilsAccess.time().create(other::get, 1f / 60f);
+
+        now.addAndGet(SECOND);
+        tick();
+
+        assertEquals(1f, time.deltaTime(), 1e-6);
+        assertEquals(0f, second.deltaTime());
+        assertEquals(1f / 60f, second.fixedDeltaTime());
+    }
+
+    // The test runs outside any engine
+    @Test
+    void theConveniencesNeedAnEngineOnTheThread() {
+        assertThrows(IllegalStateException.class, GameTime::DeltaTime);
+        assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
+        assertThrows(IllegalStateException.class, GameTime::CurrentTime);
+        assertThrows(IllegalStateException.class, GameTime::SinceLastTick);
     }
 }

@@ -215,7 +215,13 @@ public final class ScrollList {
         return mouse.x >= x && mouse.x <= x + width && mouse.y >= y && mouse.y <= y + height;
     }
 
+    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update() {
+        update(GameTime.DeltaTime());
+    }
+
+    /** Reads the mouse and the actions; the held actions repeat over this time, in seconds. */
+    public void update(float seconds) {
         IInputManager inputManager = context.getInputManager();
         Vector2f mouse = camera.transformPosition(context.getMouseManager().pos());
         boolean inArea = mouseInArea(mouse);
@@ -231,7 +237,6 @@ public final class ScrollList {
             }
         }
 
-        float seconds = GameTime.DeltaTime();
         if (actionDown != null) {
             int steps = repeatDown.update(inputManager.inputPressed(actionDown), inputManager.getState(actionDown), seconds);
             for (int i = 0; i < steps; ++i)

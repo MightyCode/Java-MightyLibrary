@@ -38,8 +38,8 @@ public final class SoundSourceCreationInfo {
         timer.start(delay);
     }
 
-    void updateTimer(){
-        timer.update();
+    void updateTimer(float seconds){
+        timer.update(seconds);
     }
 
     boolean isTimerFinished(){

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.utils;
 
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import org.joml.Vector2f;
 
@@ -15,8 +16,14 @@ public final class Shaking2D {
         value = new Vector2f(0, 0);
     }
 
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update(){
-        tweening.update();
+        update(GameTime.DeltaTime());
+    }
+
+    /** Moves the tweening by this time, in seconds, and draws a new offset. */
+    public void update(float seconds){
+        tweening.update(seconds);
 
         value.x = (float)((Math.random() - 0.5) * tweening.value().x * 2);
         value.y = (float)((Math.random() - 0.5) * tweening.value().y * 2);

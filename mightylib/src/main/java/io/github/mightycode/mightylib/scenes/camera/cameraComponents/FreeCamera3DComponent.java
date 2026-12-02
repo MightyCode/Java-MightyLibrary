@@ -59,8 +59,14 @@ public final class FreeCamera3DComponent implements IUpdatable {
         this.inputs = inputs;
     }
 
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     @Override
     public void update() {
+        update(GameTime.DeltaTime());
+    }
+
+    /** Turns and moves the camera from the axes, the moves over this time, in seconds. */
+    public void update(float seconds) {
         if (!lookLocked)
             camera.rotate(axis(inputs.LookRight), axis(inputs.LookUp));
 
@@ -73,7 +79,7 @@ public final class FreeCamera3DComponent implements IUpdatable {
         }
         float up = axis(inputs.MoveUp);
 
-        float factor = GameTime.DeltaTime();
+        float factor = seconds;
         if (inputManager.getState(inputs.QuickSpeed))
             factor *= quickFactor;
 
