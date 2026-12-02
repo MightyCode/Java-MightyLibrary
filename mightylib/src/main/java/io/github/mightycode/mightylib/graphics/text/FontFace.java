@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.graphics.text;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.Resources;
-import io.github.mightycode.mightylib.resources.texture.ETextureColorSpace;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.joml.Vector2f;
 
@@ -43,10 +42,9 @@ public final class FontFace extends SingleSourceDataType {
         super(TYPE_SET_UP.THREAD_CONTEXT, fontFaceName, FONTS_FOLDER + infoPath);
 
         name = fontFaceName;
+        // A texture of colors, as textures.json declares it (srgb by default): the coverage of the characters is in
+        // its alpha, never decoded, and a colored atlas is read like a sprite (textureIn), alone or batched
         fontAtlas = resources.getResource(TextureData.class, textureName);
-        // The atlas holds the coverage of the characters, not colors
-        if (fontAtlas != null)
-            fontAtlas.setColorSpace(ETextureColorSpace.LINEAR);
         addDependency(fontAtlas);
 
         fontFile = new FontFile(path());
@@ -58,7 +56,6 @@ public final class FontFace extends SingleSourceDataType {
 
         name = Resources.FALLBACK_NAME;
         fontAtlas = atlas;
-        fontAtlas.setColorSpace(ETextureColorSpace.LINEAR);
         addDependency(fontAtlas);
 
         fontFile = generatedFile;
