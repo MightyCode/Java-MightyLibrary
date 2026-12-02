@@ -1,12 +1,12 @@
 package io.github.mightycode.mightylib.graphics.game;
 
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.map.*;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -316,7 +316,7 @@ public final class TileMapRenderer extends MeshRenderer {
         int firstRow = visibleRange[2], lastRow = visibleRange[3];
         int total = rowStarts[rowStarts.length - 1];
         if (firstColumn > lastColumn || firstRow > lastRow) {
-            EngineStats.countTiles(total, 0);
+            Engine.current().stats().countTiles(total, 0);
             return true;
         }
 
@@ -352,7 +352,7 @@ public final class TileMapRenderer extends MeshRenderer {
             }
         }
         batch.endDraw();
-        EngineStats.countTiles(total - written / NUMBER_INDICES, written / NUMBER_INDICES);
+        Engine.current().stats().countTiles(total - written / NUMBER_INDICES, written / NUMBER_INDICES);
         return true;
     }
 

@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.main.utils.KitStatsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
@@ -205,6 +206,17 @@ public final class SceneRunner {
                     });
             return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
         }
+    }
+
+    /**
+     * The rendering counters of the engine while the action runs, as one frame alone: the data of the command stats,
+     * whose per frame values (drawCallsPerFrame, batchedDrawsPerFrame, tilesDrawnPerFrame...) and
+     * bufferUploadBytesPerSecond are those of the action. What was counted before is dropped; the values of the last
+     * second (fps, tps, frameMs) are replaced until the next second. On the thread of the engine (the test's).
+     */
+    public JSONObject countersOf(Runnable action) {
+        engine.requireStarted();
+        return KitStatsAccess.countersOf(engine.engine().stats(), action);
     }
 
     // ---- Inputs of the main window ----

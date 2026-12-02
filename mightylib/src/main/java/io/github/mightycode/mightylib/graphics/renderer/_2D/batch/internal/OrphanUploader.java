@@ -2,7 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.nio.ByteBuffer;
@@ -65,7 +65,7 @@ final class OrphanUploader implements IBatchUploader {
         }
         glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-        EngineStats.countBufferUpload(vertexBytes + indexBytes + instanceBytes);
+        Engine.current().stats().countBufferUpload(vertexBytes + indexBytes + instanceBytes);
         if (Logger.isGLErrorCheck())
             Logger.CheckOpenGLError("Upload of a 2D batch");
     }
@@ -80,13 +80,13 @@ final class OrphanUploader implements IBatchUploader {
 
     @Override
     public void draw(BatchFormat format, int firstIndex, int indexCount) {
-        EngineStats.countDrawCall();
+        Engine.current().stats().countDrawCall();
         arrays.draw(format, 0, (long) firstIndex * Integer.BYTES, indexCount);
     }
 
     @Override
     public void drawInstances(BatchFormat format, int firstByte, int count) {
-        EngineStats.countDrawCall();
+        Engine.current().stats().countDrawCall();
         arrays.drawInstances(format, firstByte, count);
     }
 

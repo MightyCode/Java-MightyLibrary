@@ -7,10 +7,12 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -22,6 +24,8 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The core of the batch without OpenGL: merge, barriers, order, sort keys, buffers
+// The batch counts in the stats of the engine of the thread
+@ExtendWith(BareEngineExtension.class)
 class DrawBatch2DTest {
     // A material part named by its content; applying it is logged
     private static final class FakePart implements IBatchMaterial {

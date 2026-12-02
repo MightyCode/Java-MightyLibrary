@@ -3,7 +3,7 @@ package io.github.mightycode.mightylib.graphics.shader;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -339,7 +339,7 @@ public class Shader extends GLElement {
         if (!GLContext.currentState().useProgram(program))
             return;
 
-        EngineStats.countProgramBind();
+        Engine.current().stats().countProgramBind();
 
         if (Logger.isGLErrorCheck())
             Logger.CheckOpenGLError("Use program of " + getName() + " (id : " + program + ")");
@@ -425,7 +425,7 @@ public class Shader extends GLElement {
             lastValues[link] = value.copy();
 
         use();
-        EngineStats.countUniformUpload();
+        Engine.current().stats().countUniformUpload();
 
         if (value.getType() == Float.class) {
             Float v = value.getObjectTyped(Float.class);

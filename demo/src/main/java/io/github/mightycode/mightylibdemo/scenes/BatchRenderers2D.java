@@ -9,7 +9,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.AnimationData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
@@ -186,7 +185,7 @@ public class BatchRenderers2D extends Scene {
     }
 
     private String describeCounters() {
-        JSONObject stats = EngineStats.toJson();
+        JSONObject stats = engine().stats().toJson();
         return "mode " + engine().batch2DMode().optionName() + "   fps " + stats.optInt("fps") + "   draw calls "
                 + stats.optDouble("drawCallsPerFrame") + " (batch " + stats.optDouble("batchFlushesPerFrame")
                 + " for " + stats.optDouble("batchedDrawsPerFrame") + " draws, barriers "

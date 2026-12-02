@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.internal;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 
 import java.util.Arrays;
@@ -87,12 +88,12 @@ public final class GLStateCache {
 
     private void changed() {
         ++changes;
-        EngineStats.countGLStateChange();
+        Engine.current().stats().countGLStateChange();
     }
 
     private boolean skip() {
         ++skipped;
-        EngineStats.countGLStateSkipped();
+        Engine.current().stats().countGLStateSkipped();
         return false;
     }
 
@@ -231,7 +232,7 @@ public final class GLStateCache {
             textures[activeUnit][targetIndex] = texture;
         changed();
         ++textureBinds;
-        EngineStats.countTextureBind();
+        Engine.current().stats().countTextureBind();
         applier.bindTexture(target, texture);
     }
 

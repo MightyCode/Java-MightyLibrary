@@ -6,8 +6,9 @@ import io.github.mightycode.mightylib.graphics.internal.RefCount;
 import io.github.mightycode.mightylib.graphics.internal.SharedObjects;
 import io.github.mightycode.mightylib.graphics.renderer.utils.EDrawMode;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.MightyMath;
 import org.lwjgl.BufferUtils;
@@ -212,7 +213,7 @@ public class Mesh {
             return;
         }
 
-        EngineStats.countBufferUpload((long) vertices.length * Float.BYTES);
+        Engine.current().stats().countBufferUpload((long) vertices.length * Float.BYTES);
         bind();
         glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
 
@@ -226,7 +227,7 @@ public class Mesh {
     }
 
     public final void updateVbo(int[] vertices, int vboPosition){
-        EngineStats.countBufferUpload((long) vertices.length * Integer.BYTES);
+        Engine.current().stats().countBufferUpload((long) vertices.length * Integer.BYTES);
         bind();
         glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
 
@@ -251,14 +252,14 @@ public class Mesh {
                 return;
         }
 
-        EngineStats.countBufferUpload((long) vertices.length * Float.BYTES);
+        Engine.current().stats().countBufferUpload((long) vertices.length * Float.BYTES);
         bind();
         glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
         glBufferSubData(GL_ARRAY_BUFFER, startIndex, vertices);
     }
 
     public final void updateSubVbo(int[] vertices, int vboPosition, int startIndex){
-        EngineStats.countBufferUpload((long) vertices.length * Integer.BYTES);
+        Engine.current().stats().countBufferUpload((long) vertices.length * Integer.BYTES);
         bind();
         glBindBuffer(GL_ARRAY_BUFFER, vbos.get(vboPosition));
         glBufferSubData(GL_ARRAY_BUFFER, startIndex, vertices);
@@ -406,6 +407,7 @@ public class Mesh {
 
     // Sends the floats of each vbo changed in the copy on the CPU since its last upload (main thread only)
     private void uploadDirtyVbos() {
+        EngineStats stats = Engine.current().stats();
         for (int i = 0; i < vbos.size(); ++i) {
             int start = cpuData.dirtyStart(i);
             if (start < 0)
@@ -415,15 +417,15 @@ public class Mesh {
             glBindBuffer(GL_ARRAY_BUFFER, vbos.get(i));
             if (vbosSize.get(i) != data.length) {
                 // Size changed: reallocate the storage
-                EngineStats.countBufferUpload((long) data.length * Float.BYTES);
+                stats.countBufferUpload((long) data.length * Float.BYTES);
                 glBufferData(GL_ARRAY_BUFFER, data, vbosStorage.get(i));
                 vbosSize.set(i, data.length);
             } else if (start == 0 && cpuData.dirtyEnd(i) == data.length) {
-                EngineStats.countBufferUpload((long) data.length * Float.BYTES);
+                stats.countBufferUpload((long) data.length * Float.BYTES);
                 glBufferSubData(GL_ARRAY_BUFFER, 0, data);
             } else {
                 int count = cpuData.dirtyEnd(i) - start;
-                EngineStats.countBufferUpload((long) count * Float.BYTES);
+                stats.countBufferUpload((long) count * Float.BYTES);
                 glBufferSubData(GL_ARRAY_BUFFER, (long) start * Float.BYTES, uploadBuffer(data, start, count));
             }
         }
@@ -501,7 +503,7 @@ public class Mesh {
 
     // Hook: one draw call of the whole geometry, with the vertex array bound (bind) and the program in use
     public void draw(){
-        EngineStats.countDrawCall();
+        Engine.current().stats().countDrawCall();
 
         if (useEbo)
             glDrawElements(glDrawMode, indicesSize, GL_UNSIGNED_INT, 0);

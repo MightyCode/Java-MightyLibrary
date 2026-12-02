@@ -74,7 +74,7 @@ public final class MainLoop {
         MainUtilsAccess.time().tick(engine.time());
         engine.update();
         long tickWork = System.nanoTime() - tickStart;
-        EngineStats.endTick(tickWork);
+        MainUtilsAccess.stats().endTick(engine.stats(), tickWork);
         tickEvent.commit();
         return tickWork;
     }
@@ -95,7 +95,7 @@ public final class MainLoop {
         if (windowed) {
             long renderStart = System.nanoTime();
             engine.displayWindows();
-            EngineStats.countRenderNanos(System.nanoTime() - renderStart);
+            MainUtilsAccess.stats().countRenderNanos(engine.stats(), System.nanoTime() - renderStart);
 
             // What follows (loading queues, main thread tasks, screenshots) works in the main window
             engine.contexts().requireMainWindow().getWindow().bindWindow();
@@ -117,13 +117,13 @@ public final class MainLoop {
 
         // Measured before the buffer swap, which can wait for the GPU
         long frameWork = System.nanoTime() - frameStart;
-        EngineStats.endFrame(frameStart, frameWork);
+        MainUtilsAccess.stats().endFrame(engine.stats(), frameStart, frameWork);
         frameEvent.commit();
 
         if (windowed) {
             long swapStart = System.nanoTime();
             engine.swapWindows();
-            EngineStats.endSwap(System.nanoTime() - swapStart);
+            MainUtilsAccess.stats().endSwap(engine.stats(), System.nanoTime() - swapStart);
         }
         return frameWork;
     }
@@ -133,6 +133,7 @@ public final class MainLoop {
     private static int loop(Engine engine) {
         EngineConfig config = engine.config();
         ISceneManager sceneManager = engine.sceneManager();
+        EngineStats stats = engine.stats();
 
         double tickTime = NANO_IN_SECOND / config.getTps();
         double frameTime = NANO_IN_SECOND / config.getFps();
@@ -169,12 +170,12 @@ public final class MainLoop {
             }
 
             if (now - lastSecond >= NANO_IN_SECOND) {
-                EngineStats.endSecond(frames, ticks, frameNanos, tickNanos);
+                MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
 
                 if (isDebug()) {
                     window.setTitle(String.format("%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms",
-                            config.getProjectName(), EngineStats.getFps(), EngineStats.getTps(),
-                            EngineStats.getFrameMs(), EngineStats.getTickMs()));
+                            config.getProjectName(), stats.getFps(), stats.getTps(),
+                            stats.getFrameMs(), stats.getTickMs()));
                 }
 
                 ticks = frames = 0;

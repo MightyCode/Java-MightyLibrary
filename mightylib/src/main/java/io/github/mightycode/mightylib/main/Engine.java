@@ -20,6 +20,7 @@ import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -130,6 +131,12 @@ public final class Engine implements IView {
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
     public GameTime time() { return time; }
+
+    // The counters and timings of this engine
+    private final EngineStats stats = MainUtilsAccess.stats().create();
+
+    /** The rendering counters and timings of this engine (last full second). Main thread. */
+    public EngineStats stats() { return stats; }
 
     // ---- Engine of the thread ----
 
