@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * Screenshot.request: P saves the whole window, O the region of the yellow frame (fixed on the screen) (the center quarter) at the scale
+ * Screenshot.request: P saves the whole window, O the region of the yellow frame (the center quarter, fixed on the screen) at the scale
  * 0.5, as PNG files in screenshots/ of the folder of the player. The pixels are read at the end of the next display,
  * then encoded by the workers: the state of each future (waiting, written, failed) is shown with the path of its file.
  * Nothing is written without a key.
