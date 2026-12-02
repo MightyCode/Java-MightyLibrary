@@ -35,72 +35,73 @@ public final class ReducedGraph extends ListNode<NodeIntersection> {
         NodeIntersection currentIntersection, nextIntersection;
         NodeSubIntersection currentSubNode;
 
-        for (Node node : graph.getNodes()) {
-            if (node.size() != 2) {
-                nodeToCheck.add(node);
-                break;
-            }
-        }
-
         int total = 0;
 
-        while (!nodeToCheck.isEmpty()) {
-            currentNode = nodeToCheck.poll();
+        // Each part of the graph (connected component) from one of its intersections not reached yet: a part cut
+        // from the others by walls is reduced too
+        for (Node start : graph.getNodes()) {
+            if (start.size() == 2 || containsId(start.getId()))
+                continue;
+            nodeToCheck.add(start);
 
-            if (containsId(currentNode.getId()))
-                currentIntersection = getById(currentNode.getId());
-            else {
-                currentIntersection = new NodeIntersection(currentNode);
-                add(currentIntersection);
-            }
+            while (!nodeToCheck.isEmpty()) {
+                currentNode = nodeToCheck.poll();
 
-            for (Node neighbour : currentNode.getNodes()) {
-                subNodes.clear();
-
-                nextNode = neighbour;
-                previousNode = currentNode;
-
-                while (nextNode.size() == 2) {
-                    if (!subNodes.contains(nextNode))
-                        subNodes.add(nextNode);
-
-                    tempNode = nextNode;
-
-                    if (nextNode.get(0) == previousNode)
-                        nextNode = nextNode.get(1);
-                    else
-                        nextNode = nextNode.get(0);
-
-                    previousNode = tempNode;
-                }
-
-                // Next is the second intersection
-                if (containsId(nextNode.getId()))
-                    nextIntersection = getById(nextNode.getId());
+                if (containsId(currentNode.getId()))
+                    currentIntersection = getById(currentNode.getId());
                 else {
-                    nextIntersection = new NodeIntersection(nextNode);
-                    add(nextIntersection);
-                    nodeToCheck.add(nextNode);
+                    currentIntersection = new NodeIntersection(currentNode);
+                    add(currentIntersection);
                 }
 
-                NodeIntersectionList intersectionList = new NodeIntersectionList(currentIntersection, nextIntersection);
+                for (Node neighbour : currentNode.getNodes()) {
+                    subNodes.clear();
 
-                for (Node subNode : subNodes){
-                    if (subNodeGraph.containsId(subNode.getId()))
-                        currentSubNode = subNodeGraph.getById(subNode.getId());
-                    else {
-                        currentSubNode = new NodeSubIntersection(
-                                subNode,
-                                currentIntersection, nextIntersection);
-                        subNodeGraph.add(currentSubNode);
+                    nextNode = neighbour;
+                    previousNode = currentNode;
+
+                    while (nextNode.size() == 2) {
+                        if (!subNodes.contains(nextNode))
+                            subNodes.add(nextNode);
+
+                        tempNode = nextNode;
+
+                        if (nextNode.get(0) == previousNode)
+                            nextNode = nextNode.get(1);
+                        else
+                            nextNode = nextNode.get(0);
+
+                        previousNode = tempNode;
                     }
 
-                    intersectionList.add(currentSubNode);
+                    // Next is the second intersection
+                    if (containsId(nextNode.getId()))
+                        nextIntersection = getById(nextNode.getId());
+                    else {
+                        nextIntersection = new NodeIntersection(nextNode);
+                        add(nextIntersection);
+                        nodeToCheck.add(nextNode);
+                    }
 
-                    ++total;
+                    NodeIntersectionList intersectionList = new NodeIntersectionList(currentIntersection, nextIntersection);
+
+                    for (Node subNode : subNodes){
+                        if (subNodeGraph.containsId(subNode.getId()))
+                            currentSubNode = subNodeGraph.getById(subNode.getId());
+                        else {
+                            currentSubNode = new NodeSubIntersection(
+                                    subNode,
+                                    currentIntersection, nextIntersection);
+                            subNodeGraph.add(currentSubNode);
+                        }
+
+                        intersectionList.add(currentSubNode);
+
+                        ++total;
+                    }
+
+                    currentIntersection.add(intersectionList);
                 }
-
-                currentIntersection.add(intersectionList);
             }
         }
 
@@ -108,7 +109,9 @@ public final class ReducedGraph extends ListNode<NodeIntersection> {
     }
 
     /**
-     * The class can only be constructed via that function.
+     * The class can only be constructed via that function. Every part of the graph is reduced from its intersections
+     * (the nodes without exactly two neighbors, isolated nodes included); a closed loop of nodes with two neighbors
+     * each has no intersection, so nothing of it is kept.
      * @param graph referenced graph
      * @return constructed reduced graph.
      */

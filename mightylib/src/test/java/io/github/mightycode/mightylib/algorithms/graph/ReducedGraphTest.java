@@ -110,6 +110,48 @@ class ReducedGraphTest {
         assertEquals(Arrays.asList(2L, 3L), ids(line.getById(1).getById(4)));
     }
 
+    // Every part of the graph is reduced, whichever node comes first: here an isolated node (no neighbor), then two
+    // paths not linked to each other
+    @Test
+    void everyPartOfTheGraphIsReduced() {
+        Graph graph = new Graph();
+        node(graph, 1, 0, 0);
+        Node a = node(graph, 2, 0, 1), b = node(graph, 3, 1, 1), c = node(graph, 4, 2, 1);
+        Node d = node(graph, 5, 0, 5), e = node(graph, 6, 1, 5), f = node(graph, 7, 2, 5), g = node(graph, 8, 3, 5);
+        link(a, b);
+        link(b, c);
+        link(d, e);
+        link(e, f);
+        link(f, g);
+
+        ReducedGraph parts = ReducedGraph.constructFrom(graph);
+
+        assertEquals(5, parts.size(), "the isolated node and the two ends of each path");
+        for (long id : new long[]{1, 2, 4, 5, 8})
+            assertTrue(parts.containsId(id), "intersection " + id);
+        assertEquals(0, parts.getById(1).size(), "the isolated node links to nothing");
+        assertEquals(List.of(3L), ids(parts.getById(2).getById(4)));
+        assertEquals(Arrays.asList(6L, 7L), ids(parts.getById(5).getById(8)));
+        assertEquals(3, parts.getSubNodeGraph().size());
+    }
+
+    // A part without intersection (a closed loop) keeps nothing, the others are reduced
+    @Test
+    void aLoopBesideAPathKeepsOnlyThePath() {
+        Graph graph = new Graph();
+        Node a = node(graph, 1, 0, 0), b = node(graph, 2, 1, 0), c = node(graph, 3, 2, 0);
+        link(a, b);
+        link(b, c);
+        link(c, a);
+        Node d = node(graph, 4, 0, 5), e = node(graph, 5, 1, 5);
+        link(d, e);
+
+        ReducedGraph parts = ReducedGraph.constructFrom(graph);
+
+        assertEquals(2, parts.size());
+        assertTrue(parts.containsId(4) && parts.containsId(5));
+    }
+
     @Test
     void buildingIsSilentUnlessAskedOtherwise() {
         assertEquals(0, OutputCapture.lines(OutputCapture.of(() -> ReducedGraph.constructFrom(yShape()))));

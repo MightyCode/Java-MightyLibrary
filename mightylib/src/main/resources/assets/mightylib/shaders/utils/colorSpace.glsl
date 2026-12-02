@@ -31,7 +31,8 @@ vec3 colorIn(vec3 color) {
 }
 
 // A value read from a texture of colors (decoded to linear by the card), in the color space of the draw.
-// A data map (specular, normals, displacement, font coverage) uses neither of them.
+// A data map (specular, normals, displacement) uses neither of them; the atlas of a font is a texture of colors, the
+// coverage of its glyphs in the alpha (never decoded).
 vec4 textureIn(vec4 texel) {
     return mlLinearColors ? texel : vec4(toSRGB(texel.rgb), texel.a);
 }

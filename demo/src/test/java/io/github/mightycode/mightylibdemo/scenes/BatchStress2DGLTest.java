@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.test.Allocations;
 import io.github.mightycode.mightylib.test.CapturedDrawing;
 import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.MightySceneTest;
@@ -114,24 +115,9 @@ class BatchStress2DGLTest {
         assertTrue(at4N - atN < 16_000, atN + " bytes allocated at 2000 objects, " + at4N + " at 8000");
     }
 
-    // Bytes allocated by this thread (the main thread of the engine) in count frames: the least of 6 windows after as
-    // many frames to warm up (the first windows still run code the JIT has not compiled, which allocates more)
+    // Bytes allocated by this thread (the main thread of the engine) in count frames: the least of 6 windows after one
+    // to warm up (the first frames still run code the JIT has not compiled, which allocates more)
     private static long allocatedBy(SceneRunner runner, int count) {
-        runner.frames(count);
-        com.sun.management.ThreadMXBean threads =
-                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
-        long thread = Thread.currentThread().getId();
-        long least = Long.MAX_VALUE;
-        StringBuilder all = new StringBuilder();
-        for (int window = 0; window < 6; ++window) {
-            long before = threads.getThreadAllocatedBytes(thread);
-            runner.frames(count);
-            long allocated = threads.getThreadAllocatedBytes(thread) - before;
-            all.append(allocated).append(' ');
-            least = Math.min(least, allocated);
-        }
-        System.out.println("--Mix of " + ((BatchStress2D) runner.scene()).objectCount() + ", bytes allocated by "
-                + count + " frames: " + all);
-        return least;
+        return Allocations.leastBytes(() -> runner.frames(count), 6);
     }
 }

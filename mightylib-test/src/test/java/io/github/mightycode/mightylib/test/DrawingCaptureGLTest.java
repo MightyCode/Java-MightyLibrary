@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
@@ -65,6 +66,35 @@ class DrawingCaptureGLTest {
 
         // The same drawing again: the same picture, nothing else drawn
         runner.captureDrawing(() -> scene.mark(size.y)).assertMatches(drawing, ImageTolerance.STRICT, "again");
+    }
+
+    // A draw in each color space of the scene: the same color, the one written (a linear draw is encoded back by the
+    // framebuffer of the capture, sRGB like the one of a view), and the color of the screen
+    @Test
+    void aLinearDrawIsCapturedAsOnTheScreen(SceneRunner runner) {
+        MarkScene scene = start(runner);
+        RectangleRenderer rectangle;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            rectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            rectangle.setColorMode(new Color4f(0xCC / 255f, 0x99 / 255f, 0x33 / 255f, 1f));
+            rectangle.setSizePix(50, 40);
+            rectangle.setPosition(new Vector2f(100, 100));
+        }
+        try {
+            for (ERenderColorSpace colorSpace : new ERenderColorSpace[]{ERenderColorSpace.GAMMA,
+                    ERenderColorSpace.LINEAR}) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    scene.setColorSpace(colorSpace);
+                    CapturedDrawing drawing = runner.captureDrawing(rectangle::display);
+                    assertColor(MARK, drawing.image().rgb(120, 115), colorSpace + " captured");
+                }
+            }
+        } finally {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                scene.setColorSpace(ERenderColorSpace.INHERIT);
+                rectangle.unload();
+            }
+        }
     }
 
     @Test

@@ -3,19 +3,23 @@ package io.github.mightycode.mightylib.network;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 
+/**
+ * A TCP client: connects to the address and the port of its configuration, then exchanges whole text messages with
+ * the server (the same format as {@link ServerTcp}: the length, then the text in UTF-8).
+ */
 public final class ClientTcp {
     private final NetworkConfiguration configuration;
     private Socket socket;
+    private DataInputStream in;
+    private DataOutputStream out;
 
     private long lastHeartbeat;
     private static final int HEARTBEAT_INTERVAL_MS = 10000;
@@ -30,12 +34,10 @@ public final class ClientTcp {
         this.configuration = configuration;
     }
 
-    private final static Charset ENCODING = StandardCharsets.UTF_8;
-
     public void tryCreateConnection() {
         try {
             TryingConnection = true;
-            socket = new Socket(configuration.getAddress(), configuration.getPort());
+            open(new Socket(configuration.getAddress(), configuration.getPort()));
             TryingConnection = false;
         } catch (IOException e) {
             TryingConnection = false;
@@ -49,12 +51,29 @@ public final class ClientTcp {
         return TryingConnection;
     }
 
+    // The streams of the messages, with the socket; the socket is closed if they cannot be opened
+    private void open(Socket opened) throws IOException {
+        try {
+            in = MessageFrames.input(opened);
+            out = MessageFrames.output(opened);
+        } catch (IOException e) {
+            in = null;
+            out = null;
+            try {
+                opened.close();
+            } catch (IOException closing) {
+                e.addSuppressed(closing);
+            }
+            throw e;
+        }
+        socket = opened;
+    }
+
+    /** Sends a whole message to the server; logged when not connected or when it fails. */
     public void sendMessage(String message) {
         try {
             if (socket != null && socket.isConnected()) {
-                OutputStream outputStream = socket.getOutputStream();
-                outputStream.write(message.getBytes(StandardCharsets.UTF_8));
-                outputStream.flush();
+                MessageFrames.write(out, message);
             } else {
                 Logger.Info(Logger.CATEGORY_NETWORK, "Unable to send message: Socket is not connected or is closed.");
             }
@@ -68,34 +87,24 @@ public final class ClientTcp {
         return socket != null && socket.isConnected();
     }
 
+    /**
+     * The next whole message of the server, null when none has fully arrived yet (or not connected): never blocks.
+     * A connection reset by the network closes the client and gives "Connection lost with the server.". A server
+     * that closes its side normally is not seen here (nothing more arrives): only the heartbeat started by
+     * {@link #connect()} closes the client, after its time-out.
+     */
     public String readMessage() {
         if (socket == null || !socket.isConnected()) {
             Logger.Info(Logger.CATEGORY_NETWORK, "Can't read message while connection not initialized or disconnected");
             return null;
         }
 
-        InputStream stream;
         String message = null;
 
         try {
-            stream = socket.getInputStream();
-            if (stream.available() > 0) {
-                byte[] byteMessage = new byte[1024];
-                int bytesRead = stream.read(byteMessage);
-
-                if (bytesRead == -1) {
-                    throw new IOException("End of stream reached before message was fully received.");
-                }
-
-                message = new String(byteMessage, 0, bytesRead, ENCODING);
-
+            message = MessageFrames.readIfComplete(in);
+            if (message != null)
                 lastHeartbeat = System.currentTimeMillis();
-
-            }
-            else {
-                return null;
-            }
-
         } catch (EOFException | SocketException e) {
             Logger.Info(Logger.CATEGORY_NETWORK, "Connection lost with the server. (EOF or SocketException)");
             closeConnection();
@@ -132,7 +141,7 @@ public final class ClientTcp {
 
     public void connect() {
         try {
-            this.socket = new Socket(configuration.getAddress(), configuration.getPort());
+            open(new Socket(configuration.getAddress(), configuration.getPort()));
             this.socket.setSoTimeout(HEARTBEAT_INTERVAL_MS);
             lastHeartbeat = System.currentTimeMillis(); // Initialize lastHeartbeat at the time of connection
             startDaemon(this::heartbeatLoop, "MightyLibrary-Network-Heartbeat");
@@ -158,6 +167,8 @@ public final class ClientTcp {
             socket.shutdownOutput();
             socket.close();
             socket = null;
+            in = null;
+            out = null;
         } catch (IOException e) {
             if (e instanceof SocketException && e.getMessage().equals("Socket is closed")) {
                 Logger.Info(Logger.CATEGORY_NETWORK, "Socket was already closed.");

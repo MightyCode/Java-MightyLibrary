@@ -2,43 +2,67 @@ package io.github.mightycode.mightylib.network;
 
 import io.github.mightycode.mightylib.utils.Logger;
 
-import java.io.*;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
 
+/**
+ * A TCP server of one client: opens the port of its configuration, accepts a client, then exchanges whole text
+ * messages with it (the same format as {@link ClientTcp}). Used by one thread at a time.
+ */
 public final class ServerTcp {
     private final NetworkConfiguration configuration;
     private ServerSocket serverSocket;
     private Socket client;
-    private BufferedReader in;
-    private BufferedWriter out;
+    private DataInputStream in;
+    private DataOutputStream out;
+
     public ServerTcp(NetworkConfiguration configuration){
         this.configuration = configuration;
     }
 
+    /** Opens the port of the configuration (0: a free port, see {@link #getLocalPort()}); a failure is logged. */
     public void tryCreateConnection(){
-        Logger.Info(Logger.CATEGORY_NETWORK, "Server on port " + configuration.getPort());
         try {
             serverSocket = new ServerSocket(configuration.getPort());
+            Logger.Info(Logger.CATEGORY_NETWORK, "Server on port " + serverSocket.getLocalPort());
         } catch (IOException e) {
             serverSocket = null;
             Logger.LogException("Network server can't open the port " + configuration.getPort(), e);
         }
     }
 
+    /**
+     * The port the server listens on after {@link #tryCreateConnection()}: the one of the configuration, or the free
+     * port obtained for the port 0. -1 before, if the port could not be opened, or once closed.
+     */
+    public int getLocalPort() {
+        return serverSocket == null ? -1 : serverSocket.getLocalPort();
+    }
+
     public boolean hasClient() {
         return client != null;
     }
 
+    /**
+     * Waits for a client and accepts it. A client that connected before is accepted at once (the system keeps it
+     * waiting): a server and a client of the same thread connect without another thread.
+     *
+     * @throws IllegalStateException if the port is not open
+     */
     public void acceptConnection() {
+        if (serverSocket == null)
+            throw new IllegalStateException("No port open: tryCreateConnection first, or it failed");
+
         try {
             client = serverSocket.accept();
-            out = new BufferedWriter(new OutputStreamWriter(client.getOutputStream(), StandardCharsets.UTF_8));
-            in = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.UTF_8));
+            out = MessageFrames.output(client);
+            in = MessageFrames.input(client);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            client = null;
+            Logger.LogException("Network server can't accept a client", e);
         }
     }
 
@@ -56,73 +80,47 @@ public final class ServerTcp {
         }
     }
 
-    private void writeMessageLength(OutputStream stream, int length) throws IOException {
-        byte[] lengthBytes = ByteBuffer.allocate(4).putInt(length).array();
-        stream.write(lengthBytes);
-    }
-
+    /** Sends a whole message to the client; nothing without a client, a failure is logged. */
     public void sendMessage(String message) {
-        if (client != null && out != null) {
-            try {
-                byte[] dataBytes = message.getBytes(StandardCharsets.UTF_8);
-                int dataLength = dataBytes.length;
-                writeMessageLength(client.getOutputStream(), dataLength);
-                out.write(message);
-                out.flush();
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
+        if (client == null)
+            return;
+
+        try {
+            MessageFrames.write(out, message);
+        } catch (IOException e) {
+            Logger.LogException("Network server can't send a message", e);
         }
     }
-    private int readMessageLength(InputStream stream) throws IOException {
-        byte[] lengthBytes = new byte[4];
-        int bytesRead = stream.read(lengthBytes);
-        if (bytesRead != 4) {
-            throw new IOException("Unable to read the message length.");
-        }
-        return ByteBuffer.wrap(lengthBytes).getInt();
-    }
 
-
+    /** The next whole message of the client, null when none has fully arrived yet (or without a client): never blocks. */
     public String readMessage() {
         if (client == null) {
             Logger.Info(Logger.CATEGORY_NETWORK, "Can't read message while connection not initialized");
             return null;
         }
 
-        String message;
-
         try {
-            int messageLength = readMessageLength(client.getInputStream());
-            char[] charMessage = new char[messageLength];
-            int bytesRead = in.read(charMessage, 0, messageLength);
-
-            if (bytesRead == messageLength) {
-                message = new String(charMessage);
-            } else {
-                throw new IOException("Unable to read the complete message.");
-            }
+            return MessageFrames.readIfComplete(in);
         } catch (IOException e) {
-            throw new RuntimeException(e);
+            Logger.LogException("Network server can't read a message", e);
+            return null;
         }
-
-        return message;
     }
+
+    /** Closes the client and the port, whichever is open: the server can open its port again. */
     public void closeConnection() {
-        if (client == null) {
-            Logger.Info(Logger.CATEGORY_NETWORK, "Can't close uncreated connection.");
-            return;
-        }
-
         try {
-            client.shutdownInput();
-            client.shutdownOutput();
-            client.close();
-            serverSocket.close();
+            if (client != null)
+                client.close();
+            if (serverSocket != null)
+                serverSocket.close();
         } catch (IOException e) {
-            client = null;
             Logger.LogException("Network server can't close the connection", e);
+        } finally {
+            client = null;
+            in = null;
+            out = null;
+            serverSocket = null;
         }
     }
-
 }

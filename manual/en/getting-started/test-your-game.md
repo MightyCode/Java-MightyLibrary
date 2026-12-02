@@ -36,4 +36,19 @@ mvn test
 Maven compiles the game and its test, then runs it: `Tests run: 1, Failures: 0`. On a machine without a screen or
 without OpenGL 3.3 (some build servers), the test is skipped instead, with the reason.
 
+## Check that a frame allocates nothing
+
+The code run at each tick or frame (an update, a draw) should not allocate objects: the garbage collector then has
+nothing to collect, and never pauses the game to do it. [[api:Allocations]], from the same kit, checks it in a test.
+Here the sparks of a game keep their positions in arrays allocated once, and the test checks that an update allocates
+nothing:
+
+[[example:SparksTest#allocations]]
+
+`assertNoAllocationPerOperation` runs your operations N times, then 4N times, over a few passes, and fails when they
+allocate 1 byte or more each. Comparing N with 4N cancels what the JVM allocates whatever you measure (code not
+compiled yet, the measure itself), so you never guess a fixed number of bytes. Only the thread that calls it is
+measured: the operations run on it. A real allocation costs at least 16 bytes, so the threshold of 1 byte is the
+same for any operation.
+
 Next: [use the debug console](debug-console.md).

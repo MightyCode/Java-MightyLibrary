@@ -69,7 +69,8 @@ public final class KitGraphicsAccess {
     }
 
     /**
-     * Main thread: the drawing done in a framebuffer of this size (RGBA8 color, depth and stencil), cleared to the
+     * Main thread: the drawing done in a framebuffer of this size (sRGB color like the one of a view, so that a linear
+     * draw is encoded as on the screen; depth and stencil), cleared to the
      * opaque color first, read back by glReadPixels (RGBA, rows from the bottom). The draws asked before go where
      * they were asked for; the bound framebuffer, the viewport and the clear color are given back, the objects
      * deleted, even if the drawing throws.
@@ -92,7 +93,7 @@ public final class KitGraphicsAccess {
         int framebuffer = GenDeleteResources.GenFramebuffers();
         try {
             GLContext.currentState().bindTexture(GL_TEXTURE_2D, texture);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, (ByteBuffer) null);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, (ByteBuffer) null);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             glBindRenderbuffer(GL_RENDERBUFFER, depth);

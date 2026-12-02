@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchBackend;
@@ -1364,29 +1365,23 @@ class DrawBatch2DTest {
         assertEquals(List.of("apply b", "draw spriteValues 0 6", "apply b", "draw spriteValues 0 6"), draws());
     }
 
-    // Once the buffers have grown, a draw of triangles allocates nothing
+    // Once the buffers have grown, a draw of triangles allocates nothing; the state is asked and the batch ended
+    // outside the measure
     @Test
     void trianglesAtOnceAllocateNothing() {
-        com.sun.management.ThreadMXBean threads =
-                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
-        long thread = Thread.currentThread().getId();
         Matrix4f model = new Matrix4f().translate(1, 2, 0);
-        for (int pass = 0; pass < 3; ++pass) {
-            long before = threads.getThreadAllocatedBytes(thread);
-            int a = state("a");
-            for (int i = 0; i < 2000; ++i)
+        int a = state("a");
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
                 batch.triangles(a, 0, 0f, model, TRIANGLE_POSITIONS, TRIANGLE_TEXTURES, TRIANGLE_COLORS, 4, 0,
                         TRIANGLE_INDICES, 6, i % 2 == 0 ? TRIANGLE_REGION : null);
-            long allocated = threads.getThreadAllocatedBytes(thread) - before;
+        }, () -> {
             batch.endView();
             target.uploader.vertexUploads.clear();
             target.uploader.colorUploads.clear();
             target.uploader.indexUploads.clear();
             target.uploader.vertexBytes.clear();
             log.clear();
-            // The first pass grows the buffers; the state asked each pass is a little
-            if (pass > 0)
-                assertTrue(allocated < 2_000, allocated + " bytes allocated by 2000 draws");
-        }
+        }, 2000);
     }
 }

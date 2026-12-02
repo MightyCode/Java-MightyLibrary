@@ -1,10 +1,13 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.Allocations;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class IdentifierTest {
+    // Read so that the JIT keeps the hashes
+    private static volatile int hashSum;
 
     @Test
     void parseSplitsNamespaceAndPath() {
@@ -17,17 +20,14 @@ class IdentifierTest {
     // An identifier is a key of maps read at each draw (the services of the engine): its hash allocates nothing
     @Test
     void theHashAllocatesNothing() {
-        com.sun.management.ThreadMXBean threads =
-                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
         Identifier identifier = Identifier.of("mightylib", "colors");
-        long thread = Thread.currentThread().getId();
-        int sum = 0;
-        long before = threads.getThreadAllocatedBytes(thread);
-        for (int i = 0; i < 100_000; ++i)
-            sum += identifier.hashCode();
-        long allocated = threads.getThreadAllocatedBytes(thread) - before;
-        // 24 bytes a call before (Objects.hash): 2.4 MB
-        assertTrue(allocated < 10_000, allocated + " bytes allocated, hash sum " + sum);
+        // 24 bytes a call before (Objects.hash)
+        Allocations.assertNoAllocationPerOperation(count -> {
+            int total = 0;
+            for (int i = 0; i < count; ++i)
+                total += identifier.hashCode();
+            hashSum = total;
+        }, 10_000);
     }
 
     @Test

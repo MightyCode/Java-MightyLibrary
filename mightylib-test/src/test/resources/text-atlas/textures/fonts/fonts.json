@@ -1,0 +1,8 @@
+{
+	"fonts": {
+		"coloredAtlas": {
+			"texture": "coloredAtlas",
+			"info": "coloredAtlas.fnt"
+		}
+	}
+}

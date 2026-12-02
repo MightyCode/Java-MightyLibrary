@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.Views;
@@ -14,9 +16,13 @@ import java.util.List;
 import static io.github.mightycode.mightylib.test.BatchPictures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-// Text in the 2D batch: the same picture as drawn alone, one draw call for texts of one font whatever their color
-@MightySceneTest(config = SceneRunnerTest.Config.class)
+// Text in the 2D batch: the same picture as drawn alone, one draw call for texts of one font whatever their color; a
+// colored atlas (text-atlas: a font of two glyphs, A orange and B blue, opaque inside) read like a sprite
+@MightySceneTest(config = SceneRunnerTest.Config.class, sources = "src/test/resources/text-atlas")
 class TextBatchGLTest {
+    private static final int ORANGE = 0xE6781E;
+    private static final int BLUE = 0x28AADC;
+
     @Test
     void theBatchedTextsAreTheTextsDrawnAlone(SceneRunner runner) {
         inScene(runner, scene -> {
@@ -54,5 +60,60 @@ class TextBatchGLTest {
                 texts.forEach(Text::unload);
             }
         });
+    }
+
+    // A colored atlas, alone (coloredText) and batched (sprite2D), in each color space of the draw: the same picture,
+    // and the colors of the atlas as written (decoded by the card, encoded back by the draw or the framebuffer)
+    @Test
+    void aColoredAtlasIsDrawnWithItsColorsAloneAndBatched(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Text text;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                text = new Text();
+                text.setFont("coloredAtlas");
+                text.setFontSize(160);
+                text.setColor(new Color4f(1f, 1f, 1f, 1f));
+                text.setReference(EDirection.LeftUp);
+                text.setText("AB");
+                text.setPosition(new Vector2f(40, 40));
+            }
+            runner.frames(2);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                try {
+                    Capture capture = new Capture(runner);
+                    for (ERenderColorSpace colorSpace : new ERenderColorSpace[]{ERenderColorSpace.GAMMA,
+                            ERenderColorSpace.LINEAR}) {
+                        scene.setColorSpace(colorSpace);
+                        Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                        CapturedImage alone = capture.draw(text::display).image();
+                        // The inside of each glyph: 10 x 10 opaque texels of one color, drawn x10; in each color
+                        // space the color written in the atlas (encoded back by the draw or the framebuffer)
+                        assertTrue(pixelsOf(alone, ORANGE) > 5_000, colorSpace + ": orange pixels " + pixelsOf(alone, ORANGE));
+                        assertTrue(pixelsOf(alone, BLUE) > 5_000, colorSpace + ": blue pixels " + pixelsOf(alone, BLUE));
+                        capture.assertEveryModeDrawsTheSame(text::display);
+                    }
+                } finally {
+                    scene.setColorSpace(ERenderColorSpace.INHERIT);
+                    text.unload();
+                }
+            }
+        });
+    }
+
+    // The pixels of this color, each channel within 2 levels
+    private static int pixelsOf(CapturedImage image, int rgb) {
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                int pixel = image.rgb(x, y);
+                boolean same = true;
+                for (int shift = 0; shift <= 16; shift += 8)
+                    same &= Math.abs((pixel >> shift & 0xFF) - (rgb >> shift & 0xFF)) <= 2;
+                if (same)
+                    ++count;
+            }
+        }
+        return count;
     }
 }
