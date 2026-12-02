@@ -116,3 +116,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/etat-moteur-temps-compteurs`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : `BatchStress2D`, `Scene2D`, `MenuScene`, `Box2D`, `PlatformerBox2D`, commandes `stats` et `gl text`.
+
+## Bilan
+### Fait (un commit par étape, étapes 2 et 3 fusionnées)
+1. `Engine.current()` / `currentOrNull()` : liaison en portée (`Engine.bind`, package-private, `ThreadBinding`), entrée en cache (thread, moteur) ; posée au début de `setupCore`, retirée à la fin de `shutdown` (aussi quand le démarrage échoue, ou qu'un `shutdown` arrive sans setup : il lie alors le thread lui-même, et `release` est dans un `try/finally`).
+2. + 3. `GameTime` par moteur (`engine.time()`), réservé au moteur par `main/utils/internal/MainUtilsAccess` (nouveau package `INTERNAL`) ; commodités `DeltaTime()`, `FixedDeltaTime()`, `CurrentTime()`, `SinceLastTick()` ; kit : `KitTimeAccess.setClock(engine, clock)` appelé juste après la création du moteur, `reset` supprimé ; `ClientThread` en `System.nanoTime`. Delta explicite : `Timer`, `Tweening` (`update()` final, accroche `update(float)`), `FloatTweening`, `Vector2fTweening`, `ScrollList`, `TileMapRenderer`, `MovingCameraComponent`, `FreeCamera2DComponent`, `FreeCamera3DComponent`, `Animator.update()` par la commodité ; `GameTimeControl` supprimé.
+4. `EngineStats` par moteur (`engine.stats()`), fins réservées par `MainUtilsAccess` ; sites de comptage sur `Engine.current().stats()` (une lecture dans `DrawBatch2D.flush` et `Mesh.uploadDirtyVbos`) ; `StatsGenCom` par `Views.engine()` ; démo par `engine().stats()`.
+5. `DrawnTexts` par moteur (`engine.drawnTexts()`), `beginFrame` réservé par `graphics/text/internal/TextAccess` (nouveau package `INTERNAL`), `clear` supprimé (les tests créent une instance).
+6. Documents : `architecture.md` (Démarrage, Temps, Kit de test, Moteur et vue courante, Rendu, Structure), `decisions.md` (deux entrées mises à jour, nouvelle entrée « État par moteur »), `debug-tools.md` (`stats`, `gl text`), `later.md` (caches du thread courant uniques par processus ; `toJson` des allocations de `BatchStress2D`), `current.md` (ligne supprimée), `CLAUDE.md` (tests).
+
+### Écarts au plan et raison
+- Étapes 2 et 3 en un commit : sans cela, `GameTimeControl` aurait demandé un échafaudage jetable (lier un moteur depuis un autre package de test).
+- Lecteurs du temps absents du contexte du plan : `Shaking2D` (`update(float)`) et le délai des sources de son (`SoundSourceCreationInfo`, par `lateUpdate()` des services de son) : `OpenALSoundService`/`SilentSoundService.lateUpdate(float seconds)` publics, `lateUpdate()` = commodité ; leurs tests passent un tick.
+- `AnimationTest.updateWithoutTimeReadsTheTimeOfTheTick` devient `updateWithoutTimeNeedsAnEngine` (sans moteur, `update()` lève).
+- Cinq tests GL (`Animation2DBatchGLTest`, `MeshUploadGLTest`, `TileMapLayersGLTest` du kit, `TileMapBatchGLTest` de la démo) appelaient `EngineStats.endSecond` : décision de l'utilisateur, une API du kit `SceneRunner.countersOf(Runnable)` (compteurs d'une action seule, par le pont `KitStatsAccess`) ; `endSecond` reste réservé au moteur.
+- Tests sans moteur qui comptent (`DrawBatch2DTest`, `ViewCulling2DTest`, `GLStateCacheTest`, banc `DrawBatch2DBenchTest`) : extension `BareEngineExtension` (sources de test de la bibliothèque, package `main`) qui lie un moteur non démarré au thread de chaque test, plutôt qu'un comptage silencieux hors moteur.
+- `GameTime` est créé à la construction de l'`Engine` (horloge `System::nanoTime`, tick 1/60) et son tick est fixé au setup (1/TPS, après la validation de la configuration).
+
+### Vérifié et comment
+- `mvn -o -q test` vert après chaque étape (GL compris) ; `python tools/manual.py build` (Javadoc avec doclint), `python tools/manual.py getting-started`, `python -m unittest discover -s tools/tests` verts.
+- Bancs `python tools/bench.py --isolated --repeat 3` avant / après l'étape 4 (ns par dessin, médiane de 3) : écarts dans le bruit des passages (ex. rectangle texturé visible 78,7 → 80,5 ; texte visible 429,5 → 385,0 ; le plus grand, rectangle coloré caché 41,1 → 47,0, passages 42 à 47). `python tools/stress.py` : tous les cas passent sauf un `mix-16k` à 7,2 ms isolé, repassé à 2,93 ms (seuil 3,6) par `--case mix`.
+- En jeu (`scenario.py`) : `Scene2D` D maintenu = caméra déplacée (x −640 → −91) ; `BatchStress2D` `stats` non nulles (fps 54, 419 appels, 836 dessins regroupés par frame) ; `gl text` listé ; `MenuScene`, `Box2D`, `platformer2d.PlatformerBox2D` chargées ; 0 erreur, 0 avertissement.
+
+### À vérifier à la main
+- `BatchStress2D` : compteurs affichés à l'écran qui bougent.
+- `Scene2D` : caméra Z Q S D à vitesse constante, Maj double.
+- `MenuScene` : défilement de la liste au clavier maintenu (répétition par le temps du tick).
+- `Box2D` et `platformer2d.PlatformerBox2D` : physique au pas fixe, mouvements normaux.
+- Console : `stats` et `gl text`.
