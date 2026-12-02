@@ -29,8 +29,8 @@ public abstract class ServerThread extends CommunicationThread{
     @Override
     public void doStop() {
         this.running = false;
-        if (server != null && server.hasClient()) {
+        // The port too, with or without a client
+        if (server != null)
             server.closeConnection();
-        }
     }
 }
