@@ -142,7 +142,7 @@ Quatre nouvelles scènes, inscrites dans `DemoScenes` avec leur description : `N
 - Le test de l'atlas attend en linéaire la valeur linéaire de la couleur : la capture du kit est un `GL_RGBA8`, pas un sRGB (bug noté dans `later.md`).
 - Réseau (décision de l'utilisateur) : le serveur envoyait et lisait longueur + texte, le client le texte brut ; aucun message ne passait de l'un à l'autre. Format commun (longueur puis UTF-8) des deux côtés, lectures sans blocage, `ServerTcp.closeConnection` ferme aussi le port sans client, `ServerThread.doStop` le ferme toujours.
 - `OpenALSoundServiceTest.theNullOutputIsOpenedUnderMaven` vérifie que la sortie `null` est bien celle ouverte (nommée « No Output » sous Linux, « OpenAL Soft on No Output » sous Windows).
-- Bugs notés dans `later.md` (non corrigés) : capture du kit en `RGBA8`, `ReducedGraph` qui ne réduit que la composante de son premier nœud.
+- Deux bugs trouvés en route, corrigés à la demande de l'utilisateur : `captureDrawing` du kit dessinait dans un `GL_RGBA8` (un dessin linéaire capturé plus sombre qu'à l'écran) → `GL_SRGB8_ALPHA8` comme une vue, test `DrawingCaptureGLTest.aLinearDrawIsCapturedAsOnTheScreen` (échoue avec `RGBA8`), `TextBatchGLTest` attend la couleur écrite dans les deux modes ; `ReducedGraph.constructFrom` ne réduisait que la composante de son premier nœud de degré ≠ 2 → chaque composante, tests `everyPartOfTheGraphIsReduced` (échoue sur l'ancien code) et `aLoopBesideAPathKeepsOnlyThePath`.
 
 ### Vérifié, et comment
 - Suite complète `mvn -o test` (Windows, RTX 4080 SUPER) verte après l'étape 4, références d'images comprises ; `mightylib` vert cinq fois de suite avec `-DforkCount=2 -DreuseForks=true` ; le cas d'atlas coloré échoue sur l'ancien code.
