@@ -96,7 +96,9 @@ class OpenALSoundServiceTest {
     void theNullOutputIsOpenedUnderMaven() {
         assumeTrue("null".equals(System.getenv("ALSOFT_DRIVERS")), "ALSOFT_DRIVERS=null not set (run outside Maven)");
         long device = ALC10.alcGetContextsDevice(ALC10.alcGetCurrentContext());
-        assertEquals("OpenAL Soft on No Output", ALC10.alcGetString(device, ALC11.ALC_ALL_DEVICES_SPECIFIER));
+        // "No Output" on Linux, "OpenAL Soft on No Output" on Windows
+        String name = ALC10.alcGetString(device, ALC11.ALC_ALL_DEVICES_SPECIFIER);
+        assertTrue(name != null && name.endsWith("No Output"), name);
     }
 
     @Test
