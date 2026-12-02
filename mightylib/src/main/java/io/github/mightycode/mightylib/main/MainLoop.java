@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
-import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.FrameEvent;
 import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
@@ -91,7 +91,7 @@ public final class MainLoop {
         long frameStart = System.nanoTime();
         // Without window (Engine.setupHeadless): no display, the GL elements stay in the sink
         boolean windowed = !engine.isHeadless();
-        DrawnTexts.beginFrame();
+        TextAccess.drawnTexts().beginFrame(engine.drawnTexts());
         if (windowed) {
             long renderStart = System.nanoTime();
             engine.displayWindows();

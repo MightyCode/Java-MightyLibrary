@@ -1,11 +1,15 @@
 package io.github.mightycode.mightylib.graphics.text;
 
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
+import io.github.mightycode.mightylib.main.Engine;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The texts drawn during the last complete frame, to check what is on screen as text (command {@code gl text}).
- * Main thread only. Entries are reused from one frame to the next: nothing is allocated once the frames are stable.
+ * The texts an engine drew during its last complete frame ({@link Engine#drawnTexts()}), to check what is on screen as
+ * text (command {@code gl text}). Main thread of the engine only. Entries are reused from one frame to the next:
+ * nothing is allocated once the frames are stable.
  */
 public final class DrawnTexts {
     /**
@@ -34,15 +38,32 @@ public final class DrawnTexts {
         public float fontSize() { return fontSize; }
     }
 
-    private static List<Entry> current = new ArrayList<>();
-    private static List<Entry> last = new ArrayList<>();
-    private static int currentCount = 0;
-    private static int lastCount = 0;
+    // The other packages of the engine reach the members reserved to it through TextAccess
+    static {
+        TextAccess.setDrawnTexts(new Access());
+    }
 
-    private DrawnTexts() {}
+    private static final class Access implements TextAccess.IDrawnTextsAccess {
+        @Override
+        public DrawnTexts create() {
+            return new DrawnTexts();
+        }
 
-    /** The frame that starts is the one being recorded, the one that ends becomes the one given by {@link #last()}. */
-    public static void beginFrame() {
+        @Override
+        public void beginFrame(DrawnTexts texts) {
+            texts.beginFrame();
+        }
+    }
+
+    private List<Entry> current = new ArrayList<>();
+    private List<Entry> last = new ArrayList<>();
+    private int currentCount = 0;
+    private int lastCount = 0;
+
+    DrawnTexts() {}
+
+    // The frame that starts is the one being recorded, the one that ends becomes the one given by last()
+    void beginFrame() {
         List<Entry> swap = last;
         last = current;
         lastCount = currentCount;
@@ -50,7 +71,7 @@ public final class DrawnTexts {
         currentCount = 0;
     }
 
-    static void record(String text, float x, float y, float width, float height, float fontSize) {
+    void record(String text, float x, float y, float width, float height, float fontSize) {
         if (currentCount == current.size())
             current.add(new Entry());
 
@@ -64,7 +85,7 @@ public final class DrawnTexts {
     }
 
     /** Copy of the texts of the last complete frame, from top to bottom then from left to right. */
-    public static List<Entry> last() {
+    public List<Entry> last() {
         List<Entry> copy = new ArrayList<>(lastCount);
         for (int i = 0; i < lastCount; ++i) {
             Entry source = last.get(i);
@@ -80,10 +101,5 @@ public final class DrawnTexts {
 
         copy.sort((a, b) -> a.y != b.y ? Float.compare(a.y, b.y) : Float.compare(a.x, b.x));
         return copy;
-    }
-
-    static void clear() {
-        currentCount = 0;
-        lastCount = 0;
     }
 }

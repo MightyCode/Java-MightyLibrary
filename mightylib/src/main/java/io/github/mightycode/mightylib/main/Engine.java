@@ -12,6 +12,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
@@ -137,6 +139,12 @@ public final class Engine implements IView {
 
     /** The rendering counters and timings of this engine (last full second). Main thread. */
     public EngineStats stats() { return stats; }
+
+    // The texts drawn by this engine
+    private final DrawnTexts drawnTexts = TextAccess.drawnTexts().create();
+
+    /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
+    public DrawnTexts drawnTexts() { return drawnTexts; }
 
     // ---- Engine of the thread ----
 

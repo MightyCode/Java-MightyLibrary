@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.graphics.text;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -8,45 +7,55 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+// The texts of one engine
 class DrawnTextsTest {
-    @AfterEach
-    void reset() {
-        DrawnTexts.clear();
-    }
+    private final DrawnTexts texts = new DrawnTexts();
 
     @Test
     void theTextsOfTheFrameInProgressAreNotGivenYet() {
-        DrawnTexts.beginFrame();
-        DrawnTexts.record("a", 0, 0, 1, 1, 10);
+        texts.beginFrame();
+        texts.record("a", 0, 0, 1, 1, 10);
 
-        assertTrue(DrawnTexts.last().isEmpty());
+        assertTrue(texts.last().isEmpty());
     }
 
     @Test
     void theLastCompleteFrameIsSortedFromTopToBottomThenLeftToRight() {
-        DrawnTexts.beginFrame();
-        DrawnTexts.record("second row", 5, 20, 1, 1, 10);
-        DrawnTexts.record("first row right", 50, 10, 1, 1, 10);
-        DrawnTexts.record("first row left", 5, 10, 1, 1, 10);
-        DrawnTexts.beginFrame();
+        texts.beginFrame();
+        texts.record("second row", 5, 20, 1, 1, 10);
+        texts.record("first row right", 50, 10, 1, 1, 10);
+        texts.record("first row left", 5, 10, 1, 1, 10);
+        texts.beginFrame();
 
-        List<DrawnTexts.Entry> texts = DrawnTexts.last();
-        assertEquals(3, texts.size());
-        assertEquals("first row left", texts.get(0).text());
-        assertEquals("first row right", texts.get(1).text());
-        assertEquals("second row", texts.get(2).text());
+        List<DrawnTexts.Entry> last = texts.last();
+        assertEquals(3, last.size());
+        assertEquals("first row left", last.get(0).text());
+        assertEquals("first row right", last.get(1).text());
+        assertEquals("second row", last.get(2).text());
     }
 
     @Test
     void aNewFrameReplacesTheOldOne() {
-        DrawnTexts.beginFrame();
-        DrawnTexts.record("old", 0, 0, 1, 1, 10);
-        DrawnTexts.beginFrame();
-        DrawnTexts.record("new", 0, 0, 1, 1, 10);
-        DrawnTexts.beginFrame();
+        texts.beginFrame();
+        texts.record("old", 0, 0, 1, 1, 10);
+        texts.beginFrame();
+        texts.record("new", 0, 0, 1, 1, 10);
+        texts.beginFrame();
 
-        List<DrawnTexts.Entry> texts = DrawnTexts.last();
-        assertEquals(1, texts.size());
-        assertEquals("new", texts.get(0).text());
+        List<DrawnTexts.Entry> last = texts.last();
+        assertEquals(1, last.size());
+        assertEquals("new", last.get(0).text());
+    }
+
+    @Test
+    void twoEnginesKeepTheirOwnTexts() {
+        DrawnTexts other = new DrawnTexts();
+        texts.beginFrame();
+        texts.record("mine", 0, 0, 1, 1, 10);
+        texts.beginFrame();
+        other.beginFrame();
+
+        assertEquals(1, texts.last().size());
+        assertTrue(other.last().isEmpty());
     }
 }
