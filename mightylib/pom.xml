@@ -84,6 +84,13 @@
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
+        <!-- The OpenAL sound service on the null output of OpenAL Soft (OpenALSoundServiceTest) -->
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-openal</artifactId>
+            <classifier>${lwjgl.natives}</classifier>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -93,6 +100,17 @@
 
     <build>
         <plugins>
+            <!-- OpenAL Soft on its null output in the tests: a device opens without a sound card or a sound server (CI),
+                 and nothing is heard. An environment variable: it cannot be set from Java -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <environmentVariables>
+                        <ALSOFT_DRIVERS>null</ALSOFT_DRIVERS>
+                    </environmentVariables>
+                </configuration>
+            </plugin>
             <!-- The Javadoc of the module (target/reports/apidocs): only what a game sees, the exported packages and
                  their public and protected members -->
             <plugin>
