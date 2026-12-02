@@ -139,27 +139,16 @@ class Animation2DBatchGLTest {
                 Animation animation = animator.getCurrentAnimation();
 
                 try {
-                    // The cost of k changes against 4k: what grows with the count is allocated by each change. The
-                    // smallest gap of the passes: an allocation per change is in every pass (3000 changes, 48 KB at
-                    // least), the noise of the JVM on a shared machine (a few KB) is not
-                    long[] allocated = new long[2];
-                    long smallestGap = Long.MAX_VALUE;
-                    StringBuilder gaps = new StringBuilder();
-                    for (int pass = 0; pass < 4; ++pass) {
-                        for (int size = 0; size < 2; ++size) {
-                            EngineStats.endSecond(1, 1, 0, 0);
-                            allocated[size] = changeFrames(animation, renderer, size == 0 ? 1000 : 4000);
-                            EngineStats.endSecond(1, 1, 0, 0);
-                            long uploaded = EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
-                            BatchAccess.drawBatch().endView(scene.batch2D());
-                            assertEquals(0, uploaded, "the mesh sends nothing while batched");
-                        }
-                        // The first pass grows the buffers of the batch
-                        if (pass > 0)
-                            smallestGap = Math.min(smallestGap, allocated[1] - allocated[0]);
-                        gaps.append(' ').append(allocated[0]).append('/').append(allocated[1]);
-                    }
-                    assertTrue(smallestGap < 2_000, "bytes allocated by 1000/4000 frame changes, per pass:" + gaps);
+                    // The first pass grows the buffers of the batch; the counters of the second and the end of the
+                    // batch are outside the measure (what the batch sends at its end is dropped from the counters)
+                    EngineStats.endSecond(1, 1, 0, 0);
+                    Allocations.assertNoAllocationPerOperation(count -> changeFrames(animation, renderer, count), () -> {
+                        EngineStats.endSecond(1, 1, 0, 0);
+                        long uploaded = EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
+                        BatchAccess.drawBatch().endView(scene.batch2D());
+                        EngineStats.endSecond(1, 1, 0, 0);
+                        assertEquals(0, uploaded, "the mesh sends nothing while batched");
+                    }, 1000);
                 } finally {
                     renderer.unload();
                     Views.engine().resources().deleteResource(data);
@@ -168,17 +157,12 @@ class Animation2DBatchGLTest {
         });
     }
 
-    // Bytes allocated by the thread for count frame changes of a renderer displayed after each
-    private static long changeFrames(Animation animation, Animation2DRenderer renderer, int count) {
-        com.sun.management.ThreadMXBean threads =
-                (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
-        long thread = Thread.currentThread().getId();
-        long before = threads.getThreadAllocatedBytes(thread);
+    // Count frame changes of a renderer displayed after each
+    private static void changeFrames(Animation animation, Animation2DRenderer renderer, int count) {
         for (int i = 0; i < count; ++i) {
             animation.setFrame((i + 1) % FRAMES);
             renderer.update();
             renderer.display();
         }
-        return threads.getThreadAllocatedBytes(thread) - before;
     }
 }
