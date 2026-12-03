@@ -52,7 +52,6 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
-import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
@@ -362,6 +361,13 @@ public final class Engine implements IView {
 
         @Override
         public LogFile logFile(Engine engine) { return engine.logFile(); }
+
+        @Override
+        public void runBound(Engine engine, Runnable task) {
+            try (ThreadBinding ignored = bind(engine)) {
+                task.run();
+            }
+        }
     }
 
     /**
@@ -517,8 +523,6 @@ public final class Engine implements IView {
         Logger.SetLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
             Logger.SetLevel(category.getKey(), category.getValue());
-        // The uncaught exceptions of the threads of the game too, unless it handles them itself
-        EngineThreads.installDefaultHandler();
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
@@ -989,7 +993,6 @@ public final class Engine implements IView {
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();
-        EngineThreads.uninstallDefaultHandler();
         // The next engine of the process, or the code without engine, starts from the defaults
         Logger.ResetLevels();
         // Last: everything above, the writes of the player data included, is in the file

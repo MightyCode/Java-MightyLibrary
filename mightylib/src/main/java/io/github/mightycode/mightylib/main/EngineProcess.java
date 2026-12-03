@@ -10,9 +10,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * What the engines of the process share: how many run (from the start of their setup to the end of their shutdown)
- * and the pool of worker threads. The pool grows to the largest quota asked, never shrinks while an engine runs, and
- * stops with the last engine. The only static state of the threads of the engine.
+ * What the engines of the process share: how many run (from the start of their setup to the end of their shutdown),
+ * the pool of worker threads and the default handler of the uncaught exceptions. The pool grows to the largest quota
+ * asked, never shrinks while an engine runs, and stops with the last engine. The first engine sets the default
+ * handler (unless the game set its own), the last one removes it. The only static state of the threads of the engine.
  */
 final class EngineProcess {
     // The size of a pool made by code without engine (tools, tests), at its first use
@@ -29,7 +30,9 @@ final class EngineProcess {
 
     // At the start of the setup of an engine
     static synchronized void engineStarted() {
-        RUNNING_ENGINES.incrementAndGet();
+        // The uncaught exceptions of the threads of the game too, unless it handles them itself
+        if (RUNNING_ENGINES.incrementAndGet() == 1)
+            EngineThreads.installDefaultHandler();
     }
 
     // At the end of the shutdown of an engine that started: the last one stops the pool
@@ -38,6 +41,7 @@ final class EngineProcess {
         synchronized (EngineProcess.class) {
             if (RUNNING_ENGINES.decrementAndGet() > 0)
                 return;
+            EngineThreads.uninstallDefaultHandler();
             stopped = takePool();
         }
         awaitPool(stopped);

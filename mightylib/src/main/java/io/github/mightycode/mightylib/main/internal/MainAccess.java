@@ -26,6 +26,9 @@ public final class MainAccess {
 
         // The log of the session in the folder of the player; null without log file
         LogFile logFile(Engine engine);
+
+        // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
+        void runBound(Engine engine, Runnable task);
     }
 
     public interface IWindowAccess {

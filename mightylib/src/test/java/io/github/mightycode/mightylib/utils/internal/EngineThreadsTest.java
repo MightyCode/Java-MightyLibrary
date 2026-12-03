@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.EngineProcessTestAccess;
 import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -9,8 +12,10 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -105,6 +110,57 @@ class EngineThreadsTest {
         Thread.setDefaultUncaughtExceptionHandler(ofTheGame);
 
         EngineThreads.uninstallDefaultHandler();
+        assertSame(ofTheGame, Thread.getDefaultUncaughtExceptionHandler());
+    }
+
+    // ---- Dedicated threads ----
+
+    private static Engine engineOfADedicatedThread() throws Exception {
+        CompletableFuture<Engine> seen = new CompletableFuture<>();
+        Thread thread = EngineThreads.daemon(() -> seen.complete(Engine.currentOrNull()), "EngineThreadsTest-bound");
+        thread.start();
+        return seen.get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    @ExtendWith(BareEngineExtension.class)
+    void aDedicatedThreadIsBoundToTheEngineOfItsCreator() throws Exception {
+        Engine creator = Engine.current();
+        assertSame(creator, engineOfADedicatedThread());
+    }
+
+    @Test
+    void aDedicatedThreadMadeWithoutEngineHasNone() throws Exception {
+        assertNull(Engine.currentOrNull());
+        assertNull(engineOfADedicatedThread());
+    }
+
+    // ---- Default handler set by the engines of the process ----
+
+    @Test
+    void theDefaultHandlerIsKeptWhileAnEngineRunsAndRemovedByTheLast() {
+        assertEquals(0, EngineProcessTestAccess.runningEngines());
+        Thread.setDefaultUncaughtExceptionHandler(null);
+
+        EngineProcessTestAccess.engineStarted();
+        assertSame(EngineThreads.TO_LOGGER, Thread.getDefaultUncaughtExceptionHandler());
+        EngineProcessTestAccess.engineStarted();
+        EngineProcessTestAccess.engineStopped();
+        // The second engine stopped, the first one still runs
+        assertSame(EngineThreads.TO_LOGGER, Thread.getDefaultUncaughtExceptionHandler());
+
+        EngineProcessTestAccess.engineStopped();
+        assertNull(Thread.getDefaultUncaughtExceptionHandler());
+    }
+
+    @Test
+    void theHandlerOfTheGameIsNeverTouchedByTheEngines() {
+        Thread.UncaughtExceptionHandler ofTheGame = (thread, error) -> { };
+        Thread.setDefaultUncaughtExceptionHandler(ofTheGame);
+
+        EngineProcessTestAccess.engineStarted();
+        assertSame(ofTheGame, Thread.getDefaultUncaughtExceptionHandler());
+        EngineProcessTestAccess.engineStopped();
         assertSame(ofTheGame, Thread.getDefaultUncaughtExceptionHandler());
     }
 }

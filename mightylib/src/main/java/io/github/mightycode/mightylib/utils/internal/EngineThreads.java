@@ -1,10 +1,13 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 
 /**
  * The threads of the engine send their uncaught exceptions to the {@link Logger} channel (an ERROR) instead of the
- * standard error stream. The default handler of the JVM is only set when the game has none.
+ * standard error stream. The default handler of the JVM is only set when the game has none: by the first engine of the
+ * process, removed by the last one. A dedicated thread runs with the engine of its creator bound to it.
  */
 public final class EngineThreads {
     private EngineThreads() {}
@@ -14,9 +17,14 @@ public final class EngineThreads {
 
     private static boolean defaultInstalled;
 
-    /** A daemon thread whose uncaught exceptions go to the Logger channel (not started). */
+    /**
+     * A daemon thread whose uncaught exceptions go to the Logger channel (not started). The engine of the creator (none
+     * on a thread without engine) is bound to it during the whole task.
+     */
     public static Thread daemon(Runnable task, String name) {
-        Thread thread = new Thread(task, name);
+        Engine engine = Engine.currentOrNull();
+        Runnable bound = engine == null ? task : () -> MainAccess.engine().runBound(engine, task);
+        Thread thread = new Thread(bound, name);
         thread.setDaemon(true);
         thread.setUncaughtExceptionHandler(TO_LOGGER);
         return thread;
