@@ -164,7 +164,7 @@ public final class Screenshot {
 
         // Encoding a PNG is slow, it must not slow down the game
         if (!files.isEmpty())
-            Workers.execute(() -> writeFiles(pixels, files));
+            Workers.Execute(() -> writeFiles(pixels, files));
     }
 
     private static boolean isRequested(long windowId) {

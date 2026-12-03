@@ -68,14 +68,14 @@ public final class PlayerData {
     private boolean closed;
 
     /**
-     * The data of the player in this folder (relative to the working folder, or absolute), written by the workers.
-     * The engine creates its own: Engine.playerData().
+     * The data of the player in this folder (relative to the working folder, or absolute), written by the workers of
+     * the engine of the caller ({@link Workers#Executor()}). The engine creates its own: Engine.playerData().
      */
     public PlayerData(Path folder) {
-        this(folder, Workers.executor());
+        this(folder, Workers.Executor());
     }
 
-    // Tests: an executor that runs the operations when the test wants
+    // The engine: its own workers. Tests: an executor that runs the operations when the test wants
     PlayerData(Path folder, Executor executor) {
         this.folder = Objects.requireNonNull(folder, "folder").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");

@@ -10,7 +10,6 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyRepeat;
 import io.github.mightycode.mightylib.inputs.MouseManager;
-import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
@@ -142,7 +141,7 @@ public class MenuScene extends Scene {
         if (sceneDates != null) {
             choices.setDates(sceneDates);
         } else {
-            Workers.supply(SceneHistory::Read).thenAcceptAsync(dates -> {
+            engine().workers().supply(SceneHistory::Read).thenAcceptAsync(dates -> {
                 sceneDates = dates;
                 // The menu may be gone (unload sets choices to null)
                 if (choices != null) {

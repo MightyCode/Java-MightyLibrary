@@ -130,6 +130,7 @@ public final class Engine implements IView {
 
     Engine(EngineConfig config) {
         this.config = config;
+        workers = new Workers(this, config.getMaxThreads());
     }
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
@@ -154,6 +155,12 @@ public final class Engine implements IView {
 
     /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
     public MainThread mainThread() { return mainThread; }
+
+    // The worker tasks of this engine, on the pool of the process; its quota is set by the setup
+    private final Workers workers;
+
+    /** The worker tasks of this engine: at most EngineConfig.getMaxThreads at once, this engine bound to their thread. */
+    public Workers workers() { return workers; }
 
     // ---- Engine of the thread ----
 
@@ -513,8 +520,8 @@ public final class Engine implements IView {
         // The uncaught exceptions of the threads of the game too, unless it handles them itself
         EngineThreads.installDefaultHandler();
         config.validate(!headless);
-        Workers.start(config.getMaxThreads());
-        playerData = new PlayerData(Path.of(config.getPlayerDataFolder()));
+        workers.start(config.getMaxThreads());
+        playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
@@ -947,7 +954,8 @@ public final class Engine implements IView {
                         + playerDataShutdownMilliseconds + " ms, the engine stops without it");
         }
 
-        Workers.stop();
+        // Its own tasks only: the pool of the process stops with the last engine
+        workers.stop();
 
         // Terminate GLFW, then free the error callback: also when glfwInit failed (it is set before)
         if (glfwStarted)

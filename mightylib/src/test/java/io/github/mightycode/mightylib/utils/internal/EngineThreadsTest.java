@@ -60,9 +60,9 @@ class EngineThreadsTest {
 
     @Test
     void aTaskOfTheWorkersThatThrowsIsAnError() throws InterruptedException {
-        boolean poolExisted = Workers.getThreadCount() > 0;
+        boolean poolExisted = Workers.ThreadCount() > 0;
         try {
-            Workers.execute(() -> {
+            Workers.Execute(() -> {
                 Thread.currentThread().setName("EngineThreadsTest-worker");
                 throw new IllegalStateException("worker");
             });
