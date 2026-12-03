@@ -69,19 +69,13 @@ public final class Workers {
                 thread = Thread.currentThread();
             }
 
-            Task next;
-            try {
-                try (Engine.ThreadBinding ignored = Engine.bind(engine)) {
-                    action.run();
-                } catch (Throwable e) {
-                    uncaught(e);
-                }
+            try (Engine.ThreadBinding ignored = Engine.bind(engine)) {
+                action.run();
+            } catch (Throwable e) {
+                uncaught(e);
             } finally {
-                next = finish(this);
+                finish(this);
             }
-
-            if (next != null)
-                EngineProcess.execute(next, quota());
         }
     }
 
@@ -113,7 +107,6 @@ public final class Workers {
      */
     public void execute(Runnable task) {
         Task added = new Task(Objects.requireNonNull(task, "task"));
-        int size;
         synchronized (lock) {
             if (stopped)
                 throw new RejectedExecutionException("The workers of the engine are stopped");
@@ -121,10 +114,16 @@ public final class Workers {
                 waiting.add(added);
                 return;
             }
-            running.add(added);
-            size = quota;
+            give(added);
         }
-        EngineProcess.execute(added, size);
+    }
+
+    // Under lock: the task takes a place and goes to the pool. Never once the stop is over (the queue is then empty and
+    // new tasks are refused), so a stopped engine never makes a new pool after the last engine stopped the old one.
+    // Lock order: the one of the workers, then the one of the process, never the reverse
+    private void give(Task task) {
+        running.add(task);
+        EngineProcess.execute(task, quota);
     }
 
     /** Runs the task on a worker thread; the future completes there (exceptionally if it throws). */
@@ -143,7 +142,7 @@ public final class Workers {
     }
 
     // The task ended: its place goes to the next one of the queue, if any
-    private Task finish(Task task) {
+    private void finish(Task task) {
         synchronized (lock) {
             task.thread = null;
             // An interruption of the stop aimed at this task is never seen by the next task of the thread
@@ -153,9 +152,8 @@ public final class Workers {
 
             Task next = waiting.poll();
             if (next != null)
-                running.add(next);
+                give(next);
             lock.notifyAll();
-            return next;
         }
     }
 
