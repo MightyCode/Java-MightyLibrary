@@ -91,3 +91,33 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/etat-moteur-threads`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (un commit par étape)
+1. **Thread principal par moteur** : `MainThread` instance (`engine.mainThread()` : `execute`, `run`, `supply`, `executor()`, `isCurrent()`, `pendingTasks()` ; package-private `setCurrent`, `process`, `processAll`, `close`, `droppedTasks`), commodités `Execute`/`Run`/`Supply`/`IsMainThread`/`EXECUTOR` (moteur de la vue, puis du thread ; sans moteur `IllegalStateException`), `EngineProcess` (nombre de moteurs qui tournent), tâche postée après le dernier passage abandonnée et comptée (ligne DEBUG `engine` à la fin de l'arrêt). Appelants migrés ; `ResourceScheduler` lit le thread principal (puis les workers) du moteur qui l'a créé. Tests : `MainThreadTest` ; les 17 classes de `MainThreadTestAccess.setCurrentAsMain` étendues par `BareEngineExtension`.
+2. **Workers par moteur** : `Workers` instance (`engine.workers()` : `execute`, `run`, `supply`, `executor()`, `quota()`), file et quota, moteur lié dans la tâche, arrêt par moteur (attente 1 s, interruption par tâche, file abandonnée, tâche donnée au pool mais pas commencée annulée, ERROR qui compte) ; pool `ThreadPoolExecutor` dans `EngineProcess`, grandi au plus grand quota, arrêté par le dernier moteur ; commodités `Execute`/`Run`/`Supply`/`Executor()`/`ThreadCount()`. `PlayerData` du moteur sur ses workers, constructeur public sur `Workers.Executor()`. `WorkersStartTest` → `WorkersTest`.
+3. **Threads dédiés et gestionnaire** : `EngineThreads.daemon` lie le moteur du créateur (par `MainAccess.engine().runBound`) ; gestionnaire par défaut posé par le premier moteur et retiré par le dernier (`EngineProcess`). Tests dans `EngineThreadsTest` (`EngineProcessTestAccess` pour simuler les moteurs qui tournent).
+4. **Acceptation** : `TwoEnginesHeadlessTest` (deux moteurs `setupHeadless` sur deux threads en parallèle).
+5. **Docs** : `architecture.md` (Threads, Moteur et vue courante, liste du package `main`, `PlayerData`), `decisions.md`, `current.md`, `CLAUDE.md`, `debug-tools.md`, `futur-discussion.md`.
+
+### Écarts au plan et raisons
+- `MainThreadTestAccess.setCurrentAsMain()` pose le thread principal du moteur lié au thread du test (exige `BareEngineExtension`, message explicite sinon) ; ajout de `onOtherThreadOfTheEngine` : sans moteur lié, un autre thread est « principal » quand aucun moteur ne tourne (décision 6), donc `ColorSpaceTest` et `ShaderServiceTest` vérifient le refus depuis un autre thread **du moteur** (comme un worker) ; `AnimationTest.updateWithoutTimeNeedsAnEngine` lance la mise à jour sur un thread sans moteur (la classe a maintenant un moteur lié).
+- Les threads du pool ne passent plus par `EngineThreads.daemon` (qui lie le moteur du créateur depuis l'étape 3) : fabrique propre à `EngineProcess`, même nom et même gestionnaire `TO_LOGGER`.
+- L'exception d'une tâche est attrapée par la tâche elle-même (ERROR « Uncaught exception in the thread … », même message qu'avant), le thread du pool n'en meurt plus.
+- `WorkersTestAccess.ensureThreads(n)` relève le quota du moteur lié au thread du test (le pool suit) ; `WorkersTestAccess.stop()` et `WorkersPoolExtension` arrêtent le pool fait sans moteur qui tourne.
+- `MenuScene` : `engine().workers().supply(...).thenAcceptAsync(..., engine().mainThread().executor())`.
+- Limite assumée de la décision 2, notée dans `futur-discussion.md` (« Partage du pool des workers entre moteurs ») : le pool a la taille du plus grand quota, un moteur qui occupe tous les threads fait attendre les autres (rencontrée en écrivant `WorkersTest`).
+- État statique rencontré mais qui n'empêche pas le test d'acceptation (moteurs en `RELEASE` sans accès aux commandes) : `LogCapture` (flux standard capturés pour la console d'un seul moteur), objectif « Journal » de `current.md` (déjà listé).
+- Plancher de couverture (`tools/coverage_floor.json`) non relevé : valeur du CI inconnue ici, à voir à la PR.
+
+### Vérifié
+- `mvn -o -q test` (tous les modules, GL compris) vert à chaque étape ; `TwoEnginesHeadlessTest`, `WorkersTest`, `MainThreadTest` répétés trois fois sans échec.
+- En jeu (`scenario.py`) : `Scene2D` (`gl summary`, `stats` après deux secondes), `GLLoading`, `Scene3D`, `TileMapReferences2D`, `MenuScene` (dates des scènes lues par un worker), `screenshot --rect`, commandes par le serveur de debug ; 0 ERROR, 0 WARNING, arrêt sans erreur.
+- `python tools/manual.py build` (Javadoc avec doclint, construction stricte) sans avertissement.
+
+### À vérifier à la main par l'utilisateur
+- Charger `Scene2D`, `TileMapReferences2D` et `Scene3D` depuis le menu : aucune régression visible, chargement fluide.
+- Le menu affiche et trie les scènes par date (lecture par un worker, retour au thread principal).
+- F12 (ou `screenshot`) : le PNG est écrit dans `data/screenshots/`.
+- Console du jeu et client du serveur de debug : commandes exécutées, journal suivi.
+- Fermer le jeu : sortie immédiate, sans ERROR ni attente d'une seconde.
