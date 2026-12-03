@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.AnimationData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
@@ -273,7 +272,7 @@ public class ViewCulling2D extends Scene {
     }
 
     private String describeCounters() {
-        JSONObject stats = EngineStats.toJson();
+        JSONObject stats = engine().stats().toJson();
         return "culling " + (culling ? "on" : "off") + (inset ? " (zone -" + INSET + " px)" : "")
                 + (boxes ? " boxes" : "") + (frozen ? " frozen" : "") + "   fps " + stats.optInt("fps")
                 + "   tested " + stats.optDouble("viewCullTestedPerFrame") + " culled "

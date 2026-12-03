@@ -1,0 +1,57 @@
+package io.github.mightycode.mightylib.main.utils.internal;
+
+import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+
+import java.util.function.LongSupplier;
+
+/** The access of the engine to the members of the package main.utils reserved to it (AccessSlot). */
+public final class MainUtilsAccess {
+    private MainUtilsAccess() {}
+
+    public interface ITimeAccess {
+        // The time of a new engine, started now from the clock (nanoseconds)
+        GameTime create(LongSupplier clock, float fixedDeltaTime);
+
+        // One tick of the engine: the time since the last one becomes the delta time
+        void tick(GameTime time);
+
+        // 1 / TPS of the configuration, set by the setup
+        void setFixedDeltaTime(GameTime time, float seconds);
+
+        // At the end of the setup: the first tick measures from there, not from the creation of the engine
+        void restart(GameTime time);
+    }
+
+    public interface IStatsAccess {
+        // The counters of a new engine
+        EngineStats create();
+
+        // After each frame: frameStart is System.nanoTime at its start, workNanos its CPU time before the swap
+        void endFrame(EngineStats stats, long frameStart, long workNanos);
+
+        // The buffer swap: waits for the GPU (vsync, uploads still processed by the driver)
+        void endSwap(EngineStats stats, long swapNanos);
+
+        // After each tick
+        void endTick(EngineStats stats, long workNanos);
+
+        // Once per second: the counters of the second become the values read
+        void endSecond(EngineStats stats, int frames, int ticks, long frameNanos, long tickNanos);
+
+        // Around the display of the windows (Engine.displayWindows)
+        void countRenderNanos(EngineStats stats, long nanos);
+    }
+
+    private static final AccessSlot<ITimeAccess> TIME = new AccessSlot<>(GameTime.class);
+    private static final AccessSlot<IStatsAccess> STATS = new AccessSlot<>(EngineStats.class);
+
+    public static ITimeAccess time() { return TIME.get(); }
+
+    public static void setTime(ITimeAccess access) { TIME.set(access); }
+
+    public static IStatsAccess stats() { return STATS.get(); }
+
+    public static void setStats(IStatsAccess access) { STATS.set(access); }
+}

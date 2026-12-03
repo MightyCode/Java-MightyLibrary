@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.MouseManager;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2i;
@@ -83,14 +84,20 @@ public final class FreeCamera2DComponent implements IUpdatable {
         return interacting;
     }
 
+    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     @Override
     public void update() {
+        update(GameTime.DeltaTime());
+    }
+
+    /** Moves, drags and zooms the camera from the inputs; the moves of the actions over this time, in seconds. */
+    public void update(float seconds) {
         boolean wheel = zoomsWithWheel && mouseManager.getMouseScroll().y != 0f;
         boolean keys = false;
         if (moveLeft != null) {
             keys = inputManager.getValue(moveLeft) != 0f || inputManager.getValue(moveRight) != 0f
                     || inputManager.getValue(moveUp) != 0f || inputManager.getValue(moveDown) != 0f;
-            moving.update();
+            moving.update(seconds);
         }
         if (drags)
             dragging.update();

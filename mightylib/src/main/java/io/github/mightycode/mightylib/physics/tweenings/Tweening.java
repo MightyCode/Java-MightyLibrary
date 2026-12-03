@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.physics.tweenings;
 
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.utils.Timer;
 import io.github.mightycode.mightylib.physics.tweenings.internal.*;
 import org.apiguardian.api.API;
@@ -8,7 +9,7 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
  * A value going from a start to an end over a duration, along a curve (type, behavior) and an option (direct,
- * mirrored, reversed, loop). A subclass for a type of value has the hooks update (updateBase, then compute), value,
+ * mirrored, reversed, loop). A subclass for a type of value has the hooks update(seconds) (updateBase, then compute), value,
  * goalValue, initTwoValue and initRangeValue. Open to the projects, its contract may still change (EXPERIMENTAL).
  */
 @API(status = EXPERIMENTAL)
@@ -105,9 +106,10 @@ public abstract class Tweening<T> {
     }
 
 
-    // Advances the time; a subclass calls it at the start of update, then reads value() (or isInverseThisFrame())
-    protected final void updateBase(){
-        this.timer.update();
+    // Advances the time by these seconds; a subclass calls it at the start of update(seconds), then reads value() (or
+    // isInverseThisFrame())
+    protected final void updateBase(float seconds){
+        this.timer.update(seconds);
 
         if (this.timer.isFinished()){
             if (this.option == ETweeningOption.DirectMirrored) {
@@ -150,7 +152,16 @@ public abstract class Tweening<T> {
         return timer.getAimedTime();
     }
 
-    public abstract void update();
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
+    public final void update() {
+        update(GameTime.DeltaTime());
+    }
+
+    /**
+     * Hook: moves by this time, in seconds, and computes the value. Called by update(); an implementation calls
+     * updateBase(seconds) first.
+     */
+    public abstract void update(float seconds);
     public abstract Tweening<T> initTwoValue(float time, T beginningValue, T endValue);
 
     public abstract Tweening<T> initRangeValue(float time, T beginningValue, T range);

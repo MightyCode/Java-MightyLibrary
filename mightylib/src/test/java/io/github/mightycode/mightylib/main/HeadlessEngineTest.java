@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -31,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -42,10 +45,13 @@ class HeadlessEngineTest {
 
     private static final class CountingService implements IEngineService {
         int updates;
+        // The engine of the thread seen by the last update
+        Engine seen;
 
         @Override
         public void update() {
             ++updates;
+            seen = Engine.currentOrNull();
         }
     }
 
@@ -66,6 +72,8 @@ class HeadlessEngineTest {
     }
 
     private final FakeLoader loader = new FakeLoader();
+    // The engine of the thread seen by the last run of the command test:current
+    private Engine seenByCommand;
 
     private final IPlugin plugin = new IPlugin() {
         @Override
@@ -77,6 +85,11 @@ class HeadlessEngineTest {
         public void register(EngineRegistry registry) {
             registry.commands().register(TestCommands.Syntax("hello", ECommandLevel.USER, "Answers hello",
                     root -> root.executes(context -> CommandResult.ok("hello"))));
+            registry.commands().register(TestCommands.Syntax("current", ECommandLevel.USER, "Reads the engine",
+                    root -> root.executes(context -> {
+                        seenByCommand = Engine.currentOrNull();
+                        return CommandResult.ok("read");
+                    })));
             registry.resources().add(loader);
             registry.services().register(COUNTER, engine -> new CountingService());
         }
@@ -181,6 +194,61 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void theThreadOfTheSetupIsBoundToTheEngineUntilItsShutdown(@TempDir Path resources) {
+        Engine started = start(resources);
+
+        assertSame(started, Engine.current());
+        assertTrue(started.commands().execute("test:current").isSuccess());
+        assertSame(started, seenByCommand);
+        MainLoop.tick(started);
+        assertSame(started, started.service(COUNTER).seen);
+        // Between two ticks
+        assertSame(started, Engine.current());
+        MainLoop.frame(started, System.nanoTime());
+        MainLoop.tick(started);
+        assertSame(started, Engine.current());
+        // The conveniences of the time read the engine of the thread
+        assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
+        assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
+        assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
+        assertEquals(started.time().currentTime(), GameTime.CurrentTime());
+
+        engine = null;
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        assertNull(Engine.currentOrNull());
+        assertThrows(IllegalStateException.class, Engine::current);
+        assertThrows(IllegalStateException.class, GameTime::DeltaTime);
+    }
+
+    // A setup that lasts 5 seconds of the clock: the first tick measures from its end, not from the creation
+    @Test
+    void theFirstTickDoesNotLastTheSetup(@TempDir Path resources) {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        ServiceKey<CountingService> slow = ServiceKey.of(Identifier.of("slow", "start"), CountingService.class);
+        Engine started = start(resources, config -> config.addPlugin(new IPlugin() {
+            @Override
+            public String namespace() {
+                return "slow";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.services().register(slow, created -> {
+                    GameTimeTestAccess.setClock(created.time(), clock::get);
+                    clock.addAndGet(5_000_000_000L);
+                    return new CountingService();
+                });
+            }
+        }));
+
+        assertEquals(0f, started.time().deltaTime());
+        assertEquals(0f, started.time().sinceLastTick());
+        clock.addAndGet(20_000_000L);
+        MainLoop.tick(started);
+        assertEquals(0.02f, started.time().deltaTime(), 1e-6);
+    }
+
+    @Test
     void anExceptionOfTheMainThreadIsAnErrorAndTheEngineStillShutsDown(@TempDir Path resources) {
         Engine started = start(resources);
         // Shut down by guarded
@@ -194,8 +262,9 @@ class HeadlessEngineTest {
         List<LogEntry> errors = started.problems().last(ELogLevel.ERROR, 10);
         assertTrue(errors.stream().anyMatch(entry -> entry.message().startsWith("Uncaught exception on the main thread")
                 && entry.error() != null && "main".equals(entry.error().getMessage())), errors.toString());
-        // Everything freed: the workers are stopped
+        // Everything freed: the workers are stopped, the thread is no more bound
         assertEquals(0, Workers.getThreadCount());
+        assertNull(Engine.currentOrNull());
     }
 
     // ---- Player data at the shutdown ----

@@ -12,6 +12,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
@@ -20,7 +22,9 @@ import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.LifecycleHooks;
 import io.github.mightycode.mightylib.registry.Registrations;
@@ -120,8 +124,110 @@ public final class Engine implements IView {
     // Inside glfwPollEvents, see isPollingEvents
     private boolean pollingEvents;
 
+    // The time exists with the engine (the test kit sets its clock before the setup); the setup sets its tick from the
+    // configuration, then restarts it at its end
+    private final GameTime time = MainUtilsAccess.time().create(System::nanoTime, 1f / 60f);
+
     Engine(EngineConfig config) {
         this.config = config;
+    }
+
+    /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
+    public GameTime time() { return time; }
+
+    // The counters and timings of this engine
+    private final EngineStats stats = MainUtilsAccess.stats().create();
+
+    /** The rendering counters and timings of this engine (last full second). Main thread. */
+    public EngineStats stats() { return stats; }
+
+    // The texts drawn by this engine
+    private final DrawnTexts drawnTexts = TextAccess.drawnTexts().create();
+
+    /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
+    public DrawnTexts drawnTexts() { return drawnTexts; }
+
+    // ---- Engine of the thread ----
+
+    private static final ThreadLocal<Engine> CURRENT = new ThreadLocal<>();
+    // The engine last bound and its thread, in one immutable object: read on the hot paths without the ThreadLocal; a
+    // thread that reads the entry of another one sees its thread and asks the ThreadLocal. One per process: two
+    // engines that alternate on their threads go through the ThreadLocal, still right
+    private static Bound lastBound;
+
+    private static final class Bound {
+        final Thread thread;
+        final Engine engine;
+
+        Bound(Thread thread, Engine engine) {
+            this.thread = thread;
+            this.engine = engine;
+        }
+    }
+
+    // The binding of this engine to the thread of its setup, from the start of the setup to the end of the shutdown
+    private ThreadBinding threadBinding;
+
+    /**
+     * Restores the engine bound before it when closed, on the thread that entered it. Package-private: only the engine
+     * binds a thread (its setup, its loop).
+     */
+    static final class ThreadBinding implements AutoCloseable {
+        private final Engine previous;
+
+        private ThreadBinding(Engine previous) {
+            this.previous = previous;
+        }
+
+        @Override
+        public void close() {
+            bindCurrent(previous);
+        }
+    }
+
+    // Binds the engine to the current thread until the binding is closed (try-with-resources)
+    static ThreadBinding bind(Engine engine) {
+        Engine previous = CURRENT.get();
+        bindCurrent(engine);
+        return new ThreadBinding(previous);
+    }
+
+    private static void bindCurrent(Engine engine) {
+        if (engine == null)
+            CURRENT.remove();
+        else
+            CURRENT.set(engine);
+        lastBound = new Bound(Thread.currentThread(), engine);
+    }
+
+    /**
+     * The engine of the current thread: the thread that started it (its main thread, or the thread of a test that
+     * drives it), from the start of its setup to the end of its shutdown.
+     * @throws IllegalStateException on any other thread (a worker, a thread of the game, before the start or after
+     * the shutdown): give the engine explicitly there
+     */
+    public static Engine current() {
+        Engine engine = currentOrNull();
+        if (engine == null)
+            throw new IllegalStateException("No engine on this thread (" + Thread.currentThread().getName()
+                    + "): this code must run on the thread of an engine (its main thread, inside a scene, a command "
+                    + "or a MainThread task), or be given the engine explicitly");
+
+        return engine;
+    }
+
+    /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
+    public static Engine currentOrNull() {
+        Bound entry = lastBound;
+        if (entry != null && entry.thread == Thread.currentThread())
+            return entry.engine;
+        return CURRENT.get();
+    }
+
+    // The thread of the setup is the one of this engine; called first by the setup and by a shutdown without setup
+    private void bindThread() {
+        if (threadBinding == null)
+            threadBinding = bind(this);
     }
 
     public EngineConfig config() { return config; }
@@ -330,7 +436,15 @@ public final class Engine implements IView {
         if (status != ListError.NO_ERROR)
             return status;
 
-        return setupWindow();
+        status = setupWindow();
+        if (status == ListError.NO_ERROR)
+            startTime();
+        return status;
+    }
+
+    // The time runs from the end of the setup: the first tick does not last the whole start (window, plugins, loading)
+    private void startTime() {
+        MainUtilsAccess.time().restart(time);
     }
 
     /**
@@ -347,6 +461,7 @@ public final class Engine implements IView {
             return status;
 
         loadResources();
+        startTime();
         return ListError.NO_ERROR;
     }
 
@@ -370,6 +485,8 @@ public final class Engine implements IView {
      * commands, services. A null sink: the window part follows and gives the GL resources as the sink.
      */
     private int setupCore(IGLElementSink headlessSink) {
+        // Before anything that reads the engine of the thread (time, counters)
+        bindThread();
         headless = headlessSink != null;
         problems.install();
         if (!underTest)
@@ -435,7 +552,7 @@ public final class Engine implements IView {
         contexts.setInputManagerFactory(registrations.inputManagerFactory());
         registrations.lifecycle().setStrict(isStrictResources());
 
-        GameTime.setFixedDeltaTime(1f / config.getTps());
+        MainUtilsAccess.time().setFixedDeltaTime(time, 1f / config.getTps());
 
         Logger.Info(Logger.CATEGORY_RESOURCES, "Create Resources");
         resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),
@@ -760,8 +877,19 @@ public final class Engine implements IView {
 
     // ---- Stop ----
 
-    // Free everything created by setup (whatever stage it reached), return the status
+    // Free everything created by setup (whatever stage it reached), return the status. The thread stays bound to this
+    // engine until the very end, even when the release throws
     int shutdown(int status) {
+        bindThread();
+        try {
+            return release(status);
+        } finally {
+            threadBinding.close();
+            threadBinding = null;
+        }
+    }
+
+    private int release(int status) {
         lifecycle().shutdown();
 
         if (debugServer != null) {

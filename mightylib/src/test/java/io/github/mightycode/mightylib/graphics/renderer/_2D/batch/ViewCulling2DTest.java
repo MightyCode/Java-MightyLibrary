@@ -6,11 +6,13 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -19,6 +21,8 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The view culling of the batched draws without OpenGL: box of the view of a camera, boxes of the draws, margins
+// The batch counts in the stats of the engine of the thread
+@ExtendWith(BareEngineExtension.class)
 class ViewCulling2DTest {
     private static class Part implements IBatchMaterial {
         @Override

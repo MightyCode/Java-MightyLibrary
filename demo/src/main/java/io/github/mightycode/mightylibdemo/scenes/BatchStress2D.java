@@ -19,7 +19,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.TriangleRender
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.AnimationData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
@@ -353,7 +352,7 @@ public class BatchStress2D extends Scene {
     }
 
     private String describeCounters() {
-        JSONObject stats = EngineStats.toJson();
+        JSONObject stats = engine().stats().toJson();
         return MODE_NAMES[mode] + " " + renderers.size() + "   mode " + engine().batch2DMode().optionName()
                 + (batch2D().getDrawSortKey() == null ? "" : " sorted by state") + "   fps "
                 + stats.optInt("fps") + "   frame " + stats.optDouble("frameMs") + " ms   render CPU "

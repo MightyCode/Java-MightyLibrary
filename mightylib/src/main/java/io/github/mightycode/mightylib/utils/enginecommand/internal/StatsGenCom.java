@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -31,7 +31,7 @@ public final class StatsGenCom extends BaseCommand {
     protected void syntax(CommandNode root) {
         // The fields of the statistics (the first level, deeper ones are written with dots)
         ArgumentType<String> fields = suggest(() -> {
-            List<String> values = new ArrayList<>(EngineStats.toJson().keySet());
+            List<String> values = new ArrayList<>(Views.engine().stats().toJson().keySet());
             values.add("glObjects");
             return values;
         });
@@ -39,7 +39,7 @@ public final class StatsGenCom extends BaseCommand {
         root.then(literal(FPS, "Frames per second")
                         .executes(context -> context.currentLevel().includes(ECommandLevel.DEV)
                                 ? fields(new String[]{FPS})
-                                : CommandResult.ok("FPS : " + EngineStats.toJson().opt(FPS)))
+                                : CommandResult.ok("FPS : " + Views.engine().stats().toJson().opt(FPS)))
                         .then(argument("fields", fields, "Other fields, dotted paths").variadic().level(ECommandLevel.DEV)
                                 .executes(context -> {
                                     List<String> others = context.getList("fields");
@@ -51,7 +51,7 @@ public final class StatsGenCom extends BaseCommand {
                 .then(literal("reset", "Reset the worst frame timings (maxFrameMsSinceReset,"
                         + " maxFrameIntervalMsSinceReset)").level(ECommandLevel.DEV)
                         .executes(context -> {
-                            EngineStats.resetMax();
+                            Views.engine().stats().resetMax();
                             return CommandResult.ok("Worst frame timings reset");
                         }))
                 .then(argument("fields", fields, "Only these fields (dotted paths, for example fps glObjects.Texture)")
@@ -64,7 +64,7 @@ public final class StatsGenCom extends BaseCommand {
 
     // The statistics, or only the given fields
     private static CommandResult fields(String[] names) {
-        JSONObject data = EngineStats.toJson();
+        JSONObject data = Views.engine().stats().toJson();
 
         JSONObject glObjects = new JSONObject();
         for (GenDeleteResources.EGraphicResources type : GenDeleteResources.EGraphicResources.values())

@@ -13,6 +13,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // The sound without device: sources, their life, the gain tree
 class SilentSoundServiceTest {
+    // The time of one tick, given to the services
+    private static final float TICK = 1f / 60f;
+
     private static final JSONObject GAIN_TREE = readGainTree();
 
     private static JSONObject readGainTree() {
@@ -41,7 +44,7 @@ class SilentSoundServiceTest {
         assertEquals("waiting", source.state());
         assertEquals(new Vector3f(), source.getPosition());
 
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertTrue(source.isReady());
         assertEquals("playing", source.state());
         assertEquals(new Vector3f(1, 2, 3), source.getPosition());
@@ -60,16 +63,16 @@ class SilentSoundServiceTest {
         ISoundSource owned = service.createSoundSource(info("music", true));
         ISoundSource shot = service.createSoundSource(info("shot", false));
 
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertEquals(2, service.getSources().size());
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertEquals(1, service.getSources().size());
         assertSame(owned, service.getSources().get(0));
         assertTrue(shot.isPlaying());
 
         owned.release();
         assertEquals("released", owned.state());
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         assertTrue(service.getSources().isEmpty());
     }
 
@@ -77,7 +80,7 @@ class SilentSoundServiceTest {
     void clearAwaitedSongForgetsTheWaitingSources() {
         SilentSoundService service = new SilentSoundService(null);
         ISoundSource playing = service.createSoundSource(info("music", true));
-        service.lateUpdate();
+        service.lateUpdate(TICK);
         SoundSourceCreationInfo delayed = info("later", true);
         delayed.delay = 10;
         service.createSoundSource(delayed);
@@ -91,7 +94,7 @@ class SilentSoundServiceTest {
     void changeGainUpdatesTheSourcesAndRefusesAnUnknownNode() {
         SilentSoundService service = new SilentSoundService(GAIN_TREE);
         ISoundSource source = service.createSoundSource(info("music", true));
-        service.lateUpdate();
+        service.lateUpdate(TICK);
 
         assertFalse(service.changeGain("absent", 0.5f));
         assertFalse(service.changeGain("noise", 0.7f));

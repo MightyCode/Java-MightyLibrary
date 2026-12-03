@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.network;
 
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.utils.Logger;
 
 public final class ClientThread extends CommunicationThread {
@@ -15,8 +14,13 @@ public final class ClientThread extends CommunicationThread {
 
     public volatile float timeOutCounter;
 
+    // The real time in seconds: the delay of the network is measured on the thread of the client, outside any engine
+    private static float now() {
+        return System.nanoTime() / 1_000_000_000.0f;
+    }
+
     public ClientThread() {
-        timeOutCounter = GameTime.currentTime();
+        timeOutCounter = now();
     }
 
     public void shouldTryConnection(){
@@ -70,7 +74,7 @@ public final class ClientThread extends CommunicationThread {
 
                     String result = client.readMessage();
                     if (result != null) {
-                        timeOutCounter = GameTime.currentTime();
+                        timeOutCounter = now();
 
                         if (result.contains("|")) {
                             int numberMessage = Integer.parseInt(result.substring(0, result.indexOf(HEADER_SEPARATION)));
@@ -105,7 +109,7 @@ public final class ClientThread extends CommunicationThread {
     }
 
     public boolean hasTimeOut(){
-        return GameTime.currentTime() - timeOutCounter >= TIME_OUT_TIME;
+        return now() - timeOutCounter >= TIME_OUT_TIME;
     }
 
     @Override

@@ -5,7 +5,9 @@ import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import org.junit.jupiter.api.Test;
 
@@ -57,6 +59,9 @@ class AccessSlotTest {
         assertNotNull(MainAccess.engine());
         assertNotNull(MainAccess.window());
         assertNotNull(MainAccess.playerData());
+        assertNotNull(MainUtilsAccess.time());
+        assertNotNull(MainUtilsAccess.stats());
+        assertNotNull(TextAccess.drawnTexts());
         assertNotNull(ConsoleAccess.console());
         assertNotNull(GraphicsAccess.glResources());
         assertNotNull(RendererAccess.material());

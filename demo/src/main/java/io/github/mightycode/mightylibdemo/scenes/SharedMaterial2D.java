@@ -9,7 +9,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -167,7 +166,7 @@ public class SharedMaterial2D extends Scene {
     }
 
     private String describeCounters() {
-        JSONObject stats = EngineStats.toJson();
+        JSONObject stats = engine().stats().toJson();
         return "Grid material: " + spriteMaterial.references() + " references, " + TEXTURES[textureIndex] + ", "
                 + BLENDS[blendIndex] + ", version " + spriteMaterial.version()
                 + "   Mesh: " + sharedMesh.references() + " references"

@@ -6,9 +6,11 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -20,6 +22,7 @@ import java.util.Arrays;
  * measures, it checks nothing. One JSON line per case: ns per draw, median of the passes after a warm-up.
  */
 @EnabledIfSystemProperty(named = "mightylib.bench", matches = "true")
+@ExtendWith(BareEngineExtension.class)
 class DrawBatch2DBenchTest {
     private static final int DRAWS = 16000;
     private static final int WARM_UP_PASSES = 100;

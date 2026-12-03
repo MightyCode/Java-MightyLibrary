@@ -21,11 +21,11 @@ public final class FloatTweening extends Tweening<Float> {
     }
 
     @Override
-    public void update() {
+    public void update(float seconds) {
         float beginningValue = this.beginningValue;
         float valuesRange = this.valuesRange;
 
-       updateBase();
+       updateBase(seconds);
 
        if (isInverseThisFrame()){
            beginningValue = this.endingValue;

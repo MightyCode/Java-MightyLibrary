@@ -1,12 +1,9 @@
 package io.github.mightycode.mightylib.physics.tweenings.type;
 
-import io.github.mightycode.mightylib.main.utils.GameTimeControl;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import org.joml.Vector2f;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,16 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 // A frame lasts half a second: a tweening of two seconds ends at the fourth update
 class Vector2fTweeningTest {
     private static final float EPS = 1e-4f;
-
-    @BeforeEach
-    void halfASecondPerFrame() {
-        GameTimeControl.setDeltaTime(0.5f);
-    }
-
-    @AfterEach
-    void noTimeAnymore() {
-        GameTimeControl.reset();
-    }
+    private static final float FRAME = 0.5f;
 
     private static void assertVector(float x, float y, Vector2f actual) {
         assertEquals(x, actual.x, EPS, "x");
@@ -46,12 +34,12 @@ class Vector2fTweeningTest {
     void bothAxesAreTweenedTogether() {
         Vector2fTweening tweening = twoSeconds(ETweeningOption.Direct);
 
-        tweening.update();
+        tweening.update(FRAME);
         assertVector(2.5f, 75f, tweening.value());
-        tweening.update();
+        tweening.update(FRAME);
         assertVector(5f, 50f, tweening.value());
-        tweening.update();
-        tweening.update();
+        tweening.update(FRAME);
+        tweening.update(FRAME);
         assertVector(10f, 0f, tweening.value());
         assertTrue(tweening.finished());
     }
@@ -76,7 +64,7 @@ class Vector2fTweeningTest {
     @Test
     void valueIsACopy() {
         Vector2fTweening tweening = twoSeconds(ETweeningOption.Direct);
-        tweening.update();
+        tweening.update(FRAME);
 
         tweening.value().set(999, 999);
 
@@ -90,8 +78,8 @@ class Vector2fTweeningTest {
 
         begin.set(500, 500);
         end.set(900, 900);
-        tweening.update();
-        tweening.update();
+        tweening.update(FRAME);
+        tweening.update(FRAME);
 
         assertVector(5, 5, tweening.value());
     }
@@ -102,8 +90,8 @@ class Vector2fTweeningTest {
         tweening.setTweeningValues(ETweeningType.Quadratic, ETweeningBehaviour.In);
         tweening.initTwoValue(2f, new Vector2f(0, 0), new Vector2f(10, 20));
 
-        tweening.update();
-        tweening.update();
+        tweening.update(FRAME);
+        tweening.update(FRAME);
 
         assertVector(2.5f, 5f, tweening.value());
     }
@@ -113,7 +101,7 @@ class Vector2fTweeningTest {
         Vector2fTweening tweening = twoSeconds(ETweeningOption.Loop);
 
         for (int i = 0; i < 4; ++i)
-            tweening.update();
+            tweening.update(FRAME);
 
         assertVector(0, 100, tweening.value());
         assertFalse(tweening.finished());
@@ -124,7 +112,7 @@ class Vector2fTweeningTest {
         Vector2fTweening tweening = twoSeconds(ETweeningOption.DirectMirrored);
 
         for (int i = 0; i < 4; ++i)
-            tweening.update();
+            tweening.update(FRAME);
 
         assertVector(10, 0, tweening.value());
         assertFalse(tweening.finished());
@@ -134,14 +122,14 @@ class Vector2fTweeningTest {
     void mirroredTweeningComesBackToTheBeginning() {
         Vector2fTweening tweening = twoSeconds(ETweeningOption.DirectMirrored);
         for (int i = 0; i < 4; ++i)
-            tweening.update();
+            tweening.update(FRAME);
 
-        tweening.update();
+        tweening.update(FRAME);
         assertVector(7.5f, 25f, tweening.value());
-        tweening.update();
+        tweening.update(FRAME);
         assertVector(5f, 50f, tweening.value());
-        tweening.update();
-        tweening.update();
+        tweening.update(FRAME);
+        tweening.update(FRAME);
         assertVector(0f, 100f, tweening.value());
         assertTrue(tweening.finished());
     }
@@ -150,7 +138,7 @@ class Vector2fTweeningTest {
     void aTweeningWithoutDurationIsAtItsEndAtOnce() {
         Vector2fTweening tweening = new Vector2fTweening().initTwoValue(0f, new Vector2f(1, 1), new Vector2f(7, 8));
 
-        tweening.update();
+        tweening.update(FRAME);
 
         assertVector(7, 8, tweening.value());
         assertTrue(tweening.finished());

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.MainThread;
@@ -48,7 +49,7 @@ class HeadlessTestEngineTest {
                     "Answers the time of the game") {
                 @Override
                 protected void syntax(CommandNode root) {
-                    root.executes(context -> CommandResult.ok(Float.toString(GameTime.currentTime())));
+                    root.executes(context -> CommandResult.ok(Float.toString(GameTime.CurrentTime())));
                 }
             });
         }
@@ -105,6 +106,17 @@ class HeadlessTestEngineTest {
     }
 
     @Test
+    void theThreadOfTheTestIsBoundToItsEngine(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            assertSame(engine.engine(), Engine.current());
+            engine.step();
+            assertSame(engine.engine(), Engine.current());
+        }
+
+        assertNull(Engine.currentOrNull());
+    }
+
+    @Test
     void theTimeOnlyMovesWithTheTest(@TempDir Path game) {
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {
             float start = engine.time();
@@ -114,7 +126,7 @@ class HeadlessTestEngineTest {
             engine.advance(0.5f).step();
             assertEquals(0.5f + TICK, GameTime.DeltaTime(), 1e-5);
             assertEquals(start + 0.5f + 2 * TICK, engine.time(), 1e-5);
-            assertEquals(engine.time(), GameTime.currentTime(), 1e-5);
+            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
             assertEquals(TICK, GameTime.FixedDeltaTime(), 1e-6);
         }
     }
@@ -132,7 +144,8 @@ class HeadlessTestEngineTest {
         other.start();
         other.join();
         assertTrue(otherThreadIsMain.get());
-        assertEquals(1f / 60f, GameTime.FixedDeltaTime(), 1e-6);
+        // The time died with its engine
+        assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
 
         try (TestEngine second = MightyTest.headless(config(game)).start()) {
             assertTrue(second.step(3).execute("kitgame:time").isSuccess());

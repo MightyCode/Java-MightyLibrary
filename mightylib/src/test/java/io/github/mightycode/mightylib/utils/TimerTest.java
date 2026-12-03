@@ -1,29 +1,19 @@
 package io.github.mightycode.mightylib.utils;
 
-import io.github.mightycode.mightylib.main.utils.GameTimeControl;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class TimerTest {
+    // Half a second per update
+    private static final float FRAME = 0.5f;
+
     private final Timer timer = new Timer();
-
-    @BeforeEach
-    void halfASecondPerFrame() {
-        GameTimeControl.setDeltaTime(0.5f);
-    }
-
-    @AfterEach
-    void noTimeAnymore() {
-        GameTimeControl.reset();
-    }
 
     @Test
     void aNewTimerIsNotStartedAndDoesNotAdvance() {
         assertFalse(timer.isStarted());
-        timer.update();
+        timer.update(FRAME);
         assertEquals(0f, timer.getElapsedTime());
         assertFalse(timer.isFinished());
     }
@@ -34,13 +24,13 @@ class TimerTest {
         assertTrue(timer.isStarted());
         assertEquals(2f, timer.getAimedTime());
 
-        timer.update();
-        timer.update();
-        timer.update();
+        timer.update(FRAME);
+        timer.update(FRAME);
+        timer.update(FRAME);
         assertEquals(1.5f, timer.getElapsedTime(), 1e-6);
         assertFalse(timer.isFinished());
 
-        timer.update();
+        timer.update(FRAME);
         assertEquals(2f, timer.getElapsedTime(), 1e-6);
         assertTrue(timer.isFinished());
     }
@@ -49,10 +39,10 @@ class TimerTest {
     void elapsedTimeIsCappedByDefaultAndStopsAdvancingOnceFinished() {
         timer.start(0.75f);
 
-        timer.update();
-        timer.update();
+        timer.update(FRAME);
+        timer.update(FRAME);
         assertEquals(0.75f, timer.getElapsedTime(), 1e-6, "1 s elapsed, capped to the aimed time");
-        timer.update();
+        timer.update(FRAME);
         assertEquals(0.75f, timer.getElapsedTime(), 1e-6);
     }
 
@@ -61,8 +51,8 @@ class TimerTest {
         timer.setElapsedTimeCapped(false);
         timer.start(0.75f);
 
-        timer.update();
-        timer.update();
+        timer.update(FRAME);
+        timer.update(FRAME);
 
         assertEquals(1f, timer.getElapsedTime(), 1e-6);
         assertTrue(timer.isFinished());
@@ -71,23 +61,23 @@ class TimerTest {
     @Test
     void stoppedTimerKeepsItsTimeUntilRestarted() {
         timer.start(10f);
-        timer.update();
+        timer.update(FRAME);
 
         timer.stop();
         assertTrue(timer.isStopped());
-        timer.update();
+        timer.update(FRAME);
         assertEquals(0.5f, timer.getElapsedTime(), 1e-6);
 
         timer.restart();
-        timer.update();
+        timer.update(FRAME);
         assertEquals(1f, timer.getElapsedTime(), 1e-6);
     }
 
     @Test
     void resetStartBeginsAgain() {
         timer.start(1f);
-        timer.update();
-        timer.update();
+        timer.update(FRAME);
+        timer.update(FRAME);
         assertTrue(timer.isFinished());
 
         timer.resetStart();
@@ -100,14 +90,14 @@ class TimerTest {
     @Test
     void resetStopLeavesTheTimerStoppedAndNotStarted() {
         timer.start(1f);
-        timer.update();
+        timer.update(FRAME);
 
         timer.resetStop();
 
         assertFalse(timer.isStarted());
         assertTrue(timer.isStopped());
         assertEquals(0f, timer.getElapsedTime());
-        timer.update();
+        timer.update(FRAME);
         assertEquals(0f, timer.getElapsedTime());
     }
 
@@ -130,7 +120,7 @@ class TimerTest {
     @Test
     void aTimerAimingAtZeroFinishesAtTheFirstUpdate() {
         timer.start(0f);
-        timer.update();
+        timer.update(FRAME);
         assertTrue(timer.isFinished());
     }
 }

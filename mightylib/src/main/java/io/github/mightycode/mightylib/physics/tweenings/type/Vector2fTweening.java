@@ -22,11 +22,11 @@ public final class Vector2fTweening extends Tweening<Vector2f> {
     }
 
     @Override
-    public void update() {
+    public void update(float seconds) {
         Vector2f beginningValue = this.beginningValue;
         Vector2f valuesRange = this.valuesRange;
 
-        updateBase();
+        updateBase(seconds);
 
         if (isInverseThisFrame()){
             beginningValue = this.endingValue;

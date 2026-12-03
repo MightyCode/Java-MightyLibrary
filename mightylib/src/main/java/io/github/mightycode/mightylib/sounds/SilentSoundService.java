@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
@@ -33,8 +34,14 @@ public final class SilentSoundService implements ISoundService {
         return source;
     }
 
+    /** The waiting sources move by the duration of the last tick of the engine of the current thread. */
     @Override
     public void lateUpdate() {
+        lateUpdate(GameTime.DeltaTime());
+    }
+
+    /** The waiting sources move by this time, in seconds: a source starts once its delay is passed. */
+    public void lateUpdate(float seconds) {
         // The ended ones first: a sound that is not owned is seen playing during one tick
         for (int i = sources.size() - 1; i >= 0; --i) {
             SilentSoundSource source = sources.get(i);
@@ -46,7 +53,7 @@ public final class SilentSoundService implements ISoundService {
             if (source.waiting == null)
                 continue;
 
-            source.waiting.updateTimer();
+            source.waiting.updateTimer(seconds);
             if (source.waiting.isTimerFinished())
                 source.start(gainTree.gain(source.getGainNodeName()));
         }

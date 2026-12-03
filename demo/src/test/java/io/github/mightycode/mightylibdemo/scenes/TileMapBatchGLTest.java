@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -99,22 +98,16 @@ class TileMapBatchGLTest {
                     assertSamePicture(expected, runner.captureDrawing(centered::display), SAME_PICTURE, at + " alone");
 
                     Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                    EngineStats.endSecond(1, 1, 0, 0);
-                    runner.captureDrawing(leftUp::display);
-                    EngineStats.endSecond(1, 1, 0, 0);
-                    double leftUpDrawn = EngineStats.toJson().getDouble("tilesDrawnPerFrame");
-                    CapturedDrawing batched = runner.captureDrawing(centered::display);
-                    EngineStats.endSecond(1, 1, 0, 0);
-                    JSONObject stats = EngineStats.toJson();
+                    double leftUpDrawn = runner.countersOf(() -> runner.captureDrawing(leftUp::display))
+                            .getDouble("tilesDrawnPerFrame");
+                    CapturedDrawing[] batched = new CapturedDrawing[1];
+                    JSONObject stats = runner.countersOf(() -> batched[0] = runner.captureDrawing(centered::display));
                     assertEquals(leftUpDrawn, stats.getDouble("tilesDrawnPerFrame"), 0.0, at + ": tiles written");
-                    assertSamePicture(expected, batched, BATCHED_PICTURE, at + " batched");
+                    assertSamePicture(expected, batched[0], BATCHED_PICTURE, at + " batched");
                 }
                 // Zoomed in: tiles left out, others written
                 look(camera, screen, mapSize, views[1]);
-                EngineStats.endSecond(1, 1, 0, 0);
-                runner.captureDrawing(centered::display);
-                EngineStats.endSecond(1, 1, 0, 0);
-                JSONObject stats = EngineStats.toJson();
+                JSONObject stats = runner.countersOf(() -> runner.captureDrawing(centered::display));
                 assertTrue(stats.getDouble("tilesCulledPerFrame") > 0, stats.toString());
                 assertTrue(stats.getDouble("tilesDrawnPerFrame") > 0, stats.toString());
             } finally {
@@ -169,11 +162,9 @@ class TileMapBatchGLTest {
                     for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.ORPHAN, EBatch2DMode.RING,
                             EBatch2DMode.INSTANCED}) {
                         Views.engine().setBatch2DMode(mode);
-                        EngineStats.endSecond(1, 1, 0, 0);
-                        CapturedDrawing batched = runner.captureDrawing(map::display);
+                        CapturedDrawing[] batched = new CapturedDrawing[1];
+                        JSONObject stats = runner.countersOf(() -> batched[0] = runner.captureDrawing(map::display));
                         // The tiles written and those left out are the tiles of the map
-                        EngineStats.endSecond(1, 1, 0, 0);
-                        JSONObject stats = EngineStats.toJson();
                         double total = stats.getDouble("tilesCulledPerFrame") + stats.getDouble("tilesDrawnPerFrame");
                         if (tileCount[0] < 0)
                             tileCount[0] = total;
@@ -184,7 +175,7 @@ class TileMapBatchGLTest {
                             assertEquals(0, stats.getDouble("tilesDrawnPerFrame"), mode.toString());
                         else
                             assertTrue(stats.getDouble("tilesDrawnPerFrame") > 0, mode.toString());
-                        assertSamePicture(alone, batched, BATCHED_PICTURE,
+                        assertSamePicture(alone, batched[0], BATCHED_PICTURE,
                                 mode + " at " + view[0] + ", " + view[1] + " zoom " + view[2] + " rotation " + view[3]);
                     }
                 }

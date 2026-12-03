@@ -90,7 +90,7 @@ public final class TestEngine implements AutoCloseable {
     private Engine engine;
     private Views.Scope scope;
     private SceneRunner runner;
-    // Read by GameTime from any thread (workers included)
+    // Read by the time of the engine (GameTime)
     private final AtomicLong clock = new AtomicLong();
     private boolean owner;
     // The thread that started the engine (its main thread): the only one that may drive or close it
@@ -173,7 +173,6 @@ public final class TestEngine implements AutoCloseable {
         }
 
         clock.set(NANOS_PER_SECOND);
-        KitTimeAccess.setClock(clock::get);
         // Only the simulated inputs: a mouse moved or a key pressed at the machine during the tests changes nothing
         KitInputAccess.setRealDevicesIgnored(true);
 
@@ -181,6 +180,8 @@ public final class TestEngine implements AutoCloseable {
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
+            // The time of the engine starts from the manual clock
+            KitTimeAccess.setClock(engine, clock::get);
             scope = Views.enter(engine);
             status = headless ? KitEngineAccess.setupHeadless(engine, sink) : KitEngineAccess.setup(engine);
         } catch (RuntimeException | Error e) {
@@ -405,7 +406,7 @@ public final class TestEngine implements AutoCloseable {
         return runner;
     }
 
-    /** The time of the manual clock, in seconds (GameTime.currentTime reads it). */
+    /** The time of the manual clock, in seconds (the time of the engine reads it: GameTime.CurrentTime at a tick). */
     public float time() {
         return (float) ((double) clock.get() / NANOS_PER_SECOND);
     }
@@ -462,7 +463,6 @@ public final class TestEngine implements AutoCloseable {
                 if (scope != null)
                     scope.close();
                 KitEngineAccess.resetProcessState();
-                KitTimeAccess.reset();
                 KitInputAccess.setRealDevicesIgnored(false);
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion

@@ -75,6 +75,11 @@ final class BatchPictures {
             return runner.captureDrawing(drawing);
         }
 
+        // The bytes the action sent to buffers of the GPU (meshes and batch)
+        long uploadedBy(Runnable action) {
+            return runner.countersOf(action).getLong("bufferUploadBytesPerSecond");
+        }
+
         // The picture drawn alone (mode OFF) is the picture of every batched mode
         void assertEveryModeDrawsTheSame(Runnable drawing) {
             Scene scene = runner.scene();

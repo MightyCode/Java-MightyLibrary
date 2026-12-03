@@ -1,12 +1,9 @@
 package io.github.mightycode.mightylib.physics.tweenings.type;
 
-import io.github.mightycode.mightylib.main.utils.GameTimeControl;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.Tweening;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -14,22 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 // A frame lasts half a second: a tweening of two seconds ends at the fourth update
 class FloatTweeningTest {
     private static final float EPS = 1e-4f;
+    private static final float FRAME = 0.5f;
 
-    @BeforeEach
-    void halfASecondPerFrame() {
-        GameTimeControl.setDeltaTime(0.5f);
-    }
-
-    @AfterEach
-    void noTimeAnymore() {
-        GameTimeControl.reset();
-    }
-
-    // The value after each of the next frames
+    // The value after each of the next frames of half a second
     private static float[] run(FloatTweening tweening, int frames) {
+        return run(tweening, frames, FRAME);
+    }
+
+    // The value after each of the next frames of this duration
+    private static float[] run(FloatTweening tweening, int frames, float frame) {
         float[] values = new float[frames];
         for (int i = 0; i < frames; ++i) {
-            tweening.update();
+            tweening.update(frame);
             values[i] = tweening.value();
         }
         return values;
@@ -145,7 +138,7 @@ class FloatTweeningTest {
         FloatTweening tweening = new FloatTweening();
         tweening.initTwoValue(0f, 3f, 8f);
 
-        tweening.update();
+        tweening.update(FRAME);
 
         assertEquals(8f, tweening.value(), EPS);
         assertTrue(tweening.finished());
@@ -153,19 +146,17 @@ class FloatTweeningTest {
 
     @Test
     void theLastFrameIsCappedWhenTheOptionWasNeverSet() {
-        GameTimeControl.setDeltaTime(0.75f);
         FloatTweening tweening = new FloatTweening();
         tweening.initTwoValue(2f, 0f, 10f);
 
-        assertArrayEquals(new float[]{3.75f, 7.5f, 10f}, run(tweening, 3), EPS);
+        assertArrayEquals(new float[]{3.75f, 7.5f, 10f}, run(tweening, 3, 0.75f), EPS);
     }
 
     @Test
     void theLastFrameOfADirectTweeningIsCapped() {
-        GameTimeControl.setDeltaTime(0.75f);
         FloatTweening tweening = twoSeconds(ETweeningOption.Direct);
 
-        assertArrayEquals(new float[]{3.75f, 7.5f, 10f}, run(tweening, 3), EPS);
+        assertArrayEquals(new float[]{3.75f, 7.5f, 10f}, run(tweening, 3, 0.75f), EPS);
     }
 
     @Test
@@ -188,8 +179,8 @@ class FloatTweeningTest {
         byDefault.setTweeningValues(ETweeningType.Back, ETweeningBehaviour.In);
         byDefault.initTwoValue(2f, 0f, 10f);
 
-        withSwing.update();
-        byDefault.update();
+        withSwing.update(FRAME);
+        byDefault.update(FRAME);
 
         assertTrue(withSwing.value() < byDefault.value(), "a bigger swing goes further back");
     }

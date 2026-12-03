@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.text;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -91,7 +92,7 @@ public final class Text extends MeshRenderer {
             computeRightUpPosition();
 
         if (charPositions != null && charPositions.length >= SIZE_COORDINATES)
-            DrawnTexts.record(text, charPositions[0] + position().x, charPositions[1] + position().y,
+            Engine.current().drawnTexts().record(text, charPositions[0] + position().x, charPositions[1] + position().y,
                     rectangleSize.x - padding.x - padding.z, rectangleSize.y - padding.y - padding.w, fontSize);
 
         super.display();

@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.game.TileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -132,14 +131,6 @@ class TileMapLayersGLTest {
         });
     }
 
-    // The bytes the action sent to buffers of the GPU
-    private static long uploadedBy(Runnable action) {
-        EngineStats.endSecond(1, 1, 0, 0);
-        action.run();
-        EngineStats.endSecond(1, 1, 0, 0);
-        return EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
-    }
-
     // Tile types of the map: 0 the first tile of the tileset (red), -1 empty. Nothing to clear: each renderer follows
     // the version of the tiles of the map
     @Test
@@ -151,7 +142,7 @@ class TileMapLayersGLTest {
                 map.setTileType(0, 0, 0, 2);
                 // Not yet: the renderers are built again by their update
                 assertEquals(5 * TILE_INDICES, fixture.indices("Back"));
-                assertTrue(uploadedBy(fixture.layers::update) > 0, "built again");
+                assertTrue(fixture.capture.uploadedBy(fixture.layers::update) > 0, "built again");
                 assertEquals(6 * TILE_INDICES, fixture.indices("Back"));
                 assertEquals(TILE_INDICES, fixture.indices("Front"));
                 CapturedDrawing changed = fixture.draw(fixture.layers::display);
@@ -159,8 +150,8 @@ class TileMapLayersGLTest {
                 assertColor(BLUE, fixture.tile(changed, 0, 0), "changed tile");
                 assertColor(BLUE, fixture.tile(changed, 1, 0), "Front kept");
 
-                assertEquals(0, uploadedBy(fixture.layers::update), "no change: nothing built again");
-                assertEquals(0, uploadedBy(fixture.layers::update), "no change: nothing built again");
+                assertEquals(0, fixture.capture.uploadedBy(fixture.layers::update), "no change: nothing built again");
+                assertEquals(0, fixture.capture.uploadedBy(fixture.layers::update), "no change: nothing built again");
 
                 map.setTileType(1, 1, 0, -1);
                 fixture.layers.update();

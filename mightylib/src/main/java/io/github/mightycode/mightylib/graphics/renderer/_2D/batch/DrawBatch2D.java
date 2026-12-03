@@ -10,9 +10,10 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
@@ -278,7 +279,7 @@ public final class DrawBatch2D {
         if (drawCount == MAX_DRAWS) {
             // The batch stays started: the state asked by the caller stays valid
             current.countBarrier(CAUSE_FULL, sortKey != null);
-            EngineStats.countBatchBarrier();
+            Engine.current().stats().countBatchBarrier();
             send(false);
         }
 
@@ -997,7 +998,7 @@ public final class DrawBatch2D {
 
         if (drawCount > 0) {
             current.countBarrier(cause, sortKey != null);
-            EngineStats.countBatchBarrier();
+            Engine.current().stats().countBatchBarrier();
         }
         send(true);
     }
@@ -1016,7 +1017,7 @@ public final class DrawBatch2D {
     void endView() {
         send(true);
 
-        EngineStats.countViewCull(current.cullTested, current.culled, current.cullNoBounds);
+        Engine.current().stats().countViewCull(current.cullTested, current.culled, current.cullNoBounds);
         last.copyFrom(current);
         current.clear();
         shownFrame = backend.frame();
@@ -1091,7 +1092,7 @@ public final class DrawBatch2D {
         drawnInstances.position(0).limit(drawnInstanceBytes);
         long sentBytes = vertices.limit() + (long) drawnIndices.limit() * Integer.BYTES + drawnInstanceBytes;
         current.bytesSent += sentBytes;
-        EngineStats.countBatchBytes(sentBytes);
+        Engine.current().stats().countBatchBytes(sentBytes);
         try {
             uploader.upload(vertices, drawnIndices, drawnInstances);
         } finally {
@@ -1123,8 +1124,9 @@ public final class DrawBatch2D {
 
         current.drawCalls += runCount;
         ++current.flushes;
-        EngineStats.countBatchFlushes(runCount);
-        EngineStats.countBatchedDraws(drawCount);
+        EngineStats stats = Engine.current().stats();
+        stats.countBatchFlushes(runCount);
+        stats.countBatchedDraws(drawCount);
         return sentBytes;
     }
 

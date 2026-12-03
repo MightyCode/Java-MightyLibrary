@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import org.joml.Vector3f;
@@ -38,19 +37,11 @@ class MeshUploadGLTest {
         return renderer;
     }
 
-    // The bytes the drawing sent to buffers of the GPU (meshes and batch)
-    private static long uploadedBy(Runnable drawing) {
-        EngineStats.endSecond(1, 1, 0, 0);
-        drawing.run();
-        EngineStats.endSecond(1, 1, 0, 0);
-        return EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
-    }
-
     // The picture of the last drawAndUpload
     private CapturedDrawing picture;
 
     private long drawAndUpload(Capture capture, Scene scene, MeshRenderer renderer) {
-        return uploadedBy(() -> picture = capture.draw(renderer::display));
+        return capture.uploadedBy(() -> picture = capture.draw(renderer::display));
     }
 
     private static void assertSamePicture(Capture capture, CapturedDrawing expected, CapturedDrawing actual,
@@ -71,7 +62,7 @@ class MeshUploadGLTest {
                 CapturedDrawing wanted = picture;
 
                 // Two updates before the draw: nothing sent until it, then the last values once
-                long beforeDraw = uploadedBy(() -> {
+                long beforeDraw = capture.uploadedBy(() -> {
                     updated.getMesh().updateVbo(JUNK, 0);
                     updated.getMesh().updateVbo(SLANTED, 0);
                 });
@@ -90,7 +81,8 @@ class MeshUploadGLTest {
                 assertSamePicture(capture, wanted, picture, SAME);
 
                 // Without copy on the CPU: sent at the update
-                assertEquals(JUNK.length * Float.BYTES, uploadedBy(() -> expected.getMesh().updateVbo(JUNK, 0)));
+                assertEquals(JUNK.length * Float.BYTES,
+                        capture.uploadedBy(() -> expected.getMesh().updateVbo(JUNK, 0)));
 
                 expected.unload();
                 updated.unload();

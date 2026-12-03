@@ -31,9 +31,15 @@ public final class Timer {
     }
 
 
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update(){
+        update(GameTime.DeltaTime());
+    }
+
+    /** Moves by this time, in seconds, once started and until stopped or finished. */
+    public void update(float seconds){
         if (!stopped && !finished && started){
-            elapsedTime += GameTime.DeltaTime();
+            elapsedTime += seconds;
 
             if (elapsedTime >= aimedTime){
                 if (elapsedTimeCapped)

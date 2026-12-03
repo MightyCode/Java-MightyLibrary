@@ -1,13 +1,17 @@
 package io.github.mightycode.mightylib.graphics.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+// The cache counts the changes in the stats of the engine of the thread
+@ExtendWith(BareEngineExtension.class)
 class GLStateCacheTest {
     private static final int TEXTURE_2D = 0x0DE1;
     private static final int CUBE_MAP = 0x8513;

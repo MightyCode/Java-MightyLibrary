@@ -72,7 +72,7 @@ public final class Animation {
     }
 
 
-    // Moves by the time of the tick (GameTime.DeltaTime)
+    /** Moves by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update(){
         update(GameTime.DeltaTime());
     }

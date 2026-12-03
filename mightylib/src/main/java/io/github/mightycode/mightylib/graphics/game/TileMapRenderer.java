@@ -1,12 +1,12 @@
 package io.github.mightycode.mightylib.graphics.game;
 
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.map.*;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -71,8 +71,8 @@ public final class TileMapRenderer extends MeshRenderer {
             return animation;
         }
 
-        void update(){
-            countTime += GameTime.DeltaTime();
+        void update(float seconds){
+            countTime += seconds;
             oldTileId = animation.getTileId(currentFrame);
 
             while (countTime > animation.getTime(currentFrame)) {
@@ -316,7 +316,7 @@ public final class TileMapRenderer extends MeshRenderer {
         int firstRow = visibleRange[2], lastRow = visibleRange[3];
         int total = rowStarts[rowStarts.length - 1];
         if (firstColumn > lastColumn || firstRow > lastRow) {
-            EngineStats.countTiles(total, 0);
+            Engine.current().stats().countTiles(total, 0);
             return true;
         }
 
@@ -352,7 +352,7 @@ public final class TileMapRenderer extends MeshRenderer {
             }
         }
         batch.endDraw();
-        EngineStats.countTiles(total - written / NUMBER_INDICES, written / NUMBER_INDICES);
+        Engine.current().stats().countTiles(total - written / NUMBER_INDICES, written / NUMBER_INDICES);
         return true;
     }
 
@@ -382,7 +382,13 @@ public final class TileMapRenderer extends MeshRenderer {
                 builtRows, visibleRange, 2);
     }
 
+    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
     public void update(){
+        update(GameTime.DeltaTime());
+    }
+
+    /** Builds the tiles again when the map changed, moves the animated tiles by this time, in seconds. */
+    public void update(float seconds){
         // Reloaded: built again from the new version (same atlas objects), once the atlas texture shows it.
         // Meanwhile, the previous tiles stay with the previous texture, the animations wait.
         if (tilemap.getVersion() != tileMapVersion) {
@@ -399,7 +405,7 @@ public final class TileMapRenderer extends MeshRenderer {
 
         // Every animation must advance each tick, otherwise they drift apart
         for (AnimatedTile animatedTile : animatedTiles) {
-            animatedTile.update();
+            animatedTile.update(seconds);
 
             if (animatedTile.hasBeenUpdated()) {
                 updateAnimatedTileTexture(animatedTile);

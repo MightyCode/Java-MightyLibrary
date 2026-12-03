@@ -131,7 +131,7 @@ public final class GLGenCom extends BaseCommand {
 
         JSONArray texts = new JSONArray();
         StringBuilder message = new StringBuilder();
-        for (DrawnTexts.Entry entry : DrawnTexts.last()) {
+        for (DrawnTexts.Entry entry : Views.engine().drawnTexts().last()) {
             if (filter != null && !entry.text().contains(filter))
                 continue;
 

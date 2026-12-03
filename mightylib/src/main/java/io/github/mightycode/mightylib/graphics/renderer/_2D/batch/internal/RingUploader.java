@@ -2,7 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.lwjgl.system.MemoryUtil;
 
@@ -99,7 +99,7 @@ final class RingUploader implements IBatchUploader {
         indexStart = start + vertexBytes;
         instanceStart = indexStart + indexBytes;
         head = start + size;
-        EngineStats.countBufferUpload(size);
+        Engine.current().stats().countBufferUpload(size);
         if (Logger.isGLErrorCheck())
             Logger.CheckOpenGLError("Upload of a 2D batch in the ring");
     }
@@ -152,13 +152,13 @@ final class RingUploader implements IBatchUploader {
 
     @Override
     public void draw(BatchFormat format, int firstIndex, int indexCount) {
-        EngineStats.countDrawCall();
+        Engine.current().stats().countDrawCall();
         arrays.draw(format, blockStart, indexStart + (long) firstIndex * Integer.BYTES, indexCount);
     }
 
     @Override
     public void drawInstances(BatchFormat format, int firstByte, int count) {
-        EngineStats.countDrawCall();
+        Engine.current().stats().countDrawCall();
         arrays.drawInstances(format, instanceStart + firstByte, count);
     }
 

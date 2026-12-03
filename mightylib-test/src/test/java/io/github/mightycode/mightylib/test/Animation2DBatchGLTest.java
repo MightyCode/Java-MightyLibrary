@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationData;
@@ -139,15 +138,14 @@ class Animation2DBatchGLTest {
                 Animation animation = animator.getCurrentAnimation();
 
                 try {
-                    // The first pass grows the buffers of the batch; the counters of the second and the end of the
-                    // batch are outside the measure (what the batch sends at its end is dropped from the counters)
-                    EngineStats.endSecond(1, 1, 0, 0);
-                    Allocations.assertNoAllocationPerOperation(count -> changeFrames(animation, renderer, count), () -> {
-                        EngineStats.endSecond(1, 1, 0, 0);
-                        long uploaded = EngineStats.toJson().getLong("bufferUploadBytesPerSecond");
+                    // The counters of the frame changes only: what the batch sends at its end (the after of each
+                    // run) is outside them. Reading them costs the same in each run, whatever the number of changes
+                    long[] uploaded = new long[1];
+                    Allocations.assertNoAllocationPerOperation(count -> uploaded[0] = runner
+                            .countersOf(() -> changeFrames(animation, renderer, count))
+                            .getLong("bufferUploadBytesPerSecond"), () -> {
                         BatchAccess.drawBatch().endView(scene.batch2D());
-                        EngineStats.endSecond(1, 1, 0, 0);
-                        assertEquals(0, uploaded, "the mesh sends nothing while batched");
+                        assertEquals(0, uploaded[0], "the mesh sends nothing while batched");
                     }, 1000);
                 } finally {
                     renderer.unload();
