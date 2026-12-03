@@ -205,7 +205,7 @@ public final class ShaderService implements IShaderService {
     }
 
     private static void checkMainThread() {
-        if (!MainThread.isMainThread())
+        if (!MainThread.IsMainThread())
             throw new IllegalStateException("The defines of the shaders change on the main thread");
     }
 }

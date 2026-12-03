@@ -417,9 +417,9 @@ public final class GLContext {
     }
 
     private void deleteOwned(String operation, Runnable deletion) {
-        if (Logger.isGLErrorCheck() && !MainThread.isMainThread())
+        if (Logger.isGLErrorCheck() && !MainThread.IsMainThread())
             throw new IllegalStateException(operation + " called from thread " + Thread.currentThread().getName()
-                    + ", GL calls must run on the main thread (MainThread.execute)");
+                    + ", GL calls must run on the main thread (MainThread.Execute)");
         if (destroyed)
             return;
 

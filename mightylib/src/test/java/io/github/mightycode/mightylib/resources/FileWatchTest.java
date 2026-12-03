@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.data.JSONFile;
 import io.github.mightycode.mightylib.resources.data.JSONLoader;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -29,6 +31,7 @@ import static io.github.mightycode.mightylib.resources.DataType.TYPE_SET_UP.THRE
 import static org.junit.jupiter.api.Assertions.*;
 
 /** Hot reload on file change: FileChangeDetector alone, then the ResourceWatcher with FakeData. */
+@ExtendWith(BareEngineExtension.class)
 class FileWatchTest {
     @TempDir
     Path folder;

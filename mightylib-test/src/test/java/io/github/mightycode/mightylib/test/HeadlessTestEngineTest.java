@@ -140,7 +140,7 @@ class HeadlessTestEngineTest {
 
         // No main thread anymore: any thread is accepted, as before any engine
         AtomicReference<Boolean> otherThreadIsMain = new AtomicReference<>();
-        Thread other = new Thread(() -> otherThreadIsMain.set(MainThread.isMainThread()));
+        Thread other = new Thread(() -> otherThreadIsMain.set(MainThread.IsMainThread()));
         other.start();
         other.join();
         assertTrue(otherThreadIsMain.get());

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.main.Workers;
 import org.json.JSONObject;
@@ -86,6 +87,9 @@ class ResourceScheduler {
 
     private final Resources resources;
     private final int maxNumberOfWorkers;
+    // The main thread of the engine that creates the resources (on its thread); null without engine: the check of the
+    // caller then (MainThread.IsMainThread)
+    private final MainThread mainThread;
 
     // Any thread -> main thread: calls from workers and ends of worker steps
     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
@@ -105,11 +109,13 @@ class ResourceScheduler {
     ResourceScheduler(Resources resources, int maxNumberOfWorkers) {
         this.resources = resources;
         this.maxNumberOfWorkers = Math.max(1, maxNumberOfWorkers);
+        Engine engine = Engine.currentOrNull();
+        mainThread = engine != null ? engine.mainThread() : null;
     }
 
     // Any thread: run now on the main thread, posted to it otherwise
     void runOnMainThread(Runnable task) {
-        if (MainThread.isMainThread())
+        if (mainThread != null ? mainThread.isCurrent() : MainThread.IsMainThread())
             task.run();
         else
             inbox.add(task);

@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.ListError;
-import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.KitTimeAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -283,7 +282,7 @@ public final class TestEngine implements AutoCloseable {
     }
 
     private boolean isLoadingDone() {
-        return engine.resources().finishedCurrentLoading() && MainThread.pendingTasks() == 0
+        return engine.resources().finishedCurrentLoading() && engine.mainThread().pendingTasks() == 0
                 && !KitEngineAccess.isAnySceneLoading(engine)
                 && (headless || !engine.glResources().hasElementsToLoad());
     }

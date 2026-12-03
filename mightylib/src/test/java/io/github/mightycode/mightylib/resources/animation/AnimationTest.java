@@ -1,9 +1,11 @@
 package io.github.mightycode.mightylib.resources.animation;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -13,6 +15,7 @@ import static io.github.mightycode.mightylib.resources.animation.AnimationResour
 import static org.junit.jupiter.api.Assertions.*;
 
 // The player of an animation without engine: frames, speed, loop, end, setFrame, fallback while loading
+@ExtendWith(BareEngineExtension.class)
 class AnimationTest {
     @TempDir
     Path folder;
@@ -197,12 +200,22 @@ class AnimationTest {
         assertFalse(animation.isAnimationFinished());
     }
 
-    // Without time, the animation reads the engine of the thread: none here
+    // Without time, the animation reads the engine of the thread: none on a thread of the game
     @Test
     void updateWithoutTimeNeedsAnEngine() throws InterruptedException {
         Animation animation = walk(false);
 
-        assertThrows(IllegalStateException.class, animation::update);
+        Throwable[] error = new Throwable[1];
+        Thread withoutEngine = new Thread(() -> {
+            try {
+                animation.update();
+            } catch (Throwable e) {
+                error[0] = e;
+            }
+        });
+        withoutEngine.start();
+        withoutEngine.join();
+        assertInstanceOf(IllegalStateException.class, error[0]);
         assertEquals(0, animation.getCurrentFrame());
     }
 

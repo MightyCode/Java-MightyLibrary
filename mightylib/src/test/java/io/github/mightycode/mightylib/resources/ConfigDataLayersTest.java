@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.ManualExecutor;
 import io.github.mightycode.mightylib.main.PlayerData;
@@ -22,6 +23,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -43,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * ConfigData: defaults of the engine and the game merged deeply, the player's layer above them (configs/ of its data
  * folder), written atomically, read again when a file changes.
  */
+@ExtendWith(BareEngineExtension.class)
 class ConfigDataLayersTest {
     private static final String NAME = "test/display";
 

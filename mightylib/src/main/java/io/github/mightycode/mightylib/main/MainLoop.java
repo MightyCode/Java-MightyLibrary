@@ -111,7 +111,7 @@ public final class MainLoop {
                 config.getInGameLoadingShare(), engine.isAnySceneLoading());
 
         engine.resources().processUntil(loadingDeadline);
-        MainThread.process(frameDeadline);
+        engine.mainThread().process(frameDeadline);
         if (windowed)
             engine.glResources().process(loadingDeadline);
 

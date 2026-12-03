@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.data.JSONFile;
 import io.github.mightycode.mightylib.resources.data.JSONLoader;
@@ -8,6 +9,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The sources of the resources belong to each Resources, given at its construction
+@ExtendWith(BareEngineExtension.class)
 class ResourcesSourcesTest {
     @TempDir
     Path first;

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
 import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
 import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
 import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
@@ -19,10 +20,12 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 // The command debugdraw: on, off, clear, the drawings of each view by lifetime
+@ExtendWith(BareEngineExtension.class)
 class DebugDrawComTest {
     private static final Color4f WHITE = new Color4f(1f, 1f, 1f, 1f);
 

@@ -1,8 +1,9 @@
 package io.github.mightycode.mightylib.graphics.color;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
-import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -12,6 +13,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import org.json.JSONObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -23,6 +25,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The settings of the picture read from the configuration mightylib/display, the player's written to its layer
+@ExtendWith(BareEngineExtension.class)
 class ColorServiceConfigTest {
     @TempDir
     Path game;

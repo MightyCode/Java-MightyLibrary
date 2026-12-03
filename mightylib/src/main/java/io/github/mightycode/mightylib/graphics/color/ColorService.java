@@ -160,7 +160,7 @@ public final class ColorService implements IColorService {
     }
 
     private static void checkMainThread() {
-        if (!MainThread.isMainThread())
+        if (!MainThread.IsMainThread())
             throw new IllegalStateException("The colors of the engine change on the main thread");
     }
 }

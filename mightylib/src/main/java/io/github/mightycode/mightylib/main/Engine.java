@@ -147,6 +147,14 @@ public final class Engine implements IView {
     /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
     public DrawnTexts drawnTexts() { return drawnTexts; }
 
+    // The queue of the main thread of this engine; its thread is set by the setup
+    private final MainThread mainThread = new MainThread();
+    // Counted among the running engines of the process, from the start of the setup to the end of the shutdown
+    private boolean running;
+
+    /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
+    public MainThread mainThread() { return mainThread; }
+
     // ---- Engine of the thread ----
 
     private static final ThreadLocal<Engine> CURRENT = new ThreadLocal<>();
@@ -487,6 +495,11 @@ public final class Engine implements IView {
     private int setupCore(IGLElementSink headlessSink) {
         // Before anything that reads the engine of the thread (time, counters)
         bindThread();
+        if (!running) {
+            running = true;
+            EngineProcess.engineStarted();
+        }
+        mainThread.setCurrent();
         headless = headlessSink != null;
         problems.install();
         if (!underTest)
@@ -500,7 +513,6 @@ public final class Engine implements IView {
         // The uncaught exceptions of the threads of the game too, unless it handles them itself
         EngineThreads.installDefaultHandler();
         config.validate(!headless);
-        MainThread.setCurrentAsMain();
         Workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()));
         if (config.isLogFile(underTest)) {
@@ -886,6 +898,10 @@ public final class Engine implements IView {
         } finally {
             threadBinding.close();
             threadBinding = null;
+            if (running) {
+                running = false;
+                EngineProcess.engineStopped();
+            }
         }
     }
 
@@ -917,7 +933,9 @@ public final class Engine implements IView {
             resourceSources.close();
 
         // Tasks still waiting can free GL objects: run them while the context exists
-        MainThread.processAll();
+        mainThread.processAll();
+        // The last pass: a task posted from now on (a worker that ends late) is dropped, counted at the end
+        mainThread.close();
 
         contexts.unload();
 
@@ -948,6 +966,11 @@ public final class Engine implements IView {
         // Strict mode: a hook that failed while stopping did not stop the release, it fails the exit
         if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())
             status = ListError.LIFECYCLE_HOOK_FAIL;
+
+        // Expected when a loading ends late: no problem, a detail
+        int dropped = mainThread.droppedTasks();
+        if (dropped > 0)
+            Logger.Debug(Logger.CATEGORY_ENGINE, dropped + " task(s) posted to the main thread after its last pass, dropped");
 
         if (status != ListError.NO_ERROR)
             Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);

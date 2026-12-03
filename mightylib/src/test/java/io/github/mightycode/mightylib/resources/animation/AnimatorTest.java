@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.resources.animation;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -11,6 +13,7 @@ import static io.github.mightycode.mightylib.resources.animation.AnimationResour
 import static org.junit.jupiter.api.Assertions.*;
 
 // The animations of an Animator without engine: current animation, names, changes, speeds
+@ExtendWith(BareEngineExtension.class)
 class AnimatorTest {
     @TempDir
     Path folder;

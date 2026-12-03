@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.TestFiles;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.LoaderTestAccess;
@@ -16,6 +17,7 @@ import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.ALC11;
@@ -34,6 +36,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * the pom of the module), which plays without a sound card or a sound server. A sound of the test files is loaded into
  * an OpenAL buffer; the sources wait for their delay, keep their own settings, follow the gain tree; no ERROR.
  */
+@ExtendWith(BareEngineExtension.class)
 class OpenALSoundServiceTest {
     // The time of one tick, given to the services
     private static final float TICK = 1f / 60f;
