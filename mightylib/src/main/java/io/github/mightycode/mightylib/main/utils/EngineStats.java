@@ -133,30 +133,53 @@ public final class EngineStats {
         maxSwapMs = 0;
     }
 
+    /** One draw call sent to OpenGL (glDraw*). */
     public void countDrawCall() { ++drawCalls; }
+
+    /** One shader program bound (glUseProgram). */
     public void countProgramBind() { ++programBinds; }
+
+    /** One uniform value sent to a program (glUniform*). */
     public void countUniformUpload() { ++uniformUploads; }
+
+    /** One texture bound to a texture unit. */
     public void countTextureBind() { ++textureBinds; }
-    // An OpenGL state change sent, or skipped because the context already had it (GLStateCache)
+
+    /** One OpenGL state change sent to the context (blend, depth, culling...). */
     public void countGLStateChange() { ++glStateChanges; }
+
+    /** One OpenGL state change not sent, because the context already had it. */
     public void countGLStateSkipped() { ++glStateChangesSkipped; }
+
+    /** Bytes sent to buffers of the GPU (glBufferData, glBufferSubData, mapped ranges). */
     public void countBufferUpload(long bytes) { bufferUploadBytes += bytes; }
+
     // Called by the main loop around Engine.displayWindows
     void countRenderNanos(long nanos) { renderNanos += nanos; }
-    // A flush of a 2D batch: its draw calls, and the draws they gathered
+
+    /** A flush of a 2D batch: the draw calls it sent. */
     public void countBatchFlushes(int drawCalls) { batchFlushes += drawCalls; }
+
+    /** A flush of a 2D batch: the draws its draw calls gathered. */
     public void countBatchedDraws(int draws) { batchedDraws += draws; }
-    // A barrier that sent the waiting draws of a 2D batch
+
+    /** A barrier that sent the waiting draws of a 2D batch before their time. */
     public void countBatchBarrier() { ++batchBarriers; }
-    // Bytes of vertices, indices and instances a flush sent
+
+    /** Bytes of vertices, indices and instances a flush of a 2D batch sent. */
     public void countBatchBytes(long bytes) { batchBytes += bytes; }
-    // The view culling of a 2D batch for a frame of its view
+
+    /**
+     * The view culling of a 2D batch for one frame of its view: the draws tested against the view, those left out,
+     * and those without a box (always drawn).
+     */
     public void countViewCull(int tested, int culled, int noBounds) {
         viewCullTested += tested;
         viewCulled += culled;
         viewCullNoBounds += noBounds;
     }
-    // The tiles of a map left out of its draw (outside the view), and written
+
+    /** The tiles of a map left out of its draw (outside the view), and those written. */
     public void countTiles(int culled, int drawn) {
         tilesCulled += culled;
         tilesDrawn += drawn;
@@ -196,9 +219,16 @@ public final class EngineStats {
         drawCalls = programBinds = uniformUploads = textureBinds = bufferUploadBytes = glStateChanges = glStateChangesSkipped = 0;
     }
 
+    /** Frames displayed during the last full second. */
     public int getFps() { return fps; }
+
+    /** Ticks run during the last full second. */
     public int getTps() { return tps; }
+
+    /** Mean CPU time of a frame of the last full second, in milliseconds, without the buffer swap. */
     public double getFrameMs() { return frameMs; }
+
+    /** Mean CPU time of a tick of the last full second, in milliseconds. */
     public double getTickMs() { return tickMs; }
 
     /**
