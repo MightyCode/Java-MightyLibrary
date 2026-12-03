@@ -19,6 +19,9 @@ public final class MainUtilsAccess {
 
         // 1 / TPS of the configuration, set by the setup
         void setFixedDeltaTime(GameTime time, float seconds);
+
+        // At the end of the setup: the first tick measures from there, not from the creation of the engine
+        void restart(GameTime time);
     }
 
     public interface IStatsAccess {

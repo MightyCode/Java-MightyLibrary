@@ -46,6 +46,11 @@ public final class GameTime {
         public void setFixedDeltaTime(GameTime time, float seconds) {
             time.fixedDeltaTime = seconds;
         }
+
+        @Override
+        public void restart(GameTime time) {
+            time.restart();
+        }
     }
 
     // The time starts now, from the clock as it is
@@ -117,6 +122,12 @@ public final class GameTime {
         currentTime = now;
     }
 
+    // The time starts again from the clock as it is: the next tick measures from now, not from what came before
+    private void restart() {
+        currentTime = clock.getAsLong();
+        deltaTime = 0;
+    }
+
     // Test access (package-private): the test kit reaches it through a bridge in this package
 
     // Replaces the source of the time (nanoseconds) and restarts the time from it
@@ -124,7 +135,6 @@ public final class GameTime {
         if (newClock == null)
             throw new IllegalArgumentException("No clock given to the time of the engine");
         clock = newClock;
-        currentTime = clock.getAsLong();
-        deltaTime = 0;
+        restart();
     }
 }

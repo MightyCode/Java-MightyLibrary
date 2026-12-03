@@ -62,6 +62,23 @@ class GameTimeTest {
         assertThrows(IllegalArgumentException.class, () -> time.setClock(null));
     }
 
+    // The end of the setup: what passed before is not the duration of the first tick
+    @Test
+    void aRestartForgetsTheTimePassedBeforeIt() {
+        now.addAndGet(5 * SECOND);
+        tick();
+        now.addAndGet(2 * SECOND);
+
+        MainUtilsAccess.time().restart(time);
+
+        assertEquals(17f, time.currentTime(), 1e-6);
+        assertEquals(0f, time.deltaTime());
+        assertEquals(0f, time.sinceLastTick());
+        now.addAndGet(SECOND / 10);
+        tick();
+        assertEquals(0.1f, time.deltaTime(), 1e-6);
+    }
+
     @Test
     void twoTimesAreIndependent() {
         AtomicLong other = new AtomicLong(0);

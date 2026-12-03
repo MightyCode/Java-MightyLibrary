@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.GameTimeTestAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -216,6 +218,34 @@ class HeadlessEngineTest {
         assertNull(Engine.currentOrNull());
         assertThrows(IllegalStateException.class, Engine::current);
         assertThrows(IllegalStateException.class, GameTime::DeltaTime);
+    }
+
+    // A setup that lasts 5 seconds of the clock: the first tick measures from its end, not from the creation
+    @Test
+    void theFirstTickDoesNotLastTheSetup(@TempDir Path resources) {
+        AtomicLong clock = new AtomicLong(1_000_000_000L);
+        ServiceKey<CountingService> slow = ServiceKey.of(Identifier.of("slow", "start"), CountingService.class);
+        Engine started = start(resources, config -> config.addPlugin(new IPlugin() {
+            @Override
+            public String namespace() {
+                return "slow";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.services().register(slow, created -> {
+                    GameTimeTestAccess.setClock(created.time(), clock::get);
+                    clock.addAndGet(5_000_000_000L);
+                    return new CountingService();
+                });
+            }
+        }));
+
+        assertEquals(0f, started.time().deltaTime());
+        assertEquals(0f, started.time().sinceLastTick());
+        clock.addAndGet(20_000_000L);
+        MainLoop.tick(started);
+        assertEquals(0.02f, started.time().deltaTime(), 1e-6);
     }
 
     @Test

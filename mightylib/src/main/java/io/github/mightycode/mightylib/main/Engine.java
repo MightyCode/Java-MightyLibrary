@@ -124,7 +124,8 @@ public final class Engine implements IView {
     // Inside glfwPollEvents, see isPollingEvents
     private boolean pollingEvents;
 
-    // The time starts with the engine; its tick is set by the setup from the configuration
+    // The time exists with the engine (the test kit sets its clock before the setup); the setup sets its tick from the
+    // configuration, then restarts it at its end
     private final GameTime time = MainUtilsAccess.time().create(System::nanoTime, 1f / 60f);
 
     Engine(EngineConfig config) {
@@ -435,7 +436,15 @@ public final class Engine implements IView {
         if (status != ListError.NO_ERROR)
             return status;
 
-        return setupWindow();
+        status = setupWindow();
+        if (status == ListError.NO_ERROR)
+            startTime();
+        return status;
+    }
+
+    // The time runs from the end of the setup: the first tick does not last the whole start (window, plugins, loading)
+    private void startTime() {
+        MainUtilsAccess.time().restart(time);
     }
 
     /**
@@ -452,6 +461,7 @@ public final class Engine implements IView {
             return status;
 
         loadResources();
+        startTime();
         return ListError.NO_ERROR;
     }
 
