@@ -232,7 +232,7 @@ public final class ConfigData extends SingleSourceDataType {
     }
 
     private void checkMainThread() {
-        if (!MainThread.isMainThread())
+        if (!MainThread.IsMainThread())
             throw new IllegalStateException("The configuration " + getDataName() + " changes on the main thread");
     }
 

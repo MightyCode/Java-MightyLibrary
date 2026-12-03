@@ -263,7 +263,7 @@ class HeadlessEngineTest {
         assertTrue(errors.stream().anyMatch(entry -> entry.message().startsWith("Uncaught exception on the main thread")
                 && entry.error() != null && "main".equals(entry.error().getMessage())), errors.toString());
         // Everything freed: the workers are stopped, the thread is no more bound
-        assertEquals(0, Workers.getThreadCount());
+        assertEquals(0, Workers.ThreadCount());
         assertNull(Engine.currentOrNull());
     }
 
@@ -272,7 +272,7 @@ class HeadlessEngineTest {
     // Holds the only worker until released: the operations of the player data wait behind it
     private static CountDownLatch blockTheWorker() {
         CountDownLatch release = new CountDownLatch(1);
-        Workers.execute(() -> {
+        Workers.Execute(() -> {
             try {
                 release.await();
             } catch (InterruptedException e) {
@@ -355,7 +355,7 @@ class HeadlessEngineTest {
                 && entry.message().contains("a.txt")), problems.toString());
         assertFalse(Files.exists(player.resolve("a.txt")));
         // A refused operation does not start the workers again
-        assertEquals(0, Workers.getThreadCount());
+        assertEquals(0, Workers.ThreadCount());
     }
 
     @Test

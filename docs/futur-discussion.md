@@ -27,3 +27,4 @@ Déjà dans le moteur (ne pas reproposer) : A*, Dijkstra, tweens, son positionn�
 - **Aucune allocation par frame** (pools, réutilisation) comme règle générale, pas seulement pour les particules.
 - **Texte avancé** : polices de secours (accents, CJK), texte enrichi (couleurs, icônes de touches), dialogues lettre par lettre.
 - **Accessibilité** : sous-titres, taille du texte, modes daltoniens (remappage déjà prévu).
+- **Partage du pool des workers entre moteurs** : le pool du processus a la taille du plus grand quota (`EngineConfig.maxThreads`), pas leur somme ; un moteur qui occupe tous les threads par des tâches longues fait attendre les autres (serveur et client dans un processus, éditeur à plusieurs moteurs). Pistes : pool à la somme des quotas plafonnée, part garantie par moteur, priorités ou groupes de tâches (comme les groupes de `WorkerThreadPool` de Godot).

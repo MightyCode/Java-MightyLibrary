@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.data.JSONLoader;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
 import io.github.mightycode.mightylib.resources.internal.BatchResources;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.ByteArrayOutputStream;
@@ -27,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Each test checks that a data is loaded if and only if it is referenced, and that no FakeData saw an
  * inconsistency (double load, unload while not loaded, load before a dependency...).
  */
+@ExtendWith(BareEngineExtension.class)
 abstract class ResourcesTestBase {
     protected static final long PUMP_TIMEOUT_MILLISECONDS = 10_000;
     protected static final int WORKERS = 4;

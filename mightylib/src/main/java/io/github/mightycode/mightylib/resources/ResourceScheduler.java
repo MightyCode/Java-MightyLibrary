@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.main.Workers;
 import org.json.JSONObject;
@@ -11,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
 
 /**
  * The queues of the loading pipeline: what other threads post to the main thread, the data to update, the steps run
@@ -86,6 +88,11 @@ class ResourceScheduler {
 
     private final Resources resources;
     private final int maxNumberOfWorkers;
+    // The main thread of the engine that creates the resources (on its thread); null without engine: the check of the
+    // caller then (MainThread.IsMainThread)
+    private final MainThread mainThread;
+    // The workers of that engine; without engine, those of the caller (Workers.Executor)
+    private final Executor workers;
 
     // Any thread -> main thread: calls from workers and ends of worker steps
     private final ConcurrentLinkedQueue<Runnable> inbox = new ConcurrentLinkedQueue<>();
@@ -105,11 +112,14 @@ class ResourceScheduler {
     ResourceScheduler(Resources resources, int maxNumberOfWorkers) {
         this.resources = resources;
         this.maxNumberOfWorkers = Math.max(1, maxNumberOfWorkers);
+        Engine engine = Engine.currentOrNull();
+        mainThread = engine != null ? engine.mainThread() : null;
+        workers = engine != null ? engine.workers().executor() : Workers.Executor();
     }
 
     // Any thread: run now on the main thread, posted to it otherwise
     void runOnMainThread(Runnable task) {
-        if (MainThread.isMainThread())
+        if (mainThread != null ? mainThread.isCurrent() : MainThread.IsMainThread())
             task.run();
         else
             inbox.add(task);
@@ -279,12 +289,12 @@ class ResourceScheduler {
             Runnable run = step.run;
             if (background) {
                 ++runningBackgroundSteps;
-                Workers.execute(() -> {
+                workers.execute(() -> {
                     run.run();
                     inbox.add(() -> --runningBackgroundSteps);
                 });
             } else {
-                Workers.execute(run);
+                workers.execute(run);
             }
         }
     }

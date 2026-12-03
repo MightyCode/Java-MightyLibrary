@@ -183,7 +183,7 @@ class ProblemsKitTest {
     @Test
     void errorOfAWorkerCountsInTheCurrentTest() throws Exception {
         try (TestEngine engine = started()) {
-            Workers.run(() -> Logger.Error(CATEGORY, "from a worker")).get(10, TimeUnit.SECONDS);
+            Workers.Run(() -> Logger.Error(CATEGORY, "from a worker")).get(10, TimeUnit.SECONDS);
 
             AssertionError failure = engine.endTest(false);
             assertNotNull(failure);

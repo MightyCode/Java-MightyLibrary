@@ -22,8 +22,8 @@ class ResourcesManualTest extends ResourcesTestBase {
         all.add(first);
 
         FakeData[] registered = new FakeData[2];
-        CompletableFuture<Void> a = Workers.run(() -> registered[0] = resources.addOwnedResource(FakeData.class, first, "modelA"));
-        CompletableFuture<Void> b = Workers.run(() -> registered[1] = resources.addOwnedResource(FakeData.class,
+        CompletableFuture<Void> a = Workers.Run(() -> registered[0] = resources.addOwnedResource(FakeData.class, first, "modelA"));
+        CompletableFuture<Void> b = Workers.Run(() -> registered[1] = resources.addOwnedResource(FakeData.class,
                 new FakeData(THREAD_CONTEXT, "owned"), "modelB"));
         CompletableFuture.allOf(a, b).get(5, TimeUnit.SECONDS);
         pump();

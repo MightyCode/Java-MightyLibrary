@@ -45,7 +45,7 @@ import java.util.regex.Pattern;
  *
  * <p>The futures complete on a worker: what the game chains to them (thenRun, whenComplete…) runs there, or at once
  * on the calling thread if the future is already done. To touch the scene or OpenGL, go back to the main thread
- * (MainThread.execute), or check isDone in update.
+ * (MainThread.Execute), or check isDone in update.
  *
  * <p>The engine has one, Engine.playerData(), and waits for its operations when it stops, after the scenes, the
  * services and the hooks of the plugins (they may still write): an operation asked later is refused. Another one on
@@ -68,14 +68,14 @@ public final class PlayerData {
     private boolean closed;
 
     /**
-     * The data of the player in this folder (relative to the working folder, or absolute), written by the workers.
-     * The engine creates its own: Engine.playerData().
+     * The data of the player in this folder (relative to the working folder, or absolute), written by the workers of
+     * the engine of the caller ({@link Workers#Executor()}). The engine creates its own: Engine.playerData().
      */
     public PlayerData(Path folder) {
-        this(folder, Workers.executor());
+        this(folder, Workers.Executor());
     }
 
-    // Tests: an executor that runs the operations when the test wants
+    // The engine: its own workers. Tests: an executor that runs the operations when the test wants
     PlayerData(Path folder, Executor executor) {
         this.folder = Objects.requireNonNull(folder, "folder").toAbsolutePath().normalize();
         this.executor = Objects.requireNonNull(executor, "executor");
@@ -120,7 +120,7 @@ public final class PlayerData {
     /**
      * Writes this text (UTF-8) in the file, its folders created. The future completes once the file holds this
      * content or a newer one; it fails with the IOException (and a WARNING) if the file can't be written. It
-     * completes on a worker: go back to the main thread (MainThread.execute) for the scene or OpenGL.
+     * completes on a worker: go back to the main thread (MainThread.Execute) for the scene or OpenGL.
      */
     public CompletableFuture<Void> write(String path, String content) {
         Objects.requireNonNull(content, "content");

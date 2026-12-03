@@ -1,14 +1,16 @@
 package io.github.mightycode.mightylib.graphics.color;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
-import java.util.concurrent.atomic.AtomicReference;
 
 import static io.github.mightycode.mightylib.graphics.color.ERenderColorSpace.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The mode of a draw: renderer, then view, then engine (INHERIT or null takes the level above)
+@ExtendWith(BareEngineExtension.class)
 class ColorSpaceTest {
     private static final ERenderColorSpace[] LEVELS = { null, INHERIT, LINEAR, GAMMA };
 
@@ -64,17 +66,9 @@ class ColorSpaceTest {
         assertThrows(IllegalArgumentException.class, () -> service.setColorSpace(INHERIT));
         assertEquals(LINEAR, service.colorSpace());
 
-        AtomicReference<Throwable> error = new AtomicReference<>();
-        Thread other = new Thread(() -> {
-            try {
-                service.setColorSpace(GAMMA);
-            } catch (Throwable e) {
-                error.set(e);
-            }
-        });
-        other.start();
-        other.join();
-        assertInstanceOf(IllegalStateException.class, error.get());
+        // Another thread of the engine (a worker)
+        Throwable error = MainThreadTestAccess.onOtherThreadOfTheEngine(() -> service.setColorSpace(GAMMA));
+        assertInstanceOf(IllegalStateException.class, error);
         assertEquals(LINEAR, service.colorSpace());
     }
 }

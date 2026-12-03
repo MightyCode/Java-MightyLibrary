@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.cubemap;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -7,6 +8,7 @@ import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
@@ -23,6 +25,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /** The cubemaps: six faces found by folder, in the order of GL, a missing face named, a fallback. No OpenGL. */
+@ExtendWith(BareEngineExtension.class)
 class CubeMapLoaderTest {
     @TempDir
     Path folder;

@@ -61,9 +61,9 @@ public final class GenDeleteResources {
 
     // GL objects only exist in the context of the main thread: a call from a worker fails or corrupts the driver state
     private static void CheckMainThread(String operation) {
-        if (Logger.isGLErrorCheck() && !MainThread.isMainThread())
+        if (Logger.isGLErrorCheck() && !MainThread.IsMainThread())
             throw new IllegalStateException(operation + " called from thread " + Thread.currentThread().getName()
-                    + ", GL calls must run on the main thread (MainThread.execute)");
+                    + ", GL calls must run on the main thread (MainThread.Execute)");
     }
 
     // Vertex arrays, framebuffers and renderbuffers belong to the context that created them (the current one)

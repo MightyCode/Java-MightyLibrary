@@ -274,7 +274,7 @@ public final class Window {
             return;
 
         displayWaitsRestore = false;
-        MainThread.execute(() -> {
+        MainThread.Execute(() -> {
             if (info.isWindowCreated())
                 place();
         });

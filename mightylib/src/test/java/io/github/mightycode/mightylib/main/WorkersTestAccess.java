@@ -4,17 +4,16 @@ package io.github.mightycode.mightylib.main;
 public final class WorkersTestAccess {
     private WorkersTestAccess() {}
 
-    // The default pool has (cores - 2) threads: tests that count on parallel tasks must not depend on the machine
-    public static synchronized void ensureThreads(int count) {
-        if (Workers.getThreadCount() >= count)
-            return;
-
-        Workers.stop();
-        Workers.start(count);
+    // The default quota is (cores - 2): tests that count on parallel tasks of the engine bound to the test thread
+    // (BareEngineExtension) must not depend on the machine
+    public static void ensureThreads(int count) {
+        Workers workers = Engine.current().workers();
+        if (workers.quota() < count)
+            workers.start(count);
     }
 
-    // A test that created the pool stops it: the next engine starts its own with its maxThreads
+    // A test that created the pool without a running engine stops it: each test class starts without pool
     public static void stop() {
-        Workers.stop();
+        EngineProcess.stopPoolWithoutEngine();
     }
 }

@@ -2,11 +2,13 @@ package io.github.mightycode.mightylib.graphics.shader;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -19,6 +21,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ExtendWith(BareEngineExtension.class)
 class ShaderServiceTest {
     // The batch programs of the lists of these tests have a format
     private static final Map<String, BatchFormat> FORMATS = Map.of("sprite", BatchFormats.SPRITE,
@@ -301,18 +304,10 @@ class ShaderServiceTest {
     @Test
     void definesChangeOnTheMainThreadOnly(@TempDir Path root) throws Exception {
         ShaderService service = counting(root);
-        Throwable[] error = new Throwable[1];
-        Thread other = new Thread(() -> {
-            try {
-                service.setDefine("A", "1");
-            } catch (Throwable e) {
-                error[0] = e;
-            }
-        });
-        other.start();
-        other.join();
+        // Another thread of the engine (a worker)
+        Throwable error = MainThreadTestAccess.onOtherThreadOfTheEngine(() -> service.setDefine("A", "1"));
 
-        assertInstanceOf(IllegalStateException.class, error[0]);
+        assertInstanceOf(IllegalStateException.class, error);
         assertTrue(service.defines().isEmpty());
     }
 }

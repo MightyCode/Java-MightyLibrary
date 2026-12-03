@@ -4,11 +4,13 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ExtendWith(BareEngineExtension.class)
 class ViewsTest {
     private static final class FakeView implements IView {
         @Override public Engine engine() { return null; }
@@ -119,7 +121,7 @@ class ViewsTest {
         AtomicReference<IView> seenByTask = new AtomicReference<>();
 
         try (Views.Scope ignored = Views.enter(view)) {
-            MainThread.execute(() -> seenByTask.set(Views.current()));
+            MainThread.Execute(() -> seenByTask.set(Views.current()));
         }
 
         // Run later, outside any view: the task still gets its own
@@ -132,7 +134,7 @@ class ViewsTest {
     void aTaskPostedWithoutViewRunsWithoutView() {
         AtomicReference<Throwable> seenByTask = new AtomicReference<>();
 
-        MainThread.execute(() -> {
+        MainThread.Execute(() -> {
             try {
                 Views.current();
             } catch (Throwable e) {

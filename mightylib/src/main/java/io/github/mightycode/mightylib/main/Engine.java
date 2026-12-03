@@ -52,7 +52,6 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
-import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
@@ -130,6 +129,7 @@ public final class Engine implements IView {
 
     Engine(EngineConfig config) {
         this.config = config;
+        workers = new Workers(this, config.getMaxThreads());
     }
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
@@ -146,6 +146,20 @@ public final class Engine implements IView {
 
     /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
     public DrawnTexts drawnTexts() { return drawnTexts; }
+
+    // The queue of the main thread of this engine; its thread is set by the setup
+    private final MainThread mainThread = new MainThread();
+    // Counted among the running engines of the process, from the start of the setup to the end of the shutdown
+    private boolean running;
+
+    /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
+    public MainThread mainThread() { return mainThread; }
+
+    // The worker tasks of this engine, on the pool of the process; its quota is set by the setup
+    private final Workers workers;
+
+    /** The worker tasks of this engine: at most EngineConfig.getMaxThreads at once, this engine bound to their thread. */
+    public Workers workers() { return workers; }
 
     // ---- Engine of the thread ----
 
@@ -347,6 +361,13 @@ public final class Engine implements IView {
 
         @Override
         public LogFile logFile(Engine engine) { return engine.logFile(); }
+
+        @Override
+        public void runBound(Engine engine, Runnable task) {
+            try (ThreadBinding ignored = bind(engine)) {
+                task.run();
+            }
+        }
     }
 
     /**
@@ -487,6 +508,11 @@ public final class Engine implements IView {
     private int setupCore(IGLElementSink headlessSink) {
         // Before anything that reads the engine of the thread (time, counters)
         bindThread();
+        if (!running) {
+            running = true;
+            EngineProcess.engineStarted();
+        }
+        mainThread.setCurrent();
         headless = headlessSink != null;
         problems.install();
         if (!underTest)
@@ -497,12 +523,9 @@ public final class Engine implements IView {
         Logger.SetLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
             Logger.SetLevel(category.getKey(), category.getValue());
-        // The uncaught exceptions of the threads of the game too, unless it handles them itself
-        EngineThreads.installDefaultHandler();
         config.validate(!headless);
-        MainThread.setCurrentAsMain();
-        Workers.start(config.getMaxThreads());
-        playerData = new PlayerData(Path.of(config.getPlayerDataFolder()));
+        workers.start(config.getMaxThreads());
+        playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
@@ -886,6 +909,10 @@ public final class Engine implements IView {
         } finally {
             threadBinding.close();
             threadBinding = null;
+            if (running) {
+                running = false;
+                EngineProcess.engineStopped();
+            }
         }
     }
 
@@ -917,7 +944,9 @@ public final class Engine implements IView {
             resourceSources.close();
 
         // Tasks still waiting can free GL objects: run them while the context exists
-        MainThread.processAll();
+        mainThread.processAll();
+        // The last pass: a task posted from now on (a worker that ends late) is dropped, counted at the end
+        mainThread.close();
 
         contexts.unload();
 
@@ -929,7 +958,8 @@ public final class Engine implements IView {
                         + playerDataShutdownMilliseconds + " ms, the engine stops without it");
         }
 
-        Workers.stop();
+        // Its own tasks only: the pool of the process stops with the last engine
+        workers.stop();
 
         // Terminate GLFW, then free the error callback: also when glfwInit failed (it is set before)
         if (glfwStarted)
@@ -949,6 +979,11 @@ public final class Engine implements IView {
         if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())
             status = ListError.LIFECYCLE_HOOK_FAIL;
 
+        // Expected when a loading ends late: no problem, a detail
+        int dropped = mainThread.droppedTasks();
+        if (dropped > 0)
+            Logger.Debug(Logger.CATEGORY_ENGINE, dropped + " task(s) posted to the main thread after its last pass, dropped");
+
         if (status != ListError.NO_ERROR)
             Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);
         else
@@ -958,7 +993,6 @@ public final class Engine implements IView {
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();
-        EngineThreads.uninstallDefaultHandler();
         // The next engine of the process, or the code without engine, starts from the defaults
         Logger.ResetLevels();
         // Last: everything above, the writes of the player data included, is in the file
