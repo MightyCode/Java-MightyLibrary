@@ -221,9 +221,12 @@ class WorkersTest {
                 errors.get(0).message());
         // The other engine goes on
         assertEquals("other", other.workers().supply(() -> "other").get(WAIT_SECONDS, TimeUnit.SECONDS));
-        Thread.sleep(20);
-        assertEquals(0, dropped.get());
+        // The interrupted task ends on its own thread
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (stopped.workers().runningTasks() > 0 && System.nanoTime() < end)
+            Thread.sleep(1);
         assertEquals(0, stopped.workers().runningTasks());
+        assertEquals(0, dropped.get());
     }
 
     @Test
