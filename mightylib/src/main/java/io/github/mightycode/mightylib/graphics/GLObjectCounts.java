@@ -19,7 +19,10 @@ public final class GLObjectCounts {
         this.group = group;
     }
 
-    /** Number of objects alive of this kind; for the vertex arrays and framebuffers, summed over the windows. */
+    /**
+     * Number of objects alive of this kind; for the vertex arrays, framebuffers and renderbuffers, summed over the
+     * windows.
+     */
     public int count(EGraphicResources type) {
         GLShareGroup current = group.get();
         return current == null ? 0 : current.count(type);

@@ -13,7 +13,8 @@ import static org.lwjgl.opengl.GL13.*;
 /**
  * State shared by the textures (GLResources.shared): the GL textures bound in place of a texture that is not loaded
  * yet (draws nothing instead of failing) or that failed, created at the first use; and frees the pixel buffers of
- * the TextureUploader of the current context's group once nothing is left to send. Deleted with GLResources. Main thread only.
+ * the TextureUploader of the current context's group once nothing is left to send. Deleted with GLResources. Main
+ * thread only.
  */
 final class TexturePlaceholders implements IGLSharedState {
     private int placeholderId = -1;

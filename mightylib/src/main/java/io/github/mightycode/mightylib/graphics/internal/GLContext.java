@@ -31,9 +31,9 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * One OpenGL context: the state that belongs to it and not to the objects shared between the contexts.
  * <p>
  * All the contexts of the engine share their objects with a hidden root context, in its share group (textures,
- * buffers and programs are created once, usable in every window and followed by the GLShareGroup), except the vertex arrays, the framebuffers and the renderbuffers,
- * which each context owns: they are tracked here, and deleted in the context that owns them (immediately when it
- * is current, at its next makeCurrent otherwise). The OpenGL state (capabilities, blend, depth mask, scissor, bound
+ * buffers and programs are created once, usable in every window and followed by the GLShareGroup), except the
+ * vertex arrays, the framebuffers and the renderbuffers, which each context owns: they are tracked here, and deleted
+ * in the context that owns them (immediately when it is current, at its next makeCurrent otherwise). The OpenGL state (capabilities, blend, depth mask, scissor, bound
  * program and textures) is a state of the context too, kept by its GLStateCache.
  * <p>
  * Main thread only. A context is current on the thread that called makeCurrent until another one is there.
