@@ -39,12 +39,17 @@ public final class MainLoop {
      * @throws IllegalStateException when a loop already runs on this thread: use launch there
      */
     public static int run(EngineConfig config) {
+        return run(new Engine(config));
+    }
+
+    // An engine prepared before its setup (tests: hidden windows, silent sound)
+    static int run(Engine engine) {
         if (EngineLoop.currentOrNull() != null)
             throw new IllegalStateException("A loop already runs on this thread (" + Thread.currentThread().getName()
                     + "): add the engine to it by MainLoop.launch");
 
         EngineLoop loop = new EngineLoop(System::nanoTime, Thread::sleep);
-        CompletableFuture<Integer> exit = loop.launch(new EngineEntry(new Engine(config)));
+        CompletableFuture<Integer> exit = loop.launch(new EngineEntry(engine));
         loop.run();
         return exit.join();
     }
@@ -59,12 +64,16 @@ public final class MainLoop {
      * @throws IllegalStateException when no loop runs on this thread: start the first engine by MainLoop.run
      */
     public static CompletableFuture<Integer> launch(EngineConfig config) {
+        return launch(new Engine(config));
+    }
+
+    static CompletableFuture<Integer> launch(Engine engine) {
         EngineLoop loop = EngineLoop.currentOrNull();
         if (loop == null)
             throw new IllegalStateException("No engine loop runs on this thread (" + Thread.currentThread().getName()
                     + "): start the first engine by MainLoop.run, then launch the others from its thread");
 
-        return loop.launch(new EngineEntry(new Engine(config)));
+        return loop.launch(new EngineEntry(engine));
     }
 
     // One tick: time, then update of the engine, with the engine activated and its main window bound. Returns the CPU
