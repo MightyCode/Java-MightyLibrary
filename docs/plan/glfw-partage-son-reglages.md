@@ -167,3 +167,51 @@ Aucune. À la lecture du code de l'étape 3, si un rappel d'entrée ne peut pas 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/glfw-partage`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Fait
+Toutes les étapes 0 à 11, un commit chacune, sur `feature/glfw-partage`.
+- **Réglages par moteur** : le mode, les fenêtres cachées et les périphériques réels ignorés sont des réglages de l'`Engine`. `MainLoop.getMode`, `isDebug` et `setMode` sont supprimés, ainsi que `KitInputAccess`. `RealDevices` ne fait plus que lire le moteur lié au thread.
+- **GLFW du processus** : `GlfwProcess`, avec un seul rappel d'erreur et un thread GLFW. Un moteur à fenêtres lancé sur un autre thread échoue avec `LIBRARIES_LOAD_FAIL`, et une ERROR nomme les deux threads.
+- **Rappels GLFW** : ceux des fenêtres (clavier, souris, taille, réduction, rafraîchissement) s'exécutent sous l'activation du moteur de leur fenêtre. Les connexions des manettes passent par un seul rappel du processus (`GamepadConnections`), donné à chaque moteur.
+- **Activation** : `Engine.Activation` regroupe le moteur du thread, la vue et le contexte OpenAL. Elle entoure le setup, chaque tick et frame, le `shutdown` et les rappels. Le kit active son moteur de `start` à `close`.
+- **Boucle commune** : `EngineLoop`, avec `MainLoop.launch` (rend un `CompletableFuture<Integer>`). Une exception n'arrête que son moteur ; la boucle finit avec le dernier moteur.
+- **Son** : un contexte OpenAL par service, courant pour le thread (`ALC_EXT_thread_local_context`), y compris pour les buffers créés sur les workers. Sans l'extension, le premier service prend le contexte du processus ; les suivants prennent le repli muet.
+- **Ressources uniques** (`EngineProcess`) : dossier du joueur, port de debug et entrée standard.
+- **Commande `engines`** (`DEV`).
+- **Test GL du kit** : `TwoEnginesWindowedGLTest`.
+- **Démo** : `TwoEnginesScene`.
+- **Docs** : `architecture.md`, `debug-tools.md`, `decisions.md`, `later.md`, `current.md`, `CLAUDE.md`, ainsi que la Javadoc d'`Engine` et de `MainLoop`.
+
+### Écarts au plan, et pourquoi
+- **Dispatcher des manettes** : c'est une classe à part, `GamepadConnections`, tenue par `GlfwProcess`, et non du code dans `GlfwProcess`. Elle se teste sans GLFW avec une accroche factice (`IHook`).
+- **Refus du thread GLFW** : pas de nouveau code `ListError`. Le code existant `LIBRARIES_LOAD_FAIL` suffit, puisque c'est GLFW qui ne peut pas servir ce moteur.
+- **Sommeil de la boucle** : 0,7 fois le pas le plus proche, comme l'ancienne boucle, et non le minimum exact des temps restants (`Thread.sleep` peut durer plus longtemps que demandé). Après un `launch`, la boucle ne dort pas : le nouveau moteur est préparé dès le tour suivant.
+- **Port de debug** : il est réservé dans `EngineProcess` avant l'ouverture du serveur, au lieu d'être détecté par l'échec du `bind`. Le WARNING ne vise donc qu'un port tenu par un autre moteur du processus ; un port pris par un autre programme garde le comportement d'avant (port libre suivant). Un port `0` désactive le serveur, comme `-1` : le second moteur de la démo l'utilise.
+- **Son sans l'extension** : le WARNING est celui de la fabrique du service (« The factory of the service … failed »), avec l'`IllegalStateException` qui explique la cause. Il est suivi de la ligne INFO du repli.
+- **Buffers créés sur les workers** : `createBuffer` et `deleteBuffer` rendent le contexte de leur service courant le temps de l'appel. Le plan disait qu'aucun appel AL ne se faisait hors du thread principal, mais `alBufferData` se fait sur les workers (étapes `THREAD_CONTEXT` de `Resources`).
+- **Test GL** : la touche de B passe par le vrai rappel GLFW de la fenêtre de B, appelé depuis un pas de A. A ignore les vrais périphériques, B non : une touche reçue sous l'activation de A serait jetée. B sort avec le code 42, et la seule ERROR attendue est « Exit with error 42 ». Aucun autre problème n'est accepté (WARNING compris, donc aucune fuite GL signalée à l'arrêt de l'un ou l'autre groupe de partage).
+- **`TwoEnginesScene`** : le second moteur démarre sur le menu de la démo, dont les flèches jouent un son, plutôt que sur une scène 2D précise. On peut aussi y choisir n'importe quelle scène.
+- **`MainLoop.run(Engine)`** : surcharge package-private, utilisée par le test GL pour régler le moteur avant son lancement.
+- **États d'un moteur** : `describe()` et la commande `engines` donnent `created`, `setup`, `running` et `stopping`.
+
+### Vérifié, et comment
+- **Tests** : `mvn -o -q test` complet (GL compris) en `BUILD SUCCESS` après chaque étape, avec les tests nouveaux ou adaptés listés dans `CLAUDE.md`. Tests existants adaptés : `HeadlessEngineTest` (moteur lié pendant ses pas seulement, exception par une `EngineLoop`), `TwoEnginesHeadlessTest` (activation de chaque moteur dans `Driven`), `RealDevicesKitTest`.
+- **Construction du manuel** : `python tools/manual.py build` (Javadoc avec doclint, deux langues) passe sans avertissement.
+- **En jeu** (`tools/scenario.py`) :
+  - `Scene2D` : la caméra bouge.
+  - `SoundFormatsScene` : son OpenAL, et `leakcheck` sans fuite.
+  - `TwoEnginesScene` puis `input key L` : `?engines` donne 2 moteurs sur le thread `main`, tous deux en OpenAL, et aucun problème. Le scénario ne se ferme pas seul tant que le second moteur tourne, ce qui est attendu.
+  - `leakcheck TwoEnginesScene` : sans fuite.
+  - `TwoEnginesScene` : la caméra bouge (`input key hold D`, molette).
+- **Couverture** : `python tools/coverage.py` complet, GL compris, avec tous les tests verts après le commit des docs : 84,97 % des lignes (24 658/29 020). Le plancher `tools/coverage_floor.json` reste à 84 (pas encore 85).
+
+### À vérifier à la main
+Dans `TwoEnginesScene` (`python tools/scenario.py "scene TwoEnginesScene" wait-loaded`, ou bien le menu de la démo) :
+1. **Lancement** : L lance le second moteur ; deux fenêtres s'ouvrent.
+2. **Entrées** : les touches et la souris de chaque fenêtre ne vont qu'à son moteur. La caméra ne bouge que dans la fenêtre qui a le focus, et le menu du second ne réagit qu'à sa fenêtre.
+3. **Son** : les deux moteurs jouent du son en même temps (flèches du menu du second, et une scène à son dans le premier).
+4. **Fermeture du second** : fermer la fenêtre du second laisse le premier tourner. Le texte de `TwoEnginesScene` donne son code de sortie, et `?engines` n'en liste plus qu'un.
+5. **Fermeture du premier en dernier** : le processus se termine proprement, sans ERROR dans le journal.
+6. **Manette** : une manette branchée pendant que les deux moteurs tournent est vue par les deux (commande `gamepad` dans chacun).
