@@ -148,7 +148,7 @@ public final class Window {
         });
 
         // Make the OpenGL context current, with the default state of the engine's contexts
-        glContext = GLContext.ofWindow(info.windowName, info.windowId);
+        glContext = GLContext.ofWindow(info.windowName, info.windowId, shareWith);
         glContext.setVsync(display.isVsync());
 
         // Make the window visible (never under the test kit)

@@ -58,7 +58,7 @@ final class BatchPictures {
         @Override public int getRenderTextureId() { return id; }
 
         void delete() {
-            GLContext.forgetTexture(id);
+            GLContext.current().group().forgetTexture(id);
             glDeleteTextures(id);
         }
     }

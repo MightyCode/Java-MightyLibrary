@@ -30,8 +30,8 @@ import static org.lwjgl.system.MemoryUtil.NULL;
 /**
  * One OpenGL context: the state that belongs to it and not to the objects shared between the contexts.
  * <p>
- * All the contexts of the engine share their objects with a hidden root context (textures, buffers and programs
- * are created once and usable in every window), except the vertex arrays, the framebuffers and the renderbuffers,
+ * All the contexts of the engine share their objects with a hidden root context, in its share group (textures,
+ * buffers and programs are created once, usable in every window and followed by the GLShareGroup), except the vertex arrays, the framebuffers and the renderbuffers,
  * which each context owns: they are tracked here, and deleted in the context that owns them (immediately when it
  * is current, at its next makeCurrent otherwise). The OpenGL state (capabilities, blend, depth mask, scissor, bound
  * program and textures) is a state of the context too, kept by its GLStateCache.
@@ -39,14 +39,15 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * Main thread only. A context is current on the thread that called makeCurrent until another one is there.
  */
 public final class GLContext {
-    // Contexts alive, the root included
-    private static final List<GLContext> LIVE = new ArrayList<>();
     // The context current on each thread (glfwMakeContextCurrent is per thread): read at each draw
     private static final ThreadValue<GLContext> CURRENT = new ThreadValue<>();
 
     private final String name;
     private final long windowHandle;
     private final boolean root;
+    // The contexts this one shares its objects with, and those objects
+    private final GLShareGroup group;
+    // Null for a context without OpenGL (tests of the group)
     private final GLCapabilities capabilities;
     // Only set when OpenGL error checks are enabled
     private Callback debugMessageCallback;
@@ -67,20 +68,31 @@ public final class GLContext {
     // Draws asked in this context and not sent yet (the 2D batches), null when nothing batches here
     private IPendingDraws pendingDraws;
 
-    private GLContext(String name, long windowHandle, boolean root) {
+    private GLContext(String name, long windowHandle, boolean root, GLShareGroup group, GLCapabilities capabilities) {
         this.name = name;
         this.windowHandle = windowHandle;
         this.root = root;
-
-        // The context of the window must be current for the capabilities to be created
-        glfwMakeContextCurrent(windowHandle);
-        capabilities = GL.createCapabilities();
+        this.group = group;
+        this.capabilities = capabilities;
         state = new GLStateCache(new GLStateApplier());
-        CURRENT.set(this);
-        LIVE.add(this);
+        group.join(this);
+    }
+
+    // The context of the window, made current on this thread: it must be for the capabilities to be created
+    private static GLContext Create(String name, long windowHandle, boolean root, GLShareGroup group) {
+        glfwMakeContextCurrent(windowHandle);
+        GLContext context = new GLContext(name, windowHandle, root, group, GL.createCapabilities());
+        CURRENT.set(context);
 
         if (Logger.isGLErrorCheck())
-            setupDebugMessages();
+            context.setupDebugMessages();
+        return context;
+    }
+
+    // A context without window nor OpenGL, in the group: never made current, its state never applied (tests of the
+    // group without GL)
+    static GLContext WithoutGL(String name, boolean root, GLShareGroup group) {
+        return new GLContext(name, 0, root, group, null);
     }
 
     /** Hints of the windows of the engine (core profile 3.3, hidden): each window adds its own. */
@@ -97,8 +109,8 @@ public final class GLContext {
     }
 
     /**
-     * The hidden context every window shares its objects with: it lives as long as the engine, so closing any
-     * window leaves the shared objects alive.
+     * The hidden context every window shares its objects with, made current on this thread: it creates the share
+     * group and lives as long as the engine, so closing any window leaves the shared objects alive.
      */
     public static GLContext createRoot() {
         applyWindowHints();
@@ -106,12 +118,15 @@ public final class GLContext {
         if (handle == NULL)
             throw new IllegalStateException("The shared OpenGL context can't be created");
 
-        return new GLContext("root", handle, true);
+        return Create("root", handle, true, new GLShareGroup());
     }
 
-    /** The context of a window just created (shared with the root): made current and given the default GL state. */
-    public static GLContext ofWindow(String name, long windowHandle) {
-        GLContext context = new GLContext(name, windowHandle, false);
+    /**
+     * The context of a window just created shared with the root (it joins its group): made current on this thread
+     * and given the default GL state.
+     */
+    public static GLContext ofWindow(String name, long windowHandle, GLContext root) {
+        GLContext context = Create(name, windowHandle, false, root.group);
         context.applyDefaultState();
         return context;
     }
@@ -321,16 +336,8 @@ public final class GLContext {
 
     public boolean isDestroyed() { return destroyed; }
 
-    // More than one window draws: what a context creates for another one must be flushed to be visible there
-    public static boolean hasSeveralWindows() {
-        int windows = 0;
-        for (GLContext context : LIVE) {
-            if (!context.root)
-                ++windows;
-        }
-
-        return windows > 1;
-    }
+    /** The contexts this one shares its objects with (one per engine), and the shared objects followed. */
+    public GLShareGroup group() { return group; }
 
     // ---- State ----
 
@@ -350,18 +357,6 @@ public final class GLContext {
         state.depthMask(true);
         state.capability(GLStateCache.FRAMEBUFFER_SRGB, false);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    }
-
-    // A program is deleted (its id can be reused): no context considers it bound anymore
-    public static void forgetProgram(int program) {
-        for (GLContext context : LIVE)
-            context.state.forgetProgram(program);
-    }
-
-    // A texture is deleted (its id can be reused): no context considers it bound anymore
-    public static void forgetTexture(int texture) {
-        for (GLContext context : LIVE)
-            context.state.forgetTexture(texture);
     }
 
     // ---- Viewport ----
@@ -445,10 +440,6 @@ public final class GLContext {
 
     public int pendingDeletions() { return deferred.size(); }
 
-    public static List<GLContext> live() {
-        return new ArrayList<>(LIVE);
-    }
-
     // ---- End ----
 
     /** Forget the context: its objects are freed with it. The window is destroyed by the caller afterward. */
@@ -457,7 +448,7 @@ public final class GLContext {
             return;
 
         destroyed = true;
-        LIVE.remove(this);
+        group.leave(this);
         if (pendingDraws != null) {
             IPendingDraws dropped = pendingDraws;
             pendingDraws = null;
@@ -480,9 +471,13 @@ public final class GLContext {
         deferred.clear();
     }
 
-    /** The root has no Window: it destroys its hidden window itself. */
+    /**
+     * The root has no Window: it destroys its hidden window itself, after the contexts of the windows. The share
+     * group ends with it (a WARNING counts the shared objects never deleted).
+     */
     public void destroyRoot() {
         destroy();
+        group.end();
         glfwDestroyWindow(windowHandle);
     }
 }

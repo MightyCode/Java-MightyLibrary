@@ -14,7 +14,6 @@ import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
-import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
@@ -637,11 +636,10 @@ public final class Engine implements IView {
                 + "\n  GL VERSION   : " + glGetString(GL_VERSION)
                 + "\n  GLSL VERSION : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
 
-        GenDeleteResources.Init();
-
         // The batches send the GL elements of their data (textures) during the loading
         glResources = new GLResources(config.getMaxGLUploadMillisecondsPerFrame());
         GraphicsAccess.glResources().setStrict(glResources, isStrictResources());
+        GraphicsAccess.glResources().setShareGroup(glResources, contexts::shareGroupOrNull);
         ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();

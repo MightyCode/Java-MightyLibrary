@@ -1,6 +1,6 @@
 package io.github.mightycode.mightylib.graphics;
 
-import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.resources.DataType;
@@ -56,6 +56,15 @@ public final class GLResources {
     // Strict resources: a GL element that fails is an error, not a warning (its fallback is used either way)
     private volatile boolean strict;
 
+    // The share group of the engine's windows, null without window (set by the engine; none without engine)
+    private Supplier<GLShareGroup> shareGroup = () -> null;
+    private final GLObjectCounts objects = new GLObjectCounts(() -> shareGroup.get());
+
+    /** The OpenGL objects alive in the windows of the engine, by kind (0 without window). Main thread. */
+    public GLObjectCounts objects() {
+        return objects;
+    }
+
     // Strict resources (Resources.setStrict, set by the engine): a GL element that fails is reported as an error
     void setStrict(boolean strict) {
         this.strict = strict;
@@ -105,7 +114,8 @@ public final class GLResources {
         }
 
         // What was sent here is shared with the other windows: their contexts only see it once the commands are issued
-        if (stepDone && GLContext.hasSeveralWindows())
+        GLShareGroup group = shareGroup.get();
+        if (stepDone && group != null && group.hasSeveralWindows())
             glFlush();
     }
 
@@ -257,6 +267,14 @@ public final class GLResources {
 
         @Override
         public IGLElementSink elementSink(GLResources glResources) { return glResources.elementSink; }
+
+        @Override
+        public void setShareGroup(GLResources glResources, Supplier<GLShareGroup> shareGroup) {
+            glResources.shareGroup = shareGroup;
+        }
+
+        @Override
+        public GLShareGroup shareGroup(GLResources glResources) { return glResources.shareGroup.get(); }
     }
 
     private final IGLElementSink elementSink = new IGLElementSink() {

@@ -266,8 +266,7 @@ public class Shader extends GLElement {
 
     private void deleteProgram() {
         if (program != -1) {
-            // The id can be reused by a new program, it must not be considered bound anymore
-            GLContext.forgetProgram(program);
+            // No context considers it bound anymore once deleted (its id can be reused)
             GenDeleteResources.DeleteProgram(program);
             Logger.CheckOpenGLError("Delete program of " + getName() + " (id : " + program + ")");
             program = -1;

@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.GLResources;
-import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources.EGraphicResources;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
@@ -33,14 +32,14 @@ class TextureUnloadGLTest {
         }
     }
 
-    private static int glTextures() {
-        return GenDeleteResources.Count(EGraphicResources.Texture);
+    private static int glTextures(Scene scene) {
+        return glResourcesOf(scene).objects().count(EGraphicResources.Texture);
     }
 
     @Test
     void aTextureKeptAfterItsDataIsUnloadedIsDeletedWhenReleased(SceneRunner runner) {
         inScene(runner, scene -> {
-            int before = glTextures();
+            int before = glTextures(scene);
             Resources resources = resourcesOf(scene);
             GLResources glResources = glResourcesOf(scene);
 
@@ -49,7 +48,7 @@ class TextureUnloadGLTest {
             runner.engine().loadUntilDone();
             TextureData data = get(scene, () -> resources.getResource(TextureData.class, PAINTING));
             assertTrue(data.isLoaded());
-            assertEquals(before + 1, glTextures(), "the texture of the batch");
+            assertEquals(before + 1, glTextures(scene), "the texture of the batch");
 
             // The code shares it, then the batch is unloaded: the data goes, the texture stays for the code
             Texture kept = get(scene, () -> glResources.addElementOrReturnIfPresent(Texture.class, new Texture(data),
@@ -59,12 +58,12 @@ class TextureUnloadGLTest {
             runner.engine().loadUntilDone();
             assertFalse(data.isLoaded(), "the data is unloaded with its batch");
             assertSame(kept, get(scene, () -> glResources.getResource(Texture.class, data.glElementName())));
-            assertEquals(before + 1, glTextures(), "kept by the code");
+            assertEquals(before + 1, glTextures(scene), "kept by the code");
 
             // Released by the code: its GL texture is deleted although its data is already unloaded
             run(scene, () -> glResources.releaseResource(kept));
             assertFalse(kept.isLoaded());
-            assertEquals(before, glTextures(), "the GL texture is deleted");
+            assertEquals(before, glTextures(scene), "the GL texture is deleted");
         });
     }
 
