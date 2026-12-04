@@ -55,6 +55,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
+import io.github.mightycode.mightylib.utils.internal.ThreadValue;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
@@ -163,21 +164,9 @@ public final class Engine implements IView {
 
     // ---- Engine of the thread ----
 
-    private static final ThreadLocal<Engine> CURRENT = new ThreadLocal<>();
-    // The engine last bound and its thread, in one immutable object: read on the hot paths without the ThreadLocal; a
-    // thread that reads the entry of another one sees its thread and asks the ThreadLocal. One per process: two
-    // engines that alternate on their threads go through the ThreadLocal, still right
-    private static Bound lastBound;
-
-    private static final class Bound {
-        final Thread thread;
-        final Engine engine;
-
-        Bound(Thread thread, Engine engine) {
-            this.thread = thread;
-            this.engine = engine;
-        }
-    }
+    // Read on the hot paths: without the ThreadLocal in the common case; two engines that alternate on their threads
+    // go through the ThreadLocal, still right
+    private static final ThreadValue<Engine> CURRENT = new ThreadValue<>();
 
     // The binding of this engine to the thread of its setup, from the start of the setup to the end of the shutdown
     private ThreadBinding threadBinding;
@@ -195,23 +184,13 @@ public final class Engine implements IView {
 
         @Override
         public void close() {
-            bindCurrent(previous);
+            CURRENT.set(previous);
         }
     }
 
     // Binds the engine to the current thread until the binding is closed (try-with-resources)
     static ThreadBinding bind(Engine engine) {
-        Engine previous = CURRENT.get();
-        bindCurrent(engine);
-        return new ThreadBinding(previous);
-    }
-
-    private static void bindCurrent(Engine engine) {
-        if (engine == null)
-            CURRENT.remove();
-        else
-            CURRENT.set(engine);
-        lastBound = new Bound(Thread.currentThread(), engine);
+        return new ThreadBinding(CURRENT.swap(engine));
     }
 
     /**
@@ -232,10 +211,7 @@ public final class Engine implements IView {
 
     /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
     public static Engine currentOrNull() {
-        Bound entry = lastBound;
-        if (entry != null && entry.thread == Thread.currentThread())
-            return entry.engine;
-        return CURRENT.get();
+        return CURRENT.getOrNull();
     }
 
     // The thread of the setup is the one of this engine; called first by the setup and by a shutdown without setup

@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.utils.internal.ThreadValue;
+
 /**
  * The view being run by the current thread. The engine sets it around all the code of a view (init, launch, update,
  * display, unload, commands) and MainThread gives it back to the tasks it runs. There is no default: asking for
@@ -7,20 +9,8 @@ package io.github.mightycode.mightylib.main;
  * another window.
  */
 public final class Views {
-    private static final ThreadLocal<IView> CURRENT = new ThreadLocal<>();
-    // The view last set and its thread, in one immutable object: read at each draw without the ThreadLocal; a thread
-    // that reads the entry of another one sees its thread and asks the ThreadLocal
-    private static Last last;
-
-    private static final class Last {
-        final Thread thread;
-        final IView view;
-
-        Last(Thread thread, IView view) {
-            this.thread = thread;
-            this.view = view;
-        }
-    }
+    // Read at each draw: without the ThreadLocal in the common case
+    private static final ThreadValue<IView> CURRENT = new ThreadValue<>();
 
     private Views() {}
 
@@ -37,22 +27,12 @@ public final class Views {
 
         @Override
         public void close() {
-            set(previous);
+            CURRENT.set(previous);
         }
     }
 
     public static Scope enter(IView view) {
-        IView previous = CURRENT.get();
-        set(view);
-        return new Scope(previous);
-    }
-
-    private static void set(IView view) {
-        if (view == null)
-            CURRENT.remove();
-        else
-            CURRENT.set(view);
-        last = new Last(Thread.currentThread(), view);
+        return new Scope(CURRENT.swap(view));
     }
 
     public static IView current() {
@@ -66,10 +46,7 @@ public final class Views {
 
     // Null when there is none: for the code that only passes the view along (MainThread, Commands)
     public static IView currentOrNull() {
-        Last entry = last;
-        if (entry != null && entry.thread == Thread.currentThread())
-            return entry.view;
-        return CURRENT.get();
+        return CURRENT.getOrNull();
     }
 
     public static Engine engine() {
