@@ -26,12 +26,8 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * borderless). Changing the display keeps the window, its context, its objects and its input callbacks.
  */
 public final class Window {
-    // Test kit: the windows are created and drawn, never shown (process-wide, set before the engine starts)
-    private static volatile boolean hiddenWindows;
-
-    static void setHiddenWindows(boolean hidden) {
-        hiddenWindows = hidden;
-    }
+    // Created and drawn, never shown: the windows of an engine of the test kit (Engine.isHiddenWindows)
+    private final boolean hidden;
 
     private final WindowInfo info;
 
@@ -52,7 +48,8 @@ public final class Window {
 
     public WindowInfo getInfo() { return info; }
 
-    Window(WindowCreationInfo wci){
+    Window(WindowCreationInfo wci, boolean hidden){
+        this.hidden = hidden;
         info = new WindowInfo();
         info.windowId = 0;
 
@@ -154,7 +151,7 @@ public final class Window {
         glContext.setVsync(display.isVsync());
 
         // Make the window visible (never under the test kit)
-        if (!hiddenWindows)
+        if (!hidden)
             glfwShowWindow(info.windowId);
 
         readFramebufferSize();

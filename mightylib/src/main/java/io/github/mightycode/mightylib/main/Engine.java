@@ -118,6 +118,9 @@ public final class Engine implements IView {
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
     private boolean underTest;
     private boolean strictUnderTest;
+    // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
+    private volatile boolean hiddenWindows;
+    private volatile boolean realDevicesIgnored;
     // A window that stops the engine was closed
     private boolean stopRequested;
     // Inside glfwPollEvents, see isPollingEvents
@@ -338,6 +341,9 @@ public final class Engine implements IView {
         public LogFile logFile(Engine engine) { return engine.logFile(); }
 
         @Override
+        public boolean isRealDevicesIgnored(Engine engine) { return engine.realDevicesIgnored; }
+
+        @Override
         public void runBound(Engine engine, Runnable task) {
             try (ThreadBinding ignored = bind(engine)) {
                 task.run();
@@ -472,6 +478,20 @@ public final class Engine implements IView {
     }
 
     // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
+    // Test kit: the windows of this engine are created and drawn, never shown
+    void setHiddenWindows(boolean hidden) {
+        hiddenWindows = hidden;
+    }
+
+    boolean isHiddenWindows() {
+        return hiddenWindows;
+    }
+
+    // Test kit: only the simulated inputs reach this engine, whatever the person at the machine does
+    void setRealDevicesIgnored(boolean ignored) {
+        realDevicesIgnored = ignored;
+    }
+
     boolean isStrictResources() {
         return underTest ? strictUnderTest : config.isStrictResources();
     }
@@ -505,7 +525,6 @@ public final class Engine implements IView {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
         }
-        MainLoop.setMode(config.getMode());
         Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
 
         // Resolved once (the launch option is read and reported once). Without access, the player has no console:
@@ -655,7 +674,7 @@ public final class Engine implements IView {
         sceneManager.init(config.getStartScene().get(), new String[]{"start"});
 
         // The standard input and the debug server only exist in debug mode, never in a test
-        if (MainLoop.isDebug() && !underTest) {
+        if (config.getMode() == EEngineMode.DEBUG && !underTest) {
             commands.startConsole();
 
             int debugServerPort = config.getDebugServerPort();

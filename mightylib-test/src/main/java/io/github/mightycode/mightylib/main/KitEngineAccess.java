@@ -52,14 +52,18 @@ public final class KitEngineAccess {
     }
 
     // Before the setup of an engine with windows: they are created hidden
-    public static void setHiddenWindows(boolean hidden) {
-        Window.setHiddenWindows(hidden);
+    public static void setHiddenWindows(Engine engine, boolean hidden) {
+        engine.setHiddenWindows(hidden);
+    }
+
+    // Before the setup: true, the keyboard, the mouse and the gamepads of the machine are ignored by this engine, only
+    // the simulated inputs count
+    public static void setRealDevicesIgnored(Engine engine, boolean ignored) {
+        engine.setRealDevicesIgnored(ignored);
     }
 
     // Once the engine is stopped: the process-wide state back to the one before any engine
     public static void resetProcessState() {
-        Window.setHiddenWindows(false);
-        MainLoop.setMode(EEngineMode.RELEASE);
         Logger.setGLErrorCheck(true);
     }
 }

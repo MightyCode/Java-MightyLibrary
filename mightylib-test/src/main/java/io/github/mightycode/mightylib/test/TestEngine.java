@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.test;
 
-import io.github.mightycode.mightylib.inputs.KitInputAccess;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -164,21 +163,22 @@ public final class TestEngine implements AutoCloseable {
             config.addPlugin(new SourcesPlugin(sources));
 
         if (!headless) {
-            // Hidden, on a scene without resources: the tests start the scenes they need
-            KitEngineAccess.setHiddenWindows(true);
+            // On a scene without resources: the tests start the scenes they need
             config.setStartScene(EmptyTestScene::new);
             // Never the fullscreen of the game (it would switch the screen of the machine), no wait for the screen
             config.setDisplay(config.getDisplay().setMode(EWindowMode.WINDOWED).setVsync(false));
         }
 
         clock.set(NANOS_PER_SECOND);
-        // Only the simulated inputs: a mouse moved or a key pressed at the machine during the tests changes nothing
-        KitInputAccess.setRealDevicesIgnored(true);
 
         problems.install();
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
+            // Hidden windows; only the simulated inputs: a mouse moved or a key pressed at the machine during the tests
+            // changes nothing
+            KitEngineAccess.setHiddenWindows(engine, !headless);
+            KitEngineAccess.setRealDevicesIgnored(engine, true);
             // The time of the engine starts from the manual clock
             KitTimeAccess.setClock(engine, clock::get);
             scope = Views.enter(engine);
@@ -462,7 +462,6 @@ public final class TestEngine implements AutoCloseable {
                 if (scope != null)
                     scope.close();
                 KitEngineAccess.resetProcessState();
-                KitInputAccess.setRealDevicesIgnored(false);
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion
                 if (temporaryPlayerData)

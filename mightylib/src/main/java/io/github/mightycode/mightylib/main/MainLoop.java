@@ -25,13 +25,6 @@ public final class MainLoop {
         return Math.min(frameDeadline, now + (long) (frameTime * inGameShare));
     }
 
-    // Process-wide: the engine mode is read by code that has no view (logs, debug tables)
-    private static volatile EEngineMode mode = EEngineMode.RELEASE;
-    public static EEngineMode getMode() { return mode; }
-    public static boolean isDebug() { return mode == EEngineMode.DEBUG; }
-
-    static void setMode(EEngineMode newMode) { mode = newMode; }
-
     private MainLoop() {}
 
     /**
@@ -172,7 +165,7 @@ public final class MainLoop {
             if (now - lastSecond >= NANO_IN_SECOND) {
                 MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
 
-                if (isDebug()) {
+                if (config.getMode() == EEngineMode.DEBUG) {
                     window.setTitle(String.format("%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms",
                             config.getProjectName(), stats.getFps(), stats.getTps(),
                             stats.getFrameMs(), stats.getTickMs()));

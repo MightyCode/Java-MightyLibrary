@@ -101,7 +101,7 @@ public final class ContextManager {
             display.setMonitor(defaultMonitor(parentWindowId));
         display = allowedDisplay(null, config.getTitle(), display);
 
-        Window window = new Window(config.toCreationInfo(parentWindowId, display));
+        Window window = new Window(config.toCreationInfo(parentWindowId, display), owner.engine().isHiddenWindows());
         window.createNewWindow(rootGLContext());
         if (!window.getInfo().isWindowCreated())
             return null;

@@ -13,8 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 // A test engine sees only the simulated inputs: what happens at the machine meanwhile (mouse, keys, gamepads) is ignored
 class RealDevicesKitTest {
     @Test
-    void theRealDevicesAreIgnoredWhileATestEngineRuns(@TempDir Path game) {
-        // No check before the engine: the idle engine kept by a @MightySceneTest class of the run may still be open
+    void theRealDevicesAreIgnoredByATestEngine(@TempDir Path game) {
+        // No check before the engine: the idle engine kept by a @MightySceneTest class of the run may still be bound
         // (it ignores the real devices too); starting this one closes it
         try (TestEngine ignored = MightyTest.headless(new EngineConfig().setResourcesFolder(game.toString())).start()) {
             assertTrue(RealDevices.isIgnored());
@@ -22,6 +22,7 @@ class RealDevicesKitTest {
             assertFalse(new GlfwGamepadSource().isPresent(0));
         }
 
+        // A setting of the engine: without engine on the thread, the real devices count
         assertFalse(RealDevices.isIgnored());
     }
 }

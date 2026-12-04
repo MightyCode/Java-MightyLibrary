@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.scenes;
 
 
-import io.github.mightycode.mightylib.main.MainLoop;
+import io.github.mightycode.mightylib.main.EEngineMode;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.main.Context;
@@ -75,7 +75,7 @@ public final class SceneManager implements ISceneManager {
         // Commands come from the console, the debug server or the game, never block here
         engine.commands().processPendingCommands();
 
-        if (MainLoop.isDebug() && mainInputManager.inputPressed(EngineActions.RELOAD_TEXTURE))
+        if (engine.config().getMode() == EEngineMode.DEBUG && mainInputManager.inputPressed(EngineActions.RELOAD_TEXTURE))
             engine.resources().reloadAllOfType(TextureData.class);
     }
 
