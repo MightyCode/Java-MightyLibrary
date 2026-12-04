@@ -79,7 +79,8 @@ import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 
 /**
  * The services shared by everything the engine shows: resources, GL elements, shaders, sounds, and the contexts
- * (a scene and its windows). One per process (GLFW and the sound device are), created and driven by MainLoop.
+ * (a scene and its windows). Created and driven by MainLoop; a process may run several: the engines with windows share
+ * GLFW and its thread (MainLoop.launch adds one to the loop of that thread), each has its own sound context.
  * Code that runs for a view reaches it by Views.engine(); the engine is itself the view of the code that runs
  * outside any scene (start, commands, loading), with the main window.
  */
