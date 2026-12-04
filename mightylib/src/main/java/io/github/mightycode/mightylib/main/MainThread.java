@@ -33,6 +33,11 @@ public final class MainThread {
 
     MainThread() {}
 
+    // The thread of the engine, null before its setup
+    Thread thread() {
+        return thread;
+    }
+
     // Called by the setup of the engine, from the thread that creates its GL context
     void setCurrent() {
         thread = Thread.currentThread();

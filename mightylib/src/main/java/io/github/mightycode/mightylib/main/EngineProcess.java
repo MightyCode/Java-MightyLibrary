@@ -4,7 +4,9 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.EngineThreads;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
@@ -34,10 +36,31 @@ final class EngineProcess {
     private static final Map<Path, Engine> PLAYER_DATA_FOLDERS = new HashMap<>();
     private static final Map<Integer, Engine> DEBUG_PORTS = new HashMap<>();
     private static Engine standardInputReader;
+    // The engines counted, in their order of start (command engines)
+    private static final List<Engine> ENGINES = new ArrayList<>();
 
     private EngineProcess() {}
 
     // At the start of the setup of an engine
+    static synchronized void engineStarted(Engine engine) {
+        ENGINES.add(engine);
+        engineStarted();
+    }
+
+    // At the end of the shutdown of an engine that started
+    static void engineStopped(Engine engine) {
+        synchronized (EngineProcess.class) {
+            ENGINES.remove(engine);
+        }
+        engineStopped();
+    }
+
+    // The engines of the process from the start of their setup to the end of their shutdown, in their order of start
+    static synchronized List<Engine> engines() {
+        return new ArrayList<>(ENGINES);
+    }
+
+    // Counted without engine object (tests)
     static synchronized void engineStarted() {
         // The uncaught exceptions of the threads of the game too, unless it handles them itself
         if (RUNNING_ENGINES.incrementAndGet() == 1)

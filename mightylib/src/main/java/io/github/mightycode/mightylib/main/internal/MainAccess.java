@@ -39,6 +39,13 @@ public final class MainAccess {
         // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process
         Runnable subscribeGamepadConnections(Engine engine, IGamepadConnectionListener listener);
 
+        // The engines of the process from the start of their setup to the end of their shutdown, in their order of start
+        List<Engine> engines();
+
+        // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent), debug port and
+        // folder of the player of the engine, read from any thread
+        JSONObject describe(Engine engine);
+
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);
     }

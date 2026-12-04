@@ -62,6 +62,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.joml.Vector2i;
+import org.json.JSONObject;
 import org.lwjgl.Version;
 
 import java.nio.file.Path;
@@ -120,6 +121,8 @@ public final class Engine implements IView {
     private boolean underTest;
     private boolean strictUnderTest;
     // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
+    // Where the engine is (command engines): setup, running, stopping
+    private volatile String lifecycleState = "created";
     private volatile boolean hiddenWindows;
     private volatile boolean realDevicesIgnored;
     // A window that stops the engine was closed
@@ -382,6 +385,12 @@ public final class Engine implements IView {
         public void runActivated(Engine engine, Runnable task) { RunActivated(engine, task); }
 
         @Override
+        public List<Engine> engines() { return EngineProcess.engines(); }
+
+        @Override
+        public JSONObject describe(Engine engine) { return engine.describe(); }
+
+        @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
             return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
         }
@@ -473,8 +482,12 @@ public final class Engine implements IView {
 
     // Return ListError.NO_ERROR, or the error that prevents the engine from starting. Run with the engine activated
     int setup() {
+        lifecycleState = "setup";
         try (Activation ignored = activate()) {
-            return setupWindowed();
+            int status = setupWindowed();
+            if (status == ListError.NO_ERROR)
+                lifecycleState = "running";
+            return status;
         }
     }
 
@@ -503,6 +516,7 @@ public final class Engine implements IView {
         if (sink == null)
             throw new IllegalArgumentException("A headless engine needs a sink for the GL elements");
 
+        lifecycleState = "setup";
         try (Activation ignored = activate()) {
             int status = setupCore(sink);
             if (status != ListError.NO_ERROR)
@@ -510,6 +524,7 @@ public final class Engine implements IView {
 
             loadResources();
             startTime();
+            lifecycleState = "running";
             return ListError.NO_ERROR;
         }
     }
@@ -550,7 +565,7 @@ public final class Engine implements IView {
     private int setupCore(IGLElementSink headlessSink) {
         if (!running) {
             running = true;
-            EngineProcess.engineStarted();
+            EngineProcess.engineStarted(this);
         }
         mainThread.setCurrent();
         headless = headlessSink != null;
@@ -936,6 +951,30 @@ public final class Engine implements IView {
             context.displayWindows();
     }
 
+    // What the command engines shows of this engine, read from any thread of the process
+    JSONObject describe() {
+        JSONObject json = new JSONObject();
+        json.put("project", config.getProjectName());
+        Thread thread = mainThread.thread();
+        json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
+        json.put("state", lifecycleState);
+        json.put("headless", headless);
+        int windows = 0;
+        for (Context context : contexts.getContexts())
+            windows += context.getWindows().size();
+        json.put("windows", windows);
+        ServiceSet running = services;
+        Object sound = JSONObject.NULL;
+        if (running != null && running.has(EngineServices.SOUND))
+            sound = openAL != null ? "openal" : "silent";
+        json.put("sound", sound);
+        DebugServer server = debugServer;
+        json.put("debugPort", server == null ? JSONObject.NULL : server.getPort());
+        PlayerData data = playerData;
+        json.put("playerData", data == null ? JSONObject.NULL : data.folder().toString());
+        return json;
+    }
+
     // Its main window is the current GL context of the thread (its share group), when it exists: at the start of each
     // step, another engine may have run on the thread before
     void bindMainWindow() {
@@ -967,6 +1006,7 @@ public final class Engine implements IView {
     // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
     // until the very end, even when the release throws
     int shutdown(int status) {
+        lifecycleState = "stopping";
         try {
             try (Activation ignored = activate()) {
                 return release(status);
@@ -975,7 +1015,7 @@ public final class Engine implements IView {
             EngineProcess.releaseResources(this);
             if (running) {
                 running = false;
-                EngineProcess.engineStopped();
+                EngineProcess.engineStopped(this);
             }
         }
     }
