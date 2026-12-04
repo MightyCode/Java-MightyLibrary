@@ -1,17 +1,12 @@
 package io.github.mightycode.mightylib.resources.texture;
 
+import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
 import org.json.JSONObject;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class ETextureUploadTest {
-    @AfterEach
-    void restore() {
-        TextureUploader.setMode(ETextureUpload.DIRECT);
-    }
-
     @Test
     void parseIgnoresCaseAndSpaces() {
         assertEquals(ETextureUpload.PBO, ETextureUpload.parse("pbo"));
@@ -28,20 +23,47 @@ class ETextureUploadTest {
 
     @Test
     void modeCanBeChangedAndNullMeansDirect() {
-        TextureUploader.setMode(ETextureUpload.PBO);
-        assertEquals(ETextureUpload.PBO, TextureUploader.getMode());
+        TextureUploader uploader = new TextureUploader();
+        assertEquals(ETextureUpload.DIRECT, uploader.getMode());
 
-        TextureUploader.setMode(null);
-        assertEquals(ETextureUpload.DIRECT, TextureUploader.getMode());
+        uploader.setMode(ETextureUpload.PBO);
+        assertEquals(ETextureUpload.PBO, uploader.getMode());
+
+        uploader.setMode(null);
+        assertEquals(ETextureUpload.DIRECT, uploader.getMode());
     }
 
     @Test
     void describeStartsAtZeroWhenTheModeIsSet() {
-        TextureUploader.setMode(ETextureUpload.PBO);
-        JSONObject description = TextureUploader.describe();
+        TextureUploader uploader = new TextureUploader();
+        uploader.setMode(ETextureUpload.PBO);
+        JSONObject description = uploader.describe();
 
         assertEquals("PBO", description.getString("mode"));
         assertEquals(0, description.getInt("strips"));
         assertEquals(0, description.getInt("pixelBuffers"));
+    }
+
+    // One uploader per share group (per engine): the mode of one never changes the other
+    @Test
+    void eachShareGroupHasItsOwnUploader() {
+        GLShareGroup first = new GLShareGroup();
+        GLShareGroup second = new GLShareGroup();
+
+        TextureUploader.ofGroup(first).setMode(ETextureUpload.PBO);
+
+        assertSame(TextureUploader.ofGroup(first), TextureUploader.ofGroup(first));
+        assertEquals(ETextureUpload.PBO, TextureUploader.ofGroup(first).getMode());
+        assertEquals(ETextureUpload.DIRECT, TextureUploader.ofGroup(second).getMode());
+    }
+
+    @Test
+    void theMeasuredSpeedIsSmoothed() {
+        TextureUploader uploader = new TextureUploader();
+        double start = uploader.bytesPerMillisecond();
+
+        uploader.measured((long) (start * 2), 1);
+
+        assertEquals(start * 1.3, uploader.bytesPerMillisecond(), 1e-6);
     }
 }

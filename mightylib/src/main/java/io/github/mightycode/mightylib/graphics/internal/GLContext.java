@@ -473,11 +473,15 @@ public final class GLContext {
 
     /**
      * The root has no Window: it destroys its hidden window itself, after the contexts of the windows. The share
-     * group ends with it (a WARNING counts the shared objects never deleted).
+     * group ends with it, the root current (its states delete their objects, then a WARNING counts the shared objects
+     * never deleted).
      */
     public void destroyRoot() {
+        if (!destroyed) {
+            makeCurrent();
+            group.end();
+        }
         destroy();
-        group.end();
         glfwDestroyWindow(windowHandle);
     }
 }

@@ -30,9 +30,6 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
     private static final int MIN_STRIP_BYTES = 256 * 1024;
     private static final int MAX_STRIP_BYTES = 4 * 1024 * 1024;
 
-    // Measured upload speed, shared by all textures, starts with a cautious guess
-    private static double bytesPerMillisecond = 1024 * 1024;
-
     private final TextureData data;
     private int textureId;
     // Rows already sent, for a big texture sent by strips
@@ -273,10 +270,13 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
         long start = System.nanoTime();
         // Its loadingIdle frees the upload buffers once nothing is left to send
         placeholders();
+        // The upload of the engine of the current context: its mode, its buffers, its measured speed
+        TextureUploader uploader = TextureUploader.current();
 
         do {
             double leftMilliseconds = remainingMilliseconds - (System.nanoTime() - start) / 1e6;
-            long stripBytes = (long) Math.max(MIN_STRIP_BYTES, Math.min(MAX_STRIP_BYTES, bytesPerMillisecond * leftMilliseconds));
+            long stripBytes = (long) Math.max(MIN_STRIP_BYTES,
+                    Math.min(MAX_STRIP_BYTES, uploader.bytesPerMillisecond() * leftMilliseconds));
             int rows = (int) Math.max(1, Math.min(height - sentRows, stripBytes / rowBytes));
 
             ByteBuffer strip = data.getData().duplicate();
@@ -284,13 +284,12 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
             strip.limit((sentRows + rows) * rowBytes);
 
             long stripStart = System.nanoTime();
-            TextureUploader.uploadRows(textureType, sentRows, width, rows, strip);
+            uploader.uploadRows(textureType, sentRows, width, rows, strip);
             Logger.CheckOpenGLError("Send texture strip : " + data.getDataName());
             sentRows += rows;
 
-            // Smoothed, a single slow strip must not shrink the next ones too much
             double stripMilliseconds = Math.max(0.01, (System.nanoTime() - stripStart) / 1e6);
-            bytesPerMillisecond = bytesPerMillisecond * 0.7 + ((double) rows * rowBytes / stripMilliseconds) * 0.3;
+            uploader.measured((long) rows * rowBytes, stripMilliseconds);
         } while (sentRows < height && (System.nanoTime() - start) / 1e6 < remainingMilliseconds);
 
         return sentRows;

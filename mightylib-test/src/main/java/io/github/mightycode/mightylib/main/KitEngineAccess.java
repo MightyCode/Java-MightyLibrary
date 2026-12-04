@@ -1,8 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
-import io.github.mightycode.mightylib.resources.texture.ETextureUpload;
-import io.github.mightycode.mightylib.resources.texture.TextureUploader;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.apiguardian.api.API;
 
@@ -63,6 +61,5 @@ public final class KitEngineAccess {
         Window.setHiddenWindows(false);
         MainLoop.setMode(EEngineMode.RELEASE);
         Logger.setGLErrorCheck(true);
-        TextureUploader.setMode(ETextureUpload.DIRECT);
     }
 }

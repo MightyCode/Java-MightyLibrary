@@ -29,7 +29,10 @@ public final class TextureUploadBench {
 
     private TextureUploadBench() {}
 
+    /** Runs the bench in the current context (main thread of an engine with a window). */
     public static JSONObject run() {
+        // The upload of the engine of the current context: its buffers are used, then released
+        TextureUploader uploader = TextureUploader.current();
         TextureUploader.Variant[] variants = TextureUploader.Variant.values();
         JSONArray results = new JSONArray();
 
@@ -45,12 +48,12 @@ public final class TextureUploadBench {
             for (TextureUploader.Variant variant : variants) {
                 calls.add(new ArrayList<>());
                 totals.add(new ArrayList<>());
-                send(variant, pixels, width, height);
+                send(uploader, variant, pixels, width, height);
             }
 
             for (int r = 0; r < REPEATS; ++r) {
                 for (int v = 0; v < variants.length; ++v) {
-                    double[] time = send(variants[v], pixels, width, height);
+                    double[] time = send(uploader, variants[v], pixels, width, height);
                     calls.get(v).add(time[0]);
                     totals.get(v).add(time[1]);
                 }
@@ -69,7 +72,7 @@ public final class TextureUploadBench {
             results.put(line);
         }
 
-        TextureUploader.releaseBuffers();
+        uploader.releaseBuffers();
 
         JSONObject json = new JSONObject();
         json.put("results", results);
@@ -78,7 +81,8 @@ public final class TextureUploadBench {
     }
 
     // { time in the calls, time until the card is done } in milliseconds
-    private static double[] send(TextureUploader.Variant variant, ByteBuffer pixels, int width, int height) {
+    private static double[] send(TextureUploader uploader, TextureUploader.Variant variant, ByteBuffer pixels, int width,
+                                 int height) {
         int texture = GenDeleteResources.GenTexture();
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, texture);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, (ByteBuffer) null);
@@ -96,7 +100,7 @@ public final class TextureUploadBench {
             strip.limit((row + rows) * rowBytes);
 
             long callStart = System.nanoTime();
-            TextureUploader.upload(variant, GL_TEXTURE_2D, row, width, rows, strip);
+            uploader.upload(variant, GL_TEXTURE_2D, row, width, rows, strip);
             callNanos += System.nanoTime() - callStart;
         }
 

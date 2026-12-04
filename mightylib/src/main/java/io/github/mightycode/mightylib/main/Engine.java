@@ -567,7 +567,6 @@ public final class Engine implements IView {
         // The batches send the GL elements of their data (textures) during the loading
         if (headless)
             ResourcesAccess.resources().setGLElementSink(resources, headlessSink);
-        TextureUploader.setMode(config.getTextureUpload());
 
         // Before the scenes and the game: they add their commands to it
         if (maxAccess == null && System.getProperty(EngineConfig.COMMAND_ACCESS_PROPERTY) != null)
@@ -640,6 +639,8 @@ public final class Engine implements IView {
         glResources = new GLResources(config.getMaxGLUploadMillisecondsPerFrame());
         GraphicsAccess.glResources().setStrict(glResources, isStrictResources());
         GraphicsAccess.glResources().setShareGroup(glResources, contexts::shareGroupOrNull);
+        // The share group of the windows exists with the main window: its upload of the textures takes the mode
+        TextureUploader.of(glResources).setMode(config.getTextureUpload());
         ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();

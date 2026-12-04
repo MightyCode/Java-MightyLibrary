@@ -8,16 +8,20 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * The OpenGL contexts that share their objects (a hidden root and the context of each window of an engine), and the
  * shared objects created in them: buffers, pixel buffers, textures and programs, followed to find leaks. The vertex
- * arrays, framebuffers and renderbuffers belong to each context and are counted through them.
+ * arrays, framebuffers and renderbuffers belong to each context and are counted through them. It also keeps the
+ * states of the parts of the engine that work for the whole group (the upload of the textures: mode, pixel buffers,
+ * measured speed).
  * <p>
  * One per engine, created with its root context and ended with it. The code reaches it through the context current
  * on its thread ({@code GLContext.current().group()}). Main thread; makes no GL call itself (tracking only).
@@ -27,6 +31,8 @@ public final class GLShareGroup {
     private final List<GLContext> contexts = new ArrayList<>();
     // The shared objects alive by kind; GL ids are unique in a group: a set, removed in constant time
     private final Map<EGraphicResources, Set<Integer>> shared = new EnumMap<>(EGraphicResources.class);
+    // The states kept for the parts of the engine (upload of the textures), by their class
+    private final Map<Class<? extends IGLGroupState>, IGLGroupState> states = new LinkedHashMap<>();
     private boolean ended;
 
     public GLShareGroup() {
@@ -91,6 +97,21 @@ public final class GLShareGroup {
     public void forgetTexture(int texture) {
         for (GLContext context : contexts)
             context.state().forgetTexture(texture);
+    }
+
+    // ---- States ----
+
+    /** The state of this class kept by the group, created by the factory at the first call. */
+    public <T extends IGLGroupState> T state(Class<T> type, Supplier<T> factory) {
+        IGLGroupState state = states.get(type);
+        if (state == null) {
+            if (ended)
+                throw new IllegalStateException("The OpenGL share group has ended: no state is created anymore");
+            state = factory.get();
+            states.put(type, state);
+        }
+
+        return type.cast(state);
     }
 
     // ---- Shared objects ----
@@ -202,13 +223,18 @@ public final class GLShareGroup {
     }
 
     /**
-     * Ends the group with its root context: a WARNING counts the shared objects still followed (freed with the
-     * contexts, never deleted by their owner); the group follows nothing afterward.
+     * Ends the group with its root context, current on this thread: its states delete what they kept, then a
+     * WARNING counts the shared objects still followed (freed with the contexts, never deleted by their owner); the
+     * group follows nothing afterward.
      */
     public void end() {
         if (ended)
             return;
         ended = true;
+
+        for (IGLGroupState state : states.values())
+            state.groupEnding();
+        states.clear();
 
         String remaining = remaining();
         if (remaining != null)
