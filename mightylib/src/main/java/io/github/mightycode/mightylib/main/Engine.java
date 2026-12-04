@@ -566,6 +566,10 @@ public final class Engine implements IView {
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
+        if (!EngineProcess.claimPlayerDataFolder(this, playerData.folder()))
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The folder of the player " + playerData.folder() + " is used by "
+                    + "another running engine: the writes of " + config.getProjectName() + " and of the other engine "
+                    + "are not ordered");
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
@@ -723,10 +727,18 @@ public final class Engine implements IView {
 
         // The standard input and the debug server only exist in debug mode, never in a test
         if (config.getMode() == EEngineMode.DEBUG && !underTest) {
-            commands.startConsole();
+            // One engine of the process reads the standard input: the first one that asks
+            if (EngineProcess.claimStandardInput(this))
+                commands.startConsole();
+            else
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard input is read by another engine: no command from it "
+                        + "for " + config.getProjectName());
 
             int debugServerPort = config.getDebugServerPort();
-            if (debugServerPort > 0) {
+            if (debugServerPort > 0 && !EngineProcess.claimDebugPort(this, debugServerPort)) {
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Debug port " + debugServerPort + " already used by another engine, "
+                        + "no debug server for " + config.getProjectName());
+            } else if (debugServerPort > 0) {
                 debugServer = new DebugServer(commands, debugServerPort, consoleLog);
                 if (!debugServer.start())
                     debugServer = null;
@@ -960,6 +972,7 @@ public final class Engine implements IView {
                 return release(status);
             }
         } finally {
+            EngineProcess.releaseResources(this);
             if (running) {
                 running = false;
                 EngineProcess.engineStopped();
