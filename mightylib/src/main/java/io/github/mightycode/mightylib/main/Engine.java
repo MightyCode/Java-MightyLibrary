@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
-import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
@@ -62,7 +61,6 @@ import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.joml.Vector2i;
 import org.lwjgl.Version;
-import org.lwjgl.glfw.GLFWErrorCallback;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -110,9 +108,8 @@ public final class Engine implements IView {
             log.addLog(entry);
     };
 
+    // Uses GLFW of the process (GlfwProcess), from loadLibraries to the shutdown
     private boolean glfwStarted;
-    // Set before glfwInit, freed by shutdown
-    private GLFWErrorCallback glfwErrorCallback;
     // Started without window nor GL (setupHeadless)
     private boolean headless;
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
@@ -390,23 +387,19 @@ public final class Engine implements IView {
 
     // ---- Start ----
 
+    // GLFW of the process: initialized by the first engine with windows, on the GLFW thread only
     private int loadLibraries() {
-        // GLFW errors (window or context creation, misuse...) go to the Logger channel
-        glfwErrorCallback = GLFWErrors.callback();
-        // The previous callback is not the engine's (each engine frees its own at shutdown)
-        //noinspection resource
-        glfwSetErrorCallback(glfwErrorCallback);
-
-        WindowPlatform.applyInitHint();
-
-        // Initialize GLFW. Most GLFW functions will not work before doing this.
-        if (!glfwInit()) {
-            Logger.Error(Logger.CATEGORY_ENGINE, "GLFW fail to initialize");
+        try {
+            if (!GlfwProcess.PROCESS.acquire(this)) {
+                Logger.Error(Logger.CATEGORY_ENGINE, "GLFW fail to initialize");
+                return -1;
+            }
+        } catch (IllegalStateException e) {
+            Logger.Error(Logger.CATEGORY_ENGINE, e.getMessage());
             return -1;
         }
 
         glfwStarted = true;
-        WindowPlatform.readPlatform();
         return 0;
     }
 
@@ -955,15 +948,10 @@ public final class Engine implements IView {
         // Its own tasks only: the pool of the process stops with the last engine
         workers.stop();
 
-        // Terminate GLFW, then free the error callback: also when glfwInit failed (it is set before)
-        if (glfwStarted)
-            glfwTerminate();
-        if (glfwErrorCallback != null) {
-            // Returns glfwErrorCallback, freed just below
-            //noinspection resource
-            glfwSetErrorCallback(null);
-            glfwErrorCallback.free();
-            glfwErrorCallback = null;
+        // The last engine with windows terminates GLFW and frees its error callback
+        if (glfwStarted) {
+            GlfwProcess.PROCESS.release(this);
+            glfwStarted = false;
         }
         // The sound device, once everything is released
         if (services != null)
