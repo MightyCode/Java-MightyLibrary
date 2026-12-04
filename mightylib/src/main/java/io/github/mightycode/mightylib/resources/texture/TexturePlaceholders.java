@@ -12,8 +12,9 @@ import static org.lwjgl.opengl.GL13.*;
 
 /**
  * State shared by the textures (GLResources.shared): the GL textures bound in place of a texture that is not loaded
- * yet (draws nothing instead of failing) or that failed, created at the first use; and the pixel buffers of
- * TextureUploader, freed once nothing is left to send. Deleted with GLResources. Main thread only.
+ * yet (draws nothing instead of failing) or that failed, created at the first use; and frees the pixel buffers of
+ * the TextureUploader of the current context's group once nothing is left to send. Deleted with GLResources. Main
+ * thread only.
  */
 final class TexturePlaceholders implements IGLSharedState {
     private int placeholderId = -1;
@@ -34,14 +35,22 @@ final class TexturePlaceholders implements IGLSharedState {
         return placeholderId;
     }
 
+    // The buffers of the upload of the current context's group (the windows of this engine)
+    private static void releaseUploadBuffers() {
+        TextureUploader uploader = TextureUploader.currentOrNull();
+        if (uploader != null)
+            uploader.releaseBuffers();
+    }
+
     @Override
     public void loadingIdle() {
-        TextureUploader.releaseBuffers();
+        releaseUploadBuffers();
     }
 
     @Override
     public void delete() {
-        TextureUploader.releaseBuffers();
+        // Without a current context (no window left), the end of the group deletes them
+        releaseUploadBuffers();
 
         if (placeholderId != -1) {
             GenDeleteResources.DeleteTexture(placeholderId);

@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -64,11 +66,14 @@ public final class StatsGenCom extends BaseCommand {
 
     // The statistics, or only the given fields
     private static CommandResult fields(String[] names) {
-        JSONObject data = Views.engine().stats().toJson();
+        Engine engine = Views.engine();
+        JSONObject data = engine.stats().toJson();
 
+        // Without window (no GLResources), no object exists
+        GLResources glResources = engine.glResources();
         JSONObject glObjects = new JSONObject();
         for (GenDeleteResources.EGraphicResources type : GenDeleteResources.EGraphicResources.values())
-            glObjects.put(type.name(), GenDeleteResources.Count(type));
+            glObjects.put(type.name(), glResources == null ? 0 : glResources.objects().count(type));
 
         data.put("glObjects", glObjects);
 

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
@@ -52,6 +53,12 @@ public final class ContextManager {
             rootGLContext = GLContext.createRoot();
 
         return rootGLContext;
+    }
+
+    // The share group of the windows, null while there is no root context (no window yet, or the last one destroyed)
+    GLShareGroup shareGroupOrNull() {
+        GLContext root = rootGLContext;
+        return root == null ? null : root.group();
     }
 
     // ---- Creation ----

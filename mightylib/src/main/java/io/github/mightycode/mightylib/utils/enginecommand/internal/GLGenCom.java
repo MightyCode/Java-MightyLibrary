@@ -2,7 +2,10 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
 
+import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GLShareGroup;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.SharedObjects;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
@@ -157,9 +160,10 @@ public final class GLGenCom extends BaseCommand {
     private static CommandResult describe(boolean summary) {
         JSONObject data = new JSONObject();
 
+        GLResources glResources = Views.engine().glResources();
         JSONObject glObjects = new JSONObject();
         for (GenDeleteResources.EGraphicResources type : GenDeleteResources.EGraphicResources.values())
-            glObjects.put(type.name(), GenDeleteResources.Count(type));
+            glObjects.put(type.name(), glResources.objects().count(type));
 
         data.put("glObjects", glObjects);
 
@@ -174,10 +178,10 @@ public final class GLGenCom extends BaseCommand {
         sharedObjects.put("orphanMesh", count(liveMeshes, GLGenCom::isOrphan));
         data.put("retainedObjects", sharedObjects);
 
-        data.put("glContexts", describeContexts());
-        JSONObject shared = Views.engine().glResources().describe();
+        data.put("glContexts", describeContexts(GraphicsAccess.glResources().shareGroup(glResources)));
+        JSONObject shared = glResources.describe();
         // Data type, element type, neededBeforeDrawing, state ("loaded", "waiting", "failed")
-        JSONArray fallbacks = Views.engine().glResources().describeFallbacks();
+        JSONArray fallbacks = glResources.describeFallbacks();
         data.put("fallbacks", fallbacks);
         String fallbackMessage = describeFallbacks(fallbacks);
 
@@ -194,9 +198,12 @@ public final class GLGenCom extends BaseCommand {
 
     // Their number and the data types of those that failed
     // What each OpenGL context owns (vertex arrays and framebuffers are not shared between windows)
-    private static JSONArray describeContexts() {
+    private static JSONArray describeContexts(GLShareGroup group) {
         JSONArray glContexts = new JSONArray();
-        for (GLContext context : GLContext.live()) {
+        if (group == null)
+            return glContexts;
+
+        for (GLContext context : group.contexts()) {
             JSONObject json = new JSONObject();
             json.put("name", context.getName());
             json.put("VertexArrayBuffer", context.vertexArrays().size());

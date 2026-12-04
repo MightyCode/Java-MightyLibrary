@@ -2,7 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
-import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
+import io.github.mightycode.mightylib.graphics.GLObjectCounts;
 import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources.EGraphicResources;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -28,7 +28,8 @@ class SharedMeshTest {
     }
 
     private static void share() {
-        int vbos = GenDeleteResources.Count(EGraphicResources.VertexBufferObject);
+        GLObjectCounts objects = Views.engine().glResources().objects();
+        int vbos = objects.count(EGraphicResources.VertexBufferObject);
 
         Mesh mesh = triangle();
         assertEquals(0, mesh.references());
@@ -36,7 +37,7 @@ class SharedMeshTest {
         MeshRenderer second = new MeshRenderer(mesh, EngineResources.COLOR_SHAPE_2D);
         assertEquals(2, mesh.references());
         assertSame(first.getMesh(), second.getMesh());
-        assertEquals(vbos + 1, GenDeleteResources.Count(EGraphicResources.VertexBufferObject));
+        assertEquals(vbos + 1, objects.count(EGraphicResources.VertexBufferObject));
 
         first.display();
         second.display();
@@ -49,7 +50,7 @@ class SharedMeshTest {
         second.unload();
         assertEquals(0, mesh.references());
         assertEquals(0, mesh.getVboCount());
-        assertEquals(vbos, GenDeleteResources.Count(EGraphicResources.VertexBufferObject));
+        assertEquals(vbos, objects.count(EGraphicResources.VertexBufferObject));
         assertThrows(IllegalStateException.class, mesh::retain);
     }
 

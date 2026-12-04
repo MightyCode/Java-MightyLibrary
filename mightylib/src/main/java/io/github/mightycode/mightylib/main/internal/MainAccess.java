@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main.internal;
 
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
@@ -34,6 +35,9 @@ public final class MainAccess {
     public interface IWindowAccess {
         // The OpenGL context of the window, where the objects that are not shared (vertex arrays, framebuffers) live
         GLContext glContext(Window window);
+
+        // The captures asked for the window (Screenshot, test kit), cancelled when it is destroyed
+        ScreenshotRequests screenshots(Window window);
     }
 
     public interface IPlayerDataAccess {

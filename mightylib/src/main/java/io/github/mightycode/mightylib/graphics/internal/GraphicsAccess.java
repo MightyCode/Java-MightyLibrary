@@ -22,6 +22,12 @@ public final class GraphicsAccess {
 
         // Where the batches of the resources hold their GL elements (Resources, through ResourcesAccess)
         IGLElementSink elementSink(GLResources glResources);
+
+        // The share group of the engine's windows, read at each call (null without window): set by the engine
+        void setShareGroup(GLResources glResources, Supplier<GLShareGroup> shareGroup);
+
+        // The share group of the engine's windows, null without window (commands gl and stats)
+        GLShareGroup shareGroup(GLResources glResources);
     }
 
     private static final AccessSlot<IGLResourcesAccess> GL_RESOURCES = new AccessSlot<>(GLResources.class);

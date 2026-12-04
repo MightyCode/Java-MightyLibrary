@@ -11,7 +11,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
-import org.lwjgl.BufferUtils;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.FloatBuffer;
@@ -34,9 +33,6 @@ import static org.lwjgl.opengl.GL32C.GL_GEOMETRY_SHADER;
  * The programs are shared between the windows; the program in use is a state of each context (GLContext).
  */
 public class Shader extends GLElement {
-    // Reused to send matrices without allocating a direct buffer for each uniform
-    private static final FloatBuffer MATRIX_BUFFER = BufferUtils.createFloatBuffer(16);
-
     private final ShaderData data;
 
     private int program = -1;
@@ -266,8 +262,7 @@ public class Shader extends GLElement {
 
     private void deleteProgram() {
         if (program != -1) {
-            // The id can be reused by a new program, it must not be considered bound anymore
-            GLContext.forgetProgram(program);
+            // No context considers it bound anymore once deleted (its id can be reused)
             GenDeleteResources.DeleteProgram(program);
             Logger.CheckOpenGLError("Delete program of " + getName() + " (id : " + program + ")");
             program = -1;
@@ -442,8 +437,12 @@ public class Shader extends GLElement {
         } else if (value.getType() == Color4f.class) {
             glUniform1i(link, value.getObjectTyped(Color4f.class).toIntRGBA());
         } else if (value.getType() == Matrix4f.class) {
-            value.getObjectTyped(Matrix4f.class).get(MATRIX_BUFFER);
-            glUniformMatrix4fv(link, false, MATRIX_BUFFER);
+            // On the stack of the thread: two engines that draw on two threads never share the buffer
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                FloatBuffer matrix = stack.mallocFloat(16);
+                value.getObjectTyped(Matrix4f.class).get(matrix);
+                glUniformMatrix4fv(link, false, matrix);
+            }
         } else if (value.getType() == Integer.class || value.getType() == Boolean.class) {
             Integer v = value.getObjectTyped(Integer.class);
             glUniform1i(link, v);

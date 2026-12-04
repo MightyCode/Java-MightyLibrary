@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.scenes;
 
 
-import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
 import io.github.mightycode.mightylib.main.MainLoop;
 import io.github.mightycode.mightylib.inputs.EngineActions;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -123,8 +122,9 @@ public final class SceneManager implements ISceneManager {
             for (String batch : previousScene.getInvolvedBatch())
                 engine.resources().unloadBatch(batch);
 
-            if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
-                Logger.Debug(Logger.CATEGORY_GL, "GL objects after the change of scene:\n" + GenDeleteResources.DescribeAll());
+            if (engine.glResources() != null && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+                Logger.Debug(Logger.CATEGORY_GL, "GL objects after the change of scene:\n"
+                        + engine.glResources().objects().describeAll());
         }
 
         sceneInterface.cancelPreload();

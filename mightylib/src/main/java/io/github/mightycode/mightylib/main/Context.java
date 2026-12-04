@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.utils.Screenshot;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
@@ -264,7 +263,7 @@ public final class Context implements IView {
         for (WindowContext window : getWindows()) {
             window.getWindow().bindWindow();
             // The image asked for this window is read from its back buffer, before the swap
-            Screenshot.captureIfRequested(window.getWindow().getInfo().getWindowId());
+            window.getWindow().screenshots().captureIfRequested(window.getWindow().getInfo().getWindowId());
             window.getWindow().swapBuffers();
         }
     }
