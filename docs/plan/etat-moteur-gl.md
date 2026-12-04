@@ -92,3 +92,18 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/etat-moteur-gl`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (un commit par étape) : `ThreadValue` (cache (thread, valeur) commun à `Views`, `Engine.current()` et au contexte GL courant) ; contexte GL courant par thread ; `GLShareGroup` (contextes, objets partagés suivis par type, états du groupe), `GenDeleteResources` sur le groupe du contexte courant (garde toujours active, ERROR des ids inconnus, `Init`/`Count`/`Describe`/`DescribeAll` supprimés), `GLObjectCounts` par `GLResources.objects()`, WARNING de fin de groupe ; `TextureUploader` et débit des bandes par groupe ; captures par fenêtre (`ScreenshotRequests`), `Screenshot.request(…, Window)` ; matrices de `Shader` par `MemoryStack` ; test GL du kit `GLShareGroupsGLTest` ; docs.
+
+**Écarts au plan et raisons** :
+- L'envoi des textures n'est pas un champ de `GLShareGroup` mais un **état du groupe** (`IGLGroupState`, `GLShareGroup.state(classe, fabrique)`, créé au premier usage, `groupEnding` à la fin du groupe) : `graphics/internal` ne dépend pas de `resources/texture` et `TextureUploader` n'a pas de constructeur public. `TextureUploader.of(GLResources)` (public, `null` sans fenêtre) sert la commande ; `current()`/`ofGroup` (package) servent `Texture`, `TexturePlaceholders` et le banc. Le débit mesuré est dans le `TextureUploader` (même état).
+- Mode initial : posé par `Engine.setupWindow` sur le groupe juste après la création de la fenêtre principale (le groupe ne connaît pas la configuration). Un groupe recréé plus tard (racine recréée après la dernière fenêtre) repartirait en `DIRECT` : cas que le moteur ne produit pas aujourd'hui (il s'arrête avec sa fenêtre principale).
+- Fin du groupe : `destroyRoot` rend la racine courante, les états suppriment leurs objets (PBO de l'envoi) **puis** le WARNING compte ce qui reste (les PBO de l'envoi ne sont pas comptés comme fuite).
+- Captures : le type interne est dans `graphics/internal` (`ScreenshotRequests`, avec la lecture des pixels et l'écriture des PNG déplacées de `Screenshot`), atteint par `MainAccess.window().screenshots(window)` ; `ScreenshotRequestsTest` déplacé dans `graphics/internal`.
+- `textureupload` sans fenêtre répond « No window » (avant : le mode statique).
+- Constat du test GL : deux groupes peuvent donner le même numéro à deux objets ; une suppression dans le mauvais groupe qui tombe sur un id suivi supprime ce dernier (écrit dans `architecture.md`).
+
+**Vérifié** : `mvn -o -q test` à chaque étape, `mvn -o -q package` à la fin (démo contre les jars) ; `python tools/manual.py build` (Javadoc avec doclint) ; en jeu par `scenario.py` : `MultiWindowScene` (M, T, C, `gl summary`, aucun problème), `leakcheck MultiWindowScene` et `leakcheck GLLoading` (aucune fuite, aucun WARNING à l'arrêt), `textureupload pbo` + `GLLoading` (24 bandes, 96 Mo) et `textureupload bench`, `screenshot` dans `Scene2D`.
+
+**À vérifier à la main** : `MultiWindowScene` : M, T, C puis fermer chaque fenêtre (Échap dans chacune), aucun WARNING `gl` (console ou `problems`) ; `GLLoading` lancé après `textureupload pbo` : chargement normal, `textureupload` montre des bandes ; `screenshot` d'une sous-fenêtre (`MultiWindowScene`, fenêtre ciblée par la console) : le PNG est celui de la sous-fenêtre.
