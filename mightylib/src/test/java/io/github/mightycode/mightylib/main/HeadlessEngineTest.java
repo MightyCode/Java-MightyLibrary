@@ -194,24 +194,31 @@ class HeadlessEngineTest {
     }
 
     @Test
-    void theThreadOfTheSetupIsBoundToTheEngineUntilItsShutdown(@TempDir Path resources) {
+    void theEngineIsBoundDuringEachOfItsStepsOnly(@TempDir Path resources) {
         Engine started = start(resources);
 
-        assertSame(started, Engine.current());
-        assertTrue(started.commands().execute("test:current").isSuccess());
-        assertSame(started, seenByCommand);
+        // Between its steps, outside the test kit: another engine may run on the thread
+        assertNull(Engine.currentOrNull());
         MainLoop.tick(started);
         assertSame(started, started.service(COUNTER).seen);
-        // Between two ticks
-        assertSame(started, Engine.current());
+        assertNull(Engine.currentOrNull());
         MainLoop.frame(started, System.nanoTime());
-        MainLoop.tick(started);
-        assertSame(started, Engine.current());
-        // The conveniences of the time read the engine of the thread
-        assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
-        assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
-        assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
-        assertEquals(started.time().currentTime(), GameTime.CurrentTime());
+        assertNull(Engine.currentOrNull());
+
+        // Activated (a step, a callback of its window, the test kit): its commands and the conveniences see it
+        try (Engine.Activation ignored = started.activate()) {
+            assertSame(started, Engine.current());
+            assertSame(started, Views.current());
+            assertTrue(started.commands().execute("test:current").isSuccess());
+            assertSame(started, seenByCommand);
+            assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
+            assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
+            assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
+            assertEquals(started.time().currentTime(), GameTime.CurrentTime());
+            // A step inside keeps it, then gives it back
+            MainLoop.tick(started);
+            assertSame(started, Engine.current());
+        }
 
         engine = null;
         assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));

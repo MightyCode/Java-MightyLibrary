@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.ListError;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.KitTimeAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -86,7 +85,8 @@ public final class TestEngine implements AutoCloseable {
     private boolean temporaryPlayerData;
 
     private Engine engine;
-    private Views.Scope scope;
+    // Closes the activation of the engine on the thread of the test, from start to close
+    private Runnable activation;
     private SceneRunner runner;
     // Read by the time of the engine (GameTime)
     private final AtomicLong clock = new AtomicLong();
@@ -181,7 +181,7 @@ public final class TestEngine implements AutoCloseable {
             KitEngineAccess.setRealDevicesIgnored(engine, true);
             // The time of the engine starts from the manual clock
             KitTimeAccess.setClock(engine, clock::get);
-            scope = Views.enter(engine);
+            activation = KitEngineAccess.activate(engine);
             status = headless ? KitEngineAccess.setupHeadless(engine, sink) : KitEngineAccess.setup(engine);
         } catch (RuntimeException | Error e) {
             // A strict resource that failed, a plugin that threw: the next test starts from a clean state
@@ -459,8 +459,8 @@ public final class TestEngine implements AutoCloseable {
                 KitEngineAccess.shutdown(engine, ListError.NO_ERROR);
         } finally {
             try {
-                if (scope != null)
-                    scope.close();
+                if (activation != null)
+                    activation.run();
                 KitEngineAccess.resetProcessState();
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion

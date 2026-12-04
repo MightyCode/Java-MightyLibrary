@@ -167,12 +167,9 @@ public final class Engine implements IView {
     // go through the ThreadLocal, still right
     private static final ThreadValue<Engine> CURRENT = new ThreadValue<>();
 
-    // The binding of this engine to the thread of its setup, from the start of the setup to the end of the shutdown
-    private ThreadBinding threadBinding;
-
     /**
      * Restores the engine bound before it when closed, on the thread that entered it. Package-private: only the engine
-     * binds a thread (its setup, its loop).
+     * binds a thread (its steps, its worker tasks).
      */
     static final class ThreadBinding implements AutoCloseable {
         private final Engine previous;
@@ -193,9 +190,9 @@ public final class Engine implements IView {
     }
 
     /*
-     * The engine is the one of the current thread and its view until closed, the previous ones restored: around the
-     * code of this engine on a thread that may run several engines (a GLFW callback of one of its windows). The GL
-     * context is not part of it: each window binds its own.
+     * The engine is the one of the current thread and its view until closed, the previous ones restored: around each
+     * step of this engine (setup, tick, frame, shutdown) and each GLFW callback of its windows, on a thread that may run
+     * several engines. The GL context is not part of it: each step binds the window it works in.
      */
     static final class Activation implements AutoCloseable {
         private final ThreadBinding binding;
@@ -230,10 +227,11 @@ public final class Engine implements IView {
     }
 
     /**
-     * The engine of the current thread: the thread that started it (its main thread, or the thread of a test that
-     * drives it), from the start of its setup to the end of its shutdown.
-     * @throws IllegalStateException on any other thread (a worker, a thread of the game, before the start or after
-     * the shutdown): give the engine explicitly there
+     * The engine of the current thread: during each step of an engine on its main thread (setup, tick, frame, shutdown,
+     * the callbacks of its windows: scenes, commands, MainThread tasks), in its worker tasks, and from the start to the
+     * close of an engine of the test kit.
+     * @throws IllegalStateException elsewhere (a thread of the game, between two steps of the loop, before the start or
+     * after the shutdown): give the engine explicitly there
      */
     public static Engine current() {
         Engine engine = currentOrNull();
@@ -248,12 +246,6 @@ public final class Engine implements IView {
     /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
     public static Engine currentOrNull() {
         return CURRENT.getOrNull();
-    }
-
-    // The thread of the setup is the one of this engine; called first by the setup and by a shutdown without setup
-    private void bindThread() {
-        if (threadBinding == null)
-            threadBinding = bind(this);
     }
 
     public EngineConfig config() { return config; }
@@ -470,8 +462,14 @@ public final class Engine implements IView {
         return chosen;
     }
 
-    // Return ListError.NO_ERROR, or the error that prevents the engine from starting
+    // Return ListError.NO_ERROR, or the error that prevents the engine from starting. Run with the engine activated
     int setup() {
+        try (Activation ignored = activate()) {
+            return setupWindowed();
+        }
+    }
+
+    private int setupWindowed() {
         int status = setupCore(null);
         if (status != ListError.NO_ERROR)
             return status;
@@ -496,13 +494,15 @@ public final class Engine implements IView {
         if (sink == null)
             throw new IllegalArgumentException("A headless engine needs a sink for the GL elements");
 
-        int status = setupCore(sink);
-        if (status != ListError.NO_ERROR)
-            return status;
+        try (Activation ignored = activate()) {
+            int status = setupCore(sink);
+            if (status != ListError.NO_ERROR)
+                return status;
 
-        loadResources();
-        startTime();
-        return ListError.NO_ERROR;
+            loadResources();
+            startTime();
+            return ListError.NO_ERROR;
+        }
     }
 
     // Started without window (setupHeadless): no scene manager, the commands run for the engine
@@ -539,8 +539,6 @@ public final class Engine implements IView {
      * commands, services. A null sink: the window part follows and gives the GL resources as the sink.
      */
     private int setupCore(IGLElementSink headlessSink) {
-        // Before anything that reads the engine of the thread (time, counters)
-        bindThread();
         if (!running) {
             running = true;
             EngineProcess.engineStarted();
@@ -914,6 +912,16 @@ public final class Engine implements IView {
             context.displayWindows();
     }
 
+    // Its main window is the current GL context of the thread (its share group), when it exists: at the start of each
+    // step, another engine may have run on the thread before
+    void bindMainWindow() {
+        if (headless)
+            return;
+        WindowContext mainWindow = contexts.getMainWindow();
+        if (mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated())
+            mainWindow.getWindow().bindWindow();
+    }
+
     // The buffers of all the windows are swapped, then the events of all of them are read
     void swapWindows() {
         for (Context context : contexts.getContexts())
@@ -932,15 +940,14 @@ public final class Engine implements IView {
 
     // ---- Stop ----
 
-    // Free everything created by setup (whatever stage it reached), return the status. The thread stays bound to this
-    // engine until the very end, even when the release throws
+    // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
+    // until the very end, even when the release throws
     int shutdown(int status) {
-        bindThread();
         try {
-            return release(status);
+            try (Activation ignored = activate()) {
+                return release(status);
+            }
         } finally {
-            threadBinding.close();
-            threadBinding = null;
             if (running) {
                 running = false;
                 EngineProcess.engineStopped();
@@ -949,6 +956,8 @@ public final class Engine implements IView {
     }
 
     private int release(int status) {
+        // The GL objects of this engine are freed in its own share group, whichever engine ran before on the thread
+        bindMainWindow();
         lifecycle().shutdown();
 
         if (debugServer != null) {

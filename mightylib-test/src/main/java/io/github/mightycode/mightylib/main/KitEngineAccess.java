@@ -23,6 +23,13 @@ public final class KitEngineAccess {
     }
 
     // ListError.NO_ERROR or the error of the start
+    // The engine activated on the current thread (bound to it, current view) until the returned Runnable is run: the
+    // test kit drives one engine per thread, from its start to its close
+    public static Runnable activate(Engine engine) {
+        Engine.Activation activation = engine.activate();
+        return activation::close;
+    }
+
     public static int setupHeadless(Engine engine, IGLElementSink sink) {
         return engine.setupHeadless(sink);
     }

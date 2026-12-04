@@ -36,13 +36,11 @@ public final class MainLoop {
     public static int run(EngineConfig config) {
         Engine engine = new Engine(config);
 
-        // The engine is the current view outside the scenes: start, commands, loading
-        try (Views.Scope ignored = Views.enter(engine)) {
-            return guarded(engine, () -> {
-                int setupStatus = engine.setup();
-                return setupStatus != ListError.NO_ERROR ? setupStatus : loop(engine);
-            });
-        }
+        // Each step activates the engine (bound to the thread, current view outside the scenes)
+        return guarded(engine, () -> {
+            int setupStatus = engine.setup();
+            return setupStatus != ListError.NO_ERROR ? setupStatus : loop(engine);
+        });
     }
 
     // Runs the setup and the loop, then the shutdown even when they throw: the exception is an ERROR of the Logger
@@ -58,9 +56,16 @@ public final class MainLoop {
         return engine.shutdown(status);
     }
 
-    // One tick: time, then update of the engine. Returns the CPU time spent (nanoseconds).
-    // Called by the loop and by the test kit, so that both run the same code.
+    // One tick: time, then update of the engine, with the engine activated and its main window bound. Returns the CPU
+    // time spent (nanoseconds). Called by the loop and by the test kit, so that both run the same code.
     static long tick(Engine engine) {
+        try (Engine.Activation ignored = engine.activate()) {
+            engine.bindMainWindow();
+            return tickActivated(engine);
+        }
+    }
+
+    private static long tickActivated(Engine engine) {
         TickEvent tickEvent = new TickEvent();
         tickEvent.begin();
         long tickStart = System.nanoTime();
@@ -74,8 +79,16 @@ public final class MainLoop {
 
     // One frame (headless: no display, no GL, no swap): display, then loading queues, main thread tasks and GL elements until the deadline
     // (System.nanoTime, at most one frame from now), then buffer swap. Returns the CPU time spent before the swap.
-    // Called by the loop and by the test kit, so that both run the same code.
+    // With the engine activated and its main window bound. Called by the loop and by the test kit, so that both run the
+    // same code.
     static long frame(Engine engine, long deadline) {
+        try (Engine.Activation ignored = engine.activate()) {
+            engine.bindMainWindow();
+            return frameActivated(engine, deadline);
+        }
+    }
+
+    private static long frameActivated(Engine engine, long deadline) {
         EngineConfig config = engine.config();
         double frameTime = NANO_IN_SECOND / config.getFps();
 
