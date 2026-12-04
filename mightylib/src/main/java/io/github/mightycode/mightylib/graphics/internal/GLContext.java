@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.internal;
 import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.ThreadValue;
 import org.lwjgl.opengl.ARBDebugOutput;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL30;
@@ -35,12 +36,13 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * is current, at its next makeCurrent otherwise). The OpenGL state (capabilities, blend, depth mask, scissor, bound
  * program and textures) is a state of the context too, kept by its GLStateCache.
  * <p>
- * Main thread only. A context is current from makeCurrent until another one is.
+ * Main thread only. A context is current on the thread that called makeCurrent until another one is there.
  */
 public final class GLContext {
     // Contexts alive, the root included
     private static final List<GLContext> LIVE = new ArrayList<>();
-    private static GLContext current;
+    // The context current on each thread (glfwMakeContextCurrent is per thread): read at each draw
+    private static final ThreadValue<GLContext> CURRENT = new ThreadValue<>();
 
     private final String name;
     private final long windowHandle;
@@ -74,7 +76,7 @@ public final class GLContext {
         glfwMakeContextCurrent(windowHandle);
         capabilities = GL.createCapabilities();
         state = new GLStateCache(new GLStateApplier());
-        current = this;
+        CURRENT.set(this);
         LIVE.add(this);
 
         if (Logger.isGLErrorCheck())
@@ -119,7 +121,7 @@ public final class GLContext {
      * context: this one is made current for the call, then the previous one is again.
      */
     public void setVsync(boolean vsync) {
-        GLContext previous = current;
+        GLContext previous = CURRENT.getOrNull();
         makeCurrent();
         glfwSwapInterval(vsync ? 1 : 0);
 
@@ -262,21 +264,26 @@ public final class GLContext {
 
     /** Sends the draws waiting in the current context, if there is one (before a draw alone, a clear...). */
     public static void FlushCurrentDraws(Object cause) {
+        GLContext current = CURRENT.getOrNull();
         if (current != null && current.pendingDraws != null)
             current.pendingDraws.flush(cause);
     }
 
     // ---- Current context ----
 
+    /** The context current on this thread. */
     public static GLContext current() {
+        GLContext current = CURRENT.getOrNull();
         if (current == null)
-            throw new IllegalStateException("No current OpenGL context (every window destroyed, or not created yet)");
+            throw new IllegalStateException("No current OpenGL context on the thread " + Thread.currentThread().getName()
+                    + " (every window destroyed, not created yet, or not the main thread of the engine)");
 
         return current;
     }
 
+    /** The context current on this thread, or null. */
     public static GLContext currentOrNull() {
-        return current;
+        return CURRENT.getOrNull();
     }
 
     /** Make this context the one the GL calls of the thread go to; the deletions waiting for it are done. */
@@ -284,6 +291,7 @@ public final class GLContext {
         if (destroyed)
             throw new IllegalStateException("The OpenGL context " + name + " is destroyed");
 
+        GLContext current = CURRENT.getOrNull();
         if (current != this) {
             // Sent in the context they were asked in, before it stops being current
             if (current != null)
@@ -291,7 +299,7 @@ public final class GLContext {
 
             glfwMakeContextCurrent(windowHandle);
             GL.setCapabilities(capabilities);
-            current = this;
+            CURRENT.set(this);
         }
 
         if (!deferred.isEmpty())
@@ -361,6 +369,7 @@ public final class GLContext {
     // glViewport, remembered by the current context (read by the shaders that size things in pixels)
     public static void setViewport(int x, int y, int width, int height) {
         glViewport(x, y, width, height);
+        GLContext current = CURRENT.getOrNull();
         if (current != null) {
             current.viewportWidth = width;
             current.viewportHeight = height;
@@ -454,8 +463,8 @@ public final class GLContext {
             pendingDraws = null;
             dropped.contextDestroyed();
         }
-        if (current == this) {
-            current = null;
+        if (CURRENT.getOrNull() == this) {
+            CURRENT.set(null);
             glfwMakeContextCurrent(NULL);
             GL.setCapabilities(null);
         }
