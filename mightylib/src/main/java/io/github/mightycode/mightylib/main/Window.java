@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.utils.Screenshot;
+import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.resources.texture.Icon;
@@ -36,6 +36,8 @@ public final class Window {
     private final WindowInfo info;
 
     private GLContext glContext;
+    // The captures asked for this window (Screenshot), failed when it is destroyed
+    private final ScreenshotRequests screenshots = new ScreenshotRequests();
 
     // Window this one belongs to, 0 for none
     private long parentWindowId;
@@ -355,7 +357,18 @@ public final class Window {
 
     // The other packages of the engine reach it through MainAccess
     static {
-        MainAccess.setWindow(Window::getGLContext);
+        MainAccess.setWindow(new MainAccess.IWindowAccess() {
+            @Override
+            public GLContext glContext(Window window) { return window.getGLContext(); }
+
+            @Override
+            public ScreenshotRequests screenshots(Window window) { return window.screenshots; }
+        });
+    }
+
+    // The captures asked for this window, read at the end of its display (Context.swapWindows)
+    ScreenshotRequests screenshots() {
+        return screenshots;
     }
 
     // Make the OpenGL context of this window the current one
@@ -368,7 +381,7 @@ public final class Window {
      * Destroy the current window and its OpenGL context.
      */
     public void destroyWindow(){
-        Screenshot.cancelRequests(info.windowId);
+        screenshots.cancelAll();
 
         if (glContext != null) {
             glContext.destroy();

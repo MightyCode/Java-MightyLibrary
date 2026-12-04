@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.utils;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import org.apiguardian.api.API;
 import org.lwjgl.BufferUtils;
 
@@ -47,13 +48,13 @@ public final class KitGraphicsAccess {
 
     // Main thread: completed by the next display of the window, before its buffers are swapped
     public static CompletableFuture<WindowImage> requestImage(Window window) {
-        return Screenshot.requestPixels(window.getInfo().getWindowId())
-                .thenApply(pixels -> new WindowImage(pixels.width, pixels.height, pixels.rgba));
+        return MainAccess.window().screenshots(window).requestPixels()
+                .thenApply(pixels -> new WindowImage(pixels.width(), pixels.height(), pixels.rgba()));
     }
 
     // Main thread: the requests of images of the window still waiting fail and are forgotten
     public static void cancelImageRequests(Window window) {
-        Screenshot.cancelPixelsRequests(window.getInfo().getWindowId());
+        MainAccess.window().screenshots(window).cancelPixels();
     }
 
     // Main thread: false when the driver does not read the back buffer of this window back (hidden window)

@@ -5,7 +5,7 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.graphics.utils.Screenshot;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.Window;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -113,20 +113,20 @@ public class ScreenshotScene2D extends Scene {
             return;
         }
 
-        WindowInfo window = context().getWindow().getInfo();
+        Window window = context().getWindow();
         if (keyboard.keyPressed(GLFW_KEY_P))
-            request("window", null, 1f, window.getWindowId());
+            request("window", null, 1f, window);
         if (keyboard.keyPressed(GLFW_KEY_O))
-            request("region x0.5", region(), 0.5f, window.getWindowId());
+            request("region x0.5", region(), 0.5f, window);
 
         showStates();
     }
 
-    private void request(String what, int[] region, float scale, long windowId) {
+    private void request(String what, int[] region, float scale, Window window) {
         String date = LocalDateTime.now(ZoneId.systemDefault()).format(DATE);
         File file = engine().playerData().resolve("screenshots/scene_" + date + "_"
                 + (region == null ? "window" : "region") + ".png").toFile();
-        requests.add(new Request(what, file, Screenshot.request(file, region, scale, windowId)));
+        requests.add(new Request(what, file, Screenshot.request(file, region, scale, window)));
         while (requests.size() > SHOWN_REQUESTS)
             requests.remove(0);
     }
