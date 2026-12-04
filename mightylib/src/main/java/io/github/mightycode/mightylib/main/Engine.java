@@ -46,6 +46,8 @@ import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
+import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -98,6 +100,8 @@ public final class Engine implements IView {
     private Commands commands;
     // The services registered by the plugins, created by setup; null before
     private ServiceSet services;
+    // The sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
+    private OpenALSoundService openAL;
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
@@ -192,19 +196,24 @@ public final class Engine implements IView {
     /*
      * The engine is the one of the current thread and its view until closed, the previous ones restored: around each
      * step of this engine (setup, tick, frame, shutdown) and each GLFW callback of its windows, on a thread that may run
-     * several engines. The GL context is not part of it: each step binds the window it works in.
+     * several engines. Its OpenAL context becomes the one of the thread (OpenALSoundService). The GL context is not part
+     * of it: each step binds the window it works in.
      */
     static final class Activation implements AutoCloseable {
         private final ThreadBinding binding;
         private final Views.Scope scope;
+        // The OpenAL service of the thread before (its context restored), null for none
+        private final OpenALSoundService previousSound;
 
         private Activation(Engine engine) {
             binding = bind(engine);
             scope = Views.enter(engine);
+            previousSound = SoundAccess.openAL().enter(engine.openAL);
         }
 
         @Override
         public void close() {
+            SoundAccess.openAL().restore(previousSound);
             scope.close();
             binding.close();
         }
@@ -656,6 +665,9 @@ public final class Engine implements IView {
             return ListError.SERVICE_FAIL;
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
+        // A sound service of the game manages its own context
+        if (sound() instanceof OpenALSoundService)
+            openAL = (OpenALSoundService) sound();
 
         return ListError.NO_ERROR;
     }
@@ -1010,6 +1022,7 @@ public final class Engine implements IView {
         // The sound device, once everything is released
         if (services != null)
             services.terminate();
+        openAL = null;
 
         // Strict mode: a hook that failed while stopping did not stop the release, it fails the exit
         if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())

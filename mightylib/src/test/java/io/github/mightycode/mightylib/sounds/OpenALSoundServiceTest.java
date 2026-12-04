@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.LoaderTestAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -113,6 +114,84 @@ class OpenALSoundServiceTest {
         assertNotNull(sound);
         assertTrue(sound.isLoaded());
         assertTrue(sound.getBufferId() > 0, "buffer " + sound.getBufferId());
+    }
+
+
+    // Two engines on one thread: each service plays in its own context, current while its engine is activated
+    @Test
+    void twoServicesPlayOnOneThreadEachInItsOwnContext() throws IOException {
+        long firstContext = ALC10.alcGetCurrentContext();
+        assumeTrue(ALC10.alcIsExtensionPresent(ALC10.alcGetContextsDevice(firstContext),
+                "ALC_EXT_thread_local_context"), "no ALC_EXT_thread_local_context");
+
+        // The resources of another engine, with their sound buffers in its own service
+        Resources otherResources = new Resources(new Resources.AllResourcesMethod(), 2,
+                LoaderTestAccess.sources(folder), List.of(new SoundLoader()));
+        OpenALSoundService other = OpenALSoundService.Open(otherResources,
+                new JSONObject(Files.readString(TestFiles.path("sounds/sounds.gaintree"))));
+        try {
+            // Opened: its context is the one of the thread
+            long otherContext = ALC10.alcGetCurrentContext();
+            assertNotEquals(firstContext, otherContext);
+            otherResources.setSoundBuffers(other);
+            otherResources.init();
+            otherResources.load();
+            ISoundSource otherSource = other.createSoundSource(info(SOUND, true));
+            other.lateUpdate(TICK);
+            assertEquals("playing", otherSource.state());
+
+            // The first engine activated: its own context, its own sources and buffers
+            OpenALSoundService previous = SoundAccess.openAL().enter(service);
+            assertSame(other, previous);
+            assertEquals(firstContext, ALC10.alcGetCurrentContext());
+            ISoundSource source = service.createSoundSource(info(SOUND, true));
+            service.lateUpdate(TICK);
+            assertEquals("playing", source.state());
+            SoundAccess.openAL().restore(previous);
+            assertEquals(otherContext, ALC10.alcGetCurrentContext());
+            assertEquals("playing", otherSource.state());
+
+            // The other engine stops: the first one still plays
+            other.unload();
+            otherResources.unload();
+            otherResources = null;
+            other.terminate();
+            other = null;
+            assertEquals(0L, ALC10.alcGetCurrentContext());
+            assertNull(SoundAccess.openAL().enter(service));
+            assertEquals(firstContext, ALC10.alcGetCurrentContext());
+            assertEquals("playing", source.state());
+        } finally {
+            if (other != null) {
+                SoundAccess.openAL().enter(other);
+                other.unload();
+                if (otherResources != null)
+                    otherResources.unload();
+                other.terminate();
+                SoundAccess.openAL().enter(service);
+            }
+        }
+    }
+
+    // Without ALC_EXT_thread_local_context: one service has the context of the process, the next one fails (its engine
+    // falls back to the silent sound), and the context is free again once the first one ends
+    @Test
+    void withoutThreadContextsOnlyOneServiceHasTheContextOfTheProcess() {
+        OpenALSoundService first = OpenALSoundService.Open(null, null, false);
+        try {
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> OpenALSoundService.Open(null, null, false));
+            assertTrue(e.getMessage().contains("ALC_EXT_thread_local_context"), e.getMessage());
+        } finally {
+            first.terminate();
+        }
+
+        OpenALSoundService again = OpenALSoundService.Open(null, null, false);
+        again.terminate();
+        // alcMakeContextCurrent also cleared the thread context of the service of the test (both ways in one process
+        // happen only here): set again
+        SoundAccess.openAL().restore(null);
+        SoundAccess.openAL().enter(service);
     }
 
     @Test

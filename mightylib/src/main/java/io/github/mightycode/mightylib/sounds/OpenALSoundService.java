@@ -2,30 +2,73 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.ThreadValue;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 import org.lwjgl.openal.AL;
 import org.lwjgl.openal.ALC;
 import org.lwjgl.openal.ALCCapabilities;
+import org.lwjgl.openal.ALCapabilities;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.lwjgl.openal.AL10.*;
 import static org.lwjgl.openal.ALC10.*;
+import static org.lwjgl.openal.EXTThreadLocalContext.alcSetThreadContext;
 
 /**
- * The sound with OpenAL: the default device, one context for the process.
+ * The sound with OpenAL: the default device and a context of its own, current on the thread of its engine during each
+ * step of the engine (ALC_EXT_thread_local_context, OpenAL Soft): several engines of the process play at once. Without
+ * this extension, the context is the one of the process: the first engine has the sound, the next ones fall back to the
+ * silent sound.
  */
 public final class OpenALSoundService implements ISoundService {
     private static final long NULL = 0L;
 
+    // The service whose context is the one of the thread (ALC_EXT_thread_local_context), none without
+    private static final ThreadValue<OpenALSoundService> CURRENT = new ThreadValue<>();
+    // A service has the context of the process (no ALC_EXT_thread_local_context): the only one
+    private static final AtomicBoolean PROCESS_CONTEXT_USED = new AtomicBoolean();
+
+    private static final Access ACCESS = new Access();
+
+    static {
+        SoundAccess.setOpenAL(ACCESS);
+    }
+
+    private static final class Access implements SoundAccess.IOpenALAccess {
+        @Override
+        public OpenALSoundService enter(OpenALSoundService service) {
+            OpenALSoundService previous = CURRENT.getOrNull();
+            if (service != null && service.capabilities != null && service != previous)
+                service.makeThreadCurrent();
+            return previous;
+        }
+
+        @Override
+        public void restore(OpenALSoundService previous) {
+            OpenALSoundService wanted = previous != null && !previous.terminated ? previous : null;
+            if (CURRENT.getOrNull() == wanted)
+                return;
+            if (wanted != null)
+                wanted.makeThreadCurrent();
+            else
+                clearThreadContext();
+        }
+    }
+
     private final long device;
     private final long context;
+    // The capabilities of its thread context; null: the context of the process (no ALC_EXT_thread_local_context)
+    private final ALCapabilities capabilities;
+    private boolean terminated;
 
     private final OpenALSoundListener listener;
 
@@ -36,10 +79,12 @@ public final class OpenALSoundService implements ISoundService {
     // The sounds are data of this Resources
     private final Resources resources;
 
-    private OpenALSoundService(Resources resources, JSONObject gainTree, long device, long context) {
+    private OpenALSoundService(Resources resources, JSONObject gainTree, long device, long context,
+                               ALCapabilities capabilities) {
         this.resources = resources;
         this.device = device;
         this.context = context;
+        this.capabilities = capabilities;
         listener = new OpenALSoundListener();
 
         soundsSource = new ArrayList<>();
@@ -48,35 +93,78 @@ public final class OpenALSoundService implements ISoundService {
     }
 
     /**
-     * Opens the default device.
+     * Opens the default device, with a context current on this thread (with ALC_EXT_thread_local_context) or for the
+     * process. Main thread of the engine.
      * @param gainTree content of the gain tree file, null for none
-     * @throws IllegalStateException if no device or context can be created
+     * @throws IllegalStateException if no device or context can be created, or without ALC_EXT_thread_local_context
+     * when another service has the context of the process
      */
     public static OpenALSoundService Open(Resources resources, JSONObject gainTree) {
+        return Open(resources, gainTree, true);
+    }
+
+    // Tests: without the thread contexts, as on a device without ALC_EXT_thread_local_context
+    static OpenALSoundService Open(Resources resources, JSONObject gainTree, boolean threadContexts) {
         long device = alcOpenDevice((ByteBuffer) null);
         if (device == NULL)
             throw new IllegalStateException("No OpenAL device can be opened");
 
+        OpenALSoundService previous = CURRENT.getOrNull();
         long context = NULL;
+        boolean threadLocal = false;
+        boolean processContext = false;
         try {
             ALCCapabilities deviceCaps = ALC.createCapabilities(device);
+            threadLocal = threadContexts && deviceCaps.ALC_EXT_thread_local_context;
+            if (!threadLocal) {
+                if (!PROCESS_CONTEXT_USED.compareAndSet(false, true))
+                    throw new IllegalStateException("OpenAL without ALC_EXT_thread_local_context: the sound of the "
+                            + "process belongs to the engine that opened it first");
+                processContext = true;
+            }
+
             context = alcCreateContext(device, (IntBuffer) null);
             if (context == NULL)
                 throw new IllegalStateException("The OpenAL context can't be created");
 
-            alcMakeContextCurrent(context);
-            AL.createCapabilities(deviceCaps);
+            if (threadLocal)
+                alcSetThreadContext(context);
+            else
+                alcMakeContextCurrent(context);
+            ALCapabilities capabilities = AL.createCapabilities(deviceCaps);
 
-            return new OpenALSoundService(resources, gainTree, device, context);
+            OpenALSoundService service = new OpenALSoundService(resources, gainTree, device, context,
+                    threadLocal ? capabilities : null);
+            if (threadLocal)
+                CURRENT.set(service);
+            return service;
         } catch (RuntimeException | LinkageError e) {
             // The fallback of the key (silent) takes over: nothing stays open
             if (context != NULL) {
-                alcMakeContextCurrent(NULL);
+                if (threadLocal)
+                    SoundAccess.openAL().restore(previous);
+                else
+                    alcMakeContextCurrent(NULL);
                 alcDestroyContext(context);
             }
+            if (processContext)
+                PROCESS_CONTEXT_USED.set(false);
             alcCloseDevice(device);
             throw e;
         }
+    }
+
+    // Its context becomes the one of the current thread
+    private void makeThreadCurrent() {
+        alcSetThreadContext(context);
+        AL.setCurrentThread(capabilities);
+        CURRENT.set(this);
+    }
+
+    private static void clearThreadContext() {
+        alcSetThreadContext(NULL);
+        AL.setCurrentThread(null);
+        CURRENT.set(null);
     }
 
     @Override
@@ -182,30 +270,42 @@ public final class OpenALSoundService implements ISoundService {
     }
 
     @Override
+    // On any thread (the loading of the sounds runs on the workers): the context of the service is the one of the
+    // calling thread during the call
     public int createBuffer(SoundLoadInfo info) {
-        int bufferId = alGenBuffers();
-        alBufferData(bufferId, info.getChannels() == 1 ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16, info.getBuffer(),
-                info.getSampleRate());
+        OpenALSoundService previous = ACCESS.enter(this);
+        try {
+            int bufferId = alGenBuffers();
+            alBufferData(bufferId, info.getChannels() == 1 ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16, info.getBuffer(),
+                    info.getSampleRate());
 
-        int error = alGetError();
-        if (error == AL_NO_ERROR)
-            return bufferId;
+            int error = alGetError();
+            if (error == AL_NO_ERROR)
+                return bufferId;
 
-        DisplayError("al buffer data", error);
-        alDeleteBuffers(bufferId);
-        return -1;
+            DisplayError("al buffer data", error);
+            alDeleteBuffers(bufferId);
+            return -1;
+        } finally {
+            ACCESS.restore(previous);
+        }
     }
 
     // OpenAL refuses to delete a buffer a source holds
     @Override
     public void deleteBuffer(int bufferId) {
-        for (OpenALSoundSource source : soundsSource)
-            source.detachBuffer(bufferId);
+        OpenALSoundService previous = ACCESS.enter(this);
+        try {
+            for (OpenALSoundSource source : soundsSource)
+                source.detachBuffer(bufferId);
 
-        alDeleteBuffers(bufferId);
-        int error = alGetError();
-        if (error != AL_NO_ERROR)
-            DisplayError("al delete buffers", error);
+            alDeleteBuffers(bufferId);
+            int error = alGetError();
+            if (error != AL_NO_ERROR)
+                DisplayError("al delete buffers", error);
+        } finally {
+            ACCESS.restore(previous);
+        }
     }
 
     // After the scenes (their unload can still stop their sources), before the sound buffers
@@ -218,11 +318,24 @@ public final class OpenALSoundService implements ISoundService {
         soundsSource.clear();
     }
 
+    // On the thread of the engine, its context current
     @Override
     public void terminate() {
-        alcMakeContextCurrent(NULL);
+        if (terminated)
+            return;
+        terminated = true;
+
+        if (capabilities != null) {
+            // The context of the thread only: the other engines keep theirs
+            if (CURRENT.getOrNull() == this)
+                clearThreadContext();
+        } else {
+            alcMakeContextCurrent(NULL);
+        }
         alcDestroyContext(context);
         alcCloseDevice(device);
+        if (capabilities == null)
+            PROCESS_CONTEXT_USED.set(false);
     }
 
     /** An OpenAL error: an {@link io.github.mightycode.mightylib.utils.ELogLevel#ERROR} of the category sound. */
