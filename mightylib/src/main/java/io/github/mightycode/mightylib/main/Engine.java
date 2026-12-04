@@ -192,6 +192,43 @@ public final class Engine implements IView {
         return new ThreadBinding(CURRENT.swap(engine));
     }
 
+    /*
+     * The engine is the one of the current thread and its view until closed, the previous ones restored: around the
+     * code of this engine on a thread that may run several engines (a GLFW callback of one of its windows). The GL
+     * context is not part of it: each window binds its own.
+     */
+    static final class Activation implements AutoCloseable {
+        private final ThreadBinding binding;
+        private final Views.Scope scope;
+
+        private Activation(Engine engine) {
+            binding = bind(engine);
+            scope = Views.enter(engine);
+        }
+
+        @Override
+        public void close() {
+            scope.close();
+            binding.close();
+        }
+    }
+
+    // Activates this engine on the current thread until the activation is closed (try-with-resources)
+    Activation activate() {
+        return new Activation(this);
+    }
+
+    // The task with the engine activated, or as is without engine
+    static void RunActivated(Engine engine, Runnable task) {
+        if (engine == null) {
+            task.run();
+            return;
+        }
+        try (Activation ignored = engine.activate()) {
+            task.run();
+        }
+    }
+
     /**
      * The engine of the current thread: the thread that started it (its main thread, or the thread of a test that
      * drives it), from the start of its setup to the end of its shutdown.
@@ -339,6 +376,14 @@ public final class Engine implements IView {
 
         @Override
         public boolean isRealDevicesIgnored(Engine engine) { return engine.realDevicesIgnored; }
+
+        @Override
+        public void runActivated(Engine engine, Runnable task) { RunActivated(engine, task); }
+
+        @Override
+        public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
+            return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
+        }
 
         @Override
         public void runBound(Engine engine, Runnable task) {

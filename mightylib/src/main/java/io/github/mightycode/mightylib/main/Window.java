@@ -26,8 +26,9 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * borderless). Changing the display keeps the window, its context, its objects and its input callbacks.
  */
 public final class Window {
-    // Created and drawn, never shown: the windows of an engine of the test kit (Engine.isHiddenWindows)
-    private final boolean hidden;
+    // The engine of the window: activated around its GLFW callbacks, whichever engine reads the events of the process.
+    // Its windows are created and drawn, never shown, under the test kit (Engine.isHiddenWindows)
+    private final Engine engine;
 
     private final WindowInfo info;
 
@@ -48,8 +49,8 @@ public final class Window {
 
     public WindowInfo getInfo() { return info; }
 
-    Window(WindowCreationInfo wci, boolean hidden){
-        this.hidden = hidden;
+    Window(WindowCreationInfo wci, Engine engine){
+        this.engine = engine;
         info = new WindowInfo();
         info.windowId = 0;
 
@@ -136,14 +137,16 @@ public final class Window {
         // is read again, the one given can be older than a change made meanwhile (nested resizing)
         // The callbacks are freed with the window (Callbacks.glfwFreeCallbacks), there is no previous one to free
         //noinspection resource
-        glfwSetFramebufferSizeCallback(info.windowId, (window, width, height) -> readFramebufferSize());
+        glfwSetFramebufferSizeCallback(info.windowId, (window, width, height) ->
+                Engine.RunActivated(engine, this::readFramebufferSize));
         //noinspection resource
-        glfwSetWindowIconifyCallback(info.windowId, (window, iconified) -> onIconified(iconified));
+        glfwSetWindowIconifyCallback(info.windowId, (window, iconified) ->
+                Engine.RunActivated(engine, () -> onIconified(iconified)));
         // The system asks for a new image (resizing, uncovering) while the loop may be waiting
         //noinspection resource
         glfwSetWindowRefreshCallback(info.windowId, window -> {
             if (redrawAction != null)
-                redrawAction.run();
+                Engine.RunActivated(engine, redrawAction);
         });
 
         // Make the OpenGL context current, with the default state of the engine's contexts
@@ -151,7 +154,7 @@ public final class Window {
         glContext.setVsync(display.isVsync());
 
         // Make the window visible (never under the test kit)
-        if (!hidden)
+        if (!engine.isHiddenWindows())
             glfwShowWindow(info.windowId);
 
         readFramebufferSize();

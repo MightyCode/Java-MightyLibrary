@@ -31,8 +31,21 @@ public final class MainAccess {
         // Test kit: the real keyboard, mouse and gamepads are ignored by this engine, only the simulated inputs count
         boolean isRealDevicesIgnored(Engine engine);
 
+        // Runs the task on the current thread with the engine activated (bound to the thread and current view), the
+        // previous ones restored; as is when the engine is null. The GLFW callbacks of a window run its engine's code so
+        void runActivated(Engine engine, Runnable task);
+
+        // The listener is told of the gamepads connected and disconnected (GLFW thread), with its engine activated
+        // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process
+        Runnable subscribeGamepadConnections(Engine engine, IGamepadConnectionListener listener);
+
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);
+    }
+
+    // A gamepad connected or disconnected (GLFW joystick id)
+    public interface IGamepadConnectionListener {
+        void changed(int joystickId, boolean connected);
     }
 
     public interface IWindowAccess {

@@ -36,6 +36,8 @@ final class GlfwProcess {
     static final GlfwProcess PROCESS = new GlfwProcess(new Library());
 
     private final ILibrary library;
+    // The connections of the gamepads, given to each engine that listens to them
+    private final GamepadConnections gamepads = new GamepadConnections(GamepadConnections.GLFW);
     // Guarded by this: the engines with windows of the process and the thread of the glfwInit, null without them
     private final Set<Engine> engines = Collections.newSetFromMap(new IdentityHashMap<>());
     private Thread thread;
@@ -80,6 +82,10 @@ final class GlfwProcess {
         library.terminate();
         library.freeErrorCallback();
         thread = null;
+    }
+
+    GamepadConnections gamepads() {
+        return gamepads;
     }
 
     // The thread of GLFW, null when no engine uses it

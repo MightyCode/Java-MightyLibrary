@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 
 import org.lwjgl.glfw.GLFWCharCallback;
 import org.lwjgl.glfw.GLFWKeyCallback;
@@ -27,6 +29,9 @@ public final class KeyboardManager {
     static final int BEGIN_KEYS = 32;
 
     private final WindowInfo windowInfo;
+    // The engine of the window (the manager is created by its context manager): activated around the GLFW callbacks,
+    // whichever engine reads the events of the process
+    private final Engine engine = Engine.currentOrNull();
     private final boolean[] state = new boolean[KEYS];
     private final boolean[] oldState = new boolean[KEYS];
 
@@ -63,19 +68,24 @@ public final class KeyboardManager {
         glfwSetCharCallback(info.getWindowId(), new GLFWCharCallback() {
             @Override
             public void invoke(long window, int codepoint) {
-                if (RealDevices.isIgnored())
-                    return;
-                incomingText.appendCodePoint(codepoint);
+                MainAccess.engine().runActivated(engine, () -> {
+                    if (!RealDevices.isIgnored())
+                        incomingText.appendCodePoint(codepoint);
+                });
             }
         });
 
         glfwSetKeyCallback(info.getWindowId(), new GLFWKeyCallback() {
             @Override
             public void invoke(long window, int key, int scancode, int action, int mods) {
-                if (action != GLFW_RELEASE && key != GLFW_KEY_UNKNOWN && !RealDevices.isIgnored())
-                    // The text that came before it in this tick: the editors put them back in order
-                    incomingKeyEvents.add(new KeyEvent(key, scancode, mods, action == GLFW_REPEAT,
-                            letterOf(key, scancode, mods), incomingText.length()));
+                if (action == GLFW_RELEASE || key == GLFW_KEY_UNKNOWN)
+                    return;
+                MainAccess.engine().runActivated(engine, () -> {
+                    if (!RealDevices.isIgnored())
+                        // The text that came before it in this tick: the editors put them back in order
+                        incomingKeyEvents.add(new KeyEvent(key, scancode, mods, action == GLFW_REPEAT,
+                                letterOf(key, scancode, mods), incomingText.length()));
+                });
             }
         });
     }
