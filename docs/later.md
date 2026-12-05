@@ -177,6 +177,7 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 ## Rendu SVG : suites (point en cours : `current.md`)
 - **Courbes dans le fragment shader** (Loop-Blinn, SDF) au lieu des courbes aplaties, si un jeu montre des courbes facettées à fort zoom ou un coût de triangulation trop élevé.
 - **Texte SVG** (`<text>`), filtres, masques, CSS externe : hors du point (texte converti en chemins à l'export) ; à rouvrir si des fichiers réels en ont besoin.
+- **Lecture du SVG : éléments et CSS signalés et ignorés** (un WARNING par fichier qui les liste) : `<marker>` (flèches des tracés), `<image>` (image matricielle incluse ou liée), `<pattern>` (peinture en motif ; la peinture de repli est prise), `<svg>` imbriqué (nouveau viewport), `<switch>` (ignoré avec son contenu), CSS complexe (combinateurs, pseudo-classes, sélecteurs d'attribut, `@media`) ; à ajouter si des fichiers réels en ont besoin. Les ajouter à `SVGReader`/`SVGTreeBuilder` avec un test sur un fichier écrit pour eux.
 
 ## Entrées : remappage et manettes
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
