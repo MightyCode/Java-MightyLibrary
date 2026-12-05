@@ -21,7 +21,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
  * Two engines with windows on one thread: L launches a second engine of the demo (MainLoop.launch) in its own window,
  * on the menu, whose arrows play a sound. Each window gets its own keys and mouse, both engines play their sounds at
  * once, closing the second window stops the second engine only. ESCAPE goes back to the menu, the second engine runs
- * on.
+ * on: back in the scene, L launches another one only once it stopped.
  * Check: python tools/scenario.py "scene TwoEnginesScene" wait-loaded "input key L" "wait 2" "?engines" "?gl summary"
  */
 public class TwoEnginesScene extends Scene {
@@ -30,8 +30,10 @@ public class TwoEnginesScene extends Scene {
 
     private Text help;
     private Text state;
-    // The exit status of the second engine, null before L
-    private CompletableFuture<Integer> second;
+    // The exit status of the second engine, null before L. Kept across the visits of the scene (ESCAPE, then back): one
+    // second engine at a time, its folder of the player is its own. Read and written on the GLFW thread only, where
+    // every engine with windows runs
+    private static CompletableFuture<Integer> second;
     private String shownState;
 
     @Override
@@ -65,6 +67,12 @@ public class TwoEnginesScene extends Scene {
                 .setPlayerDataFolder(EngineConfig.DEFAULT_PLAYER_DATA_FOLDER + "second-engine/");
     }
 
+    // A second engine unless one runs
+    private static void launchSecond() {
+        if (second == null || second.isDone())
+            second = MainLoop.launch(secondConfig());
+    }
+
     @Override
     public void update() {
         super.update();
@@ -74,9 +82,8 @@ public class TwoEnginesScene extends Scene {
             return;
         }
 
-        if (context().getInputManager().getKeyboardManager().keyPressed(GLFW_KEY_L)
-                && (second == null || second.isDone()))
-            second = MainLoop.launch(secondConfig());
+        if (context().getInputManager().getKeyboardManager().keyPressed(GLFW_KEY_L))
+            launchSecond();
 
         showState();
     }
