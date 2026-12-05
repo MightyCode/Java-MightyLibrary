@@ -20,8 +20,9 @@ import static org.lwjgl.opengl.GL20.*;
  * threshold when the category has none) is dropped at once, except a WARNING: the listeners of problems still receive
  * it. Otherwise it prints one "--" line, to {@link System#out} for DEBUG and INFO, to {@link System#err} for the
  * problems (WARNING, ERROR), its message after the name of its engine ({@code --[name] message}, or
- * {@code --[no engine] message}) while two engines or more run, and is sent to the listeners (log file, console; the listeners of problems, engine command
- * {@code problems}, test kit, crash report of a game, keep WARNING and ERROR only).
+ * {@code --[no engine] message}) while two engines or more run, and is sent to the listeners (log file, console; the
+ * listeners of problems, engine command {@code problems}, test kit, crash report of a game, keep WARNING and ERROR
+ * only).
  */
 public final class Logger {
     // Categories of the engine; a game gives its own
