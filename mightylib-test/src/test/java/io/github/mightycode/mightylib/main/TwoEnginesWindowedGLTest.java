@@ -213,4 +213,38 @@ class TwoEnginesWindowedGLTest {
             messages.add(entry.level() + " " + entry.message());
         assertEquals(List.of(ELogLevel.ERROR + " Exit with error " + B_EXIT), messages);
     }
+
+    // The end of a scenario (tools/scenario.py): exit --all run by A stops B too, so the loop of the process ends
+    @Test
+    void exitAllStopsEveryEngineOfTheProcess(@TempDir Path playerA, @TempDir Path playerB) {
+        assertEquals(0, GlfwProcess.PROCESS.engines());
+        Probe a = new Probe();
+        Probe b = new Probe();
+        Engine[] engines = new Engine[2];
+        engines[1] = engine("second", playerB, b, scene -> {
+            if (b.ticks > MAX_TICKS)
+                scene.exit(-1);
+        }, true);
+
+        List<CompletableFuture<Integer>> bExit = new ArrayList<>();
+        List<String> answers = new ArrayList<>();
+        engines[0] = engine("first", playerA, a, scene -> {
+            if (bExit.isEmpty()) {
+                bExit.add(MainLoop.launch(engines[1]));
+                return;
+            }
+            if (answers.isEmpty() && a.frames >= FRAMES && b.frames >= FRAMES)
+                answers.add(engines[0].commands().execute("exit --all").getMessage());
+            if (a.ticks > MAX_TICKS)
+                scene.exit(-1);
+        }, true);
+
+        int status = MainLoop.run(engines[0]);
+
+        assertEquals(List.of("Exiting the 2 engine(s) with windows of the process"), answers);
+        assertEquals(ListError.NO_ERROR, status, "A stops by exit --all, not by the guard of " + MAX_TICKS + " ticks");
+        assertEquals(ListError.NO_ERROR, (int) bExit.get(0).getNow(-1));
+        assertEquals(0, GlfwProcess.PROCESS.engines());
+        assertNull(Engine.currentOrNull());
+    }
 }

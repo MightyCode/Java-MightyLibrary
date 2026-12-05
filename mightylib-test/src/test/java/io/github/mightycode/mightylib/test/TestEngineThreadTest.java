@@ -124,11 +124,11 @@ class TestEngineThreadTest {
 
                 // A call of A runs under A (its time), then the thread rests on B again
                 a.step();
-                assertEquals(Float.toString(a.time()), timeSeenBy(a));
+                assertEquals(Double.toString(a.time()), timeSeenBy(a));
                 assertSame(b.engine(), Engine.current());
                 b.step();
                 assertEquals(b.time(), GameTime.CurrentTime(), 1e-5);
-                assertEquals(Float.toString(b.time()), timeSeenBy(b));
+                assertEquals(Double.toString(b.time()), timeSeenBy(b));
                 assertNotEquals(a.time(), b.time());
 
                 // run and supply: code of the test under A, nested calls under their engine
@@ -151,7 +151,7 @@ class TestEngineThreadTest {
             }
             // B closed: A rests
             assertSame(a.engine(), Engine.current());
-            assertEquals(Float.toString(a.time()), timeSeenBy(a));
+            assertEquals(Double.toString(a.time()), timeSeenBy(a));
         }
         assertSame(before, Engine.currentOrNull());
     }

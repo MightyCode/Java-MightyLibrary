@@ -53,7 +53,7 @@ class HeadlessTestEngineTest {
                     "Answers the time of the game") {
                 @Override
                 protected void syntax(CommandNode root) {
-                    root.executes(context -> CommandResult.ok(Float.toString(GameTime.CurrentTime())));
+                    root.executes(context -> CommandResult.ok(Double.toString(GameTime.CurrentTime())));
                 }
             });
         }
@@ -105,7 +105,27 @@ class HeadlessTestEngineTest {
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {
             CommandResult result = engine.execute("kitgame:time");
             assertTrue(result.isSuccess(), result.toString());
-            assertEquals(Float.toString(engine.time()), result.getMessage());
+            assertEquals(Double.toString(engine.time()), result.getMessage());
+        }
+    }
+
+    // A headless engine has no scenes: exit --all leaves it to its owner (here the test) and says so
+    @Test
+    void exitAllLeavesAHeadlessEngineToItsOwner(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            CommandResult result = engine.execute("exit --all");
+            assertTrue(result.isSuccess(), result.toString());
+            assertTrue(result.getMessage().contains("headless engine(s) left to their owner"), result.getMessage());
+            assertTrue(result.getData().getJSONArray("headless").toList().contains(engine.engine().name()),
+                    result.toString());
+            assertFalse(result.getData().getJSONArray("engines").toList().contains(engine.engine().name()),
+                    result.toString());
+
+            // It goes on
+            double before = engine.time();
+            engine.step();
+            assertTrue(engine.time() > before);
+            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-9);
         }
     }
 
@@ -125,13 +145,15 @@ class HeadlessTestEngineTest {
     @Test
     void theTimeOnlyMovesWithTheTest(@TempDir Path game) {
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {
-            float start = engine.time();
+            // The time of the engine starts at 0, at the end of its setup
+            assertEquals(0, engine.time());
+            assertEquals(0, GameTime.CurrentTime());
             engine.step();
             assertEquals(TICK, GameTime.DeltaTime(), 1e-6);
 
             engine.advance(0.5f).step();
             assertEquals(0.5f + TICK, GameTime.DeltaTime(), 1e-5);
-            assertEquals(start + 0.5f + 2 * TICK, engine.time(), 1e-5);
+            assertEquals(0.5f + 2 * TICK, engine.time(), 1e-5);
             assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
             assertEquals(TICK, GameTime.FixedDeltaTime(), 1e-6);
         }
@@ -181,7 +203,7 @@ class HeadlessTestEngineTest {
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {
             together.await(30, TimeUnit.SECONDS);
             engine.advance(seconds).step();
-            assertEquals(Float.toString(engine.time()), engine.execute("kitgame:time").getMessage());
+            assertEquals(Double.toString(engine.time()), engine.execute("kitgame:time").getMessage());
             assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
             Logger.Warn("kit-test", "warning of " + name);
             String folder = engine.playerDataFolder().toString();

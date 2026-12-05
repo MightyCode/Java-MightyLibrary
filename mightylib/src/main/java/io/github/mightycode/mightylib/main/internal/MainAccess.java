@@ -49,6 +49,9 @@ public final class MainAccess {
         // folder of the player of the engine, read from any thread
         JSONObject describe(Engine engine);
 
+        // Started without window nor GL (setupHeadless): no scenes, stopped by its owner; read from any thread
+        boolean isHeadless(Engine engine);
+
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);
     }

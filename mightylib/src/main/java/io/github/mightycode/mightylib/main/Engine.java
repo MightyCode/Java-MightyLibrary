@@ -121,8 +121,8 @@ public final class Engine implements IView {
 
     // Uses GLFW of the process (GlfwProcess), from loadLibraries to the shutdown
     private boolean glfwStarted;
-    // Started without window nor GL (setupHeadless)
-    private boolean headless;
+    // Started without window nor GL (setupHeadless); read from any thread (exit --all, describe)
+    private volatile boolean headless;
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
     private boolean underTest;
     private boolean strictUnderTest;
@@ -433,6 +433,9 @@ public final class Engine implements IView {
 
         @Override
         public JSONObject describe(Engine engine) { return engine.describe(); }
+
+        @Override
+        public boolean isHeadless(Engine engine) { return engine.headless; }
 
         @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {

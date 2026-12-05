@@ -13,9 +13,13 @@ import java.util.function.LongSupplier;
  */
 public final class GameTime {
     private static final float NANO_TO_SEC = 1_000_000_000.0f;
+    private static final double NANO_TO_SEC_DOUBLE = 1_000_000_000.0;
 
     // Source of the time in nanoseconds: real time by default, a manual clock in the tests
     private LongSupplier clock;
+
+    // The clock when the time started (creation, new clock, end of the setup of the engine), in nanoseconds
+    private long origin;
 
     // The clock at the last tick, in nanoseconds
     private long currentTime;
@@ -69,9 +73,12 @@ public final class GameTime {
         return fixedDeltaTime;
     }
 
-    /** The clock at the last tick, in seconds; only the differences between two readings mean something. */
-    public float currentTime() {
-        return currentTime / NANO_TO_SEC;
+    /**
+     * The time at the last tick, in seconds since the start of the time of the engine (the end of its setup): 0 until
+     * its first tick. A {@code double}: precise to the microsecond for decades of play.
+     */
+    public double currentTime() {
+        return (currentTime - origin) / NANO_TO_SEC_DOUBLE;
     }
 
     /** Time passed since the last tick, in seconds, read from the clock now. */
@@ -98,10 +105,10 @@ public final class GameTime {
     }
 
     /**
-     * The clock of the engine of the current thread at its last tick, in seconds.
+     * The time of the engine of the current thread at its last tick, in seconds since the start of its time.
      * @throws IllegalStateException outside the thread of an engine
      */
-    public static float CurrentTime() {
+    public static double CurrentTime() {
         return Engine.current().time().currentTime();
     }
 
@@ -122,9 +129,10 @@ public final class GameTime {
         currentTime = now;
     }
 
-    // The time starts again from the clock as it is: the next tick measures from now, not from what came before
+    // The time starts again from the clock as it is, at 0: the next tick measures from now, not from what came before
     private void restart() {
-        currentTime = clock.getAsLong();
+        origin = clock.getAsLong();
+        currentTime = origin;
         deltaTime = 0;
     }
 

@@ -23,10 +23,10 @@ class TwoEnginesTest {
 
             // Between two calls, the code of the test runs under the client, started last
             assertSame(client.engine(), Engine.current());
-            float clientTime = GameTime.CurrentTime();
+            double clientTime = GameTime.CurrentTime();
 
             // Under the server, through supply (run for code that returns nothing)
-            float serverTime = server.supply(GameTime::CurrentTime);
+            double serverTime = server.supply(GameTime::CurrentTime);
             assertTrue(serverTime >= clientTime + 5, serverTime + " / " + clientTime);
         }
         // @end
