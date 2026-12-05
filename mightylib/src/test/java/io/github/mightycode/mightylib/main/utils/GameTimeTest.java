@@ -59,6 +59,8 @@ class GameTimeTest {
         other.addAndGet(SECOND / 2);
         tick();
         assertEquals(0.5f, time.deltaTime(), 1e-6);
+        // Counted from the new clock as it was given
+        assertEquals(0.5, time.currentTime(), 1e-9);
         assertThrows(IllegalArgumentException.class, () -> time.setClock(null));
     }
 
@@ -77,6 +79,8 @@ class GameTimeTest {
         now.addAndGet(SECOND / 10);
         tick();
         assertEquals(0.1f, time.deltaTime(), 1e-6);
+        // Counted from the restart
+        assertEquals(0.1, time.currentTime(), 1e-9);
     }
 
     // The clock of the machine: nanoseconds since its own origin, often the boot, here a year of uptime
@@ -94,7 +98,8 @@ class GameTimeTest {
         clock.addAndGet(SECOND / 1000 + 1);
         MainUtilsAccess.time().tick(far);
         assertEquals(0.001000001, far.currentTime() - tenDays, 1e-9);
-        assertEquals(0.001f, far.deltaTime(), 1e-9);
+        // The delta stays a float (the difference is computed in nanoseconds, then converted)
+        assertEquals(0.001f, far.deltaTime(), 1e-6);
     }
 
     @Test

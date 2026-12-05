@@ -251,9 +251,12 @@ class HeadlessEngineTest {
 
         assertEquals(0f, started.time().deltaTime());
         assertEquals(0f, started.time().sinceLastTick());
+        // The time of the engine starts at the end of its setup, not before the 5 seconds of the service
+        assertEquals(0, started.time().currentTime());
         clock.addAndGet(20_000_000L);
         MainLoop.tick(started);
         assertEquals(0.02f, started.time().deltaTime(), 1e-6);
+        assertEquals(0.02, started.time().currentTime(), 1e-9);
     }
 
     @Test
