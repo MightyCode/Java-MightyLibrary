@@ -22,7 +22,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
  * on the menu, whose arrows play a sound. Each window gets its own keys and mouse, both engines play their sounds at
  * once, closing the second window stops the second engine only. ESCAPE goes back to the menu, the second engine runs
  * on: back in the scene, L launches another one only once it stopped.
+ * Each engine has its own log: its thresholds (log level in its console), its problems (command problems), and its
+ * lines named "--[name] ..." in the terminal while both run.
  * Check: python tools/scenario.py "scene TwoEnginesScene" wait-loaded "input key L" "wait 2" "?engines" "?gl summary"
+ * "log \[ 5"
  */
 public class TwoEnginesScene extends Scene {
     private static final String HELP = "L: launch a second engine of the demo (its own window, menu, sounds)\n"

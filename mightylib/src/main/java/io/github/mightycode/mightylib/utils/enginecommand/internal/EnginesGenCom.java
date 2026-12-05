@@ -9,13 +9,13 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// The engines of the process: project, thread, state, windows, sound, debug port and folder of the player of each
+// The engines of the process: name, project, thread, state, windows, sound, debug port and folder of the player of each
 public final class EnginesGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "engines";
 
     public EnginesGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The engines of the process (project, thread, state, windows, sound, debug port, player folder)");
+                "The engines of the process (name, project, thread, state, windows, sound, debug port, player folder)");
     }
 
     @Override
@@ -32,8 +32,8 @@ public final class EnginesGenCom extends BaseCommand {
             json.put("current", engine == current);
             engines.put(json);
 
-            message.append('\n').append(engine == current ? "* " : "  ").append(json.getString("project"))
-                    .append(": ").append(json.getString("state"))
+            message.append('\n').append(engine == current ? "* " : "  ").append(json.getString("name"))
+                    .append(projectSuffix(json)).append(": ").append(json.getString("state"))
                     .append(", thread ").append(json.opt("thread"))
                     .append(", ").append(json.getBoolean("headless") ? "no window" : json.getInt("windows") + " window(s)")
                     .append(", sound ").append(json.opt("sound"))
@@ -44,5 +44,11 @@ public final class EnginesGenCom extends BaseCommand {
         data.put("count", engines.length());
         data.put("engines", engines);
         return CommandResult.ok(engines.length() + " engine(s)" + message, data);
+    }
+
+    // The project after the name, when they differ
+    private static String projectSuffix(JSONObject json) {
+        String project = json.getString("project");
+        return project.equals(json.getString("name")) ? "" : " (" + project + ")";
     }
 }

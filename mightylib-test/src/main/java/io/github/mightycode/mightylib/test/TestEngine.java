@@ -171,10 +171,11 @@ public final class TestEngine implements AutoCloseable {
 
         clock.set(NANOS_PER_SECOND);
 
-        problems.install();
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
+            // The problems of this engine and the ones sent without engine, from its setup to its shutdown
+            problems.install(engine.log());
             // Hidden windows; only the simulated inputs: a mouse moved or a key pressed at the machine during the tests
             // changes nothing
             KitEngineAccess.setHiddenWindows(engine, !headless);
@@ -196,9 +197,9 @@ public final class TestEngine implements AutoCloseable {
                 throw new GLUnavailableException("No window with an OpenGL 3.3 core context here");
             throw new IllegalStateException("The engine did not start: error " + status + " (ListError)");
         }
-        // The engine applied the thresholds of the game (reset at its shutdown)
-        if (!Logger.CategoryLevels().containsKey(LOG_CATEGORY))
-            Logger.SetLevel(LOG_CATEGORY, ELogLevel.INFO);
+        // The engine applied the thresholds of the game; the category of the kit at INFO unless the game set it
+        if (!engine.log().categoryLevels().containsKey(LOG_CATEGORY))
+            engine.log().setLevel(LOG_CATEGORY, ELogLevel.INFO);
 
         // An error while starting (plugin, service, strict resource of the engine...) is not a test to run
         AssertionError startProblems = problems.failure(false);
@@ -461,7 +462,6 @@ public final class TestEngine implements AutoCloseable {
             try {
                 if (activation != null)
                     activation.run();
-                KitEngineAccess.resetProcessState();
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion
                 if (temporaryPlayerData)

@@ -37,8 +37,9 @@ MODULES = {
 CI_KEY = "linux-mesa-llvmpipe"
 ARTIFACT = "references"
 ASSERT_CALL = "ReferenceImages.assertMatches"
-KEY_LINE = re.compile(r"^--Reference key: (\S+)", re.MULTILINE)
-REFERENCE_LINE = re.compile(r"^--Reference (updated|unchanged) .*$", re.MULTILINE)
+# The name of the engine before the message while two engines or more run in the JVM: "--[name] Reference ..."
+KEY_LINE = re.compile(r"^--(?:\[[^\]\n]*\] )?Reference key: (\S+)", re.MULTILINE)
+REFERENCE_LINE = re.compile(r"^--(?:\[[^\]\n]*\] )?Reference (updated|unchanged) .*$", re.MULTILINE)
 
 
 def series(module):

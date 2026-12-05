@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -56,20 +57,22 @@ final class ProblemRecorder implements ILogListener {
     // Guarded by this
     private final List<Received> received = new ArrayList<>();
     private final List<Expected> expected = new ArrayList<>();
-    private boolean installed;
+    // The log of the test engine while installed, null otherwise
+    private EngineLog installed;
 
-    synchronized void install() {
-        if (installed)
+    // The problems of the engine of this log and the ones sent without engine; never the ones of another engine
+    synchronized void install(EngineLog log) {
+        if (installed != null)
             return;
-        installed = true;
-        Logger.AddListener(this);
+        installed = log;
+        log.addListener(this);
     }
 
     synchronized void uninstall() {
-        if (!installed)
+        if (installed == null)
             return;
-        installed = false;
-        Logger.RemoveListener(this);
+        installed.removeListener(this);
+        installed = null;
     }
 
     // A threshold of the game does not hide a problem from its tests

@@ -19,8 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * the pool of worker threads and the default handler of the uncaught exceptions. The pool grows to the largest quota
  * asked, never shrinks while an engine runs, and stops with the last engine. The first engine sets the default
  * handler (unless the game set its own), the last one removes it. The only static state of the threads of the engine.
- * The resources of the process that one engine uses at a time (folder of the player, debug port, standard input) are
- * claimed here and released at the shutdown of their engine.
+ * The resources of the process that one engine uses at a time (folder of the player, debug port, standard input,
+ * standard streams captured by a console, problem file) are claimed here and released at the shutdown of their engine.
  */
 final class EngineProcess {
     // The size of a pool made by code without engine (tools, tests), at its first use
@@ -36,14 +36,20 @@ final class EngineProcess {
     private static final Map<Path, Engine> PLAYER_DATA_FOLDERS = new HashMap<>();
     private static final Map<Integer, Engine> DEBUG_PORTS = new HashMap<>();
     private static Engine standardInputReader;
+    private static Engine standardStreamsCapturer;
+    private static Engine problemFileWriter;
     // The engines counted, in their order of start (command engines)
     private static final List<Engine> ENGINES = new ArrayList<>();
+    // The same, replaced at each start and stop: read without lock nor allocation (the log), never modified
+    private static volatile Engine[] running = new Engine[0];
 
     private EngineProcess() {}
 
-    // At the start of the setup of an engine
+    // At the start of the setup of an engine: its unique name, then counted
     static synchronized void engineStarted(Engine engine) {
+        engine.setName(uniqueName(engine.config().getName()));
         ENGINES.add(engine);
+        running = ENGINES.toArray(new Engine[0]);
         engineStarted();
     }
 
@@ -51,8 +57,31 @@ final class EngineProcess {
     static void engineStopped(Engine engine) {
         synchronized (EngineProcess.class) {
             ENGINES.remove(engine);
+            running = ENGINES.toArray(new Engine[0]);
         }
         engineStopped();
+    }
+
+    // The name asked, else the first of name#2, name#3... that no running engine has
+    private static String uniqueName(String asked) {
+        String name = asked;
+        for (int suffix = 2; isNameTaken(name); suffix++)
+            name = asked + "#" + suffix;
+        return name;
+    }
+
+    private static boolean isNameTaken(String name) {
+        for (Engine engine : ENGINES) {
+            if (engine.name().equals(name))
+                return true;
+        }
+        return false;
+    }
+
+    // The running engines, in their order of start: the array of the process, never to modify. Without lock nor
+    // allocation
+    static Engine[] runningEnginesArray() {
+        return running;
     }
 
     // The engines of the process from the start of their setup to the end of their shutdown, in their order of start
@@ -104,12 +133,32 @@ final class EngineProcess {
         return true;
     }
 
+    // The standard streams captured by the console of the engine (LogCapture): the engine that holds them, this one
+    // when they were free
+    static synchronized Engine claimStandardStreams(Engine engine) {
+        if (standardStreamsCapturer == null)
+            standardStreamsCapturer = engine;
+        return standardStreamsCapturer;
+    }
+
+    // The problem file of the property written by the engine (ProblemFile): the engine that holds it, this one when it
+    // was free
+    static synchronized Engine claimProblemFile(Engine engine) {
+        if (problemFileWriter == null)
+            problemFileWriter = engine;
+        return problemFileWriter;
+    }
+
     // At the shutdown of the engine: everything it claimed
     static synchronized void releaseResources(Engine engine) {
         PLAYER_DATA_FOLDERS.values().removeIf(owner -> owner == engine);
         DEBUG_PORTS.values().removeIf(owner -> owner == engine);
         if (standardInputReader == engine)
             standardInputReader = null;
+        if (standardStreamsCapturer == engine)
+            standardStreamsCapturer = null;
+        if (problemFileWriter == engine)
+            problemFileWriter = null;
     }
 
     private static <K> boolean claim(Map<K, Engine> claims, K key, Engine engine) {

@@ -50,8 +50,10 @@ import io.github.mightycode.mightylib.sounds.OpenALSoundService;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.LogAccess;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
@@ -108,6 +110,8 @@ public final class Engine implements IView {
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
+    // Its console log receives the standard streams of the process (one engine at a time)
+    private boolean capturesStandardStreams;
     // The messages of the Logger channel in the console log, with their level (LogCapture leaves them out)
     private final ILogListener consoleLogListener = entry -> {
         ConsoleLog log = consoleLog;
@@ -154,10 +158,36 @@ public final class Engine implements IView {
     /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
     public DrawnTexts drawnTexts() { return drawnTexts; }
 
+    // The thresholds of the log of this engine; the configuration is applied by the setup
+    private final EngineLog log = LogAccess.createEngineLog();
+
+    /**
+     * The state of the log for this engine: thresholds, global and by category, and GL error check, used by the
+     * messages sent on its threads. Any thread.
+     */
+    public EngineLog log() { return log; }
+
     // The queue of the main thread of this engine; its thread is set by the setup
     private final MainThread mainThread = new MainThread();
     // Counted among the running engines of the process, from the start of the setup to the end of the shutdown
     private boolean running;
+    // Unique among the running engines, given by the process at the start of the setup; null before
+    private volatile String name;
+
+    /**
+     * The name of this engine in the logs and the command engines: the one of {@link EngineConfig#getName()}, with a
+     * suffix {@code #2}, {@code #3}... when another running engine had it at the start of this one. Given at the start
+     * of the setup and kept after the shutdown; before the start, the name asked by the configuration.
+     */
+    public String name() {
+        String given = name;
+        return given != null ? given : config.getName();
+    }
+
+    // By the process, at the start of the setup
+    void setName(String name) {
+        this.name = name;
+    }
 
     /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
     public MainThread mainThread() { return mainThread; }
@@ -399,6 +429,9 @@ public final class Engine implements IView {
         public List<Engine> engines() { return EngineProcess.engines(); }
 
         @Override
+        public Engine[] runningEngines() { return EngineProcess.runningEnginesArray(); }
+
+        @Override
         public JSONObject describe(Engine engine) { return engine.describe(); }
 
         @Override
@@ -580,15 +613,24 @@ public final class Engine implements IView {
         }
         mainThread.setCurrent();
         headless = headlessSink != null;
-        problems.install();
-        if (!underTest)
-            problemFile.install();
-        // The thresholds of the process are the ones of this engine; after the listeners of problems: reading the
-        // option -Dmightylib.logs.level reports its invalid items
-        Logger.ResetLevels();
-        Logger.SetLevel(config.getLogLevel());
+        problems.install(log);
+        // One engine of the process writes the file of the property: the first one that asks; null when not asked
+        Engine problemFileWriter = null;
+        if (!underTest && ProblemFile.isAsked()) {
+            problemFileWriter = EngineProcess.claimProblemFile(this);
+            if (problemFileWriter == this)
+                problemFile.install(log);
+        }
+        // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
+        // reports its invalid items
+        log.resetLevels();
+        log.setLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
-            Logger.SetLevel(category.getKey(), category.getValue());
+            log.setLevel(category.getKey(), category.getValue());
+        // Under the thresholds of the game
+        if (problemFileWriter != null && problemFileWriter != this)
+            Logger.Info(Logger.CATEGORY_ENGINE, "The problem file is written by the engine " + problemFileWriter.name()
+                    + ": no problem file for " + name());
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
@@ -598,9 +640,9 @@ public final class Engine implements IView {
                     + "are not ordered");
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
-            logFile.install(playerData.folder());
+            logFile.install(log, playerData.folder());
         }
-        Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
+        log.setGLErrorCheck(config.isOpenGLErrorCheck());
 
         // Resolved once (the launch option is read and reported once). Without access, the player has no console:
         // only the game (api) and, in debug mode, the standard input and the debug server send commands.
@@ -611,8 +653,16 @@ public final class Engine implements IView {
         // From the first line: the console and the debug server clients see the whole output
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
-            LogCapture.install(consoleLog);
-            Logger.AddListener(consoleLogListener);
+            // One console of the process receives the standard streams: the first one that asks; the others show the
+            // messages of their engine only
+            Engine capturer = EngineProcess.claimStandardStreams(this);
+            capturesStandardStreams = capturer == this;
+            if (capturesStandardStreams)
+                LogCapture.install(consoleLog);
+            log.addListener(consoleLogListener);
+            if (!capturesStandardStreams)
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
+                        + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
@@ -966,6 +1016,7 @@ public final class Engine implements IView {
     // What the command engines shows of this engine, read from any thread of the process
     JSONObject describe() {
         JSONObject json = new JSONObject();
+        json.put("name", name());
         json.put("project", config.getProjectName());
         Thread thread = mainThread.thread();
         json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
@@ -1098,12 +1149,13 @@ public final class Engine implements IView {
         else
             Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
 
-        Logger.RemoveListener(consoleLogListener);
-        LogCapture.uninstall();
+        log.removeListener(consoleLogListener);
+        if (capturesStandardStreams) {
+            capturesStandardStreams = false;
+            LogCapture.uninstall();
+        }
         problems.uninstall();
         problemFile.uninstall();
-        // The next engine of the process, or the code without engine, starts from the defaults
-        Logger.ResetLevels();
         // Last: everything above, the writes of the player data included, is in the file
         if (logFile != null)
             logFile.uninstall();

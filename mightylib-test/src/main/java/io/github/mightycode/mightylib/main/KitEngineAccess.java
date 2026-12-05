@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
-import io.github.mightycode.mightylib.utils.Logger;
 import org.apiguardian.api.API;
 
 import static org.apiguardian.api.API.Status.INTERNAL;
@@ -67,10 +66,5 @@ public final class KitEngineAccess {
     // the simulated inputs count
     public static void setRealDevicesIgnored(Engine engine, boolean ignored) {
         engine.setRealDevicesIgnored(ignored);
-    }
-
-    // Once the engine is stopped: the process-wide state back to the one before any engine
-    public static void resetProcessState() {
-        Logger.setGLErrorCheck(true);
     }
 }

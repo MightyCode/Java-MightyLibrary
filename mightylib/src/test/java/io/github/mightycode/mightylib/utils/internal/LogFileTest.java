@@ -1,11 +1,14 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -23,6 +26,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ExtendWith(BareEngineExtension.class)
 class LogFileTest {
     // Unique category: the messages of other code of the process are recognized
     private static final String CATEGORY = "logfile-test";
@@ -34,12 +38,11 @@ class LogFileTest {
     void close() {
         if (file != null)
             file.uninstall();
-        Logger.ResetLevels();
     }
 
     private LogFile open(Path player, int count, long maxBytes) {
         file = new LogFile(count, maxBytes, clock::get);
-        file.install(player);
+        file.install(Engine.current().log(), player);
         return file;
     }
 
@@ -63,16 +66,20 @@ class LogFileTest {
     void theLineAndItsStackTrace() {
         Instant time = LocalDateTime.of(2026, 11, 28, 14, 3, 12, 345_000_000).atZone(ZoneId.systemDefault()).toInstant();
         assertEquals("2026-11-28 14:03:12.345 INFO  [resources] (main) Load batch: menu" + System.lineSeparator(),
-                LogFile.Line(new LogEntry(ELogLevel.INFO, "resources", "Load batch: menu", null, "main", time)));
-        assertTrue(LogFile.Line(new LogEntry(ELogLevel.WARNING, "gl", "x", null, "w", time))
+                LogFile.Line(new LogEntry(ELogLevel.INFO, "resources", "Load batch: menu", null, "main", "game",
+                        time)));
+        assertTrue(LogFile.Line(new LogEntry(ELogLevel.WARNING, "gl", "x", null, "w", "game", time))
                 .startsWith("2026-11-28 14:03:12.345 WARNING [gl] (w) x"));
 
         String[] withError = LogFile.Line(new LogEntry(ELogLevel.ERROR, "engine", "Hook failed",
-                new IllegalStateException("boom"), "main", time)).split("\\R");
+                new IllegalStateException("boom"), "main", "game", time)).split("\\R");
         assertEquals("2026-11-28 14:03:12.345 ERROR [engine] (main) Hook failed: java.lang.IllegalStateException: boom",
                 withError[0]);
         // The exception once, then its stack
         assertTrue(withError[1].trim().startsWith("at "), withError[1]);
+        // An entry of a thread of the game, sent without engine
+        assertEquals("2026-11-28 14:03:12.345 INFO  [input] (game-thread, no engine) Pressed" + System.lineSeparator(),
+                LogFile.Line(new LogEntry(ELogLevel.INFO, "input", "Pressed", null, "game-thread", null, time)));
     }
 
     @Test
@@ -81,7 +88,7 @@ class LogFileTest {
         OutputCapture.of(() -> OutputCapture.errorsOf(() -> {
             Logger.Info(CATEGORY, "started");
             Logger.Debug(CATEGORY, "dropped");
-            Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+            Engine.current().log().setLevel(CATEGORY, ELogLevel.DEBUG);
             Logger.Debug(CATEGORY, "detail");
             Logger.Error(CATEGORY, "failed");
         }));
@@ -187,6 +194,6 @@ class LogFileTest {
     }
 
     private static LogEntry entry(ELogLevel level, String message) {
-        return new LogEntry(level, CATEGORY, message, null, "main", Instant.now());
+        return new LogEntry(level, CATEGORY, message, null, "main", "game", Instant.now());
     }
 }

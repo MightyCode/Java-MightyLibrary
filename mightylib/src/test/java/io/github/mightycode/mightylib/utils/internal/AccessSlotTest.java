@@ -69,5 +69,6 @@ class AccessSlotTest {
         assertNotNull(BatchAccess.drawBatch());
         assertNotNull(BatchAccess.viewCullBounds());
         assertNotNull(DebugAccess.debugDraw2D());
+        assertNotNull(LogAccess.createEngineLog());
     }
 }

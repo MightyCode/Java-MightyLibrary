@@ -69,5 +69,26 @@ class EnginesGenComTest {
         assertFalse(b.getBoolean("current"));
         assertTrue(result.getMessage().contains("* first-game: running"), result.getMessage());
         assertTrue(result.getMessage().contains("  second-game: running"), result.getMessage());
+        assertEquals("first-game", a.getString("name"));
+        assertEquals("second-game", b.getString("name"));
+    }
+
+    @Test
+    void theNameIsListedWithTheProjectWhenTheyDiffer(@TempDir Path resources, @TempDir Path playerA,
+                                                      @TempDir Path playerB) {
+        Engine first = start("game", resources, playerA);
+        start("game", resources, playerB);
+
+        CommandResult result;
+        try (Engine.Activation ignored = first.activate()) {
+            result = first.commands().execute("engines");
+        }
+
+        JSONArray engines = result.getData().getJSONArray("engines");
+        assertEquals("game", engines.getJSONObject(0).getString("name"));
+        assertEquals("game#2", engines.getJSONObject(1).getString("name"));
+        assertEquals("game", engines.getJSONObject(1).getString("project"));
+        assertTrue(result.getMessage().contains("* game: running"), result.getMessage());
+        assertTrue(result.getMessage().contains("  game#2 (game): running"), result.getMessage());
     }
 }

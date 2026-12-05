@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -53,6 +54,8 @@ public final class LogFile implements ILogListener {
     private final LongSupplier nanoTime;
 
     private OutputStream out;
+    // The log listened to while the file is open
+    private EngineLog log;
     private Path path;
     private long bytes;
     private boolean full;
@@ -75,10 +78,10 @@ public final class LogFile implements ILogListener {
     }
 
     /**
-     * Opens {@code logs/latest.log} of the folder after the rotation, then listens to the channel. A failure is a
-     * WARNING: the game runs without log file.
+     * Opens {@code logs/latest.log} of the folder after the rotation, then listens to the messages of the engine of
+     * this log (and the ones without engine). A failure is a WARNING: the game runs without log file.
      */
-    public synchronized void install(Path playerFolder) {
+    public synchronized void install(EngineLog log, Path playerFolder) {
         if (out != null)
             return;
 
@@ -98,7 +101,8 @@ public final class LogFile implements ILogListener {
         bytes = 0;
         full = false;
         lastFlush = nanoTime.getAsLong();
-        Logger.AddListener(this);
+        this.log = log;
+        log.addListener(this);
     }
 
     // The previous latest.log takes the date of its last change, the oldest sessions are deleted
@@ -132,7 +136,7 @@ public final class LogFile implements ILogListener {
 
     /** Stops listening, writes what remains and closes the file. */
     public synchronized void uninstall() {
-        Logger.RemoveListener(this);
+        stopListening();
         if (out == null)
             return;
 
@@ -202,7 +206,13 @@ public final class LogFile implements ILogListener {
             // The failure that stops the file is already reported
         }
         out = null;
-        Logger.RemoveListener(this);
+        stopListening();
+    }
+
+    private void stopListening() {
+        if (log != null)
+            log.removeListener(this);
+        log = null;
     }
 
     // The line of the entry, then its stack trace; ends with a line separator
@@ -213,8 +223,11 @@ public final class LogFile implements ILogListener {
         line.append(level);
         for (int i = level.length(); i < 5; ++i)
             line.append(' ');
-        line.append(" [").append(entry.category()).append("] (").append(entry.thread()).append(") ")
-                .append(entry.message());
+        line.append(" [").append(entry.category()).append("] (").append(entry.thread());
+        // An entry of a thread of the game, given to every running engine
+        if (entry.engine() == null)
+            line.append(", no engine");
+        line.append(") ").append(entry.message());
         if (entry.error() != null) {
             // The stack trace starts with the exception itself: on the line of the message, as in the console
             line.append(": ");

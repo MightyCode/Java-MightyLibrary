@@ -155,18 +155,19 @@ class HeadlessEngineTest {
     }
 
     @Test
-    void theLogThresholdsAreTheOnesOfTheEngineUntilItsShutdown(@TempDir Path resources) {
-        Logger.SetLevel("before", ELogLevel.ERROR);
+    void theLogThresholdsAreTheOnesOfTheConfiguration(@TempDir Path resources) {
         Engine started = start(resources,
-                config -> config.setLogLevel(ELogLevel.WARNING).setLogLevel("gl", ELogLevel.DEBUG));
+                config -> config.setLogLevel(ELogLevel.WARNING).setLogLevel("gl", ELogLevel.DEBUG)
+                        .setOpenGLErrorCheck(false));
 
-        assertEquals(ELogLevel.WARNING, Logger.GetLevel());
-        assertEquals(Map.of("gl", ELogLevel.DEBUG), Logger.CategoryLevels());
-
-        engine = null;
-        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
-        assertEquals(Logger.DEFAULT_LEVEL, Logger.GetLevel());
-        assertTrue(Logger.CategoryLevels().isEmpty());
+        assertEquals(ELogLevel.WARNING, started.log().getLevel());
+        assertEquals(Map.of("gl", ELogLevel.DEBUG), started.log().categoryLevels());
+        assertFalse(started.log().isGLErrorCheck());
+        try (Engine.Activation ignored = started.activate()) {
+            assertFalse(Logger.isEnabled(ELogLevel.INFO, "resources"));
+            assertTrue(Logger.isEnabled(ELogLevel.DEBUG, "gl"));
+            assertFalse(Logger.isGLErrorCheck());
+        }
     }
 
     @Test

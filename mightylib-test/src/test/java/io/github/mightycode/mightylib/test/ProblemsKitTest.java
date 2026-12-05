@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -48,6 +50,32 @@ class ProblemsKitTest {
         }
     }
 
+    // The problems of another engine of the process are not the ones of the test; the ones without engine are
+    @Test
+    void anErrorOfAnotherEngineIsNotSeenOneWithoutEngineIs() throws Exception {
+        try (TestEngine engine = started()) {
+            Engine other = KitEngineAccess.create(new EngineConfig(), false);
+            Thread thread = new Thread(() -> {
+                Runnable activation = KitEngineAccess.activate(other);
+                try {
+                    Logger.Error(CATEGORY, "Error of another engine");
+                } finally {
+                    activation.run();
+                }
+            }, "kittest-other-engine");
+            thread.start();
+            thread.join(TimeUnit.SECONDS.toMillis(10));
+            assertNull(engine.endTest(false));
+
+            Thread withoutEngine = new Thread(() -> Logger.Error(CATEGORY, "Error without engine"), "kittest-no-engine");
+            withoutEngine.start();
+            withoutEngine.join(TimeUnit.SECONDS.toMillis(10));
+            AssertionError failure = engine.endTest(false);
+            assertNotNull(failure);
+            assertTrue(failure.getMessage().contains("Error without engine"), failure.getMessage());
+        }
+    }
+
     @Test
     void exceptionIsTheCauseOfTheFailure() {
         try (TestEngine engine = started()) {
@@ -80,12 +108,8 @@ class ProblemsKitTest {
     @Test
     void aWarningUnderItsThresholdIsStillRecorded() {
         try (TestEngine engine = started()) {
-            Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
-            try {
-                Logger.Warn(CATEGORY, "Quiet warning");
-            } finally {
-                Logger.SetLevel(CATEGORY, null);
-            }
+            engine.engine().log().setLevel(CATEGORY, ELogLevel.ERROR);
+            Logger.Warn(CATEGORY, "Quiet warning");
 
             assertTrue(engine.problems().stream().anyMatch(entry -> CATEGORY.equals(entry.category())
                     && entry.message().equals("Quiet warning")), engine.problems().toString());
