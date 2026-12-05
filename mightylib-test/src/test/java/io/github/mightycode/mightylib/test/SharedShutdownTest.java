@@ -81,6 +81,16 @@ class SharedShutdownTest {
         assertFalse(failure.getMessage().contains("between its tests"), failure.getMessage());
     }
 
+    // Its own problems after its last test (a task of its workers that fails late) are still reported at its shutdown
+    @Test
+    void theOwnProblemsOfAKeptEngineAfterItsLastTestAreReported() {
+        MightySceneExtension.Kept kept = kept(false);
+        kept.engine.run(() -> Logger.Error("shared-shutdown-test", "own error after its last test"));
+
+        AssertionError failure = assertThrows(AssertionError.class, kept::close);
+        assertTrue(failure.getMessage().contains("own error after its last test"), failure.getMessage());
+    }
+
     @Test
     void aCleanShutdownOrAFailedTestReportsNothing() {
         assertDoesNotThrow(kept(false)::close);

@@ -596,10 +596,10 @@ public final class TestEngine implements AutoCloseable {
         requireThread();
         closed = true;
 
-        // Shared: the problems of its shutdown only. Resting between its tests, it also received the problems sent
-        // without engine by the other tests of the run, which are theirs
+        // Shared: its own problems since its last test, and the ones of its shutdown. Resting between its tests, it
+        // also received the problems sent without engine by the other tests of the run, which are theirs
         if (shared && engine != null)
-            problems.reset();
+            problems.forgetWithoutEngine();
         AssertionError failure = null;
         // The GL context of the code that closes it (another engine's), current again after the shutdown
         GLContext around = GLContext.currentOrNull();
