@@ -122,9 +122,9 @@ public final class Engine implements IView {
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
     private boolean underTest;
     private boolean strictUnderTest;
-    // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
     // Where the engine is (command engines): setup, running, stopping
     private volatile String lifecycleState = "created";
+    // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
     private volatile boolean hiddenWindows;
     private volatile boolean realDevicesIgnored;
     // A window that stops the engine was closed
@@ -550,7 +550,6 @@ public final class Engine implements IView {
         strictUnderTest = strictResources;
     }
 
-    // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
     // Test kit: the windows of this engine are created and drawn, never shown
     void setHiddenWindows(boolean hidden) {
         hiddenWindows = hidden;
@@ -565,6 +564,7 @@ public final class Engine implements IView {
         realDevicesIgnored = ignored;
     }
 
+    // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
     boolean isStrictResources() {
         return underTest ? strictUnderTest : config.isStrictResources();
     }
