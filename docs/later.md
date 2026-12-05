@@ -211,6 +211,7 @@ Streaming des musiques longues (tout est décodé en mémoire).
   - commandes Lua : elles déclareront leur syntaxe par la même API (voir Entités et scripts Lua) ;
   - traduction des messages et aides des commandes du joueur (système de langues) : les descriptions de la syntaxe deviendront des clés de langue.
 - **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : la console relit le fichier du journal (`logs/latest.log`, `LogFile`) au-delà de son anneau ; filtres par type, source et catégorie.
+- **Lier un thread du jeu à un moteur** : un thread créé par le jeu n'a pas de moteur ; ses entrées du journal sont données à chaque moteur en cours, marquées « sans moteur », et il n'a ni vue ni contexte OpenAL. Cible : une API publique (`engine.bind(Runnable)` ou équivalent) qui pose l'activation du moteur (moteur du thread, vue, contexte OpenAL) pendant le code donné, pour que ses messages soient attribués à ce moteur ; à trancher avec `/planification-ml` (portée, imbrication, threads longs).
 
 ## Fenêtres
 - **Sous-fenêtres natives hors Windows** : propriétaire de fenêtre sous Linux (X11 `XSetTransientForHint`, Wayland `xdg_toplevel.set_parent`) et macOS (`addChildWindow`) à la place du simple `GLFW_FLOATING` de `NativeWindowOwner`.
