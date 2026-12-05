@@ -22,8 +22,8 @@ public abstract class CommunicationThread extends Thread {
     protected NetworkConfiguration configuration;
 
 
-    // The thread runs apart from the engine: the resources are taken from the engine of the thread that creates it (a
-    // dedicated server has no window, hence no view)
+    // The thread runs apart from the engine: the resources are taken from the engine of the thread that creates it,
+    // view or not (a worker task of the engine has its engine, not a view)
     private final Resources resources = Engine.current().resources();
 
     CommunicationThread(){
