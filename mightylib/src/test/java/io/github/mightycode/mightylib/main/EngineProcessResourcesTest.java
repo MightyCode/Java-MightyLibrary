@@ -181,4 +181,16 @@ class EngineProcessResourcesTest {
         start(new EngineConfig(), resources, playerC, false);
         assertEquals(1, informations("The problem file").size());
     }
+
+    @Test
+    void theInformationOfTheProblemFileFollowsTheThresholdsOfTheGame(@TempDir Path resources, @TempDir Path playerA,
+                                                                     @TempDir Path playerB, @TempDir Path folder) {
+        System.setProperty(ProblemFile.PROPERTY, folder.resolve("problems.jsonl").toString());
+        System.setProperty(EngineConfig.SOUND_PROPERTY, "silent");
+        Logger.AddListener(listener);
+        start(new EngineConfig(), resources, playerA, false);
+        // The game asks for the problems only: the information that it has no problem file is dropped
+        start(new EngineConfig().setLogLevel(ELogLevel.WARNING), resources, playerB, false);
+        assertTrue(informations("The problem file").isEmpty());
+    }
 }

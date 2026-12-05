@@ -614,14 +614,12 @@ public final class Engine implements IView {
         mainThread.setCurrent();
         headless = headlessSink != null;
         problems.install(log);
+        // One engine of the process writes the file of the property: the first one that asks; null when not asked
+        Engine problemFileWriter = null;
         if (!underTest && ProblemFile.isAsked()) {
-            // One engine of the process writes the file of the property: the first one that asks
-            Engine writer = EngineProcess.claimProblemFile(this);
-            if (writer == this)
+            problemFileWriter = EngineProcess.claimProblemFile(this);
+            if (problemFileWriter == this)
                 problemFile.install(log);
-            else
-                Logger.Info(Logger.CATEGORY_ENGINE, "The problem file is written by the engine " + writer.name()
-                        + ": no problem file for " + name());
         }
         // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
         // reports its invalid items
@@ -629,6 +627,10 @@ public final class Engine implements IView {
         log.setLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
             log.setLevel(category.getKey(), category.getValue());
+        // Under the thresholds of the game
+        if (problemFileWriter != null && problemFileWriter != this)
+            Logger.Info(Logger.CATEGORY_ENGINE, "The problem file is written by the engine " + problemFileWriter.name()
+                    + ": no problem file for " + name());
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
