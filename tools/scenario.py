@@ -402,7 +402,7 @@ def stop(process, port):
             raise ConnectionError("no port")
         connection = mighty.connect(port, 2)
         with connection:
-            mighty.send(connection, connection.makefile("r", encoding="utf-8"), "exit")
+            mighty.send(connection, connection.makefile("r", encoding="utf-8"), "exit --all")
     except (OSError, ConnectionError, ValueError):
         pass
 
