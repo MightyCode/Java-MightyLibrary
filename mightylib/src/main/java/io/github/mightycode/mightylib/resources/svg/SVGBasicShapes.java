@@ -1,0 +1,143 @@
+package io.github.mightycode.mightylib.resources.svg;
+
+// Basic shapes of SVG as paths, in the order of the specification (SVG 2): the rectangle starts at its top edge after
+// the corner, the circle and the ellipse at their right point, and turn in the direction of growing y first. A zero
+// or negative size draws nothing (negative reported). Lengths already in user units.
+final class SVGBasicShapes {
+    // Handle length of a cubic curve close to a quarter of a circle of radius 1
+    static final float KAPPA = 0.5522847498f;
+
+    private SVGBasicShapes() {
+    }
+
+    // rx or ry NaN when not given (auto): equal to the other one, 0 when both are missing
+    static SVGPath rect(float x, float y, float width, float height, float rx, float ry, SVGProblems problems) {
+        if (width < 0 || height < 0)
+            problems.report("rect with a negative size");
+        if (!(width > 0) || !(height > 0))
+            return SVGPath.EMPTY;
+        if (rx < 0) {
+            problems.report("rect with a negative rx");
+            rx = Float.NaN;
+        }
+        if (ry < 0) {
+            problems.report("rect with a negative ry");
+            ry = Float.NaN;
+        }
+        if (Float.isNaN(rx) && Float.isNaN(ry)) {
+            rx = 0;
+            ry = 0;
+        } else if (Float.isNaN(rx)) {
+            rx = ry;
+        } else if (Float.isNaN(ry)) {
+            ry = rx;
+        }
+        rx = Math.min(rx, width / 2);
+        ry = Math.min(ry, height / 2);
+
+        SVGPathBuilder builder = new SVGPathBuilder();
+        float right = x + width;
+        float bottom = y + height;
+        if (rx == 0 || ry == 0) {
+            builder.moveTo(x, y);
+            builder.lineTo(right, y);
+            builder.lineTo(right, bottom);
+            builder.lineTo(x, bottom);
+            builder.close();
+            return builder.build();
+        }
+        float kx = rx * KAPPA;
+        float ky = ry * KAPPA;
+        builder.moveTo(x + rx, y);
+        builder.lineTo(right - rx, y);
+        builder.cubicTo(right - rx + kx, y, right, y + ry - ky, right, y + ry);
+        builder.lineTo(right, bottom - ry);
+        builder.cubicTo(right, bottom - ry + ky, right - rx + kx, bottom, right - rx, bottom);
+        builder.lineTo(x + rx, bottom);
+        builder.cubicTo(x + rx - kx, bottom, x, bottom - ry + ky, x, bottom - ry);
+        builder.lineTo(x, y + ry);
+        builder.cubicTo(x, y + ry - ky, x + rx - kx, y, x + rx, y);
+        builder.close();
+        return builder.build();
+    }
+
+    static SVGPath circle(float cx, float cy, float r, SVGProblems problems) {
+        if (r < 0)
+            problems.report("circle with a negative r");
+        if (!(r > 0))
+            return SVGPath.EMPTY;
+        return ellipsePath(cx, cy, r, r);
+    }
+
+    // rx or ry NaN when not given (auto): equal to the other one
+    static SVGPath ellipse(float cx, float cy, float rx, float ry, SVGProblems problems) {
+        if (rx < 0 || ry < 0)
+            problems.report("ellipse with a negative radius");
+        if (Float.isNaN(rx))
+            rx = ry;
+        else if (Float.isNaN(ry))
+            ry = rx;
+        if (!(rx > 0) || !(ry > 0))
+            return SVGPath.EMPTY;
+        return ellipsePath(cx, cy, rx, ry);
+    }
+
+    private static SVGPath ellipsePath(float cx, float cy, float rx, float ry) {
+        float kx = rx * KAPPA;
+        float ky = ry * KAPPA;
+        SVGPathBuilder builder = new SVGPathBuilder();
+        builder.moveTo(cx + rx, cy);
+        builder.cubicTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
+        builder.cubicTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
+        builder.cubicTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
+        builder.cubicTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
+        builder.close();
+        return builder.build();
+    }
+
+    static SVGPath line(float x1, float y1, float x2, float y2) {
+        SVGPathBuilder builder = new SVGPathBuilder();
+        builder.moveTo(x1, y1);
+        builder.lineTo(x2, y2);
+        return builder.build();
+    }
+
+    // "points" of polyline and polygon: read up to the first error (reported), an odd last coordinate ignored
+    static SVGPath points(String points, boolean closed, SVGProblems problems) {
+        String element = closed ? "polygon" : "polyline";
+        SVGPathBuilder builder = new SVGPathBuilder();
+        if (points == null)
+            return SVGPath.EMPTY;
+        SVGScanner scanner = new SVGScanner(points);
+        scanner.skipWhitespace();
+        boolean first = true;
+        while (!scanner.atEnd()) {
+            if (!first)
+                scanner.skipCommaWhitespace();
+            float x = scanner.number();
+            if (Float.isNaN(x)) {
+                problems.report("invalid points of " + element);
+                break;
+            }
+            scanner.skipCommaWhitespace();
+            if (scanner.atEnd()) {
+                problems.report(element + " with an odd number of coordinates");
+                break;
+            }
+            float y = scanner.number();
+            if (Float.isNaN(y)) {
+                problems.report("invalid points of " + element);
+                break;
+            }
+            if (first)
+                builder.moveTo(x, y);
+            else
+                builder.lineTo(x, y);
+            first = false;
+            scanner.skipWhitespace();
+        }
+        if (closed && !builder.isEmpty())
+            builder.close();
+        return builder.build();
+    }
+}
