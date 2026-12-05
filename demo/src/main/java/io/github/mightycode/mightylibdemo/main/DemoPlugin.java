@@ -22,6 +22,7 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -70,6 +71,7 @@ public class DemoPlugin implements IPlugin {
                 .add(new TextureDataAtlasLoader())
                 .add(new WaveCollapseRulesLoader())
                 .add(new CubeMapLoader())
+                .add(new SVGDataLoader())
                 .add(new LayeredTextureLoader())
                 // The files of the demo in its jar (demo/src/main/resources/assets/demo), above the folder of the
                 // game, as a mod would be: ResourceSourcesScene2D

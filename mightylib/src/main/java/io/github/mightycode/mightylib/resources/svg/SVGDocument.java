@@ -8,7 +8,7 @@ import java.util.Map;
 
 /**
  * Immutable tree of an SVG file, readable from any thread: its size, its {@code viewBox}, the root group and the nodes
- * found by id, the gradients and the clip paths. Read by {@code SVGData}; a project may draw it with its own renderer.
+ * found by id, the gradients and the clip paths. Read by {@link SVGData}; a project may draw it with its own renderer.
  */
 public final class SVGDocument {
     private final float width, height;

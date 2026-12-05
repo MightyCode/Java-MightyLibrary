@@ -30,14 +30,6 @@ final class SVGProblems {
 
     // "problem (x3), other" in the order of their first report
     String summary() {
-        StringBuilder builder = new StringBuilder();
-        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
-            if (builder.length() > 0)
-                builder.append(", ");
-            builder.append(entry.getKey());
-            if (entry.getValue() > 1)
-                builder.append(" (x").append(entry.getValue()).append(')');
-        }
-        return builder.toString();
+        return SVGData.problemSummary(counts);
     }
 }

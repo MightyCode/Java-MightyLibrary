@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.IconLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
@@ -32,7 +33,7 @@ public final class LibraryLoaders {
 
     /**
      * New instances of the optional loaders: tile sets, tile maps, sounds, models, texture atlases, rules of the wave
-     * function collapse, cubemaps.
+     * function collapse, cubemaps, SVG files.
      */
     public static List<ResourceLoader> all() {
         List<ResourceLoader> loaders = new ArrayList<>();
@@ -43,6 +44,7 @@ public final class LibraryLoaders {
         loaders.add(new TextureDataAtlasLoader());
         loaders.add(new WaveCollapseRulesLoader());
         loaders.add(new CubeMapLoader());
+        loaders.add(new SVGDataLoader());
         return loaders;
     }
 
