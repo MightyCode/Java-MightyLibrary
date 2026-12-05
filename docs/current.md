@@ -1,16 +1,5 @@
-# Gros point actuel — État par moteur (plusieurs moteurs par JVM)
+# Gros point actuel
 
 **Ce fichier ne contient que ce qui reste à faire, jamais l'historique.** Quand un objectif est atteint (même en partie) : supprimer sa ligne, ou la réécrire pour ne garder que le reste. Aucun « fait », « déjà », « aujourd'hui fait X » : l'état actuel est décrit dans `architecture.md`, l'historique est dans git. Fichier vide → **discuter** avec l'utilisateur du point en tête de `later.md`, puis l'écrire ici (format et cycle de vie : `later.md`, « Écrire `current.md` »). Propositions **à valider avec l'utilisateur avant d'appliquer** ; changements cassants maintenant, avant toute version publiée. Chaque objectif passe par `/planification-ml` avant son implémentation. (U) = le plus urgent.
 
 Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimplémentation (presque) complète possible par héritage + injection. Prérequis de la bibliothèque réutilisable, du modding, du thème et des langues, de Lua et de la physique injectable : chaque commit écrit sans elle ajoute du code à reprendre.
-
-Plusieurs moteurs tournent dans une JVM (sans fenêtre sur leurs threads, à fenêtres sur le thread GLFW), chacun avec son journal, mais le kit de test n'accepte qu'un moteur à la fois. Ce changement cassant touche l'accès à presque toute l'API ; il passe donc avant Lua, la physique et les mods (qui s'appuieraient sur les statiques) et avant les pages du manuel des systèmes existants (`later.md`). Il permet des tests en parallèle dans une JVM, un serveur et un client dans un même processus, plusieurs moteurs dans un outil (éditeur). Choix déjà faits : le moteur du thread courant (par la vue, comme `Views` aujourd'hui) dans les scènes et les accès de commodité, passé explicitement là où il n'y a pas de vue (services, tâches des workers) ; `Logger` reste le canal du processus, seuils et écouteurs par moteur, chaque entrée du journal portant son moteur. **Critère de fin** : aucun état propre à un moteur ne reste statique (seul l'état du processus : GLFW lui-même, flux standard, gestionnaire d'exceptions par défaut, numéros uniques) ; les tests du kit tournent en parallèle dans une JVM ; `decisions.md` (« Un moteur de test par JVM ») décrit le nouvel état.
-
-- **Tests GL en parallèle** :
-  - Au 2026-12-02 : GLFW crée les fenêtres et reçoit leurs événements sur son seul thread ; un contexte peut être rendu courant sur un autre thread (`glfwMakeContextCurrent`).
-  - Cible : tests GL du kit en parallèle dans une JVM : fenêtres cachées créées sur le thread GLFW, chaque moteur rend sur son thread.
-  - À discuter avant toute décision : faisabilité (rappels des fenêtres reçus sur le thread GLFW, pilotes de l'utilisateur et Mesa llvmpipe de la CI) ; gain contre les forks de Surefire ; s'il devient un gros point à lui seul, retour dans `later.md`.
-- **Acceptation : kit de test, serveur et client** :
-  - Au 2026-12-02 : le kit refuse un second moteur (`TestEngine`, « Another test engine runs »), l'exécution parallèle de JUnit (`EngineExtensionTest`) et un moteur repris par un autre thread (`TestEngineThreadTest`).
-  - Cible : un moteur gardé sur son thread, les autres refus levés ; tests du kit en exécution parallèle de JUnit ; un test d'un serveur sans fenêtre et d'un client dans une JVM (`ServerTcp`/`ClientTcp`).
-  - À décider : exécution parallèle par défaut dans `mightylib-game-parent` ou laissée au jeu ; forme du test serveur et client.
