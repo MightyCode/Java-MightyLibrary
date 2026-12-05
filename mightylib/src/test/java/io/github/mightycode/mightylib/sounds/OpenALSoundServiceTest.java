@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector3f;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.ALC11;
+import org.lwjgl.openal.EXTThreadLocalContext;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -175,6 +177,16 @@ class OpenALSoundServiceTest {
 
     // Without ALC_EXT_thread_local_context: one service has the context of the process, the next one fails (its engine
     // falls back to the silent sound), and the context is free again once the first one ends
+    @Test
+    void aServiceThatFailsToOpenGivesBackTheContextOfTheThread() {
+        long before = EXTThreadLocalContext.alcGetThreadContext();
+        assertNotEquals(0L, before);
+
+        // A gain tree that can't be read: the service fails once its context is the one of the thread
+        assertThrows(JSONException.class, () -> OpenALSoundService.Open(null, new JSONObject("{\"global\": 3}")));
+        assertEquals(before, EXTThreadLocalContext.alcGetThreadContext());
+    }
+
     @Test
     void withoutThreadContextsOnlyOneServiceHasTheContextOfTheProcess() {
         OpenALSoundService first = OpenALSoundService.Open(null, null, false);

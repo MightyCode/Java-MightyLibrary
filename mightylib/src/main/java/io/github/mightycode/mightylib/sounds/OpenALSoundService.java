@@ -141,8 +141,12 @@ public final class OpenALSoundService implements ISoundService {
         } catch (RuntimeException | LinkageError e) {
             // The fallback of the key (silent) takes over: nothing stays open
             if (context != NULL) {
-                if (threadLocal)
-                    SoundAccess.openAL().restore(previous);
+                // The context was made the one of the thread before the service existed (CURRENT unchanged): back to
+                // the service of the thread before, or to none
+                if (threadLocal && previous != null)
+                    previous.makeThreadCurrent();
+                else if (threadLocal)
+                    clearThreadContext();
                 else
                     alcMakeContextCurrent(NULL);
                 alcDestroyContext(context);
