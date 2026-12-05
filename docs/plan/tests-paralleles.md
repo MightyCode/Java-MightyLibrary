@@ -122,3 +122,38 @@ Aucune nouvelle scène : le sujet est le kit. `NetworkScene2D` sert de vérifica
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/tests-paralleles`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles du « Bilan » : `NetworkScene2D`, stabilité de `mvn test` sur plusieurs passages, temps des tests.
+
+## Bilan
+### Fait
+- Étape 1 : `CommunicationThread` prend les ressources du moteur du thread (`Engine.current()`).
+- Étape 2 : le kit accepte plusieurs moteurs de test, sur un thread ou plusieurs : pile des moteurs ouverts par thread, moteur au repos = dernier démarré encore ouvert, activation par appel (`step`, `frames`, `execute`, `loadUntilDone`, `run`/`supply`, appels du `SceneRunner`) avec le contexte GL de la fenêtre principale, rendu à la sortie ; le moteur gardé par `@MightySceneTest` n'est plus fermé par un autre moteur ; un moteur à fenêtres démarré hors du thread de GLFW est refusé avec la règle des tests de scène.
+- Étape 3 : `@MightyEngineTest` sans `@Execution` ni refus ; `@MightySceneTest` en `SAME_THREAD`, refus du `CONCURRENT` pour elle seule.
+- Étape 4 : `ServerClientKitTest` (serveur et client sur deux moteurs sans fenêtre du thread du test).
+- Étape 5 : parallèle activé dans `mightylib-test`, `demo`, `manual/examples` (propriété `mightylib.test.parallel` de `mightylib-base-parent`, `false` dans le profil `macos-first-thread`) ; `@Isolated` sur `ProblemsKitTest`, `SharedShutdownTest`, `ReferenceImagesTest`, `EngineExtensionTest`, `TwoEnginesWindowedGLTest`.
+- Étape 6 : page anglaise `test-your-game.md` (« Run the tests in parallel », « Several engines in one test ») et l'exemple `TwoEnginesTest`.
+- Étape 7 : `architecture.md`, `decisions.md`, `later.md`, `debug-tools.md`, `CLAUDE.md`, `current.md` vidé jusqu'à son en-tête.
+
+### Écarts au plan et raisons
+- **Correction hors étape : `ClasspathSource`** (commit à part, avant l'étape 5) : une source classpath dans un jar réutilisait le système de fichiers zip enregistré pour le processus, et la source qui l'avait ouvert le fermait ; avec le moteur en jar (`package`), l'arrêt d'un moteur cassait les ressources des autres (`ClosedFileSystemException`, 2 à 6 échecs par passage de `package`, en parallèle comme en série). Chaque source ouvre maintenant son propre système de fichiers du jar (choix de l'utilisateur) ; test `ClasspathSourceTest.twoSourcesOfOneJarAreIndependent`, qui reproduisait l'erreur.
+- **Prémisse du plan fausse sur la vue** : « un moteur sans fenêtre n'a pas de vue » ; `Engine` est lui-même une vue, liée par son activation, donc `Views.engine()` marche sous tout moteur activé. Pour que `ServerClientKitTest` vérifie la décision 6, le `ClientThread` est créé dans une tâche d'un worker du client (moteur lié, aucune vue) : contrôle négatif fait (avec `Views.engine()`, le test échoue sur « No current view »).
+- **`@Isolated` ne suffit pas** sous JUnit 5.10 : une classe `@Isolated` reste `CONCURRENT` (tâche du pool, sur n'importe quel thread) ; celles qui ont besoin du thread de GLFW ou du moteur gardé (`EngineExtensionTest`, `TwoEnginesWindowedGLTest`) ont aussi `@Execution(SAME_THREAD)`.
+- **`TwoEnginesWindowedGLTest`** ferme d'abord le moteur gardé (`KeptEngineClosed`, extension de test du kit : réponse à la question restante) puis vérifie la fin de GLFW avec le dernier moteur.
+- **`HeadlessTestEngineTest`** : la vérification de `MainThread.IsMainThread()` sans moteur est retirée (elle dépend de tout le processus : vraie seulement si aucun moteur ne tourne, faux sous l'exécution parallèle).
+- **`LayeredTextureLoaderTest` (démo)** lit les problèmes de son moteur au lieu de capturer `System.err` : le moteur gardé d'une console garde le flux d'origine (`LogCapture`), la capture ne voyait rien quand il tournait.
+- **`RealDevicesKitTest`** vérifie l'état sans moteur sur un thread neuf (le thread du test porte le moteur au repos).
+- **Page française** de `test-your-game.md` non traduite : elle était déjà en retard sur l'anglaise avant cette branche ; laissée à la traduction en lot (`later.md`, « Pages du manuel »).
+- **`NetworkScene2D`** n'utilise pas `CommunicationThread` (elle crée `ServerTcp`/`ClientTcp` directement) : la vérification en jeu de l'étape 1 n'exerce pas le changement ; c'est `ServerClientKitTest` qui le couvre.
+
+### Vérifié
+- `mvn -o -q test` vert à chaque étape ; `package` : trois passages en parallèle (108 s, 99 s, 100 s) et un en série (`-Dmightylib.test.parallel=false`, 107 s), tous verts, après la correction de `ClasspathSource`.
+- Temps de `mvn test` (compilation comprise) : 1 min 50 en série avant la branche ; 1 min 25 à 1 min 45 en parallèle. Gain faible : `mightylib` (en série) et les tests de scène (en série sur le thread de GLFW) dominent.
+- `python tools/coverage.py --quick` (34 s) et complet (83 s, tests GL compris sous l'exécution parallèle) : 85 % des lignes, au-dessus du plancher de 84 %.
+- `python tools/references.py --update --module all` : toutes les références de la machine (`windows-nvidia`, démo et kit) inchangées, lignes `--Reference …` lues.
+- `python tools/manual.py getting-started` : le jeu de la leçon se construit et passe ses tests.
+- `TwoEnginesTest` vert ; `python tools/manual.py build` (construction stricte, Javadoc comprise) et `python -m unittest discover -s tools/tests` (124 tests) verts.
+- `scenario.py "scene NetworkScene2D" wait-loaded "?gl summary"` à l'étape 1 : aucune ERROR.
+
+### À vérifier à la main
+- `NetworkScene2D` : serveur et client échangent sans ERROR (`python tools/scenario.py "scene NetworkScene2D" wait-loaded "?gl summary"`).
+- Stabilité : `mvn test` (ou `package`) lancé plusieurs fois sans échec instable, en particulier sur une autre machine et sur la CI (Mesa llvmpipe, moins de cœurs).
+- Temps des tests avant/après sur la CI (job `test`, environ 2 min 10 au 2026-11-27).
