@@ -64,6 +64,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.joml.Vector2i;
 import org.json.JSONObject;
 import org.lwjgl.Version;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -128,8 +129,6 @@ public final class Engine implements IView {
     private volatile boolean realDevicesIgnored;
     // A window that stops the engine was closed
     private boolean stopRequested;
-    // Inside glfwPollEvents, see isPollingEvents
-    private boolean pollingEvents;
 
     // The time exists with the engine (the test kit sets its clock before the setup); the setup sets its tick from the
     // configuration, then restarts it at its end
@@ -936,8 +935,9 @@ public final class Engine implements IView {
             context.postUpdate();
     }
 
-    // The frame is drawn and swapped, the events are read: a window can be drawn again from a callback
-    boolean isPollingEvents() { return pollingEvents; }
+    // The events of the process are read (by this engine or another one of the GLFW thread): a window can be drawn
+    // again from a callback
+    boolean isPollingEvents() { return GlfwProcess.PROCESS.isReadingEvents(); }
 
     // The overlays of the services (the console on top) over the main window, once its scene is drawn
     void displayOverlays() {
@@ -991,12 +991,7 @@ public final class Engine implements IView {
         for (Context context : contexts.getContexts())
             context.swapWindows();
 
-        pollingEvents = true;
-        try {
-            glfwPollEvents();
-        } finally {
-            pollingEvents = false;
-        }
+        GlfwProcess.PROCESS.readEvents(GLFW::glfwPollEvents);
 
         if (contexts.processClosures())
             stopRequested = true;

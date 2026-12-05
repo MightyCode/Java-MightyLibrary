@@ -131,4 +131,24 @@ class GlfwProcessTest {
         assertTrue(glfw.acquire(engine()));
         assertEquals(1, glfw.engines());
     }
+
+    @Test
+    void theEventsAreReadForEveryEngineAndANestedReadingKeepsTheOuterOne() {
+        assertFalse(glfw.isReadingEvents());
+        List<Boolean> seen = new ArrayList<>();
+        glfw.readEvents(() -> {
+            // A refresh callback of any window of the process, whichever engine reads the events
+            seen.add(glfw.isReadingEvents());
+            glfw.readEvents(() -> seen.add(glfw.isReadingEvents()));
+            seen.add(glfw.isReadingEvents());
+        });
+        assertEquals(List.of(true, true, true), seen);
+        assertFalse(glfw.isReadingEvents());
+
+        // Also when the reading throws
+        assertThrows(IllegalStateException.class, () -> glfw.readEvents(() -> {
+            throw new IllegalStateException("callback");
+        }));
+        assertFalse(glfw.isReadingEvents());
+    }
 }

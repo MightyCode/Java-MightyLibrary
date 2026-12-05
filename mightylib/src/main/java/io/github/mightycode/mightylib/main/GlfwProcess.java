@@ -41,6 +41,8 @@ final class GlfwProcess {
     // Guarded by this: the engines with windows of the process and the thread of the glfwInit, null without them
     private final Set<Engine> engines = Collections.newSetFromMap(new IdentityHashMap<>());
     private Thread thread;
+    // Inside the reading of the events, on the GLFW thread only (see readEvents)
+    private boolean readingEvents;
 
     GlfwProcess(ILibrary library) {
         this.library = library;
@@ -82,6 +84,26 @@ final class GlfwProcess {
         library.terminate();
         library.freeErrorCallback();
         thread = null;
+    }
+
+    /*
+     * Reads the events (glfwPollEvents), on the GLFW thread. They are those of every window of the process, whichever
+     * engine asks: while they are read, the refresh callback of any window may draw it again (Context.redrawWindow),
+     * under the engine of that window. Nested readings keep the state of the outer one.
+     */
+    void readEvents(Runnable poll) {
+        boolean previous = readingEvents;
+        readingEvents = true;
+        try {
+            poll.run();
+        } finally {
+            readingEvents = previous;
+        }
+    }
+
+    // Inside readEvents: a window asked to be drawn again can be, whatever its engine
+    boolean isReadingEvents() {
+        return readingEvents;
     }
 
     GamepadConnections gamepads() {

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.lwjgl.glfw.GLFWKeyCallback;
+import org.lwjgl.glfw.GLFWWindowRefreshCallback;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -25,7 +26,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 // Two engines with windows on one thread, out of the TestEngine (MainLoop.run): the scene of A launches B, each runs
-// at its rate, a key of the window of B reaches B only, B stops and A goes on, GLFW is terminated with the last one
+// at its rate, a key of the window of B reaches B only, the window of B is drawn again from its refresh callback while
+// A reads the events, B stops and A goes on, GLFW is terminated with the last one
 @Tag("gl")
 class TwoEnginesWindowedGLTest {
     private static final int FRAMES = 20;
@@ -39,6 +41,7 @@ class TwoEnginesWindowedGLTest {
         int frames;
         final List<Integer> keys = new ArrayList<>();
         Engine engineOfUpdate;
+        Engine engineOfDisplay;
     }
 
     // Counts its ticks and frames, keeps the keys of its window, runs the script of the test at each tick
@@ -65,6 +68,7 @@ class TwoEnginesWindowedGLTest {
         public void display() {
             super.display();
             ++probe.frames;
+            probe.engineOfDisplay = Engine.current();
         }
 
         void exit(int status) {
@@ -99,6 +103,16 @@ class TwoEnginesWindowedGLTest {
         callback.invoke(window, key, 0, GLFW_PRESS, 0);
     }
 
+    // The refresh callback of the window of the engine, called as GLFW does it while another engine reads the events
+    private static void refreshWindowOf(Engine engine) {
+        long window = engine.contexts().requireMainWindow().getWindow().getInfo().getWindowId();
+        GLFWWindowRefreshCallback callback = glfwSetWindowRefreshCallback(window, null);
+        //noinspection resource
+        glfwSetWindowRefreshCallback(window, callback);
+        assertNotNull(callback);
+        GlfwProcess.PROCESS.readEvents(() -> callback.invoke(window));
+    }
+
     @Test
     void twoEnginesWithWindowsShareTheGLFWThread(@TempDir Path game, @TempDir Path playerA, @TempDir Path playerB) {
         // The idle engine of a @MightySceneTest class of the run holds GLFW: starting a test engine closes it
@@ -118,6 +132,9 @@ class TwoEnginesWindowedGLTest {
 
         List<CompletableFuture<Integer>> bExit = new ArrayList<>();
         boolean[] pressed = new boolean[1];
+        // Frames of B drawn by its refresh callback, its engine then
+        int[] redrawsOfB = { -1 };
+        Engine[] engineOfRedraw = new Engine[1];
         int[] glfwEnginesAfterB = { -1 };
         int[] framesOfAAtTheEndOfB = { -1 };
         engines[0] = engine("first", playerA, a, scene -> {
@@ -126,6 +143,15 @@ class TwoEnginesWindowedGLTest {
                 return;
             }
             if (!pressed[0] && a.frames >= FRAMES && b.frames >= FRAMES) {
+                long windowOfA = engines[0].contexts().requireMainWindow().getWindow().getInfo().getWindowId();
+                int framesOfB = b.frames;
+                b.engineOfDisplay = null;
+                refreshWindowOf(engines[1]);
+                redrawsOfB[0] = b.frames - framesOfB;
+                engineOfRedraw[0] = b.engineOfDisplay;
+                if (glfwGetCurrentContext() != windowOfA)
+                    failures.add("the context of A is not current again after the redraw of B");
+
                 pressKeyInWindowOf(engines[1], GLFW_KEY_K);
                 pressed[0] = true;
             }
@@ -164,6 +190,9 @@ class TwoEnginesWindowedGLTest {
         assertSame(engines[1], b.engineOfUpdate);
         assertEquals(List.of(GLFW_KEY_K), b.keys);
         assertEquals(List.of(), a.keys);
+        // The window of B was drawn again by its callback under A's reading of the events, with B as its engine
+        assertEquals(1, redrawsOfB[0]);
+        assertSame(engines[1], engineOfRedraw[0]);
         // A went on alone, GLFW kept for it, then terminated with it
         assertEquals(1, glfwEnginesAfterB[0]);
         assertEquals(0, GlfwProcess.PROCESS.engines());
