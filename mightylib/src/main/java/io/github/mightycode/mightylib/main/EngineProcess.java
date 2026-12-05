@@ -38,12 +38,16 @@ final class EngineProcess {
     private static Engine standardInputReader;
     // The engines counted, in their order of start (command engines)
     private static final List<Engine> ENGINES = new ArrayList<>();
+    // The same, replaced at each start and stop: read without lock nor allocation (the log), never modified
+    private static volatile Engine[] running = new Engine[0];
 
     private EngineProcess() {}
 
-    // At the start of the setup of an engine
+    // At the start of the setup of an engine: its unique name, then counted
     static synchronized void engineStarted(Engine engine) {
+        engine.setName(uniqueName(engine.config().getName()));
         ENGINES.add(engine);
+        running = ENGINES.toArray(new Engine[0]);
         engineStarted();
     }
 
@@ -51,8 +55,31 @@ final class EngineProcess {
     static void engineStopped(Engine engine) {
         synchronized (EngineProcess.class) {
             ENGINES.remove(engine);
+            running = ENGINES.toArray(new Engine[0]);
         }
         engineStopped();
+    }
+
+    // The name asked, else the first of name#2, name#3... that no running engine has
+    private static String uniqueName(String asked) {
+        String name = asked;
+        for (int suffix = 2; isNameTaken(name); suffix++)
+            name = asked + "#" + suffix;
+        return name;
+    }
+
+    private static boolean isNameTaken(String name) {
+        for (Engine engine : ENGINES) {
+            if (engine.name().equals(name))
+                return true;
+        }
+        return false;
+    }
+
+    // The running engines, in their order of start: the array of the process, never to modify. Without lock nor
+    // allocation
+    static Engine[] runningEnginesArray() {
+        return running;
     }
 
     // The engines of the process from the start of their setup to the end of their shutdown, in their order of start

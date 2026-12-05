@@ -46,6 +46,8 @@ public final class EngineConfig {
     private Vector2i virtualSize;
 
     private String projectName = "MightyLibrary";
+    // Null: the project name
+    private String name;
     private int fps = 60;
     private int tps = 60;
     private String iconName;
@@ -135,6 +137,17 @@ public final class EngineConfig {
 
     public EngineConfig setProjectName(String projectName) {
         this.projectName = projectName;
+        return this;
+    }
+
+    /**
+     * The name of the engine in the logs and the command engines; null (the default) uses the project name. When a
+     * running engine already has this name, the engine started gets the first free {@code name#2}, {@code name#3}...
+     */
+    public EngineConfig setName(String name) {
+        if (name != null && name.trim().isEmpty())
+            throw new IllegalArgumentException("EngineConfig: the name of an engine is not blank");
+        this.name = name;
         return this;
     }
 
@@ -502,6 +515,8 @@ public final class EngineConfig {
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
     public String getProjectName() { return projectName; }
+    // The name asked: the one given by setName, else the project name
+    public String getName() { return name != null ? name : projectName; }
     public int getFps() { return fps; }
     public int getTps() { return tps; }
     public String getIconName() { return iconName; }

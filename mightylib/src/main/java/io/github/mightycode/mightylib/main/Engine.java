@@ -158,6 +158,23 @@ public final class Engine implements IView {
     private final MainThread mainThread = new MainThread();
     // Counted among the running engines of the process, from the start of the setup to the end of the shutdown
     private boolean running;
+    // Unique among the running engines, given by the process at the start of the setup; null before
+    private volatile String name;
+
+    /**
+     * The name of this engine in the logs and the command engines: the one of {@link EngineConfig#getName()}, with a
+     * suffix {@code #2}, {@code #3}... when another running engine had it at the start of this one. Given at the start
+     * of the setup and kept after the shutdown; before the start, the name asked by the configuration.
+     */
+    public String name() {
+        String given = name;
+        return given != null ? given : config.getName();
+    }
+
+    // By the process, at the start of the setup
+    void setName(String name) {
+        this.name = name;
+    }
 
     /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
     public MainThread mainThread() { return mainThread; }
@@ -966,6 +983,7 @@ public final class Engine implements IView {
     // What the command engines shows of this engine, read from any thread of the process
     JSONObject describe() {
         JSONObject json = new JSONObject();
+        json.put("name", name());
         json.put("project", config.getProjectName());
         Thread thread = mainThread.thread();
         json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
