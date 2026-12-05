@@ -122,7 +122,7 @@ class ClasspathSourceTest {
     }
 
     @Test
-    void reusesAnOpenedFileSystemWithoutClosingIt() throws IOException {
+    void aFileSystemOfTheJarOpenedElsewhereStaysOpen() throws IOException {
         Path jar = writeJar();
         URI uri = URI.create("jar:" + jar.toUri());
         try (FileSystem opened = FileSystems.newFileSystem(uri, Map.of()); URLClassLoader loader = loaderOf(jar)) {
@@ -132,7 +132,25 @@ class ClasspathSourceTest {
             source.close();
             // Opened by the test: still open
             assertTrue(opened.isOpen());
-            assertEquals("jar a", read(source, "a.txt"));
+            assertEquals("jar a", Files.readString(opened.getPath("/assets/plugin/a.txt")));
+        }
+    }
+
+    // The sources of two engines on one jar (the classpath of the engine in a jar, several engines in a JVM): the
+    // first closed, the other still reads
+    @Test
+    void twoSourcesOfOneJarAreIndependent() throws IOException {
+        Path jar = writeJar();
+        try (URLClassLoader loader = loaderOf(jar)) {
+            ClasspathSource first = new ClasspathSource(loader, "assets/plugin");
+            ClasspathSource second = new ClasspathSource(loader, "assets/plugin");
+            assertEquals("jar a", read(first, "a.txt"));
+            assertEquals("jar a", read(second, "a.txt"));
+
+            first.close();
+            assertEquals("jar a", read(second, "a.txt"));
+            assertEquals(List.of("a.txt", "sub"), names(second.list("")));
+            second.close();
         }
     }
 

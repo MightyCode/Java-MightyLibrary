@@ -9,12 +9,11 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.FileSystem;
-import java.nio.file.FileSystemAlreadyExistsException;
+import java.nio.file.FileSystemNotFoundException;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -26,12 +25,15 @@ import java.util.Optional;
  * engine and the plugins use "assets/&lt;namespace&gt;/" (EngineRegistry.resources().classpath()), unique since a
  * namespace is. The jar must contain the entries of its folders (Maven and Gradle write them).
  *
- * <p>A jar file system already opened (by another source) is reused, and closed by the one that opened it.
+ * <p>Each source opens the jar in a file system of its own, closed by its {@link #close()}: the sources of several
+ * engines on the same jar (the engine's own resources, in a jar) never close one another's.
  */
 public final class ClasspathSource implements IResourceSource {
+    private static final String JAR_SCHEME = "jar:";
+
     private final String prefix;
     private final PathTree tree;
-    // Opened by this source, closed by close; null otherwise
+    // The file system of the jar, opened by this source and closed by close; null for a folder
     private final FileSystem ownedFileSystem;
 
     public ClasspathSource(ClassLoader classLoader, String prefix) {
@@ -59,17 +61,14 @@ public final class ClasspathSource implements IResourceSource {
                     if (separator < 0)
                         throw new IllegalStateException("Unreadable jar URL " + spec + " (" + name() + ")");
 
-                    URI jar = URI.create(spec.substring(0, separator));
-                    FileSystem fileSystem;
+                    Path jar = jarFile(spec.substring(JAR_SCHEME.length(), separator));
                     try {
-                        fileSystem = FileSystems.newFileSystem(jar, Map.of());
-                        opened = fileSystem;
-                    } catch (FileSystemAlreadyExistsException e) {
-                        fileSystem = FileSystems.getFileSystem(jar);
+                        // Opened from the path, not the URI: not registered for the process, shared with nobody
+                        opened = FileSystems.newFileSystem(jar, (ClassLoader) null);
                     } catch (IOException e) {
                         throw new UncheckedIOException("Can't open " + jar + " (" + name() + ")", e);
                     }
-                    root = fileSystem.getPath("/" + logical);
+                    root = opened.getPath("/" + logical);
                     break;
                 default:
                     throw new IllegalStateException("Classpath source " + name() + " in an unsupported location: "
@@ -79,6 +78,15 @@ public final class ClasspathSource implements IResourceSource {
 
         ownedFileSystem = opened;
         tree = new PathTree(this, root);
+    }
+
+    // The jar of a URL "jar:<jar>!/...", on the disk
+    private Path jarFile(String jar) {
+        try {
+            return Paths.get(new URI(jar));
+        } catch (URISyntaxException | IllegalArgumentException | FileSystemNotFoundException e) {
+            throw new IllegalStateException("Classpath source " + name() + " in a jar that is not a file: " + jar, e);
+        }
     }
 
     private URI toUri(URL url) {
