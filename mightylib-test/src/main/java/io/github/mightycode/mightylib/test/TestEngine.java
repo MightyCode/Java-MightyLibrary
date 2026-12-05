@@ -172,7 +172,7 @@ public final class TestEngine implements AutoCloseable {
             config.setDisplay(config.getDisplay().setMode(EWindowMode.WINDOWED).setVsync(false));
         }
 
-        clock.set(NANOS_PER_SECOND);
+        clock.set(0);
 
         ThreadEngines engines = THREAD_ENGINES.get();
         // Started inside a call: the GL context of the code of that call comes back after the setup
@@ -464,9 +464,12 @@ public final class TestEngine implements AutoCloseable {
         return runner;
     }
 
-    /** The time of the manual clock, in seconds (the time of the engine reads it: GameTime.CurrentTime at a tick). */
-    public float time() {
-        return (float) ((double) clock.get() / NANOS_PER_SECOND);
+    /**
+     * The time of the manual clock, in seconds since the start of the engine (0 at its start): the time of the engine
+     * reads it, {@code GameTime.CurrentTime} after a tick.
+     */
+    public double time() {
+        return (double) clock.get() / NANOS_PER_SECOND;
     }
 
     void requireStarted() {

@@ -19,18 +19,18 @@ class GameTimeTest {
     }
 
     @Test
-    void theTimeStartsAtItsCreationAndOnlyMovesWithTheClock() {
-        assertEquals(10f, time.currentTime(), 1e-6);
+    void theTimeStartsAtZeroAtItsCreationAndOnlyMovesWithTheClock() {
+        assertEquals(0, time.currentTime());
         assertEquals(0f, time.deltaTime());
         assertEquals(0f, time.sinceLastTick());
 
         now.addAndGet(SECOND / 4);
         assertEquals(0.25f, time.sinceLastTick(), 1e-6);
         // Not moved before the tick
-        assertEquals(10f, time.currentTime(), 1e-6);
+        assertEquals(0, time.currentTime());
         tick();
         assertEquals(0.25f, time.deltaTime(), 1e-6);
-        assertEquals(10.25f, time.currentTime(), 1e-6);
+        assertEquals(0.25, time.currentTime(), 1e-9);
         assertEquals(0f, time.sinceLastTick());
 
         // A tick without time passed
@@ -54,7 +54,7 @@ class GameTimeTest {
         AtomicLong other = new AtomicLong(3 * SECOND);
         time.setClock(other::get);
 
-        assertEquals(3f, time.currentTime(), 1e-6);
+        assertEquals(0, time.currentTime());
         assertEquals(0f, time.deltaTime());
         other.addAndGet(SECOND / 2);
         tick();
@@ -71,12 +71,30 @@ class GameTimeTest {
 
         MainUtilsAccess.time().restart(time);
 
-        assertEquals(17f, time.currentTime(), 1e-6);
+        assertEquals(0, time.currentTime());
         assertEquals(0f, time.deltaTime());
         assertEquals(0f, time.sinceLastTick());
         now.addAndGet(SECOND / 10);
         tick();
         assertEquals(0.1f, time.deltaTime(), 1e-6);
+    }
+
+    // The clock of the machine: nanoseconds since its own origin, often the boot, here a year of uptime
+    @Test
+    void theTimeStaysPreciseFarFromTheOriginOfTheClock() {
+        AtomicLong clock = new AtomicLong(365L * 24 * 3600 * SECOND);
+        GameTime far = MainUtilsAccess.time().create(clock::get, 1f / 50f);
+
+        // Ten days of play, then one millisecond and one nanosecond
+        clock.addAndGet(10L * 24 * 3600 * SECOND);
+        MainUtilsAccess.time().tick(far);
+        double tenDays = far.currentTime();
+        assertEquals(10.0 * 24 * 3600, tenDays);
+
+        clock.addAndGet(SECOND / 1000 + 1);
+        MainUtilsAccess.time().tick(far);
+        assertEquals(0.001000001, far.currentTime() - tenDays, 1e-9);
+        assertEquals(0.001f, far.deltaTime(), 1e-9);
     }
 
     @Test
