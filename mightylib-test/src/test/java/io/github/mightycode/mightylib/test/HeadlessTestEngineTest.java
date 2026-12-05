@@ -3,7 +3,6 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
-import io.github.mightycode.mightylib.main.MainThread;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -34,7 +33,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -140,7 +138,7 @@ class HeadlessTestEngineTest {
     }
 
     @Test
-    void aSecondEngineStartsOnTheThreadAndTheThreadIsGivenBackAtClose(@TempDir Path game) throws Exception {
+    void aSecondEngineStartsOnTheThreadAndTheThreadIsGivenBackAtClose(@TempDir Path game) {
         Engine before = Engine.currentOrNull();
         TestEngine first = MightyTest.headless(config(game)).start();
         try (TestEngine second = MightyTest.headless(config(game)).start()) {
@@ -152,17 +150,11 @@ class HeadlessTestEngineTest {
         first.close();
 
         // The engine of the thread is the one before (the engine kept by the @MightySceneTest classes of the run may
-        // rest on it)
+        // rest on it); none: no time either. (MainThread.IsMainThread without engine reads the engines of the whole
+        // process, which other tests run meanwhile: MainThreadTest of the library checks it)
         assertSame(before, Engine.currentOrNull());
-        if (before != null)
-            return;
-        // None: a thread it creates has no main thread (any thread is accepted, as before any engine), no time
-        AtomicReference<Boolean> otherThreadIsMain = new AtomicReference<>();
-        Thread other = new Thread(() -> otherThreadIsMain.set(MainThread.IsMainThread()));
-        other.start();
-        other.join();
-        assertTrue(otherThreadIsMain.get());
-        assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
+        if (before == null)
+            assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
     }
 
     // Two engines at once on two threads (as under the parallel execution of JUnit): each its time, its problems, its

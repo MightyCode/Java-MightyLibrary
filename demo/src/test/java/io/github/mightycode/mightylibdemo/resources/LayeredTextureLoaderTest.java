@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -12,13 +13,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -105,23 +105,16 @@ class LayeredTextureLoaderTest {
         Files.createDirectories(layered.resolve("hero"));
         Files.write(layered.resolve("hero").resolve("2_hat.png"), "not a picture".getBytes(StandardCharsets.UTF_8));
 
-        PrintStream previous = System.err;
-        ByteArrayOutputStream captured = new ByteArrayOutputStream();
-        System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
-        Resources resources;
-        try {
-            resources = load();
-        } finally {
-            System.setErr(previous);
-        }
+        Resources resources = load();
 
         LayeredTextureData hero = resources.getResource(LayeredTextureData.class, "hero");
         assertTrue(hero.hasFailed());
         assertTrue(hero.isSourceRead(0));
         assertFalse(hero.isSourceRead(1));
         assertEquals(List.of(path("hero", "2_hat.png")), hero.unreadSources());
-        String errors = captured.toString(StandardCharsets.UTF_8);
-        assertTrue(errors.contains("not read: " + path("hero", "2_hat.png")), errors);
+        // In the problems of the engine (the Logger channel), whichever engine copies the standard streams
+        String problems = engine.problems().stream().map(LogEntry::message).collect(Collectors.joining(" | "));
+        assertTrue(problems.contains("not read: " + path("hero", "2_hat.png")), problems);
     }
 
     // Its own fallback, drawn by the code

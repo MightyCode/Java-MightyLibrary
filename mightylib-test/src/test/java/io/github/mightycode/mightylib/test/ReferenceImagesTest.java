@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.test;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.opentest4j.TestAbortedException;
 
 import java.io.ByteArrayOutputStream;
@@ -19,6 +20,8 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The series of reference images in a temporary folder: missing, required, image missing, difference, update
+// Isolated: it captures the standard output of the process (System.setOut) and sets system properties
+@Isolated
 class ReferenceImagesTest {
     private static final String KEY = "linux-mesa-llvmpipe";
 

@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import java.nio.file.Paths;
 import java.util.List;
@@ -20,6 +21,8 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 // A test of the kit fails on an error of the Logger channel it did not announce, like LogAssert of Unity
+// Isolated: it sends an error without engine on purpose, which every engine running meanwhile would receive
+@Isolated
 class ProblemsKitTest {
     private static final String CATEGORY = "kittest";
 

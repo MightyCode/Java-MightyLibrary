@@ -33,11 +33,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // @MightyEngineTest: a started headless engine per test, closed after it, the classes and methods in parallel under
 // the parallel execution of JUnit; @MightySceneTest: the classes in series on one thread, CONCURRENT refused.
-// Isolated: it runs JUnit itself (its own parallel runs, windows on the root thread of its JUnit), with nothing else
-// running meanwhile, on the root thread of the run (where the engine kept by the scene classes rests)
+// Isolated: it runs JUnit itself (its own parallel runs, windows on the root thread of its JUnit), nothing else running
+// meanwhile. SAME_THREAD: on the root thread of the run, where the engine kept by the scene classes rests (closed by
+// KeptEngineClosed: the windows of its JUnit take GLFW)
 @MightyEngineTest(config = EngineExtensionTest.Config.class)
 @ExtendWith(KeptEngineClosed.class)
 @Isolated
+@Execution(ExecutionMode.SAME_THREAD)
 class EngineExtensionTest {
     static final class Config implements Supplier<EngineConfig> {
         @Override

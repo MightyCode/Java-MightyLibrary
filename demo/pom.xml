@@ -87,6 +87,24 @@
 
     <build>
         <plugins>
+            <!-- The tests in parallel: the classes CONCURRENT (the headless tests, @MightyEngineTest, at once), the
+                 methods of a class on its thread. The scene tests (@MightySceneTest, SAME_THREAD) run in series on the
+                 root thread of JUnit, the thread of GLFW; a class that checks a state of the process is @Isolated.
+                 Here, not in mightylib-game-parent: a game chooses (see the manual, Test your game); the tests of
+                 the library (mightylib) stay in series, they test the process-wide listeners and state directly -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.execution.parallel.enabled = ${mightylib.test.parallel}
+                            junit.jupiter.execution.parallel.mode.default = same_thread
+                            junit.jupiter.execution.parallel.mode.classes.default = concurrent
+                        </configurationParameters>
+                    </properties>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>

@@ -11,6 +11,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWWindowRefreshCallback;
 
@@ -30,6 +33,10 @@ import static org.lwjgl.glfw.GLFW.*;
 // A reads the events, B stops and A goes on, GLFW is terminated with the last one
 @Tag("gl")
 @ExtendWith(KeptEngineClosed.class)
+// Isolated: it checks the end of GLFW with the last engine with windows. SAME_THREAD: its windows on the root thread of
+// JUnit (the thread of GLFW, where the engine kept by the scene classes rests)
+@Isolated
+@Execution(ExecutionMode.SAME_THREAD)
 class TwoEnginesWindowedGLTest {
     private static final int FRAMES = 20;
     private static final int B_EXIT = 42;

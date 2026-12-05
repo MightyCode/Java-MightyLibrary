@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import java.nio.file.Paths;
 
@@ -12,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 // The errors of the shutdown of an engine kept by @MightySceneTest fail the run when the root store closes, named by
 // the last class that used it; the problems it received between its tests are not its own
+// Isolated: it sends an error without engine on purpose, which every engine running meanwhile would receive
+@Isolated
 class SharedShutdownTest {
     private static final String MESSAGE = "error of the shutdown of the shared engine";
 
