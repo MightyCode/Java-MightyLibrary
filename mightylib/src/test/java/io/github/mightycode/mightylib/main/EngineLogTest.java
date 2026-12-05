@@ -174,6 +174,38 @@ class EngineLogTest {
         });
     }
 
+    // ---- Lines ----
+
+    @Test
+    void withOneEngineTheLineIsUnchanged(@TempDir Path player) throws Exception {
+        Engine engine = start(player, ELogLevel.INFO);
+        assertEquals("--alone" + System.lineSeparator(),
+                on(engine, () -> OutputCapture.of(() -> Logger.Info(CATEGORY, "alone"))));
+        assertEquals("--from the game" + System.lineSeparator(),
+                on(null, () -> OutputCapture.errorsOf(() -> Logger.Warn(CATEGORY, "from the game"))));
+    }
+
+    @Test
+    void fromTwoEnginesTheLineNamesItsEngine(@TempDir Path playerA, @TempDir Path playerB) throws Exception {
+        Engine first = start(playerA, ELogLevel.INFO);
+        Engine second = new Engine(new EngineConfig().setResourcesFolder(resources.toString())
+                .setPlayerDataFolder(playerB.toString()).setLogFile(false).setProjectName(first.name()));
+        second.setUnderTest(false);
+        started.add(second);
+        assertEquals(ListError.NO_ERROR, second.setupHeadless(new HeadlessEngineTest.RecordingSink()));
+
+        assertEquals("--[" + first.name() + "] information" + System.lineSeparator(),
+                on(first, () -> OutputCapture.of(() -> Logger.Info(CATEGORY, "information"))));
+        assertEquals("--[" + first.name() + "#2] warning" + System.lineSeparator(),
+                on(second, () -> OutputCapture.errorsOf(() -> Logger.Warn(CATEGORY, "warning"))));
+        assertEquals("--[no engine] from the game" + System.lineSeparator(),
+                on(null, () -> OutputCapture.errorsOf(() -> Logger.Warn(CATEGORY, "from the game"))));
+
+        String[] withError = on(second, () -> OutputCapture.errorsOf(
+                () -> Logger.Error(CATEGORY, "failed", new IllegalStateException("boom")))).split("\\R");
+        assertEquals("--[" + second.name() + "] failed: java.lang.IllegalStateException: boom", withError[0]);
+    }
+
     // ---- Listeners ----
 
     @Test

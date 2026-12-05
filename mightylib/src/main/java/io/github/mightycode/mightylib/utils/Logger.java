@@ -19,7 +19,8 @@ import static org.lwjgl.opengl.GL20.*;
  * lets it pass ({@link #DEFAULT_LEVEL} when none runs). A message under the threshold of its category (the global
  * threshold when the category has none) is dropped at once, except a WARNING: the listeners of problems still receive
  * it. Otherwise it prints one "--" line, to {@link System#out} for DEBUG and INFO, to {@link System#err} for the
- * problems (WARNING, ERROR), and is sent to the listeners (log file, console; the listeners of problems, engine command
+ * problems (WARNING, ERROR), its message after the name of its engine ({@code --[name] message}, or
+ * {@code --[no engine] message}) while two engines or more run, and is sent to the listeners (log file, console; the listeners of problems, engine command
  * {@code problems}, test kit, crash report of a game, keep WARNING and ERROR only).
  */
 public final class Logger {
@@ -39,6 +40,8 @@ public final class Logger {
     public static final ELogLevel DEFAULT_LEVEL = ELogLevel.INFO;
 
     private static final String PREFIX = "--";
+    // The source of a line sent without engine, from two running engines on
+    private static final String NO_ENGINE_SOURCE = "[no engine] ";
 
     // Read on every problem, written rarely: no lock on the sending thread
     private static final List<ILogListener> LISTENERS = new CopyOnWriteArrayList<>();
@@ -175,7 +178,7 @@ public final class Logger {
 
         if (shown) {
             log.seen(category);
-            Print(level, message, error);
+            Print(level, Source(engine.name()), message, error);
         }
         List<ILogListener> listeners = log.listeners();
         if (listeners.isEmpty() && LISTENERS.isEmpty())
@@ -204,7 +207,7 @@ public final class Logger {
             return;
 
         if (shown)
-            Print(level, message, error);
+            Print(level, running.length >= 2 ? NO_ENGINE_SOURCE : "", message, error);
         if (LISTENERS.isEmpty() && !HasListeners(running))
             return;
 
@@ -253,20 +256,25 @@ public final class Logger {
         }
     }
 
-    // The real streams while the console copies the program output: it receives the message as a listener
-    private static void Print(ELogLevel level, String message, Throwable error) {
-        Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
+    // The engine of a line, printed from two running engines on: "[name] "; nothing with one engine
+    private static String Source(String engine) {
+        return MainAccess.engine().runningEngines().length >= 2 ? "[" + engine + "] " : "";
     }
 
-    private static void Print(PrintStream stream, String message, Throwable error) {
+    // The real streams while the console copies the program output: it receives the message as a listener
+    private static void Print(ELogLevel level, String source, String message, Throwable error) {
+        Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), source, message, error);
+    }
+
+    private static void Print(PrintStream stream, String source, String message, Throwable error) {
         if (error == null) {
-            stream.println(PREFIX + message);
+            stream.println(PREFIX + source + message);
             return;
         }
 
         // The line and its stack trace stay together when several threads print
         synchronized (stream) {
-            stream.println(PREFIX + message + ": " + error);
+            stream.println(PREFIX + source + message + ": " + error);
             error.printStackTrace(stream);
         }
     }

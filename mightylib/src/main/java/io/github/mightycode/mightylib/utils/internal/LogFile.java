@@ -223,8 +223,11 @@ public final class LogFile implements ILogListener {
         line.append(level);
         for (int i = level.length(); i < 5; ++i)
             line.append(' ');
-        line.append(" [").append(entry.category()).append("] (").append(entry.thread()).append(") ")
-                .append(entry.message());
+        line.append(" [").append(entry.category()).append("] (").append(entry.thread());
+        // An entry of a thread of the game, given to every running engine
+        if (entry.engine() == null)
+            line.append(", no engine");
+        line.append(") ").append(entry.message());
         if (entry.error() != null) {
             // The stack trace starts with the exception itself: on the line of the message, as in the console
             line.append(": ");

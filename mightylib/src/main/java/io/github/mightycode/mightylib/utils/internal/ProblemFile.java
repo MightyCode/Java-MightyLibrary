@@ -72,7 +72,9 @@ public final class ProblemFile implements ILogListener {
                 .put("level", entry.level().name())
                 .put("category", entry.category())
                 .put("message", entry.message())
-                .put("thread", entry.thread());
+                .put("thread", entry.thread())
+                // The name of its engine, null for an entry without engine
+                .put("engine", entry.engine() == null ? JSONObject.NULL : entry.engine());
         if (entry.error() != null)
             line.put("error", entry.error().toString());
 
