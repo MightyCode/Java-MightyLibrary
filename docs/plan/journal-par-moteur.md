@@ -102,3 +102,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/journal-par-moteur`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : `TwoEnginesScene` (L, console du second moteur, `log level debug` dans un seul moteur, préfixe des lignes, `problems` de chaque moteur).
+
+## Bilan
+### Fait (un commit par étape)
+1. Nom du moteur : `EngineConfig.setName`/`getName`, `Engine.name()` (suffixe `#2`, `#3`… donné par `EngineProcess.engineStarted`, gardé après l'arrêt), tableau `volatile` des moteurs en cours (`EngineProcess.runningEnginesArray`, `MainAccess.engine().runningEngines()`), nom dans `engines` (message et `data.name`, projet entre parenthèses s'il diffère).
+2. `utils/EngineLog` (`engine.log()`, créé par `utils/internal/LogAccess`) : seuils, catégories vues, `glErrorCheck` ; `Logger` résolu par le moteur du thread ; statiques supprimés ; `LogGenCom` sur `Engine.current().log()` ; `TestEngine` pose `test` sur son moteur ; `KitEngineAccess.resetProcessState` supprimé.
+3. Écouteurs de `EngineLog` ; `LogEntry.engine()` (constructeur à 7 arguments) ; envoi moteur puis processus, ou chaque moteur en cours puis processus ; `LogFile.install(log, dossier)`, `ProblemLog.install(log)`, `ProblemFile.install(log)`, console, `ProblemRecorder.install(log)` (installé juste après la création du moteur du kit).
+4. Préfixe `--[nom] ` / `--[no engine] ` à partir de deux moteurs en cours ; `LogFile` : `(thread, no engine)` ; `ProblemFile` : champ `engine` ; `tools/references.py` : préfixe facultatif, nouveau `tools/tests/test_references.py`.
+5. `EngineProcess.claimStandardStreams`/`claimProblemFile` (rendent le moteur qui tient la ressource), rendus par `releaseResources` ; INFO `engine` qui nomme le moteur qui la tient ; `ProblemFile.isAsked()`.
+6. Docs (`architecture.md`, `decisions.md`, `debug-tools.md`, `later.md`, `current.md`, `CLAUDE.md`), Javadoc de `TwoEnginesScene`.
+
+### Écarts au plan et raisons
+- Étape 3 : le test a trouvé qu'une entrée sans moteur de niveau `INFO`, sous le seuil d'un moteur, atteignait ses écouteurs de problèmes ; `Dispatch` ne donne plus à un écouteur de problèmes qu'un problème sous le seuil (corrigé dans le commit de l'étape).
+- Étape 5 : un défaut existant corrigé au passage, faute de quoi la réservation n'avait pas de sens : l'arrêt d'un second moteur avec console retirait la capture du premier (`LogCapture.uninstall` inconditionnel) ; seul le moteur qui la tient la retire.
+- Étape 5 : le fichier des problèmes n'est réservé que si la propriété est donnée (`ProblemFile.isAsked`), sinon chaque second moteur dirait un INFO inutile.
+- `LogGenCom` lit `Engine.current()` et non `Views.engine()` (une commande s'exécute sous l'activation de son moteur ; `Views.engine()` exigeait une vue).
+- Démo : `TwoEnginesScene` garde un second moteur d'un autre nom de projet (`Java-MightyLibrary (second engine)`) : ses lignes sont préfixées de ce nom, pas de `#2` (le suffixe est vérifié par `EngineNameTest` et `EngineLogTest`).
+- Relevé en passant, noté dans `later.md` (« Bugs relevés en passant ») : avec le second moteur de `TwoEnginesScene`, `scenario.py` ne fait pas quitter le jeu (tué après 15 s), déjà le cas sur `dev`.
+- Plancher de couverture (`tools/coverage_floor.json`) non relevé : `tools/coverage.py` complet non lancé.
+
+### Vérifié et comment
+- `mvn -o -q test` complet (bibliothèque, kit, démo, exemples du manuel) vert après chaque étape ; `python -m unittest discover -s tools/tests` vert ; `python tools/manual.py build` sans avertissement (Javadoc publiée de `Logger`, `LogEntry`, `ILogListener`, `EngineLog`, `Engine.log()`/`name()`, `EngineConfig.setName`).
+- En jeu, `scenario.py` sur `TwoEnginesScene` + `input key L` : `?engines` (noms), `log level debug --category gl` puis `?log level` (seuil du premier moteur), `?problems` et `?log file`, `log \[ 8` (lignes du second préfixées `--[Java-MightyLibrary (second engine)]`), `log (captured|problem.file)` (INFO des deux réservations dans le second moteur).
+
+### À vérifier à la main (`TwoEnginesScene`)
+- L lance le second moteur ; dans le terminal, les lignes des deux moteurs sont préfixées de leur nom.
+- Console du second moteur (`²` dans sa fenêtre) : elle ne montre que les messages de son journal (pas la sortie brute du processus) ; `log level debug` n'y change que lui (`log level` dans chaque console).
+- `problems` dans chaque console : chacun ne compte que les siens.
+- Fermer la fenêtre du second moteur : la console du premier copie toujours la sortie standard.
