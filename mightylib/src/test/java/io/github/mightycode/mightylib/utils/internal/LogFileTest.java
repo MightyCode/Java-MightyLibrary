@@ -1,11 +1,14 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -23,6 +26,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ExtendWith(BareEngineExtension.class)
 class LogFileTest {
     // Unique category: the messages of other code of the process are recognized
     private static final String CATEGORY = "logfile-test";
@@ -34,7 +38,6 @@ class LogFileTest {
     void close() {
         if (file != null)
             file.uninstall();
-        Logger.ResetLevels();
     }
 
     private LogFile open(Path player, int count, long maxBytes) {
@@ -81,7 +84,7 @@ class LogFileTest {
         OutputCapture.of(() -> OutputCapture.errorsOf(() -> {
             Logger.Info(CATEGORY, "started");
             Logger.Debug(CATEGORY, "dropped");
-            Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+            Engine.current().log().setLevel(CATEGORY, ELogLevel.DEBUG);
             Logger.Debug(CATEGORY, "detail");
             Logger.Error(CATEGORY, "failed");
         }));

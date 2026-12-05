@@ -50,8 +50,10 @@ import io.github.mightycode.mightylib.sounds.OpenALSoundService;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.LogAccess;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
@@ -153,6 +155,15 @@ public final class Engine implements IView {
 
     /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
     public DrawnTexts drawnTexts() { return drawnTexts; }
+
+    // The thresholds of the log of this engine; the configuration is applied by the setup
+    private final EngineLog log = LogAccess.createEngineLog();
+
+    /**
+     * The state of the log for this engine: thresholds, global and by category, and GL error check, used by the
+     * messages sent on its threads. Any thread.
+     */
+    public EngineLog log() { return log; }
 
     // The queue of the main thread of this engine; its thread is set by the setup
     private final MainThread mainThread = new MainThread();
@@ -416,6 +427,9 @@ public final class Engine implements IView {
         public List<Engine> engines() { return EngineProcess.engines(); }
 
         @Override
+        public Engine[] runningEngines() { return EngineProcess.runningEnginesArray(); }
+
+        @Override
         public JSONObject describe(Engine engine) { return engine.describe(); }
 
         @Override
@@ -600,12 +614,12 @@ public final class Engine implements IView {
         problems.install();
         if (!underTest)
             problemFile.install();
-        // The thresholds of the process are the ones of this engine; after the listeners of problems: reading the
-        // option -Dmightylib.logs.level reports its invalid items
-        Logger.ResetLevels();
-        Logger.SetLevel(config.getLogLevel());
+        // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
+        // reports its invalid items
+        log.resetLevels();
+        log.setLevel(config.getLogLevel());
         for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
-            Logger.SetLevel(category.getKey(), category.getValue());
+            log.setLevel(category.getKey(), category.getValue());
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
@@ -617,7 +631,7 @@ public final class Engine implements IView {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
         }
-        Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
+        log.setGLErrorCheck(config.isOpenGLErrorCheck());
 
         // Resolved once (the launch option is read and reported once). Without access, the player has no console:
         // only the game (api) and, in debug mode, the standard input and the debug server send commands.
@@ -1120,8 +1134,6 @@ public final class Engine implements IView {
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();
-        // The next engine of the process, or the code without engine, starts from the defaults
-        Logger.ResetLevels();
         // Last: everything above, the writes of the player data included, is in the file
         if (logFile != null)
             logFile.uninstall();

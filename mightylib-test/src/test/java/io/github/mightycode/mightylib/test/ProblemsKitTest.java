@@ -80,12 +80,8 @@ class ProblemsKitTest {
     @Test
     void aWarningUnderItsThresholdIsStillRecorded() {
         try (TestEngine engine = started()) {
-            Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
-            try {
-                Logger.Warn(CATEGORY, "Quiet warning");
-            } finally {
-                Logger.SetLevel(CATEGORY, null);
-            }
+            engine.engine().log().setLevel(CATEGORY, ELogLevel.ERROR);
+            Logger.Warn(CATEGORY, "Quiet warning");
 
             assertTrue(engine.problems().stream().anyMatch(entry -> CATEGORY.equals(entry.category())
                     && entry.message().equals("Quiet warning")), engine.problems().toString());

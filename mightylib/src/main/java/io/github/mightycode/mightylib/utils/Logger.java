@@ -1,29 +1,26 @@
 package io.github.mightycode.mightylib.utils;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.internal.LoggerStreams;
 
 import java.io.PrintStream;
 import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
-import java.util.SortedSet;
-import java.util.TreeMap;
-import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.lwjgl.opengl.GL20.*;
 
 /**
  * Channel of the messages of the process (static like {@link io.github.mightycode.mightylib.main.Workers}: code without
- * access to the engine writes to it), at four levels ({@link ELogLevel}). A message under the threshold of its category
- * (the global threshold when the category has none, {@link #DEFAULT_LEVEL} by default) is dropped at once, except a
- * WARNING: the listeners of problems still receive it. Otherwise it prints one "--" line, to {@link System#out} for
- * DEBUG and INFO, to {@link System#err} for the problems (WARNING, ERROR), and is sent to the listeners (log file,
- * console; the listeners of problems, engine command {@code problems}, test kit, crash report of a game, keep WARNING
- * and ERROR only).
+ * access to the engine writes to it), at four levels ({@link ELogLevel}). The thresholds are the ones of the engine of
+ * the thread ({@link EngineLog}, {@code engine.log()}); a message sent without engine passes when one running engine
+ * lets it pass ({@link #DEFAULT_LEVEL} when none runs). A message under the threshold of its category (the global
+ * threshold when the category has none) is dropped at once, except a WARNING: the listeners of problems still receive
+ * it. Otherwise it prints one "--" line, to {@link System#out} for DEBUG and INFO, to {@link System#err} for the
+ * problems (WARNING, ERROR), and is sent to the listeners (log file, console; the listeners of problems, engine command
+ * {@code problems}, test kit, crash report of a game, keep WARNING and ERROR only).
  */
 public final class Logger {
     // Categories of the engine; a game gives its own
@@ -38,36 +35,26 @@ public final class Logger {
     public static final String CATEGORY_SCENES = "scenes";
     public static final String CATEGORY_NETWORK = "network";
 
-    /** Global threshold at the start, and after {@link #ResetLevels}. */
+    /** Global threshold of a new engine ({@link EngineLog#resetLevels}), and of the messages when no engine runs. */
     public static final ELogLevel DEFAULT_LEVEL = ELogLevel.INFO;
 
     private static final String PREFIX = "--";
-
-    // Read on every message from any thread, written rarely (setup, command log)
-    private static volatile ELogLevel globalLevel = DEFAULT_LEVEL;
-    private static final Map<String, ELogLevel> CATEGORY_LEVELS = new ConcurrentHashMap<>();
-    // The categories of the messages that passed their threshold (completion of the command log); adding a category
-    // already there allocates nothing
-    private static final Set<String> SEEN_CATEGORIES = ConcurrentHashMap.newKeySet();
 
     // Read on every problem, written rarely: no lock on the sending thread
     private static final List<ILogListener> LISTENERS = new CopyOnWriteArrayList<>();
     // A listener that logs while it receives a problem would loop: its problems are only printed
     private static final ThreadLocal<boolean[]> DISPATCHING = ThreadLocal.withInitial(() -> new boolean[1]);
 
-    // glGetError after the sensitive GL calls, GL objects created on the main thread only (EngineConfig.setOpenGLErrorCheck).
-    // Read from any thread (GenDeleteResources checks the calling thread)
-    private static volatile boolean glErrorCheck = true;
-
     private Logger() {
     }
 
+    /**
+     * True when the engine of the thread checks the GL errors ({@link EngineLog#isGLErrorCheck()}); true without engine.
+     * Read on the hot paths of drawing: allocates nothing.
+     */
     public static boolean isGLErrorCheck() {
-        return glErrorCheck;
-    }
-
-    public static void setGLErrorCheck(boolean glErrorCheck) {
-        Logger.glErrorCheck = glErrorCheck;
+        Engine engine = Engine.currentOrNull();
+        return engine == null || engine.log().isGLErrorCheck();
     }
 
     public static String getCurrentStackTrace() {
@@ -88,57 +75,52 @@ public final class Logger {
 
     // ---- Thresholds ----
 
-    /** True if a message of this level and category passes its threshold: test it before building a costly message. */
+    /**
+     * True if a message of this level and category passes its threshold: test it before building a costly message. On a
+     * thread of an engine, the thresholds of that engine ({@link EngineLog}); without engine, true when one running
+     * engine lets it pass, {@link #DEFAULT_LEVEL} when none runs. Allocates nothing.
+     */
     public static boolean isEnabled(ELogLevel level, String category) {
         // A null category is refused whether a category has a threshold or not
         Objects.requireNonNull(category, "category");
-        // No allocation: the hash of a String is cached
-        ELogLevel threshold = CATEGORY_LEVELS.isEmpty() ? globalLevel : CATEGORY_LEVELS.getOrDefault(category, globalLevel);
-        return level.isAtLeast(threshold);
+        Engine engine = Engine.currentOrNull();
+        if (engine != null)
+            return engine.log().isEnabled(level, category);
+        return passWithoutEngine(level, category, false);
     }
 
-    /** The global threshold, used by the categories without one of their own. */
-    public static ELogLevel GetLevel() {
-        return globalLevel;
+    // Whether the message passes, its category seen by each engine it passes for (the ones of the command log)
+    private static boolean pass(ELogLevel level, String category) {
+        Engine engine = Engine.currentOrNull();
+        if (engine != null) {
+            EngineLog log = engine.log();
+            if (!log.isEnabled(level, category))
+                return false;
+            log.seen(category);
+            return true;
+        }
+
+        return passWithoutEngine(level, category, true);
     }
 
-    public static void SetLevel(ELogLevel level) {
-        globalLevel = Objects.requireNonNull(level, "level");
-    }
+    // True when a running engine lets the message pass (DEFAULT_LEVEL when none runs); seen: its category is seen by
+    // each of them. No allocation
+    private static boolean passWithoutEngine(ELogLevel level, String category, boolean seen) {
+        Engine[] running = MainAccess.engine().runningEngines();
+        if (running.length == 0)
+            return level.isAtLeast(DEFAULT_LEVEL);
 
-    /** The threshold of the category: its own, or the global one. */
-    public static ELogLevel GetLevel(String category) {
-        return CATEGORY_LEVELS.getOrDefault(Objects.requireNonNull(category, "category"), globalLevel);
-    }
-
-    /** Gives the category a threshold of its own; null: the category takes the global threshold again. */
-    public static void SetLevel(String category, ELogLevel level) {
-        Objects.requireNonNull(category, "category");
-        if (level == null)
-            CATEGORY_LEVELS.remove(category);
-        else
-            CATEGORY_LEVELS.put(category, level);
-    }
-
-    /** The categories that have a threshold of their own, sorted by name (a copy). */
-    public static Map<String, ELogLevel> CategoryLevels() {
-        return new TreeMap<>(CATEGORY_LEVELS);
-    }
-
-    /** The categories of the engine, the ones with a threshold and the ones of the messages sent so far, sorted. */
-    public static SortedSet<String> KnownCategories() {
-        SortedSet<String> known = new TreeSet<>(List.of(CATEGORY_ENGINE, CATEGORY_GL, CATEGORY_SOUND,
-                CATEGORY_RESOURCES, CATEGORY_SHADERS, CATEGORY_INPUT, CATEGORY_CONFIG, CATEGORY_PLAYER_DATA, CATEGORY_SCENES,
-                CATEGORY_NETWORK));
-        known.addAll(SEEN_CATEGORIES);
-        known.addAll(CATEGORY_LEVELS.keySet());
-        return known;
-    }
-
-    /** Global threshold {@link #DEFAULT_LEVEL}, no category threshold. */
-    public static void ResetLevels() {
-        CATEGORY_LEVELS.clear();
-        globalLevel = DEFAULT_LEVEL;
+        boolean passed = false;
+        for (Engine engine : running) {
+            EngineLog log = engine.log();
+            if (log.isEnabled(level, category)) {
+                if (!seen)
+                    return true;
+                log.seen(category);
+                passed = true;
+            }
+        }
+        return passed;
     }
 
     // ---- Messages ----
@@ -188,12 +170,11 @@ public final class Logger {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(message, "message");
-        boolean shown = isEnabled(level, category);
+        boolean shown = pass(level, category);
         if (!shown && !level.isProblem())
             return;
 
         if (shown) {
-            SEEN_CATEGORIES.add(category);
             // The real streams while the console copies the program output: it receives the message as a listener
             Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
         }
@@ -240,7 +221,7 @@ public final class Logger {
 
     /** glGetError: an error is sent as an {@link ELogLevel#ERROR} of the category gl, then thrown. */
     public static void CheckOpenGLError(String message) {
-        if (!glErrorCheck)
+        if (!isGLErrorCheck())
             return;
 
         int error = glGetError();

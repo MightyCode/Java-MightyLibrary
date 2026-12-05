@@ -1,10 +1,13 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -16,6 +19,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The problems of the Logger channel written as JSON lines in the file of the system property (tools/scenario.py)
+@ExtendWith(BareEngineExtension.class)
 class ProblemFileTest {
     private static final String CATEGORY = "problem-file-test";
 
@@ -37,11 +41,11 @@ class ProblemFileTest {
         Logger.Warn(CATEGORY, "second");
         // Not problems
         Logger.Info(CATEGORY, "information");
-        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+        Engine.current().log().setLevel(CATEGORY, ELogLevel.DEBUG);
         try {
             Logger.Debug(CATEGORY, "detail");
         } finally {
-            Logger.SetLevel(CATEGORY, null);
+            Engine.current().log().setLevel(CATEGORY, null);
         }
         // Read while the engine runs
         assertEquals(2, Files.readAllLines(path, StandardCharsets.UTF_8).size());

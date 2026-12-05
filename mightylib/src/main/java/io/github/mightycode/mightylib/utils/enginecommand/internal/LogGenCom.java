@@ -1,9 +1,10 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
-import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -23,7 +24,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Argument
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The thresholds of the Logger channel (the global one and the ones of the categories) and the log file
+// The thresholds of the log of the engine of the command (the global one and the ones of the categories) and the
+// log file
 public final class LogGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "log";
 
@@ -44,7 +46,7 @@ public final class LogGenCom extends BaseCommand {
     protected void syntax(CommandNode root) {
         // A category no message used yet is accepted: its messages may come later
         Option category = Option.of("category", "The threshold of this category instead of the global one")
-                .value("category", suggest(Logger::KnownCategories));
+                .value("category", suggest(() -> Log().knownCategories()));
 
         root.then(literal("level", "The thresholds: messages under the threshold of their category are dropped")
                 .executes("The global threshold and the ones of the categories", context -> list())
@@ -77,9 +79,15 @@ public final class LogGenCom extends BaseCommand {
                 + (full ? ", full: nothing more is written" : ""), data);
     }
 
+    // The log of the engine that runs the command
+    private static EngineLog Log() {
+        return Engine.current().log();
+    }
+
     private static CommandResult list() {
-        ELogLevel global = Logger.GetLevel();
-        Map<String, ELogLevel> categories = Logger.CategoryLevels();
+        EngineLog log = Log();
+        ELogLevel global = log.getLevel();
+        Map<String, ELogLevel> categories = log.categoryLevels();
 
         StringBuilder message = new StringBuilder("Global threshold: ").append(Name(global));
         JSONObject byCategory = new JSONObject();
@@ -91,28 +99,29 @@ public final class LogGenCom extends BaseCommand {
         JSONObject data = new JSONObject();
         data.put("global", Name(global));
         data.put("categories", byCategory);
-        data.put("known", new JSONArray(Logger.KnownCategories()));
+        data.put("known", new JSONArray(log.knownCategories()));
         return CommandResult.ok(message.toString(), data);
     }
 
     private static CommandResult set(ELogLevel level, String category) {
         if (category == null) {
-            Logger.SetLevel(level);
+            Log().setLevel(level);
             return CommandResult.ok("Global threshold: " + Name(level));
         }
 
-        Logger.SetLevel(category, level);
+        Log().setLevel(category, level);
         return CommandResult.ok("Threshold of " + category + ": " + Name(level));
     }
 
     private static CommandResult reset(String category) {
+        EngineLog log = Log();
         if (category == null) {
-            Logger.ResetLevels();
-            return CommandResult.ok("Thresholds reset, global threshold: " + Name(Logger.GetLevel()));
+            log.resetLevels();
+            return CommandResult.ok("Thresholds reset, global threshold: " + Name(log.getLevel()));
         }
 
-        Logger.SetLevel(category, null);
-        return CommandResult.ok("Threshold of " + category + " reset: " + Name(Logger.GetLevel(category))
+        log.setLevel(category, null);
+        return CommandResult.ok("Threshold of " + category + " reset: " + Name(log.getLevel(category))
                 + " (the global one)");
     }
 

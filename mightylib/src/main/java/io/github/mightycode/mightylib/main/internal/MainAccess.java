@@ -42,6 +42,9 @@ public final class MainAccess {
         // The engines of the process from the start of their setup to the end of their shutdown, in their order of start
         List<Engine> engines();
 
+        // The same, the array of the process read without lock nor allocation (the Logger), never to modify
+        Engine[] runningEngines();
+
         // Project, thread, state (setup, running, stopping), headless, windows, sound (openal, silent), debug port and
         // folder of the player of the engine, read from any thread
         JSONObject describe(Engine engine);

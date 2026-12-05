@@ -1,8 +1,11 @@
 package io.github.mightycode.mightylib.utils;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.Engine;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +16,8 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+// The thresholds are the ones of the engine bound to the thread of each test (a fresh one, not started)
+@ExtendWith(BareEngineExtension.class)
 class LoggerTest {
     // Unique category: problems sent by other code of the process are not counted
     private static final String CATEGORY = "logger-test";
@@ -23,7 +28,10 @@ class LoggerTest {
     void removeListeners() {
         for (ILogListener listener : added)
             Logger.RemoveListener(listener);
-        Logger.ResetLevels();
+    }
+
+    private static EngineLog log() {
+        return Engine.current().log();
     }
 
     @Test
@@ -43,7 +51,7 @@ class LoggerTest {
 
     @Test
     void infoAndDebugGoToTheStandardOutputDebugIsOffByDefault() {
-        assertEquals(ELogLevel.INFO, Logger.GetLevel());
+        assertEquals(ELogLevel.INFO, log().getLevel());
         Recorder recorder = record();
         String[] err = new String[1];
         String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
@@ -61,7 +69,7 @@ class LoggerTest {
     @Test
     void underTheGlobalThresholdNothingIsPrintedNorSent() {
         Recorder recorder = record();
-        Logger.SetLevel(ELogLevel.ERROR);
+        log().setLevel(ELogLevel.ERROR);
         String[] err = new String[1];
         String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
             Logger.Info(CATEGORY, "info");
@@ -89,7 +97,7 @@ class LoggerTest {
                 return true;
             }
         });
-        Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
+        log().setLevel(CATEGORY, ELogLevel.ERROR);
         String[] err = new String[1];
         String out = OutputCapture.of(() -> err[0] = OutputCapture.errorsOf(() -> {
             Logger.Info(CATEGORY, "info");
@@ -109,10 +117,10 @@ class LoggerTest {
     @Test
     void aCategoryThresholdThenBackToTheGlobalOne() {
         Recorder recorder = record();
-        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
-        assertEquals(ELogLevel.DEBUG, Logger.GetLevel(CATEGORY));
-        assertEquals(ELogLevel.INFO, Logger.GetLevel("other"));
-        assertEquals(1, Logger.CategoryLevels().size());
+        log().setLevel(CATEGORY, ELogLevel.DEBUG);
+        assertEquals(ELogLevel.DEBUG, log().getLevel(CATEGORY));
+        assertEquals(ELogLevel.INFO, log().getLevel("other"));
+        assertEquals(1, log().categoryLevels().size());
         OutputCapture.of(() -> {
             Logger.Debug(CATEGORY, "seen");
             Logger.Debug("other", "dropped");
@@ -120,32 +128,32 @@ class LoggerTest {
         assertEquals(List.of("seen"), messages(recorder));
 
         // The category takes the global threshold again, whatever it is now
-        Logger.SetLevel(CATEGORY, null);
-        Logger.SetLevel(ELogLevel.WARNING);
-        assertEquals(ELogLevel.WARNING, Logger.GetLevel(CATEGORY));
+        log().setLevel(CATEGORY, null);
+        log().setLevel(ELogLevel.WARNING);
+        assertEquals(ELogLevel.WARNING, log().getLevel(CATEGORY));
         OutputCapture.of(() -> Logger.Info(CATEGORY, "dropped too"));
         assertEquals(List.of("seen"), messages(recorder));
 
-        Logger.SetLevel(CATEGORY, ELogLevel.ERROR);
-        Logger.ResetLevels();
-        assertEquals(Logger.DEFAULT_LEVEL, Logger.GetLevel(CATEGORY));
-        assertTrue(Logger.CategoryLevels().isEmpty());
+        log().setLevel(CATEGORY, ELogLevel.ERROR);
+        log().resetLevels();
+        assertEquals(Logger.DEFAULT_LEVEL, log().getLevel(CATEGORY));
+        assertTrue(log().categoryLevels().isEmpty());
     }
 
     @Test
     void isEnabledFollowsTheThresholds() {
         assertTrue(Logger.isEnabled(ELogLevel.INFO, CATEGORY));
         assertFalse(Logger.isEnabled(ELogLevel.DEBUG, CATEGORY));
-        Logger.SetLevel(CATEGORY, ELogLevel.DEBUG);
+        log().setLevel(CATEGORY, ELogLevel.DEBUG);
         assertTrue(Logger.isEnabled(ELogLevel.DEBUG, CATEGORY));
         assertFalse(Logger.isEnabled(ELogLevel.DEBUG, "other"));
-        Logger.SetLevel(ELogLevel.ERROR);
+        log().setLevel(ELogLevel.ERROR);
         // ERROR always passes: no threshold is above it
         assertTrue(Logger.isEnabled(ELogLevel.ERROR, "other"));
         assertFalse(Logger.isEnabled(ELogLevel.WARNING, "other"));
         // A null category is refused, with or without category thresholds
         assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
-        Logger.ResetLevels();
+        log().resetLevels();
         assertThrows(NullPointerException.class, () -> Logger.isEnabled(ELogLevel.INFO, null));
     }
 

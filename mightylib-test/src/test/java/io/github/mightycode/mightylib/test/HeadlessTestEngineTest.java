@@ -11,7 +11,6 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
-import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -87,12 +86,12 @@ class HeadlessTestEngineTest {
     @Test
     void theCategoryOfTheKitStaysAtInfoUnlessTheGameSetsIt(@TempDir Path game) {
         try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(ELogLevel.WARNING)).start()) {
-            assertEquals(ELogLevel.WARNING, Logger.GetLevel());
-            assertEquals(ELogLevel.INFO, Logger.GetLevel(TestEngine.LOG_CATEGORY));
+            assertEquals(ELogLevel.WARNING, engine.engine().log().getLevel());
+            assertEquals(ELogLevel.INFO, engine.engine().log().getLevel(TestEngine.LOG_CATEGORY));
         }
         try (TestEngine engine = MightyTest.headless(config(game).setLogLevel(TestEngine.LOG_CATEGORY, ELogLevel.ERROR))
                 .start()) {
-            assertEquals(ELogLevel.ERROR, Logger.GetLevel(TestEngine.LOG_CATEGORY));
+            assertEquals(ELogLevel.ERROR, engine.engine().log().getLevel(TestEngine.LOG_CATEGORY));
         }
     }
 
