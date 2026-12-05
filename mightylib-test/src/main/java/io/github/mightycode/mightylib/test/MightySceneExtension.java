@@ -19,7 +19,8 @@ import java.util.Objects;
 
 /**
  * The extension of @MightySceneTest: one engine with a hidden window per configuration, kept in the root store
- * (closed at the end of the run, or when another engine starts), leak check around each test. The errors of the
+ * (closed at the end of the run, or by the next class whose settings differ; it stays open while other engines start
+ * and close), leak check around each test. The errors of the
  * shutdown of a kept engine fail the run when the root store closes, named by the last class that used the engine.
  * A class or a test that JUnit runs in parallel fails (MightyEngineExtension.RequireSequential); a kept engine is never
  * used nor closed from another thread than the one that started it (TestEngine.requireThread).
@@ -87,6 +88,11 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
     private static MightySceneTest settings(ExtensionContext context) {
         return AnnotationSupport.findAnnotation(context.getRequiredTestClass(), MightySceneTest.class)
                 .orElseThrow(() -> new ParameterResolutionException("A SceneRunner needs @MightySceneTest on the class"));
+    }
+
+    // The engine kept for the scene tests of the run, closed (a test that checks the end of GLFW with its engines)
+    static void CloseKept(ExtensionContext context) {
+        kept(context).closeEngine(true);
     }
 
     private static Kept kept(ExtensionContext context) {

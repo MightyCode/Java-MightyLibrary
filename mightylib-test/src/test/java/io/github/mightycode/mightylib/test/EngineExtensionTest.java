@@ -140,7 +140,7 @@ class EngineExtensionTest {
         assertInstanceOf(IllegalStateException.class, refused);
         assertTrue(refused.getMessage().contains(name), refused.getMessage());
         assertTrue(refused.getMessage().contains("runs in parallel"), refused.getMessage());
-        assertTrue(refused.getMessage().contains("forkCount"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("SAME_THREAD"), refused.getMessage());
     }
 
     @Test

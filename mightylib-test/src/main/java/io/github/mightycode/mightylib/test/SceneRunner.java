@@ -55,8 +55,13 @@ public final class SceneRunner {
 
     /** Asks for the scene; it is created and loaded by the next frames (untilLoaded). */
     public SceneRunner start(Supplier<? extends Scene> scene, String... args) {
-        manager().requestSceneChange(scene.get(), args);
-        return this;
+        engine.enter();
+        try {
+            manager().requestSceneChange(scene.get(), args);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /**
@@ -64,13 +69,18 @@ public final class SceneRunner {
      * @throws IllegalArgumentException if no scene or several have this name
      */
     public SceneRunner start(String name, String... args) {
-        List<SceneRegistry.Entry> matches = engine.engine().scenes().match(name);
-        if (matches.size() != 1)
-            throw new IllegalArgumentException((matches.isEmpty() ? "No scene " : "Ambiguous scene ") + name
-                    + (matches.isEmpty() ? "" : ": " + matches));
+        engine.enter();
+        try {
+            List<SceneRegistry.Entry> matches = engine.engine().scenes().match(name);
+            if (matches.size() != 1)
+                throw new IllegalArgumentException((matches.isEmpty() ? "No scene " : "Ambiguous scene ") + name
+                        + (matches.isEmpty() ? "" : ": " + matches));
 
-        manager().requestSceneChange(matches.get(0).create(), args);
-        return this;
+            manager().requestSceneChange(matches.get(0).create(), args);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Steps until the scene asked is loaded, its resources and urgent GL elements too. */
@@ -79,15 +89,21 @@ public final class SceneRunner {
     }
 
     public SceneRunner untilLoaded(Duration timeout) {
-        long end = System.nanoTime() + timeout.toNanos();
-        do {
-            if (System.nanoTime() > end)
-                throw new AssertionError("Scene " + describeScene() + " not loaded after " + timeout.toMillis() + " ms");
-            engine.step();
-        } while (manager().isSceneChangePending() || manager().isCurrentSceneLoading());
+        engine.enter();
+        try {
+            long end = System.nanoTime() + timeout.toNanos();
+            do {
+                if (System.nanoTime() > end)
+                    throw new AssertionError("Scene " + describeScene() + " not loaded after " + timeout.toMillis()
+                            + " ms");
+                engine.step();
+            } while (manager().isSceneChangePending() || manager().isCurrentSceneLoading());
 
-        engine.loadUntilDone(Duration.ofNanos(Math.max(1, end - System.nanoTime())));
-        return this;
+            engine.loadUntilDone(Duration.ofNanos(Math.max(1, end - System.nanoTime())));
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Back to the empty scene, loaded: what the previous scene held is released. */
@@ -96,7 +112,12 @@ public final class SceneRunner {
     }
 
     public Scene scene() {
-        return manager().getCurrentScene();
+        engine.enter();
+        try {
+            return manager().getCurrentScene();
+        } finally {
+            engine.exit();
+        }
     }
 
     private String describeScene() {
@@ -131,44 +152,50 @@ public final class SceneRunner {
 
     /** The final image of this window (a secondary window of a context), after one frame. */
     public CapturedImage capture(Window window) {
-        engine.requireStarted();
-        if (!window.getInfo().isWindowCreated())
-            throw new IllegalStateException("The window " + window.getInfo().getWindowName() + " is not created");
-
-        if (!readBackChecked) {
-            if (!KitGraphicsAccess.readsBackBuffer(window))
-                throw new AssertionError("This driver does not read the image of a hidden window back (pixel"
-                        + " ownership): the images of the tests can't be captured here");
-            readBackChecked = true;
-        }
-
-        CompletableFuture<KitGraphicsAccess.WindowImage> request = KitGraphicsAccess.requestImage(window);
-        boolean displayed = false;
+        engine.enter();
         try {
-            engine.frames(1);
-            displayed = request.isDone();
+            if (!window.getInfo().isWindowCreated())
+                throw new IllegalStateException("The window " + window.getInfo().getWindowName() + " is not created");
+
+            if (!readBackChecked) {
+                if (!KitGraphicsAccess.readsBackBuffer(window))
+                    throw new AssertionError("This driver does not read the image of a hidden window back (pixel"
+                            + " ownership): the images of the tests can't be captured here");
+                readBackChecked = true;
+            }
+
+            CompletableFuture<KitGraphicsAccess.WindowImage> request = KitGraphicsAccess.requestImage(window);
+            boolean displayed = false;
+            try {
+                engine.frames(1);
+                displayed = request.isDone();
+            } finally {
+                // Not displayed (or the frame failed): the request is not left for a later display
+                if (!request.isDone())
+                    KitGraphicsAccess.cancelImageRequests(window);
+            }
+            if (!displayed)
+                throw new AssertionError("The window " + window.getInfo().getWindowName()
+                        + " was not displayed by the frame");
+
+            KitGraphicsAccess.WindowImage image;
+            try {
+                image = request.join();
+            } catch (CompletionException e) {
+                throw new AssertionError("No image of the window " + window.getInfo().getWindowName() + ": "
+                        + e.getCause().getMessage(), e.getCause());
+            }
+
+            Vector2i size = window.getInfo().getSizeCopy();
+            if (image.width() != size.x || image.height() != size.y)
+                throw new AssertionError("The image of the window is " + image.width() + "x" + image.height()
+                        + " for a window of " + size.x + "x" + size.y
+                        + " (scale of the screen?): compare at a scale of 1");
+
+            return CapturedImage.of(image);
         } finally {
-            // Not displayed (or the frame failed): the request is not left for a later display
-            if (!request.isDone())
-                KitGraphicsAccess.cancelImageRequests(window);
+            engine.exit();
         }
-        if (!displayed)
-            throw new AssertionError("The window " + window.getInfo().getWindowName() + " was not displayed by the frame");
-
-        KitGraphicsAccess.WindowImage image;
-        try {
-            image = request.join();
-        } catch (CompletionException e) {
-            throw new AssertionError("No image of the window " + window.getInfo().getWindowName() + ": "
-                    + e.getCause().getMessage(), e.getCause());
-        }
-
-        Vector2i size = window.getInfo().getSizeCopy();
-        if (image.width() != size.x || image.height() != size.y)
-            throw new AssertionError("The image of the window is " + image.width() + "x" + image.height()
-                    + " for a window of " + size.x + "x" + size.y + " (scale of the screen?): compare at a scale of 1");
-
-        return CapturedImage.of(image);
     }
 
     /**
@@ -188,23 +215,28 @@ public final class SceneRunner {
      * defined. On the thread of the engine (the test's).
      */
     public CapturedDrawing captureDrawing(int background, Runnable drawing) {
-        engine.requireStarted();
-        Scene scene = scene();
-        if (scene == null)
-            throw new IllegalStateException("No scene to draw in: start one first");
+        engine.enter();
+        try {
+            Scene scene = scene();
+            if (scene == null)
+                throw new IllegalStateException("No scene to draw in: start one first");
 
-        Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
-        try (Views.Scope ignored = Views.enter(scene)) {
-            ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
-                    ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
-                        // Even if the drawing throws: its draws go to the offscreen framebuffer, not to the next target
-                        try {
-                            drawing.run();
-                        } finally {
-                            BatchAccess.drawBatch().endView(scene.batch2D());
-                        }
-                    });
-            return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
+            Vector2i size = scene.context().getWindow().getInfo().getVirtualSizeCopy();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                ByteBuffer pixels = KitGraphicsAccess.drawOffscreen(size.x, size.y, ((background >> 16) & 0xFF) / 255f,
+                        ((background >> 8) & 0xFF) / 255f, (background & 0xFF) / 255f, () -> {
+                            // Even if the drawing throws: its draws go to the offscreen framebuffer, not to the next
+                            // target
+                            try {
+                                drawing.run();
+                            } finally {
+                                BatchAccess.drawBatch().endView(scene.batch2D());
+                            }
+                        });
+                return CapturedDrawing.ofGLPixels(size.x, size.y, pixels, background);
+            }
+        } finally {
+            engine.exit();
         }
     }
 
@@ -215,8 +247,12 @@ public final class SceneRunner {
      * second (fps, tps, frameMs) are replaced until the next second. On the thread of the engine (the test's).
      */
     public JSONObject countersOf(Runnable action) {
-        engine.requireStarted();
-        return KitStatsAccess.countersOf(engine.engine().stats(), action);
+        engine.enter();
+        try {
+            return KitStatsAccess.countersOf(engine.engine().stats(), action);
+        } finally {
+            engine.exit();
+        }
     }
 
     // ---- Inputs of the main window ----
@@ -236,8 +272,13 @@ public final class SceneRunner {
 
     /** Presses the action during ticks (from the next tick). */
     public SceneRunner press(InputAction action, int ticks) {
-        inputs().simulatePress(action, ticks);
-        return this;
+        engine.enter();
+        try {
+            inputs().simulatePress(action, ticks);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** By its identifier or unique name, as the input command. */
@@ -254,8 +295,13 @@ public final class SceneRunner {
     }
 
     public SceneRunner release(InputAction action) {
-        inputs().simulateRelease(action);
-        return this;
+        engine.enter();
+        try {
+            inputs().simulateRelease(action);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     public SceneRunner release(String action) {
@@ -264,8 +310,13 @@ public final class SceneRunner {
 
     /** A key (GLFW code) during ticks. */
     public SceneRunner key(int key, int ticks) {
-        inputs().getKeyboardManager().simulateKey(key, ticks);
-        return this;
+        engine.enter();
+        try {
+            inputs().getKeyboardManager().simulateKey(key, ticks);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     public SceneRunner keyHold(int key) {
@@ -273,44 +324,79 @@ public final class SceneRunner {
     }
 
     public SceneRunner keyRelease(int key) {
-        inputs().getKeyboardManager().simulateKeyRelease(key);
-        return this;
+        engine.enter();
+        try {
+            inputs().getKeyboardManager().simulateKeyRelease(key);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Typed text, read by KeyboardManager.getTypedText at the next tick. */
     public SceneRunner text(String text) {
-        inputs().getKeyboardManager().simulateText(text);
-        return this;
+        engine.enter();
+        try {
+            inputs().getKeyboardManager().simulateText(text);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Moves the cursor (window coordinates), kept until the real cursor moves. */
     public SceneRunner mouse(float x, float y) {
-        inputs().getMouseManager().simulateMove(x, y);
-        return this;
+        engine.enter();
+        try {
+            inputs().getMouseManager().simulateMove(x, y);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Clicks the button (GLFW code) during one tick at this place. */
     public SceneRunner click(int button, float x, float y) {
-        mouse(x, y);
-        inputs().getMouseManager().simulateButton(button, 1);
-        return this;
+        engine.enter();
+        try {
+            mouse(x, y);
+            inputs().getMouseManager().simulateButton(button, 1);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Holds the button (GLFW code) from the next tick until mouseRelease, wherever the cursor goes (drag). */
     public SceneRunner mouseHold(int button) {
-        inputs().getMouseManager().simulateButton(button, Simulation.UNTIL_RELEASE);
-        return this;
+        engine.enter();
+        try {
+            inputs().getMouseManager().simulateButton(button, Simulation.UNTIL_RELEASE);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     public SceneRunner mouseRelease(int button) {
-        inputs().getMouseManager().simulateButtonRelease(button);
-        return this;
+        engine.enter();
+        try {
+            inputs().getMouseManager().simulateButtonRelease(button);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     /** Positive y is up. */
     public SceneRunner scroll(float x, float y) {
-        inputs().getMouseManager().simulateScroll(x, y);
-        return this;
+        engine.enter();
+        try {
+            inputs().getMouseManager().simulateScroll(x, y);
+            return this;
+        } finally {
+            engine.exit();
+        }
     }
 
     // ---- Leaks ----
@@ -321,55 +407,60 @@ public final class SceneRunner {
      * urgent GL elements are loaded.
      */
     public Map<String, Integer> leakSnapshot() {
-        engine.loadUntilDone();
-        Map<String, Integer> counters = new TreeMap<>();
+        engine.enter();
+        try {
+            engine.loadUntilDone();
+            Map<String, Integer> counters = new TreeMap<>();
 
-        JSONObject gl = data("gl");
-        JSONObject objects = gl.optJSONObject("glObjects");
-        if (objects != null) {
-            for (String name : objects.keySet())
-                counters.put("gl." + name, objects.getInt(name));
-        }
-        JSONObject retained = gl.optJSONObject("retainedObjects");
-        if (retained != null) {
-            for (String name : retained.keySet())
-                counters.put("retained." + name, retained.getInt(name));
-        }
-        JSONObject shared = gl.optJSONObject("sharedElements");
-        if (shared != null) {
-            for (String kind : shared.keySet()) {
-                JSONObject elements = shared.optJSONObject(kind);
-                if (elements == null)
-                    continue;
-                for (String name : elements.keySet()) {
-                    Object references = elements.get(name);
-                    if (references instanceof Number)
-                        counters.merge(kind + "." + name.replaceAll("#[0-9]+$", ""), ((Number) references).intValue(),
-                                Integer::sum);
+            JSONObject gl = data("gl");
+            JSONObject objects = gl.optJSONObject("glObjects");
+            if (objects != null) {
+                for (String name : objects.keySet())
+                    counters.put("gl." + name, objects.getInt(name));
+            }
+            JSONObject retained = gl.optJSONObject("retainedObjects");
+            if (retained != null) {
+                for (String name : retained.keySet())
+                    counters.put("retained." + name, retained.getInt(name));
+            }
+            JSONObject shared = gl.optJSONObject("sharedElements");
+            if (shared != null) {
+                for (String kind : shared.keySet()) {
+                    JSONObject elements = shared.optJSONObject(kind);
+                    if (elements == null)
+                        continue;
+                    for (String name : elements.keySet()) {
+                        Object references = elements.get(name);
+                        if (references instanceof Number)
+                            counters.merge(kind + "." + name.replaceAll("#[0-9]+$", ""),
+                                    ((Number) references).intValue(), Integer::sum);
+                    }
                 }
             }
-        }
 
-        JSONObject types = engine.resources().describe().optJSONObject("types");
-        if (types != null) {
-            for (String type : types.keySet())
-                counters.put("resources." + type + ".referenced", types.getJSONObject(type).optInt("referenced"));
-        }
-
-        counters.put("sound.ownedSources", data("sounds").optInt("owned"));
-
-        // The windows and contexts a scene opened and did not close (names of the contexts as the windows command)
-        JSONArray contexts = data("windows").optJSONArray("contexts");
-        if (contexts != null) {
-            counters.put("windows.contexts", contexts.length());
-            for (int i = 0; i < contexts.length(); ++i) {
-                JSONObject context = contexts.getJSONObject(i);
-                JSONArray windows = context.optJSONArray("windows");
-                counters.merge("windows." + context.optString("name") + ".windows", windows == null ? 0 : windows.length(),
-                        Integer::sum);
+            JSONObject types = engine.resources().describe().optJSONObject("types");
+            if (types != null) {
+                for (String type : types.keySet())
+                    counters.put("resources." + type + ".referenced", types.getJSONObject(type).optInt("referenced"));
             }
+
+            counters.put("sound.ownedSources", data("sounds").optInt("owned"));
+
+            // The windows and contexts a scene opened and did not close (names of the contexts as the windows command)
+            JSONArray contexts = data("windows").optJSONArray("contexts");
+            if (contexts != null) {
+                counters.put("windows.contexts", contexts.length());
+                for (int i = 0; i < contexts.length(); ++i) {
+                    JSONObject context = contexts.getJSONObject(i);
+                    JSONArray windows = context.optJSONArray("windows");
+                    counters.merge("windows." + context.optString("name") + ".windows",
+                            windows == null ? 0 : windows.length(), Integer::sum);
+                }
+            }
+            return counters;
+        } finally {
+            engine.exit();
         }
-        return counters;
     }
 
     private JSONObject data(String command) {

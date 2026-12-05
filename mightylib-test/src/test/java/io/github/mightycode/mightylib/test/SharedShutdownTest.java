@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
 
@@ -10,7 +11,7 @@ import java.nio.file.Paths;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The errors of the shutdown of an engine kept by @MightySceneTest fail the run when the root store closes, named by
-// the last class that used it, wherever the engine was closed from
+// the last class that used it; the problems it received between its tests are not its own
 class SharedShutdownTest {
     private static final String MESSAGE = "error of the shutdown of the shared engine";
 
@@ -50,21 +51,31 @@ class SharedShutdownTest {
         assertDoesNotThrow(kept::close);
     }
 
+    // Another engine starts and closes: the kept one stays open, then reports its shutdown only
     @Test
-    void anEngineClosedByTheNextEngineIsStillReported() {
+    void aKeptEngineOutlivesTheNextEngineAndReportsItsShutdownOnly() {
         MightySceneExtension.Kept kept = kept(true);
 
-        // The next engine closes the shared one at its start
         TestEngine next = MightyTest.headless(HeadlessTestEngineTest.config(Paths.get("target", "no-game-folder")));
         try {
             next.start();
-            assertTrue(kept.engine.isClosed());
+            assertFalse(kept.engine.isClosed());
+            // Sent without engine: received by both, announced by the test of the next one, not a problem of the
+            // shutdown of the kept one
+            next.expectProblem(ELogLevel.ERROR, "between its tests");
+            Thread withoutEngine = new Thread(() -> Logger.Error("shared-shutdown-test", "between its tests"));
+            withoutEngine.start();
+            withoutEngine.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
         } finally {
             next.close();
         }
 
         AssertionError failure = assertThrows(AssertionError.class, kept::close);
         assertTrue(failure.getMessage().contains(MESSAGE), failure.getMessage());
+        assertFalse(failure.getMessage().contains("between its tests"), failure.getMessage());
     }
 
     @Test

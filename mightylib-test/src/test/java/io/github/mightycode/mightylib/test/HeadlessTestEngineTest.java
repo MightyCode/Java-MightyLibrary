@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -27,6 +29,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -106,13 +113,15 @@ class HeadlessTestEngineTest {
 
     @Test
     void theThreadOfTheTestIsBoundToItsEngine(@TempDir Path game) {
+        // The engine kept by the @MightySceneTest classes of the run may rest on this thread
+        Engine before = Engine.currentOrNull();
         try (TestEngine engine = MightyTest.headless(config(game)).start()) {
             assertSame(engine.engine(), Engine.current());
             engine.step();
             assertSame(engine.engine(), Engine.current());
         }
 
-        assertNull(Engine.currentOrNull());
+        assertSame(before, Engine.currentOrNull());
     }
 
     @Test
@@ -131,23 +140,66 @@ class HeadlessTestEngineTest {
     }
 
     @Test
-    void oneEngineAtATimeAndTheStateIsResetWhenClosed(@TempDir Path game) throws Exception {
+    void aSecondEngineStartsOnTheThreadAndTheThreadIsGivenBackAtClose(@TempDir Path game) throws Exception {
+        Engine before = Engine.currentOrNull();
         TestEngine first = MightyTest.headless(config(game)).start();
-        assertThrows(IllegalStateException.class, () -> MightyTest.headless(config(game)).start());
+        try (TestEngine second = MightyTest.headless(config(game)).start()) {
+            assertNotSame(first.engine(), second.engine());
+            assertTrue(second.step(3).execute("kitgame:time").isSuccess());
+            assertTrue(first.step().execute("kitgame:time").isSuccess());
+        }
         first.close();
         first.close();
 
-        // No main thread anymore: any thread is accepted, as before any engine
+        // The engine of the thread is the one before (the engine kept by the @MightySceneTest classes of the run may
+        // rest on it)
+        assertSame(before, Engine.currentOrNull());
+        if (before != null)
+            return;
+        // None: a thread it creates has no main thread (any thread is accepted, as before any engine), no time
         AtomicReference<Boolean> otherThreadIsMain = new AtomicReference<>();
         Thread other = new Thread(() -> otherThreadIsMain.set(MainThread.IsMainThread()));
         other.start();
         other.join();
         assertTrue(otherThreadIsMain.get());
-        // The time died with its engine
         assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
+    }
 
-        try (TestEngine second = MightyTest.headless(config(game)).start()) {
-            assertTrue(second.step(3).execute("kitgame:time").isSuccess());
+    // Two engines at once on two threads (as under the parallel execution of JUnit): each its time, its problems, its
+    // folder of the player data
+    @Test
+    void twoEnginesRunAtOnceOnTwoThreads(@TempDir Path gameA, @TempDir Path gameB) throws Exception {
+        CyclicBarrier together = new CyclicBarrier(2);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<String> a = threads.submit(() -> runAlongside(gameA, "A", 1, together));
+            Future<String> b = threads.submit(() -> runAlongside(gameB, "B", 3, together));
+            String folderA = a.get(30, TimeUnit.SECONDS);
+            String folderB = b.get(30, TimeUnit.SECONDS);
+            assertNotEquals(folderA, folderB);
+        } finally {
+            threads.shutdownNow();
+        }
+    }
+
+    // Started, then waits for the other engine to be started too before it acts and before it closes; the folder of its
+    // player data
+    private static String runAlongside(Path game, String name, float seconds, CyclicBarrier together)
+            throws Exception {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            together.await(30, TimeUnit.SECONDS);
+            engine.advance(seconds).step();
+            assertEquals(Float.toString(engine.time()), engine.execute("kitgame:time").getMessage());
+            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
+            Logger.Warn("kit-test", "warning of " + name);
+            String folder = engine.playerDataFolder().toString();
+            together.await(30, TimeUnit.SECONDS);
+
+            List<String> problems = new ArrayList<>();
+            for (LogEntry problem : engine.problems())
+                problems.add(problem.message());
+            assertEquals(List.of("warning of " + name), problems);
+            return folder;
         }
     }
 
