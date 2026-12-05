@@ -1,19 +1,18 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+
 /*
- * Whether the real devices (keyboard, mouse, gamepads) reach the engine. Ignored by the test kit: its tests only see
- * the simulated inputs, whatever the person at the machine does meanwhile. Process-wide, like the hidden windows.
+ * Whether the real devices (keyboard, mouse, gamepads) reach the engine bound to the thread. Ignored by the engines of
+ * the test kit: their tests only see the simulated inputs, whatever the person at the machine does meanwhile. Without
+ * engine, the real devices count.
  */
 final class RealDevices {
-    private static volatile boolean ignored;
-
     private RealDevices() {}
 
     static boolean isIgnored() {
-        return ignored;
-    }
-
-    static void setIgnored(boolean ignore) {
-        ignored = ignore;
+        Engine engine = Engine.currentOrNull();
+        return engine != null && MainAccess.engine().isRealDevicesIgnored(engine);
     }
 }

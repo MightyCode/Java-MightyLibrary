@@ -22,6 +22,13 @@ public final class KitEngineAccess {
         return engine.isStrictResources();
     }
 
+    // The engine activated on the current thread (bound to it, current view) until the returned Runnable is run: the
+    // test kit drives one engine per thread, from its start to its close
+    public static Runnable activate(Engine engine) {
+        Engine.Activation activation = engine.activate();
+        return activation::close;
+    }
+
     // ListError.NO_ERROR or the error of the start
     public static int setupHeadless(Engine engine, IGLElementSink sink) {
         return engine.setupHeadless(sink);
@@ -52,14 +59,18 @@ public final class KitEngineAccess {
     }
 
     // Before the setup of an engine with windows: they are created hidden
-    public static void setHiddenWindows(boolean hidden) {
-        Window.setHiddenWindows(hidden);
+    public static void setHiddenWindows(Engine engine, boolean hidden) {
+        engine.setHiddenWindows(hidden);
+    }
+
+    // Before the setup: true, the keyboard, the mouse and the gamepads of the machine are ignored by this engine, only
+    // the simulated inputs count
+    public static void setRealDevicesIgnored(Engine engine, boolean ignored) {
+        engine.setRealDevicesIgnored(ignored);
     }
 
     // Once the engine is stopped: the process-wide state back to the one before any engine
     public static void resetProcessState() {
-        Window.setHiddenWindows(false);
-        MainLoop.setMode(EEngineMode.RELEASE);
         Logger.setGLErrorCheck(true);
     }
 }

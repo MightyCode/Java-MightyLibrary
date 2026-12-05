@@ -194,24 +194,31 @@ class HeadlessEngineTest {
     }
 
     @Test
-    void theThreadOfTheSetupIsBoundToTheEngineUntilItsShutdown(@TempDir Path resources) {
+    void theEngineIsBoundDuringEachOfItsStepsOnly(@TempDir Path resources) {
         Engine started = start(resources);
 
-        assertSame(started, Engine.current());
-        assertTrue(started.commands().execute("test:current").isSuccess());
-        assertSame(started, seenByCommand);
+        // Between its steps, outside the test kit: another engine may run on the thread
+        assertNull(Engine.currentOrNull());
         MainLoop.tick(started);
         assertSame(started, started.service(COUNTER).seen);
-        // Between two ticks
-        assertSame(started, Engine.current());
+        assertNull(Engine.currentOrNull());
         MainLoop.frame(started, System.nanoTime());
-        MainLoop.tick(started);
-        assertSame(started, Engine.current());
-        // The conveniences of the time read the engine of the thread
-        assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
-        assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
-        assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
-        assertEquals(started.time().currentTime(), GameTime.CurrentTime());
+        assertNull(Engine.currentOrNull());
+
+        // Activated (a step, a callback of its window, the test kit): its commands and the conveniences see it
+        try (Engine.Activation ignored = started.activate()) {
+            assertSame(started, Engine.current());
+            assertSame(started, Views.current());
+            assertTrue(started.commands().execute("test:current").isSuccess());
+            assertSame(started, seenByCommand);
+            assertEquals(started.time().deltaTime(), GameTime.DeltaTime());
+            assertEquals(1f / started.config().getTps(), GameTime.FixedDeltaTime());
+            assertEquals(started.time().fixedDeltaTime(), GameTime.FixedDeltaTime());
+            assertEquals(started.time().currentTime(), GameTime.CurrentTime());
+            // A step inside keeps it, then gives it back
+            MainLoop.tick(started);
+            assertSame(started, Engine.current());
+        }
 
         engine = null;
         assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
@@ -251,14 +258,45 @@ class HeadlessEngineTest {
     @Test
     void anExceptionOfTheMainThreadIsAnErrorAndTheEngineStillShutsDown(@TempDir Path resources) {
         Engine started = start(resources);
-        // Shut down by guarded
+        // Shut down by the loop
         engine = null;
 
-        int status = MainLoop.guarded(started, () -> {
-            throw new IllegalStateException("main");
-        });
+        // An engine of a loop whose tick throws: the loop shuts it down
+        EngineLoop loop = new EngineLoop(System::nanoTime, milliseconds -> {});
+        CompletableFuture<Integer> exit = loop.launch(new EngineLoop.ILoopEntry() {
+            @Override
+            public int setup() { return ListError.NO_ERROR; }
 
-        assertEquals(ListError.UNCAUGHT_EXCEPTION, status);
+            @Override
+            public double tickTime() { return 0; }
+
+            @Override
+            public double frameTime() { return 0; }
+
+            @Override
+            public boolean isStopped() { return false; }
+
+            @Override
+            public int exitStatus() { return ListError.NO_ERROR; }
+
+            @Override
+            public long tick() { throw new IllegalStateException("main"); }
+
+            @Override
+            public long frame(long deadline) { return 0; }
+
+            @Override
+            public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {}
+
+            @Override
+            public int shutdown(int status) { return started.shutdown(status); }
+
+            @Override
+            public String name() { return "headless"; }
+        });
+        loop.run();
+
+        assertEquals(ListError.UNCAUGHT_EXCEPTION, (int) exit.getNow(-1));
         List<LogEntry> errors = started.problems().last(ELogLevel.ERROR, 10);
         assertTrue(errors.stream().anyMatch(entry -> entry.message().startsWith("Uncaught exception on the main thread")
                 && entry.error() != null && "main".equals(entry.error().getMessage())), errors.toString());

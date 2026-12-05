@@ -29,7 +29,7 @@ class TwoEnginesHeadlessTest {
     private static final class Driven {
         final ExecutorService thread;
         Engine engine;
-        Views.Scope view;
+        Engine.Activation view;
 
         Driven(String name) {
             thread = Executors.newSingleThreadExecutor(task -> {
@@ -57,7 +57,8 @@ class TwoEnginesHeadlessTest {
             engine = new Engine(config);
             // Silent sound, neither standard input nor debug server
             engine.setUnderTest(false);
-            view = Views.enter(engine);
+            // Activated from setup to shutdown, as the test kit does
+            view = engine.activate();
             return engine.setupHeadless(new HeadlessEngineTest.RecordingSink());
         }
 

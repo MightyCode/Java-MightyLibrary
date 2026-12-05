@@ -1,12 +1,10 @@
 package io.github.mightycode.mightylib.test;
 
-import io.github.mightycode.mightylib.inputs.KitInputAccess;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.ListError;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.KitTimeAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -87,7 +85,8 @@ public final class TestEngine implements AutoCloseable {
     private boolean temporaryPlayerData;
 
     private Engine engine;
-    private Views.Scope scope;
+    // Closes the activation of the engine on the thread of the test, from start to close
+    private Runnable activation;
     private SceneRunner runner;
     // Read by the time of the engine (GameTime)
     private final AtomicLong clock = new AtomicLong();
@@ -164,24 +163,25 @@ public final class TestEngine implements AutoCloseable {
             config.addPlugin(new SourcesPlugin(sources));
 
         if (!headless) {
-            // Hidden, on a scene without resources: the tests start the scenes they need
-            KitEngineAccess.setHiddenWindows(true);
+            // On a scene without resources: the tests start the scenes they need
             config.setStartScene(EmptyTestScene::new);
             // Never the fullscreen of the game (it would switch the screen of the machine), no wait for the screen
             config.setDisplay(config.getDisplay().setMode(EWindowMode.WINDOWED).setVsync(false));
         }
 
         clock.set(NANOS_PER_SECOND);
-        // Only the simulated inputs: a mouse moved or a key pressed at the machine during the tests changes nothing
-        KitInputAccess.setRealDevicesIgnored(true);
 
         problems.install();
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
+            // Hidden windows; only the simulated inputs: a mouse moved or a key pressed at the machine during the tests
+            // changes nothing
+            KitEngineAccess.setHiddenWindows(engine, !headless);
+            KitEngineAccess.setRealDevicesIgnored(engine, true);
             // The time of the engine starts from the manual clock
             KitTimeAccess.setClock(engine, clock::get);
-            scope = Views.enter(engine);
+            activation = KitEngineAccess.activate(engine);
             status = headless ? KitEngineAccess.setupHeadless(engine, sink) : KitEngineAccess.setup(engine);
         } catch (RuntimeException | Error e) {
             // A strict resource that failed, a plugin that threw: the next test starts from a clean state
@@ -459,10 +459,9 @@ public final class TestEngine implements AutoCloseable {
                 KitEngineAccess.shutdown(engine, ListError.NO_ERROR);
         } finally {
             try {
-                if (scope != null)
-                    scope.close();
+                if (activation != null)
+                    activation.run();
                 KitEngineAccess.resetProcessState();
-                KitInputAccess.setRealDevicesIgnored(false);
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion
                 if (temporaryPlayerData)

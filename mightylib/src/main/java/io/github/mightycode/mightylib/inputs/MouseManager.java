@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFWScrollCallback;
 
@@ -18,6 +20,9 @@ import static org.lwjgl.glfw.GLFW.*;
 public class MouseManager {
 
     private final WindowInfo windowInfo;
+    // The engine of the window (the manager is created by its context manager): activated around the GLFW callbacks,
+    // whichever engine reads the events of the process
+    private final Engine engine = Engine.currentOrNull();
 
     public static final int MOUSE_BUTTONS = GLFW_MOUSE_BUTTON_LAST + 1;
     private final boolean[] state = new boolean[MOUSE_BUTTONS];
@@ -88,11 +93,13 @@ public class MouseManager {
         glfwSetScrollCallback(windowInfo.getWindowId(), new GLFWScrollCallback() {
             @Override
             public void invoke(final long window, final double xOffset, final double yOffset) {
-                if (RealDevices.isIgnored())
-                    return;
-                // Several scroll events can happen during one tick
-                mouseScroll.x += (float) xOffset;
-                mouseScroll.y += (float) yOffset;
+                MainAccess.engine().runActivated(engine, () -> {
+                    if (RealDevices.isIgnored())
+                        return;
+                    // Several scroll events can happen during one tick
+                    mouseScroll.x += (float) xOffset;
+                    mouseScroll.y += (float) yOffset;
+                });
             }
         });
 

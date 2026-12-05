@@ -15,7 +15,6 @@ import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
-import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
@@ -47,6 +46,8 @@ import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.RunningService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceSet;
+import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -61,8 +62,9 @@ import io.github.mightycode.mightylib.utils.enginecommand.Commands;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.joml.Vector2i;
+import org.json.JSONObject;
 import org.lwjgl.Version;
-import org.lwjgl.glfw.GLFWErrorCallback;
+import org.lwjgl.glfw.GLFW;
 
 import java.nio.file.Path;
 import java.util.Collections;
@@ -78,7 +80,8 @@ import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 
 /**
  * The services shared by everything the engine shows: resources, GL elements, shaders, sounds, and the contexts
- * (a scene and its windows). One per process (GLFW and the sound device are), created and driven by MainLoop.
+ * (a scene and its windows). Created and driven by MainLoop; a process may run several: the engines with windows share
+ * GLFW and its thread (MainLoop.launch adds one to the loop of that thread), each has its own sound context.
  * Code that runs for a view reaches it by Views.engine(); the engine is itself the view of the code that runs
  * outside any scene (start, commands, loading), with the main window.
  */
@@ -100,6 +103,8 @@ public final class Engine implements IView {
     private Commands commands;
     // The services registered by the plugins, created by setup; null before
     private ServiceSet services;
+    // The sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
+    private OpenALSoundService openAL;
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
@@ -110,18 +115,20 @@ public final class Engine implements IView {
             log.addLog(entry);
     };
 
+    // Uses GLFW of the process (GlfwProcess), from loadLibraries to the shutdown
     private boolean glfwStarted;
-    // Set before glfwInit, freed by shutdown
-    private GLFWErrorCallback glfwErrorCallback;
     // Started without window nor GL (setupHeadless)
     private boolean headless;
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
     private boolean underTest;
     private boolean strictUnderTest;
+    // Where the engine is (command engines): setup, running, stopping
+    private volatile String lifecycleState = "created";
+    // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
+    private volatile boolean hiddenWindows;
+    private volatile boolean realDevicesIgnored;
     // A window that stops the engine was closed
     private boolean stopRequested;
-    // Inside glfwPollEvents, see isPollingEvents
-    private boolean pollingEvents;
 
     // The time exists with the engine (the test kit sets its clock before the setup); the setup sets its tick from the
     // configuration, then restarts it at its end
@@ -167,12 +174,9 @@ public final class Engine implements IView {
     // go through the ThreadLocal, still right
     private static final ThreadValue<Engine> CURRENT = new ThreadValue<>();
 
-    // The binding of this engine to the thread of its setup, from the start of the setup to the end of the shutdown
-    private ThreadBinding threadBinding;
-
     /**
      * Restores the engine bound before it when closed, on the thread that entered it. Package-private: only the engine
-     * binds a thread (its setup, its loop).
+     * binds a thread (its steps, its worker tasks).
      */
     static final class ThreadBinding implements AutoCloseable {
         private final Engine previous;
@@ -192,11 +196,65 @@ public final class Engine implements IView {
         return new ThreadBinding(CURRENT.swap(engine));
     }
 
+    /*
+     * The engine is the one of the current thread and its view until closed, the previous ones restored: around each
+     * step of this engine (setup, tick, frame, shutdown) and each GLFW callback of its windows, on a thread that may run
+     * several engines. Its OpenAL context becomes the one of the thread (OpenALSoundService). The GL context is not part
+     * of it: each step binds the window it works in.
+     */
+    static final class Activation implements AutoCloseable {
+        private final ThreadBinding binding;
+        private final Views.Scope scope;
+        // The OpenAL service of the thread before (its context restored), null for none
+        private final OpenALSoundService previousSound;
+
+        private Activation(Engine engine) {
+            ThreadBinding bound = bind(engine);
+            Views.Scope entered = null;
+            try {
+                entered = Views.enter(engine);
+                previousSound = SoundAccess.openAL().enter(engine.openAL);
+            } catch (RuntimeException | Error e) {
+                // Nothing stays entered: the thread keeps the engine and the view it had
+                if (entered != null)
+                    entered.close();
+                bound.close();
+                throw e;
+            }
+            binding = bound;
+            scope = entered;
+        }
+
+        @Override
+        public void close() {
+            SoundAccess.openAL().restore(previousSound);
+            scope.close();
+            binding.close();
+        }
+    }
+
+    // Activates this engine on the current thread until the activation is closed (try-with-resources)
+    Activation activate() {
+        return new Activation(this);
+    }
+
+    // The task with the engine activated, or as is without engine
+    static void RunActivated(Engine engine, Runnable task) {
+        if (engine == null) {
+            task.run();
+            return;
+        }
+        try (Activation ignored = engine.activate()) {
+            task.run();
+        }
+    }
+
     /**
-     * The engine of the current thread: the thread that started it (its main thread, or the thread of a test that
-     * drives it), from the start of its setup to the end of its shutdown.
-     * @throws IllegalStateException on any other thread (a worker, a thread of the game, before the start or after
-     * the shutdown): give the engine explicitly there
+     * The engine of the current thread: during each step of an engine on its main thread (setup, tick, frame, shutdown,
+     * the callbacks of its windows: scenes, commands, MainThread tasks), in its worker tasks, and from the start to the
+     * close of an engine of the test kit.
+     * @throws IllegalStateException elsewhere (a thread of the game, between two steps of the loop, before the start or
+     * after the shutdown): give the engine explicitly there
      */
     public static Engine current() {
         Engine engine = currentOrNull();
@@ -211,12 +269,6 @@ public final class Engine implements IView {
     /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
     public static Engine currentOrNull() {
         return CURRENT.getOrNull();
-    }
-
-    // The thread of the setup is the one of this engine; called first by the setup and by a shutdown without setup
-    private void bindThread() {
-        if (threadBinding == null)
-            threadBinding = bind(this);
     }
 
     public EngineConfig config() { return config; }
@@ -338,6 +390,23 @@ public final class Engine implements IView {
         public LogFile logFile(Engine engine) { return engine.logFile(); }
 
         @Override
+        public boolean isRealDevicesIgnored(Engine engine) { return engine.realDevicesIgnored; }
+
+        @Override
+        public void runActivated(Engine engine, Runnable task) { RunActivated(engine, task); }
+
+        @Override
+        public List<Engine> engines() { return EngineProcess.engines(); }
+
+        @Override
+        public JSONObject describe(Engine engine) { return engine.describe(); }
+
+        @Override
+        public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
+            return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
+        }
+
+        @Override
         public void runBound(Engine engine, Runnable task) {
             try (ThreadBinding ignored = bind(engine)) {
                 task.run();
@@ -384,23 +453,19 @@ public final class Engine implements IView {
 
     // ---- Start ----
 
+    // GLFW of the process: initialized by the first engine with windows, on the GLFW thread only
     private int loadLibraries() {
-        // GLFW errors (window or context creation, misuse...) go to the Logger channel
-        glfwErrorCallback = GLFWErrors.callback();
-        // The previous callback is not the engine's (each engine frees its own at shutdown)
-        //noinspection resource
-        glfwSetErrorCallback(glfwErrorCallback);
-
-        WindowPlatform.applyInitHint();
-
-        // Initialize GLFW. Most GLFW functions will not work before doing this.
-        if (!glfwInit()) {
-            Logger.Error(Logger.CATEGORY_ENGINE, "GLFW fail to initialize");
+        try {
+            if (!GlfwProcess.PROCESS.acquire(this)) {
+                Logger.Error(Logger.CATEGORY_ENGINE, "GLFW fail to initialize");
+                return -1;
+            }
+        } catch (IllegalStateException e) {
+            Logger.Error(Logger.CATEGORY_ENGINE, e.getMessage());
             return -1;
         }
 
         glfwStarted = true;
-        WindowPlatform.readPlatform();
         return 0;
     }
 
@@ -426,8 +491,18 @@ public final class Engine implements IView {
         return chosen;
     }
 
-    // Return ListError.NO_ERROR, or the error that prevents the engine from starting
+    // Return ListError.NO_ERROR, or the error that prevents the engine from starting. Run with the engine activated
     int setup() {
+        lifecycleState = "setup";
+        try (Activation ignored = activate()) {
+            int status = setupWindowed();
+            if (status == ListError.NO_ERROR)
+                lifecycleState = "running";
+            return status;
+        }
+    }
+
+    private int setupWindowed() {
         int status = setupCore(null);
         if (status != ListError.NO_ERROR)
             return status;
@@ -452,13 +527,17 @@ public final class Engine implements IView {
         if (sink == null)
             throw new IllegalArgumentException("A headless engine needs a sink for the GL elements");
 
-        int status = setupCore(sink);
-        if (status != ListError.NO_ERROR)
-            return status;
+        lifecycleState = "setup";
+        try (Activation ignored = activate()) {
+            int status = setupCore(sink);
+            if (status != ListError.NO_ERROR)
+                return status;
 
-        loadResources();
-        startTime();
-        return ListError.NO_ERROR;
+            loadResources();
+            startTime();
+            lifecycleState = "running";
+            return ListError.NO_ERROR;
+        }
     }
 
     // Started without window (setupHeadless): no scene manager, the commands run for the engine
@@ -471,6 +550,20 @@ public final class Engine implements IView {
         strictUnderTest = strictResources;
     }
 
+    // Test kit: the windows of this engine are created and drawn, never shown
+    void setHiddenWindows(boolean hidden) {
+        hiddenWindows = hidden;
+    }
+
+    boolean isHiddenWindows() {
+        return hiddenWindows;
+    }
+
+    // Test kit: only the simulated inputs reach this engine, whatever the person at the machine does
+    void setRealDevicesIgnored(boolean ignored) {
+        realDevicesIgnored = ignored;
+    }
+
     // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
     boolean isStrictResources() {
         return underTest ? strictUnderTest : config.isStrictResources();
@@ -481,11 +574,9 @@ public final class Engine implements IView {
      * commands, services. A null sink: the window part follows and gives the GL resources as the sink.
      */
     private int setupCore(IGLElementSink headlessSink) {
-        // Before anything that reads the engine of the thread (time, counters)
-        bindThread();
         if (!running) {
             running = true;
-            EngineProcess.engineStarted();
+            EngineProcess.engineStarted(this);
         }
         mainThread.setCurrent();
         headless = headlessSink != null;
@@ -501,11 +592,14 @@ public final class Engine implements IView {
         config.validate(!headless);
         workers.start(config.getMaxThreads());
         playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
+        if (!EngineProcess.claimPlayerDataFolder(this, playerData.folder()))
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The folder of the player " + playerData.folder() + " is used by "
+                    + "another running engine: the writes of " + config.getProjectName() + " and of the other engine "
+                    + "are not ordered");
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
             logFile.install(playerData.folder());
         }
-        MainLoop.setMode(config.getMode());
         Logger.setGLErrorCheck(config.isOpenGLErrorCheck());
 
         // Resolved once (the launch option is read and reported once). Without access, the player has no console:
@@ -601,6 +695,9 @@ public final class Engine implements IView {
             return ListError.SERVICE_FAIL;
         // Before the resources are loaded: the sounds keep their samples in the sound service
         resources.setSoundBuffers(sound());
+        // A sound service of the game manages its own context
+        if (sound() instanceof OpenALSoundService)
+            openAL = (OpenALSoundService) sound();
 
         return ListError.NO_ERROR;
     }
@@ -655,11 +752,19 @@ public final class Engine implements IView {
         sceneManager.init(config.getStartScene().get(), new String[]{"start"});
 
         // The standard input and the debug server only exist in debug mode, never in a test
-        if (MainLoop.isDebug() && !underTest) {
-            commands.startConsole();
+        if (config.getMode() == EEngineMode.DEBUG && !underTest) {
+            // One engine of the process reads the standard input: the first one that asks
+            if (EngineProcess.claimStandardInput(this))
+                commands.startConsole();
+            else
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard input is read by another engine: no command from it "
+                        + "for " + config.getProjectName());
 
             int debugServerPort = config.getDebugServerPort();
-            if (debugServerPort > 0) {
+            if (debugServerPort > 0 && !EngineProcess.claimDebugPort(this, debugServerPort)) {
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Debug port " + debugServerPort + " already used by another engine, "
+                        + "no debug server for " + config.getProjectName());
+            } else if (debugServerPort > 0) {
                 debugServer = new DebugServer(commands, debugServerPort, consoleLog);
                 if (!debugServer.start())
                     debugServer = null;
@@ -841,8 +946,9 @@ public final class Engine implements IView {
             context.postUpdate();
     }
 
-    // The frame is drawn and swapped, the events are read: a window can be drawn again from a callback
-    boolean isPollingEvents() { return pollingEvents; }
+    // The events of the process are read (by this engine or another one of the GLFW thread): a window can be drawn
+    // again from a callback
+    boolean isPollingEvents() { return GlfwProcess.PROCESS.isReadingEvents(); }
 
     // The overlays of the services (the console on top) over the main window, once its scene is drawn
     void displayOverlays() {
@@ -857,17 +963,46 @@ public final class Engine implements IView {
             context.displayWindows();
     }
 
+    // What the command engines shows of this engine, read from any thread of the process
+    JSONObject describe() {
+        JSONObject json = new JSONObject();
+        json.put("project", config.getProjectName());
+        Thread thread = mainThread.thread();
+        json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
+        json.put("state", lifecycleState);
+        json.put("headless", headless);
+        int windows = 0;
+        for (Context context : contexts.getContexts())
+            windows += context.getWindows().size();
+        json.put("windows", windows);
+        ServiceSet running = services;
+        Object sound = JSONObject.NULL;
+        if (running != null && running.has(EngineServices.SOUND))
+            sound = openAL != null ? "openal" : "silent";
+        json.put("sound", sound);
+        DebugServer server = debugServer;
+        json.put("debugPort", server == null ? JSONObject.NULL : server.getPort());
+        PlayerData data = playerData;
+        json.put("playerData", data == null ? JSONObject.NULL : data.folder().toString());
+        return json;
+    }
+
+    // Its main window is the current GL context of the thread (its share group), when it exists: at the start of each
+    // step, another engine may have run on the thread before
+    void bindMainWindow() {
+        if (headless)
+            return;
+        WindowContext mainWindow = contexts.getMainWindow();
+        if (mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated())
+            mainWindow.getWindow().bindWindow();
+    }
+
     // The buffers of all the windows are swapped, then the events of all of them are read
     void swapWindows() {
         for (Context context : contexts.getContexts())
             context.swapWindows();
 
-        pollingEvents = true;
-        try {
-            glfwPollEvents();
-        } finally {
-            pollingEvents = false;
-        }
+        GlfwProcess.PROCESS.readEvents(GLFW::glfwPollEvents);
 
         if (contexts.processClosures())
             stopRequested = true;
@@ -875,23 +1010,26 @@ public final class Engine implements IView {
 
     // ---- Stop ----
 
-    // Free everything created by setup (whatever stage it reached), return the status. The thread stays bound to this
-    // engine until the very end, even when the release throws
+    // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
+    // until the very end, even when the release throws
     int shutdown(int status) {
-        bindThread();
+        lifecycleState = "stopping";
         try {
-            return release(status);
+            try (Activation ignored = activate()) {
+                return release(status);
+            }
         } finally {
-            threadBinding.close();
-            threadBinding = null;
+            EngineProcess.releaseResources(this);
             if (running) {
                 running = false;
-                EngineProcess.engineStopped();
+                EngineProcess.engineStopped(this);
             }
         }
     }
 
     private int release(int status) {
+        // The GL objects of this engine are freed in its own share group, whichever engine ran before on the thread
+        bindMainWindow();
         lifecycle().shutdown();
 
         if (debugServer != null) {
@@ -936,19 +1074,15 @@ public final class Engine implements IView {
         // Its own tasks only: the pool of the process stops with the last engine
         workers.stop();
 
-        // Terminate GLFW, then free the error callback: also when glfwInit failed (it is set before)
-        if (glfwStarted)
-            glfwTerminate();
-        if (glfwErrorCallback != null) {
-            // Returns glfwErrorCallback, freed just below
-            //noinspection resource
-            glfwSetErrorCallback(null);
-            glfwErrorCallback.free();
-            glfwErrorCallback = null;
+        // The last engine with windows terminates GLFW and frees its error callback
+        if (glfwStarted) {
+            GlfwProcess.PROCESS.release(this);
+            glfwStarted = false;
         }
         // The sound device, once everything is released
         if (services != null)
             services.terminate();
+        openAL = null;
 
         // Strict mode: a hook that failed while stopping did not stop the release, it fails the exit
         if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())

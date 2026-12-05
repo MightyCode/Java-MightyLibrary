@@ -8,7 +8,7 @@ import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.utils.Logger;
 
-import java.util.function.IntSupplier;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The entry point of a game: runs the engine with its configuration until the game ends, and returns its exit code
@@ -25,49 +25,67 @@ public final class MainLoop {
         return Math.min(frameDeadline, now + (long) (frameTime * inGameShare));
     }
 
-    // Process-wide: the engine mode is read by code that has no view (logs, debug tables)
-    private static volatile EEngineMode mode = EEngineMode.RELEASE;
-    public static EEngineMode getMode() { return mode; }
-    public static boolean isDebug() { return mode == EEngineMode.DEBUG; }
-
-    static void setMode(EEngineMode newMode) { mode = newMode; }
-
     private MainLoop() {}
 
     /**
-     * Run the engine until the window is closed or a scene asks to exit, then free everything.
+     * Runs the engine until the window is closed or a scene asks to exit, then frees everything. The thread becomes the
+     * thread of a loop that runs every engine added to it by {@link #launch}, each at its own TPS and FPS; it returns once
+     * the last engine of the loop stopped. An engine with windows runs on the GLFW thread of the process: the thread of
+     * the first one.
      * The JVM is not stopped: the application decides what to do with the returned status.
      *
-     * @return ListError.NO_ERROR, a ListError start failure, or the status given by the scene
+     * @return ListError.NO_ERROR, a ListError start failure, ListError.UNCAUGHT_EXCEPTION, or the status given by a
+     * scene of this engine (not of the others)
+     * @throws IllegalStateException when a loop already runs on this thread: use launch there
      */
     public static int run(EngineConfig config) {
-        Engine engine = new Engine(config);
-
-        // The engine is the current view outside the scenes: start, commands, loading
-        try (Views.Scope ignored = Views.enter(engine)) {
-            return guarded(engine, () -> {
-                int setupStatus = engine.setup();
-                return setupStatus != ListError.NO_ERROR ? setupStatus : loop(engine);
-            });
-        }
+        return run(new Engine(config));
     }
 
-    // Runs the setup and the loop, then the shutdown even when they throw: the exception is an ERROR of the Logger
-    // channel and the status ListError.UNCAUGHT_EXCEPTION. Called by run and by the tests.
-    static int guarded(Engine engine, IntSupplier setupAndLoop) {
-        int status;
-        try {
-            status = setupAndLoop.getAsInt();
-        } catch (RuntimeException | Error e) {
-            Logger.Error(Logger.CATEGORY_ENGINE, "Uncaught exception on the main thread, the engine stops", e);
-            status = ListError.UNCAUGHT_EXCEPTION;
-        }
-        return engine.shutdown(status);
+    // An engine prepared before its setup (tests: hidden windows, silent sound)
+    static int run(Engine engine) {
+        if (EngineLoop.currentOrNull() != null)
+            throw new IllegalStateException("A loop already runs on this thread (" + Thread.currentThread().getName()
+                    + "): add the engine to it by MainLoop.launch");
+
+        EngineLoop loop = new EngineLoop(System::nanoTime, Thread::sleep);
+        CompletableFuture<Integer> exit = loop.launch(new EngineEntry(engine));
+        loop.run();
+        return exit.join();
     }
 
-    // One tick: time, then update of the engine. Returns the CPU time spent (nanoseconds).
-    // Called by the loop and by the test kit, so that both run the same code.
+    /**
+     * Adds an engine to the loop of the current thread (a scene, a command or a task of an engine run by
+     * {@link #run}). Its setup runs at the next turn of the loop, on this thread: the loading of its start blocks the
+     * other engines of the loop meanwhile. An exception of this engine stops it only; the loop ends with its last
+     * engine. A game that wants to stop the engines it launched does it itself (from its shutdown hooks, for example).
+     *
+     * @return completed on this thread with the exit status of the engine (see run)
+     * @throws IllegalStateException when no loop runs on this thread: start the first engine by MainLoop.run
+     */
+    public static CompletableFuture<Integer> launch(EngineConfig config) {
+        return launch(new Engine(config));
+    }
+
+    static CompletableFuture<Integer> launch(Engine engine) {
+        EngineLoop loop = EngineLoop.currentOrNull();
+        if (loop == null)
+            throw new IllegalStateException("No engine loop runs on this thread (" + Thread.currentThread().getName()
+                    + "): start the first engine by MainLoop.run, then launch the others from its thread");
+
+        return loop.launch(new EngineEntry(engine));
+    }
+
+    // One tick: time, then update of the engine, with the engine activated and its main window bound. Returns the CPU
+    // time spent (nanoseconds). Called by the loop and by the test kit, so that both run the same code.
     static long tick(Engine engine) {
+        try (Engine.Activation ignored = engine.activate()) {
+            engine.bindMainWindow();
+            return tickActivated(engine);
+        }
+    }
+
+    private static long tickActivated(Engine engine) {
         TickEvent tickEvent = new TickEvent();
         tickEvent.begin();
         long tickStart = System.nanoTime();
@@ -81,8 +99,16 @@ public final class MainLoop {
 
     // One frame (headless: no display, no GL, no swap): display, then loading queues, main thread tasks and GL elements until the deadline
     // (System.nanoTime, at most one frame from now), then buffer swap. Returns the CPU time spent before the swap.
-    // Called by the loop and by the test kit, so that both run the same code.
+    // With the engine activated and its main window bound. Called by the loop and by the test kit, so that both run the
+    // same code.
     static long frame(Engine engine, long deadline) {
+        try (Engine.Activation ignored = engine.activate()) {
+            engine.bindMainWindow();
+            return frameActivated(engine, deadline);
+        }
+    }
+
+    private static long frameActivated(Engine engine, long deadline) {
         EngineConfig config = engine.config();
         double frameTime = NANO_IN_SECOND / config.getFps();
 
@@ -128,72 +154,61 @@ public final class MainLoop {
         return frameWork;
     }
 
-    // Return the status of the end of the loop
-    @SuppressWarnings("BusyWait")
-    private static int loop(Engine engine) {
-        EngineConfig config = engine.config();
-        ISceneManager sceneManager = engine.sceneManager();
-        EngineStats stats = engine.stats();
+    // An engine of the loop: the steps of MainLoop, its exit status, its debug title once a second
+    private static final class EngineEntry implements EngineLoop.ILoopEntry {
+        private final Engine engine;
+        private final double tickTime;
+        private final double frameTime;
 
-        double tickTime = NANO_IN_SECOND / config.getTps();
-        double frameTime = NANO_IN_SECOND / config.getFps();
+        EngineEntry(Engine engine) {
+            this.engine = engine;
+            tickTime = EngineLoop.NANO_IN_SECOND / engine.config().getTps();
+            frameTime = EngineLoop.NANO_IN_SECOND / engine.config().getFps();
+        }
 
-        // Set loop parameters
-        int ticks = 0;
-        int frames = 0;
+        @Override
+        public int setup() { return engine.setup(); }
 
-        // CPU time spent in update and display, to measure optimizations independently of the FPS cap
-        long tickNanos = 0;
-        long frameNanos = 0;
+        @Override
+        public double tickTime() { return tickTime; }
 
-        double lastTick = 0.0;
-        double lastFrame = 0.0;
-        double lastSecond = 0.0;
+        @Override
+        public double frameTime() { return frameTime; }
 
-        long start = System.nanoTime();
+        @Override
+        public boolean isStopped() {
+            return engine.isStopRequested() || engine.sceneManager().isExitRequested();
+        }
 
-        Window window = engine.contexts().requireMainWindow().getWindow();
+        @Override
+        public int exitStatus() {
+            ISceneManager sceneManager = engine.sceneManager();
+            return sceneManager.isExitRequested() ? sceneManager.getExitStatus() : ListError.NO_ERROR;
+        }
 
-        while (!engine.isStopRequested() && !sceneManager.isExitRequested()) {
-            long now = System.nanoTime() - start;
-            if (now - lastTick >= tickTime) {
-                tickNanos += tick(engine);
-                ++ticks;
+        @Override
+        public long tick() { return MainLoop.tick(engine); }
 
-                while (now - lastTick >= tickTime)
-                    lastTick += tickTime;
-            } else if (now - lastFrame >= frameTime) {
-                frameNanos += frame(engine, start + (long) (lastTick + tickTime));
-                ++frames;
-                while (now - lastFrame >= frameTime)
-                    lastFrame += frameTime;
-            }
+        @Override
+        public long frame(long deadline) { return MainLoop.frame(engine, deadline); }
 
-            if (now - lastSecond >= NANO_IN_SECOND) {
-                MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
+        @Override
+        public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {
+            EngineStats stats = engine.stats();
+            MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
 
-                if (isDebug()) {
-                    window.setTitle(String.format("%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms",
-                            config.getProjectName(), stats.getFps(), stats.getTps(),
-                            stats.getFrameMs(), stats.getTickMs()));
-                }
-
-                ticks = frames = 0;
-                tickNanos = frameNanos = 0;
-                lastSecond += NANO_IN_SECOND;
-            }
-
-            double remaining = Math.min(tickTime - (now - lastTick), frameTime - (now - lastFrame)) / 1e6 * 0.7f;
-            if (remaining > 1) {
-                try {
-                    Thread.sleep((long)remaining);
-                } catch (InterruptedException e) {
-                    // Nothing interrupts the main thread on purpose: the loop goes on with the next frame
-                    Logger.Warn(Logger.CATEGORY_ENGINE, "Main loop sleep interrupted");
-                }
+            EngineConfig config = engine.config();
+            if (config.getMode() == EEngineMode.DEBUG) {
+                engine.contexts().requireMainWindow().getWindow().setTitle(String.format(
+                        "%s | FPS:%d; TPS:%d | Frame: %.2f ms; Tick: %.2f ms", config.getProjectName(),
+                        stats.getFps(), stats.getTps(), stats.getFrameMs(), stats.getTickMs()));
             }
         }
 
-        return sceneManager.isExitRequested() ? sceneManager.getExitStatus() : ListError.NO_ERROR;
+        @Override
+        public int shutdown(int status) { return engine.shutdown(status); }
+
+        @Override
+        public String name() { return engine.config().getProjectName(); }
     }
 }

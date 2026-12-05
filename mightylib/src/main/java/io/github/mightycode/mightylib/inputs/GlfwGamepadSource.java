@@ -1,7 +1,8 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import org.lwjgl.glfw.GLFWGamepadState;
-import org.lwjgl.glfw.GLFWJoystickCallback;
 import org.lwjgl.system.MemoryUtil;
 
 import java.nio.ByteBuffer;
@@ -11,24 +12,29 @@ import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * Gamepads read through GLFW (XInput / DirectInput on Windows, mappings of SDL_GameControllerDB included in GLFW).
+ * The connections come from the one joystick callback of the process, with the engine of the creator activated.
  */
 class GlfwGamepadSource implements IGamepadSource {
     private final GLFWGamepadState state = GLFWGamepadState.malloc();
-    private GLFWJoystickCallback callback;
+    // The engine that created the source (the one of its context manager), told of the connections
+    private final Engine engine = Engine.currentOrNull();
+    // Stops the connections to this source, null without callback
+    private Runnable unsubscribe;
 
     @Override
     public void setConnectionCallback(IConnectionCallback connectionCallback) {
-        // Detach from GLFW before freeing: glfwSetJoystickCallback looks up the previous closure by its address
-        GLFWJoystickCallback previous = callback;
-        callback = connectionCallback == null ? null
-                : GLFWJoystickCallback.create((jid, event) -> {
-                    if (!RealDevices.isIgnored())
-                        connectionCallback.changed(jid, event == GLFW_CONNECTED);
-                });
-        glfwSetJoystickCallback(callback);
+        if (unsubscribe != null) {
+            unsubscribe.run();
+            unsubscribe = null;
+        }
+        if (connectionCallback == null)
+            return;
 
-        if (previous != null)
-            previous.free();
+        // Run with the engine of this source activated: the real devices it ignores are its own
+        unsubscribe = MainAccess.engine().subscribeGamepadConnections(engine, (jid, connected) -> {
+            if (!RealDevices.isIgnored())
+                connectionCallback.changed(jid, connected);
+        });
     }
 
     @Override
