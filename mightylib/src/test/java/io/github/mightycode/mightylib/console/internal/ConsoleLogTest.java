@@ -160,9 +160,10 @@ class ConsoleLogTest {
     void aMessageOfTheLoggerIsALogLineWithItsLevelSeenByDev() {
         // Room for the stack trace
         ConsoleLog log = new ConsoleLog(200);
-        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "Performance\nsecond line", null, "main", Instant.EPOCH));
-        log.addLog(new LogEntry(ELogLevel.ERROR, "engine", "Hook failed", new IllegalStateException("boom"), "main",
+        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "Performance\nsecond line", null, "main", null,
                 Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.ERROR, "engine", "Hook failed", new IllegalStateException("boom"), "main",
+                null, Instant.EPOCH));
 
         ConsoleLog.Line first = log.get(0);
         assertEquals(ConsoleLog.EType.LOG, first.getType());
@@ -191,15 +192,15 @@ class ConsoleLogTest {
         long info = log.version(ECommandLevel.DEV, none, ELogLevel.INFO);
         long all = log.version(ECommandLevel.DEV, none);
 
-        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "Loading gl", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "Loading gl", null, "main", null, Instant.EPOCH));
         assertEquals(info, log.version(ECommandLevel.DEV, none, ELogLevel.INFO));
         assertNotEquals(all, log.version(ECommandLevel.DEV, none));
 
-        log.addLog(new LogEntry(ELogLevel.INFO, "gl", "Loaded", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.INFO, "gl", "Loaded", null, "main", null, Instant.EPOCH));
         assertNotEquals(info, log.version(ECommandLevel.DEV, none, ELogLevel.INFO));
         // Hidden type: nothing counts
         info = log.version(ECommandLevel.DEV, EnumSet.of(ConsoleLog.EType.LOG), ELogLevel.DEBUG);
-        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "Failed", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "Failed", null, "main", null, Instant.EPOCH));
         assertEquals(info, log.version(ECommandLevel.DEV, EnumSet.of(ConsoleLog.EType.LOG), ELogLevel.DEBUG));
     }
 

@@ -290,9 +290,9 @@ class ConsoleLayoutTest {
     void theLogLinesUnderTheLevelAreHiddenTheAnchorKept() {
         ConsoleLog log = new ConsoleLog(10);
         add(log, "l1");
-        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug2", null, "main", Instant.EPOCH));
-        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "warn3", null, "main", Instant.EPOCH));
-        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug4", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug2", null, "main", null, Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.WARNING, "gl", "warn3", null, "main", null, Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug4", null, "main", null, Instant.EPOCH));
         ConsoleLayout layout = layout(log, 2);
         layout.scroll(1);
         assertEquals(List.of("debug2", "warn3"), shown(layout));
@@ -306,9 +306,9 @@ class ConsoleLayoutTest {
         layout.scrollToEnd();
         Panel panel = new Panel(layout);
         panel.redraws();
-        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug5", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.DEBUG, "gl", "debug5", null, "main", null, Instant.EPOCH));
         assertFalse(panel.redraws());
-        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "error6", null, "main", Instant.EPOCH));
+        log.addLog(new LogEntry(ELogLevel.ERROR, "gl", "error6", null, "main", null, Instant.EPOCH));
         assertTrue(panel.redraws());
         assertEquals(List.of("warn3", "error6"), shown(layout));
     }

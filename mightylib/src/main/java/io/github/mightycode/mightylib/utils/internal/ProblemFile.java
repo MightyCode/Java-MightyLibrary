@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.internal;
 
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -20,9 +21,14 @@ public final class ProblemFile implements ILogListener {
     public static final String PROPERTY = "mightylib.problems.file";
 
     private BufferedWriter writer;
+    // The log listened to while the file is open
+    private EngineLog log;
 
-    /** Opens the file of the property (replaced) and listens to the channel; nothing without the property. */
-    public synchronized void install() {
+    /**
+     * Opens the file of the property (replaced) and listens to the messages of the engine of this log (and the ones
+     * without engine); nothing without the property.
+     */
+    public synchronized void install(EngineLog log) {
         String path = System.getProperty(PROPERTY);
         if (writer != null || path == null || path.isEmpty())
             return;
@@ -33,14 +39,16 @@ public final class ProblemFile implements ILogListener {
             Logger.Warn(Logger.CATEGORY_ENGINE, "Problems can't be written in " + path + " : " + e);
             return;
         }
-        Logger.AddListener(this);
+        this.log = log;
+        log.addListener(this);
     }
 
     public synchronized void uninstall() {
         if (writer == null)
             return;
 
-        Logger.RemoveListener(this);
+        log.removeListener(this);
+        log = null;
         try {
             writer.close();
         } catch (IOException e) {

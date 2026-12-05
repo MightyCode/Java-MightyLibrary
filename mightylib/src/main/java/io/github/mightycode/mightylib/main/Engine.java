@@ -611,9 +611,9 @@ public final class Engine implements IView {
         }
         mainThread.setCurrent();
         headless = headlessSink != null;
-        problems.install();
+        problems.install(log);
         if (!underTest)
-            problemFile.install();
+            problemFile.install(log);
         // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
         // reports its invalid items
         log.resetLevels();
@@ -629,7 +629,7 @@ public final class Engine implements IView {
                     + "are not ordered");
         if (config.isLogFile(underTest)) {
             logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
-            logFile.install(playerData.folder());
+            logFile.install(log, playerData.folder());
         }
         log.setGLErrorCheck(config.isOpenGLErrorCheck());
 
@@ -643,7 +643,7 @@ public final class Engine implements IView {
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
             LogCapture.install(consoleLog);
-            Logger.AddListener(consoleLogListener);
+            log.addListener(consoleLogListener);
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
@@ -1130,7 +1130,7 @@ public final class Engine implements IView {
         else
             Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
 
-        Logger.RemoveListener(consoleLogListener);
+        log.removeListener(consoleLogListener);
         LogCapture.uninstall();
         problems.uninstall();
         problemFile.uninstall();

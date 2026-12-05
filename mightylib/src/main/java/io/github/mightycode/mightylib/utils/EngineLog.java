@@ -10,12 +10,14 @@ import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The state of the {@link Logger} channel for one engine ({@code engine.log()}): its thresholds, global and by
- * category, the categories of the messages it let pass, and whether it checks the GL errors. A message sent on a thread
- * of the engine uses these thresholds; a message sent without engine passes when one running engine lets it pass.
- * Read and written from any thread; it lives as long as its engine.
+ * category, the categories of the messages it let pass, its listeners, and whether it checks the GL errors. A message
+ * sent on a thread of the engine uses these thresholds and reaches these listeners; a message sent without engine
+ * (a thread of the game) reaches the listeners of each running engine, filtered by its thresholds, and passes when one
+ * of them lets it pass. Read and written from any thread; it lives as long as its engine.
  */
 public final class EngineLog {
     static {
@@ -33,7 +35,30 @@ public final class EngineLog {
     // (EngineConfig.setOpenGLErrorCheck). Read from any thread (GenDeleteResources checks the calling thread)
     private volatile boolean glErrorCheck = true;
 
+    // Read on every message that passes, written rarely: no lock on the sending thread
+    private final List<ILogListener> listeners = new CopyOnWriteArrayList<>();
+
     private EngineLog() {}
+
+    // ---- Listeners ----
+
+    /**
+     * Adds a listener of the messages of this engine and of the ones sent without engine, from any thread; added twice,
+     * it receives each message twice. The listeners of the whole process are added by {@link Logger#AddListener}.
+     */
+    public void addListener(ILogListener listener) {
+        listeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    /** Removes the listener (one registration), from any thread; true if it was registered. */
+    public boolean removeListener(ILogListener listener) {
+        return listeners.remove(listener);
+    }
+
+    // Iterated by the Logger; a listener that throws is removed from it
+    List<ILogListener> listeners() {
+        return listeners;
+    }
 
     // ---- Thresholds ----
 

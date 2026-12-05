@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -28,7 +29,8 @@ public final class ProblemLog implements ILogListener {
     private final EnumMap<ELogLevel, Long> levels = new EnumMap<>(ELogLevel.class);
     // Category, then level
     private final TreeMap<String, EnumMap<ELogLevel, Long>> categories = new TreeMap<>();
-    private boolean installed;
+    // Null when not installed
+    private EngineLog installed;
 
     public ProblemLog() {
         this(DEFAULT_CAPACITY);
@@ -41,19 +43,22 @@ public final class ProblemLog implements ILogListener {
         last = new ArrayDeque<>(capacity);
     }
 
-    /** Listens to the channel of {@link Logger} until {@link #uninstall()}; twice does nothing. */
-    public synchronized void install() {
-        if (installed)
+    /**
+     * Listens to the messages of the engine of this log (and the ones without engine) until {@link #uninstall()}; twice
+     * does nothing.
+     */
+    public synchronized void install(EngineLog log) {
+        if (installed != null)
             return;
-        installed = true;
-        Logger.AddListener(this);
+        installed = log;
+        log.addListener(this);
     }
 
     public synchronized void uninstall() {
-        if (!installed)
+        if (installed == null)
             return;
-        installed = false;
-        Logger.RemoveListener(this);
+        installed.removeListener(this);
+        installed = null;
     }
 
     // A threshold of the channel does not hide a problem from the command problems

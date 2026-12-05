@@ -171,10 +171,11 @@ public final class TestEngine implements AutoCloseable {
 
         clock.set(NANOS_PER_SECOND);
 
-        problems.install();
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
+            // The problems of this engine and the ones sent without engine, from its setup to its shutdown
+            problems.install(engine.log());
             // Hidden windows; only the simulated inputs: a mouse moved or a key pressed at the machine during the tests
             // changes nothing
             KitEngineAccess.setHiddenWindows(engine, !headless);

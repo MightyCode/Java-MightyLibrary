@@ -1,9 +1,10 @@
 package io.github.mightycode.mightylib.utils;
 
 /**
- * Receives the messages sent through {@link Logger} that pass the threshold of their category (registered by
- * {@link Logger#AddListener}). Called on the thread that sent the message (main thread, workers, OpenGL driver
- * thread): it must be thread safe and short. An exception it throws removes it from the channel.
+ * Receives the messages sent through {@link Logger} that pass the threshold of their category: the ones of one engine
+ * and the ones sent without engine (registered by {@link EngineLog#addListener}), or the ones of the whole process
+ * (registered by {@link Logger#AddListener}). Called on the thread that sent the message (main thread, workers, OpenGL
+ * driver thread): it must be thread safe and short. An exception it throws removes it from the list it was added to.
  */
 public interface ILogListener {
     void onLog(LogEntry entry);

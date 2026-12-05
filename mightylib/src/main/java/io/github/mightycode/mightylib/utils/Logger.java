@@ -63,7 +63,11 @@ public final class Logger {
 
     // ---- Listeners ----
 
-    /** Adds a listener of every problem, from any thread; added twice, it receives each problem twice. */
+    /**
+     * Adds a listener of the whole process: it receives the messages of every engine and the ones sent without engine,
+     * from any thread; added twice, it receives each message twice. The listener of one engine is added by
+     * {@link EngineLog#addListener}.
+     */
     public static void AddListener(ILogListener listener) {
         LISTENERS.add(Objects.requireNonNull(listener, "listener"));
     }
@@ -86,27 +90,12 @@ public final class Logger {
         Engine engine = Engine.currentOrNull();
         if (engine != null)
             return engine.log().isEnabled(level, category);
-        return passWithoutEngine(level, category, false);
-    }
-
-    // Whether the message passes, its category seen by each engine it passes for (the ones of the command log)
-    private static boolean pass(ELogLevel level, String category) {
-        Engine engine = Engine.currentOrNull();
-        if (engine != null) {
-            EngineLog log = engine.log();
-            if (!log.isEnabled(level, category))
-                return false;
-            log.seen(category);
-            return true;
-        }
-
-        return passWithoutEngine(level, category, true);
+        return PassWithoutEngine(MainAccess.engine().runningEngines(), level, category, false);
     }
 
     // True when a running engine lets the message pass (DEFAULT_LEVEL when none runs); seen: its category is seen by
     // each of them. No allocation
-    private static boolean passWithoutEngine(ELogLevel level, String category, boolean seen) {
-        Engine[] running = MainAccess.engine().runningEngines();
+    private static boolean PassWithoutEngine(Engine[] running, ELogLevel level, String category, boolean seen) {
         if (running.length == 0)
             return level.isAtLeast(DEFAULT_LEVEL);
 
@@ -161,47 +150,112 @@ public final class Logger {
 
     /**
      * Sends a message: over the threshold of its category, prints its line (System.out for DEBUG and INFO, System.err
-     * for WARNING and ERROR), then gives it to each listener. Under it, nothing, except a problem (WARNING): given to
-     * the listeners of problems only ({@link ILogListener#receivesAllProblems}).
+     * for WARNING and ERROR), then gives it to the listeners of its engine, then to the ones of the process
+     * ({@link #AddListener}). Under it, nothing, except a problem (WARNING): given to the listeners of problems only
+     * ({@link ILogListener#receivesAllProblems}). Sent without engine, it is given to the listeners of each running
+     * engine, under the thresholds of that engine, then to the ones of the process; it is printed once if one running
+     * engine lets it pass ({@link #DEFAULT_LEVEL} when none runs).
      */
-    // A listener that throws is removed while the list is iterated: the iterator of a CopyOnWriteArrayList reads a copy
-    @SuppressWarnings("ModifyCollectionInEnhancedForLoop")
     public static void Log(ELogLevel level, String category, String message, Throwable error) {
         Objects.requireNonNull(level, "level");
         Objects.requireNonNull(category, "category");
         Objects.requireNonNull(message, "message");
-        boolean shown = pass(level, category);
+        Engine engine = Engine.currentOrNull();
+        if (engine != null)
+            LogOfEngine(engine, level, category, message, error);
+        else
+            LogWithoutEngine(level, category, message, error);
+    }
+
+    private static void LogOfEngine(Engine engine, ELogLevel level, String category, String message, Throwable error) {
+        EngineLog log = engine.log();
+        boolean shown = log.isEnabled(level, category);
         if (!shown && !level.isProblem())
             return;
 
         if (shown) {
-            // The real streams while the console copies the program output: it receives the message as a listener
-            Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
+            log.seen(category);
+            Print(level, message, error);
         }
-        if (LISTENERS.isEmpty())
+        List<ILogListener> listeners = log.listeners();
+        if (listeners.isEmpty() && LISTENERS.isEmpty())
             return;
 
         boolean[] dispatching = DISPATCHING.get();
         if (dispatching[0])
             return;
 
-        LogEntry entry = new LogEntry(level, category, message, error, Thread.currentThread().getName(), Instant.now());
+        LogEntry entry = new LogEntry(level, category, message, error, Thread.currentThread().getName(), engine.name(),
+                Instant.now());
         dispatching[0] = true;
         try {
-            for (ILogListener listener : LISTENERS) {
-                try {
-                    if (shown || listener.receivesAllProblems())
-                        listener.onLog(entry);
-                } catch (RuntimeException | Error e) {
-                    // Out of the channel: printed raw, never sent again
-                    LISTENERS.remove(listener);
-                    System.err.println(PREFIX + "Log listener removed, it threw: " + e);
-                    e.printStackTrace(System.err);
-                }
-            }
+            Dispatch(listeners, entry, shown);
+            Dispatch(LISTENERS, entry, shown);
         } finally {
             dispatching[0] = false;
         }
+    }
+
+    // Given to each running engine under its own thresholds: the line is printed once, when one of them lets it pass
+    private static void LogWithoutEngine(ELogLevel level, String category, String message, Throwable error) {
+        Engine[] running = MainAccess.engine().runningEngines();
+        boolean shown = PassWithoutEngine(running, level, category, true);
+        if (!shown && !level.isProblem())
+            return;
+
+        if (shown)
+            Print(level, message, error);
+        if (LISTENERS.isEmpty() && !HasListeners(running))
+            return;
+
+        boolean[] dispatching = DISPATCHING.get();
+        if (dispatching[0])
+            return;
+
+        LogEntry entry = new LogEntry(level, category, message, error, Thread.currentThread().getName(), null,
+                Instant.now());
+        dispatching[0] = true;
+        try {
+            for (Engine engine : running) {
+                EngineLog log = engine.log();
+                Dispatch(log.listeners(), entry, log.isEnabled(level, category));
+            }
+            Dispatch(LISTENERS, entry, shown);
+        } finally {
+            dispatching[0] = false;
+        }
+    }
+
+    private static boolean HasListeners(Engine[] running) {
+        for (Engine engine : running) {
+            if (!engine.log().listeners().isEmpty())
+                return true;
+        }
+        return false;
+    }
+
+    // shown: the entry passed the threshold for these listeners, otherwise only the listeners of problems receive it, a
+    // problem only. A listener that throws is removed while the list is iterated: the iterator of a
+    // CopyOnWriteArrayList reads a copy
+    @SuppressWarnings("ModifyCollectionInEnhancedForLoop")
+    private static void Dispatch(List<ILogListener> listeners, LogEntry entry, boolean shown) {
+        boolean problem = entry.level().isProblem();
+        for (ILogListener listener : listeners) {
+            try {
+                if (shown || (problem && listener.receivesAllProblems()))
+                    listener.onLog(entry);
+            } catch (RuntimeException | Error e) {
+                // Out of the channel: printed raw, never sent again
+                listeners.remove(listener);
+                System.err.println(PREFIX + "Log listener removed, it threw: " + e);
+                e.printStackTrace(System.err);
+            }
+        }
+    }
+
+    // The real streams while the console copies the program output: it receives the message as a listener
+    private static void Print(ELogLevel level, String message, Throwable error) {
+        Print(level.isProblem() ? LoggerStreams.err() : LoggerStreams.out(), message, error);
     }
 
     private static void Print(PrintStream stream, String message, Throwable error) {

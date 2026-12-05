@@ -54,8 +54,8 @@ class LogGenComTest {
         assertFalse(none.getData().getBoolean("enabled"));
 
         file = new LogFile(5, 1000);
-        file.install(player);
-        file.onLog(new LogEntry(ELogLevel.ERROR, "test", "x".repeat(990), null, "main", Instant.now()));
+        file.install(log(), player);
+        file.onLog(new LogEntry(ELogLevel.ERROR, "test", "x".repeat(990), null, "main", null, Instant.now()));
         JSONObject data = commands.execute("log file").getData();
         assertTrue(data.getBoolean("enabled"));
         assertEquals(player.resolve("logs").resolve("latest.log").toString(), data.getString("path"));

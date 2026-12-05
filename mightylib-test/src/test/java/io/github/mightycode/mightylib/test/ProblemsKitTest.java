@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.Workers;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -45,6 +47,32 @@ class ProblemsKitTest {
 
             // Checked: the next test starts without it
             assertNull(engine.endTest(false));
+        }
+    }
+
+    // The problems of another engine of the process are not the ones of the test; the ones without engine are
+    @Test
+    void anErrorOfAnotherEngineIsNotSeenOneWithoutEngineIs() throws Exception {
+        try (TestEngine engine = started()) {
+            Engine other = KitEngineAccess.create(new EngineConfig(), false);
+            Thread thread = new Thread(() -> {
+                Runnable activation = KitEngineAccess.activate(other);
+                try {
+                    Logger.Error(CATEGORY, "Error of another engine");
+                } finally {
+                    activation.run();
+                }
+            }, "kittest-other-engine");
+            thread.start();
+            thread.join(TimeUnit.SECONDS.toMillis(10));
+            assertNull(engine.endTest(false));
+
+            Thread withoutEngine = new Thread(() -> Logger.Error(CATEGORY, "Error without engine"), "kittest-no-engine");
+            withoutEngine.start();
+            withoutEngine.join(TimeUnit.SECONDS.toMillis(10));
+            AssertionError failure = engine.endTest(false);
+            assertNotNull(failure);
+            assertTrue(failure.getMessage().contains("Error without engine"), failure.getMessage());
         }
     }
 

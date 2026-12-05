@@ -28,7 +28,7 @@ class ProblemsGenComTest {
     }
 
     private void send(ELogLevel level, String category, String message, Throwable error) {
-        log.onLog(new LogEntry(level, category, message, error, "main", Instant.EPOCH));
+        log.onLog(new LogEntry(level, category, message, error, "main", null, Instant.EPOCH));
     }
 
     @Test

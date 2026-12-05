@@ -42,7 +42,7 @@ class LogFileTest {
 
     private LogFile open(Path player, int count, long maxBytes) {
         file = new LogFile(count, maxBytes, clock::get);
-        file.install(player);
+        file.install(Engine.current().log(), player);
         return file;
     }
 
@@ -66,12 +66,12 @@ class LogFileTest {
     void theLineAndItsStackTrace() {
         Instant time = LocalDateTime.of(2026, 11, 28, 14, 3, 12, 345_000_000).atZone(ZoneId.systemDefault()).toInstant();
         assertEquals("2026-11-28 14:03:12.345 INFO  [resources] (main) Load batch: menu" + System.lineSeparator(),
-                LogFile.Line(new LogEntry(ELogLevel.INFO, "resources", "Load batch: menu", null, "main", time)));
-        assertTrue(LogFile.Line(new LogEntry(ELogLevel.WARNING, "gl", "x", null, "w", time))
+                LogFile.Line(new LogEntry(ELogLevel.INFO, "resources", "Load batch: menu", null, "main", null, time)));
+        assertTrue(LogFile.Line(new LogEntry(ELogLevel.WARNING, "gl", "x", null, "w", null, time))
                 .startsWith("2026-11-28 14:03:12.345 WARNING [gl] (w) x"));
 
         String[] withError = LogFile.Line(new LogEntry(ELogLevel.ERROR, "engine", "Hook failed",
-                new IllegalStateException("boom"), "main", time)).split("\\R");
+                new IllegalStateException("boom"), "main", null, time)).split("\\R");
         assertEquals("2026-11-28 14:03:12.345 ERROR [engine] (main) Hook failed: java.lang.IllegalStateException: boom",
                 withError[0]);
         // The exception once, then its stack
@@ -190,6 +190,6 @@ class LogFileTest {
     }
 
     private static LogEntry entry(ELogLevel level, String message) {
-        return new LogEntry(level, CATEGORY, message, null, "main", Instant.now());
+        return new LogEntry(level, CATEGORY, message, null, "main", null, Instant.now());
     }
 }

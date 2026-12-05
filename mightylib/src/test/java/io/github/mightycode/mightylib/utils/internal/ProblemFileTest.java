@@ -35,7 +35,7 @@ class ProblemFileTest {
     void eachProblemIsOneJsonLineUntilUninstall(@TempDir Path folder) throws IOException {
         Path path = folder.resolve("problems.jsonl");
         System.setProperty(ProblemFile.PROPERTY, path.toString());
-        file.install();
+        file.install(Engine.current().log());
 
         Logger.Error(CATEGORY, "first", new IllegalStateException("cause"));
         Logger.Warn(CATEGORY, "second");
