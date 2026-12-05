@@ -209,9 +209,20 @@ public final class Engine implements IView {
         private final OpenALSoundService previousSound;
 
         private Activation(Engine engine) {
-            binding = bind(engine);
-            scope = Views.enter(engine);
-            previousSound = SoundAccess.openAL().enter(engine.openAL);
+            ThreadBinding bound = bind(engine);
+            Views.Scope entered = null;
+            try {
+                entered = Views.enter(engine);
+                previousSound = SoundAccess.openAL().enter(engine.openAL);
+            } catch (RuntimeException | Error e) {
+                // Nothing stays entered: the thread keeps the engine and the view it had
+                if (entered != null)
+                    entered.close();
+                bound.close();
+                throw e;
+            }
+            binding = bound;
+            scope = entered;
         }
 
         @Override
