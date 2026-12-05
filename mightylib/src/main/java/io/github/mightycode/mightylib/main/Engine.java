@@ -110,6 +110,8 @@ public final class Engine implements IView {
     private DebugServer debugServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
+    // Its console log receives the standard streams of the process (one engine at a time)
+    private boolean capturesStandardStreams;
     // The messages of the Logger channel in the console log, with their level (LogCapture leaves them out)
     private final ILogListener consoleLogListener = entry -> {
         ConsoleLog log = consoleLog;
@@ -612,8 +614,15 @@ public final class Engine implements IView {
         mainThread.setCurrent();
         headless = headlessSink != null;
         problems.install(log);
-        if (!underTest)
-            problemFile.install(log);
+        if (!underTest && ProblemFile.isAsked()) {
+            // One engine of the process writes the file of the property: the first one that asks
+            Engine writer = EngineProcess.claimProblemFile(this);
+            if (writer == this)
+                problemFile.install(log);
+            else
+                Logger.Info(Logger.CATEGORY_ENGINE, "The problem file is written by the engine " + writer.name()
+                        + ": no problem file for " + name());
+        }
         // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
         // reports its invalid items
         log.resetLevels();
@@ -642,8 +651,16 @@ public final class Engine implements IView {
         // From the first line: the console and the debug server clients see the whole output
         if (access != null || config.getMode() == EEngineMode.DEBUG) {
             consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
-            LogCapture.install(consoleLog);
+            // One console of the process receives the standard streams: the first one that asks; the others show the
+            // messages of their engine only
+            Engine capturer = EngineProcess.claimStandardStreams(this);
+            capturesStandardStreams = capturer == this;
+            if (capturesStandardStreams)
+                LogCapture.install(consoleLog);
             log.addListener(consoleLogListener);
+            if (!capturesStandardStreams)
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
+                        + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
@@ -1131,7 +1148,10 @@ public final class Engine implements IView {
             Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
 
         log.removeListener(consoleLogListener);
-        LogCapture.uninstall();
+        if (capturesStandardStreams) {
+            capturesStandardStreams = false;
+            LogCapture.uninstall();
+        }
         problems.uninstall();
         problemFile.uninstall();
         // Last: everything above, the writes of the player data included, is in the file

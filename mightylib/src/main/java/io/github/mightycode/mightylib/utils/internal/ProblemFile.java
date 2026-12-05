@@ -24,6 +24,12 @@ public final class ProblemFile implements ILogListener {
     // The log listened to while the file is open
     private EngineLog log;
 
+    /** True when the property names a file: an engine of the process writes it. */
+    public static boolean isAsked() {
+        String path = System.getProperty(PROPERTY);
+        return path != null && !path.isEmpty();
+    }
+
     /**
      * Opens the file of the property (replaced) and listens to the messages of the engine of this log (and the ones
      * without engine); nothing without the property.
