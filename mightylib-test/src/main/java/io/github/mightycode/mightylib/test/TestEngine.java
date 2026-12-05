@@ -39,7 +39,7 @@ import java.util.function.Supplier;
 /**
  * An engine driven by a test: started from the configuration of the game (same plugins), it only runs when the test
  * calls step. Its time is manual: each step moves it by one tick (1 / TPS), advance moves it further.
- * Created by MightyTest; close it (try-with-resources) to stop it and reset the process-wide state of the engine.
+ * Created by MightyTest; close it (try-with-resources) to stop it and free what it holds.
  * Main thread = the thread that started it: call it from that thread only (any other thread throws, naming both).
  * <p>
  * Several test engines run at once, on one thread or on several (the parallel execution of JUnit): each call of an
