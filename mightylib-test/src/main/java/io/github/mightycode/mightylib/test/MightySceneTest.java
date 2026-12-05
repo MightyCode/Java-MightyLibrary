@@ -20,7 +20,9 @@ import java.util.function.Supplier;
  * is on the empty scene; after it, back to the empty scene, the GL objects, shared elements, referenced resources and
  * sound sources must be the ones before (the test fails naming them), and no error of the Logger channel may have come
  * that the test did not announce (TestEngine.expectProblem). Without screen or OpenGL 3.3 core, the test is skipped
- * with the reason.
+ * with the reason. The scene tests run in series on one thread, the thread of GLFW (which keeps the windows and their
+ * events on one thread): under the parallel execution of JUnit, on its root thread, while the headless tests run
+ * alongside; a class or a test of a class made CONCURRENT is refused.
  */
 @Target({ElementType.TYPE, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
@@ -28,7 +30,8 @@ import java.util.function.Supplier;
 @Inherited
 @Tag("gl")
 @ExtendWith(MightySceneExtension.class)
-// One engine per JVM, on one thread: the class and its methods run on one thread, an explicit CONCURRENT is refused
+// The engines with windows run on the thread of GLFW: a top-level class in SAME_THREAD runs on the root thread of
+// JUnit, always the same one
 @Execution(ExecutionMode.SAME_THREAD)
 public @interface MightySceneTest {
     // The configuration of the game: a class with a constructor without parameter

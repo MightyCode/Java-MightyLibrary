@@ -27,6 +27,10 @@
         <mightylib.errorprone.args/>
         <!-- Profile analyse: the SpotBugs exclusion file of the project (absolute path), none by default -->
         <mightylib.spotbugs.exclude/>
+        <!-- The value a project gives junit.jupiter.execution.parallel.enabled when it runs its tests in parallel
+             (the configuration of Surefire of the kit, the demo and the manual examples; a game sets its own): false
+             on macOS (profile macos-first-thread), true elsewhere -->
+        <mightylib.test.parallel>true</mightylib.test.parallel>
     </properties>
 
     <profiles>
@@ -121,6 +125,9 @@
             </activation>
             <properties>
                 <argLine></argLine>
+                <!-- The windows of the tests on the first thread: under the parallel execution of JUnit the scene tests
+                     run on its root thread, a thread of its pool, so the tests stay in series here -->
+                <mightylib.test.parallel>false</mightylib.test.parallel>
             </properties>
             <build>
                 <plugins>

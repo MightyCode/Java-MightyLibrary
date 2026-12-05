@@ -111,6 +111,11 @@ final class ProblemRecorder implements ILogListener {
         expected.clear();
     }
 
+    /** Forgets what was received sent without engine (by the other engines' tests): the engine's own problems stay. */
+    synchronized void forgetWithoutEngine() {
+        received.removeIf(problem -> problem.entry.engine() == null);
+    }
+
     /**
      * The failure of what was received since the last reset, null if none: an error no announce covers, or (with
      * checkAnnounced) an announce no problem met. An announce covers every problem it matches. The message names

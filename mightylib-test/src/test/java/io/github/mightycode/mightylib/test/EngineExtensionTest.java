@@ -2,26 +2,44 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.Engine;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.platform.engine.DiscoverySelector;
 import org.junit.platform.engine.TestExecutionResult;
+import org.junit.platform.engine.discovery.DiscoverySelectors;
 import org.junit.platform.testkit.engine.EngineExecutionResults;
 import org.junit.platform.testkit.engine.EngineTestKit;
 
 import java.nio.file.Paths;
+import java.util.Arrays;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.platform.engine.discovery.DiscoverySelectors.selectClass;
 
-// @MightyEngineTest: a started headless engine per test, closed after it; the parallel execution of JUnit refused
+// @MightyEngineTest: a started headless engine per test, closed after it, the classes and methods in parallel under
+// the parallel execution of JUnit; @MightySceneTest: the classes in series on one thread, CONCURRENT refused.
+// Isolated: it runs JUnit itself (its own parallel runs, windows on the root thread of its JUnit), nothing else running
+// meanwhile. SAME_THREAD: on the root thread of the run, where the engine kept by the scene classes rests (closed by
+// KeptEngineClosed: the windows of its JUnit take GLFW)
 @MightyEngineTest(config = EngineExtensionTest.Config.class)
+@ExtendWith(KeptEngineClosed.class)
+@Isolated
+@Execution(ExecutionMode.SAME_THREAD)
 class EngineExtensionTest {
     static final class Config implements Supplier<EngineConfig> {
         @Override
@@ -82,23 +100,83 @@ class EngineExtensionTest {
         }
     }
 
+    // Counted down by each test that meets the others, set before each run
+    private static volatile CountDownLatch together;
+
+    // Waits for the other tests of the run to be running too: they ran one after the other otherwise (bounded wait)
+    private static void meet(TestEngine engine) throws InterruptedException {
+        assertTrue(engine.step().execute("kitgame:time").isSuccess());
+        together.countDown();
+        assertTrue(together.await(MEET_SECONDS, TimeUnit.SECONDS), "the other tests did not run meanwhile");
+        assertSame(engine.engine(), Engine.current());
+        assertTrue(engine.step().execute("kitgame:time").isSuccess());
+    }
+
+    private static final int MEET_SECONDS = 20;
+
     @MightyEngineTest(config = Config.class)
     @EnabledIf(INNER_RUN)
-    @Execution(ExecutionMode.CONCURRENT)
-    static class ConcurrentKitClass {
+    static class ParallelClassA {
         @Test
-        void aTest(TestEngine engine) {
-            assertTrue(engine.step().execute("kitgame:time").isSuccess());
+        void meets(TestEngine engine) throws InterruptedException {
+            meet(engine);
         }
     }
 
     @MightyEngineTest(config = Config.class)
     @EnabledIf(INNER_RUN)
-    static class ConcurrentKitMethod {
+    static class ParallelClassB {
         @Test
-        @Execution(ExecutionMode.CONCURRENT)
-        void aTest(TestEngine engine) {
-            assertTrue(engine.step().execute("kitgame:time").isSuccess());
+        void meets(TestEngine engine) throws InterruptedException {
+            meet(engine);
+        }
+    }
+
+    @MightyEngineTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    @Execution(ExecutionMode.CONCURRENT)
+    static class ConcurrentMethods {
+        @Test
+        void first(TestEngine engine) throws InterruptedException {
+            meet(engine);
+        }
+
+        @Test
+        void second(TestEngine engine) throws InterruptedException {
+            meet(engine);
+        }
+    }
+
+    // The threads the scene classes of a run started on (before any engine: recorded without GL too)
+    private static final Set<Thread> SCENE_THREADS = ConcurrentHashMap.newKeySet();
+
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    static class SceneClassA {
+        @BeforeAll
+        static void recordThread() {
+            SCENE_THREADS.add(Thread.currentThread());
+        }
+
+        @Test
+        void aTest(SceneRunner scenes) {
+            SCENE_THREADS.add(Thread.currentThread());
+            scenes.frames(1);
+        }
+    }
+
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    static class SceneClassB {
+        @BeforeAll
+        static void recordThread() {
+            SCENE_THREADS.add(Thread.currentThread());
+        }
+
+        @Test
+        void aTest(SceneRunner scenes) {
+            SCENE_THREADS.add(Thread.currentThread());
+            scenes.frames(1);
         }
     }
 
@@ -113,16 +191,29 @@ class EngineExtensionTest {
         }
     }
 
-    private static EngineExecutionResults run(Class<?> type, boolean parallel) {
-        // An engine kept by the scene tests of this run is closed here, on its own thread: the JUnit launched below
-        // runs on the threads of its pool (parallel execution), which may not close it
-        MightyTest.headless(new Config().get()).start().close();
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    static class ConcurrentSceneMethod {
+        @Test
+        @Execution(ExecutionMode.CONCURRENT)
+        void aTest(SceneRunner scenes) {
+            fail("never run: refused before");
+        }
+    }
+
+    // A JUnit of its own, parallel execution enabled or not, everything CONCURRENT by default (as the parallel
+    // configuration of a game), a fixed pool: the tests that meet run together even on a small machine
+    private static EngineExecutionResults run(boolean parallel, Class<?>... types) {
+        together = new CountDownLatch(2);
+        SCENE_THREADS.clear();
         return EngineTestKit.engine("junit-jupiter")
-                .selectors(selectClass(type))
+                .selectors(Arrays.stream(types).map(DiscoverySelectors::selectClass).toArray(DiscoverySelector[]::new))
                 .configurationParameter(INNER_RUN_PROPERTY, "true")
-                .configurationParameter(MightyEngineExtension.PARALLEL_PROPERTY, Boolean.toString(parallel))
+                .configurationParameter(MightySceneExtension.PARALLEL_PROPERTY, Boolean.toString(parallel))
                 .configurationParameter("junit.jupiter.execution.parallel.mode.default", "concurrent")
                 .configurationParameter("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
+                .configurationParameter("junit.jupiter.execution.parallel.config.strategy", "fixed")
+                .configurationParameter("junit.jupiter.execution.parallel.config.fixed.parallelism", "4")
                 .execute();
     }
 
@@ -140,27 +231,46 @@ class EngineExtensionTest {
         assertInstanceOf(IllegalStateException.class, refused);
         assertTrue(refused.getMessage().contains(name), refused.getMessage());
         assertTrue(refused.getMessage().contains("runs in parallel"), refused.getMessage());
-        assertTrue(refused.getMessage().contains("forkCount"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("SAME_THREAD"), refused.getMessage());
     }
 
     @Test
-    void theClassesOfTheKitRunOnOneThreadWhateverTheDefaultModes() {
-        EngineExecutionResults results = run(KitClass.class, true);
+    void theHeadlessClassesRunUnderTheParallelExecution() {
+        EngineExecutionResults results = run(true, KitClass.class);
         assertEquals(List.of(), failures(results));
         results.testEvents().assertStatistics(stats -> stats.started(2).succeeded(2));
     }
 
     @Test
-    void anEffectiveParallelExecutionIsRefused() {
-        assertRefused(run(ConcurrentKitClass.class, true), "ConcurrentKitClass");
-        assertRefused(run(ConcurrentKitMethod.class, true), "aTest");
-        assertRefused(run(ConcurrentSceneClass.class, true), "ConcurrentSceneClass");
+    void twoHeadlessClassesRunAtTheSameTime() {
+        EngineExecutionResults results = run(true, ParallelClassA.class, ParallelClassB.class);
+        assertEquals(List.of(), failures(results));
+        results.testEvents().assertStatistics(stats -> stats.succeeded(2));
     }
 
     @Test
-    void aConcurrentModeWithoutTheParallelExecutionIsAccepted() {
-        EngineExecutionResults results = run(ConcurrentKitClass.class, false);
+    void theConcurrentMethodsOfAHeadlessClassRunAtTheSameTime() {
+        EngineExecutionResults results = run(true, ConcurrentMethods.class);
         assertEquals(List.of(), failures(results));
-        results.testEvents().assertStatistics(stats -> stats.succeeded(1));
+        results.testEvents().assertStatistics(stats -> stats.succeeded(2));
+    }
+
+    // With windows: the engine kept by the scene classes of this run was closed (KeptEngineClosed), the JUnit below
+    // takes GLFW on its own root thread
+    @Test
+    @Tag("gl")
+    void theSceneClassesRunInSeriesOnOneThread() {
+        EngineExecutionResults results = run(true, SceneClassA.class, ParallelClassA.class, SceneClassB.class,
+                ParallelClassB.class);
+        assertEquals(List.of(), failures(results));
+        assertEquals(1, SCENE_THREADS.size(), SCENE_THREADS.toString());
+        // The headless classes met meanwhile
+        assertEquals(0, together.getCount());
+    }
+
+    @Test
+    void aSceneClassOrTestMadeConcurrentIsRefused() {
+        assertRefused(run(true, ConcurrentSceneClass.class), "ConcurrentSceneClass");
+        assertRefused(run(true, ConcurrentSceneMethod.class), "aTest");
     }
 }

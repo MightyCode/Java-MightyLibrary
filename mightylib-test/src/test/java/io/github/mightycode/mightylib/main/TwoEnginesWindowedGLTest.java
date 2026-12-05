@@ -2,15 +2,18 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.inputs.KeyEvent;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.test.MightyTest;
-import io.github.mightycode.mightylib.test.TestEngine;
+import io.github.mightycode.mightylib.test.KeptEngineClosed;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.lwjgl.glfw.GLFWKeyCallback;
 import org.lwjgl.glfw.GLFWWindowRefreshCallback;
 
@@ -29,6 +32,11 @@ import static org.lwjgl.glfw.GLFW.*;
 // at its rate, a key of the window of B reaches B only, the window of B is drawn again from its refresh callback while
 // A reads the events, B stops and A goes on, GLFW is terminated with the last one
 @Tag("gl")
+@ExtendWith(KeptEngineClosed.class)
+// Isolated: it checks the end of GLFW with the last engine with windows. SAME_THREAD: its windows on the root thread of
+// JUnit (the thread of GLFW, where the engine kept by the scene classes rests)
+@Isolated
+@Execution(ExecutionMode.SAME_THREAD)
 class TwoEnginesWindowedGLTest {
     private static final int FRAMES = 20;
     private static final int B_EXIT = 42;
@@ -114,11 +122,10 @@ class TwoEnginesWindowedGLTest {
     }
 
     @Test
-    void twoEnginesWithWindowsShareTheGLFWThread(@TempDir Path game, @TempDir Path playerA, @TempDir Path playerB) {
-        // The idle engine of a @MightySceneTest class of the run holds GLFW: starting a test engine closes it
-        try (TestEngine ignored = MightyTest.headless(new EngineConfig().setResourcesFolder(game.toString())).start()) {
-            assertEquals(0, GlfwProcess.PROCESS.engines());
-        }
+    void twoEnginesWithWindowsShareTheGLFWThread(@TempDir Path playerA, @TempDir Path playerB) {
+        // The engine kept by the @MightySceneTest classes of the run is closed (KeptEngineClosed): no engine holds GLFW
+        assertEquals(0, GlfwProcess.PROCESS.engines());
+        assertNull(Engine.currentOrNull());
 
         Probe a = new Probe();
         Probe b = new Probe();

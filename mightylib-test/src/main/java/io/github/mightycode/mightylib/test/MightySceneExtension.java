@@ -7,6 +7,7 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.extension.ParameterContext;
 import org.junit.jupiter.api.extension.ParameterResolutionException;
 import org.junit.jupiter.api.extension.ParameterResolver;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.platform.commons.support.AnnotationSupport;
 import org.opentest4j.TestAbortedException;
 
@@ -19,10 +20,12 @@ import java.util.Objects;
 
 /**
  * The extension of @MightySceneTest: one engine with a hidden window per configuration, kept in the root store
- * (closed at the end of the run, or when another engine starts), leak check around each test. The errors of the
+ * (closed at the end of the run, or by the next class whose settings differ; it stays open while other engines start
+ * and close), leak check around each test. The errors of the
  * shutdown of a kept engine fail the run when the root store closes, named by the last class that used the engine.
- * A class or a test that JUnit runs in parallel fails (MightyEngineExtension.RequireSequential); a kept engine is never
- * used nor closed from another thread than the one that started it (TestEngine.requireThread).
+ * A class or a test that JUnit runs in parallel fails (RequireSequential): the engines with windows run on the thread
+ * of GLFW; a kept engine is never used nor closed from another thread than the one that started it
+ * (TestEngine.requireThread).
  */
 public final class MightySceneExtension implements BeforeAllCallback, BeforeEachCallback, AfterEachCallback,
         ParameterResolver {
@@ -31,6 +34,9 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
 
     /** True (the CI): a test with GL fails without GL instead of being skipped, so none is skipped unseen. */
     public static final String REQUIRE_GL_PROPERTY = "mightylib.test.requireGL";
+
+    // The property of JUnit that enables its parallel execution (the modes only count when it is true)
+    static final String PARALLEL_PROPERTY = "junit.jupiter.execution.parallel.enabled";
 
     // The engine kept between the tests, and what it was started from
     static final class Kept implements ExtensionContext.Store.CloseableResource {
@@ -89,6 +95,11 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
                 .orElseThrow(() -> new ParameterResolutionException("A SceneRunner needs @MightySceneTest on the class"));
     }
 
+    // The engine kept for the scene tests of the run, closed (a test that checks the end of GLFW with its engines)
+    static void CloseKept(ExtensionContext context) {
+        kept(context).closeEngine(true);
+    }
+
     private static Kept kept(ExtensionContext context) {
         return context.getRoot().getStore(NAMESPACE).getOrComputeIfAbsent(Kept.class, key -> new Kept(), Kept.class);
     }
@@ -128,14 +139,29 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         return new TestAbortedException("Test with GL skipped: " + reason, cause);
     }
 
+    /**
+     * The class or test of the context does not run in parallel: the effective mode counts, so the parallel execution
+     * enabled with the scene classes in SAME_THREAD (their annotation) is accepted.
+     * @throws IllegalStateException with what to do instead otherwise
+     */
+    static void RequireSequential(ExtensionContext context) {
+        boolean parallel = context.getConfigurationParameter(PARALLEL_PROPERTY).map(Boolean::parseBoolean)
+                .orElse(false);
+        if (!parallel || context.getExecutionMode() != ExecutionMode.CONCURRENT)
+            return;
+        throw new IllegalStateException(context.getDisplayName() + " runs in parallel (CONCURRENT, "
+                + PARALLEL_PROPERTY + "=true), refused by the test kit (the windows run on the thread of GLFW)"
+                + TestEngine.PARALLEL_HINT);
+    }
+
     @Override
     public void beforeAll(ExtensionContext context) {
-        MightyEngineExtension.RequireSequential(context);
+        RequireSequential(context);
     }
 
     @Override
     public void beforeEach(ExtensionContext context) {
-        MightyEngineExtension.RequireSequential(context);
+        RequireSequential(context);
         SceneRunner runner = runner(context);
         runner.toEmptyScene();
         if (settings(context).checkLeaks())

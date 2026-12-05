@@ -21,11 +21,21 @@ public final class KitEngineAccess {
         return engine.isStrictResources();
     }
 
-    // The engine activated on the current thread (bound to it, current view) until the returned Runnable is run: the
-    // test kit drives one engine per thread, from its start to its close
+    // The engine activated on the current thread (bound to it, current view, its OpenAL context) until the returned
+    // Runnable is run, the previous ones restored then (nested, last opened first closed)
     public static Runnable activate(Engine engine) {
         Engine.Activation activation = engine.activate();
         return activation::close;
+    }
+
+    // The OpenGL context of the main window of the engine made current on this thread (nothing without window)
+    public static void bindMainWindow(Engine engine) {
+        engine.bindMainWindow();
+    }
+
+    // The thread GLFW runs on (the one of the first engine with windows still running), null without such engine
+    public static Thread glfwThread() {
+        return GlfwProcess.PROCESS.thread();
     }
 
     // ListError.NO_ERROR or the error of the start

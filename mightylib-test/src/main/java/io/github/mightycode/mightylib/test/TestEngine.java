@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -24,6 +25,7 @@ import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -31,17 +33,22 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * An engine driven by a test: started from the configuration of the game (same plugins), it only runs when the test
  * calls step. Its time is manual: each step moves it by one tick (1 / TPS), advance moves it further.
- * Created by MightyTest; close it (try-with-resources) to stop it and reset the process-wide state of the engine.
+ * Created by MightyTest; close it (try-with-resources) to stop it and free what it holds.
  * Main thread = the thread that started it: call it from that thread only (any other thread throws, naming both).
- * One engine per JVM, on one thread: the parallel execution of JUnit is refused for the tests of the kit, the forks of
- * Surefire run them faster (forkCount, reuseForks=true).
+ * <p>
+ * Several test engines run at once, on one thread or on several (the parallel execution of JUnit): each call of an
+ * engine (step, execute, the calls of its {@link SceneRunner}...) runs with this engine bound to the thread, its view
+ * and, with a window, the OpenGL context of its main window current, and the thread gets back what it had after it.
+ * Between two calls, the thread is given to its <i>resting</i> engine: the last one started on it still open (its
+ * engine for Engine.current, GameTime, the GL calls of the test). {@link #run(Runnable)} and {@link #supply(Supplier)}
+ * run code of the test under another engine. The engines with windows run on the thread of GLFW only (the one of the
+ * first engine with windows still running): the scene tests run in series on one thread.
  * <p>
  * It listens to the problems of the Logger channel from start to close: an error that no
  * {@link #expectProblem announce} covers fails the test (the JUnit extensions check after each test, a lone engine at
@@ -50,10 +57,10 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class TestEngine implements AutoCloseable {
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
 
-    // The engine has a process-wide state (main thread, workers, time): one test engine at a time
-    private static final AtomicBoolean RUNNING = new AtomicBoolean();
-    // An engine with a window kept between the tests (@MightySceneTest): closed when another engine starts
-    private static final AtomicReference<TestEngine> SHARED = new AtomicReference<>();
+    // The test engines of each thread (only touched from their thread)
+    private static final ThreadLocal<ThreadEngines> THREAD_ENGINES = ThreadLocal.withInitial(ThreadEngines::new);
+    // A call that found its engine already activated on the thread: nothing to close after it
+    private static final Runnable NOT_OPENED = () -> { };
     // The configurations already given to a started engine (weak: forgotten with them)
     private static final Set<EngineConfig> STARTED_CONFIGS = Collections.synchronizedSet(
             Collections.newSetFromMap(new WeakHashMap<>()));
@@ -68,11 +75,14 @@ public final class TestEngine implements AutoCloseable {
     // INFO whatever the global threshold of the game, unless its configuration gives this category a threshold
     static final String LOG_CATEGORY = "test";
 
+    // The rule of the engines with windows: GLFW keeps the windows and their events on one thread
+    static final String SCENE_RULE = "scene tests run in series on one thread: keep @MightySceneTest classes"
+            + " top-level, in SAME_THREAD";
+
     // End of the messages of a misuse of the threads: why, and what to do instead
-    static final String PARALLEL_HINT = ". The kit runs one engine per JVM, on one thread: with the parallel"
-            + " execution of JUnit, keep the classes that use it in @Execution(SAME_THREAD), or run the tests faster"
-            + " with the forks of Surefire (forkCount, reuseForks=true); a test body on another thread"
-            + " (assertTimeoutPreemptively, @Timeout(threadMode = SEPARATE_THREAD)) can't drive the engine either";
+    static final String PARALLEL_HINT = ". Under the parallel execution of JUnit, a headless engine runs on the thread"
+            + " of its test and " + SCENE_RULE + "; a test body on another thread (assertTimeoutPreemptively,"
+            + " @Timeout(threadMode = SEPARATE_THREAD)) can't drive the engine of its test";
 
     private final EngineConfig config;
     private final boolean headless;
@@ -85,12 +95,9 @@ public final class TestEngine implements AutoCloseable {
     private boolean temporaryPlayerData;
 
     private Engine engine;
-    // Closes the activation of the engine on the thread of the test, from start to close
-    private Runnable activation;
     private SceneRunner runner;
     // Read by the time of the engine (GameTime)
     private final AtomicLong clock = new AtomicLong();
-    private boolean owner;
     // The thread that started the engine (its main thread): the only one that may drive or close it
     private volatile Thread thread;
     private boolean closed;
@@ -132,25 +139,21 @@ public final class TestEngine implements AutoCloseable {
      * server, the real keyboard, mouse and gamepads ignored (only the simulated inputs count), then loads the
      * resources. The data of the player go to a temporary folder deleted at close, unless the configuration gives its
      * own folder (EngineConfig.setPlayerDataFolder), used and kept.
-     * @throws IllegalStateException if another test engine runs, or if the engine can't start (the error is named)
+     * <p>
+     * Started outside any call of an engine, it becomes the resting engine of the thread (the other engines of the
+     * thread stay open); started inside one ({@link #run(Runnable)} of another engine), it rests once that call ends.
+     * @throws IllegalStateException if the engine can't start (the error is named), or if it has a window and GLFW
+     * runs on another thread (the thread of an engine with windows still running)
      */
     public TestEngine start() {
         if (engine != null || closed)
             throw new IllegalStateException("A test engine starts once");
+        if (!headless)
+            requireGlfwThread();
         // The kit changes the configuration (plugin of the test sources, start scene, display): one per engine
         if (!STARTED_CONFIGS.add(config))
             throw new IllegalStateException("This EngineConfig already started a test engine: give a new one to each"
                     + " engine (a Supplier<EngineConfig>, as the JUnit annotations do)");
-        TestEngine idle = SHARED.get();
-        if (idle != null && idle != this) {
-            // Never closed from another thread (its GL context is current on its own): the parallel execution of JUnit
-            idle.requireThread();
-            idle.close();
-        }
-        if (!RUNNING.compareAndSet(false, true))
-            throw new IllegalStateException("Another test engine runs: close it first (one engine per JVM at a time)"
-                    + PARALLEL_HINT);
-        owner = true;
         thread = Thread.currentThread();
 
         try {
@@ -171,6 +174,10 @@ public final class TestEngine implements AutoCloseable {
 
         clock.set(NANOS_PER_SECOND);
 
+        ThreadEngines engines = THREAD_ENGINES.get();
+        // Started inside a call: the GL context of the code of that call comes back after the setup
+        boolean insideCall = !engines.calls.isEmpty();
+        GLContext around = GLContext.currentOrNull();
         int status;
         try {
             engine = KitEngineAccess.create(config, strictResources);
@@ -182,8 +189,14 @@ public final class TestEngine implements AutoCloseable {
             KitEngineAccess.setRealDevicesIgnored(engine, true);
             // The time of the engine starts from the manual clock
             KitTimeAccess.setClock(engine, clock::get);
-            activation = KitEngineAccess.activate(engine);
+            // The last started: the resting engine of the thread (now, or at the end of the call around)
+            engines.open.addLast(this);
+            settle(engines);
             status = headless ? KitEngineAccess.setupHeadless(engine, sink) : KitEngineAccess.setup(engine);
+            if (insideCall)
+                Restore(around);
+            else
+                KitEngineAccess.bindMainWindow(engine);
         } catch (RuntimeException | Error e) {
             // A strict resource that failed, a plugin that threw: the next test starts from a clean state
             close(false);
@@ -191,6 +204,9 @@ public final class TestEngine implements AutoCloseable {
         }
         if (status != ListError.NO_ERROR) {
             close(false);
+            // Another thread started GLFW meanwhile (the check above came first): the rule, not the error of GLFW
+            if (status == ListError.LIBRARIES_LOAD_FAIL && !headless)
+                requireGlfwThread();
             if (status == ListError.LIBRARIES_LOAD_FAIL)
                 throw new GLUnavailableException("GLFW can't start: no screen (display server) here");
             if (status == ListError.WINDOW_CREATION_FAIL)
@@ -230,10 +246,14 @@ public final class TestEngine implements AutoCloseable {
 
     /** One tick then one frame, without waiting: the time moves by one tick first. */
     public TestEngine step() {
-        requireStarted();
-        clock.addAndGet(Math.round((double) NANOS_PER_SECOND / config.getTps()));
-        KitEngineAccess.tick(engine);
-        KitEngineAccess.frame(engine, Long.MAX_VALUE);
+        enter();
+        try {
+            clock.addAndGet(Math.round((double) NANOS_PER_SECOND / config.getTps()));
+            KitEngineAccess.tick(engine);
+            KitEngineAccess.frame(engine, Long.MAX_VALUE);
+        } finally {
+            exit();
+        }
         return this;
     }
 
@@ -245,9 +265,13 @@ public final class TestEngine implements AutoCloseable {
 
     /** Frames only (no tick), the time does not move: loading, GL elements, display. */
     public TestEngine frames(int count) {
-        requireStarted();
-        for (int i = 0; i < count; i++)
-            KitEngineAccess.frame(engine, Long.MAX_VALUE);
+        enter();
+        try {
+            for (int i = 0; i < count; i++)
+                KitEngineAccess.frame(engine, Long.MAX_VALUE);
+        } finally {
+            exit();
+        }
         return this;
     }
 
@@ -271,14 +295,17 @@ public final class TestEngine implements AutoCloseable {
 
     /** @throws AssertionError if the loading is not done before the timeout (real time) */
     public TestEngine loadUntilDone(Duration timeout) {
-        requireStarted();
-        long end = System.nanoTime() + timeout.toNanos();
-        while (!isLoadingDone()) {
-            if (System.nanoTime() > end)
-                throw new AssertionError("Loading not done after " + timeout.toMillis() + " ms");
-            step();
+        enter();
+        try {
+            long end = System.nanoTime() + timeout.toNanos();
+            while (!isLoadingDone()) {
+                if (System.nanoTime() > end)
+                    throw new AssertionError("Loading not done after " + timeout.toMillis() + " ms");
+                step();
+            }
+        } finally {
+            exit();
         }
-
         return this;
     }
 
@@ -290,8 +317,39 @@ public final class TestEngine implements AutoCloseable {
 
     /** Runs a command as the game's code would (Commands.execute), for the engine as its view. */
     public CommandResult execute(String line) {
-        requireStarted();
-        return engine.commands().execute(line);
+        enter();
+        try {
+            return engine.commands().execute(line);
+        } finally {
+            exit();
+        }
+    }
+
+    /**
+     * Runs code of the test under this engine (a test with several engines: the others' code runs under the resting
+     * one): this engine bound to the thread (Engine.current, GameTime), its view and, with a window, the OpenGL
+     * context of its main window current; the thread gets back what it had after it. From the thread that started the
+     * engine; what the code throws is thrown as is.
+     */
+    public void run(Runnable code) {
+        Objects.requireNonNull(code, "code");
+        enter();
+        try {
+            code.run();
+        } finally {
+            exit();
+        }
+    }
+
+    /** What the code gives, run under this engine as {@link #run(Runnable)} does. */
+    public <T> T supply(Supplier<T> code) {
+        Objects.requireNonNull(code, "code");
+        enter();
+        try {
+            return code.get();
+        } finally {
+            exit();
+        }
     }
 
     public Engine engine() {
@@ -390,10 +448,10 @@ public final class TestEngine implements AutoCloseable {
         return failure;
     }
 
-    // Kept between tests by the JUnit extension: the next engine to start closes it first
+    // Kept between tests by the JUnit extension: it stays open while other engines start and close, until the
+    // extension closes it
     void markShared() {
         shared = true;
-        SHARED.set(this);
     }
 
     /** With a window: the driver of its scenes and inputs. */
@@ -417,6 +475,90 @@ public final class TestEngine implements AutoCloseable {
         requireThread();
     }
 
+    /*
+     * Opens a call of this engine on its thread (paired with exit, in a finally): the engine activated for it, unless
+     * it is already the engine of the thread (its resting engine, or a call of it around), and then the OpenGL context
+     * of its main window made current. Allocates nothing when the engine is already activated.
+     */
+    void enter() {
+        requireStarted();
+        ThreadEngines engines = THREAD_ENGINES.get();
+        GLContext previous = GLContext.currentOrNull();
+        Runnable opened = NOT_OPENED;
+        if (Engine.currentOrNull() != engine) {
+            opened = KitEngineAccess.activate(engine);
+            try {
+                KitEngineAccess.bindMainWindow(engine);
+            } catch (RuntimeException | Error e) {
+                opened.run();
+                throw e;
+            }
+        }
+        engines.calls.add(opened);
+        engines.calls.add(previous);
+    }
+
+    // Ends the innermost call of the thread: its activation closed and the GL context of the code around it current
+    // again; the last call ended, the thread rests on its resting engine
+    void exit() {
+        ThreadEngines engines = THREAD_ENGINES.get();
+        List<Object> calls = engines.calls;
+        GLContext previous = (GLContext) calls.remove(calls.size() - 1);
+        Runnable opened = (Runnable) calls.remove(calls.size() - 1);
+        try {
+            if (opened != NOT_OPENED) {
+                try {
+                    opened.run();
+                } finally {
+                    Restore(previous);
+                }
+            }
+        } finally {
+            settle(engines);
+        }
+    }
+
+    /*
+     * Outside any call: the thread activated on its resting engine, the last one started still open, from start to
+     * close (a new resting engine also gets the GL context of its main window). Inside a call, nothing: the activations
+     * close in the reverse order of their opening, the change waits for the end of the last call.
+     */
+    private static void settle(ThreadEngines engines) {
+        if (!engines.calls.isEmpty())
+            return;
+        TestEngine top = engines.open.peekLast();
+        if (engines.resting == top)
+            return;
+
+        Runnable previous = engines.restingActivation;
+        engines.resting = null;
+        engines.restingActivation = null;
+        if (previous != null)
+            previous.run();
+        if (top != null) {
+            engines.restingActivation = KitEngineAccess.activate(top.engine);
+            engines.resting = top;
+            KitEngineAccess.bindMainWindow(top.engine);
+        }
+    }
+
+    // The GL context made current again, when there was one and it still exists
+    private static void Restore(GLContext context) {
+        if (context != null && !context.isDestroyed())
+            context.makeCurrent();
+    }
+
+    // An engine with windows starts on the GLFW thread (the one of the first engine with windows still running)
+    private static void requireGlfwThread() {
+        Thread glfw = KitEngineAccess.glfwThread();
+        Thread current = Thread.currentThread();
+        if (glfw == null || glfw == current)
+            return;
+        throw new IllegalStateException("Test engine with a window started on " + Name(current) + " while GLFW runs on "
+                + Name(glfw) + " (an engine with windows still running): GLFW keeps the windows and their events on"
+                + " one thread, " + SCENE_RULE);
+    }
+
     /**
      * Started: the current thread is the one that started the engine (its main thread, where its GL context is
      * current). Nothing to check before start.
@@ -436,8 +578,8 @@ public final class TestEngine implements AutoCloseable {
     }
 
     /**
-     * Stops the engine, frees everything, resets the process-wide state. Can be called twice. From the thread that
-     * started it only (IllegalStateException otherwise, nothing freed).
+     * Stops the engine and frees everything; the thread rests on the engine started before it, if it was the resting
+     * one. Can be called twice. From the thread that started it only (IllegalStateException otherwise, nothing freed).
      * @throws AssertionError once everything is freed, if an error no announce covers came since the start (or since
      * the last test of the JUnit extension of headless engines), or if an announce was never met
      */
@@ -454,27 +596,34 @@ public final class TestEngine implements AutoCloseable {
         requireThread();
         closed = true;
 
+        // Shared: its own problems since its last test, and the ones of its shutdown. Resting between its tests, it
+        // also received the problems sent without engine by the other tests of the run, which are theirs
+        if (shared && engine != null)
+            problems.forgetWithoutEngine();
         AssertionError failure = null;
+        // The GL context of the code that closes it (another engine's), current again after the shutdown
+        GLContext around = GLContext.currentOrNull();
         try {
             if (engine != null)
                 KitEngineAccess.shutdown(engine, ListError.NO_ERROR);
         } finally {
             try {
-                if (activation != null)
-                    activation.run();
+                // Its activation (resting) closed, the thread given to the next resting engine
+                if (thread != null) {
+                    ThreadEngines engines = THREAD_ENGINES.get();
+                    engines.open.removeLastOccurrence(this);
+                    Restore(around);
+                    settle(engines);
+                }
             } finally {
                 // After the shutdown, which waits for the writes of the player data: none comes after the deletion
                 if (temporaryPlayerData)
                     deleteFolder(playerDataFolder);
-                // Whatever failed above, the next test can start an engine
-                SHARED.compareAndSet(this, null);
-                if (owner)
-                    RUNNING.set(false);
                 // The problems of the shutdown included
                 if (checkProblems && engine != null)
                     failure = problems.failure(!testFailed);
-                // Shared: the problems since the last test, its shutdown included, wherever it is closed from (the
-                // scene extension, or the next engine that starts)
+                // Shared: the problems of its shutdown, wherever it is closed from (by the scene extension, after the
+                // last test that used it)
                 else if (shared && engine != null)
                     sharedShutdownFailure = problems.failure(!testFailed);
                 problems.uninstall();
@@ -509,6 +658,22 @@ public final class TestEngine implements AutoCloseable {
             Logger.Warn(Logger.CATEGORY_RESOURCES, "Test engine: can't delete the folder of the player data " + folder
                     + " (" + e + ")");
         }
+    }
+
+    /*
+     * The test engines started on one thread. Between two calls of the kit, the thread is activated on its resting
+     * engine: the last one started still open. Each call of an engine runs under its own activation, opened then closed
+     * around it (nested in the resting one: last opened, first closed). Only touched from its thread.
+     */
+    private static final class ThreadEngines {
+        // In the order of their start: the last one is the resting engine (once no call runs)
+        final ArrayDeque<TestEngine> open = new ArrayDeque<>();
+        // The engine activated between the calls, and what closes its activation
+        TestEngine resting;
+        Runnable restingActivation;
+        // Two entries per call running, innermost last: the activation it opened (NOT_OPENED when its engine was
+        // already the engine of the thread), then the GL context current before it (null for none)
+        final List<Object> calls = new ArrayList<>();
     }
 
     // The folders of the test, above the sources of the game and of its plugins (registered last)
