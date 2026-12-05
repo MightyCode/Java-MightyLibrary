@@ -20,7 +20,8 @@ public final class ExitGenCom extends BaseCommand {
 
     public ExitGenCom(){
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "Close this engine properly (scenes and resources are unloaded); the program ends with its last engine");
+                "Close the target context properly, the engine for its main window (scenes and resources are"
+                        + " unloaded); the program ends with its last engine");
     }
 
     @Override
@@ -31,15 +32,21 @@ public final class ExitGenCom extends BaseCommand {
 
     private static CommandResult exitThis() {
         ListGeneralCommand.targetScenes().requestExit(ListError.NO_ERROR);
-        return CommandResult.ok("Exiting the engine");
+        return CommandResult.ok("Exiting the target context");
     }
 
-    // Each engine asked on its own main thread (its scenes are read there only), this one at once
+    // Each engine with windows asked on its own main thread (its scenes are read there only), this one at once.
+    // Headless engines (test kit, dedicated server) have no scenes: their owner stops them, they are only listed
     private static CommandResult exitAll() {
         Engine current = Engine.currentOrNull();
-        JSONArray names = new JSONArray();
+        JSONArray asked = new JSONArray();
+        JSONArray headless = new JSONArray();
         for (Engine engine : MainAccess.engine().engines()) {
-            names.put(engine.name());
+            if (MainAccess.engine().isHeadless(engine)) {
+                headless.put(engine.name());
+                continue;
+            }
+            asked.put(engine.name());
             if (engine == current)
                 requestExit(engine);
             else
@@ -47,11 +54,15 @@ public final class ExitGenCom extends BaseCommand {
         }
 
         JSONObject data = new JSONObject();
-        data.put("engines", names);
-        return CommandResult.ok("Exiting the " + names.length() + " engine(s) of the process", data);
+        data.put("engines", asked);
+        data.put("headless", headless);
+        String message = "Exiting the " + asked.length() + " engine(s) with windows of the process";
+        if (!headless.isEmpty())
+            message += "; " + headless.length() + " headless engine(s) left to their owner";
+        return CommandResult.ok(message, data);
     }
 
-    // Headless engines (test kit, dedicated server) have no scenes: their owner stops them
+    // The scenes exist from the setup of the engine on (a task posted during it runs at its first frame)
     private static void requestExit(Engine engine) {
         ISceneManager scenes = engine.sceneManager();
         if (scenes != null)

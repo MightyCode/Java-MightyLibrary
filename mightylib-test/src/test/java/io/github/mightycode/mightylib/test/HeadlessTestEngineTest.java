@@ -109,6 +109,26 @@ class HeadlessTestEngineTest {
         }
     }
 
+    // A headless engine has no scenes: exit --all leaves it to its owner (here the test) and says so
+    @Test
+    void exitAllLeavesAHeadlessEngineToItsOwner(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game)).start()) {
+            CommandResult result = engine.execute("exit --all");
+            assertTrue(result.isSuccess(), result.toString());
+            assertTrue(result.getMessage().contains("headless engine(s) left to their owner"), result.getMessage());
+            assertTrue(result.getData().getJSONArray("headless").toList().contains(engine.engine().name()),
+                    result.toString());
+            assertFalse(result.getData().getJSONArray("engines").toList().contains(engine.engine().name()),
+                    result.toString());
+
+            // It goes on
+            double before = engine.time();
+            engine.step();
+            assertTrue(engine.time() > before);
+            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-9);
+        }
+    }
+
     @Test
     void theThreadOfTheTestIsBoundToItsEngine(@TempDir Path game) {
         // The engine kept by the @MightySceneTest classes of the run may rest on this thread

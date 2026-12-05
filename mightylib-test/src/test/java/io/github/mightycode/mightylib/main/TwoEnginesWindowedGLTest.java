@@ -241,7 +241,7 @@ class TwoEnginesWindowedGLTest {
 
         int status = MainLoop.run(engines[0]);
 
-        assertEquals(List.of("Exiting the 2 engine(s) of the process"), answers);
+        assertEquals(List.of("Exiting the 2 engine(s) with windows of the process"), answers);
         assertEquals(ListError.NO_ERROR, status, "A stops by exit --all, not by the guard of " + MAX_TICKS + " ticks");
         assertEquals(ListError.NO_ERROR, (int) bExit.get(0).getNow(-1));
         assertEquals(0, GlfwProcess.PROCESS.engines());
