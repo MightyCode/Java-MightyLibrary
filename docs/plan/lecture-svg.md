@@ -134,3 +134,29 @@ Aucune scène dans cet objectif : rien ne se dessine encore (`SVGScene` est le t
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lecture-svg`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A)
+### Fait
+- Étapes 1 à 9 sur `feature/lecture-svg`, un commit chacune, sauf les étapes 4 et 5 réunies (`3fa732ae`) : la cascade et la résolution des références sont écrites dans le même constructeur d'arbre (`SVGTreeBuilder`), séparer les deux aurait laissé un commit intermédiaire sans `use` ni peinture résolue.
+- Package `resources/svg` (`EXPERIMENTAL`, exporté) : lecteur StAX sans lecture externe, valeurs (nombres, longueurs, couleurs, transformations), chemins compacts (`SVGPath`, arcs en cubiques), formes de base, cascade CSS (attributs, `<style>`, `style`, `!important`, spécificité), `<use>`/`<symbol>`, dégradés, `clipPath`, bornes ; `SVGData`/`SVGDataLoader` (dans `LibraryLoaders.all()`, repli, rechargement) ; commande `svg` ; icônes de la démo (`assets/demo/svg/`, batch `svg`) ; documents (`architecture.md`, `decisions.md`, `debug-tools.md`, `current.md`, `later.md`, `CLAUDE.md`, `licence.md`).
+
+### Écarts au plan et raison
+- `SVGData` est `final`, le repli vient de la fabrique `SVGData.fallback()` et de son générateur package-private `FallbackSVG`, au lieu d'une sous-classe `FallbackSVGData` : `ExtensionFieldsTest` impose `final` à toute classe publique concrète non extensible, et une sous-classe n'apportait rien de plus que le document qu'elle génère.
+- `rebeccapurple` ajouté aux couleurs nommées (CSS Color 4, présent dans les exports récents).
+- `currentColor` d'un arrêt de dégradé résolu à la lecture (couleur du dégradé là où il est défini), pas dynamique par forme : la question de la teinte par le renderer va dans `current.md` (`SVGRenderer`, à décider).
+- Message d'échec d'un fichier préfixé par son chemin (`icons/broken.svg: …`) : sans lui, le WARNING du loader ne nommait pas le fichier.
+- `<switch>` et `<script>` signalés et ignorés avec tout leur contenu (rien n'en est dessiné).
+- Étape 8 faite dans cette discussion : l'utilisateur a fourni trois exports réels (Figma, Illustrator, Inkscape) dans `mightylib/src/test/resources/svg/exports/`.
+- Documents (étape 9) écrits sur Opus 5.5 au lieu de Sonnet, signalé à l'utilisateur.
+
+### Vérifié et comment
+- `mvn -o -q test` complet (bibliothèque, kit, démo, manuel) vert ; tests SVG sans GL (`SVG*Test`, `SVGGenComTest`) ; gardes de l'API (`PublicFieldsTest`, `ExtensionFieldsTest`, `ApiStatusTest`, `PublicJavadocTest`, `ModuleDescriptorTest`).
+- `python tools/manual.py build` : Javadoc avec doclint et manuel sans avertissement.
+- `python tools/coverage.py --check` : 85,65 % des lignes (plancher 85, inchangé) ; `resources/svg` à 90 % des lignes, 81 % des branches.
+- En jeu (`scenario.py`) : `resources preload svg`, `svg coin`, `svg button`, `svg gear`, `resources SVGData heart` : 0 ERROR, 0 WARNING.
+- Exports réels (`SVGExportsTest`) : Figma 13 nœuds, 11 chemins, aucun problème, clip du cadre retiré ; Illustrator 12 nœuds, aucun problème ; Inkscape 8 nœuds, 6 chemins, `<meshgradient>`, `<script>` et une peinture vers un id non pris en charge signalés.
+
+### À vérifier à la main par l'utilisateur
+- En jeu, console ouverte : `resources preload svg`, puis `svg coin`, `svg heart`, `svg button`, `svg gear` (arbre lisible, aucune ligne « Left out ») et `resources SVGData coin` (état chargé, taille, nœuds).
+- Rechargement : `watch SVGData` (observe les SVG), modifier `demo/src/main/resources/assets/demo/svg/coin.svg` (une couleur, un `id`), puis `svg coin` montre la nouvelle valeur (`reload SVGData coin` si le dossier n'est pas observé).
+- Fichier cassé : remplacer le contenu d'une icône par du XML invalide (balise non fermée) : un WARNING nomme le fichier, `svg <icône>` dit que la donnée a échoué et que ses utilisateurs ont le repli ; remettre le fichier, il se recharge.
