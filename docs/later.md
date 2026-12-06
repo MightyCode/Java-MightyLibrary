@@ -186,6 +186,7 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 - **Tolérance d'aplatissement élargie par l'épaisseur du contour** : un contour épais sur une courbe aplatie à un quart de pixel peut montrer ses facettes sur son bord extérieur ; la tolérance devrait tenir compte de la demi-épaisseur (comme Skia).
 - **Jointures visibles entre formes adjacentes** : deux chemins qui partagent une arête ont chacun leur frange d'un pixel, ce qui laisse un fin liseré du fond entre eux (comme tout rendu anticrénelé par forme) ; à traiter si un jeu dessine des cartes ou des puzzles faits de formes jointives.
 - **API des formes géométriques** : `setDashes`/`setDashOffset` sont sur la base package-private `GeometricShape2DRenderer` et rendent `VectorShape2DRenderer` : ils ne s'enchaînent pas avec les setters de la classe, et une liste de formes n'a pas de type public commun pour les appeler. Cible : une base publique (ou une interface) des formes géométriques, à décider avec le modèle d'extension.
+- **Rattachement des trous** (`PathTessellator.assignHoles`) : chaque trou teste les anneaux extérieurs dont la boîte le contient, quadratique au pire (des milliers de trous dans des milliers d'anneaux, comme un long texte de glyphes à trous). Cible : la même ligne de cellules que l'enroulement des composantes, si un banc le montre.
 - **Allocation de `Stroker`** : 48 octets par sous-chemin (cent tirets = 4,8 Ko par reconstruction) ; à retirer si un profil le montre.
 
 ## Entrées : remappage et manettes
