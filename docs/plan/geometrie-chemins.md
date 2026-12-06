@@ -105,3 +105,59 @@ Un commit par étape. Chaque étape compile et passe `mvn -o -q test` ; les éta
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/geometrie-chemins`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-06)
+
+### Fait
+Les dix étapes, un commit chacune (étape 8 : deux commits, scène puis références ; étape 10 : docs, plus la série Mesa de `ReferencePaths2D` et une note de bug) :
+- `VectorPath` (`graphics/path`, `EXPERIMENTAL`) remplace `SVGPath` ; `EFillRule` remplace `ESVGFillRule`.
+- Aplatissement `PathFlattener` (formule de Wang, plafond 4096), niveaux `PathDetail` (puissances de 2, quart de pixel), longueurs `PathMeasure`, `Polylines`.
+- `Stroker` sur `float[]` et `Polylines` : points lisses, distances.
+- Remplissage `PathTessellator` → `FillGeometry` : grille et snap rounding, graphe planaire et enroulement, `Earcut` (port ISC dans `licence.md`).
+- Tirets `PathDasher`.
+- Formes : tirets de toutes les formes géométriques, `PolygonRenderer.setFillRule` sur le nouveau remplissage (`Polygon.earClipIndices` et `GeometryMath.isEar` retirés avec leurs tests), `PathRenderer` avec son niveau de détail.
+- Démo : `VectorPaths2D` et `ReferencePaths2D` (deux séries).
+- Banc `PathGeometryBenchTest`.
+
+### Écarts au plan et raisons
+- **Jointure à un point lisse** : ronde au-delà d'un petit angle, quelle que soit la jointure choisie. Sinon, un contour en onglet sur une courbe très serrée montre des pointes.
+- **Snap rounding** : un sommet à moins d'une unité de grille de l'intérieur d'une arête la coupe. Cela s'ajoute à l'arrondi des croisements, et il faut au plus 8 passes. Sans cela, les arêtes presque confondues laissaient des faces incohérentes.
+- **Lamelle retournée en `float` écartée** (`positiveOnOutput`) : un triangle positif sur la grille peut s'aplatir ou se retourner une fois arrondi en `float`. Il est retiré : c'est une fente plus étroite que la grille.
+- **Soudure des tirets** : le dernier tiret d'un sous-chemin fermé qui atteint le départ, même exactement, est soudé au premier, comme le fait Skia.
+- **Tirets de longueur 0** : non dessinés. En SVG, avec une extrémité ronde, ils font des points (`later.md`).
+- **`setDashes`/`setDashOffset`** : sur la base package-private, ils rendent `VectorShape2DRenderer`. Ils ne s'enchaînent donc pas avec les setters de la classe, et une liste de formes n'a aucun type public commun pour les appeler (la démo garde des champs typés). Noté dans `later.md`, « API des formes géométriques ».
+- **Aucune page du manuel** : le plan n'en demandait pas, et le package est `EXPERIMENTAL`. Les pages viendront avec le point SVG.
+- **`ReferenceColorSpace2D-picture`** a aussi échoué sur la CI du commit de `ReferencePaths2D` (48 pixels pour 40 permis, selon le processeur du runner). Ce rendu ne dépend pas de cette branche. Sa référence n'a pas été régénérée, et le problème est noté dans `later.md`, « Bugs relevés en passant ». La CI peut donc rester rouge pour cette seule raison.
+
+### Vérifié et comment
+- Suite complète `mvn -o -q test` (GL et références de la machine compris) après les étapes 4, 6 et 7, puis à la fin : verte.
+- Remplissages vérifiés contre l'enroulement échantillonné (`FillChecks`) :
+  - sur des chemins aléatoires ;
+  - sur chaque chemin des exports réels (Figma, Illustrator, Inkscape) et des icônes de la démo (`SVGPathGeometryTest`).
+  - Aucun chemin réel n'est rempli de travers : les écarts trouvés venaient du test (taille de la grille).
+- Aucune allocation par opération une fois les tableaux grandis (tessellateur, tirets).
+- En jeu (`scenario.py`), `VectorPaths2D` :
+  - rendu relu ;
+  - niveau 1 → 2 au zoom 2,5 (80 → 113 triangles de la spirale) ;
+  - `leakcheck` propre, aucun problème.
+- `ReferencePaths2D` : images relues dans les deux séries (`windows-nvidia` et `linux-mesa-llvmpipe`, prise de la CI).
+- Banc, toutes les mesures dans les bornes du plan :
+
+  | Cas | Temps par opération | Allocations par opération |
+  |---|---|---|
+  | Icône cœur | 0,012 ms | 48 o |
+  | Icône roue | 0,040 ms | 1,1 Ko |
+  | 10 000 segments, remplissage `NON_ZERO` ou `EVEN_ODD` | 8,3 ms | ~255 Ko |
+  | 10 000 segments, contour | 0,79 ms | — |
+  | Cent tirets | 0,12 ms | 4,8 Ko (48 o par sous-chemin dans `Stroker`, `later.md`) |
+
+### À vérifier à la main
+- `VectorPaths2D` (`python tools/scenario.py "scene VectorPaths2D" wait-loaded`, puis la caméra : molette, Z Q S D) :
+  - courbes lisses à fort zoom ;
+  - niveau de détail du texte qui change à chaque ×2 du zoom ;
+  - étoile `NON_ZERO` pleine, étoile `EVEN_ODD` au centre vide ;
+  - lettres O et B, anneau et cercles qui se recouvrent sans trou parasite ;
+  - tirets animés réguliers, soudés au départ des formes fermées ;
+  - jointures et extrémités des zigzags épais.
+- `VectorShapes2D` : inchangée (polygones, flèches, polylignes).
+- Images `ReferencePaths2D-*` des deux séries (`demo/src/test/resources/references/`).
