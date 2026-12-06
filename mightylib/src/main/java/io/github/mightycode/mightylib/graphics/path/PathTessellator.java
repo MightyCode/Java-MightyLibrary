@@ -548,7 +548,8 @@ public final class PathTessellator {
         int[] triangles = earcut.triangles();
         for (int i = 0; i < earcut.triangleIndexCount(); i += 3) {
             int a = triangles[i], b = triangles[i + 1], c = triangles[i + 2];
-            if (twiceArea(a, b, c) != 0)
+            if (twiceArea(a, b, c) != 0 && positiveOnOutput((int) polygon[a * 2], (int) polygon[a * 2 + 1],
+                    (int) polygon[b * 2], (int) polygon[b * 2 + 1], (int) polygon[c * 2], (int) polygon[c * 2 + 1]))
                 out.addTriangle(a, b, c);
         }
         return true;
@@ -1081,9 +1082,14 @@ public final class PathTessellator {
     // A sliver positive on the grid, at most a unit of the grid wide, may turn flat or negative once its vertices are
     // rounded to floats: left out, the gap is narrower than the grid
     private boolean positiveOnOutput(int a, int b, int c) {
-        float ax = unsnapX(vx[a]), ay = unsnapY(vy[a]);
-        double abx = (double) unsnapX(vx[b]) - ax, aby = (double) unsnapY(vy[b]) - ay;
-        double acx = (double) unsnapX(vx[c]) - ax, acy = (double) unsnapY(vy[c]) - ay;
+        return positiveOnOutput(vx[a], vy[a], vx[b], vy[b], vx[c], vy[c]);
+    }
+
+    // The same for a triangle given by its points on the grid
+    private boolean positiveOnOutput(int ax, int ay, int bx, int by, int cx, int cy) {
+        float x = unsnapX(ax), y = unsnapY(ay);
+        double abx = (double) unsnapX(bx) - x, aby = (double) unsnapY(by) - y;
+        double acx = (double) unsnapX(cx) - x, acy = (double) unsnapY(cy) - y;
         return abx * acy - aby * acx > 0;
     }
 
