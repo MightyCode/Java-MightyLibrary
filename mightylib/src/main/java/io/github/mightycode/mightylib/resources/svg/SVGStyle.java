@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 
@@ -13,7 +14,7 @@ import java.util.Arrays;
 public final class SVGStyle {
     private final SVGPaint fill;
     private final float fillOpacity;
-    private final ESVGFillRule fillRule;
+    private final EFillRule fillRule;
     private final SVGPaint stroke;
     private final float strokeOpacity;
     private final float strokeWidth;
@@ -26,7 +27,7 @@ public final class SVGStyle {
     private final boolean nonScalingStroke;
     private final int color;
     private final SVGClipPath clipPath;
-    private final ESVGFillRule clipRule;
+    private final EFillRule clipRule;
     private final boolean strokeBeforeFill;
     private final float opacity;
     private final boolean displayed;
@@ -36,10 +37,10 @@ public final class SVGStyle {
     private final int stopColor;
     private final float stopOpacity;
 
-    SVGStyle(SVGPaint fill, float fillOpacity, ESVGFillRule fillRule, SVGPaint stroke, float strokeOpacity,
+    SVGStyle(SVGPaint fill, float fillOpacity, EFillRule fillRule, SVGPaint stroke, float strokeOpacity,
              float strokeWidth, EStrokeJoin strokeLineJoin, EStrokeCap strokeLineCap, float strokeMiterLimit,
              float[] strokeDashArray, float strokeDashOffset, boolean nonScalingStroke, int color,
-             SVGClipPath clipPath, ESVGFillRule clipRule, boolean strokeBeforeFill, float opacity, boolean displayed,
+             SVGClipPath clipPath, EFillRule clipRule, boolean strokeBeforeFill, float opacity, boolean displayed,
              boolean visible, float fontSize, int stopColor, float stopOpacity) {
         this.fill = fill;
         this.fillOpacity = fillOpacity;
@@ -66,8 +67,8 @@ public final class SVGStyle {
     }
 
     // Initial values of every property, the parent style of the root
-    static final SVGStyle INITIAL = new SVGStyle(SVGPaint.BLACK, 1, ESVGFillRule.NON_ZERO, SVGPaint.NONE, 1, 1,
-            EStrokeJoin.MITER, EStrokeCap.BUTT, 4, null, 0, false, 0x000000FF, null, ESVGFillRule.NON_ZERO,
+    static final SVGStyle INITIAL = new SVGStyle(SVGPaint.BLACK, 1, EFillRule.NON_ZERO, SVGPaint.NONE, 1, 1,
+            EStrokeJoin.MITER, EStrokeCap.BUTT, 4, null, 0, false, 0x000000FF, null, EFillRule.NON_ZERO,
             false, 1, true, true, 16, 0x000000FF, 1);
 
     // The same style without its clip path (a clip path that cuts nothing)
@@ -87,7 +88,7 @@ public final class SVGStyle {
         return fillOpacity;
     }
 
-    public ESVGFillRule fillRule() {
+    public EFillRule fillRule() {
         return fillRule;
     }
 
@@ -159,7 +160,7 @@ public final class SVGStyle {
         return clipPath;
     }
 
-    public ESVGFillRule clipRule() {
+    public EFillRule clipRule() {
         return clipRule;
     }
 

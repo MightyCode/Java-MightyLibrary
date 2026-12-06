@@ -11,7 +11,7 @@ import java.util.List;
  * A thick line through points, open or closed, with smooth edges: drawn with the stroke (width, color, unit: world
  * units or screen pixels; 1 by default), joins (miter, round, bevel) and caps (butt, round, square). The points are
  * given relative to the position of the renderer (its rotation applies to them; its size is not used). A width or a
- * zoom that changes costs nothing: the vertex shader extrudes the line.
+ * zoom that changes costs nothing: the vertex shader extrudes the line. Dashes: setDashes, each dash with the caps.
  */
 public final class PolylineRenderer extends GeometricShape2DRenderer {
     private final List<Vector2f> points = new ArrayList<>();
@@ -92,6 +92,6 @@ public final class PolylineRenderer extends GeometricShape2DRenderer {
     @Override
     void buildGeometry(StrokeMesh mesh, boolean withStroke) {
         if (withStroke)
-            mesh.addStroke(Stroker.stroke(points, closed, getJoin(), cap, getMiterLimit()), StrokeMesh.STROKE_COLOR);
+            addLineStroke(mesh, points, closed, cap, cap);
     }
 }

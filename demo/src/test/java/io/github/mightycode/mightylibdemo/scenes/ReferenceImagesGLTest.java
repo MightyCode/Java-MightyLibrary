@@ -45,11 +45,12 @@ class ReferenceImagesGLTest {
     private static final View ROTATION = new View("rotation", "camera main2D rotation 20");
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
-     * an AMD processor (15 pixels up to 4 levels apart, the only view that differs beyond STRICT): one series of the
-     * CI for both, whatever the processor of its runner (RendererKey)
+     * an AMD processor (48 pixels up to 5 levels apart between an Intel Xeon 6975P-C and an AMD EPYC 9V74 or 9V45, the
+     * only view that differs beyond STRICT): one series of the CI for both, whatever the processor of its runner
+     * (RendererKey)
      */
-    private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(40)
-            .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (15 pixels up to 4"
+    private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(48)
+            .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (48 pixels up to 5"
                     + " levels apart)"),
             "picture gamma 1.4", "picture brightness 1.1", "picture contrast 1.2");
 
@@ -87,6 +88,11 @@ class ReferenceImagesGLTest {
     }
 
     @Test
+    void paths(SceneRunner runner) {
+        assertViews(runner, "ReferencePaths2D", DEFAULT, ZOOM, ROTATION);
+    }
+
+    @Test
     void colorSpaces(SceneRunner runner) {
         try {
             assertViews(runner, "ReferenceColorSpace2D", DEFAULT, ZOOM, PICTURE);
@@ -105,8 +111,8 @@ class ReferenceImagesGLTest {
     // A reference is only worth something if the scene gives the same image each time
     @Test
     void aReferenceSceneGivesTheSameImageEachTime(SceneRunner runner) {
-        for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferenceColorSpace2D",
-                "Reference3D")) {
+        for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferencePaths2D",
+                "ReferenceColorSpace2D", "Reference3D")) {
             CapturedImage first = runner.start(scene).untilLoaded().capture();
             runner.frames(3);
             CapturedImage later = runner.capture();

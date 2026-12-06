@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylib.resources.svg.SVGStyleCascadeTest.read;
@@ -36,7 +37,7 @@ class SVGClipPathTest {
         assertEquals(2, clipPath.shapes().size());
         assertEquals("circle", clipPath.shapes().get(0).element());
         assertNull(clipPath.shapes().get(0).parent());
-        assertEquals(ESVGFillRule.EVEN_ODD, clipPath.shapes().get(0).style().clipRule());
+        assertEquals(EFillRule.EVEN_ODD, clipPath.shapes().get(0).style().clipRule());
         assertEquals(5, clipPath.shapes().get(1).transform().m20(), EPSILON);
         assertEquals(1, document.clipPaths().size());
         assertEquals(2, (int) document.problems().get("clip-path (not drawn yet)"));

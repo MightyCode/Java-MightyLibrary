@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
@@ -71,7 +72,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     private final Set<SVGElement> styled = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Map<SVGElement, SVGStyle> documentStyles = new IdentityHashMap<>();
     private final Map<SVGElement, Matrix3x2f> transforms = new IdentityHashMap<>();
-    private final Map<SVGElement, SVGPath> paths = new IdentityHashMap<>();
+    private final Map<SVGElement, VectorPath> paths = new IdentityHashMap<>();
     private final Map<SVGElement, Float> pathFontSizes = new IdentityHashMap<>();
     private final Set<SVGElement> activeUses = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -372,7 +373,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
 
     private SVGShape clipShape(SVGElement element, SVGStyle style, Matrix3x2f transform) throws ResourceException {
         countNode();
-        SVGPath path = geometry(element, style.fontSize());
+        VectorPath path = geometry(element, style.fontSize());
         countCoordinates(path);
         return new SVGShape(element.id(), element.name, transform, style, path);
     }
@@ -384,7 +385,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
                 || clipPath.shapes().size() != 1)
             return false;
         SVGShape shape = clipPath.shapes().get(0);
-        SVGPath path = shape.path();
+        VectorPath path = shape.path();
         if (!shape.element().equals("rect") || !isIdentity(shape.transform()) || path.commandCount() != 5)
             return false;
         return path.minX() <= viewBox[0] && path.minY() <= viewBox[1]
@@ -629,7 +630,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         } else if (use) {
             node = new SVGGroup(element.id(), name, transform, style, useContent(element, style, chain, depth));
         } else {
-            SVGPath path = geometry(element, style.fontSize());
+            VectorPath path = geometry(element, style.fontSize());
             countCoordinates(path);
             pathCount++;
             node = new SVGShape(element.id(), name, transform, style, path);
@@ -717,17 +718,17 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     // ---- Geometry ----
 
     // The path of a shape, shared by the copies of the element at the same font size
-    private SVGPath geometry(SVGElement element, float fontSize) {
-        SVGPath cached = paths.get(element);
+    private VectorPath geometry(SVGElement element, float fontSize) {
+        VectorPath cached = paths.get(element);
         if (cached != null && pathFontSizes.get(element) == fontSize)
             return cached;
-        SVGPath path = buildGeometry(element, fontSize);
+        VectorPath path = buildGeometry(element, fontSize);
         paths.put(element, path);
         pathFontSizes.put(element, fontSize);
         return path;
     }
 
-    private SVGPath buildGeometry(SVGElement element, float fontSize) {
+    private VectorPath buildGeometry(SVGElement element, float fontSize) {
         switch (element.name) {
             case "rect":
                 return SVGBasicShapes.rect(
@@ -759,7 +760,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             case "polygon":
                 return SVGBasicShapes.points(element.attribute("points"), true, problems);
             default: {
-                SVGPathBuilder builder = new SVGPathBuilder();
+                VectorPath.Builder builder = new VectorPath.Builder();
                 if (!SVGPathParser.parse(element.attribute("d"), builder))
                     problems.report("error in path data");
                 return builder.build();
@@ -810,7 +811,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             throw new ResourceException("SVG file of more than " + SVGReader.MAX_NODES + " nodes once its <use> expanded");
     }
 
-    private void countCoordinates(SVGPath path) throws ResourceException {
+    private void countCoordinates(VectorPath path) throws ResourceException {
         coordinateCount += path.coordinateCount();
         if (coordinateCount > SVGReader.MAX_COORDINATES)
             throw new ResourceException("SVG file of more than " + SVGReader.MAX_COORDINATES + " path coordinates");

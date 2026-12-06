@@ -1,0 +1,140 @@
+package io.github.mightycode.mightylib.graphics.path;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+import java.util.Arrays;
+import java.util.Locale;
+
+/*
+ * Bench of the CPU cost of the geometry of a path: a typical icon (the heart and the wheel of the gear of the demo,
+ * at four times their size), a path of 10 000 segments that crosses itself, 4 000 separate disks, a polyline cut into
+ * a hundred dashes.
+ * Only with -Dmightylib.bench=true: it measures, it checks nothing. One JSON line per case: ms per operation (median
+ * of the passes after a warm-up) and bytes allocated per operation. Indicative bounds: an icon under 0.1 ms, the
+ * large path under 20 ms.
+ */
+@EnabledIfSystemProperty(named = "mightylib.bench", matches = "true")
+class PathGeometryBenchTest {
+    private static final int PASSES = 31;
+
+    private final PathFlattener flattener = new PathFlattener();
+    private final PathTessellator tessellator = new PathTessellator();
+    private final PathDasher dasher = new PathDasher();
+    private final FillGeometry fill = new FillGeometry();
+    private final StrokeGeometry.Builder stroke = new StrokeGeometry.Builder();
+
+    private interface Operation {
+        void run();
+    }
+
+    // The heart and the wheel of the gear of the demo (assets/demo/svg)
+    private static final VectorPath HEART = new VectorPath.Builder().moveTo(16, 28).cubicTo(6, 20, 2, 15, 2, 10)
+            .arcTo(7, 7, 0, false, true, 16, 7).arcTo(7, 7, 0, false, true, 30, 10).cubicTo(30, 15, 26, 20, 16, 28)
+            .close().build();
+    private static final VectorPath WHEEL = new VectorPath.Builder().moveTo(0, -36)
+            .arcTo(36, 36, 0, true, true, 0, 36).arcTo(36, 36, 0, true, true, 0, -36).close()
+            .moveTo(0, -12).arcTo(12, 12, 0, true, false, 0, 12).arcTo(12, 12, 0, true, false, 0, -12).close()
+            .build();
+
+    // Flattened at the level of four times its size, filled under the rule, stroked
+    private void icon(VectorPath path, EFillRule rule) {
+        int level = PathDetail.level(4f);
+        float tolerance = PathDetail.tolerance(level);
+        Polylines lines = flattener.flatten(path, tolerance);
+        tessellator.fill(lines, rule, tolerance, "icon", fill);
+        stroke.clear();
+        Stroker.stroke(lines, EStrokeJoin.ROUND, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, stroke);
+    }
+
+    private static double median(double[] values) {
+        double[] sorted = values.clone();
+        Arrays.sort(sorted);
+        return sorted[sorted.length / 2];
+    }
+
+    private static void bench(String name, int perPass, int warmUp, Operation operation) {
+        for (int i = 0; i < warmUp; ++i)
+            operation.run();
+        double[] millis = new double[PASSES];
+        for (int pass = 0; pass < PASSES; ++pass) {
+            long start = System.nanoTime();
+            for (int i = 0; i < perPass; ++i)
+                operation.run();
+            millis[pass] = (System.nanoTime() - start) / 1e6 / perPass;
+        }
+        double bytes = Allocations.bytesPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                operation.run();
+        }, perPass);
+        System.out.printf(Locale.ROOT, "{\"bench\":\"paths\",\"case\":\"%s\",\"msPerOperation\":%.4f,"
+                + "\"bytesPerOperation\":%.0f}%n", name, median(millis), bytes);
+    }
+
+    @Test
+    void icon() {
+        bench("icon heart", 2000, 20000, () -> icon(HEART, EFillRule.NON_ZERO));
+        bench("icon wheel", 2000, 20000, () -> icon(WHEEL, EFillRule.EVEN_ODD));
+    }
+
+    // A Lissajous curve of 10 000 segments: crossings, then filled under both rules and stroked
+    @Test
+    void largePath() {
+        Polylines curve = new Polylines();
+        curve.beginSubpath();
+        for (int i = 0; i < 10_000; ++i) {
+            double t = 2 * Math.PI * i / 10_000;
+            curve.addPoint((float) (500 * Math.sin(3 * t + 0.5)), (float) (500 * Math.sin(4 * t)), false);
+        }
+        curve.endSubpath(true);
+        bench("10000 segments, fill NON_ZERO", 5, 20, () -> tessellator.fill(curve, EFillRule.NON_ZERO, 0.25f,
+                "curve", fill));
+        bench("10000 segments, fill EVEN_ODD", 5, 20, () -> tessellator.fill(curve, EFillRule.EVEN_ODD, 0.25f,
+                "curve", fill));
+        bench("10000 segments, stroke", 5, 20, () -> {
+            stroke.clear();
+            Stroker.stroke(curve, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT,
+                    stroke);
+        });
+    }
+
+    // 4 000 separate disks of 32 points (dots of a pattern, glyphs of a text): the winding of each one
+    @Test
+    void manyDisks() {
+        Polylines dots = new Polylines();
+        for (int k = 0; k < 4000; ++k) {
+            dots.beginSubpath();
+            float x = (k % 64) * 10, y = (k / 64) * 10f;
+            for (int i = 0; i < 32; ++i) {
+                double angle = 2 * Math.PI * i / 32;
+                dots.addPoint((float) (x + 3 * Math.cos(angle)), (float) (y + 3 * Math.sin(angle)), true);
+            }
+            dots.endSubpath(true);
+        }
+        bench("4000 disks, fill NON_ZERO", 5, 20, () -> tessellator.fill(dots, EFillRule.NON_ZERO, 0.01f, "dots",
+                fill));
+    }
+
+    // A zigzag of 1 000 units cut into a hundred dashes, then stroked
+    @Test
+    void hundredDashes() {
+        Polylines zigzag = new Polylines();
+        zigzag.beginSubpath();
+        for (int i = 0; i <= 20; ++i)
+            zigzag.addPoint(i * 30, (i % 2) * 40, false);
+        zigzag.endSubpath(false);
+        float[] pattern = {6, 4};
+        Polylines dashes = new Polylines();
+        bench("100 dashes", 2000, 20000, () -> {
+            dasher.dash(zigzag, pattern, 0, "zigzag", dashes);
+            stroke.clear();
+            Stroker.stroke(dashes, EStrokeJoin.MITER, EStrokeCap.ROUND, EStrokeCap.ROUND,
+                    Stroker.DEFAULT_MITER_LIMIT, stroke);
+        });
+    }
+}

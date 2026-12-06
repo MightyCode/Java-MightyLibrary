@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
+
 // Basic shapes of SVG as paths, in the order of the specification (SVG 2): the rectangle starts at its top edge after
 // the corner, the circle and the ellipse at their right point, and turn in the direction of growing y first. A zero
 // or negative size draws nothing (negative reported). Lengths already in user units.
@@ -11,11 +13,11 @@ final class SVGBasicShapes {
     }
 
     // rx or ry NaN when not given (auto): equal to the other one, 0 when both are missing
-    static SVGPath rect(float x, float y, float width, float height, float rx, float ry, SVGProblems problems) {
+    static VectorPath rect(float x, float y, float width, float height, float rx, float ry, SVGProblems problems) {
         if (width < 0 || height < 0)
             problems.report("rect with a negative size");
         if (!(width > 0) || !(height > 0))
-            return SVGPath.EMPTY;
+            return VectorPath.EMPTY;
         if (rx < 0) {
             problems.report("rect with a negative rx");
             rx = Float.NaN;
@@ -35,7 +37,7 @@ final class SVGBasicShapes {
         rx = Math.min(rx, width / 2);
         ry = Math.min(ry, height / 2);
 
-        SVGPathBuilder builder = new SVGPathBuilder();
+        VectorPath.Builder builder = new VectorPath.Builder();
         float right = x + width;
         float bottom = y + height;
         if (rx == 0 || ry == 0) {
@@ -61,16 +63,16 @@ final class SVGBasicShapes {
         return builder.build();
     }
 
-    static SVGPath circle(float cx, float cy, float r, SVGProblems problems) {
+    static VectorPath circle(float cx, float cy, float r, SVGProblems problems) {
         if (r < 0)
             problems.report("circle with a negative r");
         if (!(r > 0))
-            return SVGPath.EMPTY;
+            return VectorPath.EMPTY;
         return ellipsePath(cx, cy, r, r);
     }
 
     // rx or ry NaN when not given (auto): equal to the other one
-    static SVGPath ellipse(float cx, float cy, float rx, float ry, SVGProblems problems) {
+    static VectorPath ellipse(float cx, float cy, float rx, float ry, SVGProblems problems) {
         if (rx < 0 || ry < 0)
             problems.report("ellipse with a negative radius");
         if (Float.isNaN(rx))
@@ -78,14 +80,14 @@ final class SVGBasicShapes {
         else if (Float.isNaN(ry))
             ry = rx;
         if (!(rx > 0) || !(ry > 0))
-            return SVGPath.EMPTY;
+            return VectorPath.EMPTY;
         return ellipsePath(cx, cy, rx, ry);
     }
 
-    private static SVGPath ellipsePath(float cx, float cy, float rx, float ry) {
+    private static VectorPath ellipsePath(float cx, float cy, float rx, float ry) {
         float kx = rx * KAPPA;
         float ky = ry * KAPPA;
-        SVGPathBuilder builder = new SVGPathBuilder();
+        VectorPath.Builder builder = new VectorPath.Builder();
         builder.moveTo(cx + rx, cy);
         builder.cubicTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
         builder.cubicTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
@@ -95,19 +97,19 @@ final class SVGBasicShapes {
         return builder.build();
     }
 
-    static SVGPath line(float x1, float y1, float x2, float y2) {
-        SVGPathBuilder builder = new SVGPathBuilder();
+    static VectorPath line(float x1, float y1, float x2, float y2) {
+        VectorPath.Builder builder = new VectorPath.Builder();
         builder.moveTo(x1, y1);
         builder.lineTo(x2, y2);
         return builder.build();
     }
 
     // "points" of polyline and polygon: read up to the first error (reported), an odd last coordinate ignored
-    static SVGPath points(String points, boolean closed, SVGProblems problems) {
+    static VectorPath points(String points, boolean closed, SVGProblems problems) {
         String element = closed ? "polygon" : "polyline";
-        SVGPathBuilder builder = new SVGPathBuilder();
+        VectorPath.Builder builder = new VectorPath.Builder();
         if (points == null)
-            return SVGPath.EMPTY;
+            return VectorPath.EMPTY;
         SVGScanner scanner = new SVGScanner(points);
         scanner.skipWhitespace();
         boolean first = true;
