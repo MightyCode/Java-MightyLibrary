@@ -5,8 +5,6 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import org.json.JSONObject;
 
-import java.util.Map;
-
 /**
  * An SVG file as a resource: its tree ({@link SVGDocument}), read on the workers, reloaded while the previous version
  * stays usable. No GL element: the renderers draw the tree. The fallback (named {@link Resources#FALLBACK_NAME}) is a
@@ -94,19 +92,6 @@ public final class SVGData extends SingleSourceDataType {
         details.put("gradients", current.gradients().size());
         details.put("clipPaths", current.clipPaths().size());
         if (!current.problems().isEmpty())
-            details.put("unsupported", problemSummary(current.problems()));
-    }
-
-    // "element <text> (x2), property filter": the problems of a document in one line
-    static String problemSummary(Map<String, Integer> problems) {
-        StringBuilder builder = new StringBuilder();
-        for (Map.Entry<String, Integer> entry : problems.entrySet()) {
-            if (builder.length() > 0)
-                builder.append(", ");
-            builder.append(entry.getKey());
-            if (entry.getValue() > 1)
-                builder.append(" (x").append(entry.getValue()).append(')');
-        }
-        return builder.toString();
+            details.put("unsupported", current.problemSummary());
     }
 }

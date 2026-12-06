@@ -67,6 +67,6 @@ public final class SVGDataLoader extends ResourceLoader {
 
     static String warning(String path, SVGDocument document) {
         return "SVG file " + path + ": not supported or invalid, left out: "
-                + SVGData.problemSummary(document.problems());
+                + document.problemSummary();
     }
 }

@@ -134,6 +134,14 @@ public final class SVGDocument {
         return problems;
     }
 
+    /**
+     * The {@link #problems()} in one line, in the order of their first report, a count after those met more than
+     * once: {@code "element <text> (x2), property filter"}; empty when none.
+     */
+    public String problemSummary() {
+        return SVGProblems.summary(problems);
+    }
+
     /** Number of nodes of the drawn tree, the root included. */
     public int nodeCount() {
         return nodeCount;

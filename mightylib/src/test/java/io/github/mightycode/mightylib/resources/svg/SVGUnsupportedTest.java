@@ -35,6 +35,9 @@ class SVGUnsupportedTest {
         assertEquals(1, (int) problems.get("attribute pathLength"));
         // The shapes are kept
         assertEquals(2, document.pathCount());
+        assertTrue(document.problemSummary().startsWith("element <text> (x2), element <filter>, "),
+                document.problemSummary());
+        assertEquals("", read("<rect width='1' height='1'/>").problemSummary());
     }
 
     @Test

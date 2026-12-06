@@ -19,7 +19,6 @@ import org.json.JSONObject;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
@@ -98,7 +97,7 @@ public final class SVGGenCom extends BaseCommand {
                 .append(" paths, ").append(document.gradients().size()).append(" gradients, ")
                 .append(document.clipPaths().size()).append(" clip paths");
         if (!document.problems().isEmpty())
-            message.append("\nLeft out: ").append(problems(document.problems()));
+            message.append("\nLeft out: ").append(document.problemSummary());
         JSONObject tree = node(start, 0, depth, message);
 
         JSONObject result = new JSONObject();
@@ -164,19 +163,6 @@ public final class SVGGenCom extends BaseCommand {
     private static JSONArray transform(Matrix3x2fc matrix) {
         return new JSONArray().put(matrix.m00()).put(matrix.m01()).put(matrix.m10()).put(matrix.m11())
                 .put(matrix.m20()).put(matrix.m21());
-    }
-
-    // "element <text> (x2), property filter"
-    private static String problems(Map<String, Integer> problems) {
-        StringBuilder builder = new StringBuilder();
-        for (Map.Entry<String, Integer> entry : problems.entrySet()) {
-            if (builder.length() > 0)
-                builder.append(", ");
-            builder.append(entry.getKey());
-            if (entry.getValue() > 1)
-                builder.append(" (x").append(entry.getValue()).append(')');
-        }
-        return builder.toString();
     }
 
     // 24 rather than 24.0
