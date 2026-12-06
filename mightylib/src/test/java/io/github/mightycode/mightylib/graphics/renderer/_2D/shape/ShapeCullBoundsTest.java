@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.CullBoundsForTests;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import org.joml.Matrix4f;
@@ -180,6 +181,34 @@ class ShapeCullBoundsTest {
                                 2f, true, name + " closed");
                         assertStrokeInside(Stroker.stroke(zigzag, false, join, cap, miterLimit), -0.5f, 4, stroke,
                                 0.25f, false, name + " sharp");
+                    }
+                }
+            }
+        }
+    }
+
+    // The stroke of a path (curves flattened into smooth points, an open subpath) at two levels of detail, mapped
+    // onto mirrored sizes
+    @Test
+    void theTrianglesOfTheStrokeOfAPathAreInItsBox() {
+        VectorPath path = new VectorPath.Builder().moveTo(0, 0).cubicTo(40, -30, 80, 60, 120, 0)
+                .quadTo(60, 90, 0, 0).close()
+                .moveTo(20, 50).arcTo(15, 10, 30, true, false, 60, 55).build();
+        PathShape shape = new PathShape();
+        shape.setPath(path);
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        for (int level : new int[]{-2, 3}) {
+            for (float[] size : new float[][]{{120, 90}, {-60, 200}}) {
+                shape.build(level, size[0], size[1], 0.5f, 0.5f, "path");
+                for (EStrokeJoin join : EStrokeJoin.values()) {
+                    for (EStrokeCap cap : EStrokeCap.values()) {
+                        builder.clear();
+                        Stroker.stroke(shape.lines(), join, cap, cap, Stroker.DEFAULT_MITER_LIMIT, builder);
+                        String name = "level " + level + " size " + size[0] + " " + join + " " + cap;
+                        assertStrokeInside(builder.build(), 1, 1, stroke(6, EStrokeAlignment.CENTERED,
+                                EStrokeUnit.WORLD), 0.5f, true, name);
+                        assertStrokeInside(builder.build(), 2, -3, stroke(3, EStrokeAlignment.CENTERED,
+                                EStrokeUnit.SCREEN_PIXELS), 2f, true, name + " in pixels");
                     }
                 }
             }

@@ -38,7 +38,7 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
     private PathDasher dasher;
     private Polylines dashLine;
     private Polylines dashed;
-    private StrokeGeometry.Builder dashStroke;
+    private StrokeGeometry.Builder lineStroke;
     private Matrix4f worldToClip;
 
     private boolean geometryDirty;
@@ -136,24 +136,37 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
             mesh.addStroke(Stroker.stroke(points, closed, join, startCap, endCap, miterLimit), StrokeMesh.STROKE_COLOR);
             return;
         }
-        if (dasher == null) {
-            dasher = new PathDasher();
+        if (dashLine == null)
             dashLine = new Polylines();
-            dashed = new Polylines();
-            dashStroke = new StrokeGeometry.Builder();
-        }
         dashLine.clear();
         dashLine.beginSubpath();
         for (Vector2f point : points)
             dashLine.addPoint(point.x, point.y, false);
         dashLine.endSubpath(closed);
-        float[] lengths = new float[dashes.length];
-        for (int i = 0; i < dashes.length; ++i)
-            lengths[i] = dashes[i] * dashScale;
-        dasher.dash(dashLine, lengths, dashOffset * dashScale, getClass().getSimpleName(), dashed);
-        dashStroke.clear();
-        Stroker.stroke(dashed, join, startCap, startCap, miterLimit, dashStroke);
-        mesh.addStroke(dashStroke.build(), StrokeMesh.STROKE_COLOR);
+        addLinesStroke(mesh, dashLine, startCap, endCap);
+    }
+
+    // The same for polylines (their smooth points keep a smooth join)
+    final void addLinesStroke(StrokeMesh mesh, Polylines lines, EStrokeCap startCap, EStrokeCap endCap) {
+        if (lineStroke == null)
+            lineStroke = new StrokeGeometry.Builder();
+        Polylines stroked = lines;
+        EStrokeCap dashEndCap = endCap;
+        if (dashes != null) {
+            if (dasher == null) {
+                dasher = new PathDasher();
+                dashed = new Polylines();
+            }
+            float[] lengths = new float[dashes.length];
+            for (int i = 0; i < dashes.length; ++i)
+                lengths[i] = dashes[i] * dashScale;
+            dasher.dash(lines, lengths, dashOffset * dashScale, getClass().getSimpleName(), dashed);
+            stroked = dashed;
+            dashEndCap = startCap;
+        }
+        lineStroke.clear();
+        Stroker.stroke(stroked, join, startCap, dashEndCap, miterLimit, lineStroke);
+        mesh.addStroke(lineStroke.build(), StrokeMesh.STROKE_COLOR);
     }
 
     @Override

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.path.EFillRule;
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.ArcRenderer;
@@ -15,6 +16,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EllipseRendere
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.GridRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.HexagonRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PointsRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PathRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PolygonRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PolylineRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RegularPolygonRenderer;
@@ -434,6 +436,28 @@ class VectorShapeBatchGLTest {
         dashedPolygon.setStrokeWidth(4);
         dashedPolygon.setStrokeColor(new Color4f(0.95f, 0.95f, 0.95f, 1f));
         shapes.add(dashedPolygon);
+
+        // A path of curves with a hole (an arc walked the other way), and an open curve stroked alone in dashes
+        VectorPath ring = new VectorPath.Builder().moveTo(0, 40).cubicTo(0, -10, 90, -15, 100, 30)
+                .quadTo(110, 90, 40, 85).cubicTo(10, 82, 0, 70, 0, 40).close()
+                .moveTo(70, 45).arcTo(20, 20, 0, true, false, 69, 44).close().build();
+        PathRenderer path = new PathRenderer(ring).setCap(EStrokeCap.ROUND);
+        path.setSizePix(150, 120);
+        path.setPosition(new Vector2f(110, 300));
+        path.setRotationZ(-0.25f);
+        path.setColorMode(new Color4f(0.5f, 0.2f, 0.8f, 0.9f));
+        path.setStrokeWidth(3);
+        path.setStrokeColor(new Color4f(0.1f, 0.1f, 0.1f, 1f));
+        shapes.add(path);
+        PathRenderer wave = new PathRenderer(new VectorPath.Builder().moveTo(0, 0).cubicTo(30, -40, 60, 40, 90, 0)
+                .cubicTo(120, -40, 150, 40, 180, 0).build()).setCap(EStrokeCap.SQUARE);
+        wave.setDashes(9, 5);
+        wave.setPosition(new Vector2f(500, 250));
+        wave.setColorMode(new Color4f(0f, 0f, 0f, 0f));
+        wave.setStrokeWidth(3);
+        wave.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        wave.setStrokeColor(new Color4f(0.9f, 0.3f, 0.9f, 1f));
+        shapes.add(wave);
 
         // Last: the textured polygon ends the run of untextured strokes
         for (int i = 0; i < 2; ++i) {
