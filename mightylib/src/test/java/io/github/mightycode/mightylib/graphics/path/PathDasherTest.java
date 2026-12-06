@@ -135,6 +135,19 @@ class PathDasherTest {
     }
 
     @Test
+    void theFirstDashOfAClosedSubpathGoesOnAlongItsClosingSegment() {
+        Polylines square = line(true, 0, 0, 10, 0, 10, 10, 0, 10);
+        // Dash at 0..35, past the last point (30) along the closing segment
+        Polylines dashes = dasher.dash(square, new float[]{35, 10}, 0);
+        assertEquals(1, dashes.subpathCount(), dashes.toString());
+        assertDash(dashes, 0, 0, 0, 0, 10, 0, 10, 10, 10, 20, 0, 10, 30, 0, 5, 35);
+        // Dashes at 0..32 and 36..40: the last one welded to the first, around the square to its closing segment
+        dashes = dasher.dash(square, new float[]{32, 4}, 0);
+        assertEquals(1, dashes.subpathCount(), dashes.toString());
+        assertDash(dashes, 0, 0, 4, 36, 0, 0, 40, 10, 0, 50, 10, 10, 60, 0, 10, 70, 0, 8, 72);
+    }
+
+    @Test
     void aClosedSubpathInsideASingleDashStaysClosed() {
         Polylines square = line(true, 0, 0, 10, 0, 10, 10, 0, 10);
         Polylines dashes = dasher.dash(square, new float[]{40, 5}, 0);

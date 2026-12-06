@@ -154,11 +154,14 @@ public final class PathDasher {
             left = firstLeft;
             on = true;
             welding = true;
+            // The first dash is shorter than the subpath (else kept closed above) but may reach into its closing
+            // segment
             float base = polylines.length(subpath);
-            for (int i = 0; i < count - 1 && !welded; i++) {
-                int a = start + i, b = start + i + 1;
+            for (int i = 0; i < count && !welded; i++) {
+                int a = start + i, b = start + (i + 1) % count;
+                float bDistance = i == count - 1 ? polylines.distance(start) + base : polylines.distance(b);
                 segment(polylines.x(a), polylines.y(a), polylines.x(b), polylines.y(b), base + polylines.distance(a),
-                        base + polylines.distance(b), polylines.isSmooth(b), false);
+                        base + bDistance, polylines.isSmooth(b), false);
             }
         }
         endDash();
