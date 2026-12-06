@@ -1,0 +1,224 @@
+package io.github.mightycode.mightylib.graphics.path;
+
+import io.github.mightycode.mightylib.utils.Logger;
+
+/**
+ * Cuts polylines into dashes, under the rules of SVG: the lengths alternate dash and gap (an odd count is repeated
+ * once to make it even), the pattern starts again at each subpath, shifted by the offset (negative or longer than the
+ * pattern: brought back into it); a negative or non-finite length or a pattern of total length 0 draws the line
+ * solid. On a closed subpath, the last dash and the first one are welded into one when the pattern is on at the
+ * starting point; a closed subpath inside a single dash stays closed. Each dash is an open subpath that keeps the
+ * distances of the line ({@link Polylines#distance(int)}) and its corners, to be stroked with the caps of the line.
+ * A dash of length 0 is not drawn.
+ * <p>
+ * Beyond {@link #MAX_DASHES} dashes, the line is drawn solid with a WARNING that names it. Reusable and
+ * allocation-free once its arrays have grown; not thread-safe.
+ */
+public final class PathDasher {
+    /** Most dashes made by one call; beyond them the line is drawn solid with a WARNING. */
+    public static final int MAX_DASHES = 100_000;
+
+    private final Polylines output = new Polylines();
+    private float[] pattern = new float[8];
+    private int patternCount;
+    private double patternLength;
+
+    // Walk along a subpath: the element of the pattern, what is left of it, and the dash being drawn
+    private Polylines out;
+    private int element;
+    private double left;
+    private boolean on;
+    private boolean dashOpen, dashPending;
+    private float pendingX, pendingY, pendingDistance;
+    private boolean welding, welded;
+
+    /** Dashes the polylines into the polylines of this dasher, valid until its next call. */
+    public Polylines dash(Polylines polylines, float[] dashes, float offset) {
+        dash(polylines, dashes, offset, null, output);
+        return output;
+    }
+
+    /**
+     * Dashes the polylines into {@code out}, cleared first.
+     *
+     * @param dashes the lengths, dash then gap, in the units of the polylines; {@code null} or empty: solid
+     * @param offset where the pattern starts along each subpath; any finite value
+     * @param name   what the WARNING of too many dashes names, or {@code null}
+     * @throws IllegalArgumentException when the polylines or {@code out} is {@code null}, both are the same, or the
+     *                                  offset is not finite
+     */
+    public void dash(Polylines polylines, float[] dashes, float offset, String name, Polylines out) {
+        if (polylines == null || out == null)
+            throw new IllegalArgumentException("The polylines of a dash and its output can't be null");
+        if (polylines == out)
+            throw new IllegalArgumentException("The polylines of a dash can't be its output");
+        if (!Float.isFinite(offset))
+            throw new IllegalArgumentException("The offset of a dash must be finite: " + offset);
+        out.clear();
+        if (!loadPattern(dashes)) {
+            out.addAll(polylines);
+            return;
+        }
+        long count = dashCount(polylines);
+        if (count > MAX_DASHES) {
+            Logger.Warn(Logger.CATEGORY_GL, "The dashes of " + (name != null ? name : "a line") + " would be "
+                    + count + ", more than " + MAX_DASHES + ": drawn solid");
+            out.addAll(polylines);
+            return;
+        }
+        this.out = out;
+        double phase = offset % patternLength;
+        if (phase < 0)
+            phase += patternLength;
+        for (int s = 0; s < polylines.subpathCount(); s++)
+            dashSubpath(polylines, s, phase);
+        this.out = null;
+    }
+
+    // False when the line is solid
+    private boolean loadPattern(float[] dashes) {
+        if (dashes == null || dashes.length == 0)
+            return false;
+        double sum = 0;
+        for (float length : dashes) {
+            if (!(length >= 0) || Float.isInfinite(length))
+                return false;
+            sum += length;
+        }
+        if (!(sum > 0))
+            return false;
+        patternCount = dashes.length % 2 == 0 ? dashes.length : dashes.length * 2;
+        if (pattern.length < patternCount)
+            pattern = new float[patternCount];
+        for (int i = 0; i < patternCount; i++)
+            pattern[i] = dashes[i % dashes.length];
+        patternLength = dashes.length % 2 == 0 ? sum : sum * 2;
+        return true;
+    }
+
+    // Upper bound of the dashes: a dash per dash of the pattern started along each subpath
+    private long dashCount(Polylines polylines) {
+        int dashesPerPattern = patternCount / 2;
+        long count = 0;
+        for (int s = 0; s < polylines.subpathCount(); s++)
+            count += ((long) Math.ceil(polylines.length(s) / patternLength) + 1) * dashesPerPattern;
+        return count;
+    }
+
+    private void dashSubpath(Polylines polylines, int subpath, double phase) {
+        int start = polylines.start(subpath), count = polylines.pointCount(subpath);
+        boolean closed = polylines.isClosed(subpath);
+        if (count < 2)
+            return;
+        // The element of the pattern at the start of the subpath
+        element = 0;
+        while (phase >= pattern[element]) {
+            phase -= pattern[element];
+            element = (element + 1) % patternCount;
+        }
+        left = pattern[element] - phase;
+        on = element % 2 == 0;
+        dashOpen = false;
+        dashPending = false;
+        welding = false;
+        welded = false;
+
+        double firstLeft = left;
+        boolean firstOn = on;
+        if (closed && firstOn && firstLeft >= polylines.length(subpath)) {
+            // A single dash around the whole subpath: kept closed
+            out.beginSubpath(polylines.distance(start));
+            for (int i = start; i < start + count; i++)
+                out.addPoint(polylines.x(i), polylines.y(i), polylines.isSmooth(i));
+            out.endSubpath(true);
+            return;
+        }
+        // On a closed subpath, the first dash is drawn last, welded to the last one when it reaches the start
+        if (on && !closed)
+            startDash(polylines.x(start), polylines.y(start), polylines.distance(start));
+
+        int segments = closed ? count : count - 1;
+        for (int i = 0; i < segments; i++) {
+            int a = start + i, b = start + (i + 1) % count;
+            boolean closing = closed && i == count - 1;
+            float bDistance = closing ? polylines.distance(start) + polylines.length(subpath) : polylines.distance(b);
+            // A dash that reaches the start point is not ended there: welded to the first one
+            segment(polylines.x(a), polylines.y(a), polylines.x(b), polylines.y(b), polylines.distance(a), bDistance,
+                    polylines.isSmooth(b), closing && firstOn);
+        }
+
+        if (closed && firstOn) {
+            // The last dash goes on through the start point for the length of the first one, or the first is alone
+            if (!dashOpen)
+                startDash(polylines.x(start), polylines.y(start), polylines.distance(start));
+            left = firstLeft;
+            on = true;
+            welding = true;
+            float base = polylines.length(subpath);
+            for (int i = 0; i < count - 1 && !welded; i++) {
+                int a = start + i, b = start + i + 1;
+                segment(polylines.x(a), polylines.y(a), polylines.x(b), polylines.y(b), base + polylines.distance(a),
+                        base + polylines.distance(b), polylines.isSmooth(b), false);
+            }
+        }
+        endDash();
+    }
+
+    // Walks the pattern along the segment from a to b, at the distances aDistance and bDistance of the line; with
+    // openEnd, an element that ends exactly at b goes on past it
+    private void segment(float ax, float ay, float bx, float by, float aDistance, float bDistance, boolean bSmooth,
+                         boolean openEnd) {
+        double length = Math.hypot((double) bx - ax, (double) by - ay);
+        double t = 0;
+        while (openEnd ? length - t > left : length - t >= left) {
+            t += left;
+            double f = length > 0 ? t / length : 1;
+            float x = (float) (ax + (bx - ax) * f), y = (float) (ay + (by - ay) * f);
+            float distance = (float) (aDistance + (bDistance - aDistance) * f);
+            if (on) {
+                addDashPoint(x, y, false);
+                endDash();
+                if (welding) {
+                    welded = true;
+                    return;
+                }
+            }
+            element = (element + 1) % patternCount;
+            left = pattern[element];
+            on = element % 2 == 0;
+            if (on)
+                startDash(x, y, distance);
+        }
+        left -= length - t;
+        if (on)
+            addDashPoint(bx, by, bSmooth);
+    }
+
+    // The dash starts at a point, begun in the output with its second point: a dash of length 0 is never drawn
+    private void startDash(float x, float y, float distance) {
+        dashPending = true;
+        pendingX = x;
+        pendingY = y;
+        pendingDistance = distance;
+    }
+
+    private void addDashPoint(float x, float y, boolean smooth) {
+        if (dashPending) {
+            if (x == pendingX && y == pendingY)
+                return;
+            out.beginSubpath(pendingDistance);
+            out.addPoint(pendingX, pendingY, false);
+            dashPending = false;
+            dashOpen = true;
+        }
+        if (dashOpen)
+            out.addPoint(x, y, smooth);
+    }
+
+    private void endDash() {
+        if (dashOpen)
+            out.endSubpath(false);
+        dashOpen = false;
+        dashPending = false;
+    }
+}
