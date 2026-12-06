@@ -203,6 +203,20 @@ class SVGDataLoaderTest {
     }
 
     @Test
+    void aCancelledPreloadDropsTheTreeRead() {
+        SVGData data = new SVGData("badge", "icons/badge.svg");
+        data.setDocument(SVGReader.read("<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'/>"));
+        data.internCancelPreload();
+        assertNull(data.document());
+
+        // The fallback keeps its generated document
+        SVGData fallback = SVGData.fallback();
+        assertTrue(fallback.internLoad());
+        fallback.internCancelPreload();
+        assertNotNull(fallback.document());
+    }
+
+    @Test
     void theLoaderIsInTheOptionalLoaders() {
         assertTrue(LibraryLoaders.all().stream().anyMatch(loader -> loader instanceof SVGDataLoader));
         assertNull(new SVGDataLoader().filterFile("icons/a.png"));

@@ -53,6 +53,13 @@ public final class SVGData extends SingleSourceDataType {
         document = null;
     }
 
+    // Read but no longer wanted before being loaded: the tree read by the loader is not kept
+    @Override
+    protected void internCancelPreload() {
+        if (!generated)
+            document = null;
+    }
+
     @Override
     protected DataType createReloadCopy() {
         return generated ? null : new SVGData(getDataName(), path());
