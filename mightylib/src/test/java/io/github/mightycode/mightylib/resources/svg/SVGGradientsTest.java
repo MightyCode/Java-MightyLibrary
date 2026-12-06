@@ -115,6 +115,25 @@ class SVGGradientsTest {
     }
 
     @Test
+    void stopsInheritTheStopColorOfTheirGradient() {
+        SVGDocument document = read("<linearGradient id='g' stop-color='red' stop-opacity='0.5'>"
+                + "<stop offset='0' stop-color='inherit' stop-opacity='inherit'/>"
+                + "<stop offset='1' style='stop-color: inherit'/></linearGradient>"
+                + "<linearGradient id='h' color='lime' stop-color='currentColor'>"
+                + "<stop offset='0' stop-color='inherit'/><stop offset='1'/></linearGradient>");
+        SVGGradient gradient = document.gradient("g");
+        assertEquals(0xFF0000FF, gradient.stopColor(0));
+        assertEquals(0.5f, gradient.stopOpacity(0), EPSILON);
+        assertEquals(0xFF0000FF, gradient.stopColor(1));
+        // Not inherited without the keyword
+        assertEquals(1, gradient.stopOpacity(1), EPSILON);
+        // currentColor of the gradient: its own color
+        SVGGradient other = document.gradient("h");
+        assertEquals(0x00FF00FF, other.stopColor(0));
+        assertEquals(0x000000FF, other.stopColor(1));
+    }
+
+    @Test
     void paintsOfFewStopsAndFallbacks() {
         SVGDocument document = read("<linearGradient id='none'/>"
                 + "<linearGradient id='one'><stop stop-color='red' stop-opacity='0.5'/></linearGradient>"

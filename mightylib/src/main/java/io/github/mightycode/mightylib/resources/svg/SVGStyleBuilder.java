@@ -206,11 +206,11 @@ final class SVGStyleBuilder {
                 fontSize = from.fontSize();
                 break;
             case "stop-color":
-                stopColor = 0x000000FF;
+                stopColor = from.stopColor();
                 stopCurrentColor = false;
                 break;
             case "stop-opacity":
-                stopOpacity = 1;
+                stopOpacity = from.stopOpacity();
                 break;
             default:
                 break;
@@ -584,7 +584,7 @@ final class SVGStyleBuilder {
         SVGClipPath clip = clipPath instanceof String ? resolver.clipPath((String) clipPath) : (SVGClipPath) clipPath;
         return new SVGStyle(fillPaint, fillOpacity, fillRule, strokePaint, strokeOpacity, resolve(strokeWidth),
                 join, cap, miterLimit, dashes(), resolve(dashOffset), nonScaling, color, clip, clipRule,
-                strokeBeforeFill, opacity, displayed, visible, fontSize);
+                strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor(), stopOpacity);
     }
 
     private float resolve(Object length) {

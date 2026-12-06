@@ -32,12 +32,15 @@ public final class SVGStyle {
     private final boolean displayed;
     private final boolean visible;
     private final float fontSize;
+    // Not inherited, kept for "inherit" in a <stop>: its color (currentColor resolved) and opacity
+    private final int stopColor;
+    private final float stopOpacity;
 
     SVGStyle(SVGPaint fill, float fillOpacity, ESVGFillRule fillRule, SVGPaint stroke, float strokeOpacity,
              float strokeWidth, EStrokeJoin strokeLineJoin, EStrokeCap strokeLineCap, float strokeMiterLimit,
              float[] strokeDashArray, float strokeDashOffset, boolean nonScalingStroke, int color,
              SVGClipPath clipPath, ESVGFillRule clipRule, boolean strokeBeforeFill, float opacity, boolean displayed,
-             boolean visible, float fontSize) {
+             boolean visible, float fontSize, int stopColor, float stopOpacity) {
         this.fill = fill;
         this.fillOpacity = fillOpacity;
         this.fillRule = fillRule;
@@ -58,18 +61,20 @@ public final class SVGStyle {
         this.displayed = displayed;
         this.visible = visible;
         this.fontSize = fontSize;
+        this.stopColor = stopColor;
+        this.stopOpacity = stopOpacity;
     }
 
     // Initial values of every property, the parent style of the root
     static final SVGStyle INITIAL = new SVGStyle(SVGPaint.BLACK, 1, ESVGFillRule.NON_ZERO, SVGPaint.NONE, 1, 1,
             EStrokeJoin.MITER, EStrokeCap.BUTT, 4, null, 0, false, 0x000000FF, null, ESVGFillRule.NON_ZERO,
-            false, 1, true, true, 16);
+            false, 1, true, true, 16, 0x000000FF, 1);
 
     // The same style without its clip path (a clip path that cuts nothing)
     SVGStyle withoutClipPath() {
         return new SVGStyle(fill, fillOpacity, fillRule, stroke, strokeOpacity, strokeWidth, strokeLineJoin,
                 strokeLineCap, strokeMiterLimit, strokeDashArray, strokeDashOffset, nonScalingStroke, color, null,
-                clipRule, strokeBeforeFill, opacity, displayed, visible, fontSize);
+                clipRule, strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor, stopOpacity);
     }
 
     /** Paint inside the shape, black by default. */
@@ -181,6 +186,15 @@ public final class SVGStyle {
     // Computed font size, for the em and ex units of the children
     float fontSize() {
         return fontSize;
+    }
+
+    // Computed stop-color and stop-opacity, for a <stop> child that inherits them
+    int stopColor() {
+        return stopColor;
+    }
+
+    float stopOpacity() {
+        return stopOpacity;
     }
 
     /** The properties that differ from their initial value, as in CSS ("fill: #ff0000ff; stroke-width: 2"). */
