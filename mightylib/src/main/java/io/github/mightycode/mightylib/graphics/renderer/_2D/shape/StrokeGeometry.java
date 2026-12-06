@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 import org.apiguardian.api.API;
 import org.joml.Vector2f;
 
+import java.util.Arrays;
+
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
@@ -11,7 +13,12 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  * anti-aliasing (0 without it). For the coverage, each vertex also gives:
  * - side: -1 or 1 on the edges of the line, 0 on its center line; |side| * (halfWidth + fringe) - halfWidth is the
  *   distance beyond the edge across the line, linear in each triangle;
- * - along: the distance beyond the end of a cap, along * (halfWidth, fringe) (dot product), -fringe elsewhere.
+ * - along: the distance beyond the end of a cap, along * (halfWidth, fringe) (dot product), -fringe elsewhere;
+ * - distance: the distance along the line of the point the vertex is built around (from the first point of its
+ *   polyline, or the distances of the given polylines), for dashes or a line drawn progressively in a shader. On a
+ *   closed line, the vertices around its first point are at the distance of that point.
+ * <p>
+ * Several polylines go into one geometry through a {@link Builder}.
  */
 @API(status = EXPERIMENTAL)
 public final class StrokeGeometry {
@@ -24,16 +31,18 @@ public final class StrokeGeometry {
     private final float[] sides;
     private final float[] alongs;
     private final float[] limits;
+    private final float[] distances;
     private final int[] indices;
 
     StrokeGeometry(float[] bases, float[] extrusions, float[] fringes, float[] sides, float[] alongs, float[] limits,
-                   int[] indices) {
+                   float[] distances, int[] indices) {
         this.bases = bases;
         this.extrusions = extrusions;
         this.fringes = fringes;
         this.sides = sides;
         this.alongs = alongs;
         this.limits = limits;
+        this.distances = distances;
         this.indices = indices;
     }
 
@@ -61,6 +70,9 @@ public final class StrokeGeometry {
     public float[] alongs() { return alongs.clone(); }
 
     public float[] limits() { return limits.clone(); }
+
+    /** Copy of the distance along the line of each vertex (1 float per vertex). */
+    public float[] distances() { return distances.clone(); }
 
     public int[] indices() { return indices.clone(); }
 
@@ -96,5 +108,136 @@ public final class StrokeGeometry {
         return new Vector2f(
                 bases[vertex * 2] + extrusions[vertex * 2] * scale + fringes[vertex * 2] * fringe,
                 bases[vertex * 2 + 1] + extrusions[vertex * 2 + 1] * scale + fringes[vertex * 2 + 1] * fringe);
+    }
+
+    /**
+     * Gathers the strokes of several polylines into one geometry, their indices shifted by the vertices before them
+     * ({@link Stroker#stroke(float[], boolean[], int, int, boolean, EStrokeJoin, EStrokeCap, EStrokeCap, float,
+     * Builder)}). Reusable: {@link #clear()} keeps its arrays, so stroking again at the same size allocates nothing
+     * but the geometry {@link #build()} makes. Not thread-safe.
+     */
+    public static final class Builder {
+        final FloatList bases = new FloatList();
+        final FloatList extrusions = new FloatList();
+        final FloatList fringes = new FloatList();
+        final FloatList sides = new FloatList();
+        final FloatList alongs = new FloatList();
+        final FloatList limits = new FloatList();
+        final FloatList distances = new FloatList();
+        private int[] indices = new int[96];
+        private int indexCount;
+
+        // Scratch of Stroker: the cleaned points of the polyline being stroked and its segments
+        float[] pointX = new float[16];
+        float[] pointY = new float[16];
+        boolean[] pointSmooth = new boolean[16];
+        float[] pointDistance = new float[16];
+        float[] directionX = new float[16];
+        float[] directionY = new float[16];
+        float[] segmentLength = new float[16];
+        int[] startLeft = new int[16];
+        int[] startRight = new int[16];
+        int[] endLeft = new int[16];
+        int[] endRight = new int[16];
+        // Distance of the vertices added now (that of the point they are built around)
+        float distance;
+
+        /** Removes every vertex and triangle; keeps the arrays. */
+        public Builder clear() {
+            bases.clear();
+            extrusions.clear();
+            fringes.clear();
+            sides.clear();
+            alongs.clear();
+            limits.clear();
+            distances.clear();
+            indexCount = 0;
+            return this;
+        }
+
+        public int vertexCount() {
+            return sides.size();
+        }
+
+        public int indexCount() {
+            return indexCount;
+        }
+
+        public boolean isEmpty() {
+            return indexCount == 0;
+        }
+
+        /** The geometry of every polyline added since the last {@link #clear()}, in new arrays. */
+        public StrokeGeometry build() {
+            return new StrokeGeometry(bases.toArray(), extrusions.toArray(), fringes.toArray(), sides.toArray(),
+                    alongs.toArray(), limits.toArray(), distances.toArray(), Arrays.copyOf(indices, indexCount));
+        }
+
+        // Room for the points of a polyline (and its segments, one more when closed)
+        void ensurePoints(int count) {
+            if (count <= pointX.length)
+                return;
+            int capacity = Math.max(count, pointX.length * 2);
+            pointX = Arrays.copyOf(pointX, capacity);
+            pointY = Arrays.copyOf(pointY, capacity);
+            pointSmooth = Arrays.copyOf(pointSmooth, capacity);
+            pointDistance = Arrays.copyOf(pointDistance, capacity);
+            directionX = Arrays.copyOf(directionX, capacity);
+            directionY = Arrays.copyOf(directionY, capacity);
+            segmentLength = Arrays.copyOf(segmentLength, capacity);
+            startLeft = Arrays.copyOf(startLeft, capacity);
+            startRight = Arrays.copyOf(startRight, capacity);
+            endLeft = Arrays.copyOf(endLeft, capacity);
+            endRight = Arrays.copyOf(endRight, capacity);
+        }
+
+        int vertex(float baseX, float baseY, float extrusionX, float extrusionY, float fringeX, float fringeY,
+                   float side, float alongWidth, float alongFringe, float limit) {
+            bases.add(baseX, baseY);
+            extrusions.add(extrusionX, extrusionY);
+            fringes.add(fringeX, fringeY);
+            sides.add(side);
+            alongs.add(alongWidth, alongFringe);
+            limits.add(limit);
+            distances.add(distance);
+            return sides.size() - 1;
+        }
+
+        void triangle(int a, int b, int c) {
+            if (indexCount + 3 > indices.length)
+                indices = Arrays.copyOf(indices, Math.max(indexCount + 3, indices.length * 2));
+            indices[indexCount++] = a;
+            indices[indexCount++] = b;
+            indices[indexCount++] = c;
+        }
+    }
+
+    // A growing array of floats without boxing
+    static final class FloatList {
+        private float[] values = new float[64];
+        private int size;
+
+        void add(float value) {
+            if (size == values.length)
+                values = Arrays.copyOf(values, values.length * 2);
+            values[size++] = value;
+        }
+
+        void add(float first, float second) {
+            add(first);
+            add(second);
+        }
+
+        int size() {
+            return size;
+        }
+
+        void clear() {
+            size = 0;
+        }
+
+        float[] toArray() {
+            return Arrays.copyOf(values, size);
+        }
     }
 }

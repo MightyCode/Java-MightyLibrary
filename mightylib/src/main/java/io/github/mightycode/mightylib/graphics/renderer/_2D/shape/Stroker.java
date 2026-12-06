@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.path.Polylines;
 import org.apiguardian.api.API;
 import org.joml.Vector2f;
 
@@ -17,18 +18,25 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  * Repeated points are ignored; a turn back on the same line (U-turn) gets a round fan with the round join, nothing
  * with the others; the inner side of a join is limited to half the shorter of its segments (a line wider than its
  * segments shows it). A miter longer than miterLimit times the width becomes a bevel (like SVG).
+ * <p>
+ * A smooth point (inside a flattened curve, {@link Polylines#isSmooth(int)}) follows the curve whatever the join asked:
+ * a miter for a small turn, a round join for a sharper one (a tight curve or a cusp), never a bevel nor a long miter.
+ * Several polylines go into one geometry through a {@link StrokeGeometry.Builder}, without allocating per point.
  */
 @API(status = EXPERIMENTAL)
 public final class Stroker {
     public static final float DEFAULT_MITER_LIMIT = 4f;
     // Angle of a step of the round joins and caps: the arc is off by 0.5 % of the half width at most
     static final double ROUND_STEP = Math.PI / 16;
+    // A smooth point turning by less than a step of the round joins gets a miter (as close to the arc as a step)
+    private static final float SMOOTH_MITER_COS_HALF = (float) Math.cos(ROUND_STEP / 2);
     // Points closer than this are the same one
     private static final float SAME_POINT = 1e-5f;
     // Below this sine, two segments are on the same line (straight on or U-turn)
     private static final float STRAIGHT = 1e-4f;
 
-    private static final float[] INTERIOR = {0f, -1f};
+    private static final float INTERIOR_WIDTH = 0f;
+    private static final float INTERIOR_FRINGE = -1f;
 
     private Stroker() {}
 
@@ -47,16 +55,72 @@ public final class Stroker {
      */
     public static StrokeGeometry stroke(List<Vector2f> points, boolean closed, EStrokeJoin join, EStrokeCap startCap,
                                         EStrokeCap endCap, float miterLimit) {
-        if (points == null || join == null || startCap == null || endCap == null)
+        if (points == null)
             throw new IllegalArgumentException("The points, the join and the caps of a stroke can't be null");
+        checkStyle(join, startCap, endCap);
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        builder.ensurePoints(points.size() + 1);
+        int count = 0;
+        for (Vector2f point : points)
+            count = addPoint(builder, count, point.x, point.y, false, 0);
+        count = closeLoop(builder, count, closed);
+        measure(builder, count);
+        strokeClean(builder, count, closed, join, startCap, endCap, miterLimit);
+        return builder.build();
+    }
 
-        List<Vector2f> clean = cleanPoints(points, closed);
-        if (clean.size() < 2)
-            return new Builder(clean, false, join, startCap, endCap, miterLimit).geometry();
+    /**
+     * Adds the stroke of a polyline to {@code into}: {@code count} points from point {@code start} of
+     * {@code coordinates} (x then y of each point). The distances of its vertices start at 0 on its first point.
+     *
+     * @param smooth     the points inside a curve (indexed like the points: {@code smooth[start]} for the first one),
+     *                   or {@code null} when none is
+     * @param closed     the last point is joined to the first one, no cap
+     * @param startCap   cap of the first point of an open polyline
+     * @param endCap     cap of the last point of an open polyline
+     */
+    public static void stroke(float[] coordinates, boolean[] smooth, int start, int count, boolean closed,
+                              EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap, float miterLimit,
+                              StrokeGeometry.Builder into) {
+        if (coordinates == null || into == null)
+            throw new IllegalArgumentException("The coordinates and the builder of a stroke can't be null");
+        checkStyle(join, startCap, endCap);
+        if (start < 0 || count < 0 || (start + count) * 2 > coordinates.length
+                || (smooth != null && start + count > smooth.length))
+            throw new IndexOutOfBoundsException("Points " + start + " to " + (start + count) + " out of the arrays");
+        into.ensurePoints(count + 1);
+        int clean = 0;
+        for (int i = start; i < start + count; i++)
+            clean = addPoint(into, clean, coordinates[i * 2], coordinates[i * 2 + 1], smooth != null && smooth[i], 0);
+        clean = closeLoop(into, clean, closed);
+        measure(into, clean);
+        strokeClean(into, clean, closed, join, startCap, endCap, miterLimit);
+    }
 
-        Builder builder = new Builder(clean, closed && clean.size() >= 3, join, startCap, endCap, miterLimit);
-        builder.build();
-        return builder.geometry();
+    /**
+     * Adds the stroke of every subpath of the polylines to {@code into}, each closed or open as its subpath, with the
+     * smooth points and the distances of the polylines.
+     *
+     * @param startCap   cap of the first point of each open subpath
+     * @param endCap     cap of the last point of each open subpath
+     */
+    public static void stroke(Polylines polylines, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap,
+                              float miterLimit, StrokeGeometry.Builder into) {
+        if (polylines == null || into == null)
+            throw new IllegalArgumentException("The polylines and the builder of a stroke can't be null");
+        checkStyle(join, startCap, endCap);
+        for (int subpath = 0; subpath < polylines.subpathCount(); subpath++) {
+            int first = polylines.start(subpath);
+            int count = polylines.pointCount(subpath);
+            boolean closed = polylines.isClosed(subpath);
+            into.ensurePoints(count + 1);
+            int clean = 0;
+            for (int i = first; i < first + count; i++)
+                clean = addPoint(into, clean, polylines.x(i), polylines.y(i), polylines.isSmooth(i),
+                        polylines.distance(i));
+            clean = closeLoop(into, clean, closed);
+            strokeClean(into, clean, closed, join, startCap, endCap, miterLimit);
+        }
     }
 
     // Without the repeated points (consecutive ones, and the last one equal to the first of a closed line)
@@ -75,57 +139,99 @@ public final class Stroker {
         return clean;
     }
 
-    private static final class Builder {
-        private final List<Vector2f> points;
+    private static void checkStyle(EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap) {
+        if (join == null || startCap == null || endCap == null)
+            throw new IllegalArgumentException("The points, the join and the caps of a stroke can't be null");
+    }
+
+    private static float distance(float x0, float y0, float x1, float y1) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        return (float) Math.sqrt(dx * dx + dy * dy);
+    }
+
+    // Adds a point to the scratch of the builder unless it repeats the last one (which then stays smooth only if
+    // both are); the new count
+    private static int addPoint(StrokeGeometry.Builder b, int count, float x, float y, boolean smooth,
+                                float distance) {
+        if (count > 0 && distance(b.pointX[count - 1], b.pointY[count - 1], x, y) <= SAME_POINT) {
+            b.pointSmooth[count - 1] &= smooth;
+            return count;
+        }
+        b.pointX[count] = x;
+        b.pointY[count] = y;
+        b.pointSmooth[count] = smooth;
+        b.pointDistance[count] = distance;
+        return count + 1;
+    }
+
+    // Drops the last points of a closed line equal to its first one; the new count
+    private static int closeLoop(StrokeGeometry.Builder b, int count, boolean closed) {
+        if (!closed)
+            return count;
+        while (count > 1 && distance(b.pointX[count - 1], b.pointY[count - 1], b.pointX[0], b.pointY[0])
+                <= SAME_POINT) {
+            b.pointSmooth[0] &= b.pointSmooth[count - 1];
+            count--;
+        }
+        return count;
+    }
+
+    // Distances of the points along the line from its first point
+    private static void measure(StrokeGeometry.Builder b, int count) {
+        double along = 0;
+        for (int i = 0; i < count; i++) {
+            if (i > 0)
+                along += Math.hypot(b.pointX[i] - b.pointX[i - 1], b.pointY[i] - b.pointY[i - 1]);
+            b.pointDistance[i] = (float) along;
+        }
+    }
+
+    // The stroke of the count cleaned points held by the scratch of the builder
+    private static void strokeClean(StrokeGeometry.Builder b, int count, boolean closed, EStrokeJoin join,
+                                    EStrokeCap startCap, EStrokeCap endCap, float miterLimit) {
+        if (count < 2)
+            return;
+        new Line(b, count, closed && count >= 3, join, startCap, endCap, miterLimit).build();
+    }
+
+    // The stroke of one polyline: its points and segments are in the scratch arrays of the builder
+    private static final class Line {
+        private final StrokeGeometry.Builder b;
+        private final int count;
         private final boolean loop;
         private final EStrokeJoin join;
         private final EStrokeCap startCap;
         private final EStrokeCap endCap;
         private final float miterLimit;
-
         private final int segmentCount;
-        private final Vector2f[] directions;
-        private final Vector2f[] normals;
-        private final float[] lengths;
-        // Left (side 1) and right (side -1) vertices at the start and at the end of each segment
-        private final int[][] starts;
-        private final int[][] ends;
 
-        private final FloatList bases = new FloatList();
-        private final FloatList extrusions = new FloatList();
-        private final FloatList fringes = new FloatList();
-        private final FloatList sides = new FloatList();
-        private final FloatList alongs = new FloatList();
-        private final FloatList limits = new FloatList();
-        private final List<Integer> indices = new ArrayList<>();
-
-        Builder(List<Vector2f> points, boolean loop, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap,
-                float miterLimit) {
-            this.points = points;
+        Line(StrokeGeometry.Builder b, int count, boolean loop, EStrokeJoin join, EStrokeCap startCap,
+             EStrokeCap endCap, float miterLimit) {
+            this.b = b;
+            this.count = count;
             this.loop = loop;
             this.join = join;
             this.startCap = startCap;
             this.endCap = endCap;
             this.miterLimit = miterLimit;
-
-            segmentCount = points.size() < 2 ? 0 : (loop ? points.size() : points.size() - 1);
-            directions = new Vector2f[segmentCount];
-            normals = new Vector2f[segmentCount];
-            lengths = new float[segmentCount];
-            starts = new int[segmentCount][];
-            ends = new int[segmentCount][];
+            segmentCount = loop ? count : count - 1;
 
             for (int i = 0; i < segmentCount; ++i) {
-                Vector2f edge = new Vector2f(points.get((i + 1) % points.size())).sub(points.get(i));
-                lengths[i] = edge.length();
-                directions[i] = edge.div(lengths[i]);
-                normals[i] = new Vector2f(-directions[i].y, directions[i].x);
+                int next = (i + 1) % count;
+                float edgeX = b.pointX[next] - b.pointX[i];
+                float edgeY = b.pointY[next] - b.pointY[i];
+                float length = (float) Math.sqrt(edgeX * edgeX + edgeY * edgeY);
+                float inverse = 1f / length;
+                b.segmentLength[i] = length;
+                b.directionX[i] = edgeX * inverse;
+                b.directionY[i] = edgeY * inverse;
             }
         }
 
         void build() {
-            int count = points.size();
             for (int j = 0; j < count; ++j) {
+                b.distance = b.pointDistance[j];
                 if (!loop && j == 0)
                     cap(0, true);
                 else if (!loop && j == count - 1)
@@ -135,38 +241,43 @@ public final class Stroker {
             }
 
             for (int i = 0; i < segmentCount; ++i) {
-                int startLeft = starts[i][0];
-                int startRight = starts[i][1];
-                int endLeft = ends[i][0];
-                int endRight = ends[i][1];
-                triangle(startLeft, startRight, endRight);
-                triangle(startLeft, endRight, endLeft);
+                int startLeft = b.startLeft[i];
+                int startRight = b.startRight[i];
+                int endLeft = b.endLeft[i];
+                int endRight = b.endRight[i];
+                b.triangle(startLeft, startRight, endRight);
+                b.triangle(startLeft, endRight, endLeft);
             }
         }
 
         private void cap(int segment, boolean atStart) {
-            Vector2f base = atStart ? points.get(0) : points.get(points.size() - 1);
-            Vector2f normal = normals[segment];
-            Vector2f outward = new Vector2f(directions[segment]);
-            if (atStart)
-                outward.negate();
+            int point = atStart ? 0 : count - 1;
+            float baseX = b.pointX[point];
+            float baseY = b.pointY[point];
+            float normalX = -b.directionY[segment];
+            float normalY = b.directionX[segment];
+            float outwardX = atStart ? -b.directionX[segment] : b.directionX[segment];
+            float outwardY = atStart ? -b.directionY[segment] : b.directionY[segment];
 
-            int left = vertex(base, normal.x, normal.y, 1f, StrokeGeometry.NO_LIMIT);
-            int right = vertex(base, -normal.x, -normal.y, -1f, StrokeGeometry.NO_LIMIT);
-            if (atStart)
-                starts[segment] = new int[]{left, right};
-            else
-                ends[segment] = new int[]{left, right};
+            int left = vertex(baseX, baseY, normalX, normalY, 1f, StrokeGeometry.NO_LIMIT);
+            int right = vertex(baseX, baseY, -normalX, -normalY, -1f, StrokeGeometry.NO_LIMIT);
+            if (atStart) {
+                b.startLeft[segment] = left;
+                b.startRight[segment] = right;
+            } else {
+                b.endLeft[segment] = left;
+                b.endRight[segment] = right;
+            }
 
             EStrokeCap cap = atStart ? startCap : endCap;
             switch (cap) {
                 case ROUND:
                     // Half disk from the left edge through the outward direction to the right edge
-                    fan(base, normal, outward, Math.PI, 1f);
+                    fan(baseX, baseY, normalX, normalY, outwardX, outwardY, Math.PI, 1f);
                     break;
                 case BUTT:
                 case SQUARE:
-                    flatCap(base, normal, outward, cap == EStrokeCap.SQUARE);
+                    flatCap(baseX, baseY, normalX, normalY, outwardX, outwardY, cap == EStrokeCap.SQUARE);
                     break;
                 default:
                     throw new IllegalStateException("Unknown cap " + cap);
@@ -174,57 +285,76 @@ public final class Stroker {
         }
 
         // The end piece of a butt (one fringe long) or square (half width and one fringe long) cap, faded along
-        private void flatCap(Vector2f base, Vector2f normal, Vector2f outward, boolean square) {
+        private void flatCap(float baseX, float baseY, float normalX, float normalY, float outwardX, float outwardY,
+                             boolean square) {
             float extension = square ? 1f : 0f;
-            float[] inner = {-extension, -0.5f};
-            float[] outer = {0f, 0.5f};
+            float innerWidth = -extension;
+            float innerFringe = -0.5f;
+            float outerWidth = 0f;
+            float outerFringe = 0.5f;
 
-            int innerLeft = vertex(base, normal.x, normal.y, 0f, 0f, 1f, inner, StrokeGeometry.NO_LIMIT);
-            int innerRight = vertex(base, -normal.x, -normal.y, 0f, 0f, -1f, inner, StrokeGeometry.NO_LIMIT);
+            int innerLeft = b.vertex(baseX, baseY, normalX, normalY, 0f, 0f, 1f, innerWidth, innerFringe,
+                    StrokeGeometry.NO_LIMIT);
+            int innerRight = b.vertex(baseX, baseY, -normalX, -normalY, 0f, 0f, -1f, innerWidth, innerFringe,
+                    StrokeGeometry.NO_LIMIT);
             int outerLeft;
             int outerRight;
             if (square) {
-                outerLeft = vertex(base, normal.x + outward.x, normal.y + outward.y, 0f, 0f, 1f, outer,
-                        StrokeGeometry.NO_LIMIT);
-                outerRight = vertex(base, -normal.x + outward.x, -normal.y + outward.y, 0f, 0f, -1f, outer,
-                        StrokeGeometry.NO_LIMIT);
+                outerLeft = b.vertex(baseX, baseY, normalX + outwardX, normalY + outwardY, 0f, 0f, 1f, outerWidth,
+                        outerFringe, StrokeGeometry.NO_LIMIT);
+                outerRight = b.vertex(baseX, baseY, -normalX + outwardX, -normalY + outwardY, 0f, 0f, -1f,
+                        outerWidth, outerFringe, StrokeGeometry.NO_LIMIT);
             } else {
-                outerLeft = vertex(base, normal.x, normal.y, outward.x, outward.y, 1f, outer, StrokeGeometry.NO_LIMIT);
-                outerRight = vertex(base, -normal.x, -normal.y, outward.x, outward.y, -1f, outer,
+                outerLeft = b.vertex(baseX, baseY, normalX, normalY, outwardX, outwardY, 1f, outerWidth, outerFringe,
                         StrokeGeometry.NO_LIMIT);
+                outerRight = b.vertex(baseX, baseY, -normalX, -normalY, outwardX, outwardY, -1f, outerWidth,
+                        outerFringe, StrokeGeometry.NO_LIMIT);
             }
 
-            triangle(innerLeft, innerRight, outerRight);
-            triangle(innerLeft, outerRight, outerLeft);
+            b.triangle(innerLeft, innerRight, outerRight);
+            b.triangle(innerLeft, outerRight, outerLeft);
         }
 
         private void join(int pointIndex, int previous, int next) {
-            Vector2f base = points.get(pointIndex);
-            Vector2f d1 = directions[previous];
-            Vector2f d2 = directions[next];
-            Vector2f n1 = normals[previous];
-            Vector2f n2 = normals[next];
-            float cross = d1.x * d2.y - d1.y * d2.x;
-            float dot = d1.dot(d2);
+            float baseX = b.pointX[pointIndex];
+            float baseY = b.pointY[pointIndex];
+            boolean smooth = b.pointSmooth[pointIndex];
+            float d1x = b.directionX[previous];
+            float d1y = b.directionY[previous];
+            float d2x = b.directionX[next];
+            float d2y = b.directionY[next];
+            float n1x = -d1y;
+            float n1y = d1x;
+            float n2x = -d2y;
+            float n2y = d2x;
+            float cross = d1x * d2y - d1y * d2x;
+            float dot = d1x * d2x + d1y * d2y;
 
             if (Math.abs(cross) < STRAIGHT && dot > 0) {
                 // Straight on: the two segments share their vertices
-                Vector2f normal = new Vector2f(n1).add(n2).normalize();
-                int left = vertex(base, normal.x, normal.y, 1f, StrokeGeometry.NO_LIMIT);
-                int right = vertex(base, -normal.x, -normal.y, -1f, StrokeGeometry.NO_LIMIT);
-                ends[previous] = new int[]{left, right};
-                starts[next] = new int[]{left, right};
+                float sumX = n1x + n2x;
+                float sumY = n1y + n2y;
+                float inverse = 1f / (float) Math.sqrt(sumX * sumX + sumY * sumY);
+                float normalX = sumX * inverse;
+                float normalY = sumY * inverse;
+                int left = vertex(baseX, baseY, normalX, normalY, 1f, StrokeGeometry.NO_LIMIT);
+                int right = vertex(baseX, baseY, -normalX, -normalY, -1f, StrokeGeometry.NO_LIMIT);
+                b.endLeft[previous] = left;
+                b.endRight[previous] = right;
+                b.startLeft[next] = left;
+                b.startRight[next] = right;
                 return;
             }
 
             if (Math.abs(cross) < STRAIGHT) {
-                // U-turn: each segment ends square on the point, a half disk beyond it with the round join
-                ends[previous] = new int[]{vertex(base, n1.x, n1.y, 1f, StrokeGeometry.NO_LIMIT),
-                        vertex(base, -n1.x, -n1.y, -1f, StrokeGeometry.NO_LIMIT)};
-                starts[next] = new int[]{vertex(base, n2.x, n2.y, 1f, StrokeGeometry.NO_LIMIT),
-                        vertex(base, -n2.x, -n2.y, -1f, StrokeGeometry.NO_LIMIT)};
-                if (join == EStrokeJoin.ROUND)
-                    fan(base, n1, d1, Math.PI, 1f);
+                // U-turn: each segment ends square on the point, a half disk beyond it with the round join (always
+                // at a cusp of a curve)
+                b.endLeft[previous] = vertex(baseX, baseY, n1x, n1y, 1f, StrokeGeometry.NO_LIMIT);
+                b.endRight[previous] = vertex(baseX, baseY, -n1x, -n1y, -1f, StrokeGeometry.NO_LIMIT);
+                b.startLeft[next] = vertex(baseX, baseY, n2x, n2y, 1f, StrokeGeometry.NO_LIMIT);
+                b.startRight[next] = vertex(baseX, baseY, -n2x, -n2y, -1f, StrokeGeometry.NO_LIMIT);
+                if (join == EStrokeJoin.ROUND || smooth)
+                    fan(baseX, baseY, n1x, n1y, d1x, d1y, Math.PI, 1f);
                 return;
             }
 
@@ -232,41 +362,63 @@ public final class Stroker {
             float innerSide = cross > 0 ? 1f : -1f;
             float outerSide = -innerSide;
 
-            Vector2f bisector = new Vector2f(n1).add(n2).normalize();
-            float cosHalf = Math.max(bisector.dot(n1), 1e-6f);
+            float sumX = n1x + n2x;
+            float sumY = n1y + n2y;
+            float inverse = 1f / (float) Math.sqrt(sumX * sumX + sumY * sumY);
+            float bisectorX = sumX * inverse;
+            float bisectorY = sumY * inverse;
+            float cosHalf = Math.max(bisectorX * n1x + bisectorY * n1y, 1e-6f);
             float tanHalf = (float) Math.sqrt(Math.max(1 - cosHalf * cosHalf, 0f)) / cosHalf;
-            Vector2f miter = new Vector2f(bisector).div(cosHalf);
+            float inverseCos = 1f / cosHalf;
+            float miterX = bisectorX * inverseCos;
+            float miterY = bisectorY * inverseCos;
 
             // Meeting point of the inner edges, kept within half of the shorter segment
-            float innerLimit = 0.5f * Math.min(lengths[previous], lengths[next]) / Math.max(tanHalf, 1e-6f);
-            int inner = vertex(base, innerSide * miter.x, innerSide * miter.y, innerSide, innerLimit);
-            int outerPrevious = vertex(base, outerSide * n1.x, outerSide * n1.y, outerSide, StrokeGeometry.NO_LIMIT);
-            int outerNext = vertex(base, outerSide * n2.x, outerSide * n2.y, outerSide, StrokeGeometry.NO_LIMIT);
-            int center = vertex(base, 0f, 0f, 0f, StrokeGeometry.NO_LIMIT);
+            float innerLimit = 0.5f * Math.min(b.segmentLength[previous], b.segmentLength[next])
+                    / Math.max(tanHalf, 1e-6f);
+            int inner = vertex(baseX, baseY, innerSide * miterX, innerSide * miterY, innerSide, innerLimit);
+            int outerPrevious = vertex(baseX, baseY, outerSide * n1x, outerSide * n1y, outerSide,
+                    StrokeGeometry.NO_LIMIT);
+            int outerNext = vertex(baseX, baseY, outerSide * n2x, outerSide * n2y, outerSide,
+                    StrokeGeometry.NO_LIMIT);
+            int center = vertex(baseX, baseY, 0f, 0f, 0f, StrokeGeometry.NO_LIMIT);
 
-            ends[previous] = innerSide > 0 ? new int[]{inner, outerPrevious} : new int[]{outerPrevious, inner};
-            starts[next] = innerSide > 0 ? new int[]{inner, outerNext} : new int[]{outerNext, inner};
+            if (innerSide > 0) {
+                b.endLeft[previous] = inner;
+                b.endRight[previous] = outerPrevious;
+                b.startLeft[next] = inner;
+                b.startRight[next] = outerNext;
+            } else {
+                b.endLeft[previous] = outerPrevious;
+                b.endRight[previous] = inner;
+                b.startLeft[next] = outerNext;
+                b.startRight[next] = inner;
+            }
 
             // Between the ends of the two quads, down to the inner point
-            triangle(inner, outerPrevious, center);
-            triangle(inner, center, outerNext);
+            b.triangle(inner, outerPrevious, center);
+            b.triangle(inner, center, outerNext);
 
-            EStrokeJoin used = join;
-            if (used == EStrokeJoin.MITER && 1f / cosHalf > miterLimit)
+            EStrokeJoin used;
+            if (smooth)
+                used = cosHalf >= SMOOTH_MITER_COS_HALF ? EStrokeJoin.MITER : EStrokeJoin.ROUND;
+            else if (join == EStrokeJoin.MITER && 1f / cosHalf > miterLimit)
                 used = EStrokeJoin.BEVEL;
+            else
+                used = join;
 
             switch (used) {
                 case MITER:
-                    int tip = vertex(base, outerSide * miter.x, outerSide * miter.y, outerSide,
+                    int tip = vertex(baseX, baseY, outerSide * miterX, outerSide * miterY, outerSide,
                             StrokeGeometry.NO_LIMIT);
-                    triangle(center, outerPrevious, tip);
-                    triangle(center, tip, outerNext);
+                    b.triangle(center, outerPrevious, tip);
+                    b.triangle(center, tip, outerNext);
                     break;
                 case BEVEL:
-                    triangle(center, outerPrevious, outerNext);
+                    b.triangle(center, outerPrevious, outerNext);
                     break;
                 case ROUND:
-                    roundJoin(base, center, outerPrevious, outerNext, n1, n2, outerSide, cross);
+                    roundJoin(baseX, baseY, center, outerPrevious, outerNext, n1x, n1y, n2x, n2y, outerSide, cross);
                     break;
                 default:
                     throw new IllegalStateException("Unknown join " + used);
@@ -274,100 +426,46 @@ public final class Stroker {
         }
 
         // Fan around the point from the outer edge of the previous segment to the one of the next, the short way
-        private void roundJoin(Vector2f base, int center, int first, int last, Vector2f n1, Vector2f n2,
-                               float outerSide, float cross) {
-            double angle = Math.acos(Math.max(-1f, Math.min(1f, n1.dot(n2))));
+        private void roundJoin(float baseX, float baseY, int center, int first, int last, float n1x, float n1y,
+                               float n2x, float n2y, float outerSide, float cross) {
+            double angle = Math.acos(Math.max(-1f, Math.min(1f, n1x * n2x + n1y * n2y)));
             int steps = Math.max(1, (int) Math.ceil(angle / ROUND_STEP));
             double turn = Math.signum(cross);
-            float startX = outerSide * n1.x;
-            float startY = outerSide * n1.y;
+            float startX = outerSide * n1x;
+            float startY = outerSide * n1y;
 
             int previous = first;
             for (int step = 1; step < steps; ++step) {
                 double t = turn * angle * step / steps;
                 float x = (float) (startX * Math.cos(t) - startY * Math.sin(t));
                 float y = (float) (startX * Math.sin(t) + startY * Math.cos(t));
-                int current = vertex(base, x, y, outerSide, StrokeGeometry.NO_LIMIT);
-                triangle(center, previous, current);
+                int current = vertex(baseX, baseY, x, y, outerSide, StrokeGeometry.NO_LIMIT);
+                b.triangle(center, previous, current);
                 previous = current;
             }
-            triangle(center, previous, last);
+            b.triangle(center, previous, last);
         }
 
         // Half disk (sweep pi) or part of a disk around base: from the direction from through toward, its own vertices
-        private void fan(Vector2f base, Vector2f from, Vector2f toward, double sweep, float side) {
+        private void fan(float baseX, float baseY, float fromX, float fromY, float towardX, float towardY,
+                         double sweep, float side) {
             int steps = Math.max(1, (int) Math.ceil(sweep / ROUND_STEP));
-            int center = vertex(base, 0f, 0f, 0f, StrokeGeometry.NO_LIMIT);
+            int center = vertex(baseX, baseY, 0f, 0f, 0f, StrokeGeometry.NO_LIMIT);
             int previous = -1;
             for (int step = 0; step <= steps; ++step) {
                 double t = sweep * step / steps;
-                float x = (float) (from.x * Math.cos(t) + toward.x * Math.sin(t));
-                float y = (float) (from.y * Math.cos(t) + toward.y * Math.sin(t));
-                int current = vertex(base, x, y, side, StrokeGeometry.NO_LIMIT);
+                float x = (float) (fromX * Math.cos(t) + towardX * Math.sin(t));
+                float y = (float) (fromY * Math.cos(t) + towardY * Math.sin(t));
+                int current = vertex(baseX, baseY, x, y, side, StrokeGeometry.NO_LIMIT);
                 if (previous >= 0)
-                    triangle(center, previous, current);
+                    b.triangle(center, previous, current);
                 previous = current;
             }
         }
 
-        private int vertex(Vector2f base, float extrusionX, float extrusionY, float side, float limit) {
-            return vertex(base, extrusionX, extrusionY, 0f, 0f, side, INTERIOR, limit);
-        }
-
-        private int vertex(Vector2f base, float extrusionX, float extrusionY, float fringeX, float fringeY,
-                           float side, float[] along, float limit) {
-            bases.add(base.x, base.y);
-            extrusions.add(extrusionX, extrusionY);
-            fringes.add(fringeX, fringeY);
-            sides.add(side);
-            alongs.add(along[0], along[1]);
-            limits.add(limit);
-            return sides.size() - 1;
-        }
-
-        private void triangle(int a, int b, int c) {
-            indices.add(a);
-            indices.add(b);
-            indices.add(c);
-        }
-
-        StrokeGeometry geometry() {
-            int[] indexArray = new int[indices.size()];
-            for (int i = 0; i < indexArray.length; ++i)
-                indexArray[i] = indices.get(i);
-
-            return new StrokeGeometry(bases.toArray(), extrusions.toArray(), fringes.toArray(), sides.toArray(),
-                    alongs.toArray(), limits.toArray(), indexArray);
-        }
-    }
-
-    // A growing array of floats without boxing
-    private static final class FloatList {
-        private float[] values = new float[64];
-        private int size;
-
-        void add(float value) {
-            if (size == values.length) {
-                float[] grown = new float[values.length * 2];
-                System.arraycopy(values, 0, grown, 0, size);
-                values = grown;
-            }
-            values[size++] = value;
-        }
-
-        void add(float first, float second) {
-            add(first);
-            add(second);
-        }
-
-        int size() {
-            return size;
-        }
-
-        float[] toArray() {
-            float[] copy = new float[size];
-            System.arraycopy(values, 0, copy, 0, size);
-            return copy;
+        private int vertex(float baseX, float baseY, float extrusionX, float extrusionY, float side, float limit) {
+            return b.vertex(baseX, baseY, extrusionX, extrusionY, 0f, 0f, side, INTERIOR_WIDTH, INTERIOR_FRINGE,
+                    limit);
         }
     }
 }

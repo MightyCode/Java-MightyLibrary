@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.path.PathFlattener;
+import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
@@ -299,5 +302,164 @@ class StrokerTest {
                     assertNoDegenerateTriangle(stroke(zigzag, closed, join, cap), 1.5f, 0.5f);
             }
         }
+    }
+
+    private static float[] coordinates(List<Vector2f> points) {
+        float[] coordinates = new float[points.size() * 2];
+        for (int i = 0; i < points.size(); i++) {
+            coordinates[i * 2] = points.get(i).x;
+            coordinates[i * 2 + 1] = points.get(i).y;
+        }
+        return coordinates;
+    }
+
+    private static void assertSameGeometry(StrokeGeometry expected, StrokeGeometry actual) {
+        assertArrayEquals(expected.bases(), actual.bases());
+        assertArrayEquals(expected.extrusions(), actual.extrusions());
+        assertArrayEquals(expected.fringeExtrusions(), actual.fringeExtrusions());
+        assertArrayEquals(expected.sides(), actual.sides());
+        assertArrayEquals(expected.alongs(), actual.alongs());
+        assertArrayEquals(expected.limits(), actual.limits());
+        assertArrayEquals(expected.distances(), actual.distances());
+        assertArrayEquals(expected.indices(), actual.indices());
+    }
+
+    @Test
+    void anArrayGivesTheGeometryOfTheList() {
+        List<Vector2f> zigzag = points(0, 0, 20, 0, 20, 0, 25, 15, 40, 5, 45, 30, 30, 32);
+        float[] padded = new float[zigzag.size() * 2 + 6];
+        System.arraycopy(coordinates(zigzag), 0, padded, 4, zigzag.size() * 2);
+        for (EStrokeJoin join : EStrokeJoin.values()) {
+            for (EStrokeCap cap : EStrokeCap.values()) {
+                for (boolean closed : Arrays.asList(false, true)) {
+                    StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+                    Stroker.stroke(padded, null, 2, zigzag.size(), closed, join, cap, cap, 4f, builder);
+                    assertSameGeometry(stroke(zigzag, closed, join, cap), builder.build());
+                }
+            }
+        }
+    }
+
+    @Test
+    void polylinesAddedTogetherAreConcatenatedWithShiftedIndices() {
+        List<Vector2f> first = points(0, 0, 10, 0, 10, 10);
+        List<Vector2f> second = points(20, 0, 30, 5, 40, 0, 50, 5);
+        StrokeGeometry one = stroke(first, false, EStrokeJoin.ROUND, EStrokeCap.ROUND);
+        StrokeGeometry two = stroke(second, true, EStrokeJoin.MITER, EStrokeCap.BUTT);
+
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        float[] a = coordinates(first);
+        float[] b = coordinates(second);
+        Stroker.stroke(a, null, 0, first.size(), false, EStrokeJoin.ROUND, EStrokeCap.ROUND, EStrokeCap.ROUND,
+                Stroker.DEFAULT_MITER_LIMIT, builder);
+        Stroker.stroke(b, null, 0, second.size(), true, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
+                Stroker.DEFAULT_MITER_LIMIT, builder);
+        StrokeGeometry both = builder.build();
+
+        assertEquals(one.vertexCount() + two.vertexCount(), both.vertexCount());
+        int[] indices = both.indices();
+        int[] firstIndices = one.indices();
+        int[] secondIndices = two.indices();
+        assertEquals(firstIndices.length + secondIndices.length, indices.length);
+        for (int i = 0; i < firstIndices.length; i++)
+            assertEquals(firstIndices[i], indices[i]);
+        for (int i = 0; i < secondIndices.length; i++)
+            assertEquals(secondIndices[i] + one.vertexCount(), indices[firstIndices.length + i]);
+        float[] bases = both.bases();
+        float[] secondBases = two.bases();
+        for (int i = 0; i < secondBases.length; i++)
+            assertEquals(secondBases[i], bases[one.vertexCount() * 2 + i]);
+
+        // Cleared, the builder starts again from nothing
+        builder.clear();
+        assertTrue(builder.isEmpty());
+        Stroker.stroke(a, null, 0, first.size(), false, EStrokeJoin.ROUND, EStrokeCap.ROUND, EStrokeCap.ROUND,
+                Stroker.DEFAULT_MITER_LIMIT, builder);
+        assertSameGeometry(one, builder.build());
+    }
+
+    @Test
+    void smoothPointsFollowTheCurveWhateverTheJoin() {
+        VectorPath circle = new VectorPath.Builder().moveTo(50, 0)
+                .arcTo(50, 50, 0, false, true, -50, 0).arcTo(50, 50, 0, false, true, 50, 0).close().build();
+        Polylines polylines = new PathFlattener().flatten(circle, 0.01f);
+        int points = polylines.pointCount();
+        StrokeGeometry miter = null;
+        for (EStrokeJoin join : EStrokeJoin.values()) {
+            StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+            Stroker.stroke(polylines, join, EStrokeCap.BUTT, EStrokeCap.BUTT, 1f, builder);
+            StrokeGeometry geometry = builder.build();
+            if (miter == null)
+                miter = geometry;
+            else
+                assertSameGeometry(miter, geometry);
+        }
+        // A miter at each point inside the arcs (inner, two outer, center, tip: no fan), whatever the miter limit;
+        // the ends of the arcs are corners (the requested join), here turning too little for more than a bevel
+        assertTrue(miter.vertexCount() <= points * 5, miter.vertexCount() + " vertices for " + points + " points");
+        assertTrue(miter.vertexCount() >= (points - 2) * 5);
+    }
+
+    @Test
+    void aSharpSmoothTurnIsRoundAndACuspHasAHalfDisk() {
+        float[] corner = {0, 0, 10, 0, 10, 10};
+        boolean[] smooth = {false, true, false};
+        StrokeGeometry.Builder round = new StrokeGeometry.Builder();
+        Stroker.stroke(corner, smooth, 0, 3, false, EStrokeJoin.BEVEL, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, round);
+        StrokeGeometry.Builder roundJoin = new StrokeGeometry.Builder();
+        Stroker.stroke(corner, null, 0, 3, false, EStrokeJoin.ROUND, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, roundJoin);
+        assertSameGeometry(roundJoin.build(), round.build());
+
+        float[] cusp = {0, 0, 10, 0, 0, 0.0000001f, 0, 5};
+        boolean[] cuspSmooth = {false, true, false, false};
+        StrokeGeometry.Builder fan = new StrokeGeometry.Builder();
+        Stroker.stroke(cusp, cuspSmooth, 0, 3, false, EStrokeJoin.BEVEL, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, fan);
+        StrokeGeometry.Builder none = new StrokeGeometry.Builder();
+        Stroker.stroke(cusp, null, 0, 3, false, EStrokeJoin.BEVEL, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, none);
+        assertEquals(none.vertexCount() + ROUND_STEPS + 2, fan.vertexCount());
+    }
+
+    @Test
+    void distancesGrowAlongTheLine() {
+        List<Vector2f> line = points(0, 0, 3, 4, 3, 10, 0, 14);
+        StrokeGeometry geometry = stroke(line, false, EStrokeJoin.ROUND, EStrokeCap.SQUARE);
+        float[] distances = geometry.distances();
+        assertEquals(geometry.vertexCount(), distances.length);
+        assertEquals(0f, distances[0]);
+        for (int i = 1; i < distances.length; i++)
+            assertTrue(distances[i] >= distances[i - 1], "vertex " + i);
+        assertEquals(16f, distances[distances.length - 1], EPSILON);
+        // Each vertex is at the distance of its base point
+        float[] bases = geometry.bases();
+        for (int i = 0; i < distances.length; i++) {
+            float x = bases[i * 2], y = bases[i * 2 + 1];
+            float expected = x == 0 && y == 0 ? 0 : x == 3 && y == 4 ? 5 : x == 3 && y == 10 ? 11 : 16;
+            assertEquals(expected, distances[i], EPSILON);
+        }
+    }
+
+    @Test
+    void polylinesKeepTheirDistances() {
+        Polylines polylines = new Polylines();
+        polylines.beginSubpath(7);
+        polylines.addPoint(0, 0, false);
+        polylines.addPoint(4, 0, false);
+        polylines.endSubpath(false);
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        Stroker.stroke(polylines, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, builder);
+        float[] distances = builder.build().distances();
+        assertEquals(7f, distances[0]);
+        assertEquals(11f, distances[distances.length - 1]);
+    }
+
+    @Test
+    void pointsOutOfTheArrayAreRefused() {
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        assertThrows(IndexOutOfBoundsException.class, () -> Stroker.stroke(new float[4], null, 1, 2, false,
+                EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, builder));
+        assertThrows(IndexOutOfBoundsException.class, () -> Stroker.stroke(new float[4], new boolean[1], 0, 2,
+                false, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, builder));
+        assertThrows(IllegalArgumentException.class, () -> Stroker.stroke(new float[4], null, 0, 2, false,
+                null, EStrokeCap.BUTT, EStrokeCap.BUTT, 4f, builder));
     }
 }

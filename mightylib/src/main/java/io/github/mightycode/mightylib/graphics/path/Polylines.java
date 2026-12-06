@@ -25,6 +25,7 @@ public final class Polylines {
     private int subpathCount;
 
     private boolean open;
+    private double startDistance;
     private double distance;
 
     /** Removes every subpath; keeps the arrays. */
@@ -35,15 +36,26 @@ public final class Polylines {
     }
 
     /**
-     * Starts a subpath; its points follow.
+     * Starts a subpath whose distances start at 0; its points follow.
      *
      * @throws IllegalStateException when a subpath is already open
      */
     public void beginSubpath() {
+        beginSubpath(0);
+    }
+
+    /**
+     * Starts a subpath whose first point is at {@code startDistance}, its other points farther by their distance
+     * along the subpath (a piece of a longer line, such as a dash, keeps the distances of that line).
+     *
+     * @throws IllegalStateException when a subpath is already open
+     */
+    public void beginSubpath(float startDistance) {
         if (open)
             throw new IllegalStateException("A subpath is already open: end it first");
         open = true;
-        distance = 0;
+        this.startDistance = startDistance;
+        distance = startDistance;
         starts[subpathCount] = pointCount;
     }
 
@@ -88,7 +100,7 @@ public final class Polylines {
         int first = starts[subpathCount];
         if (pointCount == first)
             return;
-        double length = distance;
+        double length = distance - startDistance;
         if (closed) {
             float firstX = coordinates[first * 2];
             float firstY = coordinates[first * 2 + 1];
@@ -98,7 +110,8 @@ public final class Polylines {
                 pointCount--;
             }
             int last = pointCount - 1;
-            length = distances[last] + Math.hypot(firstX - coordinates[last * 2], firstY - coordinates[last * 2 + 1]);
+            length = distances[last] - startDistance
+                    + Math.hypot(firstX - coordinates[last * 2], firstY - coordinates[last * 2 + 1]);
         }
         ensureSubpaths(subpathCount + 1);
         this.closed[subpathCount] = closed;
@@ -167,7 +180,10 @@ public final class Polylines {
         return smooth[point];
     }
 
-    /** Distance along its subpath from the first point of the subpath to this one. */
+    /**
+     * Distance along its subpath from the first point of the subpath to this one, plus the start distance of the
+     * subpath ({@link #beginSubpath(float)}).
+     */
     public float distance(int point) {
         return distances[point];
     }
