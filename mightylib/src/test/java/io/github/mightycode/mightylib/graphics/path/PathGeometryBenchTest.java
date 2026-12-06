@@ -13,7 +13,8 @@ import java.util.Locale;
 
 /*
  * Bench of the CPU cost of the geometry of a path: a typical icon (the heart and the wheel of the gear of the demo,
- * at four times their size), a path of 10 000 segments that crosses itself, a polyline cut into a hundred dashes.
+ * at four times their size), a path of 10 000 segments that crosses itself, 4 000 separate disks, a polyline cut into
+ * a hundred dashes.
  * Only with -Dmightylib.bench=true: it measures, it checks nothing. One JSON line per case: ms per operation (median
  * of the passes after a warm-up) and bytes allocated per operation. Indicative bounds: an icon under 0.1 ms, the
  * large path under 20 ms.
@@ -100,6 +101,23 @@ class PathGeometryBenchTest {
             Stroker.stroke(curve, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT,
                     stroke);
         });
+    }
+
+    // 4 000 separate disks of 32 points (dots of a pattern, glyphs of a text): the winding of each one
+    @Test
+    void manyDisks() {
+        Polylines dots = new Polylines();
+        for (int k = 0; k < 4000; ++k) {
+            dots.beginSubpath();
+            float x = (k % 64) * 10, y = (k / 64) * 10f;
+            for (int i = 0; i < 32; ++i) {
+                double angle = 2 * Math.PI * i / 32;
+                dots.addPoint((float) (x + 3 * Math.cos(angle)), (float) (y + 3 * Math.sin(angle)), true);
+            }
+            dots.endSubpath(true);
+        }
+        bench("4000 disks, fill NON_ZERO", 5, 20, () -> tessellator.fill(dots, EFillRule.NON_ZERO, 0.01f, "dots",
+                fill));
     }
 
     // A zigzag of 1 000 units cut into a hundred dashes, then stroked

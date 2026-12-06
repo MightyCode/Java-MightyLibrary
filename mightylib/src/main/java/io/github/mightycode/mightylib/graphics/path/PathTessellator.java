@@ -16,7 +16,8 @@ import java.util.Arrays;
  * The points are rounded to a grid (a sixteenth of the flattening tolerance, or a millionth of the size of a polygon
  * given exactly) and every test on the grid is exact: the result does not depend on the machine, never has a
  * flipped or flat triangle, and is the same at each call. Beyond {@link #MAX_POINTS} points, nothing is filled and a
- * WARNING names the path.
+ * WARNING names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
+ * (its fill may then be wrong).
  * <p>
  * Reusable and allocation-free once its arrays have grown to the size of the paths (but for the cut of the edges at
  * their crossings); not thread-safe: one per thread or per renderer.
@@ -68,6 +69,9 @@ public final class PathTessellator {
     private boolean[] cycleKnown = new boolean[64];
     private int cycleCount;
     private int[] parent = new int[64], componentOuter = new int[64], queue = new int[64];
+    // Edges already counted by the ray of windingAt: the stamp of its last call
+    private int[] edgeStamp = new int[64];
+    private int stamp;
     private boolean[] boundary = new boolean[128], visited = new boolean[128];
 
     // Boundary cycles of the filled area: their vertices, bounds and twice their area
@@ -79,6 +83,7 @@ public final class PathTessellator {
     // Input of earcut and the vertex of the output of each graph vertex
     private double[] polygon = new double[128];
     private int[] polygonVertex = new int[64], holeStarts = new int[8], outputVertex = new int[64];
+    private int[] holeFirst = new int[9], holeList = new int[8];
 
     /** Fills a polygon given exactly (no flattening tolerance) under the rule, into the geometry of this tessellator. */
     public FillGeometry fill(Polylines polylines, EFillRule rule) {
@@ -91,7 +96,7 @@ public final class PathTessellator {
      *
      * @param tolerance the flattening tolerance of the polylines (their points are rounded to a sixteenth of it), or
      *                  0 for a polygon given exactly
-     * @param name      what the WARNING of a path too large names, or {@code null}
+     * @param name      what the WARNINGs of the fill name, or {@code null}
      */
     public FillGeometry fill(Polylines polylines, EFillRule rule, float tolerance, String name) {
         fill(polylines, rule, tolerance, name, output);
@@ -103,7 +108,7 @@ public final class PathTessellator {
      *
      * @param tolerance the flattening tolerance of the polylines (their points are rounded to a sixteenth of it), or
      *                  0 for a polygon given exactly
-     * @param name      what the WARNING of a path too large names, or {@code null}
+     * @param name      what the WARNINGs of the fill name, or {@code null}
      */
     public void fill(Polylines polylines, EFillRule rule, float tolerance, String name, FillGeometry out) {
         if (polylines == null || rule == null || out == null)
@@ -120,12 +125,18 @@ public final class PathTessellator {
         if (!load(polylines, tolerance))
             return;
 
+        // Cut until no edge crosses another; the cells of the grid are then those of the final edges (windingAt)
         boolean split = false;
-        for (int pass = 0; pass < MAX_SPLIT_PASSES; pass++) {
-            if (!findSplits())
+        int passes = 0;
+        while (findSplits()) {
+            if (passes == MAX_SPLIT_PASSES) {
+                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path")
+                        + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
                 break;
+            }
             applySplits();
             split = true;
+            passes++;
         }
 
         if (!split && subpathsLoaded == 1 && fillSimpleRing(out))
@@ -809,21 +820,39 @@ public final class PathTessellator {
         }
     }
 
-    // Winding number at the vertex p of the edges of the other components (none passes through p)
+    // Winding number at the vertex p of the edges of the other components (none passes through p): a ray toward +x
+    // through the cells of the row of p only, on the edges of the last cut (each of winding +1 from its point 0 to
+    // its point 1; those that cancel out in the graph cancel out here too), each edge counted once
     private int windingAt(int p) {
         int root = find(p);
         long px = vx[p], py = vy[p];
+        if (edgeStamp.length < edgeCount)
+            edgeStamp = new int[Math.max(edgeCount, edgeStamp.length * 2)];
+        if (++stamp == 0) {
+            Arrays.fill(edgeStamp, 0);
+            stamp = 1;
+        }
+        int row = (int) Math.min(cellsY - 1, py / cellHeight);
         int winding = 0;
-        for (int e = 0; e < graphEdgeCount; e++) {
-            int lo = gLo[e], hi = gHi[e];
-            long ax = vx[lo], ay = vy[lo], bx = vx[hi], by = vy[hi];
-            if (Math.max(ax, bx) < px || find(lo) == root)
-                continue;
-            if (ay <= py) {
-                if (by > py && orientation(ax, ay, bx, by, px, py) > 0)
-                    winding += gWinding[e];
-            } else if (by <= py && orientation(ax, ay, bx, by, px, py) < 0) {
-                winding -= gWinding[e];
+        for (int column = (int) Math.min(cellsX - 1, px / cellWidth); column < cellsX; column++) {
+            int cell = row * cellsX + column;
+            for (int i = cellStart[cell]; i < cellStart[cell + 1]; i++) {
+                int e = cellEdges[i];
+                if (edgeStamp[e] == stamp)
+                    continue;
+                edgeStamp[e] = stamp;
+                long ax = ex0[e], ay = ey0[e], bx = ex1[e], by = ey1[e];
+                if (Math.max(ax, bx) < px)
+                    continue;
+                int crossing = 0;
+                if (ay <= py) {
+                    if (by > py && orientation(ax, ay, bx, by, px, py) > 0)
+                        crossing = 1;
+                } else if (by <= py && orientation(ax, ay, bx, by, px, py) < 0) {
+                    crossing = -1;
+                }
+                if (crossing != 0 && find(vertexOf(ex0[e], ey0[e])) != root)
+                    winding += crossing;
             }
         }
         return winding;
@@ -970,15 +999,15 @@ public final class PathTessellator {
             outputVertex = new int[Math.max(vertexCount, outputVertex.length * 2)];
         Arrays.fill(outputVertex, 0, vertexCount, -1);
         Polylines outline = out.outline();
+        groupHoles();
         for (int outer = 0; outer < ringCount; outer++) {
             if (ringArea[outer] <= 0)
                 continue;
             int points = 0;
             int holes = 0;
             points = appendRing(outer, points);
-            for (int hole = 0; hole < ringCount; hole++) {
-                if (ringOwner[hole] != outer)
-                    continue;
+            for (int h = holeFirst[outer]; h < holeFirst[outer + 1]; h++) {
+                int hole = holeList[h];
                 if (holes == holeStarts.length)
                     holeStarts = Arrays.copyOf(holeStarts, holes * 2);
                 holeStarts[holes++] = points;
@@ -1003,6 +1032,30 @@ public final class PathTessellator {
             }
             outline.endSubpath(true);
         }
+    }
+
+    // The holes of each outer ring, in order: holeList[holeFirst[outer]] to holeList[holeFirst[outer + 1] - 1]
+    private void groupHoles() {
+        if (holeFirst.length < ringCount + 1)
+            holeFirst = new int[Math.max(ringCount + 1, holeFirst.length * 2)];
+        if (holeList.length < ringCount)
+            holeList = new int[Math.max(ringCount, holeList.length * 2)];
+        Arrays.fill(holeFirst, 0, ringCount + 1, 0);
+        for (int ring = 0; ring < ringCount; ring++) {
+            if (ringOwner[ring] >= 0)
+                holeFirst[ringOwner[ring] + 1]++;
+        }
+        for (int ring = 0; ring < ringCount; ring++)
+            holeFirst[ring + 1] += holeFirst[ring];
+        int total = holeFirst[ringCount];
+        // Placed from the last hole backward: holeFirst[o + 1] goes down to the start of the holes of o
+        for (int ring = ringCount - 1; ring >= 0; ring--) {
+            if (ringOwner[ring] >= 0)
+                holeList[--holeFirst[ringOwner[ring] + 1]] = ring;
+        }
+        // holeFirst[o + 1] is now the start of the holes of o: shifted back by one
+        System.arraycopy(holeFirst, 1, holeFirst, 0, ringCount);
+        holeFirst[ringCount] = total;
     }
 
     private int appendRing(int ring, int points) {

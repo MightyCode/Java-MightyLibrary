@@ -108,6 +108,22 @@ class PathTessellatorTest {
         assertEquals(3, tessellator.fill(nested, EFillRule.EVEN_ODD).outline().subpathCount());
     }
 
+    @Test
+    void manySeparateSubpathsInsideAndBesideAnother() {
+        // A square of 240 holding 12 x 12 squares of 10, every other one the other way round, and 10 squares beside it
+        float[][] subpaths = new float[1 + 144 + 10][];
+        subpaths[0] = square(0, 0, 240, false);
+        for (int i = 0; i < 144; i++)
+            subpaths[1 + i] = square(5 + 20 * (i % 12), 5 + 20 * (i / 12), 10, i % 2 == 1);
+        for (int i = 0; i < 10; i++)
+            subpaths[145 + i] = square(260, 5 + 20 * i, 10, i % 2 == 1);
+        Polylines many = polylines(subpaths);
+        // Under non-zero, the squares the other way round are holes, the others are filled twice (the positions are
+        // floats: an error relative to the area)
+        assertEquals(240 * 240 - 72 * 100 + 1000, fill(many, EFillRule.NON_ZERO).area(), 1e-5 * 240 * 240);
+        assertEquals(240 * 240 - 144 * 100 + 1000, fill(many, EFillRule.EVEN_ODD).area(), 1e-5 * 240 * 240);
+    }
+
     private static float[] star(float radius) {
         float[] star = new float[10];
         for (int i = 0; i < 5; i++) {
