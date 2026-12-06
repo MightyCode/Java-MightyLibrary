@@ -45,11 +45,12 @@ class ReferenceImagesGLTest {
     private static final View ROTATION = new View("rotation", "camera main2D rotation 20");
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
-     * an AMD processor (15 pixels up to 4 levels apart, the only view that differs beyond STRICT): one series of the
-     * CI for both, whatever the processor of its runner (RendererKey)
+     * an AMD processor (48 pixels up to 5 levels apart between an Intel Xeon 6975P-C and an AMD EPYC 9V74 or 9V45, the
+     * only view that differs beyond STRICT): one series of the CI for both, whatever the processor of its runner
+     * (RendererKey)
      */
-    private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(40)
-            .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (15 pixels up to 4"
+    private static final View PICTURE = new View("picture", ImageTolerance.STRICT.withDifferentPixels(48)
+            .withReason("llvmpipe rounds the picture settings otherwise on Intel and AMD processors (48 pixels up to 5"
                     + " levels apart)"),
             "picture gamma 1.4", "picture brightness 1.1", "picture contrast 1.2");
 
