@@ -34,6 +34,7 @@
  * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.svg}</li>
  * <li>{@link io.github.mightycode.mightylib.utils.valueDebug}</li>
  * </ul>
  *
@@ -60,6 +61,8 @@ module io.github.mightycode.mightylib {
     requires transitive org.lwjgl.glfw;
 
     requires jdk.jfr;
+    // StAX reader of the SVG files (resources.svg); no XML type in the public API
+    requires java.xml;
     // Provider of the jar file systems (ClasspathSource), only looked up at run time: named so that an image built
     // by jlink contains it
     requires jdk.zipfs;
@@ -122,6 +125,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.resources.sound;
     exports io.github.mightycode.mightylib.resources.sound.decoder;
     exports io.github.mightycode.mightylib.resources.source;
+    exports io.github.mightycode.mightylib.resources.svg;
     exports io.github.mightycode.mightylib.resources.texture;
     exports io.github.mightycode.mightylib.scenes;
     exports io.github.mightycode.mightylib.scenes.camera;
