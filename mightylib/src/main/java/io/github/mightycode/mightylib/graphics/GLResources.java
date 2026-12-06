@@ -504,11 +504,12 @@ public final class GLResources {
         return names;
     }
 
-    // At exit: everything is deleted, even the elements still referenced (batches loaded until the end)
+    // At exit: everything is deleted, even the elements still referenced (batches loaded until the end), and those
+    // whose loading started without ending (a texture sent by strips already has its GL object)
     public void unload() {
         for (HashMap<String, GLElement> map : resources.values()){
             for (GLElement element : map.values()){
-                if (!element.isLoaded())
+                if (!element.isLoaded() && !element.isLoadStarted())
                     continue;
 
                 element.clearReferences();
@@ -517,7 +518,7 @@ public final class GLResources {
         }
 
         for (GLElement element : fallbackElements.values()) {
-            if (!element.isLoaded())
+            if (!element.isLoaded() && !element.isLoadStarted())
                 continue;
 
             element.clearReferences();

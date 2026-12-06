@@ -117,6 +117,11 @@ public abstract class GLElement implements LoadingElement {
         return loaded;
     }
 
+    // Its loading started (its dependencies were ready), maybe not ended: it may hold GL objects
+    boolean isLoadStarted() {
+        return loadStarted;
+    }
+
     // Its first loading failed (ResourceException): its users get the fallback until one of its data is reloaded
     public final boolean hasFailed() {
         return failed;
