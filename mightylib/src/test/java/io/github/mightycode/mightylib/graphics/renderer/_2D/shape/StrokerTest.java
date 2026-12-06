@@ -256,6 +256,31 @@ class StrokerTest {
     }
 
     @Test
+    void aTinyEndPieceAtAGentleTurnDoesNotPinchTheNextSegment() {
+        // A dash cut just beside two vertices of a flattened curve: a tiny piece at each end. The inner meeting point
+        // of each join is not limited by the tiny piece: the next segment keeps its whole width (no notch)
+        float[] coordinates = {0, 0, 0.001f, 0, 10, 0.5f, 10.001f, 0.5001f};
+        boolean[] smooth = {false, true, true, false};
+        for (EStrokeCap cap : EStrokeCap.values()) {
+            StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+            Stroker.stroke(coordinates, smooth, 0, 4, false, EStrokeJoin.MITER, cap, cap, 4f, builder);
+            StrokeGeometry geometry = builder.build();
+            for (float limit : geometry.limits())
+                assertTrue(limit >= 2.5f, cap + ": an inner point limited to " + limit);
+        }
+
+        // At a sharp turn, the tiny piece still limits it
+        coordinates = new float[]{0, 0, 0.001f, 0, 0.001f, 10};
+        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+        Stroker.stroke(coordinates, null, 0, 3, false, EStrokeJoin.MITER, EStrokeCap.ROUND, EStrokeCap.ROUND, 4f,
+                builder);
+        float smallest = Float.MAX_VALUE;
+        for (float limit : builder.build().limits())
+            smallest = Math.min(smallest, limit);
+        assertTrue(smallest < 0.01f);
+    }
+
+    @Test
     void nullsAreRefused() {
         assertThrows(IllegalArgumentException.class,
                 () -> Stroker.stroke(null, false, EStrokeJoin.MITER, EStrokeCap.BUTT, 4f));

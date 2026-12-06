@@ -30,6 +30,9 @@ public final class Stroker {
     static final double ROUND_STEP = Math.PI / 16;
     // A smooth point turning by less than a step of the round joins gets a miter (as close to the arc as a step)
     private static final float SMOOTH_MITER_COS_HALF = (float) Math.cos(ROUND_STEP / 2);
+    // Cosine of half the largest turn at which an end segment does not limit the inner meeting point (a turn of
+    // 22.5 degrees: tan of its half is about 0.2)
+    private static final float GENTLE_COS_HALF = (float) Math.cos(ROUND_STEP);
     // Points closer than this are the same one
     private static final float SAME_POINT = 1e-5f;
     // Below this sine, two segments are on the same line (straight on or U-turn)
@@ -373,9 +376,17 @@ public final class Stroker {
             float miterX = bisectorX * inverseCos;
             float miterY = bisectorY * inverseCos;
 
-            // Meeting point of the inner edges, kept within half of the shorter segment
-            float innerLimit = 0.5f * Math.min(b.segmentLength[previous], b.segmentLength[next])
-                    / Math.max(tanHalf, 1e-6f);
+            // Meeting point of the inner edges, kept within half of the shorter segment. At a gentle turn, an end
+            // segment (a cap at its other end) does not limit it: a dash cut just beside a vertex has a tiny end
+            // piece, which would pull the inner edge of the next segment down to the line (a notch along it); the
+            // inner point then folds back past the cap by at most tanHalf of the half width, under a round or square
+            // cap, at most a fifth of the half width beyond a butt one
+            boolean gentle = cosHalf >= GENTLE_COS_HALF;
+            float previousLength = gentle && !loop && previous == 0 ? Float.MAX_VALUE : b.segmentLength[previous];
+            float nextLength = gentle && !loop && next == segmentCount - 1 ? Float.MAX_VALUE : b.segmentLength[next];
+            float shorter = Math.min(previousLength, nextLength);
+            float innerLimit = shorter == Float.MAX_VALUE ? StrokeGeometry.NO_LIMIT
+                    : 0.5f * shorter / Math.max(tanHalf, 1e-6f);
             int inner = vertex(baseX, baseY, innerSide * miterX, innerSide * miterY, innerSide, innerLimit);
             int outerPrevious = vertex(baseX, baseY, outerSide * n1x, outerSide * n1y, outerSide,
                     StrokeGeometry.NO_LIMIT);
