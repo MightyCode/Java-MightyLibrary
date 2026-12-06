@@ -87,6 +87,11 @@ class ReferenceImagesGLTest {
     }
 
     @Test
+    void paths(SceneRunner runner) {
+        assertViews(runner, "ReferencePaths2D", DEFAULT, ZOOM, ROTATION);
+    }
+
+    @Test
     void colorSpaces(SceneRunner runner) {
         try {
             assertViews(runner, "ReferenceColorSpace2D", DEFAULT, ZOOM, PICTURE);
@@ -105,8 +110,8 @@ class ReferenceImagesGLTest {
     // A reference is only worth something if the scene gives the same image each time
     @Test
     void aReferenceSceneGivesTheSameImageEachTime(SceneRunner runner) {
-        for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferenceColorSpace2D",
-                "Reference3D")) {
+        for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferencePaths2D",
+                "ReferenceColorSpace2D", "Reference3D")) {
             CapturedImage first = runner.start(scene).untilLoaded().capture();
             runner.frames(3);
             CapturedImage later = runner.capture();
