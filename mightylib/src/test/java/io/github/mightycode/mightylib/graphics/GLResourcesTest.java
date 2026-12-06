@@ -316,4 +316,39 @@ class GLResourcesTest {
         // A new one after the release
         assertNotSame(state, glResources.shared(CountingState.class, CountingState::new));
     }
+
+    // Counts its unloads; loaded only once ready
+    static class CountingElement extends WaitingElement {
+        int unloads;
+
+        @Override
+        public void unload(int remainingMilliseconds) {
+            unloads++;
+        }
+    }
+
+    // The end deletes what a partial loading already created (a texture sent by strips), not what never started
+    @Test
+    void theEndUnloadsTheElementsWhoseLoadingStarted() {
+        GLResources glResources = new GLResources(-1);
+        CountingElement loaded = glResources.addElementOrReturnIfPresent(CountingElement.class, new CountingElement(),
+                "end-loaded");
+        loaded.ready = true;
+        CountingElement partial = glResources.addElementOrReturnIfPresent(CountingElement.class, new CountingElement(),
+                "end-partial");
+        CountingElement waiting = new CountingElement();
+        waiting.addResourceDependency(new FakeData(DataType.TYPE_SET_UP.THREAD_CONTEXT, "end-source"));
+        glResources.addElementOrReturnIfPresent(CountingElement.class, waiting, "end-waiting");
+        glResources.process(Long.MAX_VALUE);
+        assertTrue(loaded.isLoaded());
+        assertFalse(partial.isLoaded());
+        assertTrue(partial.isLoadStarted());
+        assertFalse(waiting.isLoadStarted());
+
+        glResources.unload();
+        assertEquals(1, loaded.unloads);
+        assertEquals(1, partial.unloads);
+        assertFalse(partial.isLoadStarted());
+        assertEquals(0, waiting.unloads);
+    }
 }
