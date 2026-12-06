@@ -129,6 +129,8 @@ Les dix étapes, un commit chacune (étape 8 : deux commits, scène puis référ
 - **Aucune page du manuel** : le plan n'en demandait pas, et le package est `EXPERIMENTAL`. Les pages viendront avec le point SVG.
 - **`ReferenceColorSpace2D-picture`** a aussi échoué sur la CI du commit de `ReferencePaths2D` (48 pixels pour 40 permis, selon le processeur du runner). Ce rendu ne dépend pas de cette branche. Sa référence n'a pas été régénérée, et le problème est noté dans `later.md`, « Bugs relevés en passant ». La CI peut donc rester rouge pour cette seule raison.
 
+- **Encoches des tirets ronds sur les cercles** (vues par l'utilisateur après le bilan) : un tiret coupé juste à côté d'un sommet de la courbe aplatie avait un morceau d'extrémité minuscule, qui limitait le point de rencontre intérieur de la jointure et pinçait le segment suivant. Corrigé dans `Stroker` : à un tournant doux (≤ 22,5°), un segment d'extrémité ne limite plus ce point (`StrokerTest.aTinyEndPieceAtAGentleTurnDoesNotPinchTheNextSegment`, cercle zoomé de `VectorPaths2D` relu à trois instants). Reste le même défaut à un coin vif (sommet du zigzag de `VectorPaths2D`) : il faudrait une seconde limite dans le shader, voir `later.md`, « Morceau court d'un tiret à un coin vif ».
+
 ### Vérifié et comment
 - Suite complète `mvn -o -q test` (GL et références de la machine compris) après les étapes 4, 6 et 7, puis à la fin : verte.
 - Remplissages vérifiés contre l'enroulement échantillonné (`FillChecks`) :
