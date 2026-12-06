@@ -9,7 +9,7 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 ## En bref
 
 - **Licence du code du projet : GPL v3** (fichier `LICENSE`). C'est le choix qui a le plus de conséquences, voir « Licence du projet ».
-- **Deux composantes LGPL** : JLayer (bibliothèque Java, décodage mp3) et OpenAL Soft (bibliothèque native livrée par LWJGL, `OpenAL.dll`). Les autres bibliothèques Java sont permissives (BSD, MIT, Apache 2.0, domaine public) et imposent seulement de garder leur avis de copyright.
+- **Deux composantes LGPL** : JLayer (bibliothèque Java, décodage mp3) et OpenAL Soft (bibliothèque native livrée par LWJGL, `OpenAL.dll`). Les autres bibliothèques Java et le code porté (earcut) sont permissifs (BSD, MIT, ISC, Apache 2.0, domaine public) et imposent seulement de garder leur avis de copyright.
 - **La LGPL de JLayer** ne gêne pas un projet gratuit. Pour un projet payant, elle demande que l'utilisateur puisse remplacer le jar de JLayer par une version modifiée : voir « JLayer (LGPL) » plus bas.
 - **Pour un projet payant, le point le plus risqué n'est pas le code mais les ressources** : modèles, textures et sons dont l'origine n'est pas écrite dans le dépôt.
 
@@ -24,6 +24,8 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 | opensimplex (`com.raylabz`) | 1.0.3 | Apache 2.0 | bruit | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
 | apiguardian (`org.apiguardian:apiguardian-api`) | 1.1.2 | Apache 2.0 | annotation `@API` (statut de stabilité de l'API) | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
 | JLayer (`javazoom:jlayer`) | 1.0.1 | **LGPL** | décodage mp3 | avis et texte de la LGPL ; l'utilisateur doit pouvoir remplacer le jar, voir ci-dessous |
+
+Code porté d'un autre projet : le découpage en triangles du remplissage des chemins (`graphics/path/Earcut`, package-private) est un port Java d'earcut 3 (Mapbox, licence **ISC**, permissive). Obligation : garder l'avis de copyright et le texte de la licence. Ils sont recopiés en tête du fichier source et seront à reprendre dans `THIRD-PARTY-LICENSES` ; l'année du copyright est à revérifier dans le `LICENSE` d'earcut avant une distribution.
 
 Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, contrôlé par le MD5 du fichier), `SoundDecoder` et les autres décodeurs. Le wav utilise `javax.sound.sampled` (JDK). `OggDecoder.readVorbis` et `ioResourceToByteBuffer` ressemblent à l'exemple audio de LWJGL (BSD-3) : si elles en viennent, l'avis de LWJGL couvre ce cas, à vérifier si la provenance compte.
 
