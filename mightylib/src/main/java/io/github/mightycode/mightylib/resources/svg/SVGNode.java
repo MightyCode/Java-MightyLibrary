@@ -48,7 +48,7 @@ public abstract class SVGNode {
         return style;
     }
 
-    /** The group that holds this node, null for the root. */
+    /** The group that holds this node, null for the root and for the shapes of a {@link SVGClipPath}. */
     public SVGGroup parent() {
         return parent;
     }

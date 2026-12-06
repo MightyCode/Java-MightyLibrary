@@ -35,6 +35,7 @@ class SVGClipPathTest {
         assertEquals(ESVGUnits.USER_SPACE_ON_USE, clipPath.units());
         assertEquals(2, clipPath.shapes().size());
         assertEquals("circle", clipPath.shapes().get(0).element());
+        assertNull(clipPath.shapes().get(0).parent());
         assertEquals(ESVGFillRule.EVEN_ODD, clipPath.shapes().get(0).style().clipRule());
         assertEquals(5, clipPath.shapes().get(1).transform().m20(), EPSILON);
         assertEquals(1, document.clipPaths().size());
