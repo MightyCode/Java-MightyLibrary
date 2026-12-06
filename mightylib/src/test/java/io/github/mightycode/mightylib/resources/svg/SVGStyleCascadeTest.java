@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 import io.github.mightycode.mightylib.resources.ResourceException;
@@ -111,7 +112,7 @@ class SVGStyleCascadeTest {
         assertEquals(3, a.strokeWidth(), EPSILON);
         assertEquals(EStrokeJoin.ROUND, a.strokeLineJoin());
         assertEquals(EStrokeCap.SQUARE, a.strokeLineCap());
-        assertEquals(ESVGFillRule.EVEN_ODD, a.fillRule());
+        assertEquals(EFillRule.EVEN_ODD, a.fillRule());
         assertFalse(a.visible());
         // Opacity is not inherited, but the keyword takes it
         assertEquals(1, a.opacity(), EPSILON);

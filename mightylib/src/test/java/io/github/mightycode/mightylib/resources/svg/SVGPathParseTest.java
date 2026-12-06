@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -11,14 +12,14 @@ import static org.junit.jupiter.api.Assertions.*;
 class SVGPathParseTest {
     private static final float EPSILON = 1e-4f;
 
-    static SVGPath parse(String data, boolean valid) {
-        SVGPathBuilder builder = new SVGPathBuilder();
+    static VectorPath parse(String data, boolean valid) {
+        VectorPath.Builder builder = new VectorPath.Builder();
         assertEquals(valid, SVGPathParser.parse(data, builder), data);
         return builder.build();
     }
 
-    // Expected in the syntax of SVGPath.toString: "M 0 0 L 1 0 Z"
-    static void assertPath(String expected, SVGPath path) {
+    // Expected in the syntax of VectorPath.toString: "M 0 0 L 1 0 Z"
+    static void assertPath(String expected, VectorPath path) {
         String[] tokens = expected.trim().split("\\s+");
         List<Byte> commands = new ArrayList<>();
         List<Float> coordinates = new ArrayList<>();
@@ -91,11 +92,11 @@ class SVGPathParseTest {
     @Test
     void arcsAgainstKnownPoints() {
         // Half of a circle of radius 10 around (10, 0), swept with growing angles (through y = +10)
-        SVGPath half = parse("M0 0 A10 10 0 0 0 20 0", true);
-        assertEquals(SVGPath.MOVE_TO, half.command(0));
+        VectorPath half = parse("M0 0 A10 10 0 0 0 20 0", true);
+        assertEquals(VectorPath.MOVE_TO, half.command(0));
         assertEquals(3, half.commandCount());
-        assertEquals(SVGPath.CUBIC_TO, half.command(1));
-        assertEquals(SVGPath.CUBIC_TO, half.command(2));
+        assertEquals(VectorPath.CUBIC_TO, half.command(1));
+        assertEquals(VectorPath.CUBIC_TO, half.command(2));
         // The middle point is on the circle, below the chord for sweep 0 (counterclockwise in y-down... from 0 to 20)
         float midX = half.coordinate(2 + 4), midY = half.coordinate(2 + 5);
         assertEquals(10, midX, EPSILON);
@@ -104,15 +105,15 @@ class SVGPathParseTest {
         assertEquals(0, half.coordinate(2 + 6 + 5), EPSILON);
 
         // Sweep 1 goes the other way
-        SVGPath other = parse("M0 0 A10 10 0 0 1 20 0", true);
+        VectorPath other = parse("M0 0 A10 10 0 0 1 20 0", true);
         assertEquals(-other.coordinate(2 + 5), half.coordinate(2 + 5), EPSILON);
 
         // Quarter of a circle: one cubic with the handles of KAPPA
-        SVGPath quarter = parse("M10 0 A10 10 0 0 1 0 10", true);
+        VectorPath quarter = parse("M10 0 A10 10 0 0 1 0 10", true);
         assertPath("M 10 0 C 10 5.522847 5.522847 10 0 10", quarter);
 
         // Large arc: three quarters, three cubics
-        SVGPath large = parse("M10 0 A10 10 0 1 0 0 10", true);
+        VectorPath large = parse("M10 0 A10 10 0 1 0 0 10", true);
         assertEquals(4, large.commandCount());
         assertEquals(0, large.coordinate(large.coordinateCount() - 2), EPSILON);
         assertEquals(10, large.coordinate(large.coordinateCount() - 1), EPSILON);
@@ -120,35 +121,35 @@ class SVGPathParseTest {
 
     @Test
     void arcFlagsMayBeGlued() {
-        SVGPath glued = parse("M0 0 a1 1 0 00 1 1", true);
-        SVGPath spaced = parse("M0 0 a1 1 0 0 0 1 1", true);
+        VectorPath glued = parse("M0 0 a1 1 0 00 1 1", true);
+        VectorPath spaced = parse("M0 0 a1 1 0 0 0 1 1", true);
         assertArrayEquals(spaced.coordinates(), glued.coordinates(), EPSILON);
-        SVGPath glued2 = parse("M0 0a1 1 0 011 1", true);
-        SVGPath spaced2 = parse("M0 0 a1 1 0 0 1 1 1", true);
+        VectorPath glued2 = parse("M0 0a1 1 0 011 1", true);
+        VectorPath spaced2 = parse("M0 0 a1 1 0 0 1 1 1", true);
         assertArrayEquals(spaced2.coordinates(), glued2.coordinates(), EPSILON);
     }
 
     @Test
     void arcRadiiCorrected() {
         // Radii too small: scaled up to join the points (a half circle of radius 10)
-        SVGPath small = parse("M0 0 A1 1 0 0 1 20 0", true);
-        SVGPath exact = parse("M0 0 A10 10 0 0 1 20 0", true);
+        VectorPath small = parse("M0 0 A1 1 0 0 1 20 0", true);
+        VectorPath exact = parse("M0 0 A10 10 0 0 1 20 0", true);
         assertArrayEquals(exact.coordinates(), small.coordinates(), EPSILON);
         // Zero radius: a line; same end points: nothing
         assertParsed("M 0 0 L 20 0", "M0 0 A0 5 0 0 1 20 0");
         assertParsed("M 0 0 L 5 5", "M0 0 A5 5 0 0 1 0 0 L5 5");
         // Negative radii taken as positive
-        SVGPath negative = parse("M0 0 A-10 -10 0 0 1 20 0", true);
+        VectorPath negative = parse("M0 0 A-10 -10 0 0 1 20 0", true);
         assertArrayEquals(exact.coordinates(), negative.coordinates(), EPSILON);
     }
 
     @Test
     void rotatedArcEndsAtItsEndPoint() {
-        SVGPath path = parse("M0 0 A20 10 30 1 1 15 5", true);
+        VectorPath path = parse("M0 0 A20 10 30 1 1 15 5", true);
         assertEquals(15, path.coordinate(path.coordinateCount() - 2), EPSILON);
         assertEquals(5, path.coordinate(path.coordinateCount() - 1), EPSILON);
         for (int i = 1; i < path.commandCount(); i++)
-            assertEquals(SVGPath.CUBIC_TO, path.command(i));
+            assertEquals(VectorPath.CUBIC_TO, path.command(i));
     }
 
     @Test
@@ -166,14 +167,14 @@ class SVGPathParseTest {
 
     @Test
     void boundsAndVisitor() {
-        SVGPath path = parse("M0 0 C-5 10 20 30 10 0 Z", true);
+        VectorPath path = parse("M0 0 C-5 10 20 30 10 0 Z", true);
         assertEquals(-5, path.minX(), EPSILON);
         assertEquals(20, path.maxX(), EPSILON);
         assertEquals(0, path.minY(), EPSILON);
         assertEquals(30, path.maxY(), EPSILON);
 
         StringBuilder visited = new StringBuilder();
-        path.forEach(new SVGPath.ISegmentVisitor() {
+        path.forEach(new VectorPath.ISegmentVisitor() {
             @Override
             public void moveTo(float x, float y) {
                 visited.append("M");

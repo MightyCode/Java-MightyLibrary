@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylib.resources.svg.SVGPathParseTest.assertPath;
@@ -20,7 +21,7 @@ class SVGBasicShapesTest {
     @Test
     void roundedRectangle() {
         SVGProblems problems = new SVGProblems();
-        SVGPath path = SVGBasicShapes.rect(0, 0, 20, 10, 2, NONE, problems);
+        VectorPath path = SVGBasicShapes.rect(0, 0, 20, 10, 2, NONE, problems);
         // ry auto = rx: starts after the top left corner, four lines and four corners
         assertEquals(10, path.commandCount());
         assertEquals(2, path.coordinate(0), EPSILON);
@@ -29,15 +30,15 @@ class SVGBasicShapesTest {
         assertEquals(20, path.maxX(), EPSILON);
         assertEquals(10, path.maxY(), EPSILON);
         // First corner: from (18, 0) to (20, 2)
-        assertEquals(SVGPath.CUBIC_TO, path.command(2));
+        assertEquals(VectorPath.CUBIC_TO, path.command(2));
         assertEquals(18 + 2 * SVGBasicShapes.KAPPA, path.coordinate(4), EPSILON);
         assertEquals(20, path.coordinate(8), EPSILON);
         assertEquals(2, path.coordinate(9), EPSILON);
 
         // Radii bounded by half of the size
-        SVGPath bounded = SVGBasicShapes.rect(0, 0, 20, 10, 50, 50, problems);
+        VectorPath bounded = SVGBasicShapes.rect(0, 0, 20, 10, 50, 50, problems);
         assertEquals(10, bounded.coordinate(0), EPSILON);
-        SVGPath onlyRy = SVGBasicShapes.rect(0, 0, 20, 10, NONE, 3, problems);
+        VectorPath onlyRy = SVGBasicShapes.rect(0, 0, 20, 10, NONE, 3, problems);
         assertEquals(3, onlyRy.coordinate(0), EPSILON);
         assertTrue(problems.isEmpty());
     }
@@ -58,7 +59,7 @@ class SVGBasicShapesTest {
         assertEquals(1, problems.count("ellipse with a negative radius"));
 
         // Negative rx: taken as auto
-        SVGPath rx = SVGBasicShapes.rect(0, 0, 10, 10, -1, NONE, problems);
+        VectorPath rx = SVGBasicShapes.rect(0, 0, 10, 10, -1, NONE, problems);
         assertEquals(5, rx.commandCount());
         assertEquals(1, problems.count("rect with a negative rx"));
     }
@@ -66,7 +67,7 @@ class SVGBasicShapesTest {
     @Test
     void circleAndEllipse() {
         SVGProblems problems = new SVGProblems();
-        SVGPath circle = SVGBasicShapes.circle(10, 20, 5, problems);
+        VectorPath circle = SVGBasicShapes.circle(10, 20, 5, problems);
         assertEquals(6, circle.commandCount());
         assertEquals(15, circle.coordinate(0), EPSILON);
         assertEquals(20, circle.coordinate(1), EPSILON);
@@ -76,9 +77,9 @@ class SVGBasicShapesTest {
         assertEquals(5, circle.minX(), EPSILON);
         assertEquals(25, circle.maxY(), EPSILON);
 
-        SVGPath ellipse = SVGBasicShapes.ellipse(0, 0, 4, NONE, problems);
+        VectorPath ellipse = SVGBasicShapes.ellipse(0, 0, 4, NONE, problems);
         assertEquals(4, ellipse.maxY(), EPSILON);
-        SVGPath ellipse2 = SVGBasicShapes.ellipse(0, 0, 4, 2, problems);
+        VectorPath ellipse2 = SVGBasicShapes.ellipse(0, 0, 4, 2, problems);
         assertEquals(2, ellipse2.maxY(), EPSILON);
         assertEquals(4, ellipse2.maxX(), EPSILON);
         assertTrue(problems.isEmpty());

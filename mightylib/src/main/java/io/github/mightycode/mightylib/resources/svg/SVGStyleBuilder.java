@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 
@@ -83,7 +84,7 @@ final class SVGStyleBuilder {
     // SVGPaint or PaintReference
     private Object fill;
     private float fillOpacity;
-    private ESVGFillRule fillRule;
+    private EFillRule fillRule;
     private Object stroke;
     private float strokeOpacity;
     // Float or SVGLength
@@ -98,7 +99,7 @@ final class SVGStyleBuilder {
     private int color;
     // SVGClipPath (inherited by the keyword), String id or null
     private Object clipPath;
-    private ESVGFillRule clipRule;
+    private EFillRule clipRule;
     private boolean strokeBeforeFill;
     private float opacity;
     private boolean displayed;
@@ -284,8 +285,8 @@ final class SVGStyleBuilder {
             }
             case "fill-rule":
             case "clip-rule": {
-                ESVGFillRule rule = keyword.equals("nonzero") ? ESVGFillRule.NON_ZERO
-                        : keyword.equals("evenodd") ? ESVGFillRule.EVEN_ODD : null;
+                EFillRule rule = keyword.equals("nonzero") ? EFillRule.NON_ZERO
+                        : keyword.equals("evenodd") ? EFillRule.EVEN_ODD : null;
                 if (rule == null)
                     return false;
                 if (property.equals("fill-rule"))
