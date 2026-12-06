@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.ArcRenderer;
@@ -388,6 +389,53 @@ class VectorShapeBatchGLTest {
                 .addVertex(new Vector2f(0, 0)).addVertex(new Vector2f(1, 0.4f)).addVertex(new Vector2f(2, 0))
                 .addVertex(new Vector2f(1.6f, 1)).addVertex(new Vector2f(2, 2)).addVertex(new Vector2f(0.2f, 1.6f))
                 .build();
+        // A five-pointed star drawn in one go, its edges crossing: full under NON_ZERO, hollow under EVEN_ODD
+        Polygon.PolygonBuilder star = Polygon.CreateBuilder();
+        for (int k = 0; k < 5; ++k) {
+            double angle = Math.PI / 2 + k * 4 * Math.PI / 5;
+            star.addVertex(new Vector2f((float) Math.cos(angle), (float) Math.sin(angle)));
+        }
+        for (int i = 0; i < 2; ++i) {
+            PolygonRenderer polygon = new PolygonRenderer(star.build()).setFillRule(i == 0 ? EFillRule.NON_ZERO
+                    : EFillRule.EVEN_ODD);
+            polygon.setSizePix(110, 110);
+            polygon.setPosition(new Vector2f(740 + i * 130, 260));
+            polygon.setColorMode(new Color4f(0.95f, 0.75f, 0.1f, 1f));
+            polygon.setStrokeWidth(2);
+            polygon.setStrokeColor(new Color4f(0.4f, 0.2f, 0.1f, 1f));
+            shapes.add(polygon);
+        }
+
+        // Dashes: a polyline in screen pixels with round caps and an offset, an arrow and a polygon outline in world
+        // units
+        List<Vector2f> zigzag = new ArrayList<>();
+        for (int p = 0; p < 6; ++p)
+            zigzag.add(new Vector2f(p * 40, (p % 2) * 30));
+        PolylineRenderer dashed = new PolylineRenderer().setPoints(zigzag).setCap(EStrokeCap.ROUND);
+        dashed.setDashes(14, 8, 4, 8);
+        dashed.setDashOffset(5);
+        dashed.setPosition(new Vector2f(60, 470));
+        dashed.setStrokeWidth(5);
+        dashed.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        dashed.setStrokeColor(new Color4f(0.2f, 0.9f, 0.4f, 1f));
+        shapes.add(dashed);
+        ArrowRenderer dashedArrow = new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(140, -30))
+                .setHead(24, 20, false);
+        dashedArrow.setDashes(10);
+        dashedArrow.setPosition(new Vector2f(340, 480));
+        dashedArrow.setStrokeWidth(4);
+        dashedArrow.setStrokeColor(new Color4f(1f, 0.5f, 0.2f, 1f));
+        shapes.add(dashedArrow);
+        PolygonRenderer dashedPolygon = new PolygonRenderer(concave);
+        dashedPolygon.setDashes(12, 6);
+        dashedPolygon.setSizePix(100, 80);
+        dashedPolygon.setPosition(new Vector2f(620, 470));
+        dashedPolygon.setColorMode(new Color4f(0.2f, 0.3f, 0.8f, 0.6f));
+        dashedPolygon.setStrokeWidth(4);
+        dashedPolygon.setStrokeColor(new Color4f(0.95f, 0.95f, 0.95f, 1f));
+        shapes.add(dashedPolygon);
+
+        // Last: the textured polygon ends the run of untextured strokes
         for (int i = 0; i < 2; ++i) {
             PolygonRenderer polygon = new PolygonRenderer(concave);
             polygon.setSizePix(i == 0 ? 120 : -90, 100);

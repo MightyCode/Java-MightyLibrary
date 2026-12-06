@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
+import io.github.mightycode.mightylib.graphics.path.FillGeometry;
+import io.github.mightycode.mightylib.graphics.path.PathTessellator;
+import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
@@ -10,17 +14,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A polygon (convex or not, either winding) filling the size of the shape (its bounding box stretched onto it), with
- * smooth edges and a stroke centered on its edges (joins of setJoin). Filled with the color, or the texture over its
- * bounding box. Reference point: a point of the bounding box (0..1), at the center by default, or a vertex
- * (setReferenceVertex).
+ * A polygon (convex or not, either winding, its edges may cross) filling the size of the shape (its bounding box
+ * stretched onto it), with smooth edges and a stroke centered on its edges (joins of setJoin, dashes of setDashes).
+ * Filled under its fill rule (NON_ZERO by default: setFillRule), with the color or the texture over its bounding box.
+ * Reference point: a point of the bounding box (0..1), at the center by default, or a vertex (setReferenceVertex).
  */
 public final class PolygonRenderer extends GeometricShape2DRenderer {
     // Miter limit of the fringe of the fill: it follows the sharp corners
     private static final float FRINGE_MITER_LIMIT = 20f;
 
     private final Polygon polygon;
-    private final int[] fillIndices;
+    private EFillRule fillRule = EFillRule.NON_ZERO;
+    private PathTessellator tessellator;
+    private Polylines fillLine;
+    private StrokeGeometry.Builder fringe;
     private final Vector2f builtSize = new Vector2f(Float.NaN);
     private final Vector2f builtReference = new Vector2f(Float.NaN);
 
@@ -32,18 +39,20 @@ public final class PolygonRenderer extends GeometricShape2DRenderer {
     public PolygonRenderer(String shaderName, Polygon polygon) {
         super(shaderName);
         this.polygon = polygon;
-        fillIndices = polygon.isConvex() ? fanIndices(polygon.size()) : polygon.earClipIndices();
         setReferenceDirection(EDirection.None);
     }
 
-    private static int[] fanIndices(int count) {
-        int[] indices = new int[Math.max(count - 2, 0) * 3];
-        for (int i = 0; i < count - 2; ++i) {
-            indices[i * 3] = 0;
-            indices[i * 3 + 1] = i + 1;
-            indices[i * 3 + 2] = i + 2;
-        }
-        return indices;
+    /** Which parts of a polygon whose edges cross are filled: NON_ZERO by default. */
+    public PolygonRenderer setFillRule(EFillRule rule) {
+        if (rule == null)
+            throw new IllegalArgumentException("The fill rule can't be null");
+        fillRule = rule;
+        geometryChanged();
+        return this;
+    }
+
+    public EFillRule getFillRule() {
+        return fillRule;
     }
 
     public int numberVertex() {
@@ -95,12 +104,26 @@ public final class PolygonRenderer extends GeometricShape2DRenderer {
             outline.add(new Vector2f(x, y));
         }
 
-        mesh.addFill(positions, fillIndices, StrokeMesh.FILL_COLOR);
-        mesh.addFillFringe(Stroker.stroke(outline, true, EStrokeJoin.MITER, EStrokeCap.BUTT, FRINGE_MITER_LIMIT),
-                outerSide(outline), StrokeMesh.FILL_COLOR);
+        // The fill under its rule, its fringe along the edges of the filled area (crossings resolved, the area on
+        // the left of each edge)
+        if (tessellator == null) {
+            tessellator = new PathTessellator();
+            fillLine = new Polylines();
+            fringe = new StrokeGeometry.Builder();
+        }
+        fillLine.clear();
+        fillLine.beginSubpath();
+        for (int i = 0; i < positions.length; i += 2)
+            fillLine.addPoint(positions[i], positions[i + 1], false);
+        fillLine.endSubpath(true);
+        FillGeometry fill = tessellator.fill(fillLine, fillRule);
+        mesh.addFill(fill.positions(), fill.indices(), StrokeMesh.FILL_COLOR);
+        fringe.clear();
+        Stroker.stroke(fill.outline(), EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, FRINGE_MITER_LIMIT, fringe);
+        mesh.addFillFringe(fringe.build(), -1f, StrokeMesh.FILL_COLOR);
 
+        // The stroke along the edges as given
         if (withStroke)
-            mesh.addStroke(Stroker.stroke(outline, true, getJoin(), EStrokeCap.BUTT, getMiterLimit()),
-                    StrokeMesh.STROKE_COLOR);
+            addLineStroke(mesh, outline, true, EStrokeCap.BUTT, EStrokeCap.BUTT);
     }
 }

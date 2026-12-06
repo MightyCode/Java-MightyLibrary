@@ -70,6 +70,23 @@ class PathTessellatorTest {
     }
 
     @Test
+    void polygonsOfEitherWindingKeepTheirArea() {
+        // The cases of the former ear clipping of Polygon: a triangle, a hexagon, an L walked clockwise
+        float[] triangle = {0, 0, 1, 0, 0, 1};
+        FillGeometry geometry = fill(polylines(triangle), EFillRule.NON_ZERO);
+        assertEquals(3, geometry.indexCount());
+        assertEquals(0.5, geometry.area(), AREA_EPSILON);
+        float[] hexagon = {2, 0, 1, 1.5f, -1, 1.5f, -2, 0, -1, -1.5f, 1, -1.5f};
+        geometry = fill(polylines(hexagon), EFillRule.NON_ZERO);
+        assertEquals(4 * 3, geometry.indexCount());
+        assertEquals(9, geometry.area(), AREA_EPSILON);
+        float[] clockwise = {0, 2, 1, 2, 1, 1, 2, 1, 2, 0, 0, 0};
+        geometry = fill(polylines(clockwise), EFillRule.EVEN_ODD);
+        assertEquals(4 * 3, geometry.indexCount());
+        assertEquals(3, geometry.area(), AREA_EPSILON);
+    }
+
+    @Test
     void ringsUnderBothRules() {
         // Inner square the other way round: a hole under both rules
         Polylines opposite = polylines(square(0, 0, 10, false), square(2, 2, 6, true));

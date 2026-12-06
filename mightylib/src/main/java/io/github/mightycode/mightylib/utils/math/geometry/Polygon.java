@@ -4,7 +4,6 @@ import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Objects;
 
 /**
@@ -132,62 +131,5 @@ public final class Polygon {
         }
 
         return true;
-    }
-
-
-    public int[] earClipIndices(){
-        int[] indices = new int[(vertices.length / 2 - 2) * 3];
-        int fill = 0;
-
-        ArrayList<Vector2f> polygonCopy = new ArrayList<>();
-        // Index in this polygon of each vertex of the copy (the first polygonCopy.size() are used)
-        int[] polygonIndices = new int[vertices.length / 2];
-
-        for (int i = 0; i < vertices.length; i += 2){
-            polygonCopy.add(new Vector2f(vertices[i], vertices[i + 1]));
-            polygonIndices[i / 2] = i / 2;
-        }
-
-        // The ears are found on a counter-clockwise polygon: a clockwise one is walked the other way round
-        float signedArea = 0;
-        for (int i = 0; i < vertices.length; i += 2){
-            int next = (i + 2) % vertices.length;
-            signedArea += vertices[i] * vertices[next + 1] - vertices[next] * vertices[i + 1];
-        }
-
-        if (signedArea < 0){
-            Collections.reverse(polygonCopy);
-            for (int i = 0, j = polygonIndices.length - 1; i < j; ++i, --j) {
-                int swapped = polygonIndices[i];
-                polygonIndices[i] = polygonIndices[j];
-                polygonIndices[j] = swapped;
-            }
-        }
-
-        // The first ear is cut each time, the ears are searched again as the polygon changes
-        while (polygonCopy.size() >= 3 && fill < indices.length / 3){
-            int earIndex = -1;
-
-            for (int i = 0; i < polygonCopy.size() && earIndex == -1; ++i){
-                if (GeometryMath.isEar(i, polygonCopy))
-                    earIndex = i;
-            }
-
-            if (earIndex == -1)
-                break;
-
-            int previous = earIndex > 0 ? earIndex - 1 : polygonCopy.size() - 1;
-            int next = (earIndex + 1) % polygonCopy.size();
-
-            indices[fill * 3] = polygonIndices[previous];
-            indices[fill * 3 + 1] = polygonIndices[earIndex];
-            indices[fill * 3 + 2] = polygonIndices[next];
-            ++fill;
-
-            polygonCopy.remove(earIndex);
-            System.arraycopy(polygonIndices, earIndex + 1, polygonIndices, earIndex, polygonCopy.size() - earIndex);
-        }
-
-        return indices;
     }
 }

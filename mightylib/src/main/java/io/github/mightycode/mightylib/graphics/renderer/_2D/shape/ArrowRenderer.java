@@ -11,7 +11,8 @@ import java.util.List;
  * A polyline ending with a head at its last point, all in the color of the stroke: a filled triangle (the line stops
  * at its base) or an open V drawn with the line. Head length and width in world units. Like PolylineRenderer, the
  * points are relative to the position of the renderer, the stroke gives the width (1 by default), the join and the cap
- * (at the start; the line under a filled head ends flat).
+ * (at the start; the line under a filled head ends flat). Dashes (setDashes) cut the line, each dash with the cap;
+ * the head stays whole.
  */
 public final class ArrowRenderer extends GeometricShape2DRenderer {
     private final List<Vector2f> points = new ArrayList<>();
@@ -114,8 +115,7 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
             if (headLength < lastLength)
                 shaft.add(headBase);
             if (withStroke)
-                mesh.addStroke(Stroker.stroke(shaft, false, getJoin(), cap, EStrokeCap.BUTT, getMiterLimit()),
-                        StrokeMesh.STROKE_COLOR);
+                addLineStroke(mesh, shaft, false, cap, EStrokeCap.BUTT);
 
             if (headLength > 0f && headWidth > 0f) {
                 List<Vector2f> head = List.of(tip, firstWing, secondWing);
@@ -125,7 +125,8 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
                         PolygonRenderer.outerSide(head), StrokeMesh.STROKE_COLOR);
             }
         } else if (withStroke) {
-            mesh.addStroke(Stroker.stroke(line, false, getJoin(), cap, getMiterLimit()), StrokeMesh.STROKE_COLOR);
+            addLineStroke(mesh, line, false, cap, cap);
+            // The head is never dashed
             if (headLength > 0f && headWidth > 0f)
                 mesh.addStroke(Stroker.stroke(List.of(firstWing, tip, secondWing), false, getJoin(), cap,
                         getMiterLimit()), StrokeMesh.STROKE_COLOR);
