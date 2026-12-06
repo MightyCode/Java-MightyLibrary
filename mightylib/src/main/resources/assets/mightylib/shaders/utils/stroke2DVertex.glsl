@@ -12,7 +12,9 @@ flat out float strokeFringe;
 
 // base: position; extrusion: scaled by half width + fringe (within the limit), then by the fringe; coverage: side
 // across the line, along (coefficients of the half width and of the fringe), limit of the extrusion; paint: kind
-// (0 fill, 1 fringe of a fill, 2 stroke), color (0 the fill color, 1 the stroke color)
+// (0 fill, 1 fringe of a fill, 2 stroke), color (0 the fill color, 1 the stroke color). A negative limit -L: the
+// inner vertex of a segment at a join, at extrusion.xy * extent (the meeting point of the inner edges) up to L, beyond
+// it at extrusion.zw * extent (the corner of the segment's own rectangle)
 void strokeVertex(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint) {
     float worldPerPixel = shapeWorldPerPixel(projection * view);
     float stroke = shapeStrokeWidth(worldPerPixel);
@@ -20,7 +22,12 @@ void strokeVertex(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint) {
     // The fringe of a fill is drawn outside its edge only, without width
     float halfWidth = paint.x > 1.5 ? 0.5 * stroke : 0.0;
 
-    vec2 local = base + extrusion.xy * min(halfWidth + fringe, coverage.w) + extrusion.zw * fringe;
+    float extent = halfWidth + fringe;
+    vec2 local;
+    if (coverage.w < 0.0)
+        local = base + (extent <= -coverage.w ? extrusion.xy : extrusion.zw) * extent;
+    else
+        local = base + extrusion.xy * min(extent, coverage.w) + extrusion.zw * fringe;
     vec2 safeSize = vec2(shapeSize.x < 0.0 ? -1.0 : 1.0, shapeSize.y < 0.0 ? -1.0 : 1.0)
             * max(abs(shapeSize), vec2(1e-6));
     gl_Position = projection * view * model * vec4(local / safeSize, 0.0, 1.0);

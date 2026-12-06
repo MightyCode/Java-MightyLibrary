@@ -36,7 +36,8 @@ class StrokerTest {
         return geometry.indexCount() / 3;
     }
 
-    // Twice the signed area of each triangle once placed, none flat
+    // Twice the signed area of each triangle once placed, none flat, but those of an inner vertex of a join placed at
+    // the corner of its segment (the meeting point of the inner edges limited), flat by design
     private static void assertNoDegenerateTriangle(StrokeGeometry geometry, float halfWidth, float fringe) {
         int[] indices = geometry.indices();
         for (int i = 0; i < indices.length; i += 3) {
@@ -44,7 +45,10 @@ class StrokerTest {
             Vector2f b = geometry.position(indices[i + 1], halfWidth, fringe);
             Vector2f c = geometry.position(indices[i + 2], halfWidth, fringe);
             float area = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-            assertTrue(area > 1e-5f, "triangle " + i / 3 + " is flat: " + a + " " + b + " " + c);
+            boolean corner = false;
+            for (int k = i; k < i + 3; k++)
+                corner |= geometry.limits()[indices[k]] < 0f && halfWidth + fringe > -geometry.limits()[indices[k]];
+            assertTrue(area > 1e-5f || corner, "triangle " + i / 3 + " is flat: " + a + " " + b + " " + c);
         }
         for (int index : indices)
             assertTrue(index >= 0 && index < geometry.vertexCount());
@@ -122,8 +126,8 @@ class StrokerTest {
     @Test
     void aRightAngleMiterMeetsTheEdgesInsideAndOutside() {
         StrokeGeometry geometry = stroke(points(0, 0, 10, 0, 10, 10), false, EStrokeJoin.MITER, EStrokeCap.BUTT);
-        // Join: inner point, two outer vertices, center, tip
-        assertEquals(2 * FLAT_CAP_VERTICES + 5, geometry.vertexCount());
+        // Join: inner point of each segment, two outer vertices, center, tip
+        assertEquals(2 * FLAT_CAP_VERTICES + 6, geometry.vertexCount());
         assertEquals(2 * 2 + 2 * FLAT_CAP_TRIANGLES + 4, triangles(geometry));
         assertNoDegenerateTriangle(geometry, 1f, 0.25f);
 
@@ -135,13 +139,13 @@ class StrokerTest {
     @Test
     void bevelAndRoundJoins() {
         StrokeGeometry bevel = stroke(points(0, 0, 10, 0, 10, 10), false, EStrokeJoin.BEVEL, EStrokeCap.BUTT);
-        assertEquals(2 * FLAT_CAP_VERTICES + 4, bevel.vertexCount());
+        assertEquals(2 * FLAT_CAP_VERTICES + 5, bevel.vertexCount());
         assertEquals(2 * 2 + 2 * FLAT_CAP_TRIANGLES + 3, triangles(bevel));
         assertNoDegenerateTriangle(bevel, 1f, 0.25f);
 
         // A quarter turn: 8 steps of the fan, 7 vertices between the outer ones
         StrokeGeometry round = stroke(points(0, 0, 10, 0, 10, 10), false, EStrokeJoin.ROUND, EStrokeCap.BUTT);
-        assertEquals(2 * FLAT_CAP_VERTICES + 4 + 7, round.vertexCount());
+        assertEquals(2 * FLAT_CAP_VERTICES + 5 + 7, round.vertexCount());
         assertEquals(2 * 2 + 2 * FLAT_CAP_TRIANGLES + 2 + 8, triangles(round));
         assertNoDegenerateTriangle(round, 1f, 0.25f);
         for (Vector2f point : placed(round, 1f, 0f)) {
@@ -171,7 +175,7 @@ class StrokerTest {
     void aClosedLineHasAJoinAtEveryPointAndNoCap() {
         List<Vector2f> square = points(0, 0, 10, 0, 10, 10, 0, 10);
         StrokeGeometry closed = stroke(square, true, EStrokeJoin.MITER, EStrokeCap.ROUND);
-        assertEquals(4 * 5, closed.vertexCount());
+        assertEquals(4 * 6, closed.vertexCount());
         assertEquals(4 * 2 + 4 * 4, triangles(closed));
         assertNoDegenerateTriangle(closed, 1f, 0.25f);
 
@@ -248,36 +252,68 @@ class StrokerTest {
         float[] limits = geometry.limits();
         float smallest = Float.MAX_VALUE;
         for (float limit : limits)
-            smallest = Math.min(smallest, limit);
+            smallest = Math.min(smallest, Math.abs(limit));
         assertTrue(smallest < 1f);
 
         for (Vector2f point : placed(geometry, 5f, 0f))
             assertTrue(point.length() < 20f, "no vertex thrown far away: " + point);
     }
 
-    @Test
-    void aTinyEndPieceAtAGentleTurnDoesNotPinchTheNextSegment() {
-        // A dash cut just beside two vertices of a flattened curve: a tiny piece at each end. The inner meeting point
-        // of each join is not limited by the tiny piece: the next segment keeps its whole width (no notch)
-        float[] coordinates = {0, 0, 0.001f, 0, 10, 0.5f, 10.001f, 0.5001f};
-        boolean[] smooth = {false, true, true, false};
-        for (EStrokeCap cap : EStrokeCap.values()) {
-            StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
-            Stroker.stroke(coordinates, smooth, 0, 4, false, EStrokeJoin.MITER, cap, cap, 4f, builder);
-            StrokeGeometry geometry = builder.build();
-            for (float limit : geometry.limits())
-                assertTrue(limit >= 2.5f, cap + ": an inner point limited to " + limit);
+    // Whether a triangle of the geometry placed for this half width covers the point
+    private static boolean covered(StrokeGeometry geometry, float halfWidth, Vector2f point) {
+        int[] indices = geometry.indices();
+        for (int i = 0; i < indices.length; i += 3) {
+            Vector2f a = geometry.position(indices[i], halfWidth, 0f);
+            Vector2f b = geometry.position(indices[i + 1], halfWidth, 0f);
+            Vector2f c = geometry.position(indices[i + 2], halfWidth, 0f);
+            float ab = (b.x - a.x) * (point.y - a.y) - (b.y - a.y) * (point.x - a.x);
+            float bc = (c.x - b.x) * (point.y - b.y) - (c.y - b.y) * (point.x - b.x);
+            float ca = (a.x - c.x) * (point.y - c.y) - (a.y - c.y) * (point.x - c.x);
+            if ((ab >= 0 && bc >= 0 && ca >= 0) || (ab <= 0 && bc <= 0 && ca <= 0))
+                return true;
         }
+        return false;
+    }
 
-        // At a sharp turn, the tiny piece still limits it
-        coordinates = new float[]{0, 0, 0.001f, 0, 0.001f, 10};
-        StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
-        Stroker.stroke(coordinates, null, 0, 3, false, EStrokeJoin.MITER, EStrokeCap.ROUND, EStrokeCap.ROUND, 4f,
-                builder);
-        float smallest = Float.MAX_VALUE;
-        for (float limit : builder.build().limits())
-            smallest = Math.min(smallest, limit);
-        assertTrue(smallest < 0.01f);
+    // Every point within 0.9 of the half width of the segment from (x0, y0) to (x1, y1), but near its ends, is
+    // covered by the stroke (points off the round numbers, not on an edge shared by two triangles)
+    private static void assertSegmentCovered(StrokeGeometry geometry, float halfWidth, float x0, float y0, float x1,
+                                             float y1, String name) {
+        Vector2f direction = new Vector2f(x1 - x0, y1 - y0);
+        float length = direction.length();
+        direction.div(length);
+        for (int i = 1; i < 20; i++) {
+            float t = length * (i + 0.037f) / 20.3f;
+            for (int j = -9; j <= 9; j++) {
+                float u = halfWidth * (j + 0.013f) / 10f;
+                Vector2f point = new Vector2f(x0 + direction.x * t - direction.y * u, y0 + direction.y * t + direction.x * u);
+                assertTrue(covered(geometry, halfWidth, point), name + ": " + point + " not covered");
+            }
+        }
+    }
+
+    @Test
+    void aShortSegmentDoesNotPinchTheNextOne() {
+        // A dash cut just beside two vertices of a flattened curve: a tiny piece at each end
+        float[] curve = {0, 0, 0.001f, 0, 10, 0.5f, 10.001f, 0.5001f};
+        // A dash across a sharp corner: two short pieces, the inner edges meeting far beyond them
+        float[] corner = {0, 0, 1, 0, 0.2f, 1.5f};
+        for (EStrokeCap cap : EStrokeCap.values()) {
+            for (EStrokeJoin join : EStrokeJoin.values()) {
+                StrokeGeometry.Builder builder = new StrokeGeometry.Builder();
+                Stroker.stroke(curve, new boolean[]{false, true, true, false}, 0, 4, false, join, cap, cap, 4f,
+                        builder);
+                StrokeGeometry geometry = builder.build();
+                assertSegmentCovered(geometry, 2.5f, 0.001f, 0, 10, 0.5f, cap + " " + join + " curve");
+
+                builder.clear();
+                Stroker.stroke(corner, null, 0, 3, false, join, cap, cap, 4f, builder);
+                geometry = builder.build();
+                assertSegmentCovered(geometry, 2.5f, 0, 0, 1, 0, cap + " " + join + " corner, first");
+                assertSegmentCovered(geometry, 2.5f, 1, 0, 0.2f, 1.5f, cap + " " + join + " corner, second");
+                assertNoDegenerateTriangle(geometry, 2.5f, 0.5f);
+            }
+        }
     }
 
     @Test
@@ -419,10 +455,10 @@ class StrokerTest {
             else
                 assertSameGeometry(miter, geometry);
         }
-        // A miter at each point inside the arcs (inner, two outer, center, tip: no fan), whatever the miter limit;
-        // the ends of the arcs are corners (the requested join), here turning too little for more than a bevel
-        assertTrue(miter.vertexCount() <= points * 5, miter.vertexCount() + " vertices for " + points + " points");
-        assertTrue(miter.vertexCount() >= (points - 2) * 5);
+        // A miter at each point inside the arcs (two inner, two outer, center, tip: no fan), whatever the miter
+        // limit; the ends of the arcs are corners (the requested join), here turning too little for more than a bevel
+        assertTrue(miter.vertexCount() <= points * 6, miter.vertexCount() + " vertices for " + points + " points");
+        assertTrue(miter.vertexCount() >= (points - 2) * 6);
     }
 
     @Test

@@ -16,8 +16,9 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  * PolylineRenderer, ArrowRenderer and PolygonRenderer, and by any renderer of paths.
  * <p>
  * Repeated points are ignored; a turn back on the same line (U-turn) gets a round fan with the round join, nothing
- * with the others; the inner side of a join is limited to half the shorter of its segments (a line wider than its
- * segments shows it). A miter longer than miterLimit times the width becomes a bevel (like SVG).
+ * with the others; the meeting point of the inner edges of a join is used while it lies within half the shorter of its
+ * segments, beyond which each segment ends square at the join (the two then overlap a little, without a gap). A miter
+ * longer than miterLimit times the width becomes a bevel (like SVG).
  * <p>
  * A smooth point (inside a flattened curve, {@link Polylines#isSmooth(int)}) follows the curve whatever the join asked:
  * a miter for a small turn, a round join for a sharper one (a tight curve or a cusp), never a bevel nor a long miter.
@@ -30,9 +31,6 @@ public final class Stroker {
     static final double ROUND_STEP = Math.PI / 16;
     // A smooth point turning by less than a step of the round joins gets a miter (as close to the arc as a step)
     private static final float SMOOTH_MITER_COS_HALF = (float) Math.cos(ROUND_STEP / 2);
-    // Cosine of half the largest turn at which an end segment does not limit the inner meeting point (a turn of
-    // 22.5 degrees: tan of its half is about 0.2)
-    private static final float GENTLE_COS_HALF = (float) Math.cos(ROUND_STEP);
     // Points closer than this are the same one
     private static final float SAME_POINT = 1e-5f;
     // Below this sine, two segments are on the same line (straight on or U-turn)
@@ -376,18 +374,17 @@ public final class Stroker {
             float miterX = bisectorX * inverseCos;
             float miterY = bisectorY * inverseCos;
 
-            // Meeting point of the inner edges, kept within half of the shorter segment. At a gentle turn, an end
-            // segment (a cap at its other end) does not limit it: a dash cut just beside a vertex has a tiny end
-            // piece, which would pull the inner edge of the next segment down to the line (a notch along it); the
-            // inner point then folds back past the cap by at most tanHalf of the half width, under a round or square
-            // cap, at most a fifth of the half width beyond a butt one
-            boolean gentle = cosHalf >= GENTLE_COS_HALF;
-            float previousLength = gentle && !loop && previous == 0 ? Float.MAX_VALUE : b.segmentLength[previous];
-            float nextLength = gentle && !loop && next == segmentCount - 1 ? Float.MAX_VALUE : b.segmentLength[next];
-            float shorter = Math.min(previousLength, nextLength);
-            float innerLimit = shorter == Float.MAX_VALUE ? StrokeGeometry.NO_LIMIT
-                    : 0.5f * shorter / Math.max(tanHalf, 1e-6f);
-            int inner = vertex(baseX, baseY, innerSide * miterX, innerSide * miterY, innerSide, innerLimit);
+            // Meeting point of the inner edges, shared by the two segments while it lies within half of the shorter
+            // one. Past that limit (a negative limit, StrokeGeometry), the inner vertex of each segment is the corner
+            // of its own rectangle: the short segment does not fold back, the long one keeps its whole width (no
+            // notch along it, as at a dash cut just beside a vertex or across a sharp corner), the two rectangles and
+            // the outer join make the stroke, overlapping a little; the triangles below are then flat
+            float innerLimit = 0.5f * Math.min(b.segmentLength[previous], b.segmentLength[next])
+                    / Math.max(tanHalf, 1e-6f);
+            int innerPrevious = innerVertex(baseX, baseY, innerSide * miterX, innerSide * miterY, innerSide * n1x,
+                    innerSide * n1y, innerSide, innerLimit);
+            int innerNext = innerVertex(baseX, baseY, innerSide * miterX, innerSide * miterY, innerSide * n2x,
+                    innerSide * n2y, innerSide, innerLimit);
             int outerPrevious = vertex(baseX, baseY, outerSide * n1x, outerSide * n1y, outerSide,
                     StrokeGeometry.NO_LIMIT);
             int outerNext = vertex(baseX, baseY, outerSide * n2x, outerSide * n2y, outerSide,
@@ -395,20 +392,20 @@ public final class Stroker {
             int center = vertex(baseX, baseY, 0f, 0f, 0f, StrokeGeometry.NO_LIMIT);
 
             if (innerSide > 0) {
-                b.endLeft[previous] = inner;
+                b.endLeft[previous] = innerPrevious;
                 b.endRight[previous] = outerPrevious;
-                b.startLeft[next] = inner;
+                b.startLeft[next] = innerNext;
                 b.startRight[next] = outerNext;
             } else {
                 b.endLeft[previous] = outerPrevious;
-                b.endRight[previous] = inner;
+                b.endRight[previous] = innerPrevious;
                 b.startLeft[next] = outerNext;
-                b.startRight[next] = inner;
+                b.startRight[next] = innerNext;
             }
 
             // Between the ends of the two quads, down to the inner point
-            b.triangle(inner, outerPrevious, center);
-            b.triangle(inner, center, outerNext);
+            b.triangle(innerPrevious, outerPrevious, center);
+            b.triangle(innerNext, center, outerNext);
 
             EStrokeJoin used;
             if (smooth)
@@ -472,6 +469,13 @@ public final class Stroker {
                     b.triangle(center, previous, current);
                 previous = current;
             }
+        }
+
+        // The inner vertex of a segment at a join: the meeting point up to the limit, else the corner of the segment
+        private int innerVertex(float baseX, float baseY, float meetingX, float meetingY, float cornerX, float cornerY,
+                                float side, float limit) {
+            return b.vertex(baseX, baseY, meetingX, meetingY, cornerX, cornerY, side, INTERIOR_WIDTH, INTERIOR_FRINGE,
+                    -limit);
         }
 
         private int vertex(float baseX, float baseY, float extrusionX, float extrusionY, float side, float limit) {

@@ -10,7 +10,11 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 /**
  * The triangles of a stroked line made by Stroker, independent of its width: the vertex shader places each vertex at
  * base + extrusion * min(halfWidth + fringe, limit) + fringeExtrusion * fringe, the fringe being one pixel of
- * anti-aliasing (0 without it). For the coverage, each vertex also gives:
+ * anti-aliasing (0 without it). A negative limit marks the inner vertex of a segment at a join: at
+ * base + extrusion * (halfWidth + fringe), the meeting point of the inner edges shared by the two segments, while
+ * halfWidth + fringe is at most -limit (that point within half the shorter segment), else at
+ * base + fringeExtrusion * (halfWidth + fringe), the corner of the segment's own rectangle: the two rectangles and the
+ * outer join then make the stroke, overlapping a little, without a notch. For the coverage, each vertex also gives:
  * - side: -1 or 1 on the edges of the line, 0 on its center line; |side| * (halfWidth + fringe) - halfWidth is the
  *   distance beyond the edge across the line, linear in each triangle;
  * - along: the distance beyond the end of a cap, along * (halfWidth, fringe) (dot product), -fringe elsewhere;
@@ -104,7 +108,14 @@ public final class StrokeGeometry {
 
     // Where the vertex shader places the vertex for this half width and fringe (the same formula)
     public Vector2f position(int vertex, float halfWidth, float fringe) {
-        float scale = Math.min(halfWidth + fringe, limits[vertex]);
+        float extent = halfWidth + fringe;
+        float limit = limits[vertex];
+        if (limit < 0f) {
+            float[] extrusion = extent <= -limit ? extrusions : fringes;
+            return new Vector2f(bases[vertex * 2] + extrusion[vertex * 2] * extent,
+                    bases[vertex * 2 + 1] + extrusion[vertex * 2 + 1] * extent);
+        }
+        float scale = Math.min(extent, limit);
         return new Vector2f(
                 bases[vertex * 2] + extrusions[vertex * 2] * scale + fringes[vertex * 2] * fringe,
                 bases[vertex * 2 + 1] + extrusions[vertex * 2 + 1] * scale + fringes[vertex * 2 + 1] * fringe);
