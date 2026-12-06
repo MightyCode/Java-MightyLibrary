@@ -112,7 +112,8 @@ final class SVGValues {
     private static int readName(SVGScanner scanner) {
         for (int i = 0; i < TRANSFORM_NAMES.length; i++) {
             int start = scanner.position();
-            if (scanner.consumeWord(TRANSFORM_NAMES[i])) {
+            // Case-sensitive, as in SVG: "Translate(1)" is invalid
+            if (scanner.consumeExactWord(TRANSFORM_NAMES[i])) {
                 // The whole word only: "scaleX" is not "scale"
                 if (Character.isLetter(scanner.peek())) {
                     scanner.position(start);

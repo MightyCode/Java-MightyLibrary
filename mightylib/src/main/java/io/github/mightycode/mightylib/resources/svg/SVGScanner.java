@@ -73,6 +73,14 @@ final class SVGScanner {
         return true;
     }
 
+    // True and consumed when the next characters are exactly this word (case kept: names of transforms)
+    boolean consumeExactWord(String word) {
+        if (!text.startsWith(word, position))
+            return false;
+        position += word.length();
+        return true;
+    }
+
     String remaining() {
         return text.substring(position);
     }

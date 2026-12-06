@@ -143,7 +143,8 @@ class SVGValuesTest {
     @Test
     void invalidTransformations() {
         String[] invalid = {"translate()", "rotate(1,2)", "foo(1)", "translate(1", "translate(1),", "scaleX(2)",
-                "matrix(1 2 3 4 5)", "translate(1 2 3)", "skewX(1 2)", "translate 1", null};
+                "matrix(1 2 3 4 5)", "translate(1 2 3)", "skewX(1 2)", "translate 1",
+                "Translate(1)", "skewx(10)", "SCALE(2)", null};
         for (String text : invalid)
             assertNull(SVGValues.transform(text), String.valueOf(text));
     }
