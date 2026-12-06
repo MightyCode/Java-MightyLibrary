@@ -106,6 +106,17 @@ class SVGReferencesTest {
     }
 
     @Test
+    void boundExceededInAClipPathFailsTheFile() {
+        StringBuilder body = new StringBuilder("<clipPath id='c'>");
+        for (int i = 0; i <= SVGReader.MAX_NODES; i++)
+            body.append("<rect/>");
+        body.append("</clipPath><rect width='1' height='1' clip-path='url(#c)'/>");
+        String content = "<svg xmlns='http://www.w3.org/2000/svg'>" + body + "</svg>";
+        ResourceException exception = assertThrows(ResourceException.class, () -> SVGReader.read(content));
+        assertTrue(exception.getMessage().contains(String.valueOf(SVGReader.MAX_NODES)), exception.getMessage());
+    }
+
+    @Test
     void deepUseChainsStoppedByTheDepth() {
         StringBuilder body = new StringBuilder("<defs><rect id='l0' width='1' height='1'/>");
         for (int i = 1; i <= 400; i++)

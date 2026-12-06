@@ -333,23 +333,10 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             failedClipPaths.add(id);
             return null;
         }
-        try {
-            clipPath = buildClipPath(id, element);
-        } catch (ResourceException e) {
-            // A bound exceeded in a clip path: carried out of the resolver, which cannot throw it
-            throw new BoundExceededException(e);
-        }
+        // A bound exceeded in the clip path (ResourceException, unchecked) fails the whole file
+        clipPath = buildClipPath(id, element);
         clipPathCache.put(id, clipPath);
         return clipPath;
-    }
-
-    // ResourceException through the resolver interface
-    private static final class BoundExceededException extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        BoundExceededException(ResourceException cause) {
-            super(cause.getMessage(), cause);
-        }
     }
 
     private SVGClipPath buildClipPath(String id, SVGElement element) throws ResourceException {
@@ -613,12 +600,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         if (!group && !use && !isShape(name))
             return null;
 
-        SVGStyle style;
-        try {
-            style = styleBuilder(element, parentStyle, true).build(this);
-        } catch (BoundExceededException e) {
-            throw (ResourceException) e.getCause();
-        }
+        SVGStyle style = styleBuilder(element, parentStyle, true).build(this);
         Matrix3x2f transform = transform(element);
         if (use)
             transform.translate(length(element, "x", SVGLength.AXIS_X, style.fontSize(), 0, false),
@@ -696,12 +678,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     // A <symbol> shown by a <use>: its viewBox fitted to the width and height of the <use> (100% when not given)
     private SVGNode symbol(SVGElement symbol, SVGElement use, SVGStyle useStyle, boolean identityChain, int depth)
             throws ResourceException {
-        SVGStyle style;
-        try {
-            style = styleBuilder(symbol, useStyle, true).build(this);
-        } catch (BoundExceededException e) {
-            throw (ResourceException) e.getCause();
-        }
+        SVGStyle style = styleBuilder(symbol, useStyle, true).build(this);
         Matrix3x2f transform = new Matrix3x2f();
         float[] box = SVGValues.numberList(symbol.attribute("viewBox"));
         if (box != null && box.length == 4 && box[2] > 0 && box[3] > 0) {
