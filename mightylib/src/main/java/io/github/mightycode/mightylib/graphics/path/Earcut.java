@@ -492,9 +492,9 @@ final class Earcut {
 
     private boolean isValidDiagonal(int a, int b) {
         return index[next[a]] != index[b] && index[prev[a]] != index[b] && !intersectsPolygon(a, b)
-                && (locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b)
-                && (area(prev[a], a, prev[b]) != 0 || area(a, prev[b], b) != 0)
-                || equals(a, b) && area(prev[a], a, next[a]) > 0 && area(prev[b], b, next[b]) > 0);
+                && ((locallyInside(a, b) && locallyInside(b, a) && middleInside(a, b)
+                        && (area(prev[a], a, prev[b]) != 0 || area(a, prev[b], b) != 0))
+                    || (equals(a, b) && area(prev[a], a, next[a]) > 0 && area(prev[b], b, next[b]) > 0));
     }
 
     // Twice the signed area of the triangle, negative when counter-clockwise with y up (the sign of earcut)

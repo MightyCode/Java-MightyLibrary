@@ -7,6 +7,8 @@ package io.github.mightycode.mightylib.utils.internal;
  * Used by the current view, the engine of the thread and the current GL context.
  */
 public final class ThreadValue<T> {
+    // One ThreadLocal per value on purpose: the values themselves are few and static (view, engine, GL context)
+    @SuppressWarnings("ThreadLocalUsage")
     private final ThreadLocal<T> local = new ThreadLocal<>();
     // Not volatile: final fields publish the entry safely, and a thread always sees its own last write (or the
     // entry of another thread, which sends it to the ThreadLocal)

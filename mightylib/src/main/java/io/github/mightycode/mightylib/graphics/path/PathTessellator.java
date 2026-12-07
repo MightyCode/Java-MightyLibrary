@@ -265,8 +265,8 @@ public final class PathTessellator {
         int side = (int) Math.min(MAX_CELLS_PER_SIDE, Math.max(1, Math.ceil(Math.sqrt(edgeCount))));
         cellsX = side;
         cellsY = side;
-        cellWidth = maxX / side + 1;
-        cellHeight = maxY / side + 1;
+        cellWidth = (long) maxX / side + 1;
+        cellHeight = (long) maxY / side + 1;
         int cells = cellsX * cellsY;
         if (cellStart.length < cells + 1)
             cellStart = new int[cells + 1];
@@ -350,10 +350,10 @@ public final class PathTessellator {
         int o4 = orientation(b0x, b0y, b1x, b1y, a1x, a1y);
         if (o1 * o2 < 0 && o3 * o4 < 0) {
             // Crossing inside both: its exact point rounded to the grid, the same whatever the edges crossing there
-            long dax = a1x - a0x, day = a1y - a0y;
-            long dbx = b1x - b0x, dby = b1y - b0y;
+            long dax = (long) a1x - a0x, day = (long) a1y - a0y;
+            long dbx = (long) b1x - b0x, dby = (long) b1y - b0y;
             long denominator = dax * dby - day * dbx;
-            long numerator = (b0x - a0x) * dby - (b0y - a0y) * dbx;
+            long numerator = ((long) b0x - a0x) * dby - ((long) b0y - a0y) * dbx;
             if (denominator < 0) {
                 denominator = -denominator;
                 numerator = -numerator;

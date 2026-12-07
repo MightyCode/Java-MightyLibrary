@@ -49,6 +49,25 @@
         <Field name="readingEvents"/>
         <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
     </Match>
+    <!-- The access is volatile: get reads it without the lock, set is synchronized only to refuse a second one. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.utils.internal.AccessSlot"/>
+        <Bug pattern="UG_SYNC_SET_UNSYNC_GET"/>
+    </Match>
+    <!-- The second engine of the demo scene is static to outlive the visits of the scene, read and written on the GLFW
+         thread only, where every engine with windows runs (comment of the field). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylibdemo.scenes.TwoEnginesScene"/>
+        <Field name="second"/>
+        <Bug pattern="LI_LAZY_INIT_STATIC"/>
+    </Match>
+    <!-- earcut tests on purpose whether the crossing falls exactly on the hole point, as the original: a shortcut, a
+         near miss goes on with the general search and gives a valid bridge too. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.path.Earcut"/>
+        <Method name="findHoleBridge"/>
+        <Bug pattern="FE_FLOATING_POINT_EQUALITY"/>
+    </Match>
     <!-- The fields of a Java Flight Recorder event are read by JFR (reflection) when it is committed. -->
     <Match>
         <Class name="io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchSendEvent"/>

@@ -68,12 +68,13 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     private ESVGAlign align = ESVGAlign.X_MID_Y_MID;
     private boolean slice;
 
-    private final Map<SVGElement, List<Ranked>> declarations = new IdentityHashMap<>();
+    // Keyed by identity: two elements of equal content are two elements
+    private final IdentityHashMap<SVGElement, List<Ranked>> declarations = new IdentityHashMap<>();
     private final Set<SVGElement> styled = Collections.newSetFromMap(new IdentityHashMap<>());
-    private final Map<SVGElement, SVGStyle> documentStyles = new IdentityHashMap<>();
-    private final Map<SVGElement, Matrix3x2f> transforms = new IdentityHashMap<>();
-    private final Map<SVGElement, VectorPath> paths = new IdentityHashMap<>();
-    private final Map<SVGElement, Float> pathFontSizes = new IdentityHashMap<>();
+    private final IdentityHashMap<SVGElement, SVGStyle> documentStyles = new IdentityHashMap<>();
+    private final IdentityHashMap<SVGElement, Matrix3x2f> transforms = new IdentityHashMap<>();
+    private final IdentityHashMap<SVGElement, VectorPath> paths = new IdentityHashMap<>();
+    private final IdentityHashMap<SVGElement, Float> pathFontSizes = new IdentityHashMap<>();
     private final Set<SVGElement> activeUses = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final Map<String, SVGGradient> gradientsById = new LinkedHashMap<>();
