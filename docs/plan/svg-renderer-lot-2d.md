@@ -103,7 +103,7 @@ Décisions prises :
 - `ReferenceImagesGLTest` : après les commandes d'une vue, une frame puis `loadUntilDone` avant la capture (les niveaux demandés par le zoom construits), pour toutes les scènes de référence (sans effet sur les autres).
 - Bug trouvé et corrigé dans le code de la branche (commit à part, test qui le reproduit) : `prepare()` avant le premier dessin demandait le niveau d'une taille de 1 (la taille ne suivait le document qu'au dessin).
 - Approximations documentées (`architecture.md`, Rendu SVG, Limites) : contour `non-scaling-stroke` et frange sous une transformation anisotrope mesurés au plus grand pixel, tirets d'un contour `non-scaling-stroke` en unités de la forme, modèle non affine dessiné par sa partie affine.
-- Bug existant relevé hors du sujet, noté dans `later.md` sans le corriger : `tools/stress.py` envoie `window vsync off` (refusé : `true`/`false` attendu).
+- Bug existant relevé hors du sujet, corrigé à la demande de l'utilisateur (commit à part) : `tools/stress.py` envoyait `window vsync off` (refusé : `true`/`false` attendu), les mesures tournaient donc avec la vsync de la configuration.
 
 **Vérifié et comment**
 - `mvn -o -q test` (tous les modules) vert après chaque étape ; `python -m unittest discover -s tools/tests` ; `python tools/manual.py build` (Javadoc avec doclint, manuel) sans avertissement.

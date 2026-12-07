@@ -65,7 +65,7 @@ def case_dict(case):
 
 
 def launch_steps(mode, doublings, zoomed, sorts):
-    steps = ["scene BatchStress2D", "wait-loaded", "window vsync off", "batch mode orphan"]
+    steps = ["scene BatchStress2D", "wait-loaded", "window vsync false", "batch mode orphan"]
     for _ in range(MODES[mode]):
         steps += ["input key F", "sleep:0.3"]
     for _ in range(doublings):
