@@ -96,15 +96,19 @@ public final class SVGGenCom extends BaseCommand {
                 .append(" MiB, ").append(geometries.pendingBuilds()).append(" builds in progress");
         for (SVGGeometryCache.Entry entry : geometries.entries()) {
             message.append('\n').append(entry.name()).append(':');
-            for (int level : entry.levels()) {
-                message.append(" level ").append(level).append(' ').append(entry.state(level));
+            int[] levels = entry.levels();
+            // A file read by a renderer but not drawn yet has no level
+            if (levels.length == 0)
+                message.append(" no level asked");
+            for (int i = 0; i < levels.length; ++i) {
+                int level = levels[i];
+                message.append(i == 0 ? " level " : ", level ").append(level).append(' ')
+                        .append(entry.state(level));
                 SVGGeometry built = entry.built(level);
                 if (built != null)
                     message.append(" (").append(built.vertexCount()).append(" vertices, ")
                             .append(kibibytes(built.bytes())).append(" KiB)");
-                message.append(',');
             }
-            message.setLength(message.length() - 1);
         }
         return CommandResult.ok(message.toString(), describe(geometries));
     }

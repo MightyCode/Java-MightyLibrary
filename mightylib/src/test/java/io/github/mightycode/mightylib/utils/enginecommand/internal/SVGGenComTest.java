@@ -116,6 +116,15 @@ class SVGGenComTest {
         assertEquals("built", level.getString("state"));
         assertTrue(level.getInt("vertices") > 0);
 
+        // A file whose entry has no level yet (read by a renderer, not drawn): its own line, its name kept whole
+        copy("icon", "plain");
+        Resources more = loaded();
+        cache.entry(more.getResource(SVGData.class, "plain"));
+        String[] withPlain = execute(resources, cache, "svg cache").getMessage().split("\n");
+        assertEquals(3, withPlain.length);
+        String plain = withPlain[1].contains("plain") ? withPlain[1] : withPlain[2];
+        assertTrue(plain.endsWith("plain.svg: no level asked"), plain);
+
         // A budget of zero: the levels drawn during this frame are kept, the others dropped at the next frame
         CommandResult budget = execute(resources, cache, "svg cache budget 0");
         assertTrue(budget.isSuccess(), budget.getMessage());
