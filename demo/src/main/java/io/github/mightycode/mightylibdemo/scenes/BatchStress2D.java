@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectang
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Shape2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.TriangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -46,7 +47,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * random colors, a third of them with a stroke (widths, alignments and units varied), without texture; or, after F
  * again, N objects mixed like in a game, by 16: 8 animated slimes (start frame from the seed, flipped one in two,
  * scale 1 to 2), 4 rectangles of tiles, 3 vector shapes (the last one with a stroke) and a short text that does not
- * turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py). Page Up doubles N, Page Down
+ * turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG files of
+ * the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning, the hearts
+ * tinted one in two by their currentColor, each file one draw of every vertex of its geometry. Page Up doubles N, Page Down
  * halves it, M changes the mode of the 2D batch (off, orphan, ring, instanced), O sorts the
  * draws by state (DrawSortKeys.layerThenState: the draws of the same state together). Z Q S D or the arrows move the
  * camera, the right button drags it, the wheel zooms (the texts stay on screen). The counters are those of the
@@ -66,7 +69,10 @@ public class BatchStress2D extends Scene {
     private static final int RECTANGLES = 0;
     private static final int SHAPES = 1;
     private static final int MIX = 2;
-    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix"};
+    private static final int SVG = 3;
+    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg"};
+    // The SVG files of the svg mode (assets/demo/svg), in the order of the calls
+    private static final String[] SVG_FILES = {"coin", "heart", "button", "gear", "outline"};
     // Pattern of the mix, by index % MIX_PATTERN: slimes, then tiles, then shapes (the last with a stroke), then a text
     private static final int MIX_PATTERN = 16;
     private static final int MIX_TILES = 8;
@@ -106,7 +112,7 @@ public class BatchStress2D extends Scene {
     // The atlas of the mix (tile set and frames of the slime, tools/generate_stress_atlas.py) and its animation
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"stress"};
+        return new String[]{"stress", "svg"};
     }
 
     @Override
@@ -133,7 +139,7 @@ public class BatchStress2D extends Scene {
 
         help = new Text();
         help.setFontSize(20).setReference(EDirection.LeftUp).setPosition(new Vector2f(10, 10));
-        help.setText("PgUp : N x2   PgDn : N / 2   F : rectangles / shapes / mix   M : mode of the batch   O : sort by state   ZQSD/arrows : move   wheel : zoom   ESC : menu");
+        help.setText("PgUp : N x2   PgDn : N / 2   F : rectangles / shapes / mix / svg   M : mode of the batch   O : sort by state   ZQSD/arrows : move   wheel : zoom   ESC : menu");
         help.setReferenceCamera(hud);
         counters = new Text();
         counters.setReferenceCamera(hud);
@@ -175,6 +181,8 @@ public class BatchStress2D extends Scene {
                 return createShape(index % SHAPE_KINDS, index % 3 == 0);
             case MIX:
                 return createMixed(index);
+            case SVG:
+                return createSVG(index);
             case RECTANGLES:
             default:
                 return createRectangle(index);
@@ -274,6 +282,24 @@ public class BatchStress2D extends Scene {
 
         place(shape, size);
         return shape;
+    }
+
+    // A file of the demo at a random size (its longest side 12 to 56 pixels), turning; a heart in two tinted
+    private SVGRenderer createSVG(int index) {
+        SVGRenderer svg = new SVGRenderer(SVG_FILES[index % SVG_FILES.length]);
+        // The size of the document first, then the same proportions at the size drawn
+        svg.prepare();
+        float longest = 12 + random.nextFloat() * 44;
+        float scale = longest / Math.max(svg.getWidth(), svg.getHeight());
+        svg.setSize(svg.getWidth() * scale, svg.getHeight() * scale);
+        svg.setReferenceDirection(EDirection.None);
+        svg.setX(random.nextFloat() * area.x);
+        svg.setY(random.nextFloat() * area.y);
+        if (index % (2 * SVG_FILES.length) == 1)
+            svg.setCurrentColor(randomColor());
+        svg.prepare();
+        speeds.add((random.nextFloat() - 0.5f) * 4f);
+        return svg;
     }
 
     private Color4f randomColor() {

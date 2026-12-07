@@ -6,7 +6,8 @@
                 "coin",
                 "heart",
                 "button",
-                "gear"
+                "gear",
+                "outline"
             ],
             "regex" : [
             ]
