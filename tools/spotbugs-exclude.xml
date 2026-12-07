@@ -30,6 +30,25 @@
         <Class name="io.github.mightycode.mightylib.test.TestEngine"/>
         <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
     </Match>
+    <!-- Flags of an engine written and read on its own thread only: its setup, its loop and its shutdown run on the
+         thread that runs it (EngineLoop, or the test thread of a TestEngine). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.main.Engine"/>
+        <Or>
+            <Field name="glfwStarted"/>
+            <Field name="running"/>
+            <Field name="capturesStandardStreams"/>
+            <Field name="stopRequested"/>
+        </Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- Written and restored on the GLFW thread only (readEvents); GLFW moves to another thread only through the
+         synchronized release then acquire, which publish the flag (false again by then). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.main.GlfwProcess"/>
+        <Field name="readingEvents"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
     <!-- The fields of a Java Flight Recorder event are read by JFR (reflection) when it is committed. -->
     <Match>
         <Class name="io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchSendEvent"/>

@@ -18,7 +18,9 @@ import static org.lwjgl.glfw.GLFW.*;
 public final class WindowPlatform {
     public static final String PROPERTY = "mightylib.glfw.platform";
 
-    private static int platform = GLFW_ANY_PLATFORM;
+    // Written after each glfwInit of the process, read by the windows of every engine: GLFW may run on another thread
+    // after a glfwTerminate
+    private static volatile int platform = GLFW_ANY_PLATFORM;
 
     // glfwInit calls of the process. Under Wayland, libdecor (window decorations) loads its GTK plugin at the first
     // one, and GTK cannot be initialized again once glfwTerminate unloaded it (crash or hang in gtk_init_check): the

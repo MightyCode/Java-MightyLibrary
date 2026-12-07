@@ -98,8 +98,9 @@ public final class Engine implements IView {
     private Resources resources;
     // The folder and the files of the player, created by the setup; null before
     private PlayerData playerData;
-    // The longest wait for the operations of the player data at the shutdown (tests: shorter)
-    private long playerDataShutdownMilliseconds = 30_000;
+    // The longest wait for the operations of the player data at the shutdown (tests: shorter, set by the kit before
+    // the start, maybe from another thread than the engine's)
+    private volatile long playerDataShutdownMilliseconds = 30_000;
     private GLResources glResources;
     private ISceneManager sceneManager;
     private Commands commands;
@@ -123,9 +124,10 @@ public final class Engine implements IView {
     private boolean glfwStarted;
     // Started without window nor GL (setupHeadless); read from any thread (exit --all, describe)
     private volatile boolean headless;
-    // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest)
-    private boolean underTest;
-    private boolean strictUnderTest;
+    // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest, before the start,
+    // like hiddenWindows)
+    private volatile boolean underTest;
+    private volatile boolean strictUnderTest;
     // Where the engine is (command engines): setup, running, stopping
     private volatile String lifecycleState = "created";
     // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
