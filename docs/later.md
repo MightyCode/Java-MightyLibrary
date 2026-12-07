@@ -37,6 +37,7 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en 
 - **Images de référence : suites**
   - Séries macOS et d'autres pilotes (une par machine qui lance les tests : `python tools/references.py --update` sur elle).
   - Comparaison perceptuelle (FLIP) si le bruit des pilotes l'exige (aujourd'hui : écart par canal et nombre de pixels, `decisions.md`).
+  - **Vue `picture` de `ReferenceColorSpace2D` sous llvmpipe** : llvmpipe arrondit gamma, luminosité et contraste autrement selon le processeur du runner (Intel ou AMD), et la tolérance de la vue a déjà dû monter deux fois (15, 40, puis 48 pixels jusqu'à 5 niveaux), chaque fois après une CI rouge sur `dev`. Pansement : la prochaine famille de processeurs peut la dépasser encore. Cible : comprendre l'écart (calcul en `float` du réglage dans le shader, chemin SIMD de llvmpipe selon AVX2/AVX-512) et le supprimer (valeurs choisies loin des arrondis, ou calcul plus stable), sinon une série par famille de processeurs dans `RendererKey`.
   - Repli par le framebuffer de la scène si un pilote ne relit pas une fenêtre cachée (`SceneRunner.capture` échoue alors avec ce message ; aucun cas connu).
 
 ## Couverture : ce qui reste

@@ -59,7 +59,9 @@ public final class TestEngine implements AutoCloseable {
 
     // The test engines of each thread (only touched from their thread)
     private static final ThreadLocal<ThreadEngines> THREAD_ENGINES = ThreadLocal.withInitial(ThreadEngines::new);
-    // A call that found its engine already activated on the thread: nothing to close after it
+    // A call that found its engine already activated on the thread: nothing to close after it (a sentinel compared by
+    // identity among the closers of the calls, hence a constant)
+    @SuppressWarnings("UnnecessaryLambda")
     private static final Runnable NOT_OPENED = () -> { };
     // The configurations already given to a started engine (weak: forgotten with them)
     private static final Set<EngineConfig> STARTED_CONFIGS = Collections.synchronizedSet(

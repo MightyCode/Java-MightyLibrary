@@ -4,9 +4,12 @@ package io.github.mightycode.mightylib.utils.internal;
  * A value per thread, read on the hot paths without the ThreadLocal in the common case: the value last set and its
  * thread are kept in one immutable entry; a thread that reads the entry of another one sees that thread and asks the
  * ThreadLocal. One entry per value: two threads that set it in turn go through the ThreadLocal, still right.
- * Used by the current view, the engine of the thread and the current GL context.
+ * Used by the current view, the engine of the thread, the current GL context and the current OpenAL sound service.
  */
 public final class ThreadValue<T> {
+    // One ThreadLocal per value on purpose: the values themselves are few and static (view, engine, GL context,
+    // OpenAL sound service)
+    @SuppressWarnings("ThreadLocalUsage")
     private final ThreadLocal<T> local = new ThreadLocal<>();
     // Not volatile: final fields publish the entry safely, and a thread always sees its own last write (or the
     // entry of another thread, which sends it to the ThreadLocal)

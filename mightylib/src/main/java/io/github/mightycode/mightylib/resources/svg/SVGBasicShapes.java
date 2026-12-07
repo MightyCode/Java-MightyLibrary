@@ -7,7 +7,7 @@ import io.github.mightycode.mightylib.graphics.path.VectorPath;
 // or negative size draws nothing (negative reported). Lengths already in user units.
 final class SVGBasicShapes {
     // Handle length of a cubic curve close to a quarter of a circle of radius 1
-    static final float KAPPA = 0.5522847498f;
+    static final float KAPPA = 0.5522848f;
 
     private SVGBasicShapes() {
     }
