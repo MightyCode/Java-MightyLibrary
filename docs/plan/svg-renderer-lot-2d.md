@@ -90,3 +90,28 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/rendu-svg-lot`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (`SVGScene`, cas `svg` de `BatchStress2D`).
+
+## Bilan
+**Fait** (branche `feature/rendu-svg-lot`, un commit par étape) : plan ; géométrie sans GL (`SVGGeometry`, `SVGGeometryBuilder`, `PathStrokes` commun avec `PathRenderer`/`GeometricShape2DRenderer`, `StrokeGeometry.Builder.write*`) ; cache par moteur sur les workers (`SVGGeometryCache`, `EngineConfig.setSVGGeometryBudget`, attente du kit dans `TestEngine.loadUntilDone`) ; format `BatchFormats.SVG`, programmes `svg2D`/`svg2DBatch`, `SVGRenderer` (lot, dessin seul, culling, couleurs, `prepare`/`isReady`) ; commande `svg cache [budget <Mio>]` et compteurs `svgBuildsPerFrame`, `svgNearestDrawsPerFrame`, `svgCacheBytes` de `stats` ; `SVGScene`, `ReferenceSVG2D` et ses références, cas `svg` de `BatchStress2D` (`tools/stress.py`, `BatchStress2DGLTest`), fichier de démonstration `outline.svg` ; docs.
+
+**Écarts au plan et raison**
+- Question restante tranchée par l'utilisateur : attente du kit (`loadUntilDone`/`untilLoaded` attendent les constructions en cours) ; côté jeu `prepare()` + `isReady()`, sans attente bloquante dans la bibliothèque.
+- Pas de `svg2DF.glsl` : le fragment shader des formes géométriques (`2D/shape/stroke2DF.glsl`) sert tel quel (mêmes sorties du sommet) ; `stroke2DVertex.glsl` a gagné `strokeVertexWith(…, worldPerPixel)`, `strokeVertex` l'appelle avec le pixel de la caméra : rendu des formes inchangé (références et tests au pixel).
+- `aStroke.x` = épaisseur entière, pas la demi-épaisseur (le code commun des contours prend l'épaisseur) ; format de 84 octets par sommet (≈ 80 prévus).
+- Culling testé dans `SVGRendererGLTest` (qui a la source de fichiers et le loader SVG) en réutilisant `ViewCullingGLTest.assertCullingChangesNoPixel` (rendue package-private) plutôt que dans `ViewCullingGLTest` ; pas d'équivalent de `ShapeCullBoundsTest` : la boîte est testée sans GL par `SVGGeometryTest` (onglets compris) et au pixel par ce test GL sous les sept vues.
+- Cas `svg` de `BatchStress2D` à N = 1 000 (pas 16 000) et allocations comparées à 250 et 1 000 fichiers (pas 2 000 et 8 000) : chaque sommet est écrit à chaque dessin, ≈ 72 Ko par petite icône, 72 Mo par frame à 1 000 icônes. La mesure (1 000 icônes ≈ 58 ms de `renderCpuMs`) justifie la géométrie GPU instanciée par fichier : inscrite dans `later.md` avec les chiffres, signalée à l'utilisateur.
+- `ReferenceImagesGLTest` : après les commandes d'une vue, une frame puis `loadUntilDone` avant la capture (les niveaux demandés par le zoom construits), pour toutes les scènes de référence (sans effet sur les autres).
+- Bug trouvé et corrigé dans le code de la branche (commit à part, test qui le reproduit) : `prepare()` avant le premier dessin demandait le niveau d'une taille de 1 (la taille ne suivait le document qu'au dessin).
+- Approximations documentées (`architecture.md`, Rendu SVG, Limites) : contour `non-scaling-stroke` et frange sous une transformation anisotrope mesurés au plus grand pixel, tirets d'un contour `non-scaling-stroke` en unités de la forme, modèle non affine dessiné par sa partie affine.
+- Bug existant relevé hors du sujet, noté dans `later.md` sans le corriger : `tools/stress.py` envoie `window vsync off` (refusé : `true`/`false` attendu).
+
+**Vérifié et comment**
+- `mvn -o -q test` (tous les modules) vert après chaque étape ; `python -m unittest discover -s tools/tests` ; `python tools/manual.py build` (Javadoc avec doclint, manuel) sans avertissement.
+- `SVGRendererGLTest` : seul = `orphan` = `ring` = `instanced` à 0 pixel près (10 fichiers tournés, étirés, en miroir, teintés, estompés, sans anticrénelage ; et sous les sept vues du culling) ; fichiers en un appel ; `non-scaling-stroke` ≈ 4 pixels à zoom 1 et 2, contour en unités 4 puis 8 ; aucune allocation par dessin (`Allocations`).
+- En jeu (`scenario.py`) : `SVGScene` chargée sans problème, `svg cache` (5 fichiers, niveaux par taille, constructions finies), `stats` (9 dessins en 2 appels après déplacement), caméra par `input key hold D` et `input scroll 3` (niveaux suivants construits) ; `leakcheck SVGScene` : aucune fuite.
+- Références de `ReferenceSVG2D` (vues `default`, `zoom`, `rotation`) de la machine de l'utilisateur générées et relues ; série `linux-mesa-llvmpipe` récupérée de la CI (`python tools/references.py --from-ci`, exécution où seule leur absence échouait) et relue : même image à l'œil.
+- `tools/stress.py --case svg` trois fois : `svg-1k` 58,4 ms, `svg-1k-10%` 9,6 ms (médianes) ; seuils = + 15 %.
+
+**À vérifier à la main** (`python tools/scenario.py "scene SVGScene"` ou le menu de la démo)
+- `SVGScene` : netteté des icônes en zoomant et dézoomant (molette), changement de niveau sans saut visible (texte en haut à gauche : niveau de la plus grande pièce, « drawn while it builds » un instant) ; teintes des cœurs, boutons estompés ; tirets du contour ; croix et anneau de `outline` (contour `non-scaling-stroke`) de même épaisseur à l'écran à tout zoom, alors que le cadre en tirets grossit ; engrenage qui tourne sans scintiller.
+- `BatchStress2D` : F trois fois (mode `svg`), M pour changer le mode du lot (même image), Page Up / Page Down (le coût par icône se voit dans le texte des compteurs).
