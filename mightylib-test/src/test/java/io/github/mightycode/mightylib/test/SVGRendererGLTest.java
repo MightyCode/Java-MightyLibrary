@@ -44,6 +44,8 @@ class SVGRendererGLTest {
     private static final String FIXED_LINE = "kitFixedLine";
     // The badge, drawn by one test only: its first geometry is built there
     private static final String FIRST = "kitFirst";
+    // The square of currentColor, prepared by one test only
+    private static final String PREPARED = "kitPrepared";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -189,6 +191,32 @@ class SVGRendererGLTest {
             try (Views.Scope ignored = Views.enter(scene)) {
                 new Capture(runner).draw(svg::display);
                 assertEquals(2, svg.getDrawnDetailLevel());
+            }
+            unload(scene, List.of(svg));
+        });
+    }
+
+    // Prepared before its first draw: the level of the size of the document (40 x 40, a pixel per unit) built, drawn
+    // at the first draw
+    @Test
+    void aPreparedFileIsDrawnAtItsLevelFromTheFirstDraw(SceneRunner runner) {
+        inScene(runner, scene -> {
+            SVGRenderer svg;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                svg = new SVGRenderer(PREPARED);
+                svg.setX(100);
+                svg.setY(100);
+                svg.prepare();
+                assertEquals(40f, svg.getWidth());
+                assertEquals(40f, svg.getHeight());
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                assertTrue(svg.isReady());
+                assertTrue(new Capture(runner).draw(svg::display).drawnPixels() > 1000);
+                assertEquals(0, svg.getDetailLevel());
+                assertEquals(0, svg.getDrawnDetailLevel());
             }
             unload(scene, List.of(svg));
         });

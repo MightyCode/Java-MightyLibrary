@@ -227,7 +227,10 @@ public final class SVGRenderer extends Renderer {
      */
     public SVGRenderer prepare() {
         SVGGeometryCache.Entry current = currentEntry();
-        if (current != null && computeInner(current.document()))
+        if (current == null)
+            return this;
+        followDocumentSize(current.document());
+        if (computeInner(current.document()))
             current.prepare(level());
         return this;
     }
