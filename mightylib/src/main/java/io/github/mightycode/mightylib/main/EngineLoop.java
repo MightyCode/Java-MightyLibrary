@@ -13,6 +13,10 @@ import java.util.function.LongSupplier;
  * the loop of one engine), then sleeps until the nearest one. An engine that stops (window closed, exit, exception) is
  * shut down and its future completed with its status; an exception of an engine stops this engine only. The loop ends
  * with its last engine.
+ * An interruption of the thread stops the whole loop: the thread belongs to the application, which asks the loop to
+ * stop. It is seen at the start of a turn, before each step and in the sleep; every engine running is then shut down
+ * with ListError.INTERRUPTED, in order, and those added but not set up yet (also by a shutdown) are completed with it
+ * without setup. The flag is cleared during the shutdowns and set again when run returns.
  */
 final class EngineLoop {
     static final double NANO_IN_SECOND = 1_000_000_000.0;
@@ -83,6 +87,8 @@ final class EngineLoop {
     // Added by launch, set up at the start of the next turn
     private final List<Running> added = new ArrayList<>();
     private final List<Running> running = new ArrayList<>();
+    // An interruption of the thread was seen: everything stops, nothing is set up any more
+    private boolean interrupted;
 
     EngineLoop(LongSupplier clock, ISleeper sleeper) {
         this.clock = clock;
@@ -121,15 +127,25 @@ final class EngineLoop {
                 turn();
         } finally {
             CURRENT.remove();
+            // The interruption belongs to the code that owns the thread: given back, even when an exception escapes
+            if (interrupted)
+                Thread.currentThread().interrupt();
         }
     }
 
     // One turn: the setup of the entries added, one step of each, then the sleep until the nearest one
     void turn() {
+        if (stopsOnInterruption())
+            return;
+
         setUpAdded();
 
         double nearest = Double.MAX_VALUE;
         for (int i = 0; i < running.size(); ++i) {
+            // Raised by a setup or by the step of a previous engine: the next ones do not run their step of this turn
+            if (stopsOnInterruption())
+                return;
+
             Running engine = running.get(i);
             double left = step(engine);
             if (left < 0) {
@@ -139,6 +155,10 @@ final class EngineLoop {
             nearest = Math.min(nearest, left);
         }
 
+        // Raised by the step of the last engine: seen here, a busy loop may never sleep
+        if (stopsOnInterruption())
+            return;
+
         if (running.isEmpty() || !added.isEmpty())
             return;
 
@@ -147,10 +167,43 @@ final class EngineLoop {
             try {
                 sleeper.sleep((long) milliseconds);
             } catch (InterruptedException e) {
-                // Nothing interrupts the main thread on purpose: the loop goes on with the next turn
-                Logger.Warn(Logger.CATEGORY_ENGINE, "Main loop sleep interrupted");
+                // The flag is cleared by the exception: noted by stopAll, set again by run
+                stopAll();
             }
         }
+    }
+
+    // Stops everything if the thread was interrupted; returns whether it did
+    private boolean stopsOnInterruption() {
+        if (!interrupted && !thread.isInterrupted())
+            return false;
+
+        stopAll();
+        return true;
+    }
+
+    /*
+     * The stop asked by an interruption: every engine running shut down with ListError.INTERRUPTED, in order, then the
+     * engines added and not set up yet (also by a shutdown hook that launches one) completed without setup. The flag is
+     * cleared during the shutdowns, whose waits must not be cut short; run sets it again.
+     */
+    private void stopAll() {
+        if (!interrupted) {
+            interrupted = true;
+            Logger.Info(Logger.CATEGORY_ENGINE, "Main loop interrupted: stopping its " + engines() + " engine(s)");
+        }
+
+        while (!running.isEmpty() || !added.isEmpty()) {
+            // Also an interruption received during the previous shutdown: the loop already stops
+            //noinspection ResultOfMethodCallIgnored
+            Thread.interrupted();
+            if (!running.isEmpty())
+                finish(running.remove(0), ListError.INTERRUPTED);
+            else
+                added.remove(0).exit.complete(ListError.INTERRUPTED);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        Thread.interrupted();
     }
 
     private void setUpAdded() {

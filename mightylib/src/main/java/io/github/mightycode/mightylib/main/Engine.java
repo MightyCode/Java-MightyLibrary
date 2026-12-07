@@ -1158,7 +1158,9 @@ public final class Engine implements IView {
         if (dropped > 0)
             Logger.Debug(Logger.CATEGORY_ENGINE, dropped + " task(s) posted to the main thread after its last pass, dropped");
 
-        if (status != ListError.NO_ERROR)
+        if (status == ListError.INTERRUPTED)
+            Logger.Info(Logger.CATEGORY_ENGINE, "Exit after an interruption of the thread");
+        else if (status != ListError.NO_ERROR)
             Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);
         else
             Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");

@@ -16,4 +16,8 @@ public final class ListError {
     public static final int SERVICE_FAIL = 6;
     // An exception escaped the setup or the loop on the main thread (MainLoop.run): the engine was shut down
     public static final int UNCAUGHT_EXCEPTION = 7;
+    /**
+     * Not an error: the engine stopped, as at a closing, because the thread of its loop was interrupted (MainLoop.run).
+     */
+    public static final int INTERRUPTED = 8;
 }
