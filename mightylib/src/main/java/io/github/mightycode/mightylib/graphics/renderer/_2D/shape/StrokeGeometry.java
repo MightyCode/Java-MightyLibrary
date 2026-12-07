@@ -178,6 +178,52 @@ public final class StrokeGeometry {
             return indexCount == 0;
         }
 
+        /**
+         * Copies the bases (2 floats per vertex) into {@code dest} from {@code offset}, without allocating.
+         *
+         * @throws IndexOutOfBoundsException when dest is too short
+         */
+        public void writeBases(float[] dest, int offset) {
+            checkRoom(dest, offset, bases.size());
+            System.arraycopy(bases.values, 0, dest, offset, bases.size());
+        }
+
+        /** Copies the extrusions packed as by {@link StrokeGeometry#packedExtrusions()} (4 floats per vertex). */
+        public void writePackedExtrusions(float[] dest, int offset) {
+            int count = vertexCount();
+            checkRoom(dest, offset, count * 4);
+            for (int i = 0; i < count; ++i) {
+                dest[offset + i * 4] = extrusions.values[i * 2];
+                dest[offset + i * 4 + 1] = extrusions.values[i * 2 + 1];
+                dest[offset + i * 4 + 2] = fringes.values[i * 2];
+                dest[offset + i * 4 + 3] = fringes.values[i * 2 + 1];
+            }
+        }
+
+        /** Copies the coverage packed as by {@link StrokeGeometry#packedCoverage()} (4 floats per vertex). */
+        public void writePackedCoverage(float[] dest, int offset) {
+            int count = vertexCount();
+            checkRoom(dest, offset, count * 4);
+            for (int i = 0; i < count; ++i) {
+                dest[offset + i * 4] = sides.values[i];
+                dest[offset + i * 4 + 1] = alongs.values[i * 2];
+                dest[offset + i * 4 + 2] = alongs.values[i * 2 + 1];
+                dest[offset + i * 4 + 3] = limits.values[i];
+            }
+        }
+
+        /** Copies the indices (3 per triangle, from 0 on the first vertex) into {@code dest} from {@code offset}. */
+        public void writeIndices(int[] dest, int offset) {
+            if (offset < 0 || offset + indexCount > dest.length)
+                throw new IndexOutOfBoundsException(indexCount + " indices from " + offset + " out of " + dest.length);
+            System.arraycopy(indices, 0, dest, offset, indexCount);
+        }
+
+        private static void checkRoom(float[] dest, int offset, int count) {
+            if (offset < 0 || offset + count > dest.length)
+                throw new IndexOutOfBoundsException(count + " values from " + offset + " out of " + dest.length);
+        }
+
         /** The geometry of every polyline added since the last {@link #clear()}, in new arrays. */
         public StrokeGeometry build() {
             return new StrokeGeometry(bases.toArray(), extrusions.toArray(), fringes.toArray(), sides.toArray(),

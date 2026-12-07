@@ -1,13 +1,13 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
-import io.github.mightycode.mightylib.graphics.path.PathDasher;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import org.joml.Matrix4f;
@@ -35,9 +35,8 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
     // World units per unit of the dashes for the geometry being built, and for the last one built (NaN: none)
     private float dashScale = 1f;
     private float builtDashScale = Float.NaN;
-    private PathDasher dasher;
     private Polylines dashLine;
-    private Polylines dashed;
+    private PathStrokes strokes;
     private StrokeGeometry.Builder lineStroke;
     private Matrix4f worldToClip;
 
@@ -148,24 +147,19 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
 
     // The same for polylines (their smooth points keep a smooth join)
     final void addLinesStroke(StrokeMesh mesh, Polylines lines, EStrokeCap startCap, EStrokeCap endCap) {
-        if (lineStroke == null)
+        if (lineStroke == null) {
             lineStroke = new StrokeGeometry.Builder();
-        Polylines stroked = lines;
-        EStrokeCap dashEndCap = endCap;
+            strokes = new PathStrokes();
+        }
+        float[] lengths = null;
         if (dashes != null) {
-            if (dasher == null) {
-                dasher = new PathDasher();
-                dashed = new Polylines();
-            }
-            float[] lengths = new float[dashes.length];
+            lengths = new float[dashes.length];
             for (int i = 0; i < dashes.length; ++i)
                 lengths[i] = dashes[i] * dashScale;
-            dasher.dash(lines, lengths, dashOffset * dashScale, getClass().getSimpleName(), dashed);
-            stroked = dashed;
-            dashEndCap = startCap;
         }
         lineStroke.clear();
-        Stroker.stroke(stroked, join, startCap, dashEndCap, miterLimit, lineStroke);
+        strokes.stroke(lines, lengths, dashOffset * dashScale, join, startCap, endCap, miterLimit,
+                getClass().getSimpleName(), lineStroke);
         mesh.addStroke(lineStroke.build(), StrokeMesh.STROKE_COLOR);
     }
 

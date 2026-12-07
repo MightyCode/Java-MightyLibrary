@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -83,14 +84,7 @@ final class StrokeMesh {
     void addFillFringe(StrokeGeometry outline, float outerSide, float color) {
         float[] extrusion = outline.packedExtrusions();
         float[] coverage = outline.packedCoverage();
-        for (int i = 0; i < outline.vertexCount(); ++i) {
-            if (coverage[i * 4] * outerSide <= 0f) {
-                extrusion[i * 4] = extrusion[i * 4 + 1] = extrusion[i * 4 + 2] = extrusion[i * 4 + 3] = 0f;
-                coverage[i * 4] = 0f;
-            } else {
-                coverage[i * 4] = 1f;
-            }
-        }
+        PathStrokes.KeepOuterSide(extrusion, coverage, 0, outline.vertexCount(), outerSide);
         add(outline.bases(), extrusion, coverage, outline.vertexCount(), outline.indices(), KIND_FILL_FRINGE, color);
     }
 
