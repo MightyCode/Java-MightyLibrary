@@ -45,6 +45,11 @@ public final class EngineStats {
         public void countRenderNanos(EngineStats stats, long nanos) {
             stats.countRenderNanos(nanos);
         }
+
+        @Override
+        public void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes) {
+            stats.countSVGGeometries(builds, nearestDraws, cacheBytes);
+        }
     }
 
     private EngineStats() {}
@@ -70,6 +75,10 @@ public final class EngineStats {
     private long batchBytes;
     private long tilesCulled;
     private long tilesDrawn;
+    // SVG files: geometries built, draws of a level nearest to the one asked (it was building); bytes of the cache
+    private long svgBuilds;
+    private long svgNearestDraws;
+    private long svgCacheBytes;
 
     // Values of the last full second
     private int fps;
@@ -95,6 +104,9 @@ public final class EngineStats {
     private double batchBytesPerCall;
     private double tilesCulledPerFrame;
     private double tilesDrawnPerFrame;
+    private double svgBuildsPerFrame;
+    private double svgNearestDrawsPerFrame;
+    private long svgCacheBytesRead;
 
     // Worst frames since the last resetMax, to check that a loading screen stays fluid
     private long lastFrameStart = -1;
@@ -185,6 +197,13 @@ public final class EngineStats {
         tilesDrawn += drawn;
     }
 
+    // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
+    void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
+        svgBuilds += builds;
+        svgNearestDraws += nearestDraws;
+        svgCacheBytes = cacheBytes;
+    }
+
     // Called once per second by the main loop
     void endSecond(int frames, int ticks, long frameNanos, long tickNanos) {
         fps = frames;
@@ -213,6 +232,10 @@ public final class EngineStats {
         batchBytesPerFrame = batchBytes / frameCount;
         tilesCulledPerFrame = tilesCulled / frameCount;
         tilesDrawnPerFrame = tilesDrawn / frameCount;
+        svgBuildsPerFrame = svgBuilds / frameCount;
+        svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
+        svgCacheBytesRead = svgCacheBytes;
+        svgBuilds = svgNearestDraws = 0;
         batchFlushes = batchedDraws = batchBarriers = 0;
         viewCullTested = viewCulled = viewCullNoBounds = batchBytes = tilesCulled = tilesDrawn = 0;
 
@@ -260,6 +283,9 @@ public final class EngineStats {
         json.put("viewCullNoBoundsPerFrame", round(viewCullNoBoundsPerFrame));
         json.put("tilesCulledPerFrame", round(tilesCulledPerFrame));
         json.put("tilesDrawnPerFrame", round(tilesDrawnPerFrame));
+        json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
+        json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
+        json.put("svgCacheBytes", svgCacheBytesRead);
         json.put("programBindsPerFrame", round(programBindsPerFrame));
         json.put("uniformUploadsPerFrame", round(uniformUploadsPerFrame));
         json.put("textureBindsPerFrame", round(textureBindsPerFrame));

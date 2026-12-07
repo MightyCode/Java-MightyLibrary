@@ -42,6 +42,10 @@ public final class MainUtilsAccess {
 
         // Around the display of the windows (Engine.displayWindows)
         void countRenderNanos(EngineStats stats, long nanos);
+
+        // At the start of each frame: the geometries of SVG files built and the nearest levels drawn during the last
+        // frame, the bytes of the cache
+        void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes);
     }
 
     private static final AccessSlot<ITimeAccess> TIME = new AccessSlot<>(GameTime.class);

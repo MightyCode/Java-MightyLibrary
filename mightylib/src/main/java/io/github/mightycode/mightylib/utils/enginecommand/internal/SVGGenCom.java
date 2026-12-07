@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -25,14 +28,21 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Argument
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The tree of an SVG file as read: one line per node (element, id, paths, paints), the tree in JSON in the data
+/*
+ * The tree of an SVG file as read: one line per node (element, id, paths, paints), the tree in JSON in the data; svg
+ * cache: the geometries built for the SVG renderers (files, levels of detail, bytes, budget, builds in progress)
+ */
 public final class SVGGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "svg";
     private static final String DEPTH = "depth";
     private static final String ID = "id";
+    private static final String MEBIBYTES = "mebibytes";
+    private static final long MEBIBYTE = 1L << 20;
 
     private final Supplier<Resources> resources;
+    private final Supplier<SVGGeometryCache> cache;
 
     public SVGGenCom() {
         this(() -> Views.engine().resources());
@@ -40,19 +50,105 @@ public final class SVGGenCom extends BaseCommand {
 
     // The resources given (tests)
     public SVGGenCom(Supplier<Resources> resources) {
+        this(resources, () -> MainAccess.engine().svgGeometries(Views.engine()));
+    }
+
+    // The resources and the cache of the geometries given (tests)
+    public SVGGenCom(Supplier<Resources> resources, Supplier<SVGGeometryCache> cache) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The tree of an SVG file as read: groups, shapes, paints and what was left out");
+                "The tree of an SVG file as read: groups, shapes, paints and what was left out; the cache of the"
+                        + " geometries drawn");
         this.resources = resources;
+        this.cache = cache;
     }
 
     @Override
     protected void syntax(CommandNode root) {
+        root.then(literal("cache", "The geometries of the SVG files built for their renderers, shared by the"
+                        + " renderers of a file at each level of detail")
+                        .executes("The files, their levels of detail and bytes, the budget, the builds in progress",
+                                context -> cache())
+                        .then(literal("budget", "The bytes the geometries may take: beyond it, the levels drawn the"
+                                + " longest ago are dropped (built again when drawn)")
+                                .then(argument(MEBIBYTES, integer(0, 1 << 20), "The budget in MiB")
+                                        .executes("Change the budget, at once", context -> {
+                                            int mebibytes = context.get(MEBIBYTES);
+                                            SVGGeometryCache geometries = cache.get();
+                                            geometries.setBudget(mebibytes * MEBIBYTE);
+                                            return CommandResult.ok("SVG geometries: budget " + mebibytes
+                                                    + " MiB, " + mebibytes(geometries.bytes()) + " MiB used",
+                                                    describe(geometries));
+                                        }))));
         root.then(argument("name", suggest(this::names), "Name of the SVGData (its file without extension)")
                 .option(Option.of(DEPTH, "Levels shown below the first node (all by default)")
                         .value("levels", integer(0, Integer.MAX_VALUE)).defaultValue(Integer.MAX_VALUE))
                 .option(Option.of(ID, "Show only the node of this id and its content")
                         .value("id", word()))
                 .executes(context -> describe(context.get("name"), context.get(DEPTH), context.getOr(ID, null))));
+    }
+
+    // svg cache: a line per file (its levels and their states), the counters; everything in the data
+    private CommandResult cache() {
+        SVGGeometryCache geometries = cache.get();
+        StringBuilder message = new StringBuilder("SVG geometries: ").append(geometries.entryCount())
+                .append(" files, ").append(geometries.levelCount()).append(" levels, ")
+                .append(mebibytes(geometries.bytes())).append(" MiB of ").append(mebibytes(geometries.budget()))
+                .append(" MiB, ").append(geometries.pendingBuilds()).append(" builds in progress");
+        for (SVGGeometryCache.Entry entry : geometries.entries()) {
+            message.append('\n').append(entry.name()).append(':');
+            for (int level : entry.levels()) {
+                message.append(" level ").append(level).append(' ').append(entry.state(level));
+                SVGGeometry built = entry.built(level);
+                if (built != null)
+                    message.append(" (").append(built.vertexCount()).append(" vertices, ")
+                            .append(kibibytes(built.bytes())).append(" KiB)");
+                message.append(',');
+            }
+            message.setLength(message.length() - 1);
+        }
+        return CommandResult.ok(message.toString(), describe(geometries));
+    }
+
+    private static JSONObject describe(SVGGeometryCache geometries) {
+        JSONObject json = new JSONObject();
+        json.put("files", geometries.entryCount());
+        json.put("levels", geometries.levelCount());
+        json.put("bytes", geometries.bytes());
+        json.put("budget", geometries.budget());
+        json.put("pendingBuilds", geometries.pendingBuilds());
+        json.put("lastFrameBuilds", geometries.lastFrameBuilds());
+        json.put("lastFrameNearestDraws", geometries.lastFrameNearest());
+        json.put("totalBuilds", geometries.totalBuilds());
+        json.put("totalFailures", geometries.totalFailures());
+        json.put("totalDropped", geometries.totalDropped());
+        JSONArray entries = new JSONArray();
+        for (SVGGeometryCache.Entry entry : geometries.entries()) {
+            JSONArray levels = new JSONArray();
+            for (int level : entry.levels()) {
+                JSONObject levelJson = new JSONObject();
+                levelJson.put("level", level);
+                levelJson.put("state", entry.state(level));
+                SVGGeometry built = entry.built(level);
+                if (built != null) {
+                    levelJson.put("bytes", built.bytes());
+                    levelJson.put("vertices", built.vertexCount());
+                    levelJson.put("indices", built.indexCount());
+                }
+                levels.put(levelJson);
+            }
+            entries.put(new JSONObject().put("name", entry.name()).put("bytes", entry.bytes()).put("levels", levels));
+        }
+        json.put("entries", entries);
+        return json;
+    }
+
+    // One decimal
+    private static String mebibytes(long bytes) {
+        return String.valueOf(Math.round(bytes * 10.0 / MEBIBYTE) / 10.0);
+    }
+
+    private static String kibibytes(long bytes) {
+        return String.valueOf(Math.round(bytes * 10.0 / 1024) / 10.0);
     }
 
     private List<String> names() {

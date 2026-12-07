@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.FrameEvent;
 import io.github.mightycode.mightylib.main.internal.TickEvent;
@@ -121,7 +122,10 @@ public final class MainLoop {
         // Without window (Engine.setupHeadless): no display, the GL elements stay in the sink
         boolean windowed = !engine.isHeadless();
         TextAccess.drawnTexts().beginFrame(engine.drawnTexts());
-        engine.svgGeometries().beginFrame();
+        SVGGeometryCache svgGeometries = engine.svgGeometries();
+        svgGeometries.beginFrame();
+        MainUtilsAccess.stats().countSVGGeometries(engine.stats(), svgGeometries.lastFrameBuilds(),
+                svgGeometries.lastFrameNearest(), svgGeometries.bytes());
         if (windowed) {
             long renderStart = System.nanoTime();
             engine.displayWindows();
