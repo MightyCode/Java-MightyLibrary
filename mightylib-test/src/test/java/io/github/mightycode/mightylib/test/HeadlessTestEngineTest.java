@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -262,5 +263,46 @@ class HeadlessTestEngineTest {
         assertThrows(IllegalStateException.class, () -> engine.addSource(game));
         engine.close();
         assertThrows(IllegalStateException.class, engine::step);
+    }
+
+    // A test interrupted (by JUnit, by its own code) still closes its engine fully: the slow write is done, no problem
+    @Test
+    void anEngineClosedOnAnInterruptedThreadStillWaitsForItsWrites(@TempDir Path game, @TempDir Path player)
+            throws Exception {
+        TestEngine engine = MightyTest.headless(config(game).setPlayerDataFolder(player.toString()).setMaxThreads(1))
+                .start();
+        // Holds the only worker of the engine: the write waits behind it
+        CountDownLatch release = new CountDownLatch(1);
+        engine.engine().workers().execute(() -> {
+            try {
+                release.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        engine.engine().playerData().write("saves/slot1.json", "{\"count\": 1}");
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+
+        boolean interruptedAfter;
+        try {
+            Thread.currentThread().interrupt();
+            // Throws if a problem came (a write still not written)
+            engine.close();
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+        releaser.join(5_000);
+
+        assertTrue(interruptedAfter);
+        assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
     }
 }

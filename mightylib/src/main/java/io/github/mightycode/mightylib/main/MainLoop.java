@@ -33,9 +33,11 @@ public final class MainLoop {
      * the last engine of the loop stopped. An engine with windows runs on the GLFW thread of the process: the thread of
      * the first one.
      * The JVM is not stopped: the application decides what to do with the returned status.
+     * An interruption of the thread stops every engine of the loop, as a closing does ({@link ListError#INTERRUPTED});
+     * the interrupted status is set again when run returns.
      *
-     * @return ListError.NO_ERROR, a ListError start failure, ListError.UNCAUGHT_EXCEPTION, or the status given by a
-     * scene of this engine (not of the others)
+     * @return ListError.NO_ERROR, a ListError start failure, ListError.UNCAUGHT_EXCEPTION, ListError.INTERRUPTED, or
+     * the status given by a scene of this engine (not of the others)
      * @throws IllegalStateException when a loop already runs on this thread: use launch there
      */
     public static int run(EngineConfig config) {
@@ -60,7 +62,8 @@ public final class MainLoop {
      * other engines of the loop meanwhile. An exception of this engine stops it only; the loop ends with its last
      * engine. A game that wants to stop the engines it launched does it itself (from its shutdown hooks, for example).
      *
-     * @return completed on this thread with the exit status of the engine (see run)
+     * @return completed on this thread with the exit status of the engine (see run); ListError.INTERRUPTED when an
+     * interruption of the thread stopped the loop, also for an engine never set up because of it
      * @throws IllegalStateException when no loop runs on this thread: start the first engine by MainLoop.run
      */
     public static CompletableFuture<Integer> launch(EngineConfig config) {

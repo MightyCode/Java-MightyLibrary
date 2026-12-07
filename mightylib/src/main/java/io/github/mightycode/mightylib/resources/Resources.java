@@ -236,10 +236,29 @@ public final class Resources {
     }
 
 
+    /**
+     * Loads synchronously the first batch (or every resource without batches), on the main thread, once. Not
+     * cancellable: an interruption of the thread, before or during the load, does not stop it, and the interrupted
+     * status is set again when the load ends.
+     */
     public void load() {
         if (firstLoadDone)
             return;
 
+        // Not cancellable (an incomplete first load leaves the game without its resources): the interruption is noted
+        // and cleared, else each sleep of the wait would throw at once, then set again at the end
+        boolean interrupted = Thread.interrupted();
+        try {
+            interrupted |= loadFirst();
+        } finally {
+            if (interrupted)
+                Thread.currentThread().interrupt();
+        }
+    }
+
+    // The first load to its end; returns whether the thread was interrupted during it
+    private boolean loadFirst() {
+        boolean interrupted = false;
         // Fallbacks first: they replace the data still loading
         loadFallbacks();
 
@@ -268,12 +287,13 @@ public final class Resources {
                 //noinspection BusyWait
                 Thread.sleep(1);
             } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
+                // Noted, set again by load once everything is loaded
+                interrupted = true;
             }
         }
 
         finishLoading();
+        return interrupted;
     }
 
 

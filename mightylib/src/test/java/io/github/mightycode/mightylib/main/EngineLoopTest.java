@@ -20,9 +20,13 @@ class EngineLoopTest {
 
     private final AtomicLong clock = new AtomicLong(1_000 * MS);
     private final List<Long> sleeps = new ArrayList<>();
+    // The sleep with this number (from 1) throws InterruptedException, as an interruption of the thread would; 0: none
+    private int interruptedSleep;
     // Each reading of the clock lasts 0.1 ms, the sleep moves it: the loop wakes up when it asked
     private final EngineLoop loop = new EngineLoop(() -> clock.addAndGet(MS / 10), milliseconds -> {
         sleeps.add(milliseconds);
+        if (sleeps.size() == interruptedSleep)
+            throw new InterruptedException("sleep");
         clock.addAndGet(milliseconds * MS);
     });
     // What every entry did, in order
@@ -40,7 +44,11 @@ class EngineLoopTest {
         int exitStatus = ListError.NO_ERROR;
         RuntimeException tickFailure;
         Runnable onTick;
+        Runnable onShutdown;
+        Runnable onSetup;
         boolean shutDown;
+        // The flag of the thread during the shutdown
+        boolean interruptedInShutdown;
 
         FakeEntry(String name, int tps, int fps) {
             this.name = name;
@@ -51,6 +59,8 @@ class EngineLoopTest {
         @Override
         public int setup() {
             events.add(name + " setup");
+            if (onSetup != null)
+                onSetup.run();
             return setupStatus;
         }
 
@@ -92,12 +102,39 @@ class EngineLoopTest {
         @Override
         public int shutdown(int status) {
             shutDown = true;
+            interruptedInShutdown = Thread.currentThread().isInterrupted();
             events.add(name + " shutdown " + status);
+            if (onShutdown != null)
+                onShutdown.run();
             return status;
         }
 
         @Override
         public String name() { return name; }
+    }
+
+    // Runs the loop, returns the flag of the thread after it, cleared: it never leaks to the next test of the thread
+    private boolean runAndClearTheFlag() {
+        boolean interrupted;
+        try {
+            loop.run();
+        } finally {
+            interrupted = Thread.interrupted();
+        }
+        return interrupted;
+    }
+
+    // The entries of the log received while the action runs
+    private static List<LogEntry> logOf(Runnable action) {
+        List<LogEntry> entries = new ArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        try {
+            action.run();
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        return entries;
     }
 
     // Turns until the clock moved by this much
@@ -252,5 +289,143 @@ class EngineLoopTest {
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> MainLoop.launch(new EngineConfig()));
         assertTrue(e.getMessage().contains("MainLoop.run"), e.getMessage());
+    }
+
+    // ---- Interruption of the thread ----
+
+    @Test
+    void anInterruptedSleepStopsEveryEntry() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 30, 30);
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+        CompletableFuture<Integer> secondExit = loop.launch(second);
+        interruptedSleep = 3;
+
+        List<LogEntry> log = logOf(() -> assertTrue(runAndClearTheFlag()));
+
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
+        // Each shut down without the flag: its waits are not cut short
+        assertTrue(first.shutDown && second.shutDown);
+        assertFalse(first.interruptedInShutdown || second.interruptedInShutdown);
+        assertTrue(events.indexOf("first shutdown " + ListError.INTERRUPTED)
+                < events.indexOf("second shutdown " + ListError.INTERRUPTED), events.toString());
+        assertEquals(0, loop.engines());
+        assertNull(EngineLoop.currentOrNull());
+        // One INFO, no problem
+        assertEquals(1, log.stream().filter(entry -> entry.level() == ELogLevel.INFO
+                && entry.message().startsWith("Main loop interrupted: stopping its 2 engine(s)")).count(), log.toString());
+        assertTrue(log.stream().noneMatch(entry -> entry.level().compareTo(ELogLevel.WARNING) >= 0), log.toString());
+    }
+
+    @Test
+    void anInterruptionDuringAStepStopsTheLoopBeforeTheNextStep() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 60, 60);
+        first.onTick = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+        CompletableFuture<Integer> secondExit = loop.launch(second);
+
+        assertTrue(runAndClearTheFlag());
+
+        // The second does not run its step of this turn, nor any sleep happens
+        assertEquals(List.of("first setup", "second setup", "first tick", "first shutdown " + ListError.INTERRUPTED,
+                "second shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
+        assertFalse(first.interruptedInShutdown || second.interruptedInShutdown);
+    }
+
+    @Test
+    void anEntryNotSetUpYetIsNeverSetUpOnceInterrupted() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry launchedByATick = new FakeEntry("tick", 60, 60);
+        FakeEntry launchedByAShutdown = new FakeEntry("shutdown", 60, 60);
+        List<CompletableFuture<Integer>> exits = new ArrayList<>();
+        first.onTick = () -> {
+            exits.add(loop.launch(launchedByATick));
+            Thread.currentThread().interrupt();
+        };
+        // A shutdown hook that launches an engine while the loop stops
+        first.onShutdown = () -> exits.add(loop.launch(launchedByAShutdown));
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(List.of("first setup", "first tick", "first shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(2, exits.size());
+        for (CompletableFuture<Integer> exit : exits)
+            assertEquals(ListError.INTERRUPTED, (int) exit.getNow(-1));
+        assertFalse(launchedByATick.shutDown || launchedByAShutdown.shutDown);
+        assertEquals(0, loop.engines());
+    }
+
+    @Test
+    void aFlagRaisedBeforeRunStopsEverythingBeforeAnySetup() {
+        FakeEntry entry = new FakeEntry("entry", 60, 60);
+        CompletableFuture<Integer> exit = loop.launch(entry);
+
+        Thread.currentThread().interrupt();
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(ListError.INTERRUPTED, (int) exit.getNow(-1));
+        assertTrue(events.isEmpty(), events.toString());
+    }
+
+    @Test
+    void anEntryStoppedBeforeTheInterruptionKeepsItsStatus() {
+        FakeEntry stopped = new FakeEntry("stopped", 60, 60);
+        stopped.stopAfterTicks = 1;
+        stopped.exitStatus = 42;
+        // Its first tick comes after the stop of the other one
+        FakeEntry interrupting = new FakeEntry("interrupting", 5, 5);
+        interrupting.onTick = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> stoppedExit = loop.launch(stopped);
+        CompletableFuture<Integer> interruptingExit = loop.launch(interrupting);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(42, (int) stoppedExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) interruptingExit.getNow(-1));
+        assertTrue(events.indexOf("stopped shutdown 42") < events.indexOf("interrupting tick"), events.toString());
+    }
+
+    @Test
+    void anEntryThatAskedToStopInTheSameTurnKeepsItsStatus() {
+        // Asks to stop at its first tick, shut down by the loop at its next step only
+        FakeEntry stopping = new FakeEntry("stopping", 60, 60);
+        stopping.stopAfterTicks = 1;
+        stopping.exitStatus = 42;
+        // Interrupts the thread in the same turn, before the next step of the other one
+        FakeEntry interrupting = new FakeEntry("interrupting", 60, 60);
+        interrupting.onTick = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> stoppingExit = loop.launch(stopping);
+        CompletableFuture<Integer> interruptingExit = loop.launch(interrupting);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(List.of("stopping setup", "interrupting setup", "stopping tick", "interrupting tick",
+                "stopping shutdown 42", "interrupting shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(42, (int) stoppingExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) interruptingExit.getNow(-1));
+    }
+
+    @Test
+    void anInterruptionRaisedByASetupStopsTheNextSetups() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 60, 60);
+        // As Resources.load does when the thread was interrupted during the load
+        first.onSetup = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+        CompletableFuture<Integer> secondExit = loop.launch(second);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(List.of("first setup", "first shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
+        assertFalse(second.shutDown);
+        assertEquals(0, loop.engines());
     }
 }

@@ -309,6 +309,66 @@ class HeadlessEngineTest {
         assertNull(Engine.currentOrNull());
     }
 
+    @Test
+    void anEngineStoppedByAnInterruptionOfItsLoopExitsWithoutError(@TempDir Path resources) {
+        Engine started = start(resources);
+        // Shut down by the loop
+        engine = null;
+
+        EngineLoop loop = new EngineLoop(System::nanoTime, milliseconds -> {});
+        CompletableFuture<Integer> exit = loop.launch(new EngineLoop.ILoopEntry() {
+            @Override
+            public int setup() { return ListError.NO_ERROR; }
+
+            // A step every millisecond (0 would never let the tick time catch up)
+            @Override
+            public double tickTime() { return 1_000_000; }
+
+            @Override
+            public double frameTime() { return 1_000_000; }
+
+            @Override
+            public boolean isStopped() { return false; }
+
+            @Override
+            public int exitStatus() { return ListError.NO_ERROR; }
+
+            @Override
+            public long tick() {
+                Thread.currentThread().interrupt();
+                return 0;
+            }
+
+            @Override
+            public long frame(long deadline) { return 0; }
+
+            @Override
+            public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {}
+
+            @Override
+            public int shutdown(int status) { return started.shutdown(status); }
+
+            @Override
+            public String name() { return "headless"; }
+        });
+        boolean interruptedAfter;
+        List<LogEntry> log;
+        try {
+            log = problemsOf(loop::run);
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+
+        assertTrue(interruptedAfter);
+        assertEquals(ListError.INTERRUPTED, (int) exit.getNow(-1));
+        assertTrue(log.stream().anyMatch(entry -> entry.level() == ELogLevel.INFO
+                && "Exit after an interruption of the thread".equals(entry.message())), log.toString());
+        assertTrue(log.stream().noneMatch(entry -> entry.level() == ELogLevel.ERROR), log.toString());
+        assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
+        assertEquals(0, Workers.ThreadCount());
+    }
+
     // ---- Player data at the shutdown ----
 
     // Holds the only worker until released: the operations of the player data wait behind it
@@ -356,6 +416,40 @@ class HeadlessEngineTest {
         assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
         releaser.join(5_000);
 
+        assertTrue(written.isDone() && !written.isCompletedExceptionally());
+        assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
+        assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
+    }
+
+    @Test
+    void theShutdownOfAnInterruptedThreadStillWaitsForASlowWrite(@TempDir Path resources, @TempDir Path player)
+            throws Exception {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
+        CountDownLatch release = blockTheWorker();
+        CompletableFuture<Void> written = started.playerData().write("saves/slot1.json", "{\"count\": 1}");
+
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+        engine = null;
+        boolean interruptedAfter;
+        try {
+            // Raised before the shutdown: its waits do not stop at once, the flag is set again at the end
+            Thread.currentThread().interrupt();
+            assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+        releaser.join(5_000);
+
+        assertTrue(interruptedAfter);
         assertTrue(written.isDone() && !written.isCompletedExceptionally());
         assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
         assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
