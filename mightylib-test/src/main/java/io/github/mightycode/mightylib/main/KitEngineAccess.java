@@ -67,6 +67,11 @@ public final class KitEngineAccess {
         return engine.isAnySceneLoading();
     }
 
+    // Geometries of SVG files asked by the renderers and not yet published: the loading waits for them
+    public static int pendingSVGBuilds(Engine engine) {
+        return engine.svgGeometries().pendingBuilds();
+    }
+
     // Before the setup of an engine with windows: they are created hidden
     public static void setHiddenWindows(Engine engine, boolean hidden) {
         engine.setHiddenWindows(hidden);

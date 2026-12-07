@@ -25,6 +25,18 @@ public final class SVGTestAccess {
         }
     }
 
+    // A data of this file holding the document, as once loaded (null: unloaded)
+    public static SVGData data(String path, SVGDocument document) {
+        SVGData data = new SVGData(path, path);
+        data.setDocument(document);
+        return data;
+    }
+
+    // The document of the data replaced, as by a reload (or removed, null)
+    public static void setDocument(SVGData data, SVGDocument document) {
+        data.setDocument(document);
+    }
+
     // A document of viewBox 0 0 100 100 holding body
     public static SVGDocument readBody(String body) {
         return read("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\">" + body + "</svg>");

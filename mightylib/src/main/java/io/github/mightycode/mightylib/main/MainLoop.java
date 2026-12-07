@@ -121,6 +121,7 @@ public final class MainLoop {
         // Without window (Engine.setupHeadless): no display, the GL elements stay in the sink
         boolean windowed = !engine.isHeadless();
         TextAccess.drawnTexts().beginFrame(engine.drawnTexts());
+        engine.svgGeometries().beginFrame();
         if (windowed) {
             long renderStart = System.nanoTime();
             engine.displayWindows();

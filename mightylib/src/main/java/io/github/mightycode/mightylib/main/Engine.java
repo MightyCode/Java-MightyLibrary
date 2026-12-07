@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
@@ -143,6 +144,8 @@ public final class Engine implements IView {
     Engine(EngineConfig config) {
         this.config = config;
         workers = new Workers(this, config.getMaxThreads());
+        svgGeometries = new SVGGeometryCache(workers.executor(), mainThread.executor());
+        svgGeometries.setBudget(config.getSVGGeometryBudget());
     }
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
@@ -199,6 +202,12 @@ public final class Engine implements IView {
 
     /** The worker tasks of this engine: at most EngineConfig.getMaxThreads at once, this engine bound to their thread. */
     public Workers workers() { return workers; }
+
+    // The geometries of the SVG files drawn by this engine, built on its workers; closed at its shutdown
+    private final SVGGeometryCache svgGeometries;
+
+    // Main thread
+    SVGGeometryCache svgGeometries() { return svgGeometries; }
 
     // ---- Engine of the thread ----
 
@@ -438,6 +447,9 @@ public final class Engine implements IView {
 
         @Override
         public boolean isHeadless(Engine engine) { return engine.headless; }
+
+        @Override
+        public SVGGeometryCache svgGeometries(Engine engine) { return engine.svgGeometries; }
 
         @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
@@ -1120,6 +1132,9 @@ public final class Engine implements IView {
         // After the resources: their workers may still read the sources until their unload
         if (resourceSources != null)
             resourceSources.close();
+
+        // The SVG geometries still building are ignored when they end
+        svgGeometries.close();
 
         // Tasks still waiting can free GL objects: run them while the context exists
         mainThread.processAll();

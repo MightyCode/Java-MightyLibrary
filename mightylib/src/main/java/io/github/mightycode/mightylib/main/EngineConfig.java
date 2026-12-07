@@ -97,6 +97,7 @@ public final class EngineConfig {
     private String engineResourcesFolder;
     private int maxThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
     private int maxGLUploadMillisecondsPerFrame = -1;
+    private long svgGeometryBudget = 64L << 20;
     private float inGameLoadingShare = 0.3f;
     private ETextureUpload textureUpload = ETextureUpload.DIRECT;
 
@@ -464,6 +465,20 @@ public final class EngineConfig {
         return this;
     }
 
+    /**
+     * The memory, in bytes, of the geometries of the SVG files kept for the renderers (64 MiB by default): beyond it,
+     * the levels of detail drawn the longest ago are dropped, built again on the workers when drawn again (never one
+     * drawn during the current frame). Changed while running by the command {@code svg cache budget}.
+     *
+     * @throws IllegalArgumentException for a negative budget
+     */
+    public EngineConfig setSVGGeometryBudget(long bytes) {
+        if (bytes < 0)
+            throw new IllegalArgumentException("The budget of the SVG geometries can't be negative: " + bytes);
+        this.svgGeometryBudget = bytes;
+        return this;
+    }
+
     // GL elements (textures...) are sent with the time left in each frame, at least one step per frame.
     // This caps that time, for instance to keep a margin while streaming in game. -1: no cap (default).
     public EngineConfig setMaxGLUploadMillisecondsPerFrame(int maxGLUploadMillisecondsPerFrame) {
@@ -793,5 +808,6 @@ public final class EngineConfig {
     public String getResourcesFolder() { return resourcesFolder; }
     public int getMaxThreads() { return maxThreads; }
     public int getMaxGLUploadMillisecondsPerFrame() { return maxGLUploadMillisecondsPerFrame; }
+    public long getSVGGeometryBudget() { return svgGeometryBudget; }
     public float getInGameLoadingShare() { return inGameLoadingShare; }
 }
