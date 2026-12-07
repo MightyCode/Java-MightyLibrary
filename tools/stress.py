@@ -8,7 +8,7 @@ Usage:
     python tools/stress.py --list              # the cases and their thresholds, without launching the game
     python tools/stress.py --no-compile        # skip the compilation of scenario.py
 
-Each case is a mode of the scene (F cycles rectangles -> shapes -> mix), a number of objects N (Page Up doubles the 1 000
+Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg), a number of objects N (Page Up doubles the 1 000
 of the start), a view (everything visible, or ~10 % visible with the main 2D camera zoomed x3.2) and a sort (O:
 by state). The game runs with the vsync off and the batch in mode `orphan`; after a warm-up, 3 samples of `stats`
 are taken 1.2 s apart and the median is compared with the thresholds of the case: renderCpuMs (CPU time of the
@@ -32,7 +32,7 @@ SAMPLES = 3
 START_COUNT = 1000
 ZOOM_10_PERCENT = 3.2
 # Presses of F from the start of the scene for each mode
-MODES = {"rectangles": 0, "shapes": 1, "mix": 2}
+MODES = {"rectangles": 0, "shapes": 1, "mix": 2, "svg": 3}
 
 # name, mode, doublings of N, ~10 % visible, sorted by state, max renderCpuMs, max drawCallsPerFrame (None: measured,
 # not checked). Thresholds: measures of 2026-11-26 (median of 3 runs) + ~15 %; the 10 % cases have no bound of draw
@@ -51,6 +51,10 @@ CASES = [
     ("mix-16k-sorted", "mix", 4, False, True, 3.4, 5),
     ("mix-16k-10%", "mix", 4, True, False, 2.2, None),
     ("mix-16k-10%-sorted", "mix", 4, True, True, 1.9, 5),
+    # Every vertex of an SVG file written at each draw (~850 vertices of 84 bytes per small icon, ~72 MB per frame):
+    # 1 000 files only. Measures of 2026-12-07 (median of 3 runs: 58.4 and 9.6 ms) + ~15 %
+    ("svg-1k", "svg", 0, False, False, 67.0, 3),
+    ("svg-1k-10%", "svg", 0, True, False, 11.0, None),
 ]
 
 
@@ -61,7 +65,7 @@ def case_dict(case):
 
 
 def launch_steps(mode, doublings, zoomed, sorts):
-    steps = ["scene BatchStress2D", "wait-loaded", "window vsync off", "batch mode orphan"]
+    steps = ["scene BatchStress2D", "wait-loaded", "window vsync false", "batch mode orphan"]
     for _ in range(MODES[mode]):
         steps += ["input key F", "sleep:0.3"]
     for _ in range(doublings):

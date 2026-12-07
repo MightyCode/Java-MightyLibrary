@@ -79,6 +79,23 @@ public final class BatchFormats {
             .vertex("aBounds", 4, EBatchAttributeType.FLOAT)
             .build();
 
+    /**
+     * The format of svg2DBatch (2D/svg/svg2DV.glsl, SVGRenderer): every vertex of the fills, fringes and strokes of the
+     * shapes of an SVG file in the space of its shape, kind and unit (aPaint), the rows of the model of its shape, its
+     * color and its stroke width with the anti-aliasing: a whole file, all its colors and widths, in one series
+     * (84 bytes per vertex).
+     */
+    public static final BatchFormat SVG = BatchFormat.builder("svg")
+            .vertex("aBase", 2, EBatchAttributeType.FLOAT)
+            .vertex("aExtrusion", 4, EBatchAttributeType.FLOAT)
+            .vertex("aCoverage", 4, EBatchAttributeType.FLOAT)
+            .vertex("aPaint", 2, EBatchAttributeType.FLOAT)
+            .vertex("aModel0", 3, EBatchAttributeType.FLOAT)
+            .vertex("aModel1", 3, EBatchAttributeType.FLOAT)
+            .vertex("aColor", 1, EBatchAttributeType.INT)
+            .vertex("aStroke", 2, EBatchAttributeType.FLOAT)
+            .build();
+
     private static BatchFormat.Builder shape(String name, String placeName, int placeComponents) {
         return BatchFormat.builder(name)
                 .vertex("aCorner", 2, EBatchAttributeType.FLOAT)
@@ -104,6 +121,7 @@ public final class BatchFormats {
         formats.put(EngineResources.SHAPE_2D_BATCH, SHAPE);
         formats.put(EngineResources.POINTS_2D_BATCH, POINT);
         formats.put(EngineResources.STROKE_2D_BATCH, STROKE);
+        formats.put(EngineResources.SVG_2D_BATCH, SVG);
         return formats;
     }
 }

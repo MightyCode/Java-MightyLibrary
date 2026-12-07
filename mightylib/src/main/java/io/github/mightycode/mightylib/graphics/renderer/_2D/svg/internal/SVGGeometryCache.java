@@ -1,0 +1,438 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
+
+import io.github.mightycode.mightylib.resources.svg.SVGData;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.utils.Logger;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.Executor;
+
+/*
+ * The SVG geometries of an engine (one cache per engine), shared by its renderers: an entry per SVG data and its
+ * current document (by identity), holding the levels of detail built for it. Main thread only, but for the builds: a
+ * level asked for the first time is built on the workers (one build at a time per level and document), its result
+ * published on the main thread; until then, the nearest level already built is drawn, or nothing.
+ *
+ * Bounded by a budget in bytes: beyond it, the levels drawn the longest ago are dropped (never one drawn during the
+ * current frame). The entry of a document replaced by a reload, or of a data unloaded, is dropped as soon as a read
+ * or a trim sees it. A build that fails gives one WARNING naming the file and the level, and its level stays failed
+ * (never built again in a loop). Once closed (the engine stops), the builds that end are ignored.
+ */
+public final class SVGGeometryCache {
+    public static final long DEFAULT_BUDGET = 64L << 20;
+
+    private static final byte BUILDING = 0;
+    private static final byte BUILT = 1;
+    private static final byte FAILED = 2;
+
+    private final Executor workers;
+    private final Executor mainThread;
+    private final IBuild build;
+    private final Map<SVGData, Entry> entries = new IdentityHashMap<>();
+    private final ConcurrentLinkedQueue<SVGGeometryBuilder> builders = new ConcurrentLinkedQueue<>();
+    private long budget = DEFAULT_BUDGET;
+    private long bytes;
+    private long frame;
+    private int pendingBuilds;
+    // Read by the builds on the workers
+    private volatile boolean closed;
+
+    // Counters: of the frame being drawn, of the last complete frame, since the start
+    private int buildsThisFrame, nearestThisFrame;
+    private int lastFrameBuilds, lastFrameNearest;
+    private long totalBuilds, totalFailures, totalDropped;
+
+    /*
+     * workers: where the geometries are built (the workers of the engine); mainThread: where they are published (the
+     * queue of the main thread of the engine)
+     */
+    public SVGGeometryCache(Executor workers, Executor mainThread) {
+        this(workers, mainThread, SVGGeometryBuilder::build);
+    }
+
+    // The build replaced (tests: a build that fails)
+    SVGGeometryCache(Executor workers, Executor mainThread, IBuild build) {
+        if (workers == null || mainThread == null || build == null)
+            throw new IllegalArgumentException("The executors and the build of an SVG geometry cache can't be null");
+        this.workers = workers;
+        this.mainThread = mainThread;
+        this.build = build;
+    }
+
+    // How a level is built, on a worker
+    interface IBuild {
+        SVGGeometry build(SVGGeometryBuilder builder, SVGDocument document, int level, String name);
+    }
+
+    /*
+     * The entry of the current document of the data, created when missing; the entry of a document the data no longer
+     * has is dropped first. Null when the data has no document (not loaded, or unloaded).
+     */
+    public Entry entry(SVGData data) {
+        SVGDocument document = data.document();
+        Entry entry = entries.get(data);
+        if (entry != null && entry.document == document)
+            return entry;
+        if (entry != null)
+            drop(entry);
+        if (document == null)
+            return null;
+        entry = new Entry(data, document);
+        entries.put(data, entry);
+        return entry;
+    }
+
+    // A new frame: the levels drawn from now on are protected from the trim until the next one
+    public void beginFrame() {
+        ++frame;
+        lastFrameBuilds = buildsThisFrame;
+        lastFrameNearest = nearestThisFrame;
+        buildsThisFrame = nearestThisFrame = 0;
+    }
+
+    // The engine stops: every entry dropped, the builds still running ignored when they end
+    public void close() {
+        closed = true;
+        for (Entry entry : new ArrayList<>(entries.values()))
+            drop(entry);
+        builders.clear();
+    }
+
+    public boolean isClosed() {
+        return closed;
+    }
+
+    // The levels being built (asked, not yet published): the test kit waits for them
+    public int pendingBuilds() {
+        return pendingBuilds;
+    }
+
+    public long bytes() {
+        return bytes;
+    }
+
+    public long budget() {
+        return budget;
+    }
+
+    // In bytes (0 or more): the levels beyond it are dropped now, from the one drawn the longest ago
+    public void setBudget(long budget) {
+        if (budget < 0)
+            throw new IllegalArgumentException("The budget of the SVG geometries can't be negative: " + budget);
+        this.budget = budget;
+        trim();
+    }
+
+    public int entryCount() {
+        return entries.size();
+    }
+
+    // Levels built, building or failed, of every entry
+    public int levelCount() {
+        int count = 0;
+        for (Entry entry : entries.values())
+            count += entry.count;
+        return count;
+    }
+
+    // Geometries published during the last complete frame
+    public int lastFrameBuilds() {
+        return lastFrameBuilds;
+    }
+
+    // Draws of a level other than the one asked (the nearest built, the asked one still building), last frame
+    public int lastFrameNearest() {
+        return lastFrameNearest;
+    }
+
+    public long totalBuilds() {
+        return totalBuilds;
+    }
+
+    public long totalFailures() {
+        return totalFailures;
+    }
+
+    // Levels dropped by the budget, a reload or an unload
+    public long totalDropped() {
+        return totalDropped;
+    }
+
+    // The entries, for the command svg cache (a copy)
+    public List<Entry> entries() {
+        return new ArrayList<>(entries.values());
+    }
+
+    private void request(Entry entry, int level) {
+        entry.add(level);
+        ++pendingBuilds;
+        SVGDocument document = entry.document;
+        String name = entry.name();
+        workers.execute(() -> {
+            SVGGeometryBuilder builder = builders.poll();
+            if (builder == null)
+                builder = new SVGGeometryBuilder();
+            SVGGeometry geometry = null;
+            Throwable failure = null;
+            try {
+                geometry = build.build(builder, document, level, name);
+            } catch (RuntimeException | Error e) {
+                failure = e;
+            }
+            // A builder stopped by an Error (out of memory...) is not used again
+            if (!closed && !(failure instanceof Error))
+                builders.offer(builder);
+            // Always published, a failure included: the level never stays building (the test kit waits for it)
+            SVGGeometry built = geometry;
+            Throwable failed = failure;
+            mainThread.execute(() -> publish(entry, level, built, failed));
+            // The Error goes on to the workers, which report it
+            if (failure instanceof Error)
+                throw (Error) failure;
+        });
+    }
+
+    private void publish(Entry entry, int level, SVGGeometry geometry, Throwable failure) {
+        --pendingBuilds;
+        if (closed || entry.dropped)
+            return;
+        int slot = entry.find(level);
+        if (slot < 0)
+            return;
+
+        if (failure != null) {
+            entry.states[slot] = FAILED;
+            ++totalFailures;
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": geometry at the level of detail "
+                    + level + " not built, not drawn at that level: " + failure);
+            return;
+        }
+        entry.states[slot] = BUILT;
+        entry.geometries[slot] = geometry;
+        entry.lastFrames[slot] = frame;
+        bytes += geometry.bytes();
+        ++buildsThisFrame;
+        ++totalBuilds;
+        trim();
+    }
+
+    // Drops the entries of an old document, then the levels drawn the longest ago while beyond the budget
+    private void trim() {
+        Iterator<Entry> iterator = entries.values().iterator();
+        while (iterator.hasNext()) {
+            Entry entry = iterator.next();
+            if (entry.data.document() != entry.document) {
+                iterator.remove();
+                release(entry);
+            }
+        }
+
+        while (bytes > budget) {
+            Entry oldest = null;
+            int oldestSlot = -1;
+            long oldestFrame = frame;
+            for (Entry entry : entries.values()) {
+                for (int slot = 0; slot < entry.count; ++slot) {
+                    if (entry.states[slot] == BUILT && entry.lastFrames[slot] < oldestFrame) {
+                        oldest = entry;
+                        oldestSlot = slot;
+                        oldestFrame = entry.lastFrames[slot];
+                    }
+                }
+            }
+            if (oldest == null)
+                return;
+            bytes -= oldest.geometries[oldestSlot].bytes();
+            ++totalDropped;
+            oldest.remove(oldestSlot);
+            if (oldest.count == 0) {
+                entries.remove(oldest.data);
+                oldest.dropped = true;
+            }
+        }
+    }
+
+    private void drop(Entry entry) {
+        entries.remove(entry.data);
+        release(entry);
+    }
+
+    // Its levels no longer counted; a build still running for it is ignored when it ends
+    private void release(Entry entry) {
+        for (int slot = 0; slot < entry.count; ++slot) {
+            if (entry.states[slot] == BUILT) {
+                bytes -= entry.geometries[slot].bytes();
+                ++totalDropped;
+            }
+        }
+        entry.clear();
+        entry.dropped = true;
+    }
+
+    /*
+     * The levels of one document of a data. A renderer keeps its entry while isCurrent(), so that a draw needs no
+     * look-up in the map.
+     */
+    public final class Entry {
+        private final SVGData data;
+        private final SVGDocument document;
+        private int[] levels = new int[4];
+        private SVGGeometry[] geometries = new SVGGeometry[4];
+        private long[] lastFrames = new long[4];
+        private byte[] states = new byte[4];
+        private int count;
+        private boolean dropped;
+
+        Entry(SVGData data, SVGDocument document) {
+            this.data = data;
+            this.document = document;
+        }
+
+        public SVGData data() {
+            return data;
+        }
+
+        public SVGDocument document() {
+            return document;
+        }
+
+        // Its file, for the messages
+        public String name() {
+            String path = data.path();
+            return path != null ? path : data.getDataName();
+        }
+
+        // Still in the cache and still the document of its data
+        public boolean isCurrent() {
+            return !dropped && data.document() == document;
+        }
+
+        /*
+         * The geometry to draw now for the level: the level itself once built, else the nearest level built (the finer
+         * one between two as near), else null; the level is asked when missing. Marks what it returns as drawn during
+         * this frame.
+         */
+        public SVGGeometry draw(int level) {
+            if (dropped)
+                return null;
+            int exact = find(level);
+            if (exact < 0 && !closed)
+                request(this, level);
+            else if (exact >= 0 && states[exact] == BUILT) {
+                lastFrames[exact] = frame;
+                return geometries[exact];
+            }
+
+            int nearest = nearestBuilt(level);
+            if (nearest < 0)
+                return null;
+            lastFrames[nearest] = frame;
+            ++nearestThisFrame;
+            return geometries[nearest];
+        }
+
+        // Asks the level without drawing it (a renderer prepared before its first draw)
+        public void prepare(int level) {
+            if (!dropped && !closed && find(level) < 0)
+                request(this, level);
+        }
+
+        // At least one level is built: something can be drawn
+        public boolean isReady() {
+            return nearestBuilt(0) >= 0;
+        }
+
+        public boolean isBuilt(int level) {
+            int slot = find(level);
+            return slot >= 0 && states[slot] == BUILT;
+        }
+
+        // The levels known (built, building or failed), sorted
+        public int[] levels() {
+            int[] sorted = Arrays.copyOf(levels, count);
+            Arrays.sort(sorted);
+            return sorted;
+        }
+
+        // "built", "building" or "failed"; null for a level not asked
+        public String state(int level) {
+            int slot = find(level);
+            if (slot < 0)
+                return null;
+            return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
+        }
+
+        // The geometry built at the level, null when none
+        public SVGGeometry built(int level) {
+            int slot = find(level);
+            return slot >= 0 && states[slot] == BUILT ? geometries[slot] : null;
+        }
+
+        public long bytes() {
+            long total = 0;
+            for (int slot = 0; slot < count; ++slot) {
+                if (states[slot] == BUILT)
+                    total += geometries[slot].bytes();
+            }
+            return total;
+        }
+
+        private int nearestBuilt(int level) {
+            int best = -1;
+            long bestDistance = Long.MAX_VALUE;
+            for (int slot = 0; slot < count; ++slot) {
+                if (states[slot] != BUILT)
+                    continue;
+                long distance = Math.abs((long) levels[slot] - level);
+                if (distance < bestDistance || (distance == bestDistance && levels[slot] > levels[best])) {
+                    best = slot;
+                    bestDistance = distance;
+                }
+            }
+            return best;
+        }
+
+        private int find(int level) {
+            for (int slot = 0; slot < count; ++slot) {
+                if (levels[slot] == level)
+                    return slot;
+            }
+            return -1;
+        }
+
+        private void add(int level) {
+            if (count == levels.length) {
+                int capacity = count * 2;
+                levels = Arrays.copyOf(levels, capacity);
+                geometries = Arrays.copyOf(geometries, capacity);
+                lastFrames = Arrays.copyOf(lastFrames, capacity);
+                states = Arrays.copyOf(states, capacity);
+            }
+            levels[count] = level;
+            geometries[count] = null;
+            lastFrames[count] = frame;
+            states[count] = BUILDING;
+            ++count;
+        }
+
+        private void remove(int slot) {
+            --count;
+            levels[slot] = levels[count];
+            geometries[slot] = geometries[count];
+            lastFrames[slot] = lastFrames[count];
+            states[slot] = states[count];
+            geometries[count] = null;
+        }
+
+        private void clear() {
+            Arrays.fill(geometries, 0, count, null);
+            count = 0;
+        }
+    }
+}

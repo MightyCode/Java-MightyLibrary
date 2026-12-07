@@ -45,6 +45,9 @@ public final class EngineResources {
     public static final String POINTS_2D_BATCH = "points2DBatch";
     // Batch program of the geometric shapes (BatchFormats.STROKE): stroke2D links to it
     public static final String STROKE_2D_BATCH = "stroke2DBatch";
+    // SVG files (SVGRenderer): drawn alone with svg2D, batched by svg2DBatch (BatchFormats.SVG), the same vertex shader
+    public static final String SVG_2D = "svg2D";
+    public static final String SVG_2D_BATCH = "svg2DBatch";
     public static final String MULTI_COLORED_SHAPE_2D = "multiColoredShape2D";
     public static final String COLORED_TEXT = "coloredText";
     public static final String POST_PROCESSING = "postProcessing";
@@ -58,7 +61,7 @@ public final class EngineResources {
             COLOR_SHAPE_2D, TEXTURE_2D,
             ROUNDED_RECTANGLE_2D, CIRCLE_2D, ELLIPSE_2D, TRIANGLE_2D, ARC_2D, REGULAR_POLYGON_2D,
             POINTS_2D, GRID_2D, STROKE_2D, SPRITE_2D, SPRITE_2D_INSTANCED,
-            SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH,
+            SHAPE_2D_BATCH, POINTS_2D_BATCH, STROKE_2D_BATCH, SVG_2D, SVG_2D_BATCH,
             MULTI_COLORED_SHAPE_2D, COLORED_TEXT, POST_PROCESSING,
             COLOR_SHAPE_3D, TEXTURE_3D, SKYBOX, MULTI_COLORED_LIGHTING_3D, TEXTURE_MULTIPLE_LIGHTS_3D);
 

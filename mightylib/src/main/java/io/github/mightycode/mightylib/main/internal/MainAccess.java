@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.main.internal;
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
@@ -54,6 +55,9 @@ public final class MainAccess {
 
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);
+
+        // The geometries of the SVG files drawn by the engine (main thread)
+        SVGGeometryCache svgGeometries(Engine engine);
     }
 
     // A gamepad connected or disconnected (GLFW joystick id)

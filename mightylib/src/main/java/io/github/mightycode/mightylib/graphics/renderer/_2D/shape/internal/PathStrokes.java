@@ -1,0 +1,64 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
+
+import io.github.mightycode.mightylib.graphics.path.FillGeometry;
+import io.github.mightycode.mightylib.graphics.path.PathDasher;
+import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
+
+/*
+ * The strokes shared by the geometric shapes (PathRenderer, GeometricShape2DRenderer) and the geometry of the SVG
+ * files: the fringe of anti-aliasing of a fill (the stroke of its outline, only its outer side kept) and the stroke of
+ * polylines, cut into dashes on the CPU. Same calls in the same order for both: the same vertices. Without GL; not
+ * thread-safe (one per thread), reusable without allocation once its arrays have grown.
+ */
+public final class PathStrokes {
+    // Miter limit of the fringe of a fill: it follows the sharp corners
+    public static final float FRINGE_MITER_LIMIT = 20f;
+
+    private final PathDasher dasher = new PathDasher();
+    private final Polylines dashed = new Polylines();
+
+    /*
+     * Adds to into the stroke of the outline of the fill (the edges of the filled area, the area on their left), to
+     * be turned into a fringe by KeepOuterSide with the side -1.
+     */
+    public static void FillOutline(FillGeometry fill, StrokeGeometry.Builder into) {
+        Stroker.stroke(fill.outline(), EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, FRINGE_MITER_LIMIT, into);
+    }
+
+    /*
+     * The fringe of a fill from the stroke of its closed outline, on the packed attributes of count vertices from
+     * first: the vertices on the inner side (and the centers) are kept on the edge, the outer ones extruded by the
+     * fringe; outerSide: the side (1 or -1) of the outside.
+     */
+    public static void KeepOuterSide(float[] extrusions, float[] coverages, int first, int count, float outerSide) {
+        for (int i = first; i < first + count; ++i) {
+            if (coverages[i * 4] * outerSide <= 0f) {
+                extrusions[i * 4] = extrusions[i * 4 + 1] = extrusions[i * 4 + 2] = extrusions[i * 4 + 3] = 0f;
+                coverages[i * 4] = 0f;
+            } else {
+                coverages[i * 4] = 1f;
+            }
+        }
+    }
+
+    /*
+     * Adds to into the stroke of the polylines, cut into dashes when dashes is not null (lengths in the units of the
+     * polylines, offset into the pattern): each dash then has the start cap at both ends. name: what a WARNING of
+     * too many dashes names.
+     */
+    public void stroke(Polylines lines, float[] dashes, float offset, EStrokeJoin join, EStrokeCap startCap,
+                       EStrokeCap endCap, float miterLimit, String name, StrokeGeometry.Builder into) {
+        Polylines stroked = lines;
+        EStrokeCap dashEndCap = endCap;
+        if (dashes != null) {
+            dasher.dash(lines, dashes, offset, name, dashed);
+            stroked = dashed;
+            dashEndCap = startCap;
+        }
+        Stroker.stroke(stroked, join, startCap, dashEndCap, miterLimit, into);
+    }
+}

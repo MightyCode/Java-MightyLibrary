@@ -1,0 +1,418 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
+
+import io.github.mightycode.mightylib.graphics.path.FillGeometry;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
+import io.github.mightycode.mightylib.graphics.path.PathFlattener;
+import io.github.mightycode.mightylib.graphics.path.PathTessellator;
+import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
+import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGGradient;
+import io.github.mightycode.mightylib.resources.svg.SVGGroup;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
+import io.github.mightycode.mightylib.resources.svg.SVGPaint;
+import io.github.mightycode.mightylib.resources.svg.SVGShape;
+import io.github.mightycode.mightylib.resources.svg.SVGStyle;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fc;
+
+import java.util.Arrays;
+
+/*
+ * Builds the SVGGeometry of a document at a level of detail: each drawn shape (displayed, visible, with a fill or a
+ * stroke) flattened at the tolerance of the level divided by the largest scale of its transformation (a quarter of a
+ * pixel on screen, even for a shape scaled up in the file), filled under its rule with the fringe of its fill, stroked
+ * with its joins, caps, miter limit and dashes (in its user units), the same way as PathRenderer (PathStrokes).
+ * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
+ * it returns once its arrays have grown.
+ */
+public final class SVGGeometryBuilder {
+    private final PathFlattener flattener = new PathFlattener();
+    private final Polylines lines = new Polylines();
+    private final PathTessellator tessellator = new PathTessellator();
+    private final FillGeometry fill = new FillGeometry();
+    private final StrokeGeometry.Builder stroke = new StrokeGeometry.Builder();
+    private final PathStrokes strokes = new PathStrokes();
+    // Arrays of dash lengths by count, reused
+    private float[][] dashArrays = new float[8][];
+
+    // The geometry being built
+    private float[] bases = new float[512];
+    private int vertexCount;
+    private float[] extrusions = new float[1024];
+    private float[] coverages = new float[1024];
+    private int extraCount;
+    private int[] indices = new int[768];
+    private int indexCount;
+    private int[] parts = new int[SVGGeometry.PART_STRIDE * 16];
+    private int partCount;
+    private SVGGeometry.Element[] elements = new SVGGeometry.Element[16];
+    private int elementCount;
+    private final float[] box = new float[4];
+    private float pixelMargin;
+
+    private static final Matrix3x2fc IDENTITY = new Matrix3x2f();
+
+    // The walk through the tree: the transformation of each depth into the root
+    private Matrix3x2f[] transforms = new Matrix3x2f[16];
+    private int level;
+    private String name;
+    // The paint being resolved
+    private ESVGPaintType paintType;
+    private int paintColor;
+    // Scales of the transformation of the shape being built: largest and smallest singular values
+    private float largestScale, smallestScale;
+
+    /*
+     * The geometry of every drawn shape of the document at the level (PathDetail.level of the pixels per user unit of
+     * the root); name: what a WARNING of the path geometry names (the file).
+     */
+    public SVGGeometry build(SVGDocument document, int level, String name) {
+        if (document == null)
+            throw new IllegalArgumentException("The document of an SVG geometry can't be null");
+        this.level = level;
+        this.name = name;
+        vertexCount = extraCount = indexCount = partCount = elementCount = 0;
+        box[0] = box[1] = Float.POSITIVE_INFINITY;
+        box[2] = box[3] = Float.NEGATIVE_INFINITY;
+        pixelMargin = 0f;
+
+        visit(document.root(), 0, IDENTITY, 1f);
+
+        SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
+                Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
+                Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
+                Arrays.copyOf(elements, elementCount), box.clone(), pixelMargin);
+        Arrays.fill(elements, 0, elementCount, null);
+        this.name = null;
+        return geometry;
+    }
+
+    private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity) {
+        if (!node.displayed())
+            return;
+        ensureDepth(depth);
+        Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
+        float opacity = parentOpacity * node.opacity();
+
+        if (node instanceof SVGGroup) {
+            for (SVGNode child : ((SVGGroup) node).children())
+                visit(child, depth + 1, transform, opacity);
+        } else if (node instanceof SVGShape) {
+            addShape((SVGShape) node, transform, opacity);
+        }
+    }
+
+    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity) {
+        SVGStyle style = shape.style();
+        if (!style.visible() || shape.path().isEmpty())
+            return;
+
+        resolvePaint(style.fill(), style);
+        ESVGPaintType fillType = paintType;
+        int fillColor = paintColor;
+        resolvePaint(style.strokeWidth() > 0f ? style.stroke() : SVGPaint.NONE, style);
+        ESVGPaintType strokeType = paintType;
+        int strokeColor = paintColor;
+        if (fillType == ESVGPaintType.NONE && strokeType == ESVGPaintType.NONE)
+            return;
+
+        measureScales(transform);
+        if (!(largestScale > 0f) || !Float.isFinite(largestScale) || !(smallestScale > 0f))
+            return;
+
+        float tolerance = PathDetail.tolerance(level) / largestScale;
+        flattener.flatten(shape.path(), tolerance, lines);
+        if (lines.subpathCount() == 0)
+            return;
+
+        int element = elementCount;
+        ensureElements(element + 1);
+        elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
+                style.fillOpacity() * opacity, strokeType, strokeColor, style.strokeOpacity() * opacity,
+                style.strokeWidth(), style.nonScalingStroke());
+        ++elementCount;
+
+        if (style.strokeBeforeFill()) {
+            addStroke(element, style, strokeType, transform);
+            addFill(element, style, fillType, tolerance, transform);
+        } else {
+            addFill(element, style, fillType, tolerance, transform);
+            addStroke(element, style, strokeType, transform);
+        }
+    }
+
+    private void addFill(int element, SVGStyle style, ESVGPaintType type, float tolerance, Matrix3x2fc transform) {
+        if (type == ESVGPaintType.NONE)
+            return;
+        tessellator.fill(lines, style.fillRule(), tolerance, name, fill);
+        if (fill.isEmpty())
+            return;
+
+        // The triangles fully covered
+        int firstVertex = vertexCount;
+        int firstIndex = indexCount;
+        ensureVertices(fill.vertexCount());
+        for (int i = 0; i < fill.vertexCount(); ++i) {
+            bases[vertexCount * 2] = fill.x(i);
+            bases[vertexCount * 2 + 1] = fill.y(i);
+            ++vertexCount;
+        }
+        ensureIndices(fill.indexCount());
+        for (int i = 0; i < fill.indexCount(); ++i)
+            indices[indexCount++] = fill.index(i);
+        addPart(element, SVGGeometry.KIND_FILL, firstVertex, -1, firstIndex);
+        extendBox(firstVertex, transform, 0f);
+
+        // Its fringe along the edges of the filled area (the area on the left of each edge)
+        stroke.clear();
+        PathStrokes.FillOutline(fill, stroke);
+        if (stroke.isEmpty())
+            return;
+        int firstExtra = addStrokeVertices();
+        PathStrokes.KeepOuterSide(extrusions, coverages, firstExtra, stroke.vertexCount(), -1f);
+        addPart(element, SVGGeometry.KIND_FRINGE, vertexCount - stroke.vertexCount(), firstExtra,
+                indexCount - stroke.indexCount());
+        extendBox(vertexCount - stroke.vertexCount(), transform, 0f);
+        pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
+    }
+
+    private void addStroke(int element, SVGStyle style, ESVGPaintType type, Matrix3x2fc transform) {
+        if (type == ESVGPaintType.NONE)
+            return;
+        stroke.clear();
+        strokes.stroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
+                style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(), name, stroke);
+        if (stroke.isEmpty())
+            return;
+
+        int firstVertex = vertexCount;
+        int firstIndex = indexCount;
+        int firstExtra = addStrokeVertices();
+        addPart(element, SVGGeometry.KIND_STROKE, firstVertex, firstExtra, firstIndex);
+        float halfWidth = 0.5f * style.strokeWidth();
+        float longestExtrusion = longestExtrusion(firstExtra, stroke.vertexCount());
+        if (style.nonScalingStroke()) {
+            extendBox(firstVertex, transform, 0f);
+            pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), halfWidth)
+                    * anisotropy());
+        } else {
+            // The width in user units of the shape, scaled by its transformation
+            extendBox(firstVertex, transform, longestExtrusion * halfWidth * largestScale);
+            pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
+        }
+    }
+
+    // Copies the vertices and the indices of the stroke builder; returns its first extra vertex
+    private int addStrokeVertices() {
+        int count = stroke.vertexCount();
+        ensureVertices(count);
+        ensureExtras(count);
+        ensureIndices(stroke.indexCount());
+        stroke.writeBases(bases, vertexCount * 2);
+        stroke.writePackedExtrusions(extrusions, extraCount * 4);
+        stroke.writePackedCoverage(coverages, extraCount * 4);
+        stroke.writeIndices(indices, indexCount);
+        int firstExtra = extraCount;
+        vertexCount += count;
+        extraCount += count;
+        indexCount += stroke.indexCount();
+        return firstExtra;
+    }
+
+    private void addPart(int element, int kind, int firstVertex, int firstExtra, int firstIndex) {
+        if (partCount * SVGGeometry.PART_STRIDE + SVGGeometry.PART_STRIDE > parts.length)
+            parts = Arrays.copyOf(parts, parts.length * 2);
+        int at = partCount * SVGGeometry.PART_STRIDE;
+        parts[at + SVGGeometry.PART_ELEMENT] = element;
+        parts[at + SVGGeometry.PART_KIND] = kind;
+        parts[at + SVGGeometry.PART_FIRST_VERTEX] = firstVertex;
+        parts[at + SVGGeometry.PART_VERTEX_COUNT] = vertexCount - firstVertex;
+        parts[at + SVGGeometry.PART_FIRST_EXTRA] = firstExtra;
+        parts[at + SVGGeometry.PART_FIRST_INDEX] = firstIndex;
+        parts[at + SVGGeometry.PART_INDEX_COUNT] = indexCount - firstIndex;
+        ++partCount;
+    }
+
+    // Widens the box by the vertices from first to the last one, moved into the root, and a margin around them
+    private void extendBox(int first, Matrix3x2fc transform, float margin) {
+        for (int i = first; i < vertexCount; ++i) {
+            float x = bases[i * 2], y = bases[i * 2 + 1];
+            float rootX = transform.m00() * x + transform.m10() * y + transform.m20();
+            float rootY = transform.m01() * x + transform.m11() * y + transform.m21();
+            box[0] = Math.min(box[0], rootX - margin);
+            box[1] = Math.min(box[1], rootY - margin);
+            box[2] = Math.max(box[2], rootX + margin);
+            box[3] = Math.max(box[3], rootY + margin);
+        }
+    }
+
+    private float longestExtrusion(int first, int count) {
+        float longest = 0f;
+        for (int i = first; i < first + count; ++i)
+            longest = Math.max(longest, (float) Math.hypot(extrusions[i * 4], extrusions[i * 4 + 1]));
+        return longest;
+    }
+
+    /*
+     * The farthest a vertex goes from its base for a fringe of one pixel and a half width in pixels (strokeVertex:
+     * extrusion * (half width + fringe) + fringe extrusion * fringe)
+     */
+    private float longestReach(int first, int count, float halfWidthPixels) {
+        float longest = 0f;
+        for (int i = first; i < first + count; ++i) {
+            float extrusion = (float) Math.hypot(extrusions[i * 4], extrusions[i * 4 + 1]);
+            float fringe = (float) Math.hypot(extrusions[i * 4 + 2], extrusions[i * 4 + 3]);
+            longest = Math.max(longest, extrusion * (halfWidthPixels + 1f) + fringe);
+        }
+        return longest;
+    }
+
+    // How much the transformation of the shape stretches one axis more than the other (1 without)
+    private float anisotropy() {
+        return largestScale / smallestScale;
+    }
+
+    // The singular values of the linear part of the transformation
+    private void measureScales(Matrix3x2fc m) {
+        double a = m.m00(), b = m.m10(), c = m.m01(), d = m.m11();
+        double sum = a * a + b * b + c * c + d * d;
+        double determinant = a * d - b * c;
+        double root = Math.sqrt(Math.max(sum * sum - 4 * determinant * determinant, 0));
+        largestScale = (float) Math.sqrt(0.5 * (sum + root));
+        smallestScale = (float) Math.sqrt(Math.max(0.5 * (sum - root), 0));
+    }
+
+    /*
+     * The type and color to draw for a paint: NONE, COLOR (a gradient gives its average color, until gradients are
+     * drawn) or CURRENT_COLOR (with the color property as its default)
+     */
+    private void resolvePaint(SVGPaint paint, SVGStyle style) {
+        switch (paint.type()) {
+            case COLOR:
+                paintType = ESVGPaintType.COLOR;
+                paintColor = paint.rgba();
+                break;
+            case CURRENT_COLOR:
+                paintType = ESVGPaintType.CURRENT_COLOR;
+                paintColor = style.color();
+                break;
+            case GRADIENT:
+                if (paint.gradient() != null) {
+                    paintType = ESVGPaintType.COLOR;
+                    paintColor = AverageColor(paint.gradient());
+                } else {
+                    resolvePaint(paint.fallback() == null ? SVGPaint.NONE : paint.fallback(), style);
+                }
+                break;
+            case NONE:
+            default:
+                paintType = ESVGPaintType.NONE;
+                paintColor = 0;
+                break;
+        }
+    }
+
+    private float[] dashes(SVGStyle style) {
+        if (!style.dashed())
+            return null;
+        int count = style.dashCount();
+        if (count >= dashArrays.length)
+            dashArrays = Arrays.copyOf(dashArrays, Math.max(count + 1, dashArrays.length * 2));
+        float[] lengths = dashArrays[count];
+        if (lengths == null)
+            lengths = dashArrays[count] = new float[count];
+        for (int i = 0; i < count; ++i)
+            lengths[i] = style.dash(i);
+        return lengths;
+    }
+
+    /*
+     * The average color of a gradient over its offsets 0 to 1 (0xRRGGBBAA): the first and last stops extended to the
+     * ends, colors and opacities interpolated linearly between the stops, the colors weighted by their opacity
+     */
+    public static int AverageColor(SVGGradient gradient) {
+        int count = gradient.stopCount();
+        if (count == 0)
+            return 0;
+        double red = 0, green = 0, blue = 0, alpha = 0;
+        double plainRed = 0, plainGreen = 0, plainBlue = 0;
+        for (int i = -1; i < count; ++i) {
+            // The interval from stop i to stop i + 1 (-1: from 0 to the first, count - 1: from the last to 1)
+            int from = Math.max(i, 0), to = Math.min(i + 1, count - 1);
+            double start = i < 0 ? 0 : gradient.stopOffset(from);
+            double end = i + 1 >= count ? 1 : gradient.stopOffset(to);
+            double length = Math.max(end - start, 0);
+            if (length == 0)
+                continue;
+            int c0 = gradient.stopColor(from), c1 = gradient.stopColor(to);
+            double a0 = Channel(c0, 0) * gradient.stopOpacity(from), a1 = Channel(c1, 0) * gradient.stopOpacity(to);
+            alpha += length * (a0 + a1) / 2;
+            red += length * WeightedAverage(Channel(c0, 24), a0, Channel(c1, 24), a1);
+            green += length * WeightedAverage(Channel(c0, 16), a0, Channel(c1, 16), a1);
+            blue += length * WeightedAverage(Channel(c0, 8), a0, Channel(c1, 8), a1);
+            plainRed += length * (Channel(c0, 24) + Channel(c1, 24)) / 2;
+            plainGreen += length * (Channel(c0, 16) + Channel(c1, 16)) / 2;
+            plainBlue += length * (Channel(c0, 8) + Channel(c1, 8)) / 2;
+        }
+        if (alpha > 0) {
+            red /= alpha;
+            green /= alpha;
+            blue /= alpha;
+        } else {
+            red = plainRed;
+            green = plainGreen;
+            blue = plainBlue;
+        }
+        return Pack(red, green, blue, alpha);
+    }
+
+    // The integral over [0, 1] of the color times the alpha, both linear from (c0, a0) to (c1, a1)
+    private static double WeightedAverage(double c0, double a0, double c1, double a1) {
+        return (2 * c0 * a0 + c0 * a1 + c1 * a0 + 2 * c1 * a1) / 6;
+    }
+
+    private static double Channel(int rgba, int shift) {
+        return ((rgba >>> shift) & 0xFF) / 255.0;
+    }
+
+    private static int Pack(double red, double green, double blue, double alpha) {
+        return (Byte(red) << 24) | (Byte(green) << 16) | (Byte(blue) << 8) | Byte(alpha);
+    }
+
+    private static int Byte(double value) {
+        return (int) Math.round(Math.max(0, Math.min(1, value)) * 255);
+    }
+
+    private void ensureDepth(int depth) {
+        if (depth >= transforms.length)
+            transforms = Arrays.copyOf(transforms, Math.max(depth + 1, transforms.length * 2));
+        if (transforms[depth] == null)
+            transforms[depth] = new Matrix3x2f();
+    }
+
+    private void ensureElements(int count) {
+        if (count > elements.length)
+            elements = Arrays.copyOf(elements, Math.max(count, elements.length * 2));
+    }
+
+    private void ensureVertices(int more) {
+        if ((vertexCount + more) * 2 > bases.length)
+            bases = Arrays.copyOf(bases, Math.max((vertexCount + more) * 2, bases.length * 2));
+    }
+
+    private void ensureExtras(int more) {
+        if ((extraCount + more) * 4 > extrusions.length) {
+            int capacity = Math.max((extraCount + more) * 4, extrusions.length * 2);
+            extrusions = Arrays.copyOf(extrusions, capacity);
+            coverages = Arrays.copyOf(coverages, capacity);
+        }
+    }
+
+    private void ensureIndices(int more) {
+        if (indexCount + more > indices.length)
+            indices = Arrays.copyOf(indices, Math.max(indexCount + more, indices.length * 2));
+    }
+}

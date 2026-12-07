@@ -288,8 +288,8 @@ public final class TestEngine implements AutoCloseable {
     }
 
     /**
-     * Steps until no data is being loaded nor any scene, no main thread task waits, and (with a window) no urgent GL
-     * element waits.
+     * Steps until no data is being loaded nor any scene, no main thread task waits, no geometry of an SVG file asked by
+     * a renderer is still building, and (with a window) no urgent GL element waits.
      */
     public TestEngine loadUntilDone() {
         return loadUntilDone(Duration.ofSeconds(30));
@@ -313,7 +313,7 @@ public final class TestEngine implements AutoCloseable {
 
     private boolean isLoadingDone() {
         return engine.resources().finishedCurrentLoading() && engine.mainThread().pendingTasks() == 0
-                && !KitEngineAccess.isAnySceneLoading(engine)
+                && !KitEngineAccess.isAnySceneLoading(engine) && KitEngineAccess.pendingSVGBuilds(engine) == 0
                 && (headless || !engine.glResources().hasElementsToLoad());
     }
 

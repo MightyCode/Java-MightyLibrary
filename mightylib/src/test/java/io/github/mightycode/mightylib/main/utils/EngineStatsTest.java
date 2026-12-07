@@ -26,6 +26,9 @@ class EngineStatsTest {
         stats.countViewCull(8, 3, 1);
         stats.countTiles(5, 15);
         MainUtilsAccess.stats().countRenderNanos(stats, 6 * MS);
+        // The SVG cache: the counters of each frame added, its bytes the last ones
+        MainUtilsAccess.stats().countSVGGeometries(stats, 3, 1, 5000);
+        MainUtilsAccess.stats().countSVGGeometries(stats, 1, 0, 7000);
 
         MainUtilsAccess.stats().endSecond(stats, 2, 3, 10 * MS, 6 * MS);
 
@@ -44,11 +47,16 @@ class EngineStatsTest {
         assertEquals(4.0, json.getDouble("viewCullTestedPerFrame"));
         assertEquals(1.5, json.getDouble("viewCulledPerFrame"));
         assertEquals(7.5, json.getDouble("tilesDrawnPerFrame"));
+        assertEquals(2.0, json.getDouble("svgBuildsPerFrame"));
+        assertEquals(0.5, json.getDouble("svgNearestDrawsPerFrame"));
+        assertEquals(7000, json.getLong("svgCacheBytes"));
 
         // The next second starts from zero
         MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
         assertEquals(0.0, stats.toJson().getDouble("drawCallsPerFrame"));
         assertEquals(0, stats.toJson().getLong("bufferUploadBytesPerSecond"));
+        assertEquals(0.0, stats.toJson().getDouble("svgBuildsPerFrame"));
+        assertEquals(7000, stats.toJson().getLong("svgCacheBytes"));
     }
 
     @Test
@@ -97,7 +105,7 @@ class EngineStatsTest {
                 "batchFlushesPerFrame", "batchedDrawsPerFrame", "batchBarriersPerFrame", "batchBytesPerFrame",
                 "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
                 "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
-                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset"})
+                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset", "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes"})
             assertTrue(keys.contains(key), key);
     }
 }

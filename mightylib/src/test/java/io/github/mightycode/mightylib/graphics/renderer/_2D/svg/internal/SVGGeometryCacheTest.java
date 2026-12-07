@@ -1,0 +1,291 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
+
+import io.github.mightycode.mightylib.resources.svg.SVGData;
+import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayDeque;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executor;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The cache with manual executors: the builds of the workers and the publications of the main thread run when asked
+class SVGGeometryCacheTest {
+    private static final String BODY = "<circle cx='50' cy='50' r='40' fill='red' stroke='black'/>";
+
+    private final ManualExecutor workers = new ManualExecutor();
+    private final ManualExecutor mainThread = new ManualExecutor();
+    private final List<LogEntry> problems = new CopyOnWriteArrayList<>();
+    private final ILogListener listener = entry -> {
+        if (entry.level().isProblem())
+            problems.add(entry);
+    };
+    private SVGGeometryCache cache = new SVGGeometryCache(workers, mainThread);
+
+    @BeforeEach
+    void listen() {
+        Logger.AddListener(listener);
+    }
+
+    @AfterEach
+    void stopListening() {
+        Logger.RemoveListener(listener);
+    }
+
+    private static SVGData data(String name) {
+        return SVGTestAccess.data(name, SVGTestAccess.readBody(BODY));
+    }
+
+    // The builds asked, then their publications
+    private void build() {
+        workers.runAll();
+        mainThread.runAll();
+    }
+
+    @Test
+    void nearestLevelBuiltWhileTheAskedOneIsBuilding() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        assertFalse(entry.isReady());
+        assertNull(entry.draw(3));
+        assertEquals(1, cache.pendingBuilds());
+        build();
+        assertEquals(0, cache.pendingBuilds());
+        assertTrue(entry.isReady());
+        assertEquals(3, entry.draw(3).level());
+
+        // Level 5 asked: the level 3 drawn until it is built
+        assertEquals(3, entry.draw(5).level());
+        assertEquals("building", entry.state(5));
+        cache.beginFrame();
+        assertEquals(1, cache.lastFrameNearest());
+        build();
+        assertEquals(5, entry.draw(5).level());
+        // Between two as near, the finer one (level 4 asked meanwhile)
+        assertEquals(5, entry.draw(4).level());
+        assertEquals(2, cache.totalBuilds());
+        assertArrayEquals(new int[]{3, 4, 5}, entry.levels());
+    }
+
+    @Test
+    void oneBuildPerLevelAndDocument() {
+        SVGData data = data("coin.svg");
+        SVGGeometryCache.Entry entry = cache.entry(data);
+        assertSame(entry, cache.entry(data));
+        entry.prepare(2);
+        entry.draw(2);
+        entry.draw(2);
+        entry.prepare(2);
+        assertEquals(1, workers.size());
+        assertEquals(1, cache.pendingBuilds());
+        build();
+        assertTrue(entry.isBuilt(2));
+        entry.draw(2);
+        assertEquals(0, workers.size());
+
+        // Another data of the same document: its own entry
+        SVGGeometryCache.Entry other = cache.entry(SVGTestAccess.data("other.svg", data.document()));
+        assertNotSame(entry, other);
+        other.draw(2);
+        assertEquals(1, workers.size());
+    }
+
+    @Test
+    void preparedLevelReadyWithoutDraw() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.prepare(1);
+        build();
+        assertTrue(entry.isReady());
+        assertEquals(0, cache.lastFrameNearest());
+        assertTrue(cache.bytes() > 0);
+        assertEquals(cache.bytes(), entry.bytes());
+    }
+
+    @Test
+    void levelsDrawnTheLongestAgoDroppedBeyondTheBudget() {
+        SVGGeometryCache.Entry[] entries = new SVGGeometryCache.Entry[3];
+        for (int i = 0; i < 3; ++i) {
+            entries[i] = cache.entry(data("icon" + i + ".svg"));
+            entries[i].draw(0);
+            build();
+            cache.beginFrame();
+        }
+        long one = entries[0].bytes();
+        assertEquals(3 * one, cache.bytes());
+
+        // Each drawn again, the second one the longest ago
+        entries[1].draw(0);
+        cache.beginFrame();
+        entries[0].draw(0);
+        entries[2].draw(0);
+        cache.beginFrame();
+        cache.setBudget(2 * one + one / 2);
+        assertEquals(2 * one, cache.bytes());
+        assertFalse(entries[1].isCurrent());
+        assertTrue(entries[0].isCurrent());
+        assertTrue(entries[2].isCurrent());
+        assertEquals(2, cache.entryCount());
+        assertEquals(1, cache.totalDropped());
+        // Asked again: built again
+        SVGGeometryCache.Entry again = cache.entry(entries[1].data());
+        assertNull(again.draw(0));
+        assertEquals(1, workers.size());
+    }
+
+    @Test
+    void levelDrawnDuringTheFrameNeverDropped() {
+        cache.setBudget(0);
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(0);
+        build();
+        // Published during the frame, then drawn: kept over the budget
+        assertNotNull(entry.draw(0));
+        cache.setBudget(0);
+        assertNotNull(entry.draw(0));
+        assertTrue(cache.bytes() > 0);
+
+        cache.beginFrame();
+        cache.setBudget(0);
+        assertEquals(0, cache.bytes());
+        assertFalse(entry.isCurrent());
+        assertNull(entry.draw(0));
+    }
+
+    @Test
+    void documentReplacedByAReloadDropped() {
+        SVGData data = data("coin.svg");
+        SVGGeometryCache.Entry entry = cache.entry(data);
+        entry.draw(0);
+        build();
+        assertTrue(cache.bytes() > 0);
+
+        // A build of the old document still running when the document changes
+        entry.draw(4);
+        SVGTestAccess.setDocument(data, SVGTestAccess.readBody(BODY));
+        assertFalse(entry.isCurrent());
+        SVGGeometryCache.Entry reloaded = cache.entry(data);
+        assertNotSame(entry, reloaded);
+        assertEquals(0, cache.bytes());
+        assertFalse(reloaded.isReady());
+        build();
+        assertEquals(0, cache.bytes());
+        assertNull(entry.draw(0));
+        assertEquals(0, cache.pendingBuilds());
+
+        // Unloaded: no entry, the old one dropped by the next trim
+        reloaded.draw(0);
+        build();
+        SVGTestAccess.setDocument(data, null);
+        cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
+        assertEquals(0, cache.entryCount());
+        assertEquals(0, cache.bytes());
+        assertNull(cache.entry(data));
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void failedBuildWarnsOnceAndIsNotBuiltAgain() {
+        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
+            if (level == 6)
+                throw new IllegalStateException("too fine");
+            return builder.build(document, level, name);
+        });
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(0);
+        build();
+        assertEquals(0, entry.draw(6).level());
+        build();
+        assertEquals("failed", entry.state(6));
+        assertEquals(1, problems.size());
+        String message = problems.get(0).message();
+        assertTrue(message.contains("coin.svg") && message.contains("level of detail 6"), message);
+        assertEquals(1, cache.totalFailures());
+
+        // The nearest level drawn, nothing asked again
+        for (int i = 0; i < 3; ++i)
+            assertEquals(0, entry.draw(6).level());
+        assertEquals(0, workers.size());
+        assertEquals(1, problems.size());
+    }
+
+    // An Error (out of memory...) still publishes a failed level: nothing stays building, the Error goes on
+    @Test
+    void buildStoppedByAnErrorIsAFailedLevel() {
+        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
+            throw new OutOfMemoryError("test: no memory for the level " + level);
+        });
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        assertNull(entry.draw(3));
+        assertThrows(OutOfMemoryError.class, workers::runOne);
+        mainThread.runAll();
+        assertEquals(0, cache.pendingBuilds());
+        assertEquals("failed", entry.state(3));
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).message().contains("level of detail 3"), problems.get(0).message());
+
+        // Not built again
+        assertNull(entry.draw(3));
+        assertEquals(0, workers.size());
+    }
+
+    @Test
+    void buildEndingAfterTheEngineStopsIgnored() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(0);
+        entry.draw(2);
+        // The first build ends before the stop, published after it; the second ends after it
+        workers.runOne();
+        cache.close();
+        assertTrue(cache.isClosed());
+        build();
+        assertEquals(0, cache.bytes());
+        assertEquals(0, cache.entryCount());
+        assertFalse(entry.isCurrent());
+        assertNull(entry.draw(0));
+        assertEquals(0, workers.size());
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void geometryOfTheCacheIsTheOneOfTheBuilder() {
+        SVGData data = data("coin.svg");
+        SVGGeometryCache.Entry entry = cache.entry(data);
+        entry.draw(1);
+        build();
+        SVGGeometry expected = new SVGGeometryBuilder().build(data.document(), 1, "coin.svg");
+        SVGGeometry geometry = entry.draw(1);
+        assertSame(data.document(), geometry.document());
+        assertArrayEquals(expected.bases(), geometry.bases());
+        assertArrayEquals(expected.indices(), geometry.indices());
+    }
+
+    // Runs its tasks when asked, on the thread of the test
+    private static final class ManualExecutor implements Executor {
+        private final Queue<Runnable> tasks = new ArrayDeque<>();
+
+        @Override
+        public void execute(Runnable task) {
+            tasks.add(task);
+        }
+
+        int size() {
+            return tasks.size();
+        }
+
+        void runOne() {
+            tasks.remove().run();
+        }
+
+        void runAll() {
+            while (!tasks.isEmpty())
+                runOne();
+        }
+    }
+}

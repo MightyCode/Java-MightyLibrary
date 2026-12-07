@@ -26,15 +26,19 @@ class BatchStress2DGLTest {
     // The mix sorted by state: one draw call per state (sprites of the atlas, shapes, texts), whatever N
     private static final int SORTED_MIX_MAX_CALLS = 3;
 
-    // The scene after F pressed modes times (1: shapes, 2: mix) and N doubled doublings times from 1000
+    // The scene after F pressed modes times (1: shapes, 2: mix, 3: svg) and N doubled doublings times from 1000
+    // (halved for a negative number)
     private static BatchStress2D start(SceneRunner runner, int modes, int doublings) {
         runner.start("BatchStress2D").untilLoaded();
         runner.frames(2);
         for (int i = 0; i < modes; ++i)
             runner.key(GLFW_KEY_F, 1).frames(2);
-        for (int i = 0; i < doublings; ++i)
-            runner.key(GLFW_KEY_PAGE_UP, 1).frames(2);
+        for (int i = 0; i < Math.abs(doublings); ++i)
+            runner.key(doublings > 0 ? GLFW_KEY_PAGE_UP : GLFW_KEY_PAGE_DOWN, 1).frames(2);
         runner.frames(3);
+        // The geometries of the SVG files asked by the frames built
+        runner.engine().loadUntilDone();
+        runner.frames(2);
         return (BatchStress2D) runner.scene();
     }
 
@@ -98,6 +102,46 @@ class BatchStress2DGLTest {
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
             }
         }
+    }
+
+    // The SVG files of the demo mixed, turning: batched = drawn alone in every mode, in one draw call (the texts on
+    // the screen of the scene add theirs)
+    @Test
+    void theSVGFilesBatchedAreTheFilesDrawnAlone(SceneRunner runner) {
+        BatchStress2D scene = start(runner, 3, -1);
+        assertEquals(500, scene.objectCount());
+        try (Views.Scope ignored = Views.enter(scene)) {
+            try {
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                CapturedDrawing alone = runner.captureDrawing(scene::displayObjects);
+                assertTrue(alone.drawnPixels() > 50_000, alone.drawnPixels() + " pixels drawn");
+                for (EBatch2DMode mode : BATCHED) {
+                    Views.engine().setBatch2DMode(mode);
+                    CapturedDrawing batched = runner.captureDrawing(scene::displayObjects);
+                    assertSamePicture(alone, batched, BATCHED_PICTURE, "svg " + mode);
+                    assertEquals(1, scene.batch2D().lastFrameDrawCalls(), mode.toString());
+                    assertEquals(500, scene.batch2D().lastFrameDraws(), mode.toString());
+                }
+            } finally {
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+            }
+        }
+    }
+
+    // A frame of the SVG files (turning, choosing a geometry, writing its vertices) allocates nothing per file
+    @Test
+    void aFrameOfTheSVGFilesAllocatesNothingPerFile(SceneRunner runner) {
+        start(runner, 3, -2);
+        long atN = allocatedBy(runner, 20);
+
+        runner.key(GLFW_KEY_PAGE_UP, 1).frames(2).key(GLFW_KEY_PAGE_UP, 1).frames(2);
+        runner.engine().loadUntilDone();
+        assertEquals(1000, ((BatchStress2D) runner.scene()).objectCount());
+        long at4N = allocatedBy(runner, 20);
+
+        // A byte per file and frame would be 15 KB more
+        System.out.println("--SVG, 20 frames: " + atN + " bytes allocated at 250 files, " + at4N + " at 1000");
+        assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
     }
 
     // A frame of the mix (turning, animating, drawing) allocates nothing per object: as much at 4N as at N

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.VectorPath;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -19,9 +20,6 @@ import org.joml.Vector2f;
  * changes by a factor of 2, through the zoom or the size, the geometry is built again on the main thread.
  */
 public final class PathRenderer extends GeometricShape2DRenderer {
-    // Miter limit of the fringe of the fill: it follows the sharp corners
-    private static final float FRINGE_MITER_LIMIT = 20f;
-
     private final PathShape shape = new PathShape();
     private EStrokeCap cap = EStrokeCap.BUTT;
     private StrokeGeometry.Builder fringe;
@@ -105,7 +103,7 @@ public final class PathRenderer extends GeometricShape2DRenderer {
         if (fringe == null)
             fringe = new StrokeGeometry.Builder();
         fringe.clear();
-        Stroker.stroke(fill.outline(), EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, FRINGE_MITER_LIMIT, fringe);
+        PathStrokes.FillOutline(fill, fringe);
         mesh.addFillFringe(fringe.build(), -1f, StrokeMesh.FILL_COLOR);
 
         // The stroke along the subpaths as given

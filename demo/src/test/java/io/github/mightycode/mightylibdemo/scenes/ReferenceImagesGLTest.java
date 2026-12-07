@@ -63,6 +63,9 @@ class ReferenceImagesGLTest {
                 CommandResult result = runner.execute(command);
                 assertTrue(result.isSuccess(), command + ": " + result);
             }
+            // What the view asks once drawn (the geometries of the SVG files at its zoom) built before the capture
+            runner.frames(1);
+            runner.engine().loadUntilDone();
 
             CapturedImage image = runner.capture();
             assertEquals(ReferenceTestConfig.WIDTH, image.width());
@@ -93,6 +96,11 @@ class ReferenceImagesGLTest {
     }
 
     @Test
+    void svgFiles(SceneRunner runner) {
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION);
+    }
+
+    @Test
     void colorSpaces(SceneRunner runner) {
         try {
             assertViews(runner, "ReferenceColorSpace2D", DEFAULT, ZOOM, PICTURE);
@@ -112,7 +120,7 @@ class ReferenceImagesGLTest {
     @Test
     void aReferenceSceneGivesTheSameImageEachTime(SceneRunner runner) {
         for (String scene : List.of("ReferenceSprites2D", "ReferenceShapesText2D", "ReferencePaths2D",
-                "ReferenceColorSpace2D", "Reference3D")) {
+                "ReferenceSVG2D", "ReferenceColorSpace2D", "Reference3D")) {
             CapturedImage first = runner.start(scene).untilLoaded().capture();
             runner.frames(3);
             CapturedImage later = runner.capture();

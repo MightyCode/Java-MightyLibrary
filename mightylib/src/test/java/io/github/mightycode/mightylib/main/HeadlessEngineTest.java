@@ -171,6 +171,20 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void theBudgetOfTheSVGGeometriesIsTheOneOfTheConfiguration(@TempDir Path resources) {
+        assertThrows(IllegalArgumentException.class, () -> new EngineConfig().setSVGGeometryBudget(-1));
+        assertEquals(64L << 20, new EngineConfig().getSVGGeometryBudget());
+        Engine started = start(resources, config -> config.setSVGGeometryBudget(1234));
+
+        assertEquals(1234, started.svgGeometries().budget());
+        assertFalse(started.svgGeometries().isClosed());
+        engine = null;
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        // Closed at the shutdown: a build that ends later is ignored
+        assertTrue(started.svgGeometries().isClosed());
+    }
+
+    @Test
     void anInvalidLogLevelOptionIsAProblemOfTheEngine(@TempDir Path resources) {
         System.setProperty(EngineConfig.LOG_LEVEL_PROPERTY, "info,gl=verbose");
         try {
