@@ -215,6 +215,26 @@ class SVGGeometryCacheTest {
         assertEquals(1, problems.size());
     }
 
+    // An Error (out of memory...) still publishes a failed level: nothing stays building, the Error goes on
+    @Test
+    void buildStoppedByAnErrorIsAFailedLevel() {
+        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
+            throw new OutOfMemoryError("test: no memory for the level " + level);
+        });
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        assertNull(entry.draw(3));
+        assertThrows(OutOfMemoryError.class, workers::runOne);
+        mainThread.runAll();
+        assertEquals(0, cache.pendingBuilds());
+        assertEquals("failed", entry.state(3));
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).message().contains("level of detail 3"), problems.get(0).message());
+
+        // Not built again
+        assertNull(entry.draw(3));
+        assertEquals(0, workers.size());
+    }
+
     @Test
     void buildEndingAfterTheEngineStopsIgnored() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));

@@ -179,22 +179,26 @@ public final class SVGGeometryCache {
             if (builder == null)
                 builder = new SVGGeometryBuilder();
             SVGGeometry geometry = null;
-            RuntimeException failure = null;
+            Throwable failure = null;
             try {
                 geometry = build.build(builder, document, level, name);
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | Error e) {
                 failure = e;
-            } finally {
-                if (!closed)
-                    builders.offer(builder);
             }
+            // A builder stopped by an Error (out of memory...) is not used again
+            if (!closed && !(failure instanceof Error))
+                builders.offer(builder);
+            // Always published, a failure included: the level never stays building (the test kit waits for it)
             SVGGeometry built = geometry;
-            RuntimeException failed = failure;
+            Throwable failed = failure;
             mainThread.execute(() -> publish(entry, level, built, failed));
+            // The Error goes on to the workers, which report it
+            if (failure instanceof Error)
+                throw (Error) failure;
         });
     }
 
-    private void publish(Entry entry, int level, SVGGeometry geometry, RuntimeException failure) {
+    private void publish(Entry entry, int level, SVGGeometry geometry, Throwable failure) {
         --pendingBuilds;
         if (closed || entry.dropped)
             return;
