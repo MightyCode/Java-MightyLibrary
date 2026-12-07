@@ -45,6 +45,7 @@ class EngineLoopTest {
         RuntimeException tickFailure;
         Runnable onTick;
         Runnable onShutdown;
+        Runnable onSetup;
         boolean shutDown;
         // The flag of the thread during the shutdown
         boolean interruptedInShutdown;
@@ -58,6 +59,8 @@ class EngineLoopTest {
         @Override
         public int setup() {
             events.add(name + " setup");
+            if (onSetup != null)
+                onSetup.run();
             return setupStatus;
         }
 
@@ -386,5 +389,43 @@ class EngineLoopTest {
         assertEquals(42, (int) stoppedExit.getNow(-1));
         assertEquals(ListError.INTERRUPTED, (int) interruptingExit.getNow(-1));
         assertTrue(events.indexOf("stopped shutdown 42") < events.indexOf("interrupting tick"), events.toString());
+    }
+
+    @Test
+    void anEntryThatAskedToStopInTheSameTurnKeepsItsStatus() {
+        // Asks to stop at its first tick, shut down by the loop at its next step only
+        FakeEntry stopping = new FakeEntry("stopping", 60, 60);
+        stopping.stopAfterTicks = 1;
+        stopping.exitStatus = 42;
+        // Interrupts the thread in the same turn, before the next step of the other one
+        FakeEntry interrupting = new FakeEntry("interrupting", 60, 60);
+        interrupting.onTick = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> stoppingExit = loop.launch(stopping);
+        CompletableFuture<Integer> interruptingExit = loop.launch(interrupting);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(List.of("stopping setup", "interrupting setup", "stopping tick", "interrupting tick",
+                "stopping shutdown 42", "interrupting shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(42, (int) stoppingExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) interruptingExit.getNow(-1));
+    }
+
+    @Test
+    void anInterruptionRaisedByASetupStopsTheNextSetups() {
+        FakeEntry first = new FakeEntry("first", 60, 60);
+        FakeEntry second = new FakeEntry("second", 60, 60);
+        // As Resources.load does when the thread was interrupted during the load
+        first.onSetup = () -> Thread.currentThread().interrupt();
+        CompletableFuture<Integer> firstExit = loop.launch(first);
+        CompletableFuture<Integer> secondExit = loop.launch(second);
+
+        assertTrue(runAndClearTheFlag());
+
+        assertEquals(List.of("first setup", "first shutdown " + ListError.INTERRUPTED), events);
+        assertEquals(ListError.INTERRUPTED, (int) firstExit.getNow(-1));
+        assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
+        assertFalse(second.shutDown);
+        assertEquals(0, loop.engines());
     }
 }

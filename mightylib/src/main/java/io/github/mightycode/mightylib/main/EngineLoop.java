@@ -14,9 +14,9 @@ import java.util.function.LongSupplier;
  * shut down and its future completed with its status; an exception of an engine stops this engine only. The loop ends
  * with its last engine.
  * An interruption of the thread stops the whole loop: the thread belongs to the application, which asks the loop to
- * stop. It is seen at the start of a turn, before each step and in the sleep; every engine running is then shut down
- * with ListError.INTERRUPTED, in order, and those added but not set up yet (also by a shutdown) are completed with it
- * without setup. The flag is cleared during the shutdowns and set again when run returns.
+ * stop. It is seen at the start of a turn, before each setup and each step, and in the sleep; every engine running is
+ * then shut down with ListError.INTERRUPTED (its own status if it asked to stop already), in order, and those added but
+ * not set up yet (also by a shutdown) are completed with it without setup. The flag is cleared during the shutdowns and set again when run returns.
  */
 final class EngineLoop {
     static final double NANO_IN_SECOND = 1_000_000_000.0;
@@ -183,7 +183,8 @@ final class EngineLoop {
     }
 
     /*
-     * The stop asked by an interruption: every engine running shut down with ListError.INTERRUPTED, in order, then the
+     * The stop asked by an interruption: every engine running shut down with ListError.INTERRUPTED (its own status if it
+     * asked to stop already), in order, then the
      * engines added and not set up yet (also by a shutdown hook that launches one) completed without setup. The flag is
      * cleared during the shutdowns, whose waits must not be cut short; run sets it again.
      */
@@ -198,7 +199,7 @@ final class EngineLoop {
             //noinspection ResultOfMethodCallIgnored
             Thread.interrupted();
             if (!running.isEmpty())
-                finish(running.remove(0), ListError.INTERRUPTED);
+                finishInterrupted(running.remove(0));
             else
                 added.remove(0).exit.complete(ListError.INTERRUPTED);
         }
@@ -206,11 +207,31 @@ final class EngineLoop {
         Thread.interrupted();
     }
 
+    // An engine that asked to stop before the interruption (exit, window closed) keeps its status
+    private void finishInterrupted(Running engine) {
+        int status;
+        try {
+            ILoopEntry entry = engine.entry;
+            status = entry.isStopped() ? entry.exitStatus() : ListError.INTERRUPTED;
+        } catch (RuntimeException | Error e) {
+            uncaught(engine, e);
+            return;
+        }
+        finish(engine, status);
+    }
+
     private void setUpAdded() {
         // Those added by a setup of this turn wait for the next one
         List<Running> toSetUp = new ArrayList<>(added);
         added.clear();
-        for (Running engine : toSetUp) {
+        for (int i = 0; i < toSetUp.size(); ++i) {
+            // Raised by a previous setup (Resources.load sets the flag again): the others are never set up
+            if (thread.isInterrupted()) {
+                added.addAll(0, toSetUp.subList(i, toSetUp.size()));
+                return;
+            }
+
+            Running engine = toSetUp.get(i);
             int status;
             try {
                 status = engine.entry.setup();
