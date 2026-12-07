@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
-import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
@@ -8,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import org.joml.Matrix4f;
@@ -108,21 +108,10 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
      * pixel is the largest (shapeWorldPerPixel of the shaders); 1 without viewport.
      */
     final float worldPerPixel() {
-        GLContext context = GLContext.currentOrNull();
-        if (context == null || context.viewportWidth() <= 0 || context.viewportHeight() <= 0)
-            return 1f;
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         if (worldToClip == null)
             worldToClip = new Matrix4f();
-        ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), worldToClip);
-        float halfWidth = context.viewportWidth() * 0.5f, halfHeight = context.viewportHeight() * 0.5f;
-        float xx = worldToClip.m00() * halfWidth, xy = worldToClip.m01() * halfHeight;
-        float yx = worldToClip.m10() * halfWidth, yy = worldToClip.m11() * halfHeight;
-        float a = xx * xx + xy * xy, b = xx * yx + xy * yy, c = yx * yx + yy * yy;
-        float halfTrace = 0.5f * (a + c);
-        float smallest = halfTrace - (float) Math.sqrt(Math.max(halfTrace * halfTrace - (a * c - b * b), 0f));
-        float worldPerPixel = 1f / (float) Math.sqrt(Math.max(smallest, 1e-12f));
-        return Float.isFinite(worldPerPixel) ? worldPerPixel : 1f;
+        return ScreenPixels.WorldPerPixel(camera, worldToClip);
     }
 
     /*

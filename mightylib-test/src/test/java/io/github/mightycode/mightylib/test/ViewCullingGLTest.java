@@ -189,7 +189,7 @@ class ViewCullingGLTest {
      * For each view of VIEWS: the picture with the culling is the picture without it, pixel for pixel, every draw
      * tested (each one with a box), and drawn alone in every mode is the same. Returns the draws culled in all.
      */
-    private static int assertCullingChangesNoPixel(Scene scene, Capture capture, int draws, Runnable drawing) {
+    static int assertCullingChangesNoPixel(Scene scene, Capture capture, int draws, Runnable drawing) {
         Engine engine = Views.engine();
         Camera2D camera = scene.camera2D();
         DrawBatch2D batch = scene.batch2D();

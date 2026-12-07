@@ -77,6 +77,23 @@ class BatchFormatTest {
         assertSame(BatchFormats.POINT, BatchFormats.engineFormats().get("points2DBatch"));
     }
 
+    // The SVG files: per vertex, the values of the strokes (base, extrusions, coverage, kind and unit), the rows of the
+    // model of its shape, its color and its stroke; the locations of svg2DV.glsl, no instances
+    @Test
+    void theSVGFormatHoldsAVertexOfAFile() {
+        BatchFormat svg = BatchFormats.SVG;
+        assertEquals(4 * (2 + 4 + 4 + 2 + 3 + 3 + 1 + 2), svg.vertexBytes());
+        assertEquals(84, svg.vertexBytes());
+        assertEquals(0, svg.instanceBytes());
+        String[] names = {"aBase", "aExtrusion", "aCoverage", "aPaint", "aModel0", "aModel1", "aColor", "aStroke"};
+        for (int i = 0; i < names.length; ++i) {
+            assertEquals(i, svg.attribute(names[i]).location(), names[i]);
+            assertFalse(svg.attribute(names[i]).perInstance(), names[i]);
+        }
+        assertEquals(EBatchAttributeType.INT, svg.attribute("aColor").type());
+        assertSame(svg, BatchFormats.engineFormats().get("svg2DBatch"));
+    }
+
     // Bytes padded to 4 for the colors, ints of 4 bytes; gl_VertexID only: the vertices come from the indices
     @Test
     void sizesAndOffsetsFollowTheTypes() {

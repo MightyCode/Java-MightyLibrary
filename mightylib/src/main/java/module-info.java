@@ -23,6 +23,7 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting.materials}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.path}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.batch}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.svg}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.heightMap}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.shape}</li>
@@ -96,6 +97,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.graphics.renderer._2D;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.batch;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.shape;
+    exports io.github.mightycode.mightylib.graphics.renderer._2D.svg;
     exports io.github.mightycode.mightylib.graphics.renderer._3D;
     exports io.github.mightycode.mightylib.graphics.renderer._3D.heightMap;
     exports io.github.mightycode.mightylib.graphics.renderer._3D.shape;

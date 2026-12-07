@@ -1,6 +1,7 @@
-// Vertex side of the geometric shapes (stroke2DV.glsl, and their batch program stroke2DBatchV.glsl): the vertices of
-// the strokes extruded by the half width (world units or screen pixels) and the fringe of one pixel. Positions in the
-// frame of the shape (world units, origin at its position), divided by its size before model.
+// Vertex side of the geometric shapes (stroke2DV.glsl, and their batch program stroke2DBatchV.glsl) and of the SVG
+// files (2D/svg/svg2DV.glsl): the vertices of the strokes extruded by the half width (world units or screen pixels)
+// and the fringe of one pixel. Positions in the frame of the shape (world units, origin at its position), divided by
+// its size before model.
 #include "utils/shape2DVertex.glsl"
 
 out float strokeSide;
@@ -14,9 +15,9 @@ flat out float strokeFringe;
 // across the line, along (coefficients of the half width and of the fringe), limit of the extrusion; paint: kind
 // (0 fill, 1 fringe of a fill, 2 stroke), color (0 the fill color, 1 the stroke color). A negative limit -L: the
 // inner vertex of a segment at a join, at extrusion.xy * extent (the meeting point of the inner edges) up to L, beyond
-// it at extrusion.zw * extent (the corner of the segment's own rectangle)
-void strokeVertex(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint) {
-    float worldPerPixel = shapeWorldPerPixel(projection * view);
+// it at extrusion.zw * extent (the corner of the segment's own rectangle). worldPerPixel: the largest distance covered
+// by a pixel in the units of the frame of base (a stroke in pixels, the fringe)
+void strokeVertexWith(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint, float worldPerPixel) {
     float stroke = shapeStrokeWidth(worldPerPixel);
     float fringe = antialiasing > 0.5 ? worldPerPixel : 0.0;
     // The fringe of a fill is drawn outside its edge only, without width
@@ -42,4 +43,9 @@ void strokeVertex(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint) {
     strokeUsesStrokeColor = paint.y;
     strokeHalfWidth = halfWidth;
     strokeFringe = fringe;
+}
+
+// The vertex of a shape whose frame is in world units (its size divided before model): a pixel measured by the camera
+void strokeVertex(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint) {
+    strokeVertexWith(base, extrusion, coverage, paint, shapeWorldPerPixel(projection * view));
 }
