@@ -149,6 +149,25 @@ class SVGRendererGLTest {
         });
     }
 
+    // The size of the document from the construction of a loaded file, before any draw; setSize, then back to it
+    @Test
+    void theSizeIsTheOneOfTheDocumentFromTheStart(SceneRunner runner) {
+        inScene(runner, scene -> {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                SVGRenderer svg = new SVGRenderer(LINE);
+                assertEquals(100f, svg.getWidth());
+                assertEquals(20f, svg.getHeight());
+                svg.setSize(50, 60);
+                svg.setSVG(TINT);
+                assertEquals(50f, svg.getWidth());
+                svg.setSizeToDocument();
+                assertEquals(40f, svg.getWidth());
+                assertEquals(40f, svg.getHeight());
+                svg.unload();
+            }
+        });
+    }
+
     // Nothing drawn before the first geometry; a new size draws the nearest level built until its own one is built
     @Test
     void theNearestLevelIsDrawnWhileTheAskedOneBuilds(SceneRunner runner) {

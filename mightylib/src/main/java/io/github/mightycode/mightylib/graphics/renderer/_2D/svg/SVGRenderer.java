@@ -119,6 +119,8 @@ public final class SVGRenderer extends Renderer {
             throw new IllegalArgumentException("The SVG data of a renderer can't be null");
         this.data = data;
         entry = null;
+        // Loaded already: its size at once (else at the first draw or prepare once loaded)
+        followDocumentSize(drawnDocument());
         return this;
     }
 
@@ -144,10 +146,12 @@ public final class SVGRenderer extends Renderer {
         return this;
     }
 
+    /** In world units: the width of the document unless {@link #setSize} was called, 1 until the file is loaded. */
     public float getWidth() {
         return scale().x;
     }
 
+    /** In world units: the height of the document unless {@link #setSize} was called, 1 until the file is loaded. */
     public float getHeight() {
         return scale().y;
     }
