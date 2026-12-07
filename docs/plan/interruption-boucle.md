@@ -92,5 +92,18 @@ Aucune.
 - Ajouter ici une section « Bilan » : fait, écarts au plan et raison, vérifié et comment, à vérifier à la main par l'utilisateur (aucune interruption provocable en jeu : relancer la démo, `TwoEnginesScene` puis L, fermer les deux fenêtres, aucune ERROR). La commiter.
 - Pousser la branche. **Pas de PR** : c'est la discussion B. Donner le nom de la branche.
 
+## Bilan
+- **Fait** : étape 1 (plan commité), étape 2 (`Engine.shutdown` et `Resources.load` non annulables, décisions 7 et 8), étape 3 (`EngineLoop` arrête toute la boucle sur interruption, `ListError.INTERRUPTED` = 8, INFO « Exit after an interruption of the thread » au lieu de l'ERROR, Javadoc de `ListError.INTERRUPTED`, `MainLoop.run` et `launch`, Javadoc de `Resources.load` ; décisions 1 à 6 et 9), étape 4 (documents ; ce plan gardé).
+- **Écarts au plan** :
+  - L'interruption est aussi vue **avant chaque pas** (et non seulement après) : couvre une interruption levée par un setup du même tour (ex. `Resources.load` qui remet le drapeau), avant que le premier moteur ne fasse son pas ; après le pas du dernier moteur, une vérification avant le sommeil garde le cas d'une boucle chargée qui ne dort jamais.
+  - Ordre de `stopAll` : moteurs en cours d'abord, puis moteurs ajoutés non préparés (y compris ceux ajoutés par un arrêt) ; drapeau effacé avant chaque arrêt (une interruption reçue pendant un arrêt ne change rien : la boucle s'arrête déjà).
+  - Commande de vérification en jeu : `input key L` (et non `input L`, refusée : « Unknown action »).
+- **Vérifié** :
+  - `mvn -o -q test` complet : 2270 tests, aucun échec.
+  - Les nouveaux tests de l'étape 2 (`HeadlessEngineTest`, `ResourcesEngineBatchTest`) échouent sans le correctif (vérifié en retirant temporairement les sources principales).
+  - Tests ajoutés : `EngineLoopTest` (5 cas d'interruption, drapeau effacé à la fin de chaque test), `HeadlessEngineTest` (arrêt sur un thread interrompu, moteur réel arrêté par l'interruption de sa boucle : INFO, aucune ERROR), `HeadlessTestEngineTest` (fermeture du kit sur un thread interrompu), `ResourcesEngineBatchTest` (`load` interrompu).
+  - En jeu : `python tools/scenario.py "scene TwoEnginesScene" wait-loaded "input key L" "sleep:2" "?engines"` : deux moteurs, aucun problème, arrêt sans ERROR ni WARNING.
+- **À vérifier à la main** (aucune interruption provocable en jeu) : lancer la démo, `TwoEnginesScene`, L, fermer les deux fenêtres : aucune ERROR dans le journal.
+
 ### Discussion B — relecture, PR, fusion (`/pr-ml fix/drapeaux-threads`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : démo, `TwoEnginesScene`, L, fermeture des deux fenêtres sans ERROR.
