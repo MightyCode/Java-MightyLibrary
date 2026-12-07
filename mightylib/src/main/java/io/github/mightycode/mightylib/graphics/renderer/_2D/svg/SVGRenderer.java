@@ -81,7 +81,9 @@ public final class SVGRenderer extends Renderer {
     private Mesh mesh;
     private int[] vbos;
     private SVGGeometry meshGeometry;
+    // The rows of the elements sent last (meshRowCount values)
     private float[] meshRows = new float[0];
+    private int meshRowCount = -1;
     private boolean meshColorSet;
     private int meshColor;
     private float meshOpacity;
@@ -470,22 +472,29 @@ public final class SVGRenderer extends Renderer {
 
     // ---- Drawn alone ----
 
-    /** Draws the same vertices as in the batch with a mesh of its own, sent again when what it shows changes. */
+    /**
+     * Draws the same vertices as in the batch with a mesh of its own, sent again when what it shows changes: all of
+     * them for a new geometry, else only the models, colors and widths (a file that moves or is tinted).
+     */
     @Override
     public void draw() {
         if (mesh == null)
             createMesh();
         int elementRows = geometry.elementCount() * 6;
         if (meshGeometry != geometry || meshOpacity != opacity || meshAntialiasing != antialiasing
-                || meshColorSet != currentColorSet || meshColor != currentColor || meshRows.length != elementRows
+                || meshColorSet != currentColorSet || meshColor != currentColor || meshRowCount != elementRows
                 || !Arrays.equals(meshRows, 0, elementRows, rows, 0, elementRows)) {
-            fillMesh();
+            fillMesh(meshGeometry != geometry);
             meshGeometry = geometry;
             meshOpacity = opacity;
             meshAntialiasing = antialiasing;
             meshColorSet = currentColorSet;
             meshColor = currentColor;
-            meshRows = Arrays.copyOf(rows, elementRows);
+            // The rows kept in an array that only grows: a moving file allocates nothing per frame
+            if (meshRows.length < elementRows)
+                meshRows = new float[Math.max(elementRows, meshRows.length * 2)];
+            System.arraycopy(rows, 0, meshRows, 0, elementRows);
+            meshRowCount = elementRows;
         }
         mesh.bind();
         mesh.draw();
@@ -506,8 +515,11 @@ public final class SVGRenderer extends Renderer {
         mesh.setEboStorage(Mesh.DYNAMIC_STORE);
     }
 
-    // The values the batch would write, every part included, into the vertex buffers of the mesh
-    private void fillMesh() {
+    /*
+     * The values the batch would write, every part included, into the vertex buffers of the mesh; the bases,
+     * extrusions, coverages, kinds and indices only for a new geometry (they depend on nothing else)
+     */
+    private void fillMesh(boolean newGeometry) {
         int count = geometry.vertexCount();
         if (meshBases == null || meshBases.length != count * 2) {
             meshBases = new float[count * 2];
@@ -539,14 +551,17 @@ public final class SVGRenderer extends Renderer {
             int vertices = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
             int extra = geometry.part(part, SVGGeometry.PART_FIRST_EXTRA);
             for (int v = first; v < first + vertices; ++v) {
-                meshBases[v * 2] = bases[v * 2];
-                meshBases[v * 2 + 1] = bases[v * 2 + 1];
-                for (int k = 0; k < 4; ++k) {
-                    meshExtrusions[v * 4 + k] = extra < 0 ? 0f : extrusions[(extra + v - first) * 4 + k];
-                    meshCoverages[v * 4 + k] = extra < 0 ? FillCoverage(k) : coverages[(extra + v - first) * 4 + k];
+                if (newGeometry) {
+                    meshBases[v * 2] = bases[v * 2];
+                    meshBases[v * 2 + 1] = bases[v * 2 + 1];
+                    for (int k = 0; k < 4; ++k) {
+                        meshExtrusions[v * 4 + k] = extra < 0 ? 0f : extrusions[(extra + v - first) * 4 + k];
+                        meshCoverages[v * 4 + k] = extra < 0 ? FillCoverage(k)
+                                : coverages[(extra + v - first) * 4 + k];
+                    }
+                    meshPaints[v * 2] = kind;
+                    meshPaints[v * 2 + 1] = unit;
                 }
-                meshPaints[v * 2] = kind;
-                meshPaints[v * 2 + 1] = unit;
                 meshModel0[v * 3] = rows[row];
                 meshModel0[v * 3 + 1] = rows[row + 1];
                 meshModel0[v * 3 + 2] = rows[row + 2];
@@ -557,21 +572,25 @@ public final class SVGRenderer extends Renderer {
                 meshStrokes[v * 2] = width;
                 meshStrokes[v * 2 + 1] = antialiased;
             }
-            int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
-            int indexCount = geometry.part(part, SVGGeometry.PART_INDEX_COUNT);
-            for (int i = firstIndex; i < firstIndex + indexCount; ++i)
-                meshIndices[i] = first + indices[i];
+            if (newGeometry) {
+                int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
+                int indexCount = geometry.part(part, SVGGeometry.PART_INDEX_COUNT);
+                for (int i = firstIndex; i < firstIndex + indexCount; ++i)
+                    meshIndices[i] = first + indices[i];
+            }
         }
 
-        mesh.updateVbo(meshBases, vbos[0]);
-        mesh.updateVbo(meshExtrusions, vbos[1]);
-        mesh.updateVbo(meshCoverages, vbos[2]);
-        mesh.updateVbo(meshPaints, vbos[3]);
+        if (newGeometry) {
+            mesh.updateVbo(meshBases, vbos[0]);
+            mesh.updateVbo(meshExtrusions, vbos[1]);
+            mesh.updateVbo(meshCoverages, vbos[2]);
+            mesh.updateVbo(meshPaints, vbos[3]);
+            mesh.setEbo(meshIndices);
+        }
         mesh.updateVbo(meshModel0, vbos[4]);
         mesh.updateVbo(meshModel1, vbos[5]);
         mesh.updateVbo(meshColors, vbos[6]);
         mesh.updateVbo(meshStrokes, vbos[7]);
-        mesh.setEbo(meshIndices);
     }
 
     // The coverage of a vertex of a fill: inside along, no limit
@@ -585,6 +604,9 @@ public final class SVGRenderer extends Renderer {
         if (mesh != null) {
             mesh.release();
             mesh = null;
+            // A mesh made again is filled entirely
+            meshGeometry = null;
+            meshRowCount = -1;
         }
         super.unload();
     }

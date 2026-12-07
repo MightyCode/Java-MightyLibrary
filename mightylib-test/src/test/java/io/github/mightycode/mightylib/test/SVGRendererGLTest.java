@@ -422,6 +422,45 @@ class SVGRendererGLTest {
         });
     }
 
+    // Drawn alone, a file that moves at each draw sends its mesh again without allocating
+    @Test
+    void aMovingFileDrawnAloneAllocatesNothing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = ready(runner, scene, () -> {
+                List<SVGRenderer> list = new ArrayList<>();
+                list.add(new SVGRenderer(BADGE));
+                return list;
+            }, SVGRendererGLTest::prepareAll);
+            SVGRenderer svg = renderers.get(0);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                svg.display();
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i) {
+                        // Turned (setX allocates its Vector3f): the rows of the elements change at each draw
+                        svg.setRotationZ((i & 1) * 0.1f);
+                        svg.display();
+                    }
+                }, 200);
+            }
+
+            // Its mesh sent in part (models, colors) draws as the batch does
+            requestBatchProgram(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                capture.draw(svg::display);
+                svg.setRotationZ(0.4f);
+                svg.setX(150);
+                svg.setCurrentColor(new Color4f(0.2f, 0.4f, 1f, 1f));
+                svg.setOpacity(0.7f);
+                capture.assertEveryModeDrawsTheSame(svg::display);
+            }
+            unload(scene, renderers);
+        });
+    }
+
     private static Vector2i screen(Scene scene) {
         try (Views.Scope ignored = Views.enter(scene)) {
             return scene.context().getWindow().getInfo().getVirtualSizeCopy();
