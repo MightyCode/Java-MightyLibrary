@@ -65,6 +65,30 @@ class ResourcesEngineBatchTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // Not cancellable: an interruption raised before the load neither stops its wait nor is lost
+    @Test
+    void anInterruptedThreadStillLoadsEverythingAndKeepsItsFlag() throws Exception {
+        batch(EngineResources.ENGINE_BATCH);
+        FakeData game = fake(THREAD_CONTEXT, "gameData");
+        // Read by a worker while the main thread waits: its sleeps would throw at once with the flag raised
+        game.preloadMilliseconds = 50;
+        batch(GAME_BATCH, "gameData");
+        useMethod(new Resources.BatchResourcesMethod(GAME_BATCH));
+
+        boolean interruptedAfter;
+        try {
+            Thread.currentThread().interrupt();
+            loadCapturing();
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+
+        assertTrue(interruptedAfter);
+        assertTrue(game.isLoaded());
+        assertConsistent();
+    }
+
     // Everything is loaded already: the batch of the engine still holds its data
     @Test
     void referencedWithTheMethodThatLoadsEverything() throws Exception {

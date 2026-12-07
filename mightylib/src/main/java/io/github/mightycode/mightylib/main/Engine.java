@@ -1069,16 +1069,25 @@ public final class Engine implements IView {
     // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
     // until the very end, even when the release throws
     int shutdown(int status) {
+        // Not cancellable: an interruption raised before the shutdown (the loop stopped by an interruption, a test
+        // interrupted by JUnit) must not cut its bounded waits short (writes of the player data, workers). Noted and
+        // cleared here, set again at the very end; an interruption received during the shutdown keeps its effect
+        boolean interrupted = Thread.interrupted();
         lifecycleState = "stopping";
         try {
             try (Activation ignored = activate()) {
                 return release(status);
             }
         } finally {
-            EngineProcess.releaseResources(this);
-            if (running) {
-                running = false;
-                EngineProcess.engineStopped(this);
+            try {
+                EngineProcess.releaseResources(this);
+                if (running) {
+                    running = false;
+                    EngineProcess.engineStopped(this);
+                }
+            } finally {
+                if (interrupted)
+                    Thread.currentThread().interrupt();
             }
         }
     }

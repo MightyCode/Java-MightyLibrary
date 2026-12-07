@@ -362,6 +362,40 @@ class HeadlessEngineTest {
     }
 
     @Test
+    void theShutdownOfAnInterruptedThreadStillWaitsForASlowWrite(@TempDir Path resources, @TempDir Path player)
+            throws Exception {
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
+        CountDownLatch release = blockTheWorker();
+        CompletableFuture<Void> written = started.playerData().write("saves/slot1.json", "{\"count\": 1}");
+
+        Thread releaser = new Thread(() -> {
+            try {
+                Thread.sleep(200);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            release.countDown();
+        });
+        releaser.start();
+        engine = null;
+        boolean interruptedAfter;
+        try {
+            // Raised before the shutdown: its waits do not stop at once, the flag is set again at the end
+            Thread.currentThread().interrupt();
+            assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        } finally {
+            // Never leaks to the next test of the thread
+            interruptedAfter = Thread.interrupted();
+        }
+        releaser.join(5_000);
+
+        assertTrue(interruptedAfter);
+        assertTrue(written.isDone() && !written.isCompletedExceptionally());
+        assertEquals("{\"count\": 1}", Files.readString(player.resolve("saves/slot1.json")));
+        assertTrue(started.problems().last(ELogLevel.ERROR, 10).isEmpty());
+    }
+
+    @Test
     void aWriteBlockedPastTheWaitIsAnErrorNamingTheFile(@TempDir Path resources, @TempDir Path player) {
         Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()).setMaxThreads(1));
         started.setPlayerDataShutdownWait(100);
