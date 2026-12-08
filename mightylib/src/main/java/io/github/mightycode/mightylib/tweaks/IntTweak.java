@@ -48,6 +48,7 @@ public final class IntTweak extends Tweak<IntTweak> {
                     + " is outside " + min + ".." + max);
         this.min = min;
         this.max = max;
+        boundsChanged();
         return this;
     }
 

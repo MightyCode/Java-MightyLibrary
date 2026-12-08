@@ -52,6 +52,16 @@ final class TweakRegistry {
             tweak.callListeners(file.engine());
     }
 
+    // New bounds of a global: each file checks again the value it applied
+    static void Recheck(Tweak<?> tweak) {
+        List<TweakFile> files;
+        synchronized (LOCK) {
+            files = new ArrayList<>(FILES);
+        }
+        for (TweakFile file : files)
+            file.recheck(tweak);
+    }
+
     static void Detach(TweakFile file) {
         synchronized (LOCK) {
             FILES.remove(file);

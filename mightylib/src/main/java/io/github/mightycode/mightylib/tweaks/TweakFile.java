@@ -232,6 +232,23 @@ final class TweakFile {
         return true;
     }
 
+    // New bounds of the tweak (range, after its declaration): a value applied from the file and now out of them is
+    // refused as at the start (WARNING, line kept), the tweak back to its default for this engine. The listeners are
+    // not called: the tweak is still being declared
+    synchronized void recheck(Tweak<?> tweak) {
+        Entry entry = entries.get(tweak.id());
+        if (entry == null || entry.refused || entry.pending)
+            return;
+        try {
+            tweak.parse(tweak.type() == ETweakType.STRING ? entry.value : entry.value.trim());
+        } catch (IllegalArgumentException e) {
+            entry.refused = true;
+            Logger.Warn(Logger.CATEGORY_TWEAKS, PATH + ": the value of " + tweak.id() + " is refused (" + e.getMessage()
+                    + "), kept in the file");
+            tweak.applyFor(engine, tweak.defaultValue);
+        }
+    }
+
     // After a change of a value of the engine, on its thread: its line follows the value
     synchronized void changed(Tweak<?> tweak) {
         if (tweak.isChanged()) {

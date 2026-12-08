@@ -51,6 +51,7 @@ public final class FloatTweak extends Tweak<FloatTweak> {
                     + id() + " is outside " + TweakFormat.Float(min) + ".." + TweakFormat.Float(max));
         this.min = min;
         this.max = max;
+        boundsChanged();
         return this;
     }
 

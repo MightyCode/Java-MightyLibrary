@@ -299,6 +299,19 @@ public abstract class Tweak<S extends Tweak<S>> {
             EngineTweaks.of(engine).putSlot(index, value.sameAs(defaultValue) ? null : value.copy());
     }
 
+    // After new bounds (range, in the chain of the declaration): a value the file of the changes applied at the
+    // declaration, before the bounds were known, is checked again
+    final void boundsChanged() {
+        if (group == null) {
+            TweakRegistry.Recheck(this);
+            return;
+        }
+        Engine listing = group.engine();
+        TweakFile file = listing != null ? EngineTweaks.of(listing).file() : null;
+        if (file != null)
+            file.recheck(this);
+    }
+
     // engine: the engine whose values changed, null for a group not listed
     private void changed(Engine engine) {
         callListeners(engine);

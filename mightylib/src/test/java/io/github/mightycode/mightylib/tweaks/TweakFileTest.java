@@ -207,6 +207,33 @@ class TweakFileTest {
     }
 
     @Test
+    void valueOutOfTheBoundsGivenAfterTheDeclarationIsRefused() throws IOException {
+        writeFile("test:file.bounds.speed = 100", "test:file.bounds.count = 5", "level2.size = -3");
+        open();
+        // The file applies its value at the declaration, before the bounds of the chain are known
+        FloatTweak speed = Tweaks.floatValue("test:file.bounds.speed", 15f).range(0f, 60f);
+        IntTweak count = Tweaks.intValue("test:file.bounds.count", 1).range(0, 10);
+        IntTweak size = Tweaks.group("level2").intValue("size", 4).range(1, 8);
+
+        assertEquals(15f, speed.get());
+        assertEquals("15", speed.text(), "the value shown is the one read");
+        assertFalse(speed.isChanged());
+        assertEquals(5, count.get(), "a value inside the bounds stays");
+        assertEquals(4, size.get());
+        assertFalse(size.isChanged());
+
+        List<String> warnings = messages(ELogLevel.WARNING);
+        assertEquals(2, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("test:file.bounds.speed is refused"), warnings.get(0));
+        assertTrue(warnings.get(1).contains("level2.size is refused"), warnings.get(1));
+
+        count.set(6);
+        String content = fileContent();
+        assertTrue(content.contains("test:file.bounds.speed = 100"), "a value refused stays in the file: " + content);
+        assertTrue(content.contains("level2.size = -3"), content);
+    }
+
+    @Test
     void instanceValueAppliedWhenItsGroupIsCreated() throws IOException {
         writeFile("level.gravity = 30");
         open();
