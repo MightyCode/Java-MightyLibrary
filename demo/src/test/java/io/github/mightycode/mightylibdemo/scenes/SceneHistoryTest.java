@@ -14,15 +14,15 @@ class SceneHistoryTest {
     @Test
     void addedIsTheFirstCommitAndModifiedTheLast() {
         String log = "@100\n\nA\t" + DIR + "Scene2D.java\n\n"
-                + "@200\n\nA\t" + DIR + "Box2D.java\nM\t" + DIR + "Scene2D.java\n\n"
-                + "@300\n\nM\t" + DIR + "Box2D.java\n";
+                + "@200\n\nA\t" + DIR + "Arcade2D.java\nM\t" + DIR + "Scene2D.java\n\n"
+                + "@300\n\nM\t" + DIR + "Arcade2D.java\n";
 
         Map<String, SceneHistory.Dates> dates = SceneHistory.ByRelativeName(SceneHistory.ParseLog(log));
 
         assertEquals(100, dates.get("Scene2D").added());
         assertEquals(200, dates.get("Scene2D").modified());
-        assertEquals(200, dates.get("Box2D").added());
-        assertEquals(300, dates.get("Box2D").modified());
+        assertEquals(200, dates.get("Arcade2D").added());
+        assertEquals(300, dates.get("Arcade2D").modified());
     }
 
     @Test

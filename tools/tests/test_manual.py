@@ -585,16 +585,16 @@ class CommandsPageTest(unittest.TestCase):
 class DemoScenesPageTest(unittest.TestCase):
     DATA = {"scenes": [
         {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "description": "Tiles | texts"},
-        {"id": "demo:box2d", "source": "demo/src/main/java/demo/Box2D.java", "description": "Physics <JBox2D>"}]}
+        {"id": "demo:arcade2d", "source": "demo/src/main/java/demo/Arcade2D.java", "description": "Physics <arcade>"}]}
 
     def test_one_line_per_scene_sorted_with_its_source_on_github(self):
         page = manual.render_demo_scenes(self.DATA)
         self.assertTrue(page.startswith("# Demo scenes\n"))
         self.assertIn("These scenes belong to the demo of the repository, not to the engine.", page)
-        self.assertLess(page.index("demo:box2d"), page.index("demo:scene2d"))
+        self.assertLess(page.index("demo:arcade2d"), page.index("demo:scene2d"))
         self.assertIn("| `demo:scene2d` | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
                       "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
-        self.assertIn("| `demo:box2d` | Physics &lt;JBox2D&gt; |", page)
+        self.assertIn("| `demo:arcade2d` | Physics &lt;arcade&gt; |", page)
 
 
 class TranslationTest(TempDirTest):
