@@ -56,11 +56,11 @@ Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour fa
 - Temps : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
 
 ### Unité du monde (à trancher au début du point, avec `/planification-ml`)
-Aujourd'hui 1 unité du monde 2D = 1 pixel virtuel, en dur (`Camera2D.updateProjection` : `ortho` sur la taille virtuelle ; tailles en pixels : `setSizePix`, `setSizeToTexture`, tuiles de `TileMapRenderer`). Suffit à un pixel-art (comme Godot, Bevy), mais pas aux mètres que veut une physique de corps rigides (Box2D : objets mobiles de 0,1 à 10 m), ni à des images de résolutions différentes (images HD d'un mod).
-- Cible : trois échelles séparées, défaut 1 (rien ne change pour l'existant). **Caméra** : dans `current.md` (« Affichage au pixel près »). **Image** : taille d'un sprite en unités = pixels / PPU, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut du projet sinon), comme Unity. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; les corps rigides auront aussi des unités par mètre propres à chaque monde.
+La caméra 2D convertit déjà les unités (`Camera2D.setPixelsPerUnit`, défaut du projet `EngineConfig.setPixelsPerUnit`), et les tailles en pixels d'image sont divisées par le PPU de la caméra du renderer (`architecture.md`, « Unités de la caméra 2D »). Reste : des images de résolutions différentes (images HD d'un mod) et les mètres d'une physique de corps rigides (Box2D : objets mobiles de 0,1 à 10 m).
+- Cible : **Image** : taille d'un sprite en unités = pixels / PPU de l'image, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut : celui de la caméra, comme aujourd'hui), comme Unity. **Textes et SVG** : tailles aujourd'hui en unités de leur caméra, non converties (une police de 0,5 dans un monde à 16 PPU = 8 px) ; décider d'une taille en pixels convertie comme les images. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; les corps rigides auront aussi des unités par mètre propres à chaque monde.
 - GUI et console restent en pixels virtuels (espace écran).
 - 3D : unité déjà libre (perspective, modèles dans leurs unités) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet), le PPU donnant la taille d'un sprite ou d'un texte posé dans un monde 3D (`Game3D2D`). Rien à changer en 3D.
-- À fixer au plus tard avant l'API Lua des entités (les distances du gameplay s'y figent) ; lien avec l'affichage au pixel près (`current.md`) et « Tailles automatiques ».
+- À fixer au plus tard avant l'API Lua des entités (les distances du gameplay s'y figent) ; lien avec « Tailles automatiques ».
 
 ### Bibliothèque
 - **LuaJava de gudzpoz** (`party.iroiro.luajava`, MIT, Maven Central, ≥ 4.0.2) : Lua 5.1–5.4 ou LuaJIT natif par plateforme (Windows/Linux/macOS/Android), secours LuaJ. LuaJ seul n'est plus maintenu (~2015). Vérifier l'activité à l'adoption.
@@ -160,7 +160,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles,
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
 - zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
 - exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
-- rendu entre deux ticks (interpolation) si l'affichage dépasse le TPS, s'il n'est pas traité par l'objectif d'affichage au pixel près.
+- rendu entre deux ticks (interpolation) si l'affichage dépasse le TPS : à décider avec la caméra qui suit (`current.md`).
 
 ### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
 Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
@@ -191,6 +191,7 @@ Chiffres des lignes au 2026-11-29 (`sounds` au 2026-12-02), rapport agrégé de 
 - **Autres zones basses** : `console` 9 % (la console en jeu ; sa logique `console/internal` est à 93 %), `sounds` 74 % (OpenAL testé sur la sortie `null` d'OpenAL Soft ; restent la reprise d'une source possédée après rechargement de son son, la fin d'une source non possédée), `physics` 14 % (hors `collision` et `tweenings`, à 100 % et 99 %).
 
 ## Bugs relevés en passant (non corrigés)
+- **La commande `camera` ne voit que les caméras de la scène** de la fenêtre ciblée (`CameraGenCom` lit `targetScenes().getCurrentScene()`) : celles d'une `WindowView` (sous-fenêtre, `PixelPerfect2D`) n'y sont pas, même avec `window <réf>` ; lister les caméras de la vue de la fenêtre ciblée.
 - **Dessin seul : ≈ 64 octets alloués par dessin** de tout renderer (`RectangleRenderer` compris) quand toute la suite du kit tourne (pas seul : selon ce que le JIT élimine), dans le chemin commun de `Renderer.display` hors du lot ; à trouver (JFR ne l'échantillonne pas, mesurer par morceaux), puis réactiver `SVGRendererGLTest.aMovingFileDrawnAloneAllocatesNothing`.
 - **`Renderer.setX`/`setY`/`setZ` allouent** un `Vector3f` à chaque appel (`setPosition(new Vector3f(…))`) : un objet déplacé à chaque frame alloue ; écrire dans `position()` puis `applyModel()`, sans allocation (vu par le test d'allocation du dessin seul de `SVGRenderer`, qui tourne le fichier pour l'éviter).
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
