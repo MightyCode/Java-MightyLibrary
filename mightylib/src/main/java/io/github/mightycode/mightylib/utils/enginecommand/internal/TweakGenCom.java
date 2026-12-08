@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Engine;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.tweaks.Tweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
@@ -171,7 +170,8 @@ public final class TweakGenCom extends BaseCommand {
     }
 
     private static CommandResult changes() {
-        Engine engine = Views.engine();
+        // The engine of the thread: the one whose values the tweaks read
+        Engine engine = Engine.current();
         String text = TweaksAccess.tweaks().fileText(engine);
         if (text == null)
             return CommandResult.ok("No file of the changes: debug mode only", new JSONObject().put("file", false));
