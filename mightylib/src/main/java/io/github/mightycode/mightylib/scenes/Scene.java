@@ -60,6 +60,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private final WindowContext mainContext;
     private Camera3D main3DCamera;
     private Camera2D main2DCamera;
+    private Camera2D screen2DCamera;
     private SceneManagerInterface sceneManagerInterface;
     private VirtualSceneRenderer scRenderer;
 
@@ -135,6 +136,19 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             throw new IllegalStateException("The cameras of " + getClass().getSimpleName() + " exist from launch() on");
 
         return main2DCamera;
+    }
+
+    /**
+     * The camera of the screen: the virtual size of the window, 1 pixel per unit, its origin at the top left, never
+     * moved nor zoomed by the engine; for the GUI, the fixed texts and the debug drawings in screen space. Exists from
+     * launch() on.
+     */
+    @Override
+    public final Camera2D screenCamera2D() {
+        if (screen2DCamera == null)
+            throw new IllegalStateException("The cameras of " + getClass().getSimpleName() + " exist from launch() on");
+
+        return screen2DCamera;
     }
 
     @Override
@@ -231,6 +245,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private void initGlobalParameters(){
         main3DCamera = mainContext.createCamera(cameraParameters);
         main2DCamera = new Camera2D(mainContext.getWindow().getInfo(), new Vector2f(0,0));
+        main2DCamera.setPixelsPerUnit(engine.config().getPixelsPerUnit());
+        screen2DCamera = new Camera2D(mainContext.getWindow().getInfo(), new Vector2f(0, 0));
 
         cameras.clear();
         registerCamera(main3DCamera, "main3D");

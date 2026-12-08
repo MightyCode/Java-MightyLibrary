@@ -50,6 +50,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     private boolean debugDrawn;
     private WindowContext windowContext;
     private Camera2D main2DCamera;
+    private Camera2D screen2DCamera;
     private Camera3D main3DCamera;
     private VirtualSceneRenderer scRenderer;
 
@@ -127,6 +128,19 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             throw new IllegalStateException("The cameras of a window view exist from launch() on");
 
         return main2DCamera;
+    }
+
+    /**
+     * The camera of the screen: the virtual size of the window, 1 pixel per unit, its origin at the top left, never
+     * moved nor zoomed by the engine; for the GUI, the fixed texts and the debug drawings in screen space. Exists from
+     * launch() on.
+     */
+    @Override
+    public final Camera2D screenCamera2D() {
+        if (screen2DCamera == null)
+            throw new IllegalStateException("The cameras of a window view exist from launch() on");
+
+        return screen2DCamera;
     }
 
     @Override
@@ -334,6 +348,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         try (Views.Scope ignored = Views.enter(this)) {
             main3DCamera = windowContext.createCamera(new Camera3DCreationInfo(Camera3D.DEFAULT_VIEW_ANGLE_DEGREES, new Vector3f(0, 0, 0)));
             main2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
+            main2DCamera.setPixelsPerUnit(engine.config().getPixelsPerUnit());
+            screen2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
 
             scRenderer = new VirtualSceneRenderer(windowContext.getWindow().getInfo(), createVirtualSceneBindable());
 

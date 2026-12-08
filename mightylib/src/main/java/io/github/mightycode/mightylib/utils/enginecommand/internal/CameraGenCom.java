@@ -21,6 +21,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.oneOf;
@@ -199,6 +200,10 @@ public final class CameraGenCom extends BaseCommand {
             json.put("position", toArray(camera2D.getCamPosRef().x, camera2D.getCamPosRef().y));
             json.put("zoom", toArray(camera2D.getZoomLevel().x, camera2D.getZoomLevel().y));
             json.put("rotationDegrees", round((float) Math.toDegrees(camera2D.getRotation())));
+            json.put("ppu", round(camera2D.getPixelsPerUnit()));
+            // The setting and the rounding it gives now (AUTO: the scale mode of the window)
+            json.put("pixelSnap", camera2D.getPixelSnap().name().toLowerCase(Locale.ROOT));
+            json.put("pixelSnapped", camera2D.isPixelSnapped());
         }
 
         return json;

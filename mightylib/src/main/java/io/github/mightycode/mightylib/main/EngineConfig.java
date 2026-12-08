@@ -45,6 +45,7 @@ public final class EngineConfig {
     // Null: the size of the window when it is created
     private Vector2i virtualSize;
     private EScaleMode scaleMode = EScaleMode.FIT;
+    private float pixelsPerUnit = 1f;
 
     private String projectName = "MightyLibrary";
     // Null: the project name
@@ -143,6 +144,19 @@ public final class EngineConfig {
      */
     public EngineConfig setScaleMode(EScaleMode scaleMode) {
         this.scaleMode = Objects.requireNonNull(scaleMode, "scale mode");
+        return this;
+    }
+
+    /**
+     * The unit of the game in virtual pixels (strictly positive, 1 by default: a unit is a pixel): given to the world
+     * camera (camera2D) of each scene and window view when it is made, and to each new ArcadeWorld2D. The screen
+     * cameras (screenCamera2D) stay at 1.
+     */
+    public EngineConfig setPixelsPerUnit(float pixelsPerUnit) {
+        if (!(pixelsPerUnit > 0f) || Float.isInfinite(pixelsPerUnit))
+            throw new IllegalArgumentException("The pixels per unit must be positive: " + pixelsPerUnit);
+
+        this.pixelsPerUnit = pixelsPerUnit;
         return this;
     }
 
@@ -540,6 +554,7 @@ public final class EngineConfig {
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
     public EScaleMode getScaleMode() { return scaleMode; }
+    public float getPixelsPerUnit() { return pixelsPerUnit; }
     public String getProjectName() { return projectName; }
     // The name asked: the one given by setName, else the project name
     public String getName() { return name != null ? name : projectName; }

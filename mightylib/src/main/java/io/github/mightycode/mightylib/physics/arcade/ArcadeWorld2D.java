@@ -83,12 +83,13 @@ public final class ArcadeWorld2D {
         Objects.requireNonNull(name, "name");
         bodies = new ArrayList<>();
         bodiesView = Collections.unmodifiableList(bodies);
-        pixelsPerUnit = 1;
         events = new ArcadeEvents();
         solver = new ArcadeSolver(this, bodies, events);
 
         // Listed once complete, only on the main thread of its engine, where the command physics reads it
         Engine engine = Engine.currentOrNull();
+        // The unit of the project (EngineConfig.setPixelsPerUnit), 1 without engine
+        pixelsPerUnit = engine != null ? engine.config().getPixelsPerUnit() : 1;
         if (engine != null && engine.mainThread().isCurrent()) {
             registry = ArcadeWorlds.of(engine);
             this.name = registry.register(this, name);
@@ -125,7 +126,8 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Sets the physics pixels in one unit of the game (16 for a game that counts in tiles of 16 pixels).
+     * Sets the physics pixels in one unit of the game (16 for a game that counts in tiles of 16 pixels); a new world
+     * takes the one of the project (EngineConfig.setPixelsPerUnit), 1 without engine.
      * @throws IllegalStateException once a body was created (its pixels were computed with the previous value)
      */
     public ArcadeWorld2D setPixelsPerUnit(float pixelsPerUnit) {

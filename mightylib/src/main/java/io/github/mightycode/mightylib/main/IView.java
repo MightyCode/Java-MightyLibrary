@@ -24,6 +24,15 @@ public interface IView {
 
     Camera3D camera3D();
 
+    /**
+     * The camera of the screen of the view (Scene, WindowView): the virtual size of its window, 1 pixel per unit, its
+     * origin at the top left, never moved nor zoomed by the engine; for the GUI, the fixed texts and the debug
+     * drawings in screen space. Throws when the view has none.
+     */
+    default Camera2D screenCamera2D() {
+        throw new IllegalStateException(getClass().getSimpleName() + " has no screen camera");
+    }
+
     // Color space of the draws of the view; INHERIT (the default): the one of the engine (Engine.colors).
     // A view that draws straight on the window (no framebuffer of view: overlays) returns GAMMA, the window is not sRGB
     default ERenderColorSpace colorSpace() {

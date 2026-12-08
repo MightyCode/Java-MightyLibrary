@@ -53,7 +53,6 @@ public final class DebugDraw2D {
     private Material circleMaterial;
     private Material textMaterial;
     private String textTexture;
-    private Camera2D screenCamera;
     private final Matrix4f matrix = new Matrix4f();
     private final Vector4f bounds = new Vector4f();
     private final Vector4f glyph = new Vector4f();
@@ -293,11 +292,9 @@ public final class DebugDraw2D {
         }
     }
 
-    // The camera of the screen: the virtual size of the view, its origin at the top left, never moved
+    // The camera of the screen of the view: the virtual size of the view, its origin at the top left, never moved
     private Camera2D screenCamera() {
-        if (screenCamera == null)
-            screenCamera = new Camera2D(view.context().getWindow().getInfo(), new Vector2f());
-        return screenCamera;
+        return view.screenCamera2D();
     }
 
     // World units covered by a pixel of the virtual size along x, through the camera

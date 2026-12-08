@@ -43,6 +43,28 @@ class ArcadeWorldsTest {
     }
 
     @Test
+    void aNewWorldTakesThePixelsPerUnitOfTheProject() throws InterruptedException {
+        float before = Engine.current().config().getPixelsPerUnit();
+        try {
+            assertEquals(1f, new ArcadeWorld2D().pixelsPerUnit());
+            Engine.current().config().setPixelsPerUnit(16);
+            ArcadeWorld2D world = new ArcadeWorld2D();
+            assertEquals(16f, world.pixelsPerUnit());
+            // Still its own setting
+            assertEquals(8f, world.setPixelsPerUnit(8).pixelsPerUnit());
+        } finally {
+            Engine.current().config().setPixelsPerUnit(before);
+        }
+
+        // Without engine: 1
+        float[] withoutEngine = new float[1];
+        Thread thread = new Thread(() -> withoutEngine[0] = new ArcadeWorld2D().pixelsPerUnit());
+        thread.start();
+        thread.join();
+        assertEquals(1f, withoutEngine[0]);
+    }
+
+    @Test
     void forgottenWorldLeavesTheListAndItsName() throws InterruptedException {
         ArcadeWorld2D kept = new ArcadeWorld2D();
         WeakReference<ArcadeWorld2D> forgotten = new WeakReference<>(new ArcadeWorld2D("level"));

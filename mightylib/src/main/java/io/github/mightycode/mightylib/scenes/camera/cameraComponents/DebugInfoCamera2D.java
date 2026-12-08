@@ -22,7 +22,8 @@ import java.util.Set;
  */
 public final class DebugInfoCamera2D implements IUpdatableDisplayable {
     // Names accepted by addInfo
-    static final List<String> KNOWN_INFO = Collections.unmodifiableList(Arrays.asList("position", "rotation", "zoom"));
+    static final List<String> KNOWN_INFO = Collections.unmodifiableList(Arrays.asList("position", "rotation", "zoom", "ppu",
+            "pixelsnap"));
 
     private Camera2D camera;
     private final Text text;
@@ -61,7 +62,7 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
         return this;
     }
 
-    /** Adds a line (position, rotation or zoom, any case); an unknown name is reported as a WARNING and ignored. */
+    /** Adds a line (position, rotation, zoom, ppu or pixelSnap, any case); an unknown name is reported as a WARNING and ignored. */
     public DebugInfoCamera2D addInfo(String info){
         AddInfo(this.info, info);
         return this;
@@ -115,6 +116,14 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
                             .append(") y(")
                             .append(Prec(numberFormat, camera.getZoomLevel().y))
                             .append(")\n");
+                    break;
+                case "ppu":
+                    result.append("Pixels per unit: ").append(Prec(numberFormat, camera.getPixelsPerUnit())).append("\n");
+                    break;
+                case "pixelsnap":
+                    // The setting, and the rounding it gives now
+                    result.append("Pixel snap: ").append(camera.getPixelSnap().name().toLowerCase(Locale.ROOT))
+                            .append(camera.isPixelSnapped() ? " (on)\n" : " (off)\n");
                     break;
                 default:
                     // Refused by addInfo
