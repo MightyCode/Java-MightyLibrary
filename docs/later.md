@@ -57,7 +57,7 @@ Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour fa
 
 ### Unité du monde (à trancher au début du point, avec `/planification-ml`)
 Aujourd'hui 1 unité du monde 2D = 1 pixel virtuel, en dur (`Camera2D.updateProjection` : `ortho` sur la taille virtuelle ; tailles en pixels : `setSizePix`, `setSizeToTexture`, tuiles de `TileMapRenderer`) ; `B2Utils.setB2ToEngineVector` est une échelle **statique globale** (un seul monde possible ; seul `PlatformerBox2D` l'utilise). Suffit à un pixel-art (comme Godot, Bevy), mais pas aux mètres que veut Box2D (objets mobiles de 0,1 à 10 m), ni à des images de résolutions différentes (images HD d'un mod).
-- Cible : trois échelles séparées, défaut 1 (rien ne change pour l'existant). **Caméra** : pixels virtuels par unité, défaut du projet dans `EngineConfig`, valeur propre possible par `Camera2D`, distincte du zoom du joueur (le zoom fait déjà ce travail aujourd'hui) ; souris convertie en unités du monde. **Image** : taille d'un sprite en unités = pixels / PPU, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut du projet sinon), comme Unity. **Physique** : unités par mètre propres à chaque monde (fin du statique de `B2Utils`).
+- Cible : trois échelles séparées, défaut 1 (rien ne change pour l'existant). **Caméra** : dans `current.md` (« Affichage au pixel près »). **Image** : taille d'un sprite en unités = pixels / PPU, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut du projet sinon), comme Unity. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; reste Box2D : unités par mètre propres à chaque monde (fin du statique de `B2Utils`).
 - GUI et console restent en pixels virtuels (espace écran).
 - 3D : unité déjà libre (perspective, modèles dans leurs unités) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet), le PPU donnant la taille d'un sprite ou d'un texte posé dans un monde 3D (`Game3D2D`). Rien à changer en 3D.
 - À fixer au plus tard avant l'API Lua des entités (les distances du gameplay s'y figent) ; lien avec l'affichage au pixel près (`current.md`) et « Tailles automatiques ».
@@ -149,11 +149,17 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\Historia-Sight-Vision` ; sa cr�
 - Tranche verticale puis production (`06-besoins-moteur.md`, partie 2) ; chaque manque du moteur qu'il montre va dans le point concerné.
 - Il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 
-## Physique 2D : corps rigides et suites (arcade de base : `current.md`)
-- Constat : JBox2D 2.2.1.1 non maintenu, sans nom de module (module automatique `jbox2d.library`) (seulement `physics/B2Utils`, `Box2D`, `platformer2d`). Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), base de la physique arcade. `physics/B2Utils` (conversions JBox2D) n'a pas de test.
+## Physique 2D : corps rigides et suites (arcade de base : `physics/arcade`)
+- Constat : JBox2D 2.2.1.1 non maintenu, sans nom de module (module automatique `jbox2d.library`) (seulement `physics/B2Utils`, `Box2D`, `platformer2d`). Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), en `float`, pour des tests de recouvrement ; la physique arcade ne s'en sert pas (positions entières). `physics/B2Utils` (conversions JBox2D) n'a pas de test.
 
 ### Physique arcade : suites, selon les besoins
-La base (acteurs, grille de tuiles, solides mobiles, passagers, poussables) est dans `current.md`. Restent, quand un jeu les demande : rebond et friction, pentes (option), zones de déclenchement, requêtes (boîte, rayon), catégories de collision par nom déclarées par le projet (attendues par l'API Lua), événements de contact, exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++).
+La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles, traversables, solides cinématiques, passagers, poussables, attaches, écrasement, écouteur, commande `physics`). Restent, quand un jeu les demande :
+- interface `IPhysicsWorld2D` et injection d'un autre monde (à concevoir avec une seconde implémentation : corps rigides) ;
+- catégories de collision par nom déclarées par le projet (attendues par l'API Lua ; aujourd'hui `blocksActors` seul filtre les acteurs entre eux) ;
+- friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
+- zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
+- exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
+- rendu entre deux ticks (interpolation) si l'affichage dépasse le TPS, s'il n'est pas traité par l'objectif d'affichage au pixel près.
 
 ### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
 Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
