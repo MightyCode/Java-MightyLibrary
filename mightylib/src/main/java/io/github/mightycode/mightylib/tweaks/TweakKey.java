@@ -2,18 +2,31 @@ package io.github.mightycode.mightylib.tweaks;
 
 import java.util.Set;
 
-// What the declaration gives to a handle: identifier, slot number of a global, place of the declaration
+// What the declaration gives to a handle: identifier, slot number of a global or group of an instance tweak, place of
+// the declaration
 final class TweakKey {
     // The classes of the declaration, skipped to find the line of the game that declares
-    private static final Set<Class<?>> DECLARING = Set.of(Tweaks.class, TweakKey.class, TweakRegistry.class);
+    private static final Set<Class<?>> DECLARING = Set.of(Tweaks.class, TweakKey.class, TweakRegistry.class,
+            TweakGroup.class);
 
     final String id;
     final int index;
+    final TweakGroup group;
     final String site;
 
+    // A global tweak
     TweakKey(String id, int index, String site) {
         this.id = id;
         this.index = index;
+        this.group = null;
+        this.site = site;
+    }
+
+    // A tweak of a group
+    TweakKey(String id, TweakGroup group, String site) {
+        this.id = id;
+        this.index = -1;
+        this.group = group;
         this.site = site;
     }
 

@@ -1,6 +1,10 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.registry.Identifier;
+
+import java.util.ArrayList;
+import java.util.Collections;
 
 import java.util.List;
 import java.util.Objects;
@@ -11,7 +15,7 @@ import java.util.Objects;
  * then {@code SPEED.get()} where the value is used. The default stays in the code; the command {@code tweak} (debug
  * mode) or the code ({@code set}) changes the value of one engine, the others and the code without engine keep the
  * default. The identifier is {@code namespace:path} ({@link Identifier}), in the namespace of the game; it is declared
- * once in the process. Any thread.
+ * once in the process. An object alive declares its own values in a group ({@link #group}). Any thread.
  */
 public final class Tweaks {
     private Tweaks() {}
@@ -86,9 +90,47 @@ public final class Tweaks {
         return TweakRegistry.Globals();
     }
 
-    /** The global tweak of this identifier, {@code null} when none is declared. */
+    /**
+     * Creates a group for the tweakable values of an object alive, listed by the engine when created on its main
+     * thread under a unique name: the name asked, then {@code name#2}... while the first is alive.
+     * @param name {@code a-z 0-9 _ -}
+     * @throws IllegalArgumentException for an invalid name
+     */
+    public static TweakGroup group(String name) {
+        return new TweakGroup(name);
+    }
+
+    /** The groups listed by the engine of the thread, in their order of creation; empty without engine. */
+    public static List<TweakGroup> groups() {
+        Engine engine = Engine.currentOrNull();
+        return engine == null ? Collections.emptyList() : EngineTweaks.of(engine).groups();
+    }
+
+    /**
+     * Every tweak the engine of the thread can change: the globals, then the tweaks of its groups (in the order of
+     * the groups).
+     */
+    public static List<Tweak<?>> all() {
+        List<Tweak<?>> all = new ArrayList<>(globals());
+        for (TweakGroup group : groups())
+            all.addAll(group.tweaks());
+        return all;
+    }
+
+    /**
+     * The tweak of this identifier: a global one ({@code namespace:path}), or one of a group listed by the engine of
+     * the thread ({@code group.name}); {@code null} when none.
+     */
     public static Tweak<?> find(String id) {
-        return TweakRegistry.Find(id);
+        if (id.indexOf(':') >= 0)
+            return TweakRegistry.Find(id);
+
+        int dot = id.indexOf('.');
+        Engine engine = Engine.currentOrNull();
+        if (dot <= 0 || engine == null)
+            return null;
+        TweakGroup group = EngineTweaks.of(engine).findGroup(id.substring(0, dot));
+        return group == null ? null : group.find(id.substring(dot + 1));
     }
 
     private static String checkId(String id) {

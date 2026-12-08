@@ -3,13 +3,19 @@ package io.github.mightycode.mightylib.tweaks;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 // The values of the global tweaks changed in one engine: a slot by tweak number, null for the default. The slots are
 // changed in place on the thread of the engine; the array is copied when a slot is added or dropped (rare: the first
-// change, a reset), so that a slot made on another thread is published whole
+// change, a reset), so that a slot made on another thread is published whole. And the groups of instance tweaks
+// created on its main thread, weakly, under unique names
 final class EngineTweaks {
     private static final TweakValue[] NONE = new TweakValue[0];
+
+    private final List<WeakReference<TweakGroup>> groups = new ArrayList<>();
 
     private volatile TweakValue[] slots = NONE;
 
@@ -48,6 +54,53 @@ final class EngineTweaks {
         TweakValue[] copy = current.clone();
         copy[index] = null;
         slots = copy;
+    }
+
+    // Lists the group; gives its name, unique among the groups alive (the name asked, then #2, #3...)
+    synchronized String register(TweakGroup group, String name) {
+        List<TweakGroup> alive = groups();
+        String unique = name;
+        for (int suffix = 2; isTaken(alive, unique); ++suffix)
+            unique = name + "#" + suffix;
+
+        groups.add(new WeakReference<>(group));
+        return unique;
+    }
+
+    private static boolean isTaken(List<TweakGroup> alive, String name) {
+        for (TweakGroup group : alive) {
+            if (group.name().equals(name))
+                return true;
+        }
+        return false;
+    }
+
+    synchronized void unregister(TweakGroup group) {
+        groups.removeIf(reference -> {
+            TweakGroup listed = reference.get();
+            return listed == null || listed == group;
+        });
+    }
+
+    // The groups still reachable, in their order of creation (the others forgotten)
+    synchronized List<TweakGroup> groups() {
+        List<TweakGroup> alive = new ArrayList<>();
+        groups.removeIf(reference -> {
+            TweakGroup group = reference.get();
+            if (group == null)
+                return true;
+            alive.add(group);
+            return false;
+        });
+        return alive;
+    }
+
+    synchronized TweakGroup findGroup(String name) {
+        for (TweakGroup group : groups()) {
+            if (group.name().equals(name))
+                return group;
+        }
+        return null;
     }
 
     // After each change of a value of this engine (the file of the changes follows them)

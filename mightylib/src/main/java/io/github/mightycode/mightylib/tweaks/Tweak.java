@@ -13,7 +13,8 @@ import java.util.Objects;
  * and the value changed by the command {@code tweak} or by the code. A global tweak ({@link Tweaks}) is declared once
  * for the process and keeps a value by engine: the engine of the thread reads its own, the default without engine.
  * The handles of each type ({@link FloatTweak}...) read the value without allocation; this class gives what every
- * type shares, the value as text included (the command, the file of the changes, a debug interface).
+ * type shares, the value as text included (the command, the file of the changes, a debug interface). A tweak of a
+ * group ({@link TweakGroup}) belongs to one object: its value is the object's, whatever the thread.
  *
  * @param <S> the type of the handle, given back by the methods that chain
  */
@@ -21,8 +22,12 @@ public abstract class Tweak<S extends Tweak<S>> {
     private final String id;
     private final ETweakType type;
     private final String site;
-    // Number of a global tweak in the process: its slot in the values of each engine
+    // Number of a global tweak in the process: its slot in the values of each engine; -1 in a group
     private final int index;
+    // The group of an instance tweak, null for a global
+    private final TweakGroup group;
+    // The value of an instance tweak, null for the default; changed in place on the thread of its object
+    private TweakValue local;
     final TweakValue defaultValue;
     private static final Runnable[] NO_LISTENER = new Runnable[0];
     // Copied when a listener is added or removed: called by index, without allocation
@@ -33,6 +38,7 @@ public abstract class Tweak<S extends Tweak<S>> {
     Tweak(TweakKey key, ETweakType type, TweakValue defaultValue) {
         this.id = key.id;
         this.index = key.index;
+        this.group = key.group;
         this.site = key.site;
         this.type = type;
         this.defaultValue = defaultValue;
@@ -63,9 +69,14 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     // ---- Shared ----
 
-    /** The identifier: {@code namespace:path} for a global tweak. */
+    /** The identifier: {@code namespace:path} for a global tweak, {@code group.name} in a group. */
     public final String id() {
         return id;
+    }
+
+    /** The group of an instance tweak, {@code null} for a global one. */
+    public final TweakGroup group() {
+        return group;
     }
 
     public final ETweakType type() {
@@ -121,7 +132,10 @@ public abstract class Tweak<S extends Tweak<S>> {
         }
     }
 
-    /** True when the value read (the engine of the thread for a global) differs from the default of the code. */
+    /**
+     * True when the value read (the engine of the thread for a global, the object for a tweak of a group) differs from
+     * the default of the code.
+     */
     public final boolean isChanged() {
         return current() != defaultValue;
     }
@@ -153,6 +167,14 @@ public abstract class Tweak<S extends Tweak<S>> {
      * listeners are called when the value changes.
      */
     public final void reset() {
+        if (group != null) {
+            if (local == null)
+                return;
+            local = null;
+            changed(group.engine());
+            return;
+        }
+
         Engine engine = Engine.currentOrNull();
         if (engine == null)
             return;
@@ -183,6 +205,10 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     // The value read: the slot of the engine of the thread, else the default. Allocates nothing
     final TweakValue current() {
+        if (group != null) {
+            TweakValue value = local;
+            return value != null ? value : defaultValue;
+        }
         Engine engine = Engine.currentOrNull();
         if (engine == null)
             return defaultValue;
@@ -192,11 +218,22 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     // The slot to change in place, made from the default at the first change; written must follow
     final TweakValue writable() {
+        if (group != null) {
+            if (local == null)
+                local = defaultValue.copy();
+            return local;
+        }
         return EngineTweaks.of(requireEngine()).writableSlot(index, defaultValue);
     }
 
     // After a change of the slot given by writable: a slot back to the default is dropped, the listeners are called
     final void written(TweakValue slot) {
+        if (group != null) {
+            if (slot.sameAs(defaultValue))
+                local = null;
+            changed(group.engine());
+            return;
+        }
         Engine engine = requireEngine();
         if (slot.sameAs(defaultValue))
             EngineTweaks.of(engine).dropSlot(index);
@@ -220,6 +257,7 @@ public abstract class Tweak<S extends Tweak<S>> {
         return engine;
     }
 
+    // engine: the engine whose values changed, null for a group not listed
     private void changed(Engine engine) {
         Runnable[] current = listeners;
         for (int i = 0; i < current.length; ++i) {
@@ -229,7 +267,8 @@ public abstract class Tweak<S extends Tweak<S>> {
                 Logger.LogException("A listener of the tweak " + id + " failed", e);
             }
         }
-        EngineTweaks.of(engine).changed(this);
+        if (engine != null)
+            EngineTweaks.of(engine).changed(this);
     }
 
     final int index() {
