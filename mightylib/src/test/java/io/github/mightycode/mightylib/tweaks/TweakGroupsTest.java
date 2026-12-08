@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.EEngineMode;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,12 +146,22 @@ class TweakGroupsTest {
         AtomicInteger calls = new AtomicInteger();
         speed.onChange(calls::incrementAndGet);
 
-        speed.setDefault(4f); int line = new Throwable().getStackTrace()[0].getLineNumber();
+        String declared = speed.site();
+        speed.setDefault(2f);
+        assertEquals(declared, speed.site(), "release: the place of the declaration is kept, nothing looked for");
+
+        // Debug mode: the place of the new default, the line of the game to change
+        Engine.current().config().setMode(EEngineMode.DEBUG);
+        int line;
+        try {
+            speed.setDefault(4f); line = new Throwable().getStackTrace()[0].getLineNumber();
+        } finally {
+            Engine.current().config().setMode(EEngineMode.RELEASE);
+        }
         assertEquals(4f, speed.get(), "an untouched value follows its default");
         assertFalse(speed.isChanged());
-        assertEquals(1, calls.get());
-        assertEquals("TweakGroupsTest.java:" + line + " (" + TweakGroupsTest.class.getName() + ")", speed.site(),
-                "the place of the new default, the line of the game to change");
+        assertEquals(2, calls.get());
+        assertEquals("TweakGroupsTest.java:" + line + " (" + TweakGroupsTest.class.getName() + ")", speed.site());
 
         speed.set(6f);
         speed.setDefault(5f);
@@ -160,6 +173,28 @@ class TweakGroupsTest {
         assertThrows(IllegalStateException.class, () -> global.setDefault(2f));
         assertThrows(IllegalArgumentException.class, () -> Tweaks.group("bounded").floatValue("speed", 1f)
                 .range(0f, 2f).setDefault(3f));
+    }
+
+    @Test
+    void defaultGivenAtEachFrameAllocatesNothing() {
+        // Not listed (as in release): the place of the new default is not looked for
+        TweakGroup group = Tweaks.group("frame");
+        Vector2Tweak gravity = group.vector2Value("gravity", 0f, 60f);
+        FloatTweak speed = group.floatValue("speed", 1f);
+        String site = gravity.site();
+        group.close();
+
+        Allocations.assertNoAllocationPerOperation(count -> {
+            float sum = 0;
+            for (int i = 0; i < count; ++i) {
+                gravity.setDefault(0f, i % 2 == 0 ? 30f : 60f);
+                speed.setDefault(i % 3);
+                speed.setDefault(i % 3);
+                sum += gravity.y() + speed.get();
+            }
+            assertTrue(sum > 0);
+        }, 5_000);
+        assertEquals(site, gravity.site(), "a group not listed keeps the place of its declaration");
     }
 
     @Test

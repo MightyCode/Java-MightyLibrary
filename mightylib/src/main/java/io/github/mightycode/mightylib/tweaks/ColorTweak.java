@@ -82,8 +82,16 @@ public final class ColorTweak extends Tweak<ColorTweak> {
      * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
     public ColorTweak setDefault(float r, float g, float b, float a) {
-        redefineDefault(TweakValue.OfFloats(TweakFormat.CheckFinite(r, id()), TweakFormat.CheckFinite(g, id()),
-                TweakFormat.CheckFinite(b, id()), TweakFormat.CheckFinite(a, id())));
+        TweakFormat.CheckFinite(r, id());
+        TweakFormat.CheckFinite(g, id());
+        TweakFormat.CheckFinite(b, id());
+        TweakFormat.CheckFinite(a, id());
+        TweakValue next = nextDefault();
+        next.x = r;
+        next.y = g;
+        next.z = b;
+        next.w = a;
+        redefineDefault(next);
         return this;
     }
 

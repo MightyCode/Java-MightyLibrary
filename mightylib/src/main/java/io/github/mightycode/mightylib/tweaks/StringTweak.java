@@ -37,7 +37,10 @@ public final class StringTweak extends Tweak<StringTweak> {
      * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
     public StringTweak setDefault(String value) {
-        redefineDefault(TweakValue.OfText(Objects.requireNonNull(value, "value")));
+        Objects.requireNonNull(value, "value");
+        TweakValue next = nextDefault();
+        next.text = value;
+        redefineDefault(next);
         return this;
     }
 

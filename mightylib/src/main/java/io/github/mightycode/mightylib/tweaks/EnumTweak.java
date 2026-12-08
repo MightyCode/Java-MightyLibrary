@@ -64,7 +64,10 @@ public final class EnumTweak<E extends Enum<E>> extends Tweak<EnumTweak<E>> {
      * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
     public EnumTweak<E> setDefault(E value) {
-        redefineDefault(TweakValue.OfInt(type.cast(value).ordinal()));
+        int ordinal = type.cast(value).ordinal();
+        TweakValue next = nextDefault();
+        next.i = ordinal;
+        redefineDefault(next);
         return this;
     }
 

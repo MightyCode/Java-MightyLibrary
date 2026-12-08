@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import io.github.mightycode.mightylib.main.EEngineMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -32,6 +33,9 @@ public abstract class Tweak<S extends Tweak<S>> {
     private TweakValue local;
     // Final for a global; a tweak of a group takes a new default from its object (setDefault)
     TweakValue defaultValue;
+    // The next default of a tweak of a group, written by setDefault then swapped with the default: a setter of the
+    // object called at each frame allocates nothing; null until the first setDefault
+    private TweakValue nextDefault;
     private static final Listener[] NO_LISTENER = new Listener[0];
     // Copied when a listener is added or removed: called by index, without allocation
     private volatile Listener[] listeners = NO_LISTENER;
@@ -265,26 +269,45 @@ public abstract class Tweak<S extends Tweak<S>> {
     }
 
     /**
-     * A new default for a tweak of a group, given by its object (a setter of the object called by the game): the value
-     * read follows it unless the value was tweaked (the tweaked value wins until reset; equal to the new default, it
-     * is the default again). The place reported becomes the caller outside of the engine.
+     * The value that the setter of a tweak of a group fills with the new default before {@link #redefineDefault}: the
+     * former default, whose fields the type does not use are still 0 or null. On the thread of the object.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
-    final void redefineDefault(TweakValue value) {
+    final TweakValue nextDefault() {
         if (group == null)
             throw new IllegalStateException("The default of the global tweak " + id + " is the one of its declaration: "
                     + "change it in the code");
-        if (value.sameAs(defaultValue))
+        TweakValue next = nextDefault;
+        if (next == null) {
+            next = defaultValue.copy();
+            nextDefault = next;
+        }
+        return next;
+    }
+
+    /**
+     * A new default for a tweak of a group, given by its object (a setter of the object called by the game), written
+     * in {@link #nextDefault()}: the value read follows it unless the value was tweaked (the tweaked value wins until
+     * reset; equal to the new default, it is the default again). Allocates nothing when the group is not listed by an
+     * engine in debug mode; there, the place reported becomes the caller outside of the engine.
+     */
+    final void redefineDefault(TweakValue next) {
+        if (next.sameAs(defaultValue))
             return;
 
+        Engine listing = group.engine();
+        if (listing != null && listing.config().getMode() == EEngineMode.DEBUG)
+            site = TweakKey.CaptureSite();
         TweakValue before = current();
-        site = TweakKey.CaptureSite();
-        defaultValue = value;
-        if (local != null && local.sameAs(value))
+        nextDefault = defaultValue;
+        defaultValue = next;
+        if (local != null && local.sameAs(next))
             local = null;
-        if (!current().sameAs(before))
+        // Compared before a listener may write the next default (which can be before)
+        boolean moved = !current().sameAs(before);
+        if (moved)
             callListeners(null);
         // The line of the file of the changes shows the new default, or goes
-        Engine listing = group.engine();
         if (listing != null)
             EngineTweaks.of(listing).changed(this);
     }

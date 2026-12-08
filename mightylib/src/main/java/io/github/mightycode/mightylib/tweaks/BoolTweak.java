@@ -40,7 +40,9 @@ public final class BoolTweak extends Tweak<BoolTweak> {
      * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
     public BoolTweak setDefault(boolean value) {
-        redefineDefault(TweakValue.OfInt(value ? 1 : 0));
+        TweakValue next = nextDefault();
+        next.i = value ? 1 : 0;
+        redefineDefault(next);
         return this;
     }
 

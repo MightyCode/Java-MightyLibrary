@@ -60,7 +60,12 @@ public final class Vector2Tweak extends Tweak<Vector2Tweak> {
      * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
      */
     public Vector2Tweak setDefault(float x, float y) {
-        redefineDefault(TweakValue.OfFloats(TweakFormat.CheckFinite(x, id()), TweakFormat.CheckFinite(y, id()), 0, 0));
+        TweakFormat.CheckFinite(x, id());
+        TweakFormat.CheckFinite(y, id());
+        TweakValue next = nextDefault();
+        next.x = x;
+        next.y = y;
+        redefineDefault(next);
         return this;
     }
 

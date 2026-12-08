@@ -86,7 +86,9 @@ public final class IntTweak extends Tweak<IntTweak> {
         if (value < min || value > max)
             throw new IllegalArgumentException("The default " + value + " of the tweak " + id() + " is outside "
                     + min + ".." + max);
-        redefineDefault(TweakValue.OfInt(value));
+        TweakValue next = nextDefault();
+        next.i = value;
+        redefineDefault(next);
         return this;
     }
 

@@ -93,7 +93,9 @@ public final class FloatTweak extends Tweak<FloatTweak> {
         if (value < min || value > max)
             throw new IllegalArgumentException("The default " + TweakFormat.Float(value) + " of the tweak " + id()
                     + " is outside " + TweakFormat.Float(min) + ".." + TweakFormat.Float(max));
-        redefineDefault(TweakValue.OfFloats(value, 0, 0, 0));
+        TweakValue next = nextDefault();
+        next.x = value;
+        redefineDefault(next);
         return this;
     }
 
