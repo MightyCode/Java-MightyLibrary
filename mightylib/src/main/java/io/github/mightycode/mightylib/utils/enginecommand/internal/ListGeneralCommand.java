@@ -22,6 +22,7 @@ public final class ListGeneralCommand {
         registry.register(new ServicesGenCom());
         registry.register(new EnginesGenCom());
         registry.register(new PhysicsGenCom());
+        registry.register(new TweakGenCom());
         registry.register(new ShadersGenCom());
         registry.register(new ColorSpaceGenCom());
         registry.register(new PictureGenCom());
