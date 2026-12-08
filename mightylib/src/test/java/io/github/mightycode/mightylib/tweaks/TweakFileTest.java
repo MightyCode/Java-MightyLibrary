@@ -159,6 +159,16 @@ class TweakFileTest {
     }
 
     @Test
+    void listenersCalledForTheValuesAppliedAtTheStart() throws IOException {
+        FloatTweak speed = Tweaks.floatValue("test:file.listen.speed", 15f);
+        float[] seen = new float[1];
+        speed.onChange(() -> seen[0] = speed.get());
+        writeFile("test:file.listen.speed = 20");
+        open();
+        assertEquals(20f, seen[0]);
+    }
+
+    @Test
     void globalDeclaredLaterTakesItsValue() throws IOException {
         writeFile("test:file.later.speed = 22");
         open();

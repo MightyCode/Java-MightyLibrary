@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.tweaks;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -31,9 +32,9 @@ public abstract class Tweak<S extends Tweak<S>> {
     private TweakValue local;
     // Final for a global; a tweak of a group takes a new default from its object (setDefault)
     TweakValue defaultValue;
-    private static final Runnable[] NO_LISTENER = new Runnable[0];
+    private static final Listener[] NO_LISTENER = new Listener[0];
     // Copied when a listener is added or removed: called by index, without allocation
-    private volatile Runnable[] listeners = NO_LISTENER;
+    private volatile Listener[] listeners = NO_LISTENER;
     private volatile String description = "";
 
     // Closed hierarchy: the handles of this package only
@@ -106,15 +107,19 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     /**
      * Calls the listener after each change of the value (command, code, reset, file), on the thread that changes it
-     * (the main thread of its engine), the new value readable by {@code get()}: for a value that asks a rebuild. A
-     * listener that throws is reported and the others are still called. A global tweak keeps its listeners for the
-     * whole process: an object that listens removes its listener when it ends ({@link #removeOnChange}).
+     * (the main thread of its engine), the new value readable by {@code get()}: for a value that asks a rebuild. For a
+     * global tweak, the listener belongs to the engine of the thread that adds it: it is called for the changes of
+     * that engine only (for every engine when added without engine), so that it never runs on the thread of another
+     * engine. A listener that throws is reported and the others are still called. A global tweak keeps its listeners
+     * for the whole process: an object that listens removes its listener when it ends ({@link #removeOnChange}).
      */
     public final S onChange(Runnable listener) {
         Objects.requireNonNull(listener, "listener");
+        Engine engine = group == null ? Engine.currentOrNull() : null;
+        Listener added = new Listener(listener, engine == null ? null : new WeakReference<>(engine));
         synchronized (this) {
-            Runnable[] grown = Arrays.copyOf(listeners, listeners.length + 1);
-            grown[grown.length - 1] = listener;
+            Listener[] grown = Arrays.copyOf(listeners, listeners.length + 1);
+            grown[grown.length - 1] = added;
             listeners = grown;
         }
         return self();
@@ -122,10 +127,10 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     /** Removes a listener added by {@link #onChange}; nothing for another. */
     public final synchronized void removeOnChange(Runnable listener) {
-        Runnable[] current = listeners;
+        Listener[] current = listeners;
         for (int i = 0; i < current.length; ++i) {
-            if (current[i] == listener) {
-                Runnable[] shorter = new Runnable[current.length - 1];
+            if (current[i].run == listener) {
+                Listener[] shorter = new Listener[current.length - 1];
                 System.arraycopy(current, 0, shorter, 0, i);
                 System.arraycopy(current, i + 1, shorter, i, current.length - i - 1);
                 listeners = shorter;
@@ -277,7 +282,7 @@ public abstract class Tweak<S extends Tweak<S>> {
         if (local != null && local.sameAs(value))
             local = null;
         if (!current().sameAs(before))
-            callListeners();
+            callListeners(null);
         // The line of the file of the changes shows the new default, or goes
         Engine listing = group.engine();
         if (listing != null)
@@ -285,30 +290,50 @@ public abstract class Tweak<S extends Tweak<S>> {
     }
 
     // Sets the value of the engine (a global) or of the object (a tweak of a group), from any thread: the file of the
-    // changes of the engine, at the start or at the declaration. The listeners are called, not the file
+    // changes of the engine, at the start or at the declaration. Neither the listeners nor the file: the caller holds
+    // locks, it calls the listeners once they are released (callListeners)
     final void applyFor(Engine engine, TweakValue value) {
         if (group != null)
             local = value.sameAs(defaultValue) ? null : value.copy();
         else
             EngineTweaks.of(engine).putSlot(index, value.sameAs(defaultValue) ? null : value.copy());
-        callListeners();
     }
 
     // engine: the engine whose values changed, null for a group not listed
     private void changed(Engine engine) {
-        callListeners();
+        callListeners(engine);
         if (engine != null)
             EngineTweaks.of(engine).changed(this);
     }
 
-    private void callListeners() {
-        Runnable[] current = listeners;
+    /**
+     * Calls the listeners after a change of the value of an engine: for a global, those of that engine and those
+     * added without engine; every listener of a tweak of a group (one object). Allocates nothing.
+     * @param engine the engine whose value changed, null for a tweak of a group
+     */
+    final void callListeners(Engine engine) {
+        Listener[] current = listeners;
         for (int i = 0; i < current.length; ++i) {
+            Listener listener = current[i];
+            if (group == null && listener.engine != null && listener.engine.get() != engine)
+                continue;
             try {
-                current[i].run();
+                listener.run.run();
             } catch (RuntimeException e) {
                 Logger.LogException("A listener of the tweak " + id + " failed", e);
             }
+        }
+    }
+
+    // A listener and the engine it belongs to, weakly (a listener never removed keeps no engine alive); null: every
+    // engine, or a tweak of a group
+    private static final class Listener {
+        final Runnable run;
+        final WeakReference<Engine> engine;
+
+        Listener(Runnable run, WeakReference<Engine> engine) {
+            this.run = run;
+            this.engine = engine;
         }
     }
 

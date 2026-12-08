@@ -196,12 +196,15 @@ final class TweakFile {
     /**
      * Applies the value of the file to the tweak just declared (or declared before the file was read): a global for
      * this engine, a tweak of a group of this engine for its object. Nothing without value in the file.
+     * The listeners are not called (the caller holds locks): at the start, the caller calls them once its locks are
+     * released; at the declaration, the tweak has none yet.
      * @param declared true at the declaration of the tweak (reported by a line), false at the start (reported together)
+     * @return true when a value was applied
      */
-    synchronized void apply(Tweak<?> tweak, boolean declared) {
+    synchronized boolean apply(Tweak<?> tweak, boolean declared) {
         Entry entry = entries.get(tweak.id());
         if (entry == null || entry.refused)
-            return;
+            return false;
 
         TweakValue value;
         try {
@@ -210,7 +213,7 @@ final class TweakFile {
             entry.refused = true;
             Logger.Warn(Logger.CATEGORY_TWEAKS, PATH + ": the value of " + tweak.id() + " is refused (" + e.getMessage()
                     + "), kept in the file");
-            return;
+            return false;
         }
 
         if (value.sameAs(tweak.defaultValue)) {
@@ -218,7 +221,7 @@ final class TweakFile {
             Logger.Info(Logger.CATEGORY_TWEAKS, PATH + ": " + tweak.id() + " = " + tweak.format(value)
                     + " is the default of the code (reported): its line is removed");
             write();
-            return;
+            return false;
         }
 
         tweak.applyFor(engine, value);
@@ -226,6 +229,7 @@ final class TweakFile {
         entries.put(tweak.id(), new Entry(tweak.id(), tweak.format(value), lineOf(tweak, value), false));
         if (declared && wasPending)
             Logger.Info(Logger.CATEGORY_TWEAKS, PATH + ": applied " + tweak.id() + " = " + tweak.format(value));
+        return true;
     }
 
     // After a change of a value of the engine, on its thread: its line follows the value

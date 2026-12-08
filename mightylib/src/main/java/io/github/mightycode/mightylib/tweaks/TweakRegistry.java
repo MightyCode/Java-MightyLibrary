@@ -30,19 +30,26 @@ final class TweakRegistry {
             T tweak = create.apply(new TweakKey(id, GLOBALS.size(), site));
             GLOBALS.add(tweak);
             BY_ID.put(id, tweak);
+            // Just made: no listener to call yet
             for (TweakFile file : FILES)
                 file.apply(tweak, true);
             return tweak;
         }
     }
 
-    // A file read at the start of its engine: the globals already declared take its values
+    // A file read at the start of its engine: the globals already declared take its values, their listeners of that
+    // engine called once the locks are released (a listener may declare, read or wait for another thread)
     static void Attach(TweakFile file) {
+        List<Tweak<?>> applied = new ArrayList<>();
         synchronized (LOCK) {
             FILES.add(file);
-            for (Tweak<?> tweak : GLOBALS)
-                file.apply(tweak, false);
+            for (Tweak<?> tweak : GLOBALS) {
+                if (file.apply(tweak, false))
+                    applied.add(tweak);
+            }
         }
+        for (Tweak<?> tweak : applied)
+            tweak.callListeners(file.engine());
     }
 
     static void Detach(TweakFile file) {

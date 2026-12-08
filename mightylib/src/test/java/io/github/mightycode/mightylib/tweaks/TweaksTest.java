@@ -89,6 +89,41 @@ class TweaksTest {
     }
 
     @Test
+    void listenerCalledForItsEngineOnly() throws InterruptedException {
+        FloatTweak size = Tweaks.floatValue("test:tweaks.engines.size", 1f);
+        AtomicInteger mine = new AtomicInteger();
+        AtomicInteger theirs = new AtomicInteger();
+        size.onChange(mine::incrementAndGet);
+
+        Throwable error = MainThreadTestAccess.onOtherEngine(() -> {
+            size.onChange(theirs::incrementAndGet);
+            size.set(2f);
+        });
+        assertNull(error);
+        assertEquals(0, mine.get(), "a change of another engine never runs a listener of this one");
+        assertEquals(1, theirs.get());
+
+        size.set(3f);
+        assertEquals(1, mine.get());
+        assertEquals(1, theirs.get(), "the other engine's listener stays on its engine");
+
+        AtomicInteger every = new AtomicInteger();
+        AtomicReference<Throwable> withoutEngine = new AtomicReference<>();
+        Thread thread = new Thread(() -> {
+            try {
+                size.onChange(every::incrementAndGet);
+            } catch (Throwable e) {
+                withoutEngine.set(e);
+            }
+        });
+        thread.start();
+        thread.join();
+        assertNull(withoutEngine.get());
+        size.reset();
+        assertEquals(1, every.get(), "a listener added without engine hears every engine");
+    }
+
+    @Test
     void boundsKeepTheValueInside() {
         FloatTweak speed = Tweaks.floatValue("test:tweaks.bounds.speed", 15f).range(0f, 40f).step(0.5f);
         speed.set(50f);

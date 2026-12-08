@@ -35,7 +35,7 @@ In debug mode, open the console and use the command `tweak` (developer level, ab
 
 A value out of its bounds is refused with the reason. Tab completes the identifiers, `true` and `false` and the
 constants of an enum. To rebuild something when a value changes (a texture of a new size), add a listener with
-[[api:Tweak#onChange|onChange]]: it runs after each change, on the main thread.
+[[api:Tweak#onChange|onChange]]: it runs after each change, on the main thread of the engine that added it.
 
 `tweak window` opens a window of its own, kept when the scene changes: a filter at the top (a part of the identifier
 or of the description), then one row by value, its control under its name: a checkbox for a boolean, a slider for a
