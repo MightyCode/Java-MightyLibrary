@@ -457,6 +457,10 @@ public final class Engine implements IView {
 
         @Override
         public <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory) {
+            // Read first: the lambda of computeIfAbsent is allocated at each call (attachments read at each frame)
+            Object attached = engine.attachments.get(type);
+            if (attached != null)
+                return type.cast(attached);
             return type.cast(engine.attachments.computeIfAbsent(type, key -> factory.get()));
         }
 

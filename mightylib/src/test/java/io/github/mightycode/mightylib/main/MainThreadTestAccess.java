@@ -30,6 +30,24 @@ public final class MainThreadTestAccess {
         return error[0];
     }
 
+    // Runs the code on a new thread bound to another engine, not started, whose main thread it plays, and waits for its
+    // end: what it throws is given back (null when nothing)
+    public static Throwable onOtherEngine(Runnable code) throws InterruptedException {
+        Engine engine = new Engine(new EngineConfig());
+        Throwable[] error = new Throwable[1];
+        Thread other = new Thread(() -> {
+            try (Engine.ThreadBinding ignored = Engine.bind(engine)) {
+                engine.mainThread().setCurrent();
+                code.run();
+            } catch (Throwable e) {
+                error[0] = e;
+            }
+        }, "MainThreadTestAccess-other-engine");
+        other.start();
+        other.join();
+        return error[0];
+    }
+
     // Runs the tasks posted to the main thread of the engine bound to the test thread
     public static void processAll() {
         Engine.current().mainThread().processAll();

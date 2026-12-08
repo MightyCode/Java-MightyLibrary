@@ -1,0 +1,238 @@
+package io.github.mightycode.mightylib.tweaks;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.utils.Logger;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A tweakable value: its identifier, type, default (written in the code), description, the place of its declaration
+ * and the value changed by the command {@code tweak} or by the code. A global tweak ({@link Tweaks}) is declared once
+ * for the process and keeps a value by engine: the engine of the thread reads its own, the default without engine.
+ * The handles of each type ({@link FloatTweak}...) read the value without allocation; this class gives what every
+ * type shares, the value as text included (the command, the file of the changes, a debug interface).
+ *
+ * @param <S> the type of the handle, given back by the methods that chain
+ */
+public abstract class Tweak<S extends Tweak<S>> {
+    private final String id;
+    private final ETweakType type;
+    private final String site;
+    // Number of a global tweak in the process: its slot in the values of each engine
+    private final int index;
+    final TweakValue defaultValue;
+    private static final Runnable[] NO_LISTENER = new Runnable[0];
+    // Copied when a listener is added or removed: called by index, without allocation
+    private volatile Runnable[] listeners = NO_LISTENER;
+    private volatile String description = "";
+
+    // Closed hierarchy: the handles of this package only
+    Tweak(TweakKey key, ETweakType type, TweakValue defaultValue) {
+        this.id = key.id;
+        this.index = key.index;
+        this.site = key.site;
+        this.type = type;
+        this.defaultValue = defaultValue;
+    }
+
+    // ---- Each type ----
+
+    abstract S self();
+
+    // The value as text, as the command shows it and the file keeps it, read back by parse
+    abstract String format(TweakValue value);
+
+    /**
+     * The value of the text, checked (bounds, constants of the enum).
+     * @throws IllegalArgumentException with a readable message when the text is refused
+     */
+    abstract TweakValue parse(String text);
+
+    // Words to propose for a value (true and false, constants of an enum), empty when any text goes
+    List<String> valueSuggestions() {
+        return Collections.emptyList();
+    }
+
+    // Bounds and step as text ("0..40 step 0.5", "a|b|c"), empty without
+    String constraintsText() {
+        return "";
+    }
+
+    // ---- Shared ----
+
+    /** The identifier: {@code namespace:path} for a global tweak. */
+    public final String id() {
+        return id;
+    }
+
+    public final ETweakType type() {
+        return type;
+    }
+
+    /**
+     * Where the tweak is declared, {@code File.java:42 (package.Class)}, for the reports of the changes; {@code null}
+     * when unknown.
+     */
+    public final String site() {
+        return site;
+    }
+
+    /** What the value does, for the command and the debug window; empty by default. */
+    public final String description() {
+        return description;
+    }
+
+    /** Sets the description shown by the command {@code tweak} and the debug window. */
+    public final S describe(String description) {
+        this.description = Objects.requireNonNull(description, "description");
+        return self();
+    }
+
+    /**
+     * Calls the listener after each change of the value (command, code, reset, file), on the thread that changes it
+     * (the main thread of its engine), the new value readable by {@code get()}: for a value that asks a rebuild. A
+     * listener that throws is reported and the others are still called. A global tweak keeps its listeners for the
+     * whole process: an object that listens removes its listener when it ends ({@link #removeOnChange}).
+     */
+    public final S onChange(Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        synchronized (this) {
+            Runnable[] grown = Arrays.copyOf(listeners, listeners.length + 1);
+            grown[grown.length - 1] = listener;
+            listeners = grown;
+        }
+        return self();
+    }
+
+    /** Removes a listener added by {@link #onChange}; nothing for another. */
+    public final synchronized void removeOnChange(Runnable listener) {
+        Runnable[] current = listeners;
+        for (int i = 0; i < current.length; ++i) {
+            if (current[i] == listener) {
+                Runnable[] shorter = new Runnable[current.length - 1];
+                System.arraycopy(current, 0, shorter, 0, i);
+                System.arraycopy(current, i + 1, shorter, i, current.length - i - 1);
+                listeners = shorter;
+                return;
+            }
+        }
+    }
+
+    /** True when the value read (the engine of the thread for a global) differs from the default of the code. */
+    public final boolean isChanged() {
+        return current() != defaultValue;
+    }
+
+    /** The value read, as text (the format of the command {@code tweak set}). */
+    public final String text() {
+        return format(current());
+    }
+
+    /** The default of the code, as text. */
+    public final String defaultText() {
+        return format(defaultValue);
+    }
+
+    /**
+     * Sets the value from its text, in the format of {@link #text()}: for a global, the value of the engine of the
+     * thread.
+     * @throws IllegalArgumentException when the text is refused (out of the bounds, unknown constant), with the reason
+     * @throws IllegalStateException for a global tweak without engine on the thread
+     */
+    public final void setText(String text) {
+        Objects.requireNonNull(text, "text");
+        // A text keeps its spaces; the other types read their words
+        assign(parse(type == ETweakType.STRING ? text : text.trim()));
+    }
+
+    /**
+     * Gives back the default of the code (for a global, to the engine of the thread; nothing without engine). Its
+     * listeners are called when the value changes.
+     */
+    public final void reset() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            return;
+
+        EngineTweaks state = EngineTweaks.of(engine);
+        if (state.slot(index) == null)
+            return;
+        state.dropSlot(index);
+        changed(engine);
+    }
+
+    /** The words proposed for a value: true and false, the constants of an enum; empty when any text goes. */
+    public final List<String> suggestions() {
+        return valueSuggestions();
+    }
+
+    /** The bounds and the step as text ({@code 0..40 step 0.5}), empty when none. */
+    public final String constraints() {
+        return constraintsText();
+    }
+
+    @Override
+    public final String toString() {
+        return id + " = " + text();
+    }
+
+    // ---- Values ----
+
+    // The value read: the slot of the engine of the thread, else the default. Allocates nothing
+    final TweakValue current() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            return defaultValue;
+        TweakValue slot = EngineTweaks.of(engine).slot(index);
+        return slot != null ? slot : defaultValue;
+    }
+
+    // The slot to change in place, made from the default at the first change; written must follow
+    final TweakValue writable() {
+        return EngineTweaks.of(requireEngine()).writableSlot(index, defaultValue);
+    }
+
+    // After a change of the slot given by writable: a slot back to the default is dropped, the listeners are called
+    final void written(TweakValue slot) {
+        Engine engine = requireEngine();
+        if (slot.sameAs(defaultValue))
+            EngineTweaks.of(engine).dropSlot(index);
+        changed(engine);
+    }
+
+    // Sets a value already checked; nothing when it is the value read
+    final void assign(TweakValue value) {
+        if (current().sameAs(value))
+            return;
+        TweakValue slot = writable();
+        slot.setFrom(value);
+        written(slot);
+    }
+
+    private Engine requireEngine() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            throw new IllegalStateException("The tweak " + id + " keeps a value by engine: change it on the thread "
+                    + "of an engine (its main thread, in a scene or a command); without engine it reads its default");
+        return engine;
+    }
+
+    private void changed(Engine engine) {
+        Runnable[] current = listeners;
+        for (int i = 0; i < current.length; ++i) {
+            try {
+                current[i].run();
+            } catch (RuntimeException e) {
+                Logger.LogException("A listener of the tweak " + id + " failed", e);
+            }
+        }
+        EngineTweaks.of(engine).changed(this);
+    }
+
+    final int index() {
+        return index;
+    }
+}
