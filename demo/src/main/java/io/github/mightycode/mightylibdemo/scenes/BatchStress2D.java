@@ -119,7 +119,7 @@ public class BatchStress2D extends Scene {
     public void launch(String[] args) {
         setClearColor(30, 30, 40, 1f);
         area = context().getWindow().getInfo().getVirtualSizeCopy();
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         DemoCamera.free(this);
 
         spriteMaterial = new Material("texture2D").setMainTexture(TILESET);

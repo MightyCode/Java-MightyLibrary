@@ -40,7 +40,7 @@ public class SVGScene extends Scene {
 
     @Override
     public void launch(String[] args) {
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.1f, 0.11f, 0.14f, 1f);
 

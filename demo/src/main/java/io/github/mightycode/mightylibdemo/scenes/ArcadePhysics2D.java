@@ -105,7 +105,7 @@ public class ArcadePhysics2D extends Scene {
         setClearColor(0.08f, 0.08f, 0.1f);
         context().getMouseManager().setCursor(true);
         // Not DemoCamera.free: the player uses the arrows; the camera shows the whole room in units of the game
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         camera2D().setZoomReference(EDirection.LeftUp);
         camera2D().setZoomLevel(ZOOM);
         camera2D().setPos(new Vector2f(0, 0));

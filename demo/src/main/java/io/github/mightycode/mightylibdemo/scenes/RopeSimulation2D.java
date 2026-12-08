@@ -244,7 +244,7 @@ public class RopeSimulation2D extends Scene {
 
         /// SCENE INFORMATION ///
 
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
 
         textCurrentState = new Text();
         textCurrentState.setReferenceCamera(hudCamera);

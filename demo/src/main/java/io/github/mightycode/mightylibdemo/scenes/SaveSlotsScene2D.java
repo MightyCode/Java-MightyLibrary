@@ -88,7 +88,7 @@ public class SaveSlotsScene2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.15f, 0.17f, 0.2f);
         playerData = engine().playerData();

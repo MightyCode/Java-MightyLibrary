@@ -67,7 +67,7 @@ public class BatchRenderers2D extends Scene {
     public void launch(String[] args) {
         setClearColor(52, 189, 235, 1f);
         modeAtLaunch = engine().batch2DMode();
-        hudCamera = camera2D().copy();
+        hudCamera = screenCamera2D();
         freeCamera = DemoCamera.free(this);
 
         mapRenderer = new LayersTileMapRenderer("texture2D", false);

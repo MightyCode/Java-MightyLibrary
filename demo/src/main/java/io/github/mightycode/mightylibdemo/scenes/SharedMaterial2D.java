@@ -120,7 +120,7 @@ public class SharedMaterial2D extends Scene {
             blendLabels.add(label(14, new Vector2f(715 + i * 113, 232)).setText(modes[i].name()));
         }
 
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         help = label(20, new Vector2f(640, 20));
         help.setReferenceCamera(hud);
         help.setText("T : texture of the shared material   B : its blend mode   ESC : menu");

@@ -43,7 +43,7 @@ public class TwoEnginesScene extends Scene {
     public void launch(String[] args) {
         DemoCamera.free(this);
         setClearColor(0.1f, 0.12f, 0.18f);
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
 
         help = text(new Vector2f(40, 40), 26, hud).setText(HELP);
         state = text(new Vector2f(40, 160), 26, hud);
