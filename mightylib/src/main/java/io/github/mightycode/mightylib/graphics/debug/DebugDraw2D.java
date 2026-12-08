@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.graphics.debug;
 
+import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -27,16 +29,18 @@ import java.util.Objects;
 /**
  * Drawings for debugging, asked from anywhere in the code of a view (IView.debugDraw), without renderer: lines,
  * polylines, rectangles, circles, crosses, arrows, texts, in the coordinates of the world (the 2D camera of the view)
- * or of the screen (EDebugSpace), widths in pixels of the screen. Drawn over everything at the end of the display of
- * the view (before its final pass), in its 2D batch; each lives one frame by default (asked again at each frame; with
+ * or of the screen (EDebugSpace, the screen camera of the view), widths and text sizes in pixels of the window:
+ * readable whatever the scale of the virtual scene. Drawn over everything at the end of the display of the view, after
+ * its final pass, on the window at its resolution in the image rectangle (in gamma), in its 2D batch; each lives one
+ * frame by default (asked again at each frame; with
  * several ticks of update in a frame, only those of the last tick are drawn), or
  * as long as its IDebugLifetime says (DebugLifetimes), or until its handle is removed. Dropped when the scene is left
  * or the window closed. Off with the switch of the engine (DebugDraws). Main thread.
  */
 public final class DebugDraw2D {
-    // Default width of the lines, pixels of the screen
+    // Default width of the lines, pixels of the window
     public static final float DEFAULT_WIDTH = 1f;
-    // Default size of the texts: height of a line in pixels of the screen (SCREEN), world units (WORLD)
+    // Default size of the texts: height of a line in pixels of the window
     public static final float DEFAULT_TEXT_SIZE = 16f;
     // Length of the head of an arrow, in widths of its line (at least ARROW_HEAD_MIN pixels)
     private static final float ARROW_HEAD_WIDTHS = 6f;
@@ -54,6 +58,7 @@ public final class DebugDraw2D {
     private Material textMaterial;
     private String textTexture;
     private final Matrix4f matrix = new Matrix4f();
+    private final Vector2i size = new Vector2i();
     private final Vector4f bounds = new Vector4f();
     private final Vector4f glyph = new Vector4f();
     private final CharacterQuads characters = new CharacterQuads();
@@ -176,7 +181,7 @@ public final class DebugDraw2D {
         return text(EDebugSpace.WORLD, x, y, text, color, DEFAULT_TEXT_SIZE, DebugLifetimes.oneFrame());
     }
 
-    /** size: the height of a line, pixels of the screen (SCREEN) or world units (WORLD). */
+    /** size: the height of a line, pixels of the window (WORLD and SCREEN). */
     public DebugDrawHandle text(EDebugSpace space, float x, float y, String text, Color4f color, float size,
                                 IDebugLifetime lifetime) {
         Objects.requireNonNull(text, "text");
@@ -252,9 +257,10 @@ public final class DebugDraw2D {
 
     private void drawAll(DrawBatch2D batch) {
         if (lineMaterial == null) {
-            lineMaterial = new Material(EngineResources.COLOR_SHAPE_2D);
-            circleMaterial = new Material(EngineResources.CIRCLE_2D);
-            textMaterial = new Material(EngineResources.COLORED_TEXT);
+            // Drawn on the window, which is not sRGB: the colors are written as given
+            lineMaterial = new Material(EngineResources.COLOR_SHAPE_2D).setColorSpace(ERenderColorSpace.GAMMA);
+            circleMaterial = new Material(EngineResources.CIRCLE_2D).setColorSpace(ERenderColorSpace.GAMMA);
+            textMaterial = new Material(EngineResources.COLORED_TEXT).setColorSpace(ERenderColorSpace.GAMMA);
             lineMaterial.retain();
             circleMaterial.retain();
             textMaterial.retain();
@@ -262,7 +268,9 @@ public final class DebugDraw2D {
 
         Camera world = view.camera2D();
         Camera screen = screenCamera();
-        Vector2i size = view.context().getWindow().getInfo().getVirtualSizeRef();
+        // Pixels of the target: the viewport (the image rectangle of the window after the final pass)
+        GLContext context = GLContext.current();
+        size.set(context.viewportWidth(), context.viewportHeight());
         float worldPixel = worldPerPixel(world, size);
         float screenPixel = worldPerPixel(screen, size);
         Resources resources = view.engine().resources();
@@ -283,7 +291,7 @@ public final class DebugDraw2D {
                     drawCircle(batch, i, camera);
                     break;
                 case DebugDrawQueue.TEXT:
-                    drawText(batch, i, camera, font);
+                    drawText(batch, i, camera, font, pixel);
                     break;
                 default:
                     drawLines(batch, i, camera, pixel);
@@ -297,7 +305,7 @@ public final class DebugDraw2D {
         return view.screenCamera2D();
     }
 
-    // World units covered by a pixel of the virtual size along x, through the camera
+    // Units of the camera covered by a pixel of the target (size in pixels) along x
     private float worldPerPixel(Camera camera, Vector2i size) {
         ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), matrix);
         float x = matrix.m00() * size.x * 0.5f, y = matrix.m01() * size.y * 0.5f;
@@ -408,13 +416,14 @@ public final class DebugDraw2D {
     }
 
     // The characters of the text as quads of the atlas of the font, tinted by its color
-    private void drawText(DrawBatch2D batch, int i, Camera camera, FontFace font) {
+    // The characters of the text, its line height in pixels of the target (pixel: units of the camera per pixel)
+    private void drawText(DrawBatch2D batch, int i, Camera camera, FontFace font, float pixel) {
         int state = batch.state(textMaterial, camera);
         if (state < 0)
             return;
 
         float lineHeight = (float) font.getFontFile().getLineHeight();
-        float scale = lineHeight > 0 ? queue.width(i) / lineHeight : 1f;
+        float scale = lineHeight > 0 ? queue.width(i) * pixel / lineHeight : 1f;
         characters.batch = batch;
         characters.state = state;
         characters.color = queue.color(i);

@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
+import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -38,7 +40,7 @@ class ScaleModeGLTest {
     }
 
     // The background and one virtual pixel of another color, drawn on the virtual scene
-    public static final class MarkScene extends Scene {
+    public static class MarkScene extends Scene {
         final Vector2f mouse = new Vector2f();
         boolean mouseInView;
 
@@ -67,6 +69,61 @@ class ScaleModeGLTest {
             clearScissor();
             setAndDisplayRealScene();
         }
+    }
+
+    // Debug drawings kept until removed: a horizontal line of 1 pixel on the screen, one in the world, a text of
+    // 32 pixels
+    public static final class DebugScene extends MarkScene {
+        @Override
+        public void launch(String[] args) {
+            super.launch(args);
+            // At 100.25 virtual pixels: 230.5 pixels of the window, the center of the line 230
+            debugDraw().line(EDebugSpace.SCREEN, 100, 100.25f, 200, 100.25f, RED, 1, DebugLifetimes.untilRemoved());
+            debugDraw().line(EDebugSpace.WORLD, 300, 150.25f, 400, 150.25f, RED, 1, DebugLifetimes.untilRemoved());
+            debugDraw().text(EDebugSpace.SCREEN, 300, 30, "HH", GREEN, 32, DebugLifetimes.untilRemoved());
+        }
+    }
+
+    static final Color4f RED = new Color4f(1f, 0f, 0f, 1f);
+    static final Color4f GREEN = new Color4f(0f, 1f, 0f, 1f);
+
+    // The lines of this column of this color
+    private static int rowsOf(CapturedImage image, int x, int color, int fromY, int toY) {
+        int rows = 0;
+        for (int y = fromY; y < toY; ++y) {
+            if ((image.rgb(x, y) & 0xFFFFFF) == color)
+                ++rows;
+        }
+        return rows;
+    }
+
+    @Test
+    void theDebugDrawingsAreDrawnAtTheResolutionOfTheWindow(SceneRunner runner) {
+        runner.start(DebugScene::new).untilLoaded();
+        runner.frames(3);
+        CapturedImage image = runner.capture();
+
+        // One pixel of the window, not a block of 2 x 2: on the screen and in the world
+        int screenX = 20 + 2 * 150, worldX = 20 + 2 * 350;
+        assertEquals(1, rowsOf(image, screenX, 0xFF0000, 200, 260), "screen line");
+        assertEquals(0xFF0000, image.rgb(screenX, 230) & 0xFFFFFF, "screen line at 230");
+        assertEquals(1, rowsOf(image, worldX, 0xFF0000, 300, 360), "world line");
+        assertEquals(0xFF0000, image.rgb(worldX, 330) & 0xFFFFFF, "world line at 330");
+
+        // The text: its letters at most 32 pixels of the window high (64 if it were scaled with the image)
+        int top = Integer.MAX_VALUE, bottom = -1;
+        for (int y = 0; y < 300; ++y) {
+            for (int x = 600; x < 760; ++x) {
+                int rgb = image.rgb(x, y);
+                if (((rgb >> 8) & 0xFF) > 200 && ((rgb >> 16) & 0xFF) < 80) {
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                }
+            }
+        }
+        assertTrue(bottom >= 0, "text drawn");
+        int height = bottom - top + 1;
+        assertTrue(height >= 12 && height <= 32, "text of " + height + " pixels of the window");
     }
 
     private static void assertColor(int expected, int actual, String where) {

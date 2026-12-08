@@ -76,8 +76,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     }
 
     /**
-     * The debug drawings of the view: drawn over it at the end of its display (before the final pass of
-     * setAndDisplayRealScene), dropped when its window closes.
+     * The debug drawings of the view: drawn over it at the end of its display (after the final pass of
+     * setAndDisplayRealScene, at the resolution of the window), dropped when its window closes.
      */
     @Override
     public final DebugDraw2D debugDraw() {
@@ -297,8 +297,6 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     }
 
     protected final void setAndDisplayRealScene() {
-        // The debug drawings over the view, on its virtual scene
-        drawDebug();
         scRenderer.unbindFrameBuff();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
@@ -306,6 +304,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         windowContext.getWindow().beginFinalPass();
 
         scRenderer.display();
+        // The debug drawings over the image, at the resolution of the window (viewport of the image)
+        drawDebug();
     }
 
     /**

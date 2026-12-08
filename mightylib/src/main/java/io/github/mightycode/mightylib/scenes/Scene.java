@@ -207,8 +207,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     }
 
     /**
-     * The debug drawings of the scene: drawn over it at the end of its display (before the final pass of
-     * setAndDisplayRealScene), dropped when the scene is left.
+     * The debug drawings of the scene: drawn over it at the end of its display (after the final pass of
+     * setAndDisplayRealScene, at the resolution of the window), dropped when the scene is left.
      */
     @Override
     public final DebugDraw2D debugDraw() {
@@ -520,8 +520,6 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the window again and display the virtual scene on it, scaled
     protected final void setAndDisplayRealScene(){
-        // The debug drawings over the scene, on its virtual scene
-        drawDebug();
         scRenderer.unbindFrameBuff();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
@@ -529,6 +527,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         mainContext.getWindow().beginFinalPass();
 
         scRenderer.display();
+        // The debug drawings over the image, at the resolution of the window (viewport of the image)
+        drawDebug();
     }
 
     /**
