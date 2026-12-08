@@ -369,6 +369,7 @@ public final class ArcadeWorld2D {
                     .put("contacts", contacts)
                     .put("dropping", body.isDroppingThrough())
                     .put("blocksActors", body.blocksActors)
+                    .put("pushable", body.pushable)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
                     .put("restitution", body.restitution)

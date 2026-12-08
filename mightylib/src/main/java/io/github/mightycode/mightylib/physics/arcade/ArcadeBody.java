@@ -306,6 +306,23 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Whether an actor that walks into this blocking actor pushes it (a crate): the pusher and everything in front of
+     * it move by the same pixel, or nothing does (a wall in front stops them all). Pushed sideways only: an actor
+     * stands on a pushable body and is stopped under it. False by default.
+     */
+    public boolean isPushable() {
+        return pushable;
+    }
+
+    /** Sets whether the actors push this body; true also makes it block the actors ({@link #setBlocksActors}). */
+    public ArcadeBody setPushable(boolean pushable) {
+        this.pushable = pushable;
+        if (pushable)
+            blocksActors = true;
+        return this;
+    }
+
     /** Object of the game attached to this body (its entity), {@code null} by default. */
     public Object userData() {
         return userData;
