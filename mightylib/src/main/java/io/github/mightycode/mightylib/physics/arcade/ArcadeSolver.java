@@ -1,0 +1,622 @@
+package io.github.mightycode.mightylib.physics.arcade;
+
+import java.util.Arrays;
+import java.util.List;
+
+// The step of an ArcadeWorld2D, in order: carriers chosen, kinematic solids moved (pushing and carrying the actors),
+// actors moved (pushing the pushable ones, carrying their riders), contacts probed, events given to the listener.
+//
+// Every move is one pixel on one axis, all or nothing: the mover and what it must push (its group) are checked
+// first, then moved together by the same pixel, then the riders of the group are carried by the same pixel, the front
+// ones first. A body never blocks one that already overlaps it (only the pixel that enters a body or a cell is
+// tested): a body placed inside a wall, or crushed into a solid, gets out freely.
+//
+// Allocation free once its arrays are large enough: searches and groups are stacks in reused arrays.
+final class ArcadeSolver {
+    private static final int X = 0;
+    private static final int Y = 1;
+
+    private final ArcadeWorld2D world;
+    private final List<ArcadeBody> bodies;
+    private final ArcadeEvents events;
+
+    // Bodies found by the searches, used as a stack: a search appends after the ones of its callers, which drop
+    // theirs (truncate) once done
+    private ArcadeBody[] found = new ArcadeBody[32];
+    private int foundCount;
+    // Bodies checked able to move in the current one-pixel move, in the order they were checked
+    private ArcadeBody[] group = new ArcadeBody[32];
+    private int groupCount;
+    // Actors a kinematic solid could not push in its current pixel: crushed if it goes on
+    private ArcadeBody[] crushed = new ArcadeBody[8];
+    private int crushedCount;
+
+    private int moveMark;
+    private int checkMark;
+    private int searchMark;
+    private boolean stuckIncompressible;
+
+    // What refused the last move of an actor: a body, or the cell (blockingColumn, blockingRow) when null
+    private ArcadeBody blockingBody;
+    private int blockingColumn;
+    private int blockingRow;
+
+    // Read at the start of each step
+    private IArcadeGrid grid;
+    private float pixelsPerUnit;
+
+    ArcadeSolver(ArcadeWorld2D world, List<ArcadeBody> bodies, ArcadeEvents events) {
+        this.world = world;
+        this.bodies = bodies;
+        this.events = events;
+    }
+
+    void step(float seconds) {
+        grid = world.grid();
+        pixelsPerUnit = world.pixelsPerUnit();
+
+        for (int i = 0; i < bodies.size(); ++i)
+            chooseCarrier(bodies.get(i));
+
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            if (body.role() == EArcadeRole.KINEMATIC)
+                stepKinematic(body, seconds);
+        }
+
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            if (body.role() == EArcadeRole.ACTOR)
+                stepActor(body, seconds);
+        }
+
+        for (int i = 0; i < bodies.size(); ++i)
+            updateContacts(bodies.get(i));
+    }
+
+    // ---- Carriers ----
+
+    // The body an actor rides during this step, among the ones whose top its bottom touches: the one it rode in the
+    // previous step if it still stands on it (two platforms that cross keep their riders), else the first one in the
+    // order of the world
+    private void chooseCarrier(ArcadeBody body) {
+        ArcadeBody previous = body.carrier;
+        body.carrier = null;
+        if (body.role() != EArcadeRole.ACTOR)
+            return;
+
+        int start = searchEntering(body, Y, 1);
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody other = found[i];
+            if (!carries(other) || body.ignores(other))
+                continue;
+
+            if (body.carrier == null)
+                body.carrier = other;
+            if (other == previous) {
+                body.carrier = other;
+                break;
+            }
+        }
+        truncate(start);
+    }
+
+    // Whether actors stand on this body (and ride it)
+    private static boolean carries(ArcadeBody body) {
+        return body.blocksActors || (body.role() == EArcadeRole.KINEMATIC && body.oneWay);
+    }
+
+    // ---- Kinematic solids ----
+
+    private void stepKinematic(ArcadeBody body, float seconds) {
+        body.remainderX += body.velocityX * pixelsPerUnit * seconds + body.pendingX;
+        body.remainderY += body.velocityY * pixelsPerUnit * seconds + body.pendingY;
+        body.pendingX = 0;
+        body.pendingY = 0;
+
+        int moveX = Math.round(body.remainderX);
+        body.remainderX -= moveX;
+        int signX = Integer.signum(moveX);
+        for (int left = moveX; left != 0; left -= signX) {
+            if (!moveKinematic(body, X, signX)) {
+                body.remainderX = 0;
+                break;
+            }
+        }
+
+        int moveY = Math.round(body.remainderY);
+        body.remainderY -= moveY;
+        int signY = Integer.signum(moveY);
+        for (int left = moveY; left != 0; left -= signY) {
+            if (!moveKinematic(body, Y, signY)) {
+                body.remainderY = 0;
+                break;
+            }
+        }
+    }
+
+    // One pixel of a kinematic solid, pushing the actors it enters; false when an incompressible actor stops it.
+    // An actor it cannot push is crushed: the solid goes on through it.
+    private boolean moveKinematic(ArcadeBody solid, int axis, int sign) {
+        ++moveMark;
+        ++checkMark;
+        groupCount = 0;
+        crushedCount = 0;
+        stuckIncompressible = false;
+
+        int start = searchEntering(solid, axis, sign);
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody actor = found[i];
+            if (actor.role() != EArcadeRole.ACTOR || !pushes(solid, actor, axis, sign))
+                continue;
+
+            int groupStart = groupCount;
+            if (!canMove(actor, axis, sign, true, 1)) {
+                dropGroupAfter(groupStart);
+                crushed = append(crushed, crushedCount++, actor);
+            }
+        }
+        truncate(start);
+
+        if (stuckIncompressible) {
+            groupCount = 0;
+            crushedCount = 0;
+            return false;
+        }
+
+        moveGroup(solid, axis, sign);
+        for (int i = 0; i < crushedCount; ++i) {
+            events.crush(crushed[i], solid);
+            crushed[i] = null;
+        }
+        crushedCount = 0;
+        return true;
+    }
+
+    // Whether a kinematic solid pushes this actor it enters
+    private static boolean pushes(ArcadeBody solid, ArcadeBody actor, int axis, int sign) {
+        if (solid.oneWay)
+            return axis == Y && sign < 0 && !actor.ignores(solid);
+        return solid.blocksActors;
+    }
+
+    // ---- Actors ----
+
+    private void stepActor(ArcadeBody body, float seconds) {
+        float gravityX = world.gravityX();
+        float gravityY = world.gravityY();
+        body.velocityX += gravityX * body.gravityScale * seconds;
+        body.velocityY += gravityY * body.gravityScale * seconds;
+
+        body.remainderX += body.velocityX * pixelsPerUnit * seconds;
+        int moveX = Math.round(body.remainderX);
+        body.remainderX -= moveX;
+        if (!moveActor(body, X, moveX) && body.velocityX != 0) {
+            // Against what blocks it after its move (arrived exactly there, or already there): a hit now
+            int sign = body.velocityX > 0 ? 1 : -1;
+            if (isBlocked(body, X, sign))
+                block(body, X, sign);
+        }
+
+        body.remainderY += body.velocityY * pixelsPerUnit * seconds;
+        int moveY = Math.round(body.remainderY);
+        body.remainderY -= moveY;
+        if (!moveActor(body, Y, moveY) && body.velocityY != 0) {
+            int sign = body.velocityY > 0 ? 1 : -1;
+            if (isBlocked(body, Y, sign))
+                block(body, Y, sign);
+        }
+    }
+
+    // Moves the actor pixel by pixel; returns whether it was blocked (hit, speed of the axis stopped or bounced)
+    private boolean moveActor(ArcadeBody body, int axis, int pixels) {
+        int sign = Integer.signum(pixels);
+        for (int left = pixels; left != 0; left -= sign) {
+            ++moveMark;
+            if (!movePixel(body, axis, sign)) {
+                block(body, axis, sign);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // One pixel of an actor with its group, then its riders; false (nothing moved) when blocked
+    private boolean movePixel(ArcadeBody body, int axis, int sign) {
+        ++checkMark;
+        groupCount = 0;
+        blockingBody = null;
+        if (!canMove(body, axis, sign, false, 0)) {
+            groupCount = 0;
+            return false;
+        }
+
+        moveGroup(null, axis, sign);
+        return true;
+    }
+
+    // Whether the actor would be blocked by a move of one pixel (nothing moves)
+    private boolean isBlocked(ArcadeBody body, int axis, int sign) {
+        ++moveMark;
+        ++checkMark;
+        groupCount = 0;
+        blockingBody = null;
+        boolean blocked = !canMove(body, axis, sign, false, 0);
+        groupCount = 0;
+        return blocked;
+    }
+
+    private void block(ArcadeBody body, int axis, int sign) {
+        if (axis == X) {
+            hit(body, sign > 0 ? EArcadeSide.RIGHT : EArcadeSide.LEFT, body.velocityX);
+            body.remainderX = 0;
+            body.velocityX = body.speedAfterHit(body.velocityX);
+        } else {
+            hit(body, sign > 0 ? EArcadeSide.BOTTOM : EArcadeSide.TOP, body.velocityY);
+            body.remainderY = 0;
+            body.velocityY = body.speedAfterHit(body.velocityY);
+        }
+    }
+
+    // A hit on a side not touched at the end of the previous step becomes an event
+    private void hit(ArcadeBody body, EArcadeSide side, float velocity) {
+        if (!body.isTouching(side))
+            events.hit(body, side, Math.abs(velocity), blockingBody, blockingBody == null ? blockingColumn : 0,
+                    blockingBody == null ? blockingRow : 0);
+    }
+
+    // ---- One-pixel moves ----
+
+    // Whether the actor can move by one pixel with what it must push, which joins the group (after it, in the order
+    // checked). Pushed by a kinematic solid (byKinematic), an actor pushes every blocking actor it enters; otherwise
+    // it pushes the pushable ones, horizontally only. Going up, it always pushes its riders. Remembered for the
+    // current check (checkMark).
+    private boolean canMove(ArcadeBody body, int axis, int sign, boolean byKinematic, int depth) {
+        if (body.checkMark == checkMark)
+            return body.checkResult;
+
+        body.checkMark = checkMark;
+        body.checkResult = false;
+        boolean movable = body.moveMark != moveMark && canMoveUnchecked(body, axis, sign, byKinematic, depth);
+        body.checkResult = movable;
+        if (movable)
+            group = append(group, groupCount++, body);
+        else if (body.incompressible)
+            stuckIncompressible = true;
+        return movable;
+    }
+
+    private boolean canMoveUnchecked(ArcadeBody body, int axis, int sign, boolean byKinematic, int depth) {
+        if (gridBlocks(body, axis, sign)) {
+            if (depth == 0)
+                blockingBody = null;
+            return false;
+        }
+
+        boolean up = axis == Y && sign < 0;
+        boolean movable = true;
+        int start = searchEntering(body, axis, sign);
+        for (int i = start; i < foundCount && movable; ++i) {
+            ArcadeBody other = found[i];
+            if (other.role() == EArcadeRole.KINEMATIC) {
+                movable = !blocksActor(other, body, axis, sign);
+            } else {
+                boolean rider = up && other.carrier == body;
+                if (!rider && !blocksActor(other, body, axis, sign))
+                    continue;
+
+                if (rider || byKinematic || (axis == X && other.pushable))
+                    movable = canMove(other, axis, sign, byKinematic, depth + 1);
+                else
+                    movable = false;
+            }
+
+            if (!movable && depth == 0)
+                blockingBody = other;
+        }
+        truncate(start);
+        return movable;
+    }
+
+    // Whether this body blocks an actor that enters it by one pixel
+    private static boolean blocksActor(ArcadeBody other, ArcadeBody actor, int axis, int sign) {
+        if (other.oneWay)
+            return axis == Y && sign > 0 && !actor.ignores(other);
+        return other.blocksActors;
+    }
+
+    // The group checked can move: the mover (a kinematic solid, or null) and the group move by one pixel, then the
+    // riders of all of them are carried, the front ones first
+    private void moveGroup(ArcadeBody mover, int axis, int sign) {
+        int riders = foundCount;
+        ++searchMark;
+        if (mover != null)
+            findRiders(mover);
+        for (int i = 0; i < groupCount; ++i)
+            findRiders(group[i]);
+        sortFrontFirst(riders, axis, sign);
+
+        if (mover != null)
+            shift(mover, axis, sign);
+        for (int i = 0; i < groupCount; ++i) {
+            shift(group[i], axis, sign);
+            group[i] = null;
+        }
+        groupCount = 0;
+
+        for (int i = riders; i < foundCount; ++i) {
+            ArcadeBody rider = found[i];
+            if (rider.moveMark == moveMark)
+                continue;
+
+            ++checkMark;
+            groupCount = 0;
+            if (canMove(rider, axis, sign, false, 1))
+                moveGroup(null, axis, sign);
+            else
+                groupCount = 0;
+        }
+        truncate(riders);
+    }
+
+    private void shift(ArcadeBody body, int axis, int sign) {
+        if (axis == X)
+            body.x += sign;
+        else
+            body.y += sign;
+        body.moveMark = moveMark;
+    }
+
+    // Appends the riders of the carrier not listed yet (searchMark): actors that chose it and stand on it
+    private void findRiders(ArcadeBody carrier) {
+        if (!carries(carrier))
+            return;
+
+        int start = searchEntering(carrier, Y, -1);
+        int kept = start;
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody rider = found[i];
+            if (rider.carrier == carrier && rider.searchMark != searchMark && rider.moveMark != moveMark) {
+                rider.searchMark = searchMark;
+                found[kept++] = rider;
+            }
+        }
+        truncate(kept);
+    }
+
+    // Sorts found[from..] so that the body furthest in the direction of the move comes first (then in the order of
+    // the world): a rider is never stopped by one behind it that has not moved yet
+    private void sortFrontFirst(int from, int axis, int sign) {
+        for (int i = from + 1; i < foundCount; ++i) {
+            ArcadeBody body = found[i];
+            int j = i - 1;
+            while (j >= from && isBefore(body, found[j], axis, sign)) {
+                found[j + 1] = found[j];
+                --j;
+            }
+            found[j + 1] = body;
+        }
+    }
+
+    private static boolean isBefore(ArcadeBody a, ArcadeBody b, int axis, int sign) {
+        int frontA = (axis == X ? a.x : a.y) * sign;
+        int frontB = (axis == X ? b.x : b.y) * sign;
+        if (frontA != frontB)
+            return frontA > frontB;
+        return a.index < b.index;
+    }
+
+    // Forgets the members of the group from this place (an actor that could not be pushed): they are checked again
+    // if another one needs them
+    private void dropGroupAfter(int place) {
+        for (int i = place; i < groupCount; ++i) {
+            group[i].checkMark = checkMark - 1;
+            group[i] = null;
+        }
+        groupCount = place;
+    }
+
+    // ---- Searches ----
+
+    // Appends to found the bodies of the world entered by a move of the body by one pixel (overlapping the strip of
+    // pixels in front of it, not overlapping the body already), in the order of the world; returns where they start
+    private int searchEntering(ArcadeBody body, int axis, int sign) {
+        int left;
+        int top;
+        int right;
+        int bottom;
+        if (axis == X) {
+            left = sign > 0 ? body.x + body.width : body.x - 1;
+            right = left + 1;
+            top = body.y;
+            bottom = body.y + body.height;
+        } else {
+            top = sign > 0 ? body.y + body.height : body.y - 1;
+            bottom = top + 1;
+            left = body.x;
+            right = body.x + body.width;
+        }
+
+        int start = foundCount;
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody other = bodies.get(i);
+            if (other != body && overlaps(other, left, top, right, bottom)
+                    && !overlaps(other, body.x, body.y, body.x + body.width, body.y + body.height))
+                found = append(found, foundCount++, other);
+        }
+        return start;
+    }
+
+    private static boolean overlaps(ArcadeBody body, int left, int top, int right, int bottom) {
+        return body.x < right && body.x + body.width > left && body.y < bottom && body.y + body.height > top;
+    }
+
+    private static boolean overlaps(ArcadeBody a, ArcadeBody b) {
+        return overlaps(a, b.x, b.y, b.x + b.width, b.y + b.height);
+    }
+
+    private void truncate(int count) {
+        Arrays.fill(found, count, foundCount, null);
+        foundCount = count;
+    }
+
+    private static ArcadeBody[] append(ArcadeBody[] array, int index, ArcadeBody body) {
+        ArcadeBody[] target = index < array.length ? array : Arrays.copyOf(array, array.length * 2);
+        target[index] = body;
+        return target;
+    }
+
+    // ---- Contacts ----
+
+    private void updateContacts(ArcadeBody body) {
+        boolean wasOnGround = body.isOnGround();
+        body.ground = null;
+        if (body.role() != EArcadeRole.ACTOR) {
+            body.contacts = 0;
+            return;
+        }
+
+        int contacts = 0;
+        if (touches(body, X, -1))
+            contacts |= 1 << EArcadeSide.LEFT.ordinal();
+        if (touches(body, X, 1))
+            contacts |= 1 << EArcadeSide.RIGHT.ordinal();
+        if (touches(body, Y, -1))
+            contacts |= 1 << EArcadeSide.TOP.ordinal();
+        if (touches(body, Y, 1))
+            contacts |= 1 << EArcadeSide.BOTTOM.ordinal();
+
+        body.contacts = contacts;
+        if (body.isOnGround() != wasOnGround)
+            events.ground(body, !wasOnGround);
+
+        endDrops(body);
+    }
+
+    // Whether something blocks the side of the actor one pixel away (a pushable body too); the first body under it
+    // becomes its ground
+    private boolean touches(ArcadeBody body, int axis, int sign) {
+        boolean touching = false;
+        int start = searchEntering(body, axis, sign);
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody other = found[i];
+            if (blocksActor(other, body, axis, sign)) {
+                touching = true;
+                if (axis == Y && sign > 0)
+                    body.ground = other;
+                break;
+            }
+        }
+        truncate(start);
+        return touching || gridBlocks(body, axis, sign);
+    }
+
+    // ---- Drop through ----
+
+    boolean startDropThrough(ArcadeBody body) {
+        grid = world.grid();
+        boolean dropping = false;
+        if (oneWayCellUnder(body)) {
+            body.dropGrid = true;
+            body.dropLine = body.y + body.height;
+            dropping = true;
+        }
+
+        int start = searchEntering(body, Y, 1);
+        for (int i = start; i < foundCount; ++i) {
+            ArcadeBody other = found[i];
+            if (other.oneWay && !body.ignores(other)) {
+                body.dropBodies = append(body.dropBodies, body.dropBodyCount++, other);
+                dropping = true;
+            }
+        }
+        truncate(start);
+        return dropping;
+    }
+
+    // The drop through the cells ends once the body left their line or stands above none of them; through a body,
+    // once the body neither overlaps nor touches it
+    private void endDrops(ArcadeBody body) {
+        if (body.dropGrid && (body.y + body.height != body.dropLine || !oneWayCellUnder(body)))
+            body.dropGrid = false;
+
+        int kept = 0;
+        for (int i = 0; i < body.dropBodyCount; ++i) {
+            ArcadeBody other = body.dropBodies[i];
+            boolean near = other.inWorld && (overlaps(body, other) || (other.y == body.y + body.height
+                    && other.x < body.x + body.width && other.x + other.width > body.x));
+            body.dropBodies[i] = null;
+            if (near)
+                body.dropBodies[kept++] = other;
+        }
+        body.dropBodyCount = kept;
+    }
+
+    // Whether a one-way cell starts just under the bottom of the body
+    private boolean oneWayCellUnder(ArcadeBody body) {
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return false;
+
+        int size = cells.cellSize();
+        int entered = body.y + body.height - cells.originY();
+        if (Math.floorMod(entered, size) != 0)
+            return false;
+
+        int row = Math.floorDiv(entered, size);
+        int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
+        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
+        for (int column = firstColumn; column <= lastColumn; ++column) {
+            if (cells.cell(column, row) == EArcadeCell.ONE_WAY)
+                return true;
+        }
+        return false;
+    }
+
+    // ---- Grid ----
+
+    // Whether a cell of the grid blocks a move of the body by one pixel. A cell blocks only the pixel that enters it.
+    // A one-way cell blocks only a body that goes down onto its top, unless the body drops through that line.
+    private boolean gridBlocks(ArcadeBody body, int axis, int sign) {
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return false;
+
+        int size = cells.cellSize();
+        if (axis == X) {
+            int entered = (sign > 0 ? body.x + body.width : body.x - 1) - cells.originX();
+            if (Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
+                return false;
+
+            int column = Math.floorDiv(entered, size);
+            int firstRow = Math.floorDiv(body.y - cells.originY(), size);
+            int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size);
+            for (int row = firstRow; row <= lastRow; ++row) {
+                if (cells.cell(column, row) == EArcadeCell.SOLID)
+                    return blockedBy(column, row);
+            }
+            return false;
+        }
+
+        int entered = (sign > 0 ? body.y + body.height : body.y - 1) - cells.originY();
+        if (Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
+            return false;
+
+        int row = Math.floorDiv(entered, size);
+        int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
+        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
+        boolean oneWayBlocks = sign > 0 && !(body.dropGrid && body.y + body.height == body.dropLine);
+        for (int column = firstColumn; column <= lastColumn; ++column) {
+            EArcadeCell kind = cells.cell(column, row);
+            if (kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
+                return blockedBy(column, row);
+        }
+        return false;
+    }
+
+    private boolean blockedBy(int column, int row) {
+        blockingColumn = column;
+        blockingRow = row;
+        return true;
+    }
+}

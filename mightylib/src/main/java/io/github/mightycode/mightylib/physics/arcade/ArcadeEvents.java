@@ -8,6 +8,7 @@ final class ArcadeEvents {
     private static final int HIT = 0;
     private static final int LAND = 1;
     private static final int LEAVE_GROUND = 2;
+    private static final int CRUSH = 3;
 
     private static final EArcadeSide[] SIDES = EArcadeSide.values();
 
@@ -31,6 +32,11 @@ final class ArcadeEvents {
 
     void ground(ArcadeBody body, boolean landed) {
         add(landed ? LAND : LEAVE_GROUND, body);
+    }
+
+    void crush(ArcadeBody body, ArcadeBody solid) {
+        int index = add(CRUSH, body);
+        others[index] = solid;
     }
 
     private int add(int type, ArcadeBody body) {
@@ -68,6 +74,9 @@ final class ArcadeEvents {
                     break;
                 case LEAVE_GROUND:
                     listener.onLeaveGround(bodies[i]);
+                    break;
+                case CRUSH:
+                    listener.onCrush(bodies[i], others[i]);
                     break;
                 default:
                     // No other type

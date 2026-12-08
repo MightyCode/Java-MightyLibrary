@@ -1,7 +1,10 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import java.util.Arrays;
+
 /**
- * An axis-aligned box of an {@link ArcadeWorld2D}, created by its world ({@link ArcadeWorld2D#createActor}).
+ * An axis-aligned box of an {@link ArcadeWorld2D}, created by its world: an actor moved by the physics
+ * ({@link ArcadeWorld2D#createActor}) or a kinematic solid moved by the code ({@link ArcadeWorld2D#createKinematic}).
  * <p>
  * Its position is an integer number of physics pixels (top left corner, y grows downward) plus a remainder below one
  * pixel kept from step to step; its size is an integer number of physics pixels. Every value of the API is in units
@@ -33,16 +36,44 @@ public final class ArcadeBody {
     private Object userData;
     private String name;
 
+    // Settings of the collisions between bodies
+    boolean blocksActors;
+    boolean pushable;
+    boolean incompressible;
+    boolean oneWay;
+
+    // Kinematic: displacement asked by moveBy or moveTo for the next step, in physics pixels
+    float pendingX;
+    float pendingY;
+
+    // Place in the list of the bodies of the world (order of the steps and of the searches)
+    int index;
+    // Body this one rides during the current step (chosen at its start), null for none
+    ArcadeBody carrier;
+    // Body under this one at the end of the last step, null for a cell or nothing
+    ArcadeBody ground;
+
     // Sides touched at the end of the last step (bits of EArcadeSide ordinals)
     int contacts;
     // Drop through the one-way cells whose top is on the line dropLine (bottom of the body when asked)
-    boolean dropping;
+    boolean dropGrid;
     int dropLine;
+    // Drop through these one-way bodies, until it neither overlaps nor touches them
+    ArcadeBody[] dropBodies = new ArcadeBody[2];
+    int dropBodyCount;
+
+    // Marks of the solver: moved by the current one-pixel move, checked by the current check (and its result)
+    int moveMark;
+    int checkMark;
+    boolean checkResult;
+    // Mark of the current search, to list a body once
+    int searchMark;
 
     ArcadeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height) {
         this.world = world;
         this.role = role;
-        this.gravityScale = 1;
+        this.gravityScale = role == EArcadeRole.ACTOR ? 1 : 0;
+        this.blocksActors = role == EArcadeRole.KINEMATIC;
         setSize(width, height);
         setPosition(x, y);
     }
@@ -147,6 +178,37 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Kinematic solid: moves by this displacement, in units, at the next step, pushing and carrying the actors
+     * (added to its velocity and to the other displacements asked before the step).
+     * @throws IllegalStateException for an actor (moved by the physics)
+     */
+    public ArcadeBody moveBy(float dx, float dy) {
+        requireKinematic("moveBy");
+        float ppu = world.pixelsPerUnit();
+        pendingX += dx * ppu;
+        pendingY += dy * ppu;
+        return this;
+    }
+
+    /**
+     * Kinematic solid: moves to this top left corner, in units, at the next step, pushing and carrying the actors
+     * (a path given by the code: a moving platform). Replaces the displacements asked before the step.
+     * @throws IllegalStateException for an actor (moved by the physics)
+     */
+    public ArcadeBody moveTo(float x, float y) {
+        requireKinematic("moveTo");
+        float ppu = world.pixelsPerUnit();
+        pendingX = x * ppu - (this.x + remainderX);
+        pendingY = y * ppu - (this.y + remainderY);
+        return this;
+    }
+
+    private void requireKinematic(String method) {
+        if (role != EArcadeRole.KINEMATIC)
+            throw new IllegalStateException(method + " moves a kinematic solid, not an actor: " + this);
+    }
+
     // ---- Velocity ----
 
     /** Horizontal velocity, in units per second. */
@@ -218,6 +280,32 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Whether a kinematic solid that pushes this actor against something it cannot cross stops (true), or goes on
+     * through the actor, which is crushed ({@link IArcadeListener#onCrush}, false, the default).
+     */
+    public boolean isIncompressible() {
+        return incompressible;
+    }
+
+    public ArcadeBody setIncompressible(boolean incompressible) {
+        this.incompressible = incompressible;
+        return this;
+    }
+
+    /**
+     * Whether the actors are blocked by this body and stand on it (carried when it moves): true by default for a
+     * kinematic solid, false for an actor (a crate, a block that the player stands on, sets it).
+     */
+    public boolean blocksActors() {
+        return blocksActors;
+    }
+
+    public ArcadeBody setBlocksActors(boolean blocksActors) {
+        this.blocksActors = blocksActors;
+        return this;
+    }
+
     /** Object of the game attached to this body (its entity), {@code null} by default. */
     public Object userData() {
         return userData;
@@ -264,6 +352,14 @@ public final class ArcadeBody {
     }
 
     /**
+     * The body this one stands on at the end of the last step (a moving platform, a crate), {@code null} when it
+     * stands on a cell of the grid or on nothing.
+     */
+    public ArcadeBody ground() {
+        return ground;
+    }
+
+    /**
      * Whether this side (left or right) touches something at the end of the last step.
      * @throws IllegalArgumentException for the top or the bottom
      */
@@ -275,18 +371,36 @@ public final class ArcadeBody {
     }
 
     /**
-     * Lets the body fall through the one-way cells it stands on now (a drop asked by the player): they no longer
-     * block it until it left their top line. Does nothing if it stands on no one-way cell (on a solid one, in the
-     * air) or is not in its world.
-     * @return whether the body stands on a one-way cell and will drop through it
+     * Lets the body fall through the one-way cells and bodies it stands on now (a drop asked by the player): the cells
+     * no longer block it until it left their top line, the bodies until it neither overlaps nor touches them. Does
+     * nothing if it stands on nothing one-way (on a solid cell, in the air) or is not in its world.
+     * @return whether the body stands on something one-way and will drop through it
      */
     public boolean dropThrough() {
-        return inWorld && world.startDropThrough(this);
+        return inWorld && world.solver().startDropThrough(this);
     }
 
-    /** Whether the body drops through the one-way cells it stood on ({@link #dropThrough}). */
+    /** Whether the body drops through the one-way cells or bodies it stood on ({@link #dropThrough}). */
     public boolean isDroppingThrough() {
-        return dropping;
+        return dropGrid || dropBodyCount > 0;
+    }
+
+    // Whether this body drops through that one-way body
+    boolean ignores(ArcadeBody other) {
+        for (int i = 0; i < dropBodyCount; ++i) {
+            if (dropBodies[i] == other)
+                return true;
+        }
+        return false;
+    }
+
+    void forgetContacts() {
+        contacts = 0;
+        ground = null;
+        carrier = null;
+        dropGrid = false;
+        Arrays.fill(dropBodies, 0, dropBodyCount, null);
+        dropBodyCount = 0;
     }
 
     // ---- Physics ----

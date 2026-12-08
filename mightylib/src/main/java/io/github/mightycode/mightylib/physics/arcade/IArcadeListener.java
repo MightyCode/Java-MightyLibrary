@@ -29,4 +29,15 @@ public interface IArcadeListener {
     default void onLeaveGround(ArcadeBody body) {
         // Nothing by default
     }
+
+    /**
+     * A kinematic solid pushed an actor against something it cannot cross (a wall, another solid) and went on through
+     * it: the actor now overlaps the solid, which ignores it until they are apart (the game kills the player, or lets
+     * it out). Never for an incompressible actor, which stops the solid instead ({@link ArcadeBody#setIncompressible}).
+     * @param body  the actor crushed
+     * @param solid the kinematic solid that crushed it
+     */
+    default void onCrush(ArcadeBody body, ArcadeBody solid) {
+        // Nothing by default
+    }
 }
