@@ -50,6 +50,7 @@ public class GUIWidgetsScene extends Scene {
 
     private FloatTweening travel;
     private Shaking2D shaking;
+    private final Vector2f shake = new Vector2f();
 
     private ISoundSource ambience;
     private boolean ambienceConfigured;
@@ -216,7 +217,10 @@ public class GUIWidgetsScene extends Scene {
         clear();
 
         float size = squareSize();
-        Vector2f shake = shaking == null ? new Vector2f() : shaking.value();
+        if (shaking == null)
+            shake.zero();
+        else
+            shaking.value(shake);
 
         track.display();
 
