@@ -4,6 +4,10 @@ import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.tweaks.BoolTweak;
+import io.github.mightycode.mightylib.tweaks.TweakGroup;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 
@@ -25,6 +29,10 @@ import java.util.Objects;
  * world moved there is followed without a tick of delay), by the fixed duration of a tick
  * ({@link GameTime#FixedDeltaTime()}): the camera moves at the pace of the world it follows. The component owns the
  * position of its camera; the rotation of the camera is ignored. Allocates nothing per tick.
+ * <p>
+ * Its settings are tweakable values of a group {@code follow_camera} (command {@code tweak}): {@code smoothing},
+ * {@code dead_zone}, {@code offset} and {@code bounds} (the bounds given kept or not); the setters give their defaults,
+ * a value tweaked wins until reset, and is taken at the next tick. {@link #unload()} closes the group.
  */
 public final class FollowCamera2DComponent implements IUpdatable {
     // The time set covers 90 % of the gap: exp(-time / tau) = 0.1
@@ -33,9 +41,11 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Camera2D camera;
 
     private ICameraTarget2D target;
-    private final Vector2f offset = new Vector2f();
-    private float deadZoneWidth, deadZoneHeight;
-    private float smoothingX, smoothingY;
+    private final TweakGroup tweaks;
+    private final Vector2Tweak offset;
+    private final Vector2Tweak deadZone;
+    private final Vector2Tweak smoothing;
+    private final BoolTweak boundsKept;
 
     private boolean bounded;
     private float minX, minY, maxX, maxY;
@@ -57,6 +67,15 @@ public final class FollowCamera2DComponent implements IUpdatable {
     /** Follows nothing until a target is given: the camera stays where it is. */
     public FollowCamera2DComponent(Camera2D camera) {
         this.camera = Objects.requireNonNull(camera, "camera");
+        tweaks = Tweaks.group("follow_camera");
+        smoothing = tweaks.vector2Value("smoothing", 0f, 0f)
+                .describe("Seconds to cover 90 % of the gap to the target, per axis (0: stuck to it)");
+        deadZone = tweaks.vector2Value("dead_zone", 0f, 0f)
+                .describe("Rectangle centered on the view where the target moves the camera not, in parts of the view");
+        offset = tweaks.vector2Value("offset", 0f, 0f)
+                .describe("Added to the point of the target, in units of the world");
+        boundsKept = tweaks.boolValue("bounds", true)
+                .describe("The view stays in the bounds given by the game");
         camera.getViewCenter(center);
         rest(center);
         aim.set(center);
@@ -89,12 +108,12 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     /** Added to the point of the target, in units of the world: (0, -2) shows more above the target. */
     public FollowCamera2DComponent setOffset(float x, float y) {
-        offset.set(x, y);
+        offset.setDefault(x, y);
         return this;
     }
 
     public Vector2f getOffset(Vector2f out) {
-        return out.set(offset);
+        return offset.get(out);
     }
 
     /**
@@ -102,8 +121,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
      * move while the aimed point stays in it, and moves so that the point stays on its border otherwise.
      */
     public FollowCamera2DComponent setDeadZone(float width, float height) {
-        deadZoneWidth = part(width, "width");
-        deadZoneHeight = part(height, "height");
+        deadZone.setDefault(part(width, "width"), part(height, "height"));
         return this;
     }
 
@@ -113,8 +131,14 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return value;
     }
 
-    public float getDeadZoneWidth() { return deadZoneWidth; }
-    public float getDeadZoneHeight() { return deadZoneHeight; }
+    /** The width of the dead zone in parts of the view, a tweaked value kept between 0 and 1. */
+    public float getDeadZoneWidth() { return clampPart(deadZone.x()); }
+    /** The height of the dead zone in parts of the view, a tweaked value kept between 0 and 1. */
+    public float getDeadZoneHeight() { return clampPart(deadZone.y()); }
+
+    private static float clampPart(float value) {
+        return value >= 0f ? Math.min(value, 1f) : 0f;
+    }
 
     /** The same smoothing on both axes, see {@link #setSmoothing(float, float)}. */
     public FollowCamera2DComponent setSmoothing(float seconds) {
@@ -126,8 +150,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
      * exponential decay, the same whatever the duration of the ticks); 0, the default: the camera sticks to it.
      */
     public FollowCamera2DComponent setSmoothing(float secondsX, float secondsY) {
-        smoothingX = time(secondsX);
-        smoothingY = time(secondsY);
+        smoothing.setDefault(time(secondsX), time(secondsY));
         return this;
     }
 
@@ -137,8 +160,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return seconds;
     }
 
-    public float getSmoothingX() { return smoothingX; }
-    public float getSmoothingY() { return smoothingY; }
+    /** The smoothing of the width in seconds, a tweaked value below 0 read as 0. */
+    public float getSmoothingX() { return Math.max(smoothing.x(), 0f); }
+    /** The smoothing of the height in seconds, a tweaked value below 0 read as 0. */
+    public float getSmoothingY() { return Math.max(smoothing.y(), 0f); }
 
     /**
      * The room the view stays in, in units of the world (rotation ignored): on an axis where the room is smaller than
@@ -166,6 +191,11 @@ public final class FollowCamera2DComponent implements IUpdatable {
     /** Bounds were given (and not cleared). */
     public boolean hasBounds() {
         return bounded;
+    }
+
+    /** The view stays in the bounds now: bounds given, and kept by the tweakable value {@code bounds}. */
+    public boolean isBounded() {
+        return bounded && boundsKept.get();
     }
 
     public float getMinX() { return minX; }
@@ -232,12 +262,12 @@ public final class FollowCamera2DComponent implements IUpdatable {
         }
 
         readAim();
-        goal.x = outOfDeadZone(aim.x, center.x, deadZoneWidth * camera.getViewWidth() * 0.5f);
-        goal.y = outOfDeadZone(aim.y, center.y, deadZoneHeight * camera.getViewHeight() * 0.5f);
+        goal.x = outOfDeadZone(aim.x, center.x, getDeadZoneWidth() * camera.getViewWidth() * 0.5f);
+        goal.y = outOfDeadZone(aim.y, center.y, getDeadZoneHeight() * camera.getViewHeight() * 0.5f);
         bound(goal);
 
-        center.x = smooth(center.x, goal.x, smoothingX, time);
-        center.y = smooth(center.y, goal.y, smoothingY, time);
+        center.x = smooth(center.x, goal.x, getSmoothingX(), time);
+        center.y = smooth(center.y, goal.y, getSmoothingY(), time);
         bound(center);
 
         if (camera.isPixelSnapped()) {
@@ -278,7 +308,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     // A center kept in the bounds, for the size of the view now
     private void bound(Vector2f point) {
-        if (!bounded)
+        if (!isBounded())
             return;
         point.x = bound(point.x, minX, maxX, camera.getViewWidth());
         point.y = bound(point.y, minY, maxY, camera.getViewHeight());
@@ -309,7 +339,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     private void readAim() {
         target.position(aim);
-        aim.add(offset);
+        aim.add(offset.x(), offset.y());
     }
 
     // The center that keeps the aimed point at most halfSize away from it
@@ -358,6 +388,14 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return camera;
     }
 
+    /** The tweakable settings of the component. */
+    public TweakGroup tweaks() {
+        return tweaks;
+    }
+
+    /** Closes the group of its tweakable values (listed by the command {@code tweak} until then). */
     @Override
-    public void unload() {}
+    public void unload() {
+        tweaks.close();
+    }
 }
