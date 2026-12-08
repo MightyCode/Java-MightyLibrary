@@ -265,6 +265,22 @@ class ArcadeWorld2DTest {
     }
 
     @Test
+    void removedBodyIsNoLongerAGround() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1000).setGrid(room());
+        ArcadeBody crate = world.createActor(0, 0, 8, 8).setPushable(true);
+        ArcadeBody stone = world.createActor(0, -20, 8, 8);
+
+        steps(world, 60, TICK);
+        assertSame(crate, stone.ground());
+        assertTrue(world.remove(crate));
+        assertNull(stone.ground(), "no ground out of the world, even before the next step");
+
+        steps(world, 60, TICK);
+        assertNull(stone.ground());
+        assertTrue(stone.isOnGround(), "fell onto the floor");
+    }
+
+    @Test
     void gridOriginAndOutside() {
         ArrayArcadeGrid grid = new ArrayArcadeGrid(4, 1, 16).fill(0, 0, 4, 1, EArcadeCell.SOLID).setOrigin(-5, 40);
         ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1000).setGrid(grid);

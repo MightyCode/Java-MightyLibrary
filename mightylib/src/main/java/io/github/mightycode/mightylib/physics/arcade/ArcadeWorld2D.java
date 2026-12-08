@@ -231,7 +231,8 @@ public final class ArcadeWorld2D {
 
     /**
      * Takes a body out of the world (an object picked up): no longer stepped nor colliding, its state kept, its
-     * contacts forgotten. Does nothing for a body not in the world.
+     * contacts forgotten; it is no longer the {@link ArcadeBody#ground} of the bodies standing on it (their contacts
+     * follow at the next step). Does nothing for a body not in the world.
      * @return whether the body was in the world
      */
     public boolean remove(ArcadeBody body) {
@@ -244,6 +245,11 @@ public final class ArcadeWorld2D {
         body.inWorld = false;
         body.forgetContacts();
         solver.removed(body);
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody other = bodies.get(i);
+            if (other.ground == body)
+                other.ground = null;
+        }
         // The bodies that rode it or dropped through it forget it at the next step
         return true;
     }
