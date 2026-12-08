@@ -144,8 +144,8 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 Absent. Historia en a (dont une partie à défi). Service générique : déclaration, progression, déblocage, enregistrement local (`PlayerData`), notification à l'écran ; point d'accroche pour une plateforme (Steam, « Intégrations plateformes ») plus tard.
 
 ## Historia sur un jar temporaire
-Le jeu, projet Maven séparé (`C:\Autres\Projet\Historia-Sight-Vision`) sur le modèle de `manual/getting-started` : parent `mightylib-game-parent`, moteur installé dans le dépôt Maven local par `mvn install` (temporaire, jusqu'à « Distribution et versions »), tests avec le kit.
-- À préparer : dépôt git du jeu, `pom.xml`, licences de ses ressources (packs de tuiles et d'effets) notées dans le projet du jeu.
+Le jeu, projet Maven séparé (`C:\Autres\Projet\Historia-Sight-Vision` ; sa création, git, Maven et IntelliJ, sur le jar du moteur : `current.md`), moteur installé dans le dépôt Maven local par `mvn install` (temporaire, jusqu'à « Distribution et versions »), tests avec le kit.
+- À préparer : licences de ses ressources (packs de tuiles et d'effets) notées dans le projet du jeu.
 - Tranche verticale puis production (`06-besoins-moteur.md`, partie 2) ; chaque manque du moteur qu'il montre va dans le point concerné.
 - Il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 
