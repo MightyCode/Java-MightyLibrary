@@ -48,10 +48,6 @@
             <artifactId>joml</artifactId>
         </dependency>
         <dependency>
-            <groupId>org.jbox2d</groupId>
-            <artifactId>jbox2d-library</artifactId>
-        </dependency>
-        <dependency>
             <groupId>com.raylabz</groupId>
             <artifactId>opensimplex</artifactId>
         </dependency>

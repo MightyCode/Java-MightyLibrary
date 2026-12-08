@@ -29,7 +29,6 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.shape}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.terrain}</li>
  * <li>{@link io.github.mightycode.mightylib.network}</li>
- * <li>{@link io.github.mightycode.mightylib.physics}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
@@ -46,16 +45,11 @@
 // The resources of the engine (assets/mightylib/) need no "opens": ClasspathSource looks up the folder
 // "assets/mightylib" (package "assets", not a package of any module, so not encapsulated) then reads it as a path
 // (folder or jar file system), never through the module.
-// jbox2d.library is an automatic module in the public API, required transitive on purpose (docs/later.md)
-@SuppressWarnings("requires-transitive-automatic")
 module io.github.mightycode.mightylib {
     // In the public API (signatures): readable by the modules that read the engine
     requires transitive java.desktop;
     requires transitive org.joml;
     requires transitive org.json;
-    // Automatic module, named after its jar (no module name of its own: see docs/later.md); in the public API
-    // (physics.B2Utils: Vec2, Contact)
-    requires transitive jbox2d.library;
     // Annotations only (statuses of the API), optional at run time and at the compilation of a game; transitive as
     // they annotate exported types (-Xlint:exports), as JUnit 5 does
     requires static transitive org.apiguardian.api;
@@ -115,7 +109,6 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.main.monitors;
     exports io.github.mightycode.mightylib.main.utils;
     exports io.github.mightycode.mightylib.network;
-    exports io.github.mightycode.mightylib.physics;
     exports io.github.mightycode.mightylib.physics.arcade;
     exports io.github.mightycode.mightylib.physics.collision;
     exports io.github.mightycode.mightylib.physics.tweenings;

@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
-import io.github.mightycode.mightylibdemo.scenes.platformer2d.PlatformerBox2D;
 
 import java.util.List;
 import java.util.Locale;
@@ -13,8 +12,8 @@ import java.util.function.Supplier;
 /**
  * The scenes of the demo, registered by DemoPlugin like the scenes of a real game: what the command scene and the
  * menu offer. A new scene of the demo is added here (a test checks that none is missing).
- * Identifier: the class name relative to this package, in lower case (demo:scene2d, demo:platformer2d.platformerbox2d),
- * so "scene Scene2D" and "scene platformer2d.PlatformerBox2D" work.
+ * Identifier: the class name relative to this package, in lower case (demo:scene2d, demo:sub.myscene for a scene
+ * sub.MyScene of a sub-package), so "scene Scene2D" and "scene sub.MyScene" work.
  */
 public final class DemoScenes {
     static final class Entry<T extends Scene> {
@@ -47,7 +46,6 @@ public final class DemoScenes {
             scene(BatchRenderers2D.class, BatchRenderers2D::new, "The renderers that go through the 2D batch: wrapped texts, a tile map larger than the screen under a moving camera (only the visible tiles are written), animations and the debug renderers (nodes, graph, matrix). M changes the mode of the batch to compare the pictures; the camera follows a path until Space stops it or you move it (Z Q S D, arrows, right drag, wheel)."),
             scene(BatchStress2D.class, BatchStress2D::new, "Measure of the 2D drawing: N textured and colored rectangles, turning, or after F the seven vector shapes of the engine mixed, or after F again a mix like in a game (animated slimes and tiles of one atlas, shapes with strokes, texts). Page Up doubles N, Page Down halves it, M changes the mode of the 2D batch, O sorts the draws by state; the render time and the draw calls are shown."),
             scene(ViewCulling2D.class, ViewCulling2D::new, "The view culling of the 2D draws: a world twenty screens large filled with every batched renderer, a camera to move (Z Q S D, arrows, right drag), zoom (wheel, + -) and turn (Q E). C turns the culling off and on, I reduces its test zone by 200 pixels, B draws the box of each draw, F freezes the boxes of the views; the counters show the draws tested, culled and without box."),
-            scene(Box2D.class, Box2D::new, "Physics with JBox2D: bodies and shapes in a world, with a camera that moves, zooms and drags."),
             scene(CollisionGridScene2D.class, CollisionGridScene2D::new, "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
             scene(CommandsScene2D.class, CommandsScene2D::new, "A scene with its own command, spawn, that creates shapes. Open the console with the key left of 1 and try: spawn 3 --color red"),
             scene(ConsoleFeedScene.class, ConsoleFeedScene::new, "Writes a line of every type in the console at a regular pace, to try scrolling, filters and selection while the log moves."),
@@ -70,7 +68,6 @@ public final class DemoScenes {
             scene(MultiWindowScene.class, MultiWindowScene::new, "Several windows: a dialog that blocks the main one, a tool window and a second context with its own scene."),
             scene(NetworkScene2D.class, NetworkScene2D::new, "A TCP server and its client in the same game, on localhost and a free port: C sends a message from the client, V from the server, and the log shows what each side received."),
             scene(PathfindingScene2D.class, PathfindingScene2D::new, "Graph, Dijkstra and A*: paint walls with the mouse, move the start and the end, and see the shortest path."),
-            scene(PlatformerBox2D.class, PlatformerBox2D::new, "A platformer: a player controlled on JBox2D physics."),
             scene(PreloadScene.class, PreloadScene::new, "Loads the next scene in advance while this one runs, so Enter switches with a short loading screen."),
             scene(ReducedGraphScene2D.class, ReducedGraphScene2D::new, "ReducedGraph: the graph of the free cells of a grid reduced to its intersections (white), the cells between two of them drawn as one colored link. Paint or erase walls with the left click, the reduced graph is built again."),
             scene(Reference3D.class, Reference3D::new, "Reference scene of the image tests, do not change it without generating its references again: lit cubes, a Phong material and a texture, still. WASD moves the camera, TAB frees the look."),
@@ -107,7 +104,7 @@ public final class DemoScenes {
     }
 
     /**
-     * The class name relative to the package of the scenes (platformer2d.PlatformerBox2D), the full name for a class
+     * The class name relative to the package of the scenes (sub.MyScene), the full name for a class
      * outside of it: the name shown by the menu and the key of the dates of SceneHistory.
      */
     public static String RelativeName(Class<?> type) {

@@ -56,8 +56,8 @@ Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour fa
 - Temps : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
 
 ### Unité du monde (à trancher au début du point, avec `/planification-ml`)
-Aujourd'hui 1 unité du monde 2D = 1 pixel virtuel, en dur (`Camera2D.updateProjection` : `ortho` sur la taille virtuelle ; tailles en pixels : `setSizePix`, `setSizeToTexture`, tuiles de `TileMapRenderer`) ; `B2Utils.setB2ToEngineVector` est une échelle **statique globale** (un seul monde possible ; seul `PlatformerBox2D` l'utilise). Suffit à un pixel-art (comme Godot, Bevy), mais pas aux mètres que veut Box2D (objets mobiles de 0,1 à 10 m), ni à des images de résolutions différentes (images HD d'un mod).
-- Cible : trois échelles séparées, défaut 1 (rien ne change pour l'existant). **Caméra** : dans `current.md` (« Affichage au pixel près »). **Image** : taille d'un sprite en unités = pixels / PPU, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut du projet sinon), comme Unity. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; reste Box2D : unités par mètre propres à chaque monde (fin du statique de `B2Utils`).
+Aujourd'hui 1 unité du monde 2D = 1 pixel virtuel, en dur (`Camera2D.updateProjection` : `ortho` sur la taille virtuelle ; tailles en pixels : `setSizePix`, `setSizeToTexture`, tuiles de `TileMapRenderer`). Suffit à un pixel-art (comme Godot, Bevy), mais pas aux mètres que veut une physique de corps rigides (Box2D : objets mobiles de 0,1 à 10 m), ni à des images de résolutions différentes (images HD d'un mod).
+- Cible : trois échelles séparées, défaut 1 (rien ne change pour l'existant). **Caméra** : dans `current.md` (« Affichage au pixel près »). **Image** : taille d'un sprite en unités = pixels / PPU, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut du projet sinon), comme Unity. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; les corps rigides auront aussi des unités par mètre propres à chaque monde.
 - GUI et console restent en pixels virtuels (espace écran).
 - 3D : unité déjà libre (perspective, modèles dans leurs unités) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet), le PPU donnant la taille d'un sprite ou d'un texte posé dans un monde 3D (`Game3D2D`). Rien à changer en 3D.
 - À fixer au plus tard avant l'API Lua des entités (les distances du gameplay s'y figent) ; lien avec l'affichage au pixel près (`current.md`) et « Tailles automatiques ».
@@ -150,7 +150,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\Historia-Sight-Vision` ; sa cr�
 - Il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 
 ## Physique 2D : corps rigides et suites (arcade de base : `physics/arcade`)
-- Constat : JBox2D 2.2.1.1 non maintenu, sans nom de module (module automatique `jbox2d.library`) (seulement `physics/B2Utils`, `Box2D`, `platformer2d`). Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), en `float`, pour des tests de recouvrement ; la physique arcade ne s'en sert pas (positions entières). `physics/B2Utils` (conversions JBox2D) n'a pas de test.
+- Constat : aucune physique de corps rigides dans le moteur. Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), en `float`, pour des tests de recouvrement ; la physique arcade ne s'en sert pas (positions entières).
 
 ### Physique arcade : suites, selon les besoins
 La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles, traversables, solides cinématiques, passagers, poussables, attaches, écrasement, écouteur, commande `physics`). Restent, quand un jeu les demande :
@@ -164,7 +164,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles,
 
 ### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
 Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
-- Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher en refaisant `Box2D` avec chacun.
+- Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher par une scène de démo de corps rigides refaite avec chacun.
 - Coexistence avec l'arcade (joueur arcade poussant des caisses simulées) : à prototyper.
 - Au début du point : prototype de `PhysicsCratesScene` avec Box2D v3 pour comparer.
 
@@ -308,9 +308,9 @@ Les estimations de `DataType.estimatedCpuBytes`/`estimatedGpuBytes` ne servent a
 ## Distribution et versions (avant le premier jeu publié)
 Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un moteur encore changé librement. D'ici là, un jeu sur la même machine dépend du moteur par `mvn install`.
 - **Publication** : JitPack ou GitHub Packages ; versions sémantiques par release ; à partir de la première version publiée, japicmp compare l'API de chaque version à la précédente (les statuts `@API` disent ce qui peut changer). À décider : dépôt de publication, numéro de la première version, contrôle japicmp dans la CI ou en local.
-- **Modules automatiques** : le moteur requiert trois modules nommés d'après leur jar (`jbox2d.library`, `jlayer`, `opensimplex`), que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication.
+- **Modules automatiques** : le moteur requiert deux modules nommés d'après leur jar (`jlayer`, `opensimplex`), que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication.
 - **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
-- **Jar `-javadoc`** publié avec le jar (exigé par Maven Central) : `javadoc:jar` sur les deux modules, mêmes options que le site (`tools/manual.py`) ; et, si voulu, liens vers la Javadoc de JOML, org.json et JBox2D (aujourd'hui nommés sans lien : seule Java SE est liée, sans rien télécharger).
+- **Jar `-javadoc`** publié avec le jar (exigé par Maven Central) : `javadoc:jar` sur les deux modules, mêmes options que le site (`tools/manual.py`) ; et, si voulu, liens vers la Javadoc de JOML et org.json (aujourd'hui nommés sans lien : seule Java SE est liée, sans rien télécharger).
 - **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 - **Écritures du joueur entre moteurs** : deux moteurs du processus qui ont le même dossier du joueur ont chacun leur file d'écritures (`PlayerData`) : leurs écritures d'un même fichier ne sont pas ordonnées entre elles (WARNING au démarrage du second). Cible si un vrai cas l'exige (éditeur et jeu lancé par lui) : une file par dossier du processus, partagée par ses moteurs.
 - **Casse des chemins de `PlayerData` sous macOS** : une file par `Path`, sensible à la casse sous macOS alors que son disque ne l'est pas par défaut ; `saves/Slot1.json` et `saves/slot1.json` y font deux files pour un même fichier, sans ordre entre elles (Windows : `Path` insensible, pas de problème). Cible : refuser ou ramener à une seule casse les chemins d'un même fichier (clé par `toRealPath` du dossier parent, ou chemins logiques en minuscules imposés), à trancher avec le support macOS.

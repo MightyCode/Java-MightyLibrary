@@ -125,4 +125,3 @@ Crédits : « Survival guitar backpack » par Berk Gedik ([Sketchfab](https://sk
 - Fonctions tweenings ✅
 - Chargement des ressources par workers et préchargement de la scène suivante ✅
 - Système de detection de collision basique ✅
-- Intégration de box2D pour une utilisation potentielle ✅

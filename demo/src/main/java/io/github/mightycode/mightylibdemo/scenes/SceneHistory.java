@@ -143,7 +143,7 @@ final class SceneHistory {
         }
     }
 
-    /** The paths of the scene sources become relative class names (platformer2d.PlatformerBox2D). */
+    /** The paths of the scene sources become relative class names (sub.MyScene). */
     static Map<String, Dates> ByRelativeName(Map<String, Dates> byPath) {
         Map<String, Dates> byName = new HashMap<>();
         for (Map.Entry<String, Dates> entry : byPath.entrySet()) {
