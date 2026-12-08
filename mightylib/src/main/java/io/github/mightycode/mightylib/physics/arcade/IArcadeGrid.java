@@ -2,7 +2,8 @@ package io.github.mightycode.mightylib.physics.arcade;
 
 /**
  * A grid of square cells that blocks the bodies of an {@link ArcadeWorld2D}, read at each step (a cell changed
- * between two steps acts at the next one). Implemented by {@link ArrayArcadeGrid}, or by the game over its own map.
+ * between two steps acts at the next one). Implemented by {@link ArrayArcadeGrid} and {@link TileMapArcadeGrid}, or by
+ * the game over its own map.
  */
 public interface IArcadeGrid {
     /** Size of a cell, in physics pixels (more than 0). */

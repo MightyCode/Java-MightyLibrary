@@ -173,6 +173,14 @@ public final class TileMap extends SingleSourceDataType {
         return tileChanges;
     }
 
+    /**
+     * Tile of a layer numbered over all the categories (the number setTileType takes), -1 for an empty tile.
+     * @throws IndexOutOfBoundsException outside the map or its layers
+     */
+    public int getTileType(int layerNumber, int x, int y) {
+        return layers[layerNumber].getTile(x, y);
+    }
+
     public int getTileType(String category, int layerNumber, int x, int y) {
         int from = layersCategoriesFrom.get(category);
         int to = layersCategoriesTo.get(category);

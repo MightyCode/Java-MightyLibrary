@@ -1,0 +1,130 @@
+package io.github.mightycode.mightylib.physics.arcade;
+
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import org.joml.Vector2i;
+import org.junit.jupiter.api.Test;
+
+import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
+import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TileMapArcadeGridTest {
+    private static final int SOLID_TILE = 7;
+    private static final int ONE_WAY_TILE = 3;
+
+    private static EArcadeCell kind(int tile) {
+        if (tile == SOLID_TILE)
+            return EArcadeCell.SOLID;
+        if (tile == ONE_WAY_TILE)
+            return EArcadeCell.ONE_WAY;
+        return tile == 99 ? null : EArcadeCell.EMPTY;
+    }
+
+    // A map of 10 x 8 tiles, three layers: "Back" (layer 0), "Front" (layers 1 and 2), every tile empty
+    private static TileMap map() {
+        TileMap map = new TileMap("map", "map.tilemap");
+        Vector2i size = new Vector2i(10, 8);
+        TileLayer[] layers = new TileLayer[3];
+        for (int i = 0; i < layers.length; ++i) {
+            layers[i] = new TileLayer(size);
+            for (int y = 0; y < size.y; ++y) {
+                for (int x = 0; x < size.x; ++x)
+                    layers[i].setTileType(x, y, -1);
+            }
+        }
+        map.setInformation(size, layers, new String[]{"Back", "Front"}, new int[]{0, 1});
+        return map;
+    }
+
+    @Test
+    void readsItsLayerOnly() {
+        TileMap map = map();
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Front", 1, 16, TileMapArcadeGridTest::kind);
+        map.setTileType(2, 3, 4, SOLID_TILE);
+        map.setTileType(1, 4, 4, SOLID_TILE);
+        map.setTileType(0, 5, 4, SOLID_TILE);
+        map.setTileType(2, 6, 4, ONE_WAY_TILE);
+        map.setTileType(2, 7, 4, 99);
+
+        assertEquals(10, grid.columns());
+        assertEquals(8, grid.rows());
+        assertEquals(16, grid.cellSize());
+        assertEquals(EArcadeCell.SOLID, grid.cell(3, 4));
+        assertEquals(EArcadeCell.EMPTY, grid.cell(4, 4), "other layer of the category");
+        assertEquals(EArcadeCell.EMPTY, grid.cell(5, 4), "other category");
+        assertEquals(EArcadeCell.ONE_WAY, grid.cell(6, 4));
+        assertEquals(EArcadeCell.EMPTY, grid.cell(7, 4), "null kind");
+        assertEquals(EArcadeCell.EMPTY, grid.cell(0, 0));
+    }
+
+    @Test
+    void outsideTheMap() {
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(map(), "Back", 0, 16, TileMapArcadeGridTest::kind);
+        assertEquals(EArcadeCell.EMPTY, grid.cell(-1, 0));
+        assertEquals(EArcadeCell.EMPTY, grid.cell(10, 0));
+        assertEquals(EArcadeCell.EMPTY, grid.cell(0, 8));
+        grid.setOutside(EArcadeCell.SOLID);
+        assertEquals(EArcadeCell.SOLID, grid.cell(0, -1));
+        assertEquals(EArcadeCell.EMPTY, grid.cell(0, 0));
+    }
+
+    @Test
+    void mapWithoutContentHasNoCell() {
+        TileMap empty = new TileMap("empty", "empty.tilemap");
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(empty, "Back", 0, 16, TileMapArcadeGridTest::kind);
+        assertEquals(0, grid.columns());
+        assertEquals(EArcadeCell.EMPTY, grid.cell(0, 0));
+    }
+
+    @Test
+    void unknownCategoryOrLayer() {
+        TileMap map = map();
+        assertThrows(IllegalStateException.class,
+                () -> new TileMapArcadeGrid(map, "Middle", 0, 16, TileMapArcadeGridTest::kind).cell(0, 0));
+        assertThrows(IllegalStateException.class,
+                () -> new TileMapArcadeGrid(map, "Back", 1, 16, TileMapArcadeGridTest::kind).cell(0, 0));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TileMapArcadeGrid(map, "Back", -1, 16, TileMapArcadeGridTest::kind));
+        assertThrows(IllegalArgumentException.class,
+                () -> new TileMapArcadeGrid(map, "Back", 0, 0, TileMapArcadeGridTest::kind));
+    }
+
+    @Test
+    void tileChangedActsAtTheNextStep() {
+        TileMap map = map();
+        for (int x = 0; x < 10; ++x)
+            map.setTileType(0, x, 7, SOLID_TILE);
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Back", 0, 16, TileMapArcadeGridTest::kind);
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid);
+        ArcadeBody body = world.createActor(36, 0, 8, 8);
+
+        steps(world, 60, TICK);
+        assertEquals(104, body.pixelY(), "on the row 7");
+
+        // The tile under the body becomes a one-way tile, then empty: it falls to the bottom of the map
+        map.setTileType(0, 2, 7, ONE_WAY_TILE);
+        world.step(TICK);
+        assertTrue(body.isOnGround());
+        map.setTileType(0, 2, 7, -1);
+        steps(world, 60, TICK);
+        assertTrue(body.pixelY() > 128, "fell out of the map: " + body.pixelY());
+    }
+
+    @Test
+    void originAndCellSize() {
+        TileMap map = map();
+        for (int x = 0; x < 10; ++x)
+            map.setTileType(0, x, 2, SOLID_TILE);
+        TileMapArcadeGrid grid = new TileMapArcadeGrid(map, "Back", 0, 8, TileMapArcadeGridTest::kind)
+                .setOrigin(100, -4);
+        assertEquals(100, grid.originX());
+        assertEquals(-4, grid.originY());
+        assertSame(map, grid.map());
+
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid);
+        ArcadeBody body = world.createActor(110, -40, 4, 4);
+        steps(world, 60, TICK);
+        assertEquals(8, body.pixelY(), "on the row 2 of cells of 8 pixels, the grid 4 pixels up");
+    }
+}
