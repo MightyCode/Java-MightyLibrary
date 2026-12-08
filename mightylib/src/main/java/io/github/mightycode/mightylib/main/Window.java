@@ -15,7 +15,6 @@ import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
-import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import java.util.Objects;
 
@@ -467,17 +466,13 @@ public final class Window {
 
     /**
      * Start of the final pass, on the framebuffer of the window (scissor disabled): the whole window cleared with the
-     * border color, then the viewport of the image. The clear color of the context is kept.
+     * border color, then the viewport of the image. The clear color of the context stays the border color: each view
+     * applies its own again before its display.
      */
     public void beginFinalPass(){
         setViewPort(0, 0, info.size.x, info.size.y);
-        try (MemoryStack stack = stackPush()) {
-            FloatBuffer previous = stack.mallocFloat(4);
-            glGetFloatv(GL_COLOR_CLEAR_VALUE, previous);
-            glClearColor(info.borderColor.getR(), info.borderColor.getG(), info.borderColor.getB(), info.borderColor.getA());
-            GLContext.ClearColorAndDepth();
-            glClearColor(previous.get(0), previous.get(1), previous.get(2), previous.get(3));
-        }
+        glClearColor(info.borderColor.getR(), info.borderColor.getG(), info.borderColor.getB(), info.borderColor.getA());
+        GLContext.ClearColorAndDepth();
         setRealViewport();
     }
 

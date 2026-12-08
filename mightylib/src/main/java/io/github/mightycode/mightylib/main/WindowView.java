@@ -58,8 +58,9 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     private final List<IUpdatable> updatables = new CopyOnWriteArrayList<>();
     private final List<IDisplayable> displayables = new CopyOnWriteArrayList<>();
 
-    // Null until the view sets one
-    private float[] clearColor = null;
+    // The initial one of OpenGL until the view sets one; applied before each display (the final pass leaves the
+    // border color of the window)
+    private float[] clearColor = {0f, 0f, 0f, 0f};
     private ERenderColorSpace colorSpace = ERenderColorSpace.INHERIT;
     // Null: those of the engine
     private String finalPassShader;
@@ -374,8 +375,13 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
 
     final void displayByContext() {
         try (Views.Scope ignored = Views.enter(this)) {
-            if (clearColor != null)
-                glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            // A 2D camera rounded with the scale mode of the window (EPixelSnap.AUTO) writes its view again when the
+            // mode changed: the renderers read the matrix itself, not Camera.getView()
+            if (main2DCamera != null) {
+                main2DCamera.getView();
+                screen2DCamera.getView();
+            }
 
             debugDrawn = false;
             display();

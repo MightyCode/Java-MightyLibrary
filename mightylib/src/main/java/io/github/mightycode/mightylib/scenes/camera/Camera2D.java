@@ -140,7 +140,9 @@ public class Camera2D extends Camera {
 
     /**
      * Hook called by updateView: writes the matrix view (position, rounded to the virtual pixel when isPixelSnapped,
-     * zoom, rotation). An override writes view only here; updateView marks the change after.
+     * zoom, rotation). An override writes view only here; updateView marks the change after. An override that does
+     * not call super rounds itself if it wants (isPixelSnapped tells when); it is called again when the rounding of
+     * an AUTO camera changes with the scale mode of its window.
      */
     @Override
     protected void writeView(){
@@ -192,11 +194,14 @@ public class Camera2D extends Camera {
                 || pixelSnap == EPixelSnap.AUTO && windowInfo.getScaleMode() == EScaleMode.INTEGER;
     }
 
-    // An AUTO camera whose window changed mode since its last writeView writes it again (read by the draws)
+    // An AUTO camera whose window changed mode since its last view writes it again (the views call it before each
+    // display). The rounding is noted here too: an override of writeView without super is rewritten once only
     @Override
     public ShaderValue getView() {
-        if (pixelSnap == EPixelSnap.AUTO && snapWritten != isPixelSnapped())
+        if (pixelSnap == EPixelSnap.AUTO && snapWritten != isPixelSnapped()) {
             updateView();
+            snapWritten = isPixelSnapped();
+        }
         return super.getView();
     }
 

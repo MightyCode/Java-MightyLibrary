@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import org.joml.Matrix4f;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
@@ -190,6 +192,25 @@ class ScaleModeGLTest {
         // Back to INTEGER: the nearest filter again
         assertTrue(runner.execute("window scale integer").isSuccess());
         assertIntegerImage(runner.capture());
+    }
+
+    // The renderers keep the view value of their camera (not Camera.getView()): the scene writes the view of an AUTO
+    // camera again before its display when the mode of the window changed, even when it does not move
+    @Test
+    void theRoundingOfAStillCameraFollowsTheScaleModeInTheMatrixOfTheRenderers(SceneRunner runner) {
+        MarkScene scene = start(runner);
+        Camera2D camera = scene.camera2D();
+        camera.setX(0.3f);
+        Matrix4f view = (Matrix4f) camera.getView().getObject();
+        assertEquals(0f, view.m30(), 1e-6, "INTEGER: rounded");
+
+        assertTrue(runner.execute("window scale fit").isSuccess());
+        runner.frames(1);
+        assertEquals(-0.3f, view.m30(), 1e-6, "FIT: not rounded");
+
+        assertTrue(runner.execute("window scale integer").isSuccess());
+        runner.frames(1);
+        assertEquals(0f, view.m30(), 1e-6, "INTEGER again: rounded");
     }
 
     @Test

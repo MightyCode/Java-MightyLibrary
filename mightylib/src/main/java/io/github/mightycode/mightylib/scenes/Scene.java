@@ -77,8 +77,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private long glLoadingStart = 0;
     private boolean glLoadingWarned = false;
 
-    // Null until the scene sets one
-    private float[] clearColor = null;
+    // The initial one of OpenGL until the scene sets one; applied before each display (the final pass leaves the
+    // border color of the window)
+    private float[] clearColor = {0f, 0f, 0f, 0f};
     private ERenderColorSpace colorSpace = ERenderColorSpace.INHERIT;
     // Null: those of the engine
     private String finalPassShader;
@@ -487,6 +488,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             }
         } else {
             applyClearColor();
+            refreshCameras();
             display();
         }
     }
@@ -566,8 +568,16 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         setClearColor(color, color, color, 1f);}
 
     private void applyClearColor() {
-        if (clearColor != null)
-            glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    }
+
+    // The 2D cameras whose rounding follows the scale mode of the window (EPixelSnap.AUTO) write their view again
+    // when the mode changed: the renderers read the matrix itself, not Camera.getView()
+    private void refreshCameras() {
+        for (Camera camera : cameras)
+            camera.getView();
+        if (screen2DCamera != null)
+            screen2DCamera.getView();
     }
 
     /**
