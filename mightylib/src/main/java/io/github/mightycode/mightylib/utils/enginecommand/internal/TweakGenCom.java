@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.ArgumentType;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandCondition;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
@@ -61,7 +62,11 @@ public final class TweakGenCom extends BaseCommand {
                         .then(tweakId().executes("Reset the value", this::reset)))
                 .then(literal("changes", "The file of the values changed (tweaks.txt of the player folder, debug "
                         + "mode), to report them in the code")
-                        .executes("The content of the file", context -> changes()));
+                        .executes("The content of the file", context -> changes()))
+                .then(literal("window", "A window to change the values with the mouse: filter, sliders, "
+                        + "checkboxes, fields")
+                        .requires(CommandCondition.window())
+                        .executes("Open the window (or bring it to the front)", context -> window()));
     }
 
     // The identifier of a tweak of the engine, completed with every identifier
@@ -167,6 +172,11 @@ public final class TweakGenCom extends BaseCommand {
         }
         return CommandResult.ok(names.isEmpty() ? "No value changed" : "Reset: " + String.join(", ", names),
                 new JSONObject().put("reset", ids));
+    }
+
+    private static CommandResult window() {
+        String message = TweaksAccess.tweaks().openWindow(Engine.current());
+        return CommandResult.ok(message, new JSONObject().put("window", true));
     }
 
     private static CommandResult changes() {

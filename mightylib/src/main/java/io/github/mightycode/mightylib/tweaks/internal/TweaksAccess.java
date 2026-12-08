@@ -22,6 +22,10 @@ public final class TweaksAccess {
 
         // The absolute path of the file of the changes, null when the engine has none
         String filePath(Engine engine);
+
+        // The debug window of the tweaks opened, or brought to the front when open; the message of the command
+        // (main thread of the engine, which has a window)
+        String openWindow(Engine engine);
     }
 
     private static final AccessSlot<ITweaksAccess> TWEAKS = new AccessSlot<>(Tweaks.class);

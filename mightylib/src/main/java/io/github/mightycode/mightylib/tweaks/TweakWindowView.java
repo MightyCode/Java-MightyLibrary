@@ -1,0 +1,75 @@
+package io.github.mightycode.mightylib.tweaks;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowView;
+
+import static org.lwjgl.glfw.GLFW.glfwFocusWindow;
+
+// The debug window of the tweaks (command tweak window): one by engine, kept when the scene changes, its panel over
+// the whole window
+final class TweakWindowView extends WindowView {
+    static final int WIDTH = 560;
+    static final int HEIGHT = 680;
+    static final String TITLE = "Tweaks";
+
+    private final EngineTweaks state;
+    private TweakPanel panel;
+
+    private TweakWindowView(EngineTweaks state) {
+        this.state = state;
+    }
+
+    // Opens the window of the engine, or brings it to the front when open (main thread of the engine, with a window)
+    static String Open(Engine engine) {
+        EngineTweaks state = EngineTweaks.of(engine);
+        TweakWindowView open = state.window();
+        if (open != null) {
+            glfwFocusWindow(open.window().getWindow().getInfo().getWindowId());
+            return "The window of the tweaks is already open";
+        }
+
+        TweakWindowView view = new TweakWindowView(state);
+        state.setWindow(view);
+        WindowConfig config = new WindowConfig(TITLE).setSize(WIDTH, HEIGHT).setVirtualSize(WIDTH, HEIGHT)
+                .setPersistent(true).setProjectInputs(false);
+        try {
+            engine.contexts().requireMainWindow().getContext().openWindow(config, view);
+        } catch (RuntimeException e) {
+            state.setWindow(null);
+            throw e;
+        }
+        return "Window of the tweaks opened";
+    }
+
+    @Override
+    protected void launch(String[] args) {
+        setClearColor(0.08f, 0.08f, 0.1f);
+        panel = new TweakPanel(window(), WIDTH, HEIGHT, Tweaks::all);
+    }
+
+    @Override
+    public void update() {
+        super.update();
+        panel.update();
+    }
+
+    @Override
+    public void display() {
+        setVirtualScene();
+        clear();
+        panel.display();
+        setAndDisplayRealScene();
+    }
+
+    @Override
+    public void unload() {
+        if (panel != null) {
+            panel.unload();
+            panel = null;
+        }
+        super.unload();
+        if (state.window() == this)
+            state.setWindow(null);
+    }
+}

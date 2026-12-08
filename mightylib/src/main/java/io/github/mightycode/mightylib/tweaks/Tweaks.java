@@ -164,6 +164,11 @@ public final class Tweaks {
             TweakFile file = EngineTweaks.of(engine).file();
             return file == null ? null : file.path();
         }
+
+        @Override
+        public String openWindow(Engine engine) {
+            return TweakWindowView.Open(engine);
+        }
     }
 
     private static String checkId(String id) {

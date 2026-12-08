@@ -31,10 +31,17 @@ In debug mode, open the console and use the command `tweak` (developer level, ab
 | `tweak set <id> <value>` | changes it: `true`, `12`, `13.5`, a constant of the enum, `x y`, `r g b [a]` or `#rrggbb`, a text |
 | `tweak reset <id>` or `tweak reset --all` | gives back the default of the code |
 | `tweak changes` | the file of the values changed |
+| `tweak window` | a window to change them with the mouse |
 
 A value out of its bounds is refused with the reason. Tab completes the identifiers, `true` and `false` and the
 constants of an enum. To rebuild something when a value changes (a texture of a new size), add a listener with
 [[api:Tweak#onChange|onChange]]: it runs after each change, on the main thread.
+
+`tweak window` opens a window of its own, kept when the scene changes: a filter at the top (a part of the identifier
+or of the description), then one row by value, its control under its name: a checkbox for a boolean, a slider for a
+number with bounds (it stops on the step), arrows for an enum, fields for the others (Enter applies them). A value
+changed is shown in orange with a `reset` button; the line at the bottom gives the result of the last change, or why it
+was refused.
 
 ## Each engine keeps its own value
 

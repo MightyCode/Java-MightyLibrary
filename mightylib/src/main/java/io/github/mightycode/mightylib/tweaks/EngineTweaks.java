@@ -20,6 +20,8 @@ final class EngineTweaks {
     private volatile TweakValue[] slots = NONE;
     // The file of the changes (debug mode, from the start to the shutdown of the engine), null without
     private volatile TweakFile file;
+    // The debug window of the tweaks, null when closed (main thread of the engine)
+    private TweakWindowView window;
 
     // The state of the engine, made at the first call (attachment of the engine: no allocation once made)
     static EngineTweaks of(Engine engine) {
@@ -126,5 +128,13 @@ final class EngineTweaks {
 
     void setFile(TweakFile file) {
         this.file = file;
+    }
+
+    TweakWindowView window() {
+        return window;
+    }
+
+    void setWindow(TweakWindowView window) {
+        this.window = window;
     }
 }

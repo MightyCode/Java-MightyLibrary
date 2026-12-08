@@ -155,6 +155,13 @@ class TweakGenComTest {
         return copy;
     }
 
+    // The window needs one of the engine: refused by its condition, nothing opened
+    @Test
+    void noWindowWithoutWindow() {
+        CommandResult result = commands.execute("tweak window");
+        assertFalse(result.isSuccess());
+    }
+
     @Test
     void noFileOfTheChangesWithoutDebugStart() {
         assertEquals("No file of the changes: debug mode only", run("tweak changes").getMessage());
