@@ -99,3 +99,24 @@ Scène `Tweaks2D` (étape 6) ; `ArcadePhysics2D` montre des globaux d'un jeu et 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/valeurs-reglables`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : `Tweaks2D`, `ArcadePhysics2D` (`tweak set` pris en jeu, `tweaks.txt`, relance, `tweak window`).
+
+## Bilan
+### Fait
+- Étapes 1 à 8, un commit chacune (plus un commit de correction après l'étape 4) : package `tweaks` (`EXPERIMENTAL`, exporté) et `tweaks.internal` ; poignées des sept types, valeur par moteur (`EngineTweaks`), groupes d'instance (`TweakGroup`), commande `tweak` (`list`, `get`, `set`, `reset`, `changes`, `window`), fichier `tweaks.txt` relu au démarrage en debug, migrations (`ArcadeWorld2D`, `ArcadePhysics2D`, `MovingCameraComponent`), scène `Tweaks2D`, page du manuel « Tweak values in game » (exemple `Runner`, test `RunnerTest`), fenêtre `tweak window`, docs.
+- Correction trouvée en route : `Engine.attachment` lit d'abord la table (le `computeIfAbsent` allouait sa lambda à chaque lecture, vu par le test d'allocation des poignées).
+
+### Écarts au plan, et pourquoi
+- **`setDefault`** sur les poignées de groupe (décidé avec l'utilisateur pendant l'étape 5) : le défaut d'une valeur d'objet vient de son setter (`ArcadeWorld2D.setGravity`, vitesses de la caméra) ; la valeur changée en jeu garde la priorité jusqu'au `reset`.
+- **Identifiants en minuscules** : `demo:arcade.run_speed` au lieu de `mightylibdemo:arcade.runSpeed` (espace de noms du plugin de la démo `demo`, chemins d'`Identifier` en minuscules).
+- **Gravité d'`ArcadePhysics2D`** : reste une constante du code, réglable par le groupe du monde (`arcadephysics2d.gravity`) plutôt que par un global en double.
+- **Exemple du manuel** : un objet `Runner` testé sans fenêtre (`TestEngine`, `tweak set` puis lecture) plutôt qu'une scène : la page montre la déclaration et la commande, le test le vérifie sans GL. Page française pas écrite (traduction à part, `docs/manuel.md`).
+- **Fenêtre** : `Slider`, `ValueSelector` et `ScrollList` lisent des actions du projet (`InputAction`), absentes d'une fenêtre du moteur (`setProjectInputs(false)`) ; le panneau (`TweakPanel`) dessine ses propres contrôles (case, curseur au pas, flèches) à la souris brute, comme `TextField` (gardé pour les champs et le filtre) et la console ; molette au lieu de `ScrollList` ; filtre sur l'identifiant ou la description (le nom du groupe est le début de l'identifiant). Le thème de la fenêtre et le passage aux composants GUI : `later.md`. Tests GL du kit dans le package `tweaks` de `mightylib-test` (accès au panneau package-private).
+- Le commit de l'étape 4 a été fait avec un test rouge (`tweak changes` lisait la vue au lieu du moteur du thread), corrigé au commit suivant.
+
+### Vérifié, et comment
+- `mvn -o -q test` complet vert (dont `TweaksTest`, `TweakGroupsTest`, `TweakFileTest`, `TweakGenComTest`, `TweakPanelModelTest`, `HeadlessEngineTest`, `ArcadeWorldsTest`, `RunnerTest`, test GL du kit `TweakPanelGLTest` sans fuite) ; `python tools/manual.py build` (Javadoc avec doclint) et `python -m unittest discover -s tools/tests`.
+- En jeu (`scenario.py`) : `ArcadePhysics2D` : `tweak set demo:arcade.run_speed …` pris en jeu, `tweaks.txt` écrit avec les lieux (`ArcadePhysics2D.java:48`…), relance : INFO des valeurs réappliquées ; `Scene2D` : groupe `camera` ; `Tweaks2D` : rendu, `leakcheck` sans fuite ; `tweak window` : capture de la fenêtre, clics (case, curseur, flèche d'enum, bouton `reset`) visibles dans `tweak list --changed` et `tweak changes`, 0 problème.
+
+### À vérifier à la main
+- `Tweaks2D` et `ArcadePhysics2D` : `tweak set` pris en jeu (vitesse, couleur, mouvement ; saut et course du joueur), `tweak changes` puis `data/tweaks.txt` écrit, valeurs réappliquées à la relance (INFO dans la console), `tweak reset --all` qui vide le fichier.
+- Fenêtre `tweak window` : glisser un curseur à la main (le carré de `Tweaks2D` change en direct), saisir dans les champs (couleur, texte) et valider par Entrée, une valeur refusée (texte dans un champ de nombre : raison en rouge en bas), filtre, molette avec beaucoup de valeurs (`ArcadePhysics2D` puis `Tweaks2D` : la liste suit la scène), fenêtre gardée au changement de scène, fermée par sa croix puis rouverte, `tweak window` quand elle est ouverte (elle passe devant).
