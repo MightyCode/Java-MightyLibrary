@@ -57,7 +57,8 @@ public final class ScrollList {
     public ScrollList(WindowContext context, float x, float y, float width, float height,
                       float rowHeight, String fontName, float fontSize) {
         this.context = context;
-        this.camera = Views.current().camera2D();
+        // The camera of its rows (GUI): the screen camera of the view
+        this.camera = Views.current().screenCamera2D();
 
         this.x = x;
         this.y = y;
@@ -85,11 +86,13 @@ public final class ScrollList {
         }
 
         scrollTrack = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        scrollTrack.setReferenceCamera(camera);
         scrollTrack.setColorMode(new Color4f(0f, 0f, 0f, 0.15f));
         scrollTrack.setPosition(new Vector2f(x + width - SCROLLBAR_WIDTH, y));
         scrollTrack.setSizePix(SCROLLBAR_WIDTH, height);
 
         scrollThumb = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        scrollThumb.setReferenceCamera(camera);
         scrollThumb.setColorMode(new Color4f(0f, 0f, 0f, 0.5f));
         scrollThumb.setPosition(new Vector2f(x + width - SCROLLBAR_WIDTH, y));
         scrollThumb.setSizePix(SCROLLBAR_WIDTH, height);

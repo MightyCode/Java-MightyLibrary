@@ -40,6 +40,9 @@ public final class BackgroundlessButton extends GUI {
         } else {
             this.overlapsText = new Text();
         }
+        // Drawn with the camera that reads the mouse (referenceCamera), a given text included
+        this.text.setReferenceCamera(referenceCamera());
+        this.overlapsText.setReferenceCamera(referenceCamera());
     }
 
     @Override
@@ -82,6 +85,8 @@ public final class BackgroundlessButton extends GUI {
         BackgroundlessButton temp = new BackgroundlessButton(context);
         text.copyTo(temp.text);
         overlapsText.copyTo(temp.overlapsText);
+        temp.text.setReferenceCamera(temp.referenceCamera());
+        temp.overlapsText.setReferenceCamera(temp.referenceCamera());
 
         return temp;
     }

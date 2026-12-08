@@ -48,13 +48,13 @@ public abstract class Slider {
 
         maxPrecision = -1;
 
+        // The camera before the sizes: sizes in pixels are divided by its pixels per unit
         button = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        button.setReferenceCamera(referenceCamera);
         button.setColorMode(ColorList.Grey());
         setButtonSize(button, referenceSize);
 
         setBasicButtonPosition(button, referencePosition, referenceSize);
-
-        button.setReferenceCamera(referenceCamera);
 
         bar = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
         bar.setColorMode(ColorList.DarkGrey());

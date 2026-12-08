@@ -5,8 +5,10 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -45,7 +47,10 @@ public abstract class ValueSelector<T> {
         float height = context.getWindow().getInfo().getVirtualSizeCopy().y * 0.08f;
         float textY = position.y + height * 0.125f;
 
+        // Drawn with the screen camera of the view, like its buttons (GUI)
+        Camera2D screen = Views.current().screenCamera2D();
         typeSelectedName = new Text();
+        typeSelectedName.setReferenceCamera(screen);
         typeSelectedName.setColor(ColorList.Blue())
                 .setAlignment(ETextAlignment.Center)
                 .setReference(EDirection.Up)
@@ -68,6 +73,7 @@ public abstract class ValueSelector<T> {
         chooseRight.copyTextToOverlapping().overlapsText().setColor(new Color4f(0.8f));
 
         background = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        background.setReferenceCamera(screen);
         background.setColorMode(ColorList.White());
         background.setPosition(new Vector2f(position));
         background.setSizePix(width, height);
