@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
-import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 import java.util.Objects;
@@ -156,7 +155,7 @@ public class Camera2D extends Camera {
         view.identity();
         view.translate(-x, -y, 0f);
         view.scaleLocal(zoomLevel.x, zoomLevel.y, 1);
-        view.rotate(rotation, new Vector3f(0, 0, 1));
+        view.rotateZ(rotation);
     }
 
     // To the nearest multiple of 1 / pixelsPerStep
