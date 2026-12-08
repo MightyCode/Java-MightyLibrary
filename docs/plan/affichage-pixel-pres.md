@@ -114,3 +114,34 @@ Chaque étape compile, passe `mvn -o -q test` et se vérifie en jeu ; 2 et 3 peu
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/affichage-pixel-pres`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (un commit par étape)
+1. Plan commité tel quel.
+2. `EScaleMode`, `ViewportFit` (`main/internal`), rectangle de l'image gardé par `WindowInfo` (`getScaleFactor`, `isIntegerScaled`, `getImageRect`, `windowToVirtual`, `isOnImage`), `WindowConfig`/`EngineConfig`/`WindowContext.setScaleMode`, `setBorderColor`, bandes effacées par `Window.beginFinalPass()`, surface créée par le moteur (`createVirtualSceneBindable` rend `null`) filtrée selon le mode, `FrameBuffer.setFilter`, souris par `WindowInfo` + `isInView`/`isRawInView`, `window scale`, `window border`, champs de `?window`.
+3. `Camera2D.setPixelsPerUnit`, `EPixelSnap`, `EngineConfig.setPixelsPerUnit`, `screenCamera2D()` (`IView`, `Scene`, `WindowView`), `DebugDraw2D` sur la caméra d'écran, PPU par défaut d'`ArcadeWorld2D`, `ppu`/`pixelSnap`/`pixelSnapped` dans `camera` et `DebugInfoCamera2D`.
+4. Tailles en pixels d'image divisées par le PPU de la caméra du renderer (`Renderer.getCamera`, `cameraPixelsPerUnit`, `setModelUnit`) : `setSizePix`, `setSizeToTexture`, `Animation2DRenderer`, `TileMapRenderer`.
+5. Les 19 copies de `camera2D()` pour l'interface de la démo passent à `screenCamera2D()`.
+6. Dessins de debug après la passe finale, à la résolution de la fenêtre (viewport de l'image, `GAMMA`, traits et textes en pixels de fenêtre).
+7. `PixelPerfect2D` (dans `DemoScenes`), `ArcadePhysics2D` au PPU 16 (zoom 2), `DemoCamera.free(WindowView)`.
+8. Docs : `architecture.md`, `debug-tools.md`, `decisions.md`, `later.md`, `current.md`, `CLAUDE.md`.
+
+### Écarts au plan, et pourquoi
+- Tuiles : le maillage de `TileMapRenderer` reste en pixels, mis à l'échelle par le modèle (`setModelUnit`) relu à chaque `update`/`display` ; bords, visibilité et culling ne changent donc pas : pas de complément à `TileMapRendererTest`/`TileVisibilityTest`, couvert par `TileMapBatchGLTest` (carte sous une caméra à PPU 16 = même image).
+- `Shape2DRenderer` sous PPU 16 : couvert par le test GL du kit `PixelsPerUnitGLTest` plutôt qu'un test sans GL (la taille passe par le renderer et sa vue).
+- `DebugDraw2DTest` n'a pas de test « unités par pixel » : la taille d'un pixel est tirée du viewport GL au dessin ; couvert par `ScaleModeGLTest.theDebugDrawingsAreDrawnAtTheResolutionOfTheWindow`.
+- Les textes de debug en espace `WORLD` sont aussi en pixels de fenêtre (comme les épaisseurs), pour rester lisibles à tout agrandissement.
+- `HeadlessEngineTest` non complété : le PPU du projet est vérifié par `ArcadeWorldsTest` et `Camera2DTest`.
+- Corrections trouvées en route : `Camera2D.moveXinZoom`/`moveYinZoom` divisent aussi par le PPU (le glisser suivait la souris de travers à PPU 16) ; `DemoCamera` passe la taille virtuelle (et non la taille de la fenêtre) au zoom à la molette, faux dès que les deux diffèrent ; Javadoc de `FreeCamera2DComponent` corrigée en conséquence.
+- Arrondi `AUTO` : la caméra relit le mode sur son `WindowInfo` et `getView()` réécrit la vue si l'arrondi a changé (pas de version sur la fenêtre).
+- Relevé, non corrigé (`later.md`, bugs) : la commande `camera` ne voit pas les caméras d'une `WindowView`.
+
+### Vérifié
+- `mvn -o -q test` vert à chaque étape (suite complète, GL compris).
+- En jeu (`scenario.py`) : `?window` et `window scale`/`window border` (PixelPerfect2D : ×2 entier, image 960 × 540 en (160, 90) dans 1280 × 720 ; `fit` : ×2,667 plein cadre) ; `?camera` (`ppu`, `pixelSnapped`) ; `DebugDrawing2D` lisible ; `ArcadePhysics2D` au PPU 16 : corps, caisses et dessins physiques à leur place, aucune ERROR ; `leakcheck PixelPerfect2D` : aucune fuite, 0 ERROR, 0 WARNING.
+
+### À vérifier à la main
+- `PixelPerfect2D` : redimensionner la sous-fenêtre « Pixel perfect » (facteur entier qui change par paliers, bandes) ; `M` (fit / integer : image floue puis nette), `P` (arrondi auto / off : la carte glisse au sous-pixel puis par pixels entiers), `B` (couleur des bandes) ; plein écran (`window "Pixel perfect"` puis `window mode borderless`) ; Z Q S D, clic droit glissé, molette (zoom autour de la souris) ; curseur en unités et « (borders) » dans les bandes.
+- `ArcadePhysics2D` : jouer quelques secondes, mouvements et dessins de la physique cohérents au PPU 16.
+- `DebugDrawing2D` : traits fins et textes lisibles en agrandissant la fenêtre.
+- `GUIWidgetsScene` : inchangée (tailles, clics des widgets).
