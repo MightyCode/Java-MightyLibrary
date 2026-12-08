@@ -370,6 +370,7 @@ public final class ArcadeWorld2D {
                     .put("dropping", body.isDroppingThrough())
                     .put("blocksActors", body.blocksActors)
                     .put("pushable", body.pushable)
+                    .put("oneWay", body.oneWay)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
                     .put("restitution", body.restitution)
@@ -378,6 +379,8 @@ public final class ArcadeWorld2D {
                 data.put("name", body.name());
             if (body.ground != null)
                 data.put("ground", body.ground.index);
+            if (body.attachedTo != null)
+                data.put("attachedTo", body.attachedTo.inWorld ? body.attachedTo.index : -1);
             array.put(data);
         }
         return array;

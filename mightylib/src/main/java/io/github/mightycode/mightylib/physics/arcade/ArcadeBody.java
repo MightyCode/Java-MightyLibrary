@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * An axis-aligned box of an {@link ArcadeWorld2D}, created by its world: an actor moved by the physics
@@ -13,6 +14,8 @@ import java.util.Arrays;
  * its world.
  */
 public final class ArcadeBody {
+    private static final ArcadeBody[] NO_BODIES = new ArcadeBody[0];
+
     private final ArcadeWorld2D world;
     private final EArcadeRole role;
     boolean inWorld;
@@ -48,6 +51,12 @@ public final class ArcadeBody {
 
     // Place in the list of the bodies of the world (order of the steps and of the searches)
     int index;
+    // Kinematic solid this actor is attached to (carried whatever its place), null for none, and the actors attached
+    // to this kinematic solid
+    ArcadeBody attachedTo;
+    ArcadeBody[] attached = NO_BODIES;
+    int attachedCount;
+
     // Body this one rides during the current step (chosen at its start), null for none
     ArcadeBody carrier;
     // Body under this one at the end of the last step, null for a cell or nothing
@@ -321,6 +330,67 @@ public final class ArcadeBody {
         if (pushable)
             blocksActors = true;
         return this;
+    }
+
+    /**
+     * Whether the body blocks the actors only from above: they go up through it, stand on it (carried when it moves)
+     * and {@link #dropThrough} it, like a one-way cell; whatever {@link #blocksActors}. False by default.
+     */
+    public boolean isOneWay() {
+        return oneWay;
+    }
+
+    public ArcadeBody setOneWay(boolean oneWay) {
+        this.oneWay = oneWay;
+        return this;
+    }
+
+    // ---- Attachment ----
+
+    /**
+     * Attaches this actor to a kinematic solid: carried by each of its moves wherever the actor is (a climber on a
+     * moving grating, a rider held), instead of the body it stands on. Carried only where it fits: a wall stops it,
+     * the solid goes on. The actor still moves by its own velocity (a climber sets its gravity scale to 0). Kept while
+     * one of them is removed from the world (carried again once both are back).
+     * @param solid a kinematic solid of the same world, replaces the previous attachment
+     * @throws IllegalArgumentException for a body of another world, an actor, or itself
+     * @throws IllegalStateException if this body is a kinematic solid
+     */
+    public ArcadeBody attachTo(ArcadeBody solid) {
+        Objects.requireNonNull(solid, "solid");
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("Only an actor is attached, not " + this);
+        if (solid.world != world || solid == this || solid.role != EArcadeRole.KINEMATIC)
+            throw new IllegalArgumentException("An actor is attached to a kinematic solid of its world, not " + solid);
+
+        detach();
+        if (solid.attachedCount == solid.attached.length)
+            solid.attached = Arrays.copyOf(solid.attached, Math.max(2, solid.attachedCount * 2));
+        solid.attached[solid.attachedCount++] = this;
+        attachedTo = solid;
+        return this;
+    }
+
+    /** Ends the attachment of {@link #attachTo}; does nothing if the actor is not attached. */
+    public ArcadeBody detach() {
+        ArcadeBody solid = attachedTo;
+        if (solid == null)
+            return this;
+
+        for (int i = 0; i < solid.attachedCount; ++i) {
+            if (solid.attached[i] == this) {
+                System.arraycopy(solid.attached, i + 1, solid.attached, i, solid.attachedCount - i - 1);
+                solid.attached[--solid.attachedCount] = null;
+                break;
+            }
+        }
+        attachedTo = null;
+        return this;
+    }
+
+    /** The kinematic solid this actor is attached to, {@code null} for none. */
+    public ArcadeBody attachedTo() {
+        return attachedTo;
     }
 
     /** Object of the game attached to this body (its entity), {@code null} by default. */

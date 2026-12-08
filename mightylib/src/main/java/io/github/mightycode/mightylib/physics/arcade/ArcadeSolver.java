@@ -84,6 +84,11 @@ final class ArcadeSolver {
         body.carrier = null;
         if (body.role() != EArcadeRole.ACTOR)
             return;
+        if (body.attachedTo != null) {
+            if (body.attachedTo.inWorld)
+                body.carrier = body.attachedTo;
+            return;
+        }
 
         int start = searchEntering(body, Y, 1);
         for (int i = start; i < foundCount; ++i) {
@@ -103,7 +108,7 @@ final class ArcadeSolver {
 
     // Whether actors stand on this body (and ride it)
     private static boolean carries(ArcadeBody body) {
-        return body.blocksActors || (body.role() == EArcadeRole.KINEMATIC && body.oneWay);
+        return body.blocksActors || body.oneWay;
     }
 
     // ---- Kinematic solids ----
@@ -367,8 +372,11 @@ final class ArcadeSolver {
         body.moveMark = moveMark;
     }
 
-    // Appends the riders of the carrier not listed yet (searchMark): actors that chose it and stand on it
+    // Appends the riders of the carrier not listed yet (searchMark): actors that chose it, standing on it or
+    // attached to it
     private void findRiders(ArcadeBody carrier) {
+        for (int i = 0; i < carrier.attachedCount; ++i)
+            addRider(carrier, carrier.attached[i]);
         if (!carries(carrier))
             return;
 
@@ -376,12 +384,23 @@ final class ArcadeSolver {
         int kept = start;
         for (int i = start; i < foundCount; ++i) {
             ArcadeBody rider = found[i];
-            if (rider.carrier == carrier && rider.searchMark != searchMark && rider.moveMark != moveMark) {
+            if (isNewRider(carrier, rider)) {
                 rider.searchMark = searchMark;
                 found[kept++] = rider;
             }
         }
         truncate(kept);
+    }
+
+    private void addRider(ArcadeBody carrier, ArcadeBody rider) {
+        if (rider.inWorld && isNewRider(carrier, rider)) {
+            rider.searchMark = searchMark;
+            found = append(found, foundCount++, rider);
+        }
+    }
+
+    private boolean isNewRider(ArcadeBody carrier, ArcadeBody rider) {
+        return rider.carrier == carrier && rider.searchMark != searchMark && rider.moveMark != moveMark;
     }
 
     // Sorts found[from..] so that the body furthest in the direction of the move comes first (then in the order of
