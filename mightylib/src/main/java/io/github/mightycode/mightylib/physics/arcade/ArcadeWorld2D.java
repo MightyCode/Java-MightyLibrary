@@ -212,6 +212,7 @@ public final class ArcadeWorld2D {
             bodies.get(i).index = i;
         body.inWorld = false;
         body.forgetContacts();
+        solver.removed(body);
         // The bodies that rode it or dropped through it forget it at the next step
         return true;
     }

@@ -41,6 +41,10 @@ final class ArcadeSolver {
     private int blockingColumn;
     private int blockingRow;
 
+    private final ArcadeSpatialHash hash = new ArcadeSpatialHash();
+    // Searches through every body instead of the spatial hash (the tests compare both)
+    private boolean exhaustive;
+
     // Read at the start of each step
     private IArcadeGrid grid;
     private float pixelsPerUnit;
@@ -51,9 +55,29 @@ final class ArcadeSolver {
         this.events = events;
     }
 
+    void setExhaustive(boolean exhaustive) {
+        this.exhaustive = exhaustive;
+    }
+
+    ArcadeSpatialHash hash() {
+        return hash;
+    }
+
+    // Called by the world when a body leaves it
+    void removed(ArcadeBody body) {
+        hash.remove(body);
+    }
+
+    // The game moved or resized bodies between the steps (setPosition, setSize): the hash follows
+    private void syncHash() {
+        for (int i = 0; i < bodies.size(); ++i)
+            hash.update(bodies.get(i));
+    }
+
     void step(float seconds) {
         grid = world.grid();
         pixelsPerUnit = world.pixelsPerUnit();
+        syncHash();
 
         for (int i = 0; i < bodies.size(); ++i)
             chooseCarrier(bodies.get(i));
@@ -370,6 +394,7 @@ final class ArcadeSolver {
         else
             body.y += sign;
         body.moveMark = moveMark;
+        hash.update(body);
     }
 
     // Appends the riders of the carrier not listed yet (searchMark): actors that chose it, standing on it or
@@ -457,12 +482,22 @@ final class ArcadeSolver {
         }
 
         int start = foundCount;
-        for (int i = 0; i < bodies.size(); ++i) {
-            ArcadeBody other = bodies.get(i);
-            if (other != body && overlaps(other, left, top, right, bottom)
-                    && !overlaps(other, body.x, body.y, body.x + body.width, body.y + body.height))
+        if (exhaustive) {
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody other = bodies.get(i);
+                if (other != body && overlaps(other, left, top, right, bottom) && !overlaps(other, body))
+                    found = append(found, foundCount++, other);
+            }
+            return start;
+        }
+
+        int count = hash.query(left, top, right, bottom);
+        for (int i = 0; i < count; ++i) {
+            ArcadeBody other = hash.result(i);
+            if (other != body && !overlaps(other, body))
                 found = append(found, foundCount++, other);
         }
+        hash.releaseResults();
         return start;
     }
 
@@ -534,6 +569,7 @@ final class ArcadeSolver {
 
     boolean startDropThrough(ArcadeBody body) {
         grid = world.grid();
+        syncHash();
         boolean dropping = false;
         if (oneWayCellUnder(body)) {
             body.dropGrid = true;

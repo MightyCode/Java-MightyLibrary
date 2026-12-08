@@ -78,6 +78,14 @@ public final class ArcadeBody {
     // Mark of the current search, to list a body once
     int searchMark;
 
+    // Cells of the spatial hash of the solver listing this body (columns and rows included), mark of its queries
+    boolean inHash;
+    int hashColumn0;
+    int hashRow0;
+    int hashColumn1;
+    int hashRow1;
+    int queryMark;
+
     ArcadeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height) {
         this.world = world;
         this.role = role;
