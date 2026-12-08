@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.scenes.camera;
 
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.WindowInfoTestAccess;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -48,10 +50,39 @@ class CameraVersionTest {
         assertChanges(view, camera::updateView);
         assertChanges(projection, camera::invertView);
         assertChanges(projection, camera::updateProjection);
+        assertChanges(projection, () -> camera.setPixelsPerUnit(16));
+        assertChanges(view, () -> camera.setPixelsPerUnit(8));
+        assertChanges(view, () -> camera.setPixelSnap(EPixelSnap.ON));
 
         // Reading the values is not a change
         int version = view.version();
         assertSame(view, camera.getView());
+        assertEquals(version, view.version());
+    }
+
+    @Test
+    void aChangeOfScaleModeIsSeenByAnAutoCameraWhenItsViewIsRead() {
+        WindowInfo info = WindowInfoTestAccess.create(480, 270);
+        Camera2D camera = new Camera2D(info, new Vector2f(0.3f, 0f));
+        ShaderValue view = camera.getView();
+        assertFalse(camera.isPixelSnapped());
+
+        int version = view.version();
+        WindowInfoTestAccess.setScaleMode(info, EScaleMode.INTEGER);
+        assertSame(view, camera.getView());
+        assertNotEquals(version, view.version());
+        assertTrue(camera.isPixelSnapped());
+
+        // Read again without change: the same version
+        version = view.version();
+        camera.getView();
+        assertEquals(version, view.version());
+
+        // A camera that never rounds does not change
+        camera.setPixelSnap(EPixelSnap.OFF);
+        version = view.version();
+        WindowInfoTestAccess.setScaleMode(info, EScaleMode.FIT);
+        camera.getView();
         assertEquals(version, view.version());
     }
 

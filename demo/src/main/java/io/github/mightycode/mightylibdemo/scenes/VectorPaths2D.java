@@ -51,7 +51,7 @@ public class VectorPaths2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f, 1f);
 

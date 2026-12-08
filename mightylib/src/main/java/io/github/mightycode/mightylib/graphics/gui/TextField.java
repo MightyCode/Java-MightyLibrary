@@ -57,7 +57,9 @@ public final class TextField extends GUI {
         this.width = width;
         this.height = height;
 
+        // Every part drawn with the camera that reads the mouse (the screen camera), before its sizes
         text = new Text();
+        text.setReferenceCamera(referenceCamera());
         text.setFont(fontName)
                 .setFontSize(fontSize)
                 .setReference(EDirection.LeftUp)
@@ -71,13 +73,16 @@ public final class TextField extends GUI {
         model.setAvailableWidth(width - 2 * PADDING);
 
         background = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        background.setReferenceCamera(referenceCamera());
         background.setPosition(new Vector2f(x, y));
         background.setSizePix(width, height);
 
         selection = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        selection.setReferenceCamera(referenceCamera());
         selection.setColorMode(new Color4f(0.25f, 0.45f, 0.9f, 0.6f));
 
         cursor = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+        cursor.setReferenceCamera(referenceCamera());
         cursor.setColorMode(new Color4f(1f, 1f, 1f, 1f));
 
         clipboard = new IClipboard() {

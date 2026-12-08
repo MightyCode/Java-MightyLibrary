@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import java.lang.reflect.Constructor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // A 2D camera without window: screen to world under translation, zoom and rotation, the point kept by the zoom
@@ -140,6 +141,18 @@ class Camera2DTest {
         assertVector(new Vector2f(60f, 20f), camera.getCamPosCopy());
     }
 
+    // A move in zoom is in pixels of the screen: divided by the pixels per unit too
+    @Test
+    void aMoveInZoomIsDividedByThePixelsPerUnit() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomReference(EDirection.LeftUp);
+        camera.setZoomLevel(2f);
+        camera.moveXinZoom(64f);
+        camera.moveYinZoom(-32f);
+        assertVector(new Vector2f(2f, -1f), camera.getCamPosCopy());
+    }
+
     // A copy shows the same: same view, same projection, even zoomed around the center (the copy of a zoomed camera
     // was moved by its zoom from 1), then zooms the same way (reference and levels)
     @Test
@@ -160,6 +173,58 @@ class Camera2DTest {
         copy.setZoomLevel(5f);
         assertEquals(new Vector2f(3f), copy.getZoomLevel());
         assertMatrix(camera.getViewMatrix(), copy.getViewMatrix());
+    }
+
+    // Pixels per unit: the projection covers the virtual size in units, the mouse gives units
+    @Test
+    void thePixelsPerUnitMakeTheScreenInUnits() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        assertEquals(16f, camera.getPixelsPerUnit());
+        assertVector(new Vector2f(10f, 5f), camera.transformPosition(new Vector2f(160f, 80f)));
+
+        // 1000 x 500 virtual pixels = 62.5 x 31.25 units: the right of the view is at 1 in clip space
+        Vector4f right = camera.getProjectionMatrix().transform(new Vector4f(62.5f, 31.25f, 0f, 1f));
+        assertEquals(1f, right.x, EPSILON);
+        assertEquals(-1f, right.y, EPSILON);
+
+        // Position in units, zoom apart: 32 pixels = 2 units, / zoom 2 = 1 unit from the position
+        camera.setZoomReference(EDirection.LeftUp);
+        camera.setPos(new Vector2f(2f, 1f));
+        camera.setZoomLevel(2f);
+        assertEquals(new Vector2f(2f), camera.getZoomLevel());
+        assertVector(new Vector2f(3f, 2f), camera.transformPosition(new Vector2f(32f, 32f)));
+    }
+
+    // The zoom around the center keeps the center, in units
+    @Test
+    void theZoomKeepsItsReferenceInUnits() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(10f);
+        camera.setZoomReference(EDirection.None);
+        Vector2f center = camera.transformPosition(new Vector2f(500f, 250f));
+        assertVector(new Vector2f(50f, 25f), center);
+
+        camera.setZoomLevel(4f);
+        assertVector(center, camera.transformPosition(new Vector2f(500f, 250f)));
+    }
+
+    @Test
+    void theCopyKeepsThePixelsPerUnit() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(3f, 4f));
+        camera.setPixelsPerUnit(16f);
+        Camera2D copy = camera.copy();
+        assertEquals(16f, copy.getPixelsPerUnit());
+        assertMatrix(camera.getProjectionMatrix(), copy.getProjectionMatrix());
+        assertMatrix(camera.getViewMatrix(), copy.getViewMatrix());
+    }
+
+    @Test
+    void thePixelsPerUnitArePositive() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        assertThrows(IllegalArgumentException.class, () -> camera.setPixelsPerUnit(0f));
+        assertThrows(IllegalArgumentException.class,
+                () -> camera.setPixelsPerUnit(Float.NaN));
     }
 
     private static void assertMatrix(Matrix4f expected, Matrix4f actual) {

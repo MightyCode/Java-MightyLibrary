@@ -60,7 +60,7 @@ public class ReducedGraphScene2D extends Scene {
         DemoCamera.free(this);
         setClearColor(0.1f, 0.1f, 0.12f);
         context().getMouseManager().setCursor(true);
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
 
         rectangle = new RectangleRenderer("colorShape2D");
         help = text(new Vector2f(20, 10), 24, hud).setText("Left click : paint or erase walls    ESCAPE : menu");

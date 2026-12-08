@@ -16,7 +16,7 @@ import java.util.Objects;
  * DraggingCameraComponent and ZoomingCameraComponent, each used only when its actions are given, the 2D counterpart of
  * FreeCamera3DComponent:
  * <pre>
- * addUpdatable(new FreeCamera2DComponent(inputs, mouse, camera2D(), windowSize, shift)
+ * addUpdatable(new FreeCamera2DComponent(inputs, mouse, camera2D(), info.getVirtualSizeRef(), shift)
  *         .setMove(left, right, up, down).setDrag(rightClick));
  * </pre>
  * Add it to a scene (Scene.addUpdatable): it is updated with the scene.
@@ -35,8 +35,8 @@ public final class FreeCamera2DComponent implements IUpdatable {
     private boolean interacting;
 
     /**
-     * @param windowSize the size of the window in pixels (the reference object of its WindowInfo: the wheel zooms
-     *                   around the mouse, in parts of it)
+     * @param windowSize the virtual size of the window in pixels, the one of the mouse positions (the reference
+     *                   object of its WindowInfo, getVirtualSizeRef: the wheel zooms around the mouse, in parts of it)
      * @param quick      held, this action doubles the speed of the moves and makes the wheel zoom the width only
      */
     public FreeCamera2DComponent(IInputManager inputManager, MouseManager mouseManager, Camera2D camera,

@@ -18,8 +18,9 @@ public abstract class GUI {
         this.referenceCamera = referenceCamera;
     }
 
+    /** Drawn with the screen camera of the current view (IView.screenCamera2D): virtual pixels, never moved. */
     public GUI(){
-        this(Views.current().camera2D());
+        this(Views.current().screenCamera2D());
     }
 
     // The camera the element is drawn with: transforms the mouse position into its coordinates

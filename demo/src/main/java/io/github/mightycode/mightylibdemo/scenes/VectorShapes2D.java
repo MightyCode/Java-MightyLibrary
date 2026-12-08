@@ -112,7 +112,7 @@ public class VectorShapes2D extends Scene {
     public void launch(String[] args) {
         setClearColor(30, 30, 36, 1f);
 
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
         resetCamera();
 
         grid = new GridRenderer();

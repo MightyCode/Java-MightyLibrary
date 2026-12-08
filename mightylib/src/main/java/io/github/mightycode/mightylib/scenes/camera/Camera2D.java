@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.scenes.camera;
 
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Matrix4f;
@@ -7,9 +9,13 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import java.util.Objects;
+
 /**
  * The 2D camera: a position, a zoom around a reference point and a rotation; converts points between the screen and the
- * world.
+ * world. Its unit is set by its pixels per unit (virtual pixels covered by one unit at zoom 1, 1 by default): the
+ * position, the sizes of what it shows and the world coordinates are in units. Its position can be rounded to the
+ * virtual pixel when the view is written (setPixelSnap).
  */
 public class Camera2D extends Camera {
     private final Vector2f camPos;
@@ -21,6 +27,12 @@ public class Camera2D extends Camera {
     private float rotation;
 
     private boolean invertView; // y-axis
+
+    // Virtual pixels per unit at zoom 1
+    private float pixelsPerUnit = 1f;
+    private EPixelSnap pixelSnap = EPixelSnap.AUTO;
+    // The rounding used by the last writeView: an AUTO camera writes its view again when its window changes mode
+    private boolean snapWritten;
 
     public Camera2D(WindowInfo windowInfo, Vector2f pos){
         this(windowInfo, pos, false);
@@ -111,29 +123,92 @@ public class Camera2D extends Camera {
 
     /**
      * Hook called by updateProjection: writes the matrix projection (an orthographic projection of the virtual size
-     * of the window), replacing the previous one. An override writes projection only here; updateProjection marks
+     * of the window divided by the pixels per unit), replacing the previous one. An override writes projection only here; updateProjection marks
      * the change after.
      */
     @Override
     protected void writeProjection() {
+        float width = windowInfo.getVirtualSizeRef().x / pixelsPerUnit;
+        float height = windowInfo.getVirtualSizeRef().y / pixelsPerUnit;
         float left = 0;
-        float right = windowInfo.getVirtualSizeRef().x;
-        float bottom = (invertView) ? windowInfo.getVirtualSizeRef().y : 0;
-        float top = (invertView) ? 0 : windowInfo.getVirtualSizeRef().y;
+        float right = width;
+        float bottom = (invertView) ? height : 0;
+        float top = (invertView) ? 0 : height;
 
         projection.setOrtho(left, right, top, bottom, -10, 10);
     }
 
     /**
-     * Hook called by updateView: writes the matrix view (position, zoom, rotation). An override writes view only
-     * here; updateView marks the change after.
+     * Hook called by updateView: writes the matrix view (position, rounded to the virtual pixel when isPixelSnapped,
+     * zoom, rotation). An override writes view only here; updateView marks the change after. An override that does
+     * not call super rounds itself if it wants (isPixelSnapped tells when); it is called again when the rounding of
+     * an AUTO camera changes with the scale mode of its window.
      */
     @Override
     protected void writeView(){
+        snapWritten = isPixelSnapped();
+        float x = camPos.x, y = camPos.y;
+        if (snapWritten) {
+            x = snap(x, pixelsPerUnit * zoomLevel.x);
+            y = snap(y, pixelsPerUnit * zoomLevel.y);
+        }
+
         view.identity();
-        view.translate(-camPos.x, -camPos.y, 0f);
+        view.translate(-x, -y, 0f);
         view.scaleLocal(zoomLevel.x, zoomLevel.y, 1);
         view.rotate(rotation, new Vector3f(0, 0, 1));
+    }
+
+    // To the nearest multiple of 1 / pixelsPerStep
+    private static float snap(float value, float pixelsPerStep) {
+        return (float) Math.floor(value * pixelsPerStep + 0.5f) / pixelsPerStep;
+    }
+
+    /**
+     * Virtual pixels covered by one unit at zoom 1 (strictly positive): with 16, a unit is a tile of 16 pixels. The
+     * zoom of the player stays apart. Sizes given in image pixels to the renderers of this camera are divided by it
+     * when they are computed.
+     */
+    public void setPixelsPerUnit(float pixelsPerUnit) {
+        if (!(pixelsPerUnit > 0f) || Float.isInfinite(pixelsPerUnit))
+            throw new IllegalArgumentException("The pixels per unit of a camera must be positive: " + pixelsPerUnit);
+
+        this.pixelsPerUnit = pixelsPerUnit;
+        updateProjection();
+        updateView();
+    }
+
+    public float getPixelsPerUnit() { return pixelsPerUnit; }
+
+    /** Whether the position is rounded to the virtual pixel when the view is written; AUTO by default. */
+    public void setPixelSnap(EPixelSnap pixelSnap) {
+        this.pixelSnap = Objects.requireNonNull(pixelSnap, "pixel snap");
+        updateView();
+    }
+
+    public EPixelSnap getPixelSnap() { return pixelSnap; }
+
+    /** The rounding resolved now: ON, or AUTO with its window in INTEGER scale mode. */
+    public boolean isPixelSnapped() {
+        return pixelSnap == EPixelSnap.ON
+                || pixelSnap == EPixelSnap.AUTO && windowInfo.getScaleMode() == EScaleMode.INTEGER;
+    }
+
+    // An AUTO camera whose window changed mode since its last view writes it again (the views call it before each
+    // display). The rounding is noted here too: an override of writeView without super is rewritten once only
+    @Override
+    public ShaderValue getView() {
+        if (pixelSnap == EPixelSnap.AUTO && snapWritten != isPixelSnapped()) {
+            updateView();
+            snapWritten = isPixelSnapped();
+        }
+        return super.getView();
+    }
+
+    @Override
+    public Matrix4f getViewMatrix() {
+        getView();
+        return super.getViewMatrix();
     }
 
     public Vector2f getCamPosRef() { return camPos; }
@@ -147,12 +222,14 @@ public class Camera2D extends Camera {
         setY(camPos.y + value);
     }
 
+    /** Moves by this many virtual pixels of the screen, whatever the zoom and the pixels per unit. */
     public void moveXinZoom(float value){
-        setX(camPos.x + value / zoomLevel.x);
+        setX(camPos.x + value / (zoomLevel.x * pixelsPerUnit));
     }
 
+    /** Moves by this many virtual pixels of the screen, whatever the zoom and the pixels per unit. */
     public void moveYinZoom(float value){
-        setY(camPos.y + value / zoomLevel.y);
+        setY(camPos.y + value / (zoomLevel.y * pixelsPerUnit));
     }
 
     public void setPos(Vector2f newPos){
@@ -203,11 +280,14 @@ public class Camera2D extends Camera {
 
         this.zoomLevel = zoomLevel;
 
-        float previousWidth = windowInfo.getVirtualSizeRef().x / previousZoom.x;
-        float previousHeight = windowInfo.getVirtualSizeRef().y / previousZoom.y;
+        // The size of the view in units, before and after
+        float viewWidth = windowInfo.getVirtualSizeRef().x / pixelsPerUnit;
+        float viewHeight = windowInfo.getVirtualSizeRef().y / pixelsPerUnit;
+        float previousWidth = viewWidth / previousZoom.x;
+        float previousHeight = viewHeight / previousZoom.y;
 
-        float newWidth = windowInfo.getVirtualSizeRef().x / zoomLevel.x;
-        float newHeight = windowInfo.getVirtualSizeRef().y / zoomLevel.y;
+        float newWidth = viewWidth / zoomLevel.x;
+        float newHeight = viewHeight / zoomLevel.y;
 
         float dx = previousWidth - newWidth;
         float dy = previousHeight - newHeight;
@@ -232,14 +312,16 @@ public class Camera2D extends Camera {
     }
 
     /**
-     * Transform a position from screen coordinates (virtual pixels, the mouse) to world 2D coordinates
+     * Transform a position from screen coordinates (virtual pixels, the mouse) to world 2D coordinates, in units of
+     * this camera (its pixels per unit, position, zoom and rotation, the rounding of the view included)
      *
      * @param position screen position
      * @return world position
      */
     public Vector2f transformPosition(Vector2f position){
-        Vector4f computedPosition = view.invert(new Matrix4f())
-                .transform(new Vector4f(position, 0.0f, 1.0f), new Vector4f());
+        Vector4f computedPosition = ((Matrix4f) getView().getObject()).invert(new Matrix4f())
+                .transform(new Vector4f(position.x / pixelsPerUnit, position.y / pixelsPerUnit, 0.0f, 1.0f),
+                        new Vector4f());
 
         return new Vector2f(computedPosition.x, computedPosition.y);
     }
@@ -252,6 +334,9 @@ public class Camera2D extends Camera {
         copy.zoomReference.set(zoomReference);
         copy.zoomLevel = new Vector2f(zoomLevel);
         copy.rotation = rotation;
+        copy.pixelSnap = pixelSnap;
+        copy.pixelsPerUnit = pixelsPerUnit;
+        copy.updateProjection();
         copy.updateView();
 
         return copy;

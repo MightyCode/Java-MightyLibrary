@@ -50,7 +50,7 @@ public class CollisionGridScene2D extends Scene {
     public void launch(String[] args) {
         setClearColor(0.1f, 0.1f, 0.12f);
         context().getMouseManager().setCursor(true);
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         DemoCamera.free(this);
 
         // Fixed seed : the same obstacles at every launch

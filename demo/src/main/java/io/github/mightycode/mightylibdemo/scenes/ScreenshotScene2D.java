@@ -73,7 +73,7 @@ public class ScreenshotScene2D extends Scene {
     public void launch(String[] args) {
         DemoCamera.free(this);
         setClearColor(0.12f, 0.14f, 0.2f);
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
 
         rectangle = new RectangleRenderer("colorShape2D");
         frameRenderer = new RectangleRenderer("colorShape2D");

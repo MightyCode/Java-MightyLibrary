@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import java.util.function.Consumer;
@@ -184,6 +186,32 @@ class TextFieldGLTest {
             fixture.type("X");
             assertEquals("X", field.getText());
         });
+    }
+
+    @Test
+    void theFieldStaysOnTheScreenWhateverTheCameraOfTheWorld(SceneRunner runner) {
+        CapturedDrawing[] onScreen = new CapturedDrawing[1];
+        withField(runner, fixture -> onScreen[0] = runner.captureDrawing(fixture.field::display));
+
+        // A world of 16 pixels per unit, moved and zoomed before the field is made: the field is on the screen camera
+        Camera2D world = runner.scene().camera2D();
+        world.setPixelsPerUnit(16);
+        world.setPos(new Vector2f(5, 3));
+        world.setZoomLevel(2);
+        try {
+            withField(runner, fixture -> {
+                CapturedDrawing drawn = runner.captureDrawing(fixture.field::display);
+                ImageComparison comparison = ImageComparison.compare(onScreen[0].image(), drawn.image());
+                assertTrue(comparison.matches(), "the same picture: " + comparison.describe());
+
+                fixture.click(X + 20f, MIDDLE_Y);
+                assertTrue(fixture.field.hasFocus(), "clicked on the screen");
+            });
+        } finally {
+            world.setPixelsPerUnit(1);
+            world.setZoomLevel(1);
+            world.setPos(new Vector2f(0, 0));
+        }
     }
 
     private static void assertDifferent(CapturedDrawing before, CapturedDrawing after, String what) {

@@ -39,7 +39,7 @@ public class WaveFunctionCollapse2D extends Scene {
     public void launch(String[] args) {
         /// SCENE INFORMATION ///
 
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
 
         setClearColor(52, 189, 235, 1f);
         //setClearColor(0, 0, 0, 1f);

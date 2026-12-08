@@ -42,7 +42,7 @@ public class TileMapReferences2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(30, 34, 44, 1f);
 

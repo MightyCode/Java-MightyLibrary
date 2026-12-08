@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -64,6 +65,24 @@ class DebugInfoCamera2DTest {
         List<String> other = lines(DebugInfoCamera2D.Describe(camera, reversed, "%.2f"));
         assertTrue(other.get(1).startsWith("Position"), other.get(1));
         assertTrue(other.get(3).startsWith("Zoom"), other.get(3));
+    }
+
+    @Test
+    void thePixelsPerUnitAndTheRoundingAreShown() throws ReflectiveOperationException {
+        Camera2D camera = camera();
+        camera.setPixelsPerUnit(16f);
+        camera.setPixelSnap(EPixelSnap.ON);
+        Set<String> info = new LinkedHashSet<>();
+        assertTrue(DebugInfoCamera2D.AddInfo(info, "PPU"));
+        assertTrue(DebugInfoCamera2D.AddInfo(info, "pixelSnap"));
+
+        List<String> lines = lines(DebugInfoCamera2D.Describe(camera, info, "%.1f"));
+        // The decimal separator of the locale
+        assertTrue(lines.get(1).matches("Pixels per unit: 16[.,]0"), lines.get(1));
+        assertEquals("Pixel snap: on (on)", lines.get(2));
+
+        camera.setPixelSnap(EPixelSnap.AUTO);
+        assertEquals("Pixel snap: auto (off)", lines(DebugInfoCamera2D.Describe(camera, info, "%.1f")).get(2));
     }
 
     @Test

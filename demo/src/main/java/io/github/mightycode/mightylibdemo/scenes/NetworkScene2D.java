@@ -39,7 +39,7 @@ public class NetworkScene2D extends Scene {
     public void launch(String[] args) {
         DemoCamera.free(this);
         setClearColor(0.1f, 0.13f, 0.17f);
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
 
         help = text(new Vector2f(30, 30), 22, hud);
         logText = text(new Vector2f(30, 150), 22, hud);

@@ -299,24 +299,31 @@ public abstract class Shape2DRenderer extends MeshRenderer {
         return texturePosition;
     }
 
-    // Set size with size of pixel
+    /** setSizePix(width, height) of a vector. */
     public final Shape2DRenderer setSizePix(Vector2f newSize){
         return setSizePix(newSize.x, newSize.y);
     }
 
-    // Hook (call super): a subclass that follows the size redefines it
+    /**
+     * The size in image pixels, divided by the pixels per unit of the camera of the renderer (getCamera) now: one
+     * image pixel is one virtual pixel at zoom 1. A camera given or changed later does not resize it. Hook (call
+     * super): a subclass that follows the size redefines it.
+     */
     public Shape2DRenderer setSizePix(float width, float height){
-        setScale(new Vector3f(width, height, 1.0f));
+        float pixelsPerUnit = cameraPixelsPerUnit();
+        setScale(new Vector3f(width / pixelsPerUnit, height / pixelsPerUnit, 1.0f));
 
         return this;
     }
 
+    /** The size of the main texture in image pixels, as setSizePix: nothing without texture. */
     public final Shape2DRenderer setSizeToTexture() {
         IRenderTextureBindable mainTexture = getMainTexture();
         if (mainTexture == null)
             return this;
 
-        setScale(new Vector3f(mainTexture.getWidth(), mainTexture.getHeight(), 1.0f));
+        float pixelsPerUnit = cameraPixelsPerUnit();
+        setScale(new Vector3f(mainTexture.getWidth() / pixelsPerUnit, mainTexture.getHeight() / pixelsPerUnit, 1.0f));
 
         return this;
     }

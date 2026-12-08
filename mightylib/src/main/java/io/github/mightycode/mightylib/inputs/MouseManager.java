@@ -36,6 +36,8 @@ public class MouseManager {
     private final Vector2f oldPos;
 
     private final Vector2f relativePos;
+    // The cursor is on the image of the virtual scene (isInView)
+    private boolean inView = true;
 
     private boolean displayCursor;
 
@@ -226,28 +228,28 @@ public class MouseManager {
     public float deltaX() { return captured ? 0 : delta.x; }
     public float deltaY() { return captured ? 0 : delta.y; }
 
-    // Window pixels (origin at the top left) to the virtual coordinates given by pos()
+    // Window pixels (origin at the top left) to the virtual coordinates given by pos(), by the image rectangle of the
+    // window (the one the final pass draws): unbounded on the borders
     private void toVirtual(float x, float y, Vector2f result) {
-        // A mouse without window (tests): the same
+        // A mouse without window (tests): the same, always on the image
         if (windowInfo == null) {
             result.set(x, y);
+            inView = true;
             return;
         }
 
-        if (windowInfo.getRatio() <= windowInfo.getVirtualRatio()){
-            float diff = windowInfo.getSizeRef().x * 1f / windowInfo.getVirtualSizeRef().x;
-
-            int size = (int)(windowInfo.getVirtualSizeRef().y * diff);
-
-            result.set((x / diff), ((y - (windowInfo.getSizeRef().y - size) * 0.5f) / diff));
-        } else {
-            float diff = windowInfo.getSizeRef().y * 1f / windowInfo.getVirtualSizeRef().y;
-
-            int size = (int)(windowInfo.getVirtualSizeRef().x * diff);
-
-            result.set(((x - (windowInfo.getSizeRef().x - size) * 0.5f) / diff), (y / diff));
-        }
+        windowInfo.windowToVirtual(x, y, result);
+        inView = windowInfo.isOnImage(x, y);
     }
+
+    /**
+     * True when the cursor is on the image of the virtual scene, false on the borders around it (pos() is then
+     * negative or beyond the virtual size) and when the mouse is captured: a click on the borders stays a click.
+     */
+    public boolean isInView() { return !captured && !blocked && inView; }
+
+    // isInView whatever the capture: for the owner of the capture only (the console)
+    public boolean isRawInView() { return !blocked && inView; }
 
     /**
      * Move the cursor from the next tick, in window pixels (origin at the top left, like screenshots).

@@ -66,7 +66,7 @@ public class ViewCulling2D extends Scene {
     @Override
     public void launch(String[] args) {
         setClearColor(40, 44, 60, 1f);
-        hudCamera = camera2D().copy();
+        hudCamera = screenCamera2D();
         culling = engine().isViewCulling2D();
 
         Vector2i screen = context().getWindow().getInfo().getVirtualSizeCopy();

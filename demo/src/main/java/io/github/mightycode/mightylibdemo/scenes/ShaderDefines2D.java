@@ -40,7 +40,7 @@ public class ShaderDefines2D extends Scene {
         plain = square("definesDemo2D", new Vector2f(size.x / 2 - 200, size.y / 2 + 40));
         tinted = square("definesDemoTinted2D", new Vector2f(size.x / 2 + 200, size.y / 2 + 40));
 
-        Camera2D hud = camera2D().copy();
+        Camera2D hud = screenCamera2D();
         help = new Text();
         help.setReferenceCamera(hud);
         help.setFontSize(26)

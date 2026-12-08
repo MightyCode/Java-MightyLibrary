@@ -10,9 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
-import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
-import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
@@ -52,6 +50,7 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     private boolean debugDrawn;
     private WindowContext windowContext;
     private Camera2D main2DCamera;
+    private Camera2D screen2DCamera;
     private Camera3D main3DCamera;
     private VirtualSceneRenderer scRenderer;
 
@@ -59,8 +58,9 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     private final List<IUpdatable> updatables = new CopyOnWriteArrayList<>();
     private final List<IDisplayable> displayables = new CopyOnWriteArrayList<>();
 
-    // Null until the view sets one
-    private float[] clearColor = null;
+    // The initial one of OpenGL until the view sets one; applied before each display (the final pass leaves the
+    // border color of the window)
+    private float[] clearColor = {0f, 0f, 0f, 0f};
     private ERenderColorSpace colorSpace = ERenderColorSpace.INHERIT;
     // Null: those of the engine
     private String finalPassShader;
@@ -77,8 +77,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     }
 
     /**
-     * The debug drawings of the view: drawn over it at the end of its display (before the final pass of
-     * setAndDisplayRealScene), dropped when its window closes.
+     * The debug drawings of the view: drawn over it at the end of its display (after the final pass of
+     * setAndDisplayRealScene, at the resolution of the window), dropped when its window closes.
      */
     @Override
     public final DebugDraw2D debugDraw() {
@@ -131,6 +131,19 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         return main2DCamera;
     }
 
+    /**
+     * The camera of the screen: the virtual size of the window, 1 pixel per unit, its origin at the top left, never
+     * moved nor zoomed by the engine; for the GUI, the fixed texts and the debug drawings in screen space. Exists from
+     * launch() on.
+     */
+    @Override
+    public final Camera2D screenCamera2D() {
+        if (screen2DCamera == null)
+            throw new IllegalStateException("The cameras of a window view exist from launch() on");
+
+        return screen2DCamera;
+    }
+
     @Override
     public final ERenderColorSpace colorSpace() {
         return colorSpace;
@@ -176,10 +189,12 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
 
     /**
      * Hook called when the window opens, before launch: the surface on which the view is drawn (setVirtualScene)
-     * before being scaled to its window (setAndDisplayRealScene). Unloaded by super.unload().
+     * before being scaled to its window (setAndDisplayRealScene). Unloaded by super.unload(). Null (the default): a
+     * surface made by the engine, filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear); a
+     * given one keeps its parameters.
      */
     protected IGLBindable createVirtualSceneBindable() {
-        return new BasicBindableObject().setQualityTexture(TextureParameters.REALISTIC_PARAMETERS);
+        return null;
     }
 
     /**
@@ -283,14 +298,15 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     }
 
     protected final void setAndDisplayRealScene() {
-        // The debug drawings over the view, on its virtual scene
-        drawDebug();
         scRenderer.unbindFrameBuff();
-        windowContext.getWindow().setRealViewport();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
+        // The borders around the image cleared, then the image rectangle
+        windowContext.getWindow().beginFinalPass();
 
         scRenderer.display();
+        // The debug drawings over the image, at the resolution of the window (viewport of the image)
+        drawDebug();
     }
 
     /**
@@ -333,6 +349,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         try (Views.Scope ignored = Views.enter(this)) {
             main3DCamera = windowContext.createCamera(new Camera3DCreationInfo(Camera3D.DEFAULT_VIEW_ANGLE_DEGREES, new Vector3f(0, 0, 0)));
             main2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
+            main2DCamera.setPixelsPerUnit(engine.config().getPixelsPerUnit());
+            screen2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
 
             scRenderer = new VirtualSceneRenderer(windowContext.getWindow().getInfo(), createVirtualSceneBindable());
 
@@ -357,8 +375,13 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
 
     final void displayByContext() {
         try (Views.Scope ignored = Views.enter(this)) {
-            if (clearColor != null)
-                glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+            // A 2D camera rounded with the scale mode of the window (EPixelSnap.AUTO) writes its view again when the
+            // mode changed: the renderers read the matrix itself, not Camera.getView()
+            if (main2DCamera != null) {
+                main2DCamera.getView();
+                screen2DCamera.getView();
+            }
 
             debugDrawn = false;
             display();

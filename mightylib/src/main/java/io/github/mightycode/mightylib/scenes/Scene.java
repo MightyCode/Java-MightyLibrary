@@ -10,9 +10,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.*;
-import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
-import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
@@ -62,6 +60,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private final WindowContext mainContext;
     private Camera3D main3DCamera;
     private Camera2D main2DCamera;
+    private Camera2D screen2DCamera;
     private SceneManagerInterface sceneManagerInterface;
     private VirtualSceneRenderer scRenderer;
 
@@ -78,8 +77,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private long glLoadingStart = 0;
     private boolean glLoadingWarned = false;
 
-    // Null until the scene sets one
-    private float[] clearColor = null;
+    // The initial one of OpenGL until the scene sets one; applied before each display (the final pass leaves the
+    // border color of the window)
+    private float[] clearColor = {0f, 0f, 0f, 0f};
     private ERenderColorSpace colorSpace = ERenderColorSpace.INHERIT;
     // Null: those of the engine
     private String finalPassShader;
@@ -139,6 +139,19 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         return main2DCamera;
     }
 
+    /**
+     * The camera of the screen: the virtual size of the window, 1 pixel per unit, its origin at the top left, never
+     * moved nor zoomed by the engine; for the GUI, the fixed texts and the debug drawings in screen space. Exists from
+     * launch() on.
+     */
+    @Override
+    public final Camera2D screenCamera2D() {
+        if (screen2DCamera == null)
+            throw new IllegalStateException("The cameras of " + getClass().getSimpleName() + " exist from launch() on");
+
+        return screen2DCamera;
+    }
+
     @Override
     public final ERenderColorSpace colorSpace() {
         return colorSpace;
@@ -195,8 +208,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     }
 
     /**
-     * The debug drawings of the scene: drawn over it at the end of its display (before the final pass of
-     * setAndDisplayRealScene), dropped when the scene is left.
+     * The debug drawings of the scene: drawn over it at the end of its display (after the final pass of
+     * setAndDisplayRealScene, at the resolution of the window), dropped when the scene is left.
      */
     @Override
     public final DebugDraw2D debugDraw() {
@@ -233,6 +246,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private void initGlobalParameters(){
         main3DCamera = mainContext.createCamera(cameraParameters);
         main2DCamera = new Camera2D(mainContext.getWindow().getInfo(), new Vector2f(0,0));
+        main2DCamera.setPixelsPerUnit(engine.config().getPixelsPerUnit());
+        screen2DCamera = new Camera2D(mainContext.getWindow().getInfo(), new Vector2f(0, 0));
 
         cameras.clear();
         registerCamera(main3DCamera, "main3D");
@@ -290,10 +305,12 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     /**
      * Hook called before launch: the surface on which the scene is drawn (setVirtualScene) before being scaled to
-     * the window (setAndDisplayRealScene). Unloaded by super.unload().
+     * the window (setAndDisplayRealScene). Unloaded by super.unload(). Null (the default): a surface made by the
+     * engine, filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear); a given one keeps its
+     * parameters.
      */
     protected IGLBindable createVirtualSceneBindable() {
-        return new BasicBindableObject().setQualityTexture(TextureParameters.REALISTIC_PARAMETERS);
+        return null;
     }
 
     final void initByManager(String[] args) {
@@ -471,6 +488,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             }
         } else {
             applyClearColor();
+            refreshCameras();
             display();
         }
     }
@@ -504,14 +522,15 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the window again and display the virtual scene on it, scaled
     protected final void setAndDisplayRealScene(){
-        // The debug drawings over the scene, on its virtual scene
-        drawDebug();
         scRenderer.unbindFrameBuff();
-        mainContext.getWindow().setRealViewport();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
+        // The borders around the image cleared, then the image rectangle
+        mainContext.getWindow().beginFinalPass();
 
         scRenderer.display();
+        // The debug drawings over the image, at the resolution of the window (viewport of the image)
+        drawDebug();
     }
 
     /**
@@ -549,8 +568,16 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         setClearColor(color, color, color, 1f);}
 
     private void applyClearColor() {
-        if (clearColor != null)
-            glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+        glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+    }
+
+    // The 2D cameras whose rounding follows the scale mode of the window (EPixelSnap.AUTO) write their view again
+    // when the mode changed: the renderers read the matrix itself, not Camera.getView()
+    private void refreshCameras() {
+        for (Camera camera : cameras)
+            camera.getView();
+        if (screen2DCamera != null)
+            screen2DCamera.getView();
     }
 
     /**

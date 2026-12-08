@@ -74,7 +74,7 @@ public class Scene2D extends Scene {
     public void launch(String[] args) {
         setClearColor(52, 189, 235, 1f);
         /// SCENE INFORMATION ///
-        Camera2D hudCamera = camera2D().copy();
+        Camera2D hudCamera = screenCamera2D();
 
         atlasRenderer = new RectangleRenderer("texture2D");
         atlasRenderer.setMainTextureChannel(glResources().addElementOrReturnIfPresent(Texture.class, new Texture(atlas), atlas.getDataName()));
