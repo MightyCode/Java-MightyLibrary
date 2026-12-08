@@ -162,7 +162,14 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles,
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
 - zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
 - exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
-- rendu entre deux ticks (interpolation) si l'affichage dépasse le TPS : à décider avec la caméra qui suit (`current.md`).
+- rendu entre deux ticks (interpolation) : pas maintenant, caméra et objets sont affichés à l'état du dernier tick (aucun renderer n'interpole) ; à reprendre si un jeu vise un affichage fluide au-delà de 60 Hz (touche tous les renderers et la caméra qui suit).
+
+### Caméra 2D : suites
+`FollowCamera2DComponent` suit une cible (décalage, zone morte, lissage exponentiel, bornes, arrondi de l'écart, tremblement). Restent, quand un jeu les demande :
+- anticipation (*lookahead*) : la caméra regarde devant la cible, selon sa vitesse ou sa direction ;
+- verrou vertical jusqu'à l'atterrissage (la caméra ne suit pas un saut tant que la cible n'a pas touché un sol) ;
+- zones de caméra par salle venues de Tiled (bornes, réglages), avec l'import Tiled ;
+- transitions entre salles (glissement, fondu) au lieu du saut de `snapToTarget`.
 
 ### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
 Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
