@@ -88,3 +88,29 @@ Nouvelle scène `FollowCamera2D` dans `DemoScenes` (avec sa description) : une s
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/camera-qui-suit`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : scène `FollowCamera2D` (cible sans tremblement en `INTEGER`, changement de cible, petite salle centrée, tremblement, réglages en jeu).
+
+## Bilan
+### Fait
+Étapes 1 à 8, un commit chacune : centre de la vue de `Camera2D`, `Shaking2D` rejouable, `FollowCamera2DComponent` (cible, décalage, zone morte, lissage ; bornes, arrondi de l'écart, tremblement ; réglables ; debug), scène `FollowCamera2D`, docs (`architecture.md`, `debug-tools.md`, `later.md` « Caméra 2D : suites » et ligne de l'interpolation, `current.md`, `CLAUDE.md`). Todo du jeu : `Historia-Sight-Vision/documents/todo-jeu.md`, « Caméra qui suit ».
+
+### Écarts au plan et raisons
+- **Arrondi de l'écart avec hystérésis** : l'écart arrondi seul fait encore trembler une cible aux pixels entiers qui avance de 2 puis 3 pixels (l'écart exact oscille d'environ 0,4 pixel du monde autour d'un demi-pixel). L'écart montré ne revient donc pas contre le mouvement du but tant que l'écart exact reste à moins d'un pixel du monde (au moins un pixel d'écran) de lui. Le test `theRoundedGapNeverMovesTheTargetBack` échoue sans cette règle (vérifié en la coupant), aux zooms 1 et 3.
+- **Bornes** appliquées au but, au centre lissé et au centre montré : la salle n'est jamais dépassée hors tremblement ; des bornes changées alors que la caméra est dehors la font sauter (d'où `snapToTarget` au changement de salle, documenté).
+- **Cible `null`** : la caméra reste où elle est montrée, et la cible suivante part de là.
+- **Réglables** : groupe `follow_camera` de valeurs `Vector2Tweak` (sans bornes) ; les valeurs lues sont ramenées dans leurs plages (lissage ≥ 0, zone morte de 0 à 1). `isBounded()` = bornes données et réglable `bounds` vrai.
+- **Commande `camera`** : le composant d'une caméra est trouvé par un registre interne faible (`scenes/camera/cameraComponents/internal/CameraFollowers`, nouveau package `INTERNAL`), retiré à l'`unload`. Premier test de la commande : `CameraGenComTest` (objet `follow`).
+- **Dessin de debug** : `setDebugDrawEnabled` + `debugDraw(DebugDraw2D)` appelé par la scène après le suivi (comme `ArcadeWorld2D`) ; pas d'interrupteur par commande.
+- **Ajouts non prévus, pour « aucune allocation »** : `Camera2D.writeView` tourne par `rotateZ` (il allouait un `Vector3f` à chaque `updateView`), `Camera2D.getZoomLevelX/Y()`, `Vector2fTweening.value(out)`.
+- **Démo** : la vue 480 × 270 en `INTEGER` est une seconde fenêtre « Follow camera » (comme `PixelPerfect2D` : la fenêtre principale ne change pas de taille virtuelle), sa caméra inscrite dans la scène sous le nom `follow` pour la commande `camera`. Deux plateformes (horizontale, verticale) portent chacune une caisse ; la caisse qui tombe repart du plafond toutes les 4 s.
+
+### Vérifié
+- `mvn -o -q test` complet vert ; `python tools/manual.py build` sans avertissement.
+- En jeu (`scenario.py`) : `?camera follow` en suivant le joueur (écart arrondi de 14 px pendant la course, bornes de la grande salle), Tab vers une caisse, `tweak set follow_camera.smoothing 0 0` pris au tick suivant, X = `shaking` vrai, joueur passé dans la petite salle = caméra au centre (89, 28) ; `leakcheck FollowCamera2D` sans fuite ; 0 ERROR, 0 WARNING. `GUIWidgetsScene` : Entrée (tremblement) sans problème.
+- Plancher de couverture non relevé (86 %, arrondi à l'unité : non mesuré par `coverage.py`).
+
+### À vérifier à la main (scène `FollowCamera2D`, fenêtre « Follow camera »)
+- Flèches / WASD tenues : le joueur ne tremble pas d'un pixel à l'écran pendant la course (`INTEGER`, aussi en agrandissant la fenêtre) ; la caméra finit exactement sur lui à l'arrêt.
+- Tab : passage lissé vers chaque caisse ; celle de la plateforme verticale sans tremblement vertical ; la caisse qui tombe et rebondit.
+- Petite salle à droite (au bout de la grande) : caméra figée au centre, sans montrer hors de la salle.
+- X : tremblement qui retombe ; G : zone morte, bornes, but, point visé et physique, texte du suivi en haut à gauche.
+- Réglages en jeu : `tweak set follow_camera.dead_zone 0.4 0.4`, `smoothing 0.5 0.5`, `offset 0 -3`, `bounds false`.
