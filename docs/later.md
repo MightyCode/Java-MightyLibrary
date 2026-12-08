@@ -156,6 +156,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\Historia-Sight-Vision` ; sa cr�
 La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles, traversables, solides cinématiques, passagers, poussables, attaches, écrasement, écouteur, commande `physics`). Restent, quand un jeu les demande :
 - interface `IPhysicsWorld2D` et injection d'un autre monde (à concevoir avec une seconde implémentation : corps rigides) ;
 - catégories de collision par nom déclarées par le projet (attendues par l'API Lua ; aujourd'hui `blocksActors` seul filtre les acteurs entre eux) ;
+- vitesse du porteur donnée à l'acteur qui le quitte (*lift speed* : un saut depuis une plateforme mobile garde son élan ; aujourd'hui l'acteur ne garde que sa propre vitesse) ;
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
 - zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
 - exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
