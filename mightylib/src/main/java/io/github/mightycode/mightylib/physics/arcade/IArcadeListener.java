@@ -1,0 +1,32 @@
+package io.github.mightycode.mightylib.physics.arcade;
+
+/**
+ * Receives the events of an {@link ArcadeWorld2D} ({@link ArcadeWorld2D#setListener}), at the end of each step, in the
+ * order they happened, on the thread of the step. The bodies are already at their place of the end of the step; a
+ * method may change them, remove or add bodies, but not step the world. Every method does nothing by default.
+ */
+public interface IArcadeListener {
+    /**
+     * A body hit something on one of its sides that it did not touch at the end of the previous step (a body that
+     * stays against a wall or on the ground is not hit again at each step).
+     * @param body   the body that moved
+     * @param side   its side that hit
+     * @param speed  its speed toward that side before the hit, in units per second (0 or more)
+     * @param other  the body hit, {@code null} for a cell of the grid
+     * @param column column of the cell hit when {@code other} is {@code null}
+     * @param row    row of the cell hit when {@code other} is {@code null}
+     */
+    default void onHit(ArcadeBody body, EArcadeSide side, float speed, ArcadeBody other, int column, int row) {
+        // Nothing by default
+    }
+
+    /** A body touches the ground at the end of this step and did not at the end of the previous one. */
+    default void onLand(ArcadeBody body) {
+        // Nothing by default
+    }
+
+    /** A body no longer touches the ground at the end of this step (it jumped, fell, or the ground went away). */
+    default void onLeaveGround(ArcadeBody body) {
+        // Nothing by default
+    }
+}

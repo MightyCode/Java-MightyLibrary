@@ -27,11 +27,19 @@ public final class ArcadeWorld2D {
     private float gravityY;
     private IArcadeGrid grid;
     private int createdBodies;
+    private IArcadeListener listener;
+    private final ArcadeEvents events;
+    private boolean stepping;
+
+    // Cell found by the last grid test that blocked
+    private int blockingColumn;
+    private int blockingRow;
 
     public ArcadeWorld2D() {
         bodies = new ArrayList<>();
         bodiesView = Collections.unmodifiableList(bodies);
         pixelsPerUnit = 1;
+        events = new ArcadeEvents();
     }
 
     // ---- Settings ----
@@ -86,6 +94,17 @@ public final class ArcadeWorld2D {
         return this;
     }
 
+    /** The listener of the events of the steps, {@code null} for none. */
+    public IArcadeListener listener() {
+        return listener;
+    }
+
+    /** Sets the listener of the events of the steps ({@code null} for none), called at the end of each step. */
+    public ArcadeWorld2D setListener(IArcadeListener listener) {
+        this.listener = listener;
+        return this;
+    }
+
     // ---- Bodies ----
 
     /**
@@ -130,6 +149,8 @@ public final class ArcadeWorld2D {
 
         bodies.remove(body);
         body.inWorld = false;
+        body.contacts = 0;
+        body.dropping = false;
         return true;
     }
 
@@ -152,11 +173,24 @@ public final class ArcadeWorld2D {
     public void step(float seconds) {
         if (!(seconds >= 0) || Float.isInfinite(seconds))
             throw new IllegalArgumentException("A step lasts 0 seconds or more, got " + seconds);
+        if (stepping)
+            throw new IllegalStateException("Step of the world asked during its step (by its listener)");
 
-        for (int i = 0; i < bodies.size(); ++i) {
-            ArcadeBody body = bodies.get(i);
-            if (body.role() == EArcadeRole.ACTOR)
-                stepActor(body, seconds);
+        stepping = true;
+        try {
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody body = bodies.get(i);
+                if (body.role() == EArcadeRole.ACTOR)
+                    stepActor(body, seconds);
+            }
+
+            for (int i = 0; i < bodies.size(); ++i)
+                updateContacts(bodies.get(i));
+
+            events.dispatch(listener);
+        } finally {
+            events.clear();
+            stepping = false;
         }
     }
 
@@ -166,41 +200,121 @@ public final class ArcadeWorld2D {
 
         body.remainderX += body.velocityX * pixelsPerUnit * seconds;
         int moveX = Math.round(body.remainderX);
-        if (moveX != 0) {
-            body.remainderX -= moveX;
-            moveX(body, moveX);
+        body.remainderX -= moveX;
+        if (!moveX(body, moveX) && body.velocityX != 0) {
+            // Against what blocks it after its move (arrived exactly there, or already there): a hit now
+            int sign = body.velocityX > 0 ? 1 : -1;
+            if (gridBlocksX(body, sign))
+                blockX(body, sign);
         }
 
         body.remainderY += body.velocityY * pixelsPerUnit * seconds;
         int moveY = Math.round(body.remainderY);
-        if (moveY != 0) {
-            body.remainderY -= moveY;
-            moveY(body, moveY);
+        body.remainderY -= moveY;
+        if (!moveY(body, moveY) && body.velocityY != 0) {
+            int sign = body.velocityY > 0 ? 1 : -1;
+            if (gridBlocksY(body, sign))
+                blockY(body, sign);
         }
     }
 
-    private void moveX(ArcadeBody body, int pixels) {
+    // Moves the body pixel by pixel; returns whether it was blocked
+    private boolean moveX(ArcadeBody body, int pixels) {
         int sign = Integer.signum(pixels);
         for (int left = pixels; left != 0; left -= sign) {
             if (gridBlocksX(body, sign)) {
-                body.remainderX = 0;
-                body.velocityX = body.speedAfterHit(body.velocityX);
-                return;
+                blockX(body, sign);
+                return true;
             }
             body.x += sign;
         }
+        return false;
     }
 
-    private void moveY(ArcadeBody body, int pixels) {
+    private boolean moveY(ArcadeBody body, int pixels) {
         int sign = Integer.signum(pixels);
         for (int left = pixels; left != 0; left -= sign) {
             if (gridBlocksY(body, sign)) {
-                body.remainderY = 0;
-                body.velocityY = body.speedAfterHit(body.velocityY);
-                return;
+                blockY(body, sign);
+                return true;
             }
             body.y += sign;
         }
+        return false;
+    }
+
+    // The body is blocked toward sign: hit, remainder dropped, speed of the axis stopped or bounced
+    private void blockX(ArcadeBody body, int sign) {
+        hit(body, sign > 0 ? EArcadeSide.RIGHT : EArcadeSide.LEFT, body.velocityX);
+        body.remainderX = 0;
+        body.velocityX = body.speedAfterHit(body.velocityX);
+    }
+
+    private void blockY(ArcadeBody body, int sign) {
+        hit(body, sign > 0 ? EArcadeSide.BOTTOM : EArcadeSide.TOP, body.velocityY);
+        body.remainderY = 0;
+        body.velocityY = body.speedAfterHit(body.velocityY);
+    }
+
+    // A hit on a side not touched at the end of the previous step becomes an event
+    private void hit(ArcadeBody body, EArcadeSide side, float velocity) {
+        if (!body.isTouching(side))
+            events.hit(body, side, Math.abs(velocity), null, blockingColumn, blockingRow);
+    }
+
+    // ---- Contacts ----
+
+    private void updateContacts(ArcadeBody body) {
+        int contacts = 0;
+        if (gridBlocksX(body, -1))
+            contacts |= 1 << EArcadeSide.LEFT.ordinal();
+        if (gridBlocksX(body, 1))
+            contacts |= 1 << EArcadeSide.RIGHT.ordinal();
+        if (gridBlocksY(body, -1))
+            contacts |= 1 << EArcadeSide.TOP.ordinal();
+        if (gridBlocksY(body, 1))
+            contacts |= 1 << EArcadeSide.BOTTOM.ordinal();
+
+        boolean wasOnGround = body.isOnGround();
+        body.contacts = contacts;
+        if (body.isOnGround() != wasOnGround)
+            events.ground(body, !wasOnGround);
+
+        // The drop ends when the body left the line of the one-way cells, or stands above none of them
+        if (body.dropping && (body.y + body.height != body.dropLine || !oneWayUnder(body)))
+            body.dropping = false;
+    }
+
+    // Called by ArcadeBody.dropThrough
+    boolean startDropThrough(ArcadeBody body) {
+        if (!oneWayUnder(body))
+            return false;
+
+        body.dropping = true;
+        body.dropLine = body.y + body.height;
+        return true;
+    }
+
+    // Whether a one-way cell starts just under the bottom of the body
+    private boolean oneWayUnder(ArcadeBody body) {
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return false;
+
+        int size = cells.cellSize();
+        int entered = body.y + body.height - cells.originY();
+        if (Math.floorMod(entered, size) != 0)
+            return false;
+
+        int row = Math.floorDiv(entered, size);
+        int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
+        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
+        for (int column = firstColumn; column <= lastColumn; ++column) {
+            if (cells.cell(column, row) == EArcadeCell.ONE_WAY)
+                return true;
+        }
+
+        return false;
     }
 
     // ---- Grid ----
@@ -223,13 +337,15 @@ public final class ArcadeWorld2D {
         int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size);
         for (int row = firstRow; row <= lastRow; ++row) {
             if (cells.cell(column, row) == EArcadeCell.SOLID)
-                return true;
+                return blockedBy(column, row);
         }
 
         return false;
     }
 
-    // Whether a cell of the grid blocks a move of the body by one pixel toward sign on Y (same rule as on X)
+    // Whether a cell of the grid blocks a move of the body by one pixel toward sign on Y (same rule as on X). A
+    // one-way cell blocks only a body that goes down onto its top (its bottom on the top of the cell before the
+    // pixel), unless the body drops through the one-way cells of that line.
     private boolean gridBlocksY(ArcadeBody body, int sign) {
         IArcadeGrid cells = grid;
         if (cells == null)
@@ -243,11 +359,19 @@ public final class ArcadeWorld2D {
         int row = Math.floorDiv(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
+        boolean oneWayBlocks = sign > 0 && !(body.dropping && body.y + body.height == body.dropLine);
         for (int column = firstColumn; column <= lastColumn; ++column) {
-            if (cells.cell(column, row) == EArcadeCell.SOLID)
-                return true;
+            EArcadeCell kind = cells.cell(column, row);
+            if (kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
+                return blockedBy(column, row);
         }
 
         return false;
+    }
+
+    private boolean blockedBy(int column, int row) {
+        blockingColumn = column;
+        blockingRow = row;
+        return true;
     }
 }

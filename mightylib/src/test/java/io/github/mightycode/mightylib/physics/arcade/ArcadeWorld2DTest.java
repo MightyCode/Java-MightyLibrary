@@ -32,6 +32,9 @@ class ArcadeWorld2DTest {
 
         assertEquals(148, body.pixelY());
         assertEquals(20, body.pixelX());
+        assertTrue(body.isOnGround());
+        assertFalse(body.isOnCeiling());
+        assertFalse(body.isOnWall());
         // Resting: the speed is at most what one tick of gravity gives
         assertTrue(body.velocityY() <= 1500 * TICK + 1e-3, "speed " + body.velocityY());
     }
@@ -50,6 +53,9 @@ class ArcadeWorld2DTest {
         assertEquals(42, body.pixelX());
         assertEquals(0, body.velocityX());
         assertEquals(0, body.remainderX());
+        assertTrue(body.isOnWall(EArcadeSide.RIGHT));
+        assertFalse(body.isOnWall(EArcadeSide.LEFT));
+        assertFalse(body.isOnGround());
     }
 
     @Test
@@ -64,6 +70,10 @@ class ArcadeWorld2DTest {
         assertEquals(16, body.pixelY(), "against the bottom side of the ceiling row");
         assertEquals(0, body.velocityX());
         assertEquals(0, body.velocityY());
+        assertTrue(body.isOnWall(EArcadeSide.LEFT));
+        assertTrue(body.isOnCeiling());
+        assertTrue(body.isTouching(EArcadeSide.TOP));
+        assertFalse(body.isOnGround());
     }
 
     @Test
@@ -77,9 +87,11 @@ class ArcadeWorld2DTest {
             world.step(TICK);
             body.setVelocityX(240);
             assertEquals(72, body.pixelX(), "kept against the wall, tick " + i);
+            assertTrue(body.isOnWall(EArcadeSide.RIGHT), "tick " + i);
         }
 
         assertEquals(152, body.pixelY(), "slid down to the floor");
+        assertTrue(body.isOnGround());
     }
 
     @Test
@@ -99,6 +111,8 @@ class ArcadeWorld2DTest {
         assertEquals(8, body.pixelY());
         assertEquals(0, body.velocityY());
         assertEquals(240, body.velocityX());
+        assertTrue(body.isOnGround(), "on the top of the corner");
+        assertFalse(body.isOnWall());
     }
 
     @Test
@@ -110,6 +124,7 @@ class ArcadeWorld2DTest {
         world.step(TICK);
 
         assertEquals(900 * 16 - 8, body.pixelX());
+        assertTrue(body.isOnWall(EArcadeSide.RIGHT));
     }
 
     @Test
@@ -202,11 +217,16 @@ class ArcadeWorld2DTest {
         ArcadeBody stone = world.createActor(0, 0, 8, 8);
         ArcadeBody other = world.createActor(50, 0, 8, 8);
 
+        world.step(TICK);
+        steps(world, 60, TICK);
+        assertTrue(stone.isOnGround());
         assertTrue(world.remove(stone));
         assertFalse(stone.isInWorld());
+        assertFalse(stone.isOnGround(), "contacts forgotten");
         assertFalse(world.remove(stone));
         assertEquals(1, world.bodies().size());
 
+        stone.setPosition(0, 0);
         steps(world, 10, TICK);
         assertEquals(0, stone.pixelY(), "not stepped while removed");
 

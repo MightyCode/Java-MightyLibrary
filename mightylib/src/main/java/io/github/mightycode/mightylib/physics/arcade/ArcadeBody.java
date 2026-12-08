@@ -32,6 +32,12 @@ public final class ArcadeBody {
 
     private Object userData;
 
+    // Sides touched at the end of the last step (bits of EArcadeSide ordinals)
+    int contacts;
+    // Drop through the one-way cells whose top is on the line dropLine (bottom of the body when asked)
+    boolean dropping;
+    int dropLine;
+
     ArcadeBody(ArcadeWorld2D world, EArcadeRole role, float x, float y, float width, float height) {
         this.world = world;
         this.role = role;
@@ -219,6 +225,57 @@ public final class ArcadeBody {
     public ArcadeBody setUserData(Object userData) {
         this.userData = userData;
         return this;
+    }
+
+    // ---- Contacts ----
+
+    /**
+     * Whether this side touched something that blocks it at the end of the last step (a cell, a body), probed one
+     * pixel away; false for a body not in its world. Not updated by {@link #setPosition} until the next step.
+     */
+    public boolean isTouching(EArcadeSide side) {
+        return (contacts & (1 << side.ordinal())) != 0;
+    }
+
+    /** Whether the body stands on something at the end of the last step ({@link #isTouching} its bottom). */
+    public boolean isOnGround() {
+        return isTouching(EArcadeSide.BOTTOM);
+    }
+
+    /** Whether the top of the body touches something at the end of the last step. */
+    public boolean isOnCeiling() {
+        return isTouching(EArcadeSide.TOP);
+    }
+
+    /** Whether the left or right side of the body touches something at the end of the last step. */
+    public boolean isOnWall() {
+        return isTouching(EArcadeSide.LEFT) || isTouching(EArcadeSide.RIGHT);
+    }
+
+    /**
+     * Whether this side (left or right) touches something at the end of the last step.
+     * @throws IllegalArgumentException for the top or the bottom
+     */
+    public boolean isOnWall(EArcadeSide side) {
+        if (side != EArcadeSide.LEFT && side != EArcadeSide.RIGHT)
+            throw new IllegalArgumentException("A wall is on the left or the right, not " + side);
+
+        return isTouching(side);
+    }
+
+    /**
+     * Lets the body fall through the one-way cells it stands on now (a drop asked by the player): they no longer
+     * block it until it left their top line. Does nothing if it stands on no one-way cell (on a solid one, in the
+     * air) or is not in its world.
+     * @return whether the body stands on a one-way cell and will drop through it
+     */
+    public boolean dropThrough() {
+        return inWorld && world.startDropThrough(this);
+    }
+
+    /** Whether the body drops through the one-way cells it stood on ({@link #dropThrough}). */
+    public boolean isDroppingThrough() {
+        return dropping;
     }
 
     // ---- Physics ----
