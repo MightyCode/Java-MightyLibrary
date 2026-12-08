@@ -189,9 +189,11 @@ class TweakFileTest {
 
         opened.remove(file);
         file.close();
-        List<String> after = messages(ELogLevel.WARNING);
-        assertEquals(3, after.size());
-        assertTrue(after.get(2).contains("test:file.refused.never was never declared"), after.get(2));
+        // A value not declared during the run (a scene not visited) is no problem: an INFO, the line kept
+        assertEquals(2, messages(ELogLevel.WARNING).size(), messages(ELogLevel.WARNING).toString());
+        assertTrue(messages(ELogLevel.INFO).stream()
+                        .anyMatch(message -> message.contains("test:file.refused.never was not declared")),
+                messages(ELogLevel.INFO).toString());
     }
 
     @Test

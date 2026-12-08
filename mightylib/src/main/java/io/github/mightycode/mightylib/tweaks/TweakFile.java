@@ -82,7 +82,8 @@ final class TweakFile {
         return file;
     }
 
-    // At the shutdown of the engine: the values never declared during the run stay in the file, reported
+    // At the shutdown of the engine: the values never declared during the run stay in the file, reported as an INFO (a
+    // value of a scene not visited, of an object not created, is normal: not a problem)
     void close() {
         TweakRegistry.Detach(this);
         EngineTweaks.of(engine).setFile(null);
@@ -94,8 +95,9 @@ final class TweakFile {
             }
         }
         if (!never.isEmpty())
-            Logger.Warn(Logger.CATEGORY_TWEAKS, PATH + ": " + String.join(", ", never) + (never.size() == 1 ? " was"
-                    : " were") + " never declared during this run (unknown identifier?), kept in the file");
+            Logger.Info(Logger.CATEGORY_TWEAKS, PATH + ": " + String.join(", ", never) + (never.size() == 1 ? " was"
+                    : " were") + " not declared during this run (scene not visited, or unknown identifier), kept in "
+                    + "the file");
     }
 
     private String startReport() {
