@@ -85,6 +85,29 @@ class DebugInfoCamera2DTest {
         assertEquals("Pixel snap: auto (off)", lines(DebugInfoCamera2D.Describe(camera, info, "%.1f")).get(2));
     }
 
+    // The follow of the camera: none, then its aim, goal, gap, settings and bounds, none again once unloaded
+    @Test
+    void theFollowOfTheCameraIsShown() throws ReflectiveOperationException {
+        Camera2D camera = camera();
+        Set<String> info = new LinkedHashSet<>();
+        assertTrue(DebugInfoCamera2D.AddInfo(info, "Follow"));
+        assertEquals("Follow: none", lines(DebugInfoCamera2D.Describe(camera, info, "%.0f")).get(1));
+
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setSmoothing(1f, 2f);
+        List<String> lines = lines(DebugInfoCamera2D.Describe(camera, info, "%.0f"));
+        assertEquals("Follow: no target", lines.get(1));
+        assertEquals("Follow goal: x(501) y(252) gap px: x(0) y(0)", lines.get(2));
+
+        // A view of 1000 x 500 in a room of 2000 x 1000: the goal kept half a view from the corner
+        follow.setTarget(new Vector2f(10f, 20f)).setBounds(0f, 0f, 2000f, 1000f).follow(0f);
+        lines = lines(DebugInfoCamera2D.Describe(camera, info, "%.0f"));
+        assertEquals(List.of("Follow aim: x(10) y(20)", "Follow goal: x(500) y(250) gap px: x(0) y(0)",
+                "Follow smoothing: 1 2 s dead zone: 0 0", "Follow bounds: 0 0 2000 1000"), lines.subList(1, 5));
+
+        follow.unload();
+        assertEquals("Follow: none", lines(DebugInfoCamera2D.Describe(camera, info, "%.0f")).get(1));
+    }
+
     @Test
     void theRotationIsShownAtThePrecision() throws ReflectiveOperationException {
         Camera2D camera = camera();

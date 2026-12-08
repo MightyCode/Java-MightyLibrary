@@ -1,13 +1,16 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 
@@ -33,8 +36,16 @@ import java.util.Objects;
  * Its settings are tweakable values of a group {@code follow_camera} (command {@code tweak}): {@code smoothing},
  * {@code dead_zone}, {@code offset} and {@code bounds} (the bounds given kept or not); the setters give their defaults,
  * a value tweaked wins until reset, and is taken at the next tick. {@link #unload()} closes the group.
+ * <p>
+ * Debug: the command {@code camera} and {@link DebugInfoCamera2D} (information {@code follow}) show the follow of the
+ * camera; {@link #debugDraw(DebugDraw2D)} draws the dead zone, the bounds, the goal and the aimed point.
  */
 public final class FollowCamera2DComponent implements IUpdatable {
+    private static final Color4f DEAD_ZONE_COLOR = new Color4f(0.3f, 0.9f, 1f, 1f);
+    private static final Color4f BOUNDS_COLOR = new Color4f(1f, 0.55f, 0.15f, 1f);
+    private static final Color4f GOAL_COLOR = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f AIM_COLOR = new Color4f(1f, 0.3f, 0.6f, 1f);
+
     // The time set covers 90 % of the gap: exp(-time / tau) = 0.1
     private static final float LN_10 = (float) Math.log(10.0);
 
@@ -54,6 +65,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Vector2f shakeOffset = new Vector2f();
     // The last view set had a shake: the next tick puts the view back without it
     private boolean shaken;
+
+    private boolean debugDrawEnabled;
 
     // The point aimed this tick (target and offset), the center wanted (dead zone and bounds), the smoothed center
     private final Vector2f aim = new Vector2f();
@@ -79,6 +92,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
         camera.getViewCenter(center);
         rest(center);
         aim.set(center);
+        CameraFollowers.register(camera, this);
     }
 
     // The camera shown on this point, at rest on it
@@ -388,14 +402,51 @@ public final class FollowCamera2DComponent implements IUpdatable {
         return camera;
     }
 
+    /** Whether {@link #debugDraw} draws (off by default). */
+    public boolean isDebugDrawEnabled() {
+        return debugDrawEnabled;
+    }
+
+    public FollowCamera2DComponent setDebugDrawEnabled(boolean enabled) {
+        debugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
+     * Draws, in units of the world, the dead zone around the center shown, the bounds kept, the goal (a cross) and the
+     * aimed point (a circle, with a target) when {@link #isDebugDrawEnabled}: call it at each tick after the follow
+     * (in the postUpdate of the scene, after super.postUpdate(); the drawings last one frame). The camera of the view
+     * shows units of the world.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+
+        float pixel = 1f / (camera.getPixelsPerUnit() * camera.getZoomLevelX());
+        float deadWidth = getDeadZoneWidth() * camera.getViewWidth();
+        float deadHeight = getDeadZoneHeight() * camera.getViewHeight();
+        if (deadWidth > 0f || deadHeight > 0f)
+            draw.rect(shown.x - deadWidth * 0.5f, shown.y - deadHeight * 0.5f, deadWidth, deadHeight,
+                    DEAD_ZONE_COLOR);
+        if (isBounded())
+            draw.rect(minX, minY, maxX - minX, maxY - minY, BOUNDS_COLOR);
+        draw.cross(goal.x, goal.y, 6f * pixel, GOAL_COLOR);
+        if (target != null)
+            draw.circle(aim.x, aim.y, 3f * pixel, AIM_COLOR);
+    }
+
     /** The tweakable settings of the component. */
     public TweakGroup tweaks() {
         return tweaks;
     }
 
-    /** Closes the group of its tweakable values (listed by the command {@code tweak} until then). */
+    /**
+     * Closes the group of its tweakable values (listed by the command {@code tweak} until then); the command
+     * {@code camera} no longer shows the follow of the camera.
+     */
     @Override
     public void unload() {
         tweaks.close();
+        CameraFollowers.unregister(camera, this);
     }
 }

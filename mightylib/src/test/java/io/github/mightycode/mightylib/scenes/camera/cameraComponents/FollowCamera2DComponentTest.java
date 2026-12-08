@@ -1,12 +1,19 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -36,6 +43,10 @@ class FollowCamera2DComponentTest {
         camera = new Camera2D(TestCameraInputs.windowInfo(480, 270), new Vector2f());
         camera.setPixelsPerUnit(16f);
         point.set(15f, 8.4375f);
+    }
+
+    private Camera2D camera() {
+        return camera;
     }
 
     private static Vector2f center(Camera2D camera) {
@@ -339,6 +350,54 @@ class FollowCamera2DComponentTest {
         for (int i = 0; i < 30; ++i)
             follow.follow(TICK);
         assertVector(15f, 8.4375f, center(camera));
+    }
+
+    private static DebugDraw2D draw(boolean enabled) {
+        return DebugAccess.debugDraw2D().create(new DebugDraws(enabled), new IView() {
+            @Override
+            public Engine engine() {
+                return null;
+            }
+
+            @Override
+            public WindowContext context() {
+                return null;
+            }
+
+            @Override
+            public Camera2D camera2D() {
+                return null;
+            }
+
+            @Override
+            public Camera3D camera3D() {
+                return null;
+            }
+        }, "View");
+    }
+
+    // Dead zone, bounds, goal and aimed point, each when it exists, only when enabled
+    @Test
+    void theDebugDrawingsAreCounted() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera());
+        DebugDraw2D draw = draw(true);
+        follow.debugDraw(draw);
+        assertEquals(0, draw.size(), "off by default");
+
+        follow.setDebugDrawEnabled(true);
+        assertTrue(follow.isDebugDrawEnabled());
+        follow.debugDraw(draw);
+        assertEquals(1, draw.size(), "the goal only");
+
+        draw.clear();
+        follow.setTarget(point).setDeadZone(0.2f, 0f).setBounds(0f, 0f, 100f, 50f).follow(TICK);
+        follow.debugDraw(draw);
+        assertEquals(4, draw.size(), "dead zone, bounds, goal and aimed point");
+
+        DebugDraw2D off = draw(false);
+        follow.debugDraw(off);
+        assertEquals(0, off.size(), "nothing when the debug drawings of the engine are off");
+        follow.debugDraw(null);
     }
 
     @Test
