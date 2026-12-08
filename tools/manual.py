@@ -146,7 +146,7 @@ NAV = (
             pages=("getting-started/create-a-game.md", "getting-started/test-your-game.md",
                    "getting-started/debug-console.md", "getting-started/share-your-game.md")),
     "concepts/index.md",
-    "guides/index.md",
+    Section("guides/index.md", pages=("guides/tweak-values.md",)),
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
