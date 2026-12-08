@@ -18,7 +18,6 @@
         <lwjgl.version>3.3.6</lwjgl.version>
         <joml.version>1.10.3</joml.version>
         <json.version>20260719</json.version>
-        <jbox2d.version>2.2.1.1</jbox2d.version>
         <opensimplex.version>1.0.3</opensimplex.version>
         <jlayer.version>1.0.1</jlayer.version>
         <apiguardian.version>1.1.2</apiguardian.version>
@@ -55,11 +54,6 @@
                 <groupId>org.joml</groupId>
                 <artifactId>joml</artifactId>
                 <version>${joml.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>org.jbox2d</groupId>
-                <artifactId>jbox2d-library</artifactId>
-                <version>${jbox2d.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.raylabz</groupId>
