@@ -1,9 +1,12 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
@@ -15,16 +18,20 @@ import io.github.mightycode.mightylib.main.Context;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.joml.Vector4i;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.bool;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.oneOf;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
 /**
- * Chooses the window that the commands input, screenshot, monitors, scene, camera and exit work on.
+ * Chooses the window that the commands input, screenshot, monitors, scene, camera and exit work on; changes the
+ * display mode, vsync, scale mode and border color of a window.
  */
 public final class WindowGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "window";
@@ -60,6 +67,19 @@ public final class WindowGenCom extends BaseCommand {
                                 .executes(context -> changeVsync(context.get("enabled"), Views.engine().commandWindow()))
                                 .then(argument("window", reference, "Id, title or name of a context (see windows)")
                                         .executes(context -> changeVsync(context.get("enabled"),
+                                                find(context.get("window")))))))
+                .then(literal("scale", "How the virtual scene of the window (the target by default) is scaled to it:"
+                        + " fit (any factor) or integer (whole factor, nearest filter; fit when the window is smaller)")
+                        .then(argument("mode", enumOf(EScaleMode.class), "Scale mode")
+                                .executes(context -> changeScale(context.get("mode"), Views.engine().commandWindow()))
+                                .then(argument("window", reference, "Id, title or name of a context (see windows)")
+                                        .executes(context -> changeScale(context.get("mode"),
+                                                find(context.get("window")))))))
+                .then(literal("border", "The color around the image of the window (the target by default)")
+                        .then(argument("color", word(), "Hexadecimal color: #rrggbb or #rrggbbaa")
+                                .executes(context -> changeBorder(context.get("color"), Views.engine().commandWindow()))
+                                .then(argument("window", reference, "Id, title or name of a context (see windows)")
+                                        .executes(context -> changeBorder(context.get("color"),
                                                 find(context.get("window")))))))
                 .then(argument("window", reference, "Id, title or name of a context (see windows)")
                         .executes("The target window becomes this one (see windows)", context -> {
@@ -118,6 +138,53 @@ public final class WindowGenCom extends BaseCommand {
                 + (enabled ? "on" : "off"), data);
     }
 
+    private static CommandResult changeScale(EScaleMode mode, WindowContext window) {
+        window.setScaleMode(mode);
+        JSONObject data = new JSONObject();
+        data.put("id", window.getId());
+        putImage(window.getWindow().getInfo(), data);
+
+        return CommandResult.ok("Window " + window.getId() + " (" + window.getName() + ") : " + describeImage(
+                window.getWindow().getInfo()), data);
+    }
+
+    private static CommandResult changeBorder(String hex, WindowContext window) {
+        Color4f color;
+        try {
+            color = new Color4f(hex);
+        } catch (IllegalArgumentException e) {
+            throw new CommandException("Invalid color ->" + hex + "<-, give #rrggbb or #rrggbbaa");
+        }
+        window.setBorderColor(color);
+
+        JSONObject data = new JSONObject();
+        data.put("id", window.getId());
+        data.put("borderColor", color.toHex());
+
+        return CommandResult.ok("Window " + window.getId() + " (" + window.getName() + ") : border " + color.toHex(),
+                data);
+    }
+
+    // Scale mode, factor, image rectangle (window pixels from the top left) and border color
+    static void putImage(WindowInfo info, JSONObject data) {
+        Vector4i rect = info.getImageRect(new Vector4i());
+        data.put("scaleMode", info.getScaleMode().name().toLowerCase(Locale.ROOT));
+        data.put("scaleFactor", info.getScaleFactor());
+        data.put("integerScaled", info.isIntegerScaled());
+        data.put("imageRect", new JSONArray().put(rect.x).put(rect.y).put(rect.z).put(rect.w));
+        data.put("size", info.getSizeRef().x + "x" + info.getSizeRef().y);
+        data.put("virtualSize", info.getVirtualSizeRef().x + "x" + info.getVirtualSizeRef().y);
+        data.put("borderColor", info.getBorderColor().toHex());
+    }
+
+    private static String describeImage(WindowInfo info) {
+        Vector4i rect = info.getImageRect(new Vector4i());
+        return String.format(Locale.ROOT, "%s, x%.3f%s, image %dx%d at %d,%d in %dx%d, border %s",
+                info.getScaleMode().name().toLowerCase(Locale.ROOT), info.getScaleFactor(),
+                info.getScaleMode() == EScaleMode.INTEGER && !info.isIntegerScaled() ? " (fit: window too small)" : "",
+                rect.z, rect.w, rect.x, rect.y, info.getSizeRef().x, info.getSizeRef().y, info.getBorderColor().toHex());
+    }
+
     private static CommandResult describeTarget(Engine engine, String message) {
         WindowContext window = engine.commandWindow();
 
@@ -125,8 +192,9 @@ public final class WindowGenCom extends BaseCommand {
         data.put("id", window.getId());
         data.put("title", window.getName());
         data.put("context", window.getContext().getName());
+        putImage(window.getWindow().getInfo(), data);
 
         return CommandResult.ok(message + " : " + window.getId() + " (" + window.getName() + ", context "
-                + window.getContext().getName() + ")", data);
+                + window.getContext().getName() + "), " + describeImage(window.getWindow().getInfo()), data);
     }
 }

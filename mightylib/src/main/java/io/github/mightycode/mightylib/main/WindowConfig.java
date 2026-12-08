@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2i;
 
 /**
@@ -12,6 +13,9 @@ public final class WindowConfig {
     private DisplaySettings display = new DisplaySettings();
     // Null: the size of the window when it is created
     private Vector2i virtualSize;
+    // Null: the default of the project (EngineConfig.setScaleMode)
+    private EScaleMode scaleMode;
+    private Color4f borderColor = new Color4f(0, 0, 0, 1);
 
     // Null: the main window of the context
     private WindowContext parent;
@@ -65,6 +69,21 @@ public final class WindowConfig {
         return this;
     }
 
+    /**
+     * How the virtual scene is scaled to the window; null (the default) for the default of the project
+     * (EngineConfig.setScaleMode).
+     */
+    public WindowConfig setScaleMode(EScaleMode scaleMode) {
+        this.scaleMode = scaleMode;
+        return this;
+    }
+
+    /** The color of the window around the image of the virtual scene, black by default (a copy is kept). */
+    public WindowConfig setBorderColor(Color4f borderColor) {
+        this.borderColor = borderColor.copy();
+        return this;
+    }
+
     /** The window this one belongs to: it stays above it, is centered on it and closes with it. */
     public WindowConfig setParent(WindowContext parent) {
         this.parent = parent;
@@ -103,6 +122,12 @@ public final class WindowConfig {
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
 
+    // Null when not given: the default of the project
+    public EScaleMode getScaleMode() { return scaleMode; }
+
+    // A copy
+    public Color4f getBorderColor() { return borderColor.copy(); }
+
     public WindowContext getParent() { return parent; }
 
     public boolean isModal() { return modal; }
@@ -114,10 +139,12 @@ public final class WindowConfig {
     public boolean hasProjectInputs() { return projectInputs; }
 
     // The display may differ from the asked one (ContextManager.allowedDisplay)
-    WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display) {
+    WindowCreationInfo toCreationInfo(long parentWindowId, DisplaySettings display, EScaleMode defaultScaleMode) {
         WindowCreationInfo info = new WindowCreationInfo();
         info.Display = display.copy();
         info.VirtualSize = getVirtualSize();
+        info.ScaleMode = scaleMode != null ? scaleMode : defaultScaleMode;
+        info.BorderColor = getBorderColor();
         info.WindowName = title;
         info.ParentWindowId = parentWindowId;
         return info;

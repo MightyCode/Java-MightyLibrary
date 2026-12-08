@@ -6,6 +6,9 @@ import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.WindowInfo;
@@ -14,22 +17,49 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 
 import java.util.function.BiConsumer;
 
+import static org.lwjgl.opengl.GL11.GL_LINEAR;
+import static org.lwjgl.opengl.GL11.GL_NEAREST;
+
 /**
  * The framebuffer of a view (sRGB) and its final pass to the window: the shader of the view, or of the engine
  * (IColorService.finalPassShader, EngineResources.POST_PROCESSING by default), with the settings of the picture.
+ * Drawn in the image rectangle of the window (Window.beginFinalPass).
  */
 public final class VirtualSceneRenderer extends RectangleRenderer {
     private final FrameBuffer frameBuffer;
     private final PassValues values = new PassValues();
+    private final WindowInfo info;
+    // The surface is made by the engine: its filter follows the scale mode of the window (null: given by the view)
+    private EScaleMode filteredFor;
+    private final boolean ownSurface;
     // Final pass of another shader than the default one, created when the chosen shader changes
     private PassRenderer otherPass;
 
+    /**
+     * The surface of a view at the virtual size of its window. bindable: its parameters (filter, wrapping), kept; null
+     * for a surface filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear), followed when the
+     * mode changes.
+     */
     public VirtualSceneRenderer(WindowInfo info, IGLBindable bindable){
         super(EngineResources.POST_PROCESSING);
+        this.info = info;
         // Written to the window without the sRGB encoding: the final pass encodes itself
         setColorSpace(ERenderColorSpace.GAMMA);
         values.register(this::putOptionalValue);
-        frameBuffer = new FrameBuffer(bindable, info.getVirtualSizeRef().x, info.getVirtualSizeRef().y);
+        ownSurface = bindable == null;
+        IGLBindable surface = ownSurface
+                ? new BasicBindableObject().setQualityTexture(TextureParameters.LINEAR_PARAMETERS) : bindable;
+        frameBuffer = new FrameBuffer(surface, info.getVirtualSizeRef().x, info.getVirtualSizeRef().y);
+        followScaleMode();
+    }
+
+    // Read at each frame: a mode changed by the game takes effect at the next one
+    private void followScaleMode() {
+        if (!ownSurface || filteredFor == info.getScaleMode())
+            return;
+
+        filteredFor = info.getScaleMode();
+        frameBuffer.setFilter(filteredFor == EScaleMode.INTEGER ? GL_NEAREST : GL_LINEAR);
     }
 
     // The whole window, in normalized device coordinates
@@ -50,6 +80,7 @@ public final class VirtualSceneRenderer extends RectangleRenderer {
     // The pass of the current view (resolved at each frame: a change takes effect at once)
     @Override
     public void display() {
+        followScaleMode();
         IView view = Views.current();
         IColorService colors = view.engine().colors();
         String shaderName = colors.resolveFinalPassShader(view.finalPassShader());

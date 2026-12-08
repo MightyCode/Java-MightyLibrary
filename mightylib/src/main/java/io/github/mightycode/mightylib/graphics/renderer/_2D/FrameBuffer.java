@@ -51,7 +51,12 @@ public final class FrameBuffer implements IRenderTextureBindable {
         Logger.CheckOpenGLError("Texture Image 2D : " + renderTextureId);
 
         TextureParameters.applyParameters(bindable);
-        glTexParameteri(bindable.getTextureType(), GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        // A render target has no up-to-date mipmaps: a mipmap filter becomes its base filter
+        int minFilter = glGetTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER);
+        if (minFilter == GL_LINEAR_MIPMAP_LINEAR || minFilter == GL_LINEAR_MIPMAP_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        else if (minFilter == GL_NEAREST_MIPMAP_LINEAR || minFilter == GL_NEAREST_MIPMAP_NEAREST)
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
         Logger.CheckOpenGLError("Texture Parameters : " + renderTextureId);
 
         GLContext.currentState().bindTexture(GL_TEXTURE_2D, 0);
@@ -70,6 +75,18 @@ public final class FrameBuffer implements IRenderTextureBindable {
 
         if(glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
             Logger.Error(Logger.CATEGORY_GL, "The framebuffer " + fbo + " is not complete");
+    }
+
+    /** The filter of the texture when it is drawn, minified or magnified: GL_NEAREST or GL_LINEAR. */
+    public void setFilter(int filter){
+        if (filter != GL_NEAREST && filter != GL_LINEAR)
+            throw new IllegalArgumentException("The filter of a framebuffer is GL_NEAREST or GL_LINEAR: " + filter);
+
+        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+        GLContext.currentState().bindTexture(GL_TEXTURE_2D, renderTextureId);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+        Logger.CheckOpenGLError("Filter of the framebuffer texture : " + renderTextureId);
     }
 
     public void bindFrameBuffer(){

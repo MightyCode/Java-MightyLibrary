@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.main.internal.WindowPlatform;
 import io.github.mightycode.mightylib.resources.texture.Icon;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.lwjgl.glfw.Callbacks;
@@ -14,7 +15,9 @@ import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.system.MemoryStack;
 
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
+import java.util.Objects;
 
 import static org.lwjgl.glfw.GLFW.*;
 import static org.lwjgl.opengl.GL11.*;
@@ -63,6 +66,11 @@ public final class Window {
         setSizeInfo(display.sizeOn(ScreenSize(monitorHandle())));
         info.virtualSize = wci.VirtualSize != null ? new Vector2i(wci.VirtualSize) : new Vector2i(info.size);
         info.virtualRatio = (float) info.virtualSize.x / (float) info.virtualSize.y;
+        if (wci.ScaleMode != null)
+            info.scaleMode = wci.ScaleMode;
+        if (wci.BorderColor != null)
+            info.borderColor.set(wci.BorderColor);
+        info.updateImage();
     }
 
     // ---- Screen ----
@@ -305,6 +313,9 @@ public final class Window {
     private void setSizeInfo(Vector2i size) {
         info.size.set(size);
         info.ratio = (float) size.x / (float) size.y;
+        // Not yet there while the constructor reads the size
+        if (info.virtualSize != null)
+            info.updateImage();
     }
 
     // ---- Frame ----
@@ -430,6 +441,18 @@ public final class Window {
         info.virtualSize.x = virtualWidth;
         info.virtualSize.y = virtualHeight;
         info.virtualRatio = (float) info.virtualSize.x / (float) info.virtualSize.y;
+        info.updateImage();
+    }
+
+    /** How the virtual scene is scaled to the window, from the next frame. */
+    public void setScaleMode(EScaleMode mode){
+        info.scaleMode = Objects.requireNonNull(mode, "scale mode");
+        info.updateImage();
+    }
+
+    /** The color of the window around the image of the virtual scene (copied). */
+    public void setBorderColor(Color4f color){
+        info.borderColor.set(color);
     }
 
     public void setVirtualViewport(){
@@ -437,22 +460,25 @@ public final class Window {
     }
 
 
+    // The image of the virtual scene in the window (WindowInfo.getImageRect)
     public void setRealViewport(){
-        int x = 0, y = 0, width = info.size.x, height = info.size.y;
+        setViewPort(info.fit.x(), info.fit.glY(), info.fit.width(), info.fit.height());
+    }
 
-        if (!info.virtualSize.equals(info.size)){
-            if (info.virtualRatio > info.ratio){
-                float toMultiply = (float)info.size.x / (float)info.virtualSize.x;
-                height = (int)(info.virtualSize.y * toMultiply);
-                y = (info.size.y - height) / 2;
-            } else {
-                float toMultiply = (float)info.size.y / (float)info.virtualSize.y;
-                width = (int)(info.virtualSize.x * toMultiply);
-                x = (info.size.x - width) / 2;
-            }
+    /**
+     * Start of the final pass, on the framebuffer of the window (scissor disabled): the whole window cleared with the
+     * border color, then the viewport of the image. The clear color of the context is kept.
+     */
+    public void beginFinalPass(){
+        setViewPort(0, 0, info.size.x, info.size.y);
+        try (MemoryStack stack = stackPush()) {
+            FloatBuffer previous = stack.mallocFloat(4);
+            glGetFloatv(GL_COLOR_CLEAR_VALUE, previous);
+            glClearColor(info.borderColor.getR(), info.borderColor.getG(), info.borderColor.getB(), info.borderColor.getA());
+            GLContext.ClearColorAndDepth();
+            glClearColor(previous.get(0), previous.get(1), previous.get(2), previous.get(3));
         }
-
-        setViewPort(x, y, width, height);
+        setRealViewport();
     }
 
     /**

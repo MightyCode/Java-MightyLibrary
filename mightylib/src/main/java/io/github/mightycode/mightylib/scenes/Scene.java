@@ -10,9 +10,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.*;
-import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
-import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
@@ -290,10 +288,12 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     /**
      * Hook called before launch: the surface on which the scene is drawn (setVirtualScene) before being scaled to
-     * the window (setAndDisplayRealScene). Unloaded by super.unload().
+     * the window (setAndDisplayRealScene). Unloaded by super.unload(). Null (the default): a surface made by the
+     * engine, filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear); a given one keeps its
+     * parameters.
      */
     protected IGLBindable createVirtualSceneBindable() {
-        return new BasicBindableObject().setQualityTexture(TextureParameters.REALISTIC_PARAMETERS);
+        return null;
     }
 
     final void initByManager(String[] args) {
@@ -507,9 +507,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         // The debug drawings over the scene, on its virtual scene
         drawDebug();
         scRenderer.unbindFrameBuff();
-        mainContext.getWindow().setRealViewport();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
+        // The borders around the image cleared, then the image rectangle
+        mainContext.getWindow().beginFinalPass();
 
         scRenderer.display();
     }

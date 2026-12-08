@@ -44,6 +44,7 @@ public final class EngineConfig {
     private DisplaySettings display = new DisplaySettings();
     // Null: the size of the window when it is created
     private Vector2i virtualSize;
+    private EScaleMode scaleMode = EScaleMode.FIT;
 
     private String projectName = "MightyLibrary";
     // Null: the project name
@@ -133,6 +134,15 @@ public final class EngineConfig {
 
     public EngineConfig setVirtualSize(int width, int height) {
         virtualSize = new Vector2i(width, height);
+        return this;
+    }
+
+    /**
+     * How the virtual scene of a window is scaled to it, for every window whose configuration gives none
+     * (WindowConfig.setScaleMode); FIT by default.
+     */
+    public EngineConfig setScaleMode(EScaleMode scaleMode) {
+        this.scaleMode = Objects.requireNonNull(scaleMode, "scale mode");
         return this;
     }
 
@@ -529,6 +539,7 @@ public final class EngineConfig {
     public DisplaySettings getDisplay() { return display.copy(); }
     // Null when not given: the size of the window when it is created
     public Vector2i getVirtualSize() { return virtualSize != null ? new Vector2i(virtualSize) : null; }
+    public EScaleMode getScaleMode() { return scaleMode; }
     public String getProjectName() { return projectName; }
     // The name asked: the one given by setName, else the project name
     public String getName() { return name != null ? name : projectName; }

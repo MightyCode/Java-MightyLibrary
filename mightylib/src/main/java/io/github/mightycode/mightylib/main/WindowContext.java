@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 /**
  * One window of a context with what belongs to it: its OpenGL context, its inputs and its clipboard.
@@ -81,6 +82,16 @@ public final class WindowContext {
     // Only the mode changes, the other settings of the window stay
     public void setWindowMode(EWindowMode mode) {
         setDisplay(window.getDisplay().setMode(mode));
+    }
+
+    /** How the virtual scene is scaled to the window, from the next frame. */
+    public void setScaleMode(EScaleMode mode) {
+        window.setScaleMode(mode);
+    }
+
+    /** The color of the window around the image of the virtual scene (copied), from the next frame. */
+    public void setBorderColor(Color4f color) {
+        window.setBorderColor(color);
     }
 
     public IInputManager getInputManager() { return inputManager; }

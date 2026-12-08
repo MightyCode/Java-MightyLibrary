@@ -10,9 +10,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
-import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
-import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
@@ -176,10 +174,12 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
 
     /**
      * Hook called when the window opens, before launch: the surface on which the view is drawn (setVirtualScene)
-     * before being scaled to its window (setAndDisplayRealScene). Unloaded by super.unload().
+     * before being scaled to its window (setAndDisplayRealScene). Unloaded by super.unload(). Null (the default): a
+     * surface made by the engine, filtered as the scale mode of the window asks (INTEGER: nearest, FIT: linear); a
+     * given one keeps its parameters.
      */
     protected IGLBindable createVirtualSceneBindable() {
-        return new BasicBindableObject().setQualityTexture(TextureParameters.REALISTIC_PARAMETERS);
+        return null;
     }
 
     /**
@@ -286,9 +286,10 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         // The debug drawings over the view, on its virtual scene
         drawDebug();
         scRenderer.unbindFrameBuff();
-        windowContext.getWindow().setRealViewport();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
+        // The borders around the image cleared, then the image rectangle
+        windowContext.getWindow().beginFinalPass();
 
         scRenderer.display();
     }
