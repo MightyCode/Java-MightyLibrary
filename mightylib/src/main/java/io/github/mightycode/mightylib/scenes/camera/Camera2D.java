@@ -233,10 +233,41 @@ public class Camera2D extends Camera {
     }
 
     public void setPos(Vector2f newPos){
-        camPos.x = newPos.x;
-        camPos.y = newPos.y;
+        setPos(newPos.x, newPos.y);
+    }
+
+    /** Moves the top left corner of the view to this point of the world, in units; allocates nothing. */
+    public void setPos(float x, float y){
+        camPos.x = x;
+        camPos.y = y;
 
         updateView();
+    }
+
+    /** Width of the world seen by this camera, in units: the virtual width of its window / pixels per unit / zoom. */
+    public float getViewWidth() {
+        return windowInfo.getVirtualSizeRef().x / pixelsPerUnit / zoomLevel.x;
+    }
+
+    /** Height of the world seen by this camera, in units: the virtual height of its window / pixels per unit / zoom. */
+    public float getViewHeight() {
+        return windowInfo.getVirtualSizeRef().y / pixelsPerUnit / zoomLevel.y;
+    }
+
+    /**
+     * Writes the point of the world at the center of the view, in units, into out and returns it. The rotation is
+     * ignored (it turns the world around its origin), and so is the rounding of the view: this is the kept position.
+     */
+    public Vector2f getViewCenter(Vector2f out) {
+        return out.set(camPos.x + getViewWidth() * 0.5f, camPos.y + getViewHeight() * 0.5f);
+    }
+
+    /**
+     * Moves the camera so that this point of the world, in units, is at the center of the view (rotation ignored);
+     * allocates nothing.
+     */
+    public void setViewCenter(float x, float y) {
+        setPos(x - getViewWidth() * 0.5f, y - getViewHeight() * 0.5f);
     }
 
     public void setX(float x){
@@ -292,9 +323,7 @@ public class Camera2D extends Camera {
         float dx = previousWidth - newWidth;
         float dy = previousHeight - newHeight;
 
-        setPos(new Vector2f(camPos.x + dx * zoomReference.x, camPos.y + dy * zoomReference.y));
-
-        updateView();
+        setPos(camPos.x + dx * zoomReference.x, camPos.y + dy * zoomReference.y);
     }
 
     // A copy: setZoomLevel changes it
