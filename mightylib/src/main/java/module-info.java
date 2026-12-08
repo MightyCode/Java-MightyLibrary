@@ -37,6 +37,7 @@
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.svg}</li>
+ * <li>{@link io.github.mightycode.mightylib.tweaks}</li>
  * <li>{@link io.github.mightycode.mightylib.utils.valueDebug}</li>
  * </ul>
  *
@@ -131,6 +132,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.scenes.camera.cameraComponents;
     exports io.github.mightycode.mightylib.services;
     exports io.github.mightycode.mightylib.sounds;
+    exports io.github.mightycode.mightylib.tweaks;
     exports io.github.mightycode.mightylib.utils;
     exports io.github.mightycode.mightylib.utils.enginecommand;
     exports io.github.mightycode.mightylib.utils.enginecommand.syntax;

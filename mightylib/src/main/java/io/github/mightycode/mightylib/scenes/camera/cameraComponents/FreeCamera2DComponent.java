@@ -111,5 +111,7 @@ public final class FreeCamera2DComponent implements IUpdatable {
     public void postUpdate() {}
 
     @Override
-    public void unload() {}
+    public void unload() {
+        moving.unload();
+    }
 }

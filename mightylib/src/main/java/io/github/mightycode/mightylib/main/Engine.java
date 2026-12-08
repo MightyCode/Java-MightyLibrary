@@ -50,6 +50,7 @@ import io.github.mightycode.mightylib.services.ServiceSet;
 import io.github.mightycode.mightylib.sounds.OpenALSoundService;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.EngineLog;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -457,6 +458,10 @@ public final class Engine implements IView {
 
         @Override
         public <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory) {
+            // Read first: the lambda of computeIfAbsent is allocated at each call (attachments read at each frame)
+            Object attached = engine.attachments.get(type);
+            if (attached != null)
+                return type.cast(attached);
             return type.cast(engine.attachments.computeIfAbsent(type, key -> factory.get()));
         }
 
@@ -692,6 +697,9 @@ public final class Engine implements IView {
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        // Debug mode: the values tweaked by a previous run are back before any scene reads them
+        if (config.getMode() == EEngineMode.DEBUG)
+            TweaksAccess.tweaks().openFile(this, playerData);
 
         // Before the window: a mistake of a plugin stops the engine before anything is opened.
         // The console shows itself in the main window: none without window
@@ -1151,6 +1159,10 @@ public final class Engine implements IView {
         mainThread.close();
 
         contexts.unload();
+
+        // The values of the file of the changes never declared are reported; the file is no more followed
+        if (playerData != null)
+            TweaksAccess.tweaks().closeFile(this);
 
         // The saves and the configurations of the player, written before the workers stop: everything that may still
         // write (scenes, services, hooks) is released
