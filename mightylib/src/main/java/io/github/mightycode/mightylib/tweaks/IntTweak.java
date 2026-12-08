@@ -75,6 +75,20 @@ public final class IntTweak extends Tweak<IntTweak> {
         return min != Integer.MIN_VALUE || max != Integer.MAX_VALUE;
     }
 
+    /**
+     * Gives a new default to a tweak of a group, from its object (the setter of the object that the game calls): the
+     * value read follows it, unless it was tweaked (the tweaked value wins until reset). The place reported in the file
+     * of the changes becomes the caller outside of the engine.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
+     */
+    public IntTweak setDefault(int value) {
+        if (value < min || value > max)
+            throw new IllegalArgumentException("The default " + value + " of the tweak " + id() + " is outside "
+                    + min + ".." + max);
+        redefineDefault(TweakValue.OfInt(value));
+        return this;
+    }
+
     @Override
     IntTweak self() {
         return this;

@@ -138,6 +138,31 @@ class TweakGroupsTest {
     }
 
     @Test
+    void defaultGivenByTheObject() {
+        FloatTweak speed = Tweaks.group("camera").floatValue("speed", 1f);
+        AtomicInteger calls = new AtomicInteger();
+        speed.onChange(calls::incrementAndGet);
+
+        speed.setDefault(4f); int line = new Throwable().getStackTrace()[0].getLineNumber();
+        assertEquals(4f, speed.get(), "an untouched value follows its default");
+        assertFalse(speed.isChanged());
+        assertEquals(1, calls.get());
+        assertEquals("TweakGroupsTest.java:" + line + " (" + TweakGroupsTest.class.getName() + ")", speed.site(),
+                "the place of the new default, the line of the game to change");
+
+        speed.set(6f);
+        speed.setDefault(5f);
+        assertEquals(6f, speed.get(), "a tweaked value wins");
+        speed.setDefault(6f);
+        assertFalse(speed.isChanged(), "the tweaked value became the default");
+
+        FloatTweak global = Tweaks.floatValue("test:groups.default.global", 1f);
+        assertThrows(IllegalStateException.class, () -> global.setDefault(2f));
+        assertThrows(IllegalArgumentException.class, () -> Tweaks.group("bounded").floatValue("speed", 1f)
+                .range(0f, 2f).setDefault(3f));
+    }
+
+    @Test
     void placeOfTheDeclaration() {
         TweakGroup group = Tweaks.group("site");
         FloatTweak here = group.floatValue("here", 1f); int line = new Throwable().getStackTrace()[0].getLineNumber();

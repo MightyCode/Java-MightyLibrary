@@ -21,14 +21,16 @@ import java.util.Objects;
 public abstract class Tweak<S extends Tweak<S>> {
     private final String id;
     private final ETweakType type;
-    private final String site;
+    // Changed with the default of a tweak of a group (setDefault)
+    private volatile String site;
     // Number of a global tweak in the process: its slot in the values of each engine; -1 in a group
     private final int index;
     // The group of an instance tweak, null for a global
     private final TweakGroup group;
     // The value of an instance tweak, null for the default; changed in place on the thread of its object
     private TweakValue local;
-    final TweakValue defaultValue;
+    // Final for a global; a tweak of a group takes a new default from its object (setDefault)
+    TweakValue defaultValue;
     private static final Runnable[] NO_LISTENER = new Runnable[0];
     // Copied when a listener is added or removed: called by index, without allocation
     private volatile Runnable[] listeners = NO_LISTENER;
@@ -255,6 +257,31 @@ public abstract class Tweak<S extends Tweak<S>> {
             throw new IllegalStateException("The tweak " + id + " keeps a value by engine: change it on the thread "
                     + "of an engine (its main thread, in a scene or a command); without engine it reads its default");
         return engine;
+    }
+
+    /**
+     * A new default for a tweak of a group, given by its object (a setter of the object called by the game): the value
+     * read follows it unless the value was tweaked (the tweaked value wins until reset; equal to the new default, it
+     * is the default again). The place reported becomes the caller outside of the engine.
+     */
+    final void redefineDefault(TweakValue value) {
+        if (group == null)
+            throw new IllegalStateException("The default of the global tweak " + id + " is the one of its declaration: "
+                    + "change it in the code");
+        if (value.sameAs(defaultValue))
+            return;
+
+        TweakValue before = current();
+        site = TweakKey.CaptureSite();
+        defaultValue = value;
+        if (local != null && local.sameAs(value))
+            local = null;
+        if (!current().sameAs(before))
+            callListeners();
+        // The line of the file of the changes shows the new default, or goes
+        Engine listing = group.engine();
+        if (listing != null)
+            EngineTweaks.of(listing).changed(this);
     }
 
     // Sets the value of the engine (a global) or of the object (a tweak of a group), from any thread: the file of the

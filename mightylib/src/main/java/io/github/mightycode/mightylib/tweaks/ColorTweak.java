@@ -75,6 +75,18 @@ public final class ColorTweak extends Tweak<ColorTweak> {
         set(value.x(), value.y(), value.z(), value.w());
     }
 
+    /**
+     * Gives a new default to a tweak of a group, from its object (the setter of the object that the game calls): the
+     * value read follows it, unless it was tweaked (the tweaked value wins until reset). The place reported in the file
+     * of the changes becomes the caller outside of the engine.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
+     */
+    public ColorTweak setDefault(float r, float g, float b, float a) {
+        redefineDefault(TweakValue.OfFloats(TweakFormat.CheckFinite(r, id()), TweakFormat.CheckFinite(g, id()),
+                TweakFormat.CheckFinite(b, id()), TweakFormat.CheckFinite(a, id())));
+        return this;
+    }
+
     @Override
     ColorTweak self() {
         return this;

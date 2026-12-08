@@ -5,6 +5,9 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
+import io.github.mightycode.mightylib.tweaks.TweakGroup;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -12,6 +15,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -30,6 +34,10 @@ import java.util.Objects;
  * Created on the main thread of an engine, the world is listed by the command {@code physics} of that engine, which
  * shows its bodies, draws them and pauses or steps it: weakly (nothing to free), until {@link #unregister} (in the
  * {@code unload} of its scene) or its last reference. A world created on another thread is not listed.
+ * <p>
+ * Its settings tuned while the game runs are tweakable values of a group named like the world ({@link TweakGroup},
+ * command {@code tweak}): {@code world.gravity}, whose default is the value given by {@link #setGravity} (a value
+ * tweaked wins over it until reset).
  */
 public final class ArcadeWorld2D {
     /** Name of a world created without a name. */
@@ -56,8 +64,9 @@ public final class ArcadeWorld2D {
     private final List<ArcadeBody> bodiesView;
 
     private float pixelsPerUnit;
-    private float gravityX;
-    private float gravityY;
+    // The tweakable settings of the world (command tweak), listed with it
+    private final TweakGroup tweaks;
+    private final Vector2Tweak gravity;
     private IArcadeGrid grid;
     private int createdBodies;
     private IArcadeListener listener;
@@ -96,6 +105,18 @@ public final class ArcadeWorld2D {
         } else {
             this.name = name;
         }
+        tweaks = Tweaks.group(GroupName(name));
+        gravity = tweaks.vector2Value("gravity", 0, 0)
+                .describe("Gravity of the world, units per second squared, y positive downward");
+    }
+
+    // The name of a group of tweaks made from the name of the world: lowercase, other characters as '-'
+    private static String GroupName(String name) {
+        StringBuilder group = new StringBuilder();
+        for (char character : name.toLowerCase(Locale.ROOT).toCharArray())
+            group.append(character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+                    || character == '_' || character == '-' ? character : '-');
+        return group.length() == 0 ? DEFAULT_NAME : group.toString();
     }
 
     /**
@@ -108,6 +129,12 @@ public final class ArcadeWorld2D {
             registry.unregister(this);
             registry = null;
         }
+        tweaks.close();
+    }
+
+    /** The tweakable settings of the world, under the name of the world ({@code world.gravity}). */
+    public TweakGroup tweaks() {
+        return tweaks;
     }
 
     /**
@@ -142,18 +169,20 @@ public final class ArcadeWorld2D {
 
     /** Horizontal gravity, in units per second squared. */
     public float gravityX() {
-        return gravityX;
+        return gravity.x();
     }
 
     /** Vertical gravity, in units per second squared (positive downward). */
     public float gravityY() {
-        return gravityY;
+        return gravity.y();
     }
 
-    /** Sets the gravity, in units per second squared (y positive downward); none by default. */
+    /**
+     * Sets the gravity, in units per second squared (y positive downward); none by default. It is the default of the
+     * tweakable value {@code gravity} of the world: a value tweaked by the command {@code tweak} wins until reset.
+     */
     public ArcadeWorld2D setGravity(float gravityX, float gravityY) {
-        this.gravityX = gravityX;
-        this.gravityY = gravityY;
+        gravity.setDefault(gravityX, gravityY);
         return this;
     }
 
@@ -401,7 +430,7 @@ public final class ArcadeWorld2D {
         JSONObject data = new JSONObject()
                 .put("name", name)
                 .put("pixelsPerUnit", pixelsPerUnit)
-                .put("gravity", new JSONArray().put(gravityX).put(gravityY))
+                .put("gravity", new JSONArray().put(gravityX()).put(gravityY()))
                 .put("bodies", bodies.size())
                 .put("paused", paused)
                 .put("stepsAllowed", stepsAllowed)

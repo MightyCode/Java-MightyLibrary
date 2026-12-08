@@ -81,6 +81,21 @@ public final class FloatTweak extends Tweak<FloatTweak> {
         return Float.isFinite(min);
     }
 
+    /**
+     * Gives a new default to a tweak of a group, from its object (the setter of the object that the game calls): the
+     * value read follows it, unless it was tweaked (the tweaked value wins until reset). The place reported in the file
+     * of the changes becomes the caller outside of the engine.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
+     */
+    public FloatTweak setDefault(float value) {
+        TweakFormat.CheckFinite(value, id());
+        if (value < min || value > max)
+            throw new IllegalArgumentException("The default " + TweakFormat.Float(value) + " of the tweak " + id()
+                    + " is outside " + TweakFormat.Float(min) + ".." + TweakFormat.Float(max));
+        redefineDefault(TweakValue.OfFloats(value, 0, 0, 0));
+        return this;
+    }
+
     @Override
     FloatTweak self() {
         return this;

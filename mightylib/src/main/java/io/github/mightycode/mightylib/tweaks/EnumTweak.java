@@ -57,6 +57,17 @@ public final class EnumTweak<E extends Enum<E>> extends Tweak<EnumTweak<E>> {
         return List.of(constants);
     }
 
+    /**
+     * Gives a new default to a tweak of a group, from its object (the setter of the object that the game calls): the
+     * value read follows it, unless it was tweaked (the tweaked value wins until reset). The place reported in the file
+     * of the changes becomes the caller outside of the engine.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
+     */
+    public EnumTweak<E> setDefault(E value) {
+        redefineDefault(TweakValue.OfInt(type.cast(value).ordinal()));
+        return this;
+    }
+
     @Override
     EnumTweak<E> self() {
         return this;

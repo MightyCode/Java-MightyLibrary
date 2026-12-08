@@ -33,6 +33,17 @@ public final class BoolTweak extends Tweak<BoolTweak> {
         written(slot);
     }
 
+    /**
+     * Gives a new default to a tweak of a group, from its object (the setter of the object that the game calls): the
+     * value read follows it, unless it was tweaked (the tweaked value wins until reset). The place reported in the file
+     * of the changes becomes the caller outside of the engine.
+     * @throws IllegalStateException for a global tweak, whose default is the one of its declaration
+     */
+    public BoolTweak setDefault(boolean value) {
+        redefineDefault(TweakValue.OfInt(value ? 1 : 0));
+        return this;
+    }
+
     @Override
     BoolTweak self() {
         return this;

@@ -14,6 +14,9 @@ import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.physics.arcade.IArcadeListener;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.tweaks.FloatTweak;
+import io.github.mightycode.mightylib.tweaks.IntTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -41,14 +44,20 @@ public class ArcadePhysics2D extends Scene {
     private static final int COLUMNS = 40;
     private static final int ROWS = 22;
 
-    private static final float RUN_SPEED = 15f;
-    private static final float JUMP_SPEED = 26f;
-    private static final float CLIMB_SPEED = 6f;
+    // Tuned while the game runs: command tweak (debug mode), tweak list demo:arcade
+    private static final FloatTweak RUN_SPEED = Tweaks.floatValue("demo:arcade.run_speed", 15f).range(0f, 60f)
+            .step(0.5f).describe("Run speed of the player, tiles per second");
+    private static final FloatTweak JUMP_SPEED = Tweaks.floatValue("demo:arcade.jump_speed", 26f).range(0f, 80f)
+            .step(0.5f).describe("Speed at the start of a jump, tiles per second");
+    private static final FloatTweak CLIMB_SPEED = Tweaks.floatValue("demo:arcade.climb_speed", 6f).range(0f, 30f)
+            .step(0.5f).describe("Speed on the grating, tiles per second");
+    // The gravity of the world, tweakable as arcadephysics2d.gravity (the world's own value)
     private static final float GRAVITY = 60f;
-    // Duration of a knockback, during which the player does not steer
-    private static final int KNOCKBACK_TICKS = 15;
-    // Part of its horizontal speed the stone keeps at each tick on the ground (a friction of the game)
-    private static final float STONE_GROUND_DAMPING = 0.85f;
+    private static final IntTweak KNOCKBACK_TICKS = Tweaks.intValue("demo:arcade.knockback_ticks", 15).range(0, 120)
+            .describe("Duration of a knockback, in ticks, during which the player does not steer");
+    private static final FloatTweak STONE_GROUND_DAMPING = Tweaks.floatValue("demo:arcade.stone_ground_damping", 0.85f)
+            .range(0f, 1f).step(0.01f)
+            .describe("Part of its horizontal speed the stone keeps at each tick on the ground (a friction)");
     private static final float PLAYER_START_X = 6;
     private static final float PLAYER_START_Y = 19.5f;
 
@@ -239,7 +248,7 @@ public class ArcadePhysics2D extends Scene {
                 climb -= 1;
             if (input.getState(ActionId.MOVE_DOWN_2D))
                 climb += 1;
-            player.setVelocity(run * CLIMB_SPEED, climb * CLIMB_SPEED);
+            player.setVelocity(run * CLIMB_SPEED.get(), climb * CLIMB_SPEED.get());
             if (!near(player, grating, 0))
                 letGo();
         } else {
@@ -248,11 +257,11 @@ public class ArcadePhysics2D extends Scene {
             } else {
                 if (run != 0)
                     facing = run;
-                player.setVelocityX(run * RUN_SPEED);
+                player.setVelocityX(run * RUN_SPEED.get());
             }
 
             if (input.inputPressed(ActionId.MOVE_UP_2D) && player.isOnGround())
-                player.setVelocityY(-JUMP_SPEED);
+                player.setVelocityY(-JUMP_SPEED.get());
             if (input.inputPressed(ActionId.MOVE_DOWN_2D))
                 player.dropThrough();
         }
@@ -261,11 +270,11 @@ public class ArcadePhysics2D extends Scene {
         if (keyboard.keyPressed(GLFW_KEY_K)) {
             letGo();
             player.setVelocityX(0).impulse(-facing * 20, -12);
-            knockbackTicks = KNOCKBACK_TICKS;
+            knockbackTicks = KNOCKBACK_TICKS.get();
         }
 
         if (!carrying && stone.isOnGround()) {
-            float speed = stone.velocityX() * STONE_GROUND_DAMPING;
+            float speed = stone.velocityX() * STONE_GROUND_DAMPING.get();
             stone.setVelocityX(Math.abs(speed) < 0.05f ? 0 : speed);
         }
 

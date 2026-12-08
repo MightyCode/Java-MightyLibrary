@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
+import io.github.mightycode.mightylib.tweaks.Tweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -76,6 +78,29 @@ class ArcadeWorldsTest {
         assertNull(forgotten.get(), "the world was collected");
         assertEquals(List.of(kept), worlds().worlds());
         assertEquals("level", new ArcadeWorld2D("level").name(), "its name is free again");
+    }
+
+    @Test
+    void gravityTweakedTakenAtTheNextStep() {
+        ArcadeWorld2D world = new ArcadeWorld2D("Level 1").setGravity(0, 60);
+        ArcadeBody body = world.createActor(0, 0, 1, 1);
+        Tweak<?> gravity = Tweaks.find("level-1.gravity");
+        assertNotNull(gravity, "the settings of the world are tweakable under its name");
+        assertEquals("0 60", gravity.defaultText(), "the default is the gravity given by the game");
+        assertFalse(gravity.isChanged());
+
+        gravity.setText("0 120");
+        world.step(0.5f);
+        assertEquals(60f, body.velocityY(), 1e-4f, "120 units/s² during half a second");
+        assertEquals(120f, world.gravityY());
+
+        world.setGravity(0, 30);
+        assertEquals(120f, world.gravityY(), "the value tweaked wins over the game until reset");
+        gravity.reset();
+        assertEquals(30f, world.gravityY());
+
+        world.unregister();
+        assertNull(Tweaks.find("level-1.gravity"), "unregistered with the world");
     }
 
     @Test

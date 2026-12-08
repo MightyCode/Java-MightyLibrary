@@ -209,6 +209,9 @@ class TweakFileTest {
         FloatTweak again = Tweaks.group("level").floatValue("gravity", 60f);
         assertEquals(40f, again.get(), "the next object of the same name takes the value kept");
 
+        again.setDefault(40f);
+        assertFalse(Files.exists(folder.resolve(TweakFile.PATH)), "the game gives the value tweaked: its line goes");
+
         FloatTweak other = Tweaks.group("other").floatValue("gravity", 60f);
         assertEquals(60f, other.get());
     }
