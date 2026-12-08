@@ -1,12 +1,23 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
+import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Random;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -167,10 +178,179 @@ class FollowCamera2DComponentTest {
         assertVector(30f - 3.75f - 7.5f, 3f - 4.21875f, camera.getCamPosCopy());
     }
 
+    // A room of 100 x 50 units: the view stays in it at its four edges
+    @Test
+    void theViewStaysInTheBounds() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                .setBounds(0f, 0f, 100f, 50f);
+        assertTrue(follow.hasBounds());
+        point.set(-10f, -10f);
+        follow.follow(TICK);
+        assertVector(15f, 8.4375f, center(camera));
+        point.set(200f, 200f);
+        follow.follow(TICK);
+        assertVector(85f, 50f - 8.4375f, center(camera));
+        point.set(50f, 25f);
+        follow.follow(TICK);
+        assertVector(50f, 25f, center(camera));
+        point.set(-3f, 60f);
+        follow.follow(TICK);
+        assertVector(15f, 50f - 8.4375f, center(camera));
+
+        follow.clearBounds();
+        follow.follow(TICK);
+        assertVector(-3f, 60f, center(camera));
+    }
+
+    // A room smaller than the view on an axis: the camera stays on its center on that axis
+    @Test
+    void aRoomSmallerThanTheViewIsCentered() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                .setBounds(0f, 0f, 20f, 40f);
+        for (float x : new float[]{-50f, 3f, 10f, 70f}) {
+            point.set(x, 0f);
+            follow.follow(TICK);
+            assertVector(10f, 8.4375f, center(camera));
+        }
+        point.set(0f, 100f);
+        follow.follow(TICK);
+        assertVector(10f, 40f - 8.4375f, center(camera));
+        assertThrows(IllegalArgumentException.class, () -> follow.setBounds(5f, 0f, 4f, 10f));
+    }
+
+    // Under a zoom of 2, the view is 15 x 8.4375 units: the bounds keep half of it
+    @Test
+    void theBoundsFollowTheZoom() {
+        camera.setZoomLevel(2f);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                .setBounds(0f, 0f, 100f, 50f).setSmoothing(0.2f);
+        point.set(-10f, -10f);
+        follow.snapToTarget();
+        assertVector(7.5f, 4.21875f, center(camera));
+        for (int i = 0; i < 30; ++i) {
+            follow.follow(TICK);
+            assertVector(7.5f, 4.21875f, center(camera));
+        }
+    }
+
+    // Where the view puts the point on the screen, in virtual pixels
+    private static Vector2f onScreen(Camera2D camera, Vector2f world) {
+        Vector4f screen = camera.getViewMatrix().transform(new Vector4f(world, 0f, 1f));
+        return new Vector2f(screen.x, screen.y).mul(camera.getPixelsPerUnit());
+    }
+
+    private static void assertPixel(float value, String what) {
+        assertEquals(Math.round(value), value, 1e-3f, what + " on a pixel: " + value);
+    }
+
+    // A target on whole pixels at 2.5 pixels per tick (2, 3, 2, 3...): never back by a pixel on the screen, the view on
+    // the pixel, and the camera exactly on its goal once the target stops
+    @Test
+    void theRoundedGapNeverMovesTheTargetBack() {
+        for (float zoom : new float[]{1f, 3f}) {
+            camera.setZoomLevel(zoom);
+            camera.setPixelSnap(EPixelSnap.ON);
+            point.set(15f, 8.4375f);
+            FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                    .setSmoothing(0.15f, 0.3f).snapToTarget();
+
+            int pixels = 0;
+            float previous = onScreen(camera, point).x;
+            for (int i = 0; i < 240; ++i) {
+                pixels += i % 2 == 0 ? 2 : 3;
+                point.set(15f + pixels / 16f, 8.4375f - pixels / 32f);
+                follow.follow(TICK);
+
+                Vector2f screen = onScreen(camera, point);
+                assertPixel(screen.x, "x of the target at tick " + i);
+                assertTrue(screen.x >= previous, "the target went back at tick " + i + ": " + previous + " then "
+                        + screen.x);
+                previous = screen.x;
+                Matrix4f view = camera.getViewMatrix();
+                assertPixel(view.m30() * 16f, "x of the view");
+                assertPixel(view.m31() * 16f, "y of the view");
+            }
+
+            for (int i = 0; i < 120; ++i)
+                follow.follow(TICK);
+            Vector2f goal = follow.getGoal(new Vector2f());
+            assertEquals(goal.x, follow.getShownCenter(new Vector2f()).x, 0f);
+            assertEquals(goal.y, follow.getShownCenter(new Vector2f()).y, 0f);
+            assertVector(goal.x, goal.y, center(camera));
+            assertVector(0f, 0f, follow.getPixelGap(new Vector2f()));
+        }
+    }
+
+    // Without rounding of the view, the gap is not rounded: the camera is on its smoothed center
+    @Test
+    void withoutRoundingTheCameraIsOnTheSmoothedCenter() {
+        camera.setPixelSnap(EPixelSnap.OFF);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point).setSmoothing(0.15f);
+        for (int i = 0; i < 30; ++i) {
+            point.x += 2.5f / 16f;
+            follow.follow(TICK);
+            Vector2f smoothed = follow.getCenter(new Vector2f());
+            assertVector(smoothed.x, smoothed.y, center(camera));
+            assertVector(0f, 0f, follow.getPixelGap(new Vector2f()));
+        }
+    }
+
+    // A shake of (4, 2) units falling to zero in a quarter of a second
+    private static Shaking2D shake(long seed) {
+        Vector2fTweening decay = new Vector2fTweening();
+        decay.setTweeningOption(ETweeningOption.Direct)
+                .setTweeningValues(ETweeningType.Linear, ETweeningBehaviour.In)
+                .initTwoValue(0.25f, new Vector2f(4f, 2f), new Vector2f());
+        return new Shaking2D(decay, new Random(seed));
+    }
+
+    // The shake is added after the bounds (out of the room), replayed from its seed, forgotten once finished
+    @Test
+    void theShakeIsAddedAfterTheBounds() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
+                .setBounds(0f, 0f, 100f, 50f);
+        point.set(-10f, -10f);
+        follow.snapToTarget().setShake(shake(9));
+        Shaking2D replay = shake(9);
+        Vector2f expected = new Vector2f();
+
+        boolean outOfTheRoom = false;
+        int ticks = 0;
+        while (follow.getShake() != null) {
+            follow.follow(TICK);
+            replay.update(TICK);
+            replay.value(expected);
+            if (!replay.isFinished())
+                assertVector(15f + expected.x, 8.4375f + expected.y, center(camera));
+            outOfTheRoom |= center(camera).x < 15f;
+            assertTrue(++ticks < 100);
+        }
+        assertTrue(outOfTheRoom, "the shake shows out of the room");
+        assertVector(15f, 8.4375f, center(camera));
+        assertVector(15f, 8.4375f, follow.getShownCenter(new Vector2f()));
+    }
+
+    // Without target, the shake still moves the camera around where it stays
+    @Test
+    void aCameraWithoutTargetShakesInPlace() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setShake(shake(4));
+        follow.follow(TICK);
+        assertFalse(center(camera).equals(new Vector2f(15f, 8.4375f), 1e-4f));
+        for (int i = 0; i < 30; ++i)
+            follow.follow(TICK);
+        assertVector(15f, 8.4375f, center(camera));
+    }
+
     @Test
     void aTickAllocatesNothing() {
+        camera.setPixelSnap(EPixelSnap.ON);
+        Vector2fTweening decay = new Vector2fTweening();
+        decay.setTweeningOption(ETweeningOption.Direct)
+                .setTweeningValues(ETweeningType.Linear, ETweeningBehaviour.In)
+                .initTwoValue(1e9f, new Vector2f(1f, 1f), new Vector2f());
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setSmoothing(0.15f, 0.3f)
-                .setDeadZone(0.2f, 0.3f).setOffset(0f, -1f)
+                .setDeadZone(0.2f, 0.3f).setOffset(0f, -1f).setBounds(-50f, -20f, 1e6f, 80f)
+                .setShake(new Shaking2D(decay, new Random(2)))
                 .setTarget(out -> out.set(point.x, point.y));
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i) {

@@ -330,6 +330,16 @@ public class Camera2D extends Camera {
         return new Vector2f(zoomLevel);
     }
 
+    /** The zoom of the width, without allocation. */
+    public float getZoomLevelX() {
+        return zoomLevel.x;
+    }
+
+    /** The zoom of the height, without allocation. */
+    public float getZoomLevelY() {
+        return zoomLevel.y;
+    }
+
     public void setRotation(float newRotation){
         rotation = newRotation;
         updateView();
