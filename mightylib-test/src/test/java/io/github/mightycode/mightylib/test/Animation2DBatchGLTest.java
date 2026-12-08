@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
@@ -153,6 +154,53 @@ class Animation2DBatchGLTest {
                 }
             }
         });
+    }
+
+    // A frame is in image pixels: under a camera of 16 pixels per unit, at a position in units, the same picture as
+    // under a camera of 1 pixel per unit at the position in pixels (size and hot point divided)
+    @Test
+    void aFrameUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationData data = fourFrames();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(data);
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Camera2D pixels = scene.camera2D().copy();
+                pixels.setPixelsPerUnit(1);
+                Camera2D units = scene.camera2D().copy();
+                units.setPixelsPerUnit(16);
+                Animation2DRenderer inPixels = animationOf(data, pixels, new Vector2f(304, 208));
+                Animation2DRenderer inUnits = animationOf(data, units, new Vector2f(19, 13));
+                try {
+                    assertEquals(inPixels.scale().x / 16, inUnits.scale().x, 1e-5);
+                    assertEquals(inPixels.scale().y / 16, inUnits.scale().y, 1e-5);
+
+                    Capture capture = new Capture(runner);
+                    CapturedDrawing expected = capture.draw(inPixels::display);
+                    assertTrue(expected.drawnPixels() >= 8 * 10 * 4, "drawn: " + expected.drawnPixels());
+                    capture.assertSame(expected, capture.draw(inUnits::display), SAME, "16 pixels per unit");
+                } finally {
+                    inPixels.unload();
+                    inUnits.unload();
+                    Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
+    // An animation of the frames, zoomed twice, drawn by this camera
+    private static Animation2DRenderer animationOf(AnimationData data, Camera2D camera, Vector2f position) {
+        Animator animator = new Animator();
+        animator.addAndInitAnimation("walk", data, true);
+        Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+        renderer.setReferenceCamera(camera);
+        renderer.init(animator);
+        renderer.setScale(new Vector2f(2, 2));
+        renderer.setPosition(position);
+        return renderer;
     }
 
     // Count frame changes of a renderer displayed after each

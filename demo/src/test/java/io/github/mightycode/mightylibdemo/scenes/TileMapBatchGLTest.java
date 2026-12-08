@@ -121,6 +121,61 @@ class TileMapBatchGLTest {
         }
     }
 
+    /*
+     * The tiles are in image pixels: a map under a camera of 16 pixels per unit, placed in units, is the map under a
+     * camera of 1 pixel per unit placed in pixels, alone and batched, with the same tiles written (culling in units).
+     */
+    @Test
+    void aMapUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
+        runner.start("Scene2D").untilLoaded();
+        runner.frames(5);
+        Scene scene = runner.scene();
+
+        try (Views.Scope ignored = Views.enter(scene)) {
+            TileMap tileMap = Views.engine().resources().getResource(TileMap.class, "map");
+            LayersTileMapRenderer inPixels = new LayersTileMapRenderer("texture2D", false);
+            LayersTileMapRenderer inUnits = new LayersTileMapRenderer("texture2D", false);
+            inPixels.setTileMap(tileMap);
+            inUnits.setTileMap(tileMap);
+            Camera2D pixels = scene.camera2D().copy();
+            pixels.setPixelsPerUnit(1);
+            pixels.setZoomReference(EDirection.LeftUp);
+            pixels.setZoomLevel(8f);
+            // The map spans 48 to 176 pixels, 16 to 144: its left column and top row out of the view
+            pixels.setPos(new Vector2f(96, 64));
+            Camera2D units = scene.camera2D().copy();
+            units.setPixelsPerUnit(16);
+            units.setZoomReference(EDirection.LeftUp);
+            units.setZoomLevel(8f);
+            units.setPos(new Vector2f(6, 4));
+            for (String category : inPixels.getCategories()) {
+                inPixels.getTileMapRenderer(category).setReferenceCamera(pixels);
+                inUnits.getTileMapRenderer(category).setReferenceCamera(units);
+            }
+            place(inPixels, EDirection.LeftUp, new Vector2f(48, 16));
+            place(inUnits, EDirection.LeftUp, new Vector2f(3, 1));
+            try {
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                CapturedDrawing expected = runner.captureDrawing(inPixels::display);
+                assertTrue(expected.drawnPixels() > 1000, "drawn: " + expected.drawnPixels());
+                assertSamePicture(expected, runner.captureDrawing(inUnits::display), SAME_PICTURE, "alone");
+
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                JSONObject pixelStats = runner.countersOf(() -> runner.captureDrawing(inPixels::display));
+                CapturedDrawing[] batched = new CapturedDrawing[1];
+                JSONObject unitStats = runner.countersOf(() -> batched[0] = runner.captureDrawing(inUnits::display));
+                assertEquals(pixelStats.getDouble("tilesDrawnPerFrame"), unitStats.getDouble("tilesDrawnPerFrame"),
+                        0.0, "tiles written");
+                assertTrue(unitStats.getDouble("tilesCulledPerFrame") > 0, unitStats.toString());
+                assertSamePicture(expected, batched[0], BATCHED_PICTURE, "batched");
+            } finally {
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                inPixels.unload();
+                inUnits.unload();
+            }
+        }
+    }
+
     @Test
     void theVisibleTilesAreTheMapDrawnAlone(SceneRunner runner) {
         runner.start("Scene2D").untilLoaded();

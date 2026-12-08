@@ -161,6 +161,20 @@ public final class TileMapRenderer extends MeshRenderer {
         animatedTiles = new ArrayList<>();
 
         this.layerCategory = layerCategory;
+        followCameraUnit();
+    }
+
+    // The tiles are built in image pixels: the model divides them by the pixels per unit of the camera, read again
+    // at each update and display (the position of the map stays in units)
+    private void followCameraUnit() {
+        setModelUnit(1f / cameraPixelsPerUnit());
+    }
+
+    /** Draws the visible tiles; the pixels per unit of the camera are read again first. */
+    @Override
+    public void display() {
+        followCameraUnit();
+        super.display();
     }
 
     public TileMapRenderer setReference(EDirection reference){
@@ -389,6 +403,7 @@ public final class TileMapRenderer extends MeshRenderer {
 
     /** Builds the tiles again when the map changed, moves the animated tiles by this time, in seconds. */
     public void update(float seconds){
+        followCameraUnit();
         // Reloaded: built again from the new version (same atlas objects), once the atlas texture shows it.
         // Meanwhile, the previous tiles stay with the previous texture, the animations wait.
         if (tilemap.getVersion() != tileMapVersion) {

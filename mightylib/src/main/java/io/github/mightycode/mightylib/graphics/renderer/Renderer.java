@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.UUID;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Matrix4f;
@@ -50,6 +51,10 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private final Resources resources = Views.engine().resources();
 
     private Camera referenceCamera;
+    // The camera of the view when the renderer was made (2D or 3D after its material), until setReferenceCamera
+    private final Camera viewCamera;
+    // Multiplies the local coordinates after the scale (setModelUnit)
+    private float modelUnit = 1f;
 
     private final Vector3f position;
     private final Vector3f scale;
@@ -119,13 +124,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         rotation = new Vector3f();
 
         // Generic matrices: sent at each draw when the current program uses them
-        if (in2D) {
-            putOptionalValue(ShaderUniforms.PROJECTION, Views.current().camera2D().getProjection());
-            putOptionalValue(ShaderUniforms.VIEW, Views.current().camera2D().getView());
-        } else {
-            putOptionalValue(ShaderUniforms.PROJECTION, Views.current().camera3D().getProjection());
-            putOptionalValue(ShaderUniforms.VIEW, Views.current().camera3D().getView());
-        }
+        viewCamera = in2D ? Views.current().camera2D() : Views.current().camera3D();
+        putOptionalValue(ShaderUniforms.PROJECTION, viewCamera.getProjection());
+        putOptionalValue(ShaderUniforms.VIEW, viewCamera.getView());
 
         applyModel();
 
@@ -157,6 +158,32 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The camera given to setReferenceCamera, null when the default camera of the view is used
     protected final Camera getReferenceCamera() {
         return referenceCamera;
+    }
+
+    /** The camera this renderer draws with: the one given to setReferenceCamera, else the camera of its view. */
+    public final Camera getCamera() {
+        return referenceCamera != null ? referenceCamera : viewCamera;
+    }
+
+    /**
+     * Virtual pixels per unit of the camera of this renderer (getCamera), 1 for a 3D camera: what divides the sizes
+     * given in image pixels.
+     */
+    protected final float cameraPixelsPerUnit() {
+        Camera camera = getCamera();
+        return camera instanceof Camera2D ? ((Camera2D) camera).getPixelsPerUnit() : 1f;
+    }
+
+    /**
+     * Multiplies the local coordinates after the scale (1 by default), the position staying in units: a renderer
+     * whose mesh is in image pixels gives 1 / cameraPixelsPerUnit().
+     */
+    protected final void setModelUnit(float modelUnit) {
+        if (this.modelUnit == modelUnit)
+            return;
+
+        this.modelUnit = modelUnit;
+        applyModel();
     }
 
     // A value of this renderer sent only when the current program has its uniform (not reported missing otherwise)
@@ -610,7 +637,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
         this.model.translate(this.position);
         this.model.rotate(angle, this.rotation);
-        this.model.scale(this.scale);
+        this.model.scale(this.scale.x * modelUnit, this.scale.y * modelUnit, this.scale.z);
     }
 
     public final Renderer setVisible(boolean visible) {

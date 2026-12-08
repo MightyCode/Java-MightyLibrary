@@ -132,11 +132,13 @@ public final class Animation2DRenderer extends MeshRenderer {
             animation.currentHotPoint(horizontalFlip, verticalFlip, hotPoint);
             animation.getFrameSize(frameSize);
 
-            temp.x -= hotPoint.x * animationScale.x;
-            temp.y -= hotPoint.y * animationScale.y;
+            // Frames in image pixels: divided by the pixels per unit of the camera
+            float unit = 1f / cameraPixelsPerUnit();
+            temp.x -= hotPoint.x * animationScale.x * unit;
+            temp.y -= hotPoint.y * animationScale.y * unit;
 
-            temp.x += frameSize.x * animationScale.x * offsetRotation.x;
-            temp.y += frameSize.y * animationScale.y * offsetRotation.y;
+            temp.x += frameSize.x * animationScale.x * offsetRotation.x * unit;
+            temp.y += frameSize.y * animationScale.y * offsetRotation.y * unit;
         }
 
         // super call
@@ -293,6 +295,8 @@ public final class Animation2DRenderer extends MeshRenderer {
 
         Vector2i info = animator.getCurrentAnimation().getFrameSize(frameSize);
 
-        super.setScale(workVector.set(info.x * animationScale.x, info.y * animationScale.y, 1f));
+        // The frame in image pixels, divided by the pixels per unit of the camera (read at each frame change)
+        float unit = 1f / cameraPixelsPerUnit();
+        super.setScale(workVector.set(info.x * animationScale.x * unit, info.y * animationScale.y * unit, 1f));
     }
 }
