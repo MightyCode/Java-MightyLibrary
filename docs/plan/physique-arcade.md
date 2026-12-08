@@ -120,3 +120,43 @@ Partie 1 (étapes 1 à 6, fusionnable seule) : acteurs et grille. Partie 2 (7 à
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/physique-arcade`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Fait
+Les onze étapes, un commit chacune (l'étape 11 en deux : démo, documents), sur `feature/physique-arcade` :
+- Package `physics/arcade` (`EXPERIMENTAL`) : `ArcadeWorld2D`, `ArcadeBody` (rôles `ACTOR` et `KINEMATIC`), `EArcadeRole`, `EArcadeCell`, `EArcadeSide`, `IArcadeGrid`, `ArrayArcadeGrid`, `TileMapArcadeGrid`, `IArcadeListener` ; internes au package : `ArcadeSolver` (le pas), `ArcadeEvents`, `ArcadeSpatialHash` ; `physics/arcade/internal` : `ArcadeWorlds` (mondes du moteur, références faibles), `PhysicsAccess`.
+- Solides cinématiques (`moveBy`/`moveTo`/vitesse), passagers récursifs emportés les plus en avant d'abord, poussée tout ou rien, écrasement (`incompressible` qui arrête, sinon `onCrush`), poussables, attaches et grillage, corps traversables (`oneWay`, `dropThrough` à travers eux), hachage spatial sans allocation.
+- Commande `physics` (liste, `bodies`, `draw`, `pause`/`resume`/`step`), `debugDraw`.
+- Démo `ArcadePhysics2D` : salle éditable à la souris, joueur rapide, recul, Pierre, plateformes horizontale et verticale chargées de caisses, pile de trois, deux caisses près d'une marche, presse qui écrase contre le mur, grillage à saisir (F), ajout de caisses (C) et de plateformes (P) à la souris.
+- Documents : `architecture.md` (section « Physique arcade »), `debug-tools.md` (commande `physics`), `decisions.md`, `current.md` (objectifs de physique retirés, conversion unités → pixels de `Camera2D` ajoutée à « Affichage au pixel près »), `later.md` (« Unité du monde », « Physique arcade : suites »), `CLAUDE.md` (tests couverts), plancher de couverture relevé à 86 %.
+
+### Écarts au plan et raison
+- **Ajouts hors du package** : `Engine` reçoit des attaches typées (`MainAccess.engine().attachment(engine, type, fabrique)`) pour y ranger les mondes sans que `main` connaisse la physique ; `TileMap.getTileType(numéro de calque, x, y)` lit un calque numéroté sur toutes les catégories (calque résolu une fois par version de la carte).
+- **Choc « au contact »** : un corps qui arrive exactement contre un obstacle (vitesse vers lui, aucun pixel bloqué ce pas) reçoit aussi le choc (vitesse annulée ou rebond, reste à 0). Sans cela, un corps posé gardait une vitesse qui grandissait et l'événement de choc manquait. Un corps au repos a donc une vitesse nulle.
+- **Un solide traverse la grille et les autres solides** : le plan dit « ne traverse pas… pas de vérification » ; aucune vérification n'est faite, son trajet est celui du code.
+- **Poussée par un acteur horizontale seulement** : un acteur se pose sur une caisse et est arrêté dessous ; en montant il pousse ses seuls passagers. Un solide, lui, pousse tout acteur bloquant dans toutes les directions.
+- **`setBlocksActors` dès l'étape 7** (prévu à l'étape 8) : la pile de trois sur une plateforme de l'étape 7 en a besoin. `setPushable(true)` rend aussi le corps bloquant (une caisse poussable non bloquante n'aurait pas de sens).
+- **Porteur « collant »** : un passager garde le porteur du pas précédent tant qu'il le touche, sinon le premier dans l'ordre du monde. Sans cela, deux plateformes qui se croisent à la même hauteur s'échangeaient leurs passagers.
+- **Attache réservée à un solide cinématique** (`IllegalArgumentException` sinon), gardée quand l'un des deux sort du monde ; un acteur attaché n'est emporté que là où il tient (un mur l'arrête, le solide continue).
+- **`ArcadeWorld2D.stepCount()`** (ajout d'API à l'étape 11) : la démo y prend le temps de ses trajets ; sans lui, `physics pause` puis `physics step 1` faisait sauter les plateformes de plusieurs pixels (horloge de la démo qui tournait pendant la pause).
+- **Choc contre un corps** : l'événement donne le corps, colonne et ligne à 0 (elles ne valent que pour une case).
+- **Caméra** : la démo zoome sa caméra (2 × 16) au lieu d'une conversion unités → pixels, qui appartient à « Affichage au pixel près » (ajoutée à `current.md`).
+- **Commande de vérification du plan** : `input key hold RIGHT 30` n'existe pas ; `input key RIGHT 30` ne bloque pas le scénario, suivi de `wait`. Avec elle, le joueur a avancé d'environ 103 px au lieu de 120 (durée de l'appui simulé, non étudiée).
+- Processus : une constante de la démo a été changée une fois par `sed` (contraire à `CLAUDE.md`), sans conséquence sur le fichier.
+
+### Vérifié, et comment
+- Tests sans GL (80 et plus dans `physics/arcade` et `PhysicsGenComTest`), suite complète `mvn -o -q test` verte après les étapes 7 et 10 et par `tools/coverage.py` à la fin (total 86 % des lignes) ; `python tools/manual.py build` sans avertissement de doclint.
+- Exigence centrale : `ArcadePushTest.pushedCrateStaysAgainstThePusher` (écart pousseur–caisse nul à chaque tick à 4 px par tick, jamais un pixel en arrière, dans les deux ordres du monde) ; passagers sans écart à chaque tick en montée, descente, plus vite que la gravité, pile de trois, plateformes qui se croisent (`ArcadeKinematicTest`).
+- Hachage spatial : six scènes aléatoires (graine fixe, 80 corps de toutes sortes, retraits, attaches, téléportations, `dropThrough`) identiques pas à pas à la recherche exhaustive ; une mutation (ordre des résultats non trié) est détectée. `Allocations` : un pas de 200 corps n'alloue rien ; travail de recherche par corps et par pas pour 400 corps < 1,5 × celui de 100 (même densité).
+- En jeu (`scenario.py`) : partie 1 (course, saut à travers et descente, recul, Pierre, `physics draw on`, `pause`, `step 1`) ; partie 2 : pile de trois poussée collée au joueur puis bloquée tout entière par la marche, caisses emportées sans écart par les deux plateformes, `physics pause` puis `physics step 1` (1 px par pas), presse qui écrase et casse la caisse contre le mur ; `leakcheck ArcadePhysics2D` sans fuite, 0 ERROR, 0 WARNING ; test de fumée de la démo vert.
+
+### À vérifier à la main (`ArcadePhysics2D`)
+- Joueur rapide contre les murs et les coins ; saut à travers une traversable, puis bas pour redescendre ; recul (K).
+- Pierre (E) : rebondit, ramassée, lâchée et lancée.
+- Édition à la souris : clic case pleine, clic droit traversable, Maj+clic vide ; C ajoute une caisse, P une plateforme.
+- Caisse poussée collée au joueur ; pile de trois poussée par le bas (elle suit) ; depuis la marche, la caisse du haut poussée seule tombe du bord.
+- Piles sur la plateforme horizontale (à gauche) et verticale (au centre) : aucun écart ni tremblement.
+- Écrasement : la presse (à droite) casse la caisse contre le mur ; le joueur écrasé repart du début.
+- Grillage mobile : depuis la plateforme pleine, sauter dedans, F pour le saisir, flèches pour grimper, emporté par-dessus le mur ; F ou recul pour lâcher.
+- G (ou `physics draw on`) : boîtes par rôle, flèches vers l'appui, contacts ; `physics pause` puis `physics step 1` : un pas à la fois, sans saut des plateformes.
