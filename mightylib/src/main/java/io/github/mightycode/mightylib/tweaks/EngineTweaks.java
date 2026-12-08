@@ -18,6 +18,8 @@ final class EngineTweaks {
     private final List<WeakReference<TweakGroup>> groups = new ArrayList<>();
 
     private volatile TweakValue[] slots = NONE;
+    // The file of the changes (debug mode, from the start to the shutdown of the engine), null without
+    private volatile TweakFile file;
 
     // The state of the engine, made at the first call (attachment of the engine: no allocation once made)
     static EngineTweaks of(Engine engine) {
@@ -45,6 +47,14 @@ final class EngineTweaks {
             slots = grown;
             return grown[index];
         }
+    }
+
+    // Publishes a slot made whole (null drops it), from any thread
+    synchronized void putSlot(int index, TweakValue value) {
+        TweakValue[] current = slots;
+        TweakValue[] copy = Arrays.copyOf(current, Math.max(current.length, index + 1));
+        copy[index] = value;
+        slots = copy;
     }
 
     synchronized void dropSlot(int index) {
@@ -103,8 +113,18 @@ final class EngineTweaks {
         return null;
     }
 
-    // After each change of a value of this engine (the file of the changes follows them)
+    // After each change of a value of this engine, on its thread: the file of the changes follows them
     void changed(Tweak<?> tweak) {
-        // The file of the changes comes with its step
+        TweakFile current = file;
+        if (current != null)
+            current.changed(tweak);
+    }
+
+    TweakFile file() {
+        return file;
+    }
+
+    void setFile(TweakFile file) {
+        this.file = file;
     }
 }

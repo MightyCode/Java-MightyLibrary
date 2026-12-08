@@ -257,8 +257,24 @@ public abstract class Tweak<S extends Tweak<S>> {
         return engine;
     }
 
+    // Sets the value of the engine (a global) or of the object (a tweak of a group), from any thread: the file of the
+    // changes of the engine, at the start or at the declaration. The listeners are called, not the file
+    final void applyFor(Engine engine, TweakValue value) {
+        if (group != null)
+            local = value.sameAs(defaultValue) ? null : value.copy();
+        else
+            EngineTweaks.of(engine).putSlot(index, value.sameAs(defaultValue) ? null : value.copy());
+        callListeners();
+    }
+
     // engine: the engine whose values changed, null for a group not listed
     private void changed(Engine engine) {
+        callListeners();
+        if (engine != null)
+            EngineTweaks.of(engine).changed(this);
+    }
+
+    private void callListeners() {
         Runnable[] current = listeners;
         for (int i = 0; i < current.length; ++i) {
             try {
@@ -267,8 +283,6 @@ public abstract class Tweak<S extends Tweak<S>> {
                 Logger.LogException("A listener of the tweak " + id + " failed", e);
             }
         }
-        if (engine != null)
-            EngineTweaks.of(engine).changed(this);
     }
 
     final int index() {

@@ -1,7 +1,10 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.tweaks.Tweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -56,7 +59,10 @@ public final class TweakGenCom extends BaseCommand {
                 .then(literal("reset", "Give back the default of the code")
                         .option(Option.of(ALL, "Every value changed"))
                         .executes("Reset every value changed (with --all)", this::resetAll)
-                        .then(tweakId().executes("Reset the value", this::reset)));
+                        .then(tweakId().executes("Reset the value", this::reset)))
+                .then(literal("changes", "The file of the values changed (tweaks.txt of the player folder, debug "
+                        + "mode), to report them in the code")
+                        .executes("The content of the file", context -> changes()));
     }
 
     // The identifier of a tweak of the engine, completed with every identifier
@@ -162,6 +168,17 @@ public final class TweakGenCom extends BaseCommand {
         }
         return CommandResult.ok(names.isEmpty() ? "No value changed" : "Reset: " + String.join(", ", names),
                 new JSONObject().put("reset", ids));
+    }
+
+    private static CommandResult changes() {
+        Engine engine = Views.engine();
+        String text = TweaksAccess.tweaks().fileText(engine);
+        if (text == null)
+            return CommandResult.ok("No file of the changes: debug mode only", new JSONObject().put("file", false));
+
+        String path = TweaksAccess.tweaks().filePath(engine);
+        JSONObject data = new JSONObject().put("file", true).put("path", path).put("text", text);
+        return CommandResult.ok(text.isEmpty() ? "No value changed (" + path + ")" : path + "\n" + text.trim(), data);
     }
 
     private static JSONObject describe(Tweak<?> tweak) {

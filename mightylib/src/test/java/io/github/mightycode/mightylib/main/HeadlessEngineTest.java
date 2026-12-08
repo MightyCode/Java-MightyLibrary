@@ -13,6 +13,9 @@ import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.sounds.SilentSoundService;
+import io.github.mightycode.mightylib.tweaks.FloatTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -484,6 +487,38 @@ class HeadlessEngineTest {
                 && Logger.CATEGORY_PLAYER_DATA.equals(entry.category())
                 && entry.message().contains("saves/slot1.json") && entry.message().contains("100 ms")), problems.toString());
         assertFalse(Files.exists(player.resolve("saves/slot1.json")));
+    }
+
+    // A value of the game tweaked by a previous run, kept in tweaks.txt of the player folder
+    private static final FloatTweak TWEAKED_SPEED = Tweaks.floatValue("test:headless.speed", 15f);
+
+    @Test
+    void theTweakedValuesOfThePreviousRunAreBackInDebugMode(@TempDir Path resources, @TempDir Path player)
+            throws IOException {
+        Files.writeString(player.resolve("tweaks.txt"), "test:headless.speed = 22\n");
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString())
+                .setMode(EEngineMode.DEBUG));
+        try (Engine.ThreadBinding ignored = Engine.bind(started)) {
+            assertEquals(22f, TWEAKED_SPEED.get());
+            assertTrue(TweaksAccess.tweaks().fileText(started).contains("test:headless.speed = 22   # default 15 "),
+                    TweaksAccess.tweaks().fileText(started));
+        }
+    }
+
+    @Test
+    void releaseModeNeitherReadsNorWritesTheTweakedValues(@TempDir Path resources, @TempDir Path player)
+            throws IOException {
+        Files.writeString(player.resolve("tweaks.txt"), "test:headless.speed = 22\n");
+        Engine started = start(resources, config -> config.setPlayerDataFolder(player.toString()));
+        try (Engine.ThreadBinding ignored = Engine.bind(started)) {
+            assertEquals(15f, TWEAKED_SPEED.get(), "the value of the code");
+            assertNull(TweaksAccess.tweaks().fileText(started));
+            TWEAKED_SPEED.set(30f);
+            assertEquals(30f, TWEAKED_SPEED.get(), "set by the code still works");
+        }
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        engine = null;
+        assertEquals("test:headless.speed = 22\n", Files.readString(player.resolve("tweaks.txt")), "not written");
     }
 
     @Test

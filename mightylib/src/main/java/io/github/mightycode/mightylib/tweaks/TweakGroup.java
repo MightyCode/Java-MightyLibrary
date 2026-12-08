@@ -134,6 +134,11 @@ public final class TweakGroup {
                 throw new IllegalStateException("The group " + this.name + " already has a tweak " + name);
             T tweak = create.apply(new TweakKey(this.name + "." + name, this, site));
             tweaks.add(tweak);
+            // The value kept by the file of the changes of the engine (a previous object of the same name, a run before)
+            Engine listing = engine;
+            TweakFile file = listing != null ? EngineTweaks.of(listing).file() : null;
+            if (file != null)
+                file.apply(tweak, true);
             return tweak;
         }
     }

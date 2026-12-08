@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.tweaks;
 
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,6 +20,10 @@ import java.util.Objects;
  * once in the process. An object alive declares its own values in a group ({@link #group}). Any thread.
  */
 public final class Tweaks {
+    static {
+        TweaksAccess.setTweaks(new Access());
+    }
+
     private Tweaks() {}
 
     /**
@@ -131,6 +137,33 @@ public final class Tweaks {
             return null;
         TweakGroup group = EngineTweaks.of(engine).findGroup(id.substring(0, dot));
         return group == null ? null : group.find(id.substring(dot + 1));
+    }
+
+    // The engine reaches the file of the changes through TweaksAccess
+    private static final class Access implements TweaksAccess.ITweaksAccess {
+        @Override
+        public void openFile(Engine engine, PlayerData playerData) {
+            TweakFile.Open(engine, playerData);
+        }
+
+        @Override
+        public void closeFile(Engine engine) {
+            TweakFile file = EngineTweaks.of(engine).file();
+            if (file != null)
+                file.close();
+        }
+
+        @Override
+        public String fileText(Engine engine) {
+            TweakFile file = EngineTweaks.of(engine).file();
+            return file == null ? null : file.text();
+        }
+
+        @Override
+        public String filePath(Engine engine) {
+            TweakFile file = EngineTweaks.of(engine).file();
+            return file == null ? null : file.path();
+        }
     }
 
     private static String checkId(String id) {

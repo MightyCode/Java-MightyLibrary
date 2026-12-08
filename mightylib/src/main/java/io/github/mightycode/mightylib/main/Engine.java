@@ -58,6 +58,7 @@ import io.github.mightycode.mightylib.utils.internal.LogAccess;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import io.github.mightycode.mightylib.utils.internal.ThreadValue;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -696,6 +697,9 @@ public final class Engine implements IView {
         }
 
         Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        // Debug mode: the values tweaked by a previous run are back before any scene reads them
+        if (config.getMode() == EEngineMode.DEBUG)
+            TweaksAccess.tweaks().openFile(this, playerData);
 
         // Before the window: a mistake of a plugin stops the engine before anything is opened.
         // The console shows itself in the main window: none without window
@@ -1155,6 +1159,10 @@ public final class Engine implements IView {
         mainThread.close();
 
         contexts.unload();
+
+        // The values of the file of the changes never declared are reported; the file is no more followed
+        if (playerData != null)
+            TweaksAccess.tweaks().closeFile(this);
 
         // The saves and the configurations of the player, written before the workers stop: everything that may still
         // write (scenes, services, hooks) is released

@@ -156,6 +156,11 @@ class TweakGenComTest {
     }
 
     @Test
+    void noFileOfTheChangesWithoutDebugStart() {
+        assertEquals("No file of the changes: debug mode only", run("tweak changes").getMessage());
+    }
+
+    @Test
     void absentBelowTheDevelopperLevel() {
         ICommandSource user = ICommandSource.Named("user", ECommandLevel.USER);
         CommandResult asUser = commands.execute("tweak", user);

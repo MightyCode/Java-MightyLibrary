@@ -12,6 +12,8 @@ final class TweakRegistry {
     private static final Object LOCK = new Object();
     private static final List<Tweak<?>> GLOBALS = new ArrayList<>();
     private static final Map<String, Tweak<?>> BY_ID = new HashMap<>();
+    // The files of the changes of the engines running in debug mode: a global declared later takes its value there
+    private static final List<TweakFile> FILES = new ArrayList<>();
 
     private TweakRegistry() {}
 
@@ -28,7 +30,24 @@ final class TweakRegistry {
             T tweak = create.apply(new TweakKey(id, GLOBALS.size(), site));
             GLOBALS.add(tweak);
             BY_ID.put(id, tweak);
+            for (TweakFile file : FILES)
+                file.apply(tweak, true);
             return tweak;
+        }
+    }
+
+    // A file read at the start of its engine: the globals already declared take its values
+    static void Attach(TweakFile file) {
+        synchronized (LOCK) {
+            FILES.add(file);
+            for (Tweak<?> tweak : GLOBALS)
+                file.apply(tweak, false);
+        }
+    }
+
+    static void Detach(TweakFile file) {
+        synchronized (LOCK) {
+            FILES.remove(file);
         }
     }
 
