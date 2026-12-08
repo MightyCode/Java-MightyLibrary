@@ -1,6 +1,13 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,8 +24,24 @@ import java.util.Objects;
  * downward, a gravity that pulls down is positive. A step moves the actors one after another in the order they were
  * added: gravity, velocity, then the X axis then the Y axis pixel by pixel, so that nothing is crossed whatever the
  * speed. Not thread-safe: created, changed and stepped on one thread.
+ * <p>
+ * Created on the thread of an engine, the world is listed by the command {@code physics} of that engine (weakly: it
+ * is forgotten with its last reference, nothing to free), which shows its bodies, draws them and pauses or steps it.
  */
 public final class ArcadeWorld2D {
+    /** Name of a world created without a name. */
+    public static final String DEFAULT_NAME = "world";
+
+    private static final Color4f ACTOR_COLOR = new Color4f(0.3f, 0.7f, 1f, 1f);
+    private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
+    private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
+    private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
+
+    static {
+        PhysicsAccess.setArcadeWorld(new Access());
+    }
+
+    private final String name;
     private final List<ArcadeBody> bodies;
     private final List<ArcadeBody> bodiesView;
 
@@ -30,16 +53,36 @@ public final class ArcadeWorld2D {
     private IArcadeListener listener;
     private final ArcadeEvents events;
     private boolean stepping;
+    private boolean paused;
+    private int stepsAllowed;
+    private boolean debugDrawEnabled;
 
     // Cell found by the last grid test that blocked
     private int blockingColumn;
     private int blockingRow;
 
+    /** A world named {@link #DEFAULT_NAME}. */
     public ArcadeWorld2D() {
+        this(DEFAULT_NAME);
+    }
+
+    /**
+     * @param name name of the world for the command {@code physics}, followed by #2, #3... if a world alive of the
+     *             engine of the thread already has it
+     */
+    public ArcadeWorld2D(String name) {
+        Objects.requireNonNull(name, "name");
+        Engine engine = Engine.currentOrNull();
+        this.name = engine == null ? name : ArcadeWorlds.of(engine).register(this, name);
         bodies = new ArrayList<>();
         bodiesView = Collections.unmodifiableList(bodies);
         pixelsPerUnit = 1;
         events = new ArcadeEvents();
+    }
+
+    /** Name of the world for the command {@code physics}, unique among the worlds alive of its engine. */
+    public String name() {
+        return name;
     }
 
     // ---- Settings ----
@@ -175,6 +218,11 @@ public final class ArcadeWorld2D {
             throw new IllegalArgumentException("A step lasts 0 seconds or more, got " + seconds);
         if (stepping)
             throw new IllegalStateException("Step of the world asked during its step (by its listener)");
+        if (paused) {
+            if (stepsAllowed == 0)
+                return;
+            --stepsAllowed;
+        }
 
         stepping = true;
         try {
@@ -373,5 +421,149 @@ public final class ArcadeWorld2D {
         blockingColumn = column;
         blockingRow = row;
         return true;
+    }
+
+    // ---- Debug ----
+
+    /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code physics draw}). */
+    public boolean isDebugDrawEnabled() {
+        return debugDrawEnabled;
+    }
+
+    public ArcadeWorld2D setDebugDrawEnabled(boolean enabled) {
+        this.debugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
+     * Draws the bodies (box by role, sides in contact) and the blocking cells around them, in units of the game,
+     * when {@link #isDebugDrawEnabled}: call it at each update after the step (the drawings last one frame). The
+     * camera of the view shows units of the game.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+
+        for (int i = 0; i < bodies.size(); ++i)
+            debugDrawCells(draw, bodies.get(i));
+
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            float left = body.x / pixelsPerUnit;
+            float top = body.y / pixelsPerUnit;
+            float right = (body.x + body.width) / pixelsPerUnit;
+            float bottom = (body.y + body.height) / pixelsPerUnit;
+            draw.rect(left, top, right - left, bottom - top, ACTOR_COLOR);
+
+            if (body.isTouching(EArcadeSide.LEFT))
+                draw.line(left, top, left, bottom, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.RIGHT))
+                draw.line(right, top, right, bottom, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.TOP))
+                draw.line(left, top, right, top, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.BOTTOM))
+                draw.line(left, bottom, right, bottom, CONTACT_COLOR);
+        }
+    }
+
+    // The blocking cells of the grid within one cell around the body
+    private void debugDrawCells(DebugDraw2D draw, ArcadeBody body) {
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return;
+
+        int size = cells.cellSize();
+        int firstColumn = Math.floorDiv(body.x - cells.originX(), size) - 1;
+        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size) + 1;
+        int firstRow = Math.floorDiv(body.y - cells.originY(), size) - 1;
+        int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size) + 1;
+        float unitSize = size / pixelsPerUnit;
+        for (int row = firstRow; row <= lastRow; ++row) {
+            for (int column = firstColumn; column <= lastColumn; ++column) {
+                EArcadeCell kind = cells.cell(column, row);
+                float left = (cells.originX() + column * size) / pixelsPerUnit;
+                float top = (cells.originY() + row * size) / pixelsPerUnit;
+                if (kind == EArcadeCell.SOLID)
+                    draw.rect(left, top, unitSize, unitSize, SOLID_CELL_COLOR);
+                else if (kind == EArcadeCell.ONE_WAY)
+                    draw.line(left, top, left + unitSize, top, ONE_WAY_CELL_COLOR);
+            }
+        }
+    }
+
+    private JSONObject describe() {
+        JSONObject data = new JSONObject()
+                .put("name", name)
+                .put("pixelsPerUnit", pixelsPerUnit)
+                .put("gravity", new JSONArray().put(gravityX).put(gravityY))
+                .put("bodies", bodies.size())
+                .put("paused", paused)
+                .put("stepsAllowed", stepsAllowed)
+                .put("draw", debugDrawEnabled);
+        if (grid != null) {
+            data.put("grid", new JSONObject()
+                    .put("type", grid.getClass().getSimpleName())
+                    .put("cellSize", grid.cellSize())
+                    .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
+                    .put("columns", grid.columns())
+                    .put("rows", grid.rows()));
+        }
+        return data;
+    }
+
+    private JSONArray describeBodies() {
+        JSONArray array = new JSONArray();
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            JSONArray contacts = new JSONArray();
+            for (EArcadeSide side : EArcadeSide.values()) {
+                if (body.isTouching(side))
+                    contacts.put(side.name());
+            }
+
+            JSONObject data = new JSONObject()
+                    .put("index", i)
+                    .put("role", body.role().name())
+                    .put("pixel", new JSONArray().put(body.x).put(body.y))
+                    .put("position", new JSONArray().put(body.x()).put(body.y()))
+                    .put("remainder", new JSONArray().put(body.remainderX).put(body.remainderY))
+                    .put("pixelSize", new JSONArray().put(body.width).put(body.height))
+                    .put("size", new JSONArray().put(body.width()).put(body.height()))
+                    .put("velocity", new JSONArray().put(body.velocityX).put(body.velocityY))
+                    .put("contacts", contacts)
+                    .put("dropping", body.dropping)
+                    .put("gravityScale", body.gravityScale)
+                    .put("restitution", body.restitution)
+                    .put("bounceThreshold", body.bounceThreshold);
+            if (body.name() != null)
+                data.put("name", body.name());
+            array.put(data);
+        }
+        return array;
+    }
+
+    // The command physics reaches the members below through PhysicsAccess
+    private static final class Access implements PhysicsAccess.IArcadeWorldAccess {
+        @Override
+        public JSONObject describe(ArcadeWorld2D world) { return world.describe(); }
+
+        @Override
+        public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
+
+        @Override
+        public void setPaused(ArcadeWorld2D world, boolean paused) {
+            world.paused = paused;
+            world.stepsAllowed = 0;
+        }
+
+        @Override
+        public boolean isPaused(ArcadeWorld2D world) { return world.paused; }
+
+        @Override
+        public void allowSteps(ArcadeWorld2D world, int count) {
+            if (count < 0)
+                throw new IllegalArgumentException("Negative count of steps: " + count);
+            world.stepsAllowed += count;
+        }
     }
 }

@@ -31,6 +31,7 @@ public final class ArcadeBody {
     float bounceThreshold;
 
     private Object userData;
+    private String name;
 
     // Sides touched at the end of the last step (bits of EArcadeSide ordinals)
     int contacts;
@@ -227,6 +228,16 @@ public final class ArcadeBody {
         return this;
     }
 
+    /** Name shown by the debug tools (command physics), {@code null} by default. */
+    public String name() {
+        return name;
+    }
+
+    public ArcadeBody setName(String name) {
+        this.name = name;
+        return this;
+    }
+
     // ---- Contacts ----
 
     /**
@@ -290,6 +301,6 @@ public final class ArcadeBody {
 
     @Override
     public String toString() {
-        return role + " (" + x + ", " + y + ", " + width + " x " + height + " px)";
+        return (name == null ? "" : name + " ") + role + " (" + x + ", " + y + ", " + width + " x " + height + " px)";
     }
 }

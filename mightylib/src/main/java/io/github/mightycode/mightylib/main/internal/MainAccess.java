@@ -14,6 +14,7 @@ import org.json.JSONObject;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** The access of the engine to the package-private members of the package main (AccessSlot). */
 public final class MainAccess {
@@ -58,6 +59,10 @@ public final class MainAccess {
 
         // The geometries of the SVG files drawn by the engine (main thread)
         SVGGeometryCache svgGeometries(Engine engine);
+
+        // An object of another package kept by the engine for its whole life, one per type, made by the factory at
+        // the first call (the registry of the arcade worlds of the command physics); any thread
+        <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory);
     }
 
     // A gamepad connected or disconnected (GLFW joystick id)

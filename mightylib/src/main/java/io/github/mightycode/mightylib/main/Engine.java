@@ -73,6 +73,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -208,6 +209,9 @@ public final class Engine implements IView {
 
     // Main thread
     SVGGeometryCache svgGeometries() { return svgGeometries; }
+
+    // Objects of other packages kept for the life of the engine, one per type (MainAccess.attachment)
+    private final Map<Class<?>, Object> attachments = new ConcurrentHashMap<>();
 
     // ---- Engine of the thread ----
 
@@ -450,6 +454,11 @@ public final class Engine implements IView {
 
         @Override
         public SVGGeometryCache svgGeometries(Engine engine) { return engine.svgGeometries; }
+
+        @Override
+        public <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory) {
+            return type.cast(engine.attachments.computeIfAbsent(type, key -> factory.get()));
+        }
 
         @Override
         public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
