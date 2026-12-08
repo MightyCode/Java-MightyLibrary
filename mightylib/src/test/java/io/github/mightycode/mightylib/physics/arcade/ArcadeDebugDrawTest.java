@@ -1,0 +1,80 @@
+package io.github.mightycode.mightylib.physics.arcade;
+
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
+import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The debug drawing of a world, counted without GL
+class ArcadeDebugDrawTest {
+    private static DebugDraw2D draw(boolean enabled) {
+        return DebugAccess.debugDraw2D().create(new DebugDraws(enabled), new IView() {
+            @Override
+            public Engine engine() {
+                return null;
+            }
+
+            @Override
+            public WindowContext context() {
+                return null;
+            }
+
+            @Override
+            public Camera2D camera2D() {
+                return null;
+            }
+
+            @Override
+            public Camera3D camera3D() {
+                return null;
+            }
+        }, "View");
+    }
+
+    @Test
+    void bodiesContactsAndCellsAroundThem() {
+        // A solid cell under the body, a one-way cell on its right, an empty one elsewhere
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(5, 5, 16).set(1, 2, EArcadeCell.SOLID)
+                .set(2, 1, EArcadeCell.ONE_WAY).set(4, 4, EArcadeCell.SOLID);
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(grid);
+        ArcadeBody body = world.createActor(1, 1, 1, 1);
+        world.step(1 / 60f);
+        assertTrue(body.isOnGround());
+
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        assertEquals(0, draw.size(), "off by default");
+
+        world.setDebugDrawEnabled(true);
+        assertTrue(world.isDebugDrawEnabled());
+        world.debugDraw(draw);
+        // The box, its bottom in contact, the solid cell and the one-way cell (the cell (4, 4) is too far)
+        assertEquals(4, draw.size());
+
+        DebugDraw2D off = draw(false);
+        world.debugDraw(off);
+        assertEquals(0, off.size(), "nothing when the debug drawings of the engine are off");
+        world.debugDraw(null);
+    }
+
+    @Test
+    void oneWayTopAndArrowToTheGround() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGravity(0, 60);
+        world.createKinematic(0, 2, 3, 0.5f).setOneWay(true);
+        ArcadeBody body = world.createActor(1, 1, 1, 1);
+        world.step(1 / 60f);
+        assertNotNull(body.ground());
+
+        DebugDraw2D draw = draw(true);
+        world.setDebugDrawEnabled(true).debugDraw(draw);
+        // The solid: box and top; the actor: box, arrow to its ground, bottom in contact
+        assertEquals(5, draw.size());
+    }
+}

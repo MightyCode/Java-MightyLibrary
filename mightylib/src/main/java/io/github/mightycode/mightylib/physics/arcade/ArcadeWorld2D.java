@@ -1,0 +1,482 @@
+package io.github.mightycode.mightylib.physics.arcade;
+
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A world of arcade 2D physics: bodies ({@link ArcadeBody}) moved pixel by pixel against a grid
+ * ({@link IArcadeGrid}), stepped by the game ({@link #step()} in the update of its scene, once per tick: the result
+ * depends only on the steps, never on the frame rate).
+ * <p>
+ * Every value of the API is in units of the game, converted to integer physics pixels by
+ * {@link #setPixelsPerUnit} (1 by default: one unit is one pixel). Coordinates are those of the screen: y grows
+ * downward, a gravity that pulls down is positive. A step moves the kinematic solids, then the actors, each kind in
+ * the order the bodies were added: velocity (and gravity for an actor), then the X axis then the Y axis pixel by
+ * pixel, so that nothing is crossed whatever the speed. A solid pushes the actors it enters and carries the ones
+ * standing on it; an actor pushes the pushable bodies in front of it, all of them by the same pixel or none. Not
+ * thread-safe: created, changed and stepped on one thread.
+ * <p>
+ * Created on the main thread of an engine, the world is listed by the command {@code physics} of that engine, which
+ * shows its bodies, draws them and pauses or steps it: weakly (nothing to free), until {@link #unregister} (in the
+ * {@code unload} of its scene) or its last reference. A world created on another thread is not listed.
+ */
+public final class ArcadeWorld2D {
+    /** Name of a world created without a name. */
+    public static final String DEFAULT_NAME = "world";
+
+    private static final Color4f ACTOR_COLOR = new Color4f(0.3f, 0.7f, 1f, 1f);
+    private static final Color4f BLOCKING_COLOR = new Color4f(0.2f, 0.4f, 1f, 1f);
+    private static final Color4f PUSHABLE_COLOR = new Color4f(0.85f, 0.5f, 1f, 1f);
+    private static final Color4f KINEMATIC_COLOR = new Color4f(1f, 0.55f, 0.15f, 1f);
+    private static final Color4f GRATING_COLOR = new Color4f(1f, 0.85f, 0.6f, 1f);
+    private static final Color4f GROUND_COLOR = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
+    private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
+    private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
+
+    static {
+        PhysicsAccess.setArcadeWorld(new Access());
+    }
+
+    private final String name;
+    // The worlds of the command physics listing this one, null when not listed
+    private ArcadeWorlds registry;
+    private final List<ArcadeBody> bodies;
+    private final List<ArcadeBody> bodiesView;
+
+    private float pixelsPerUnit;
+    private float gravityX;
+    private float gravityY;
+    private IArcadeGrid grid;
+    private int createdBodies;
+    private IArcadeListener listener;
+    private final ArcadeEvents events;
+    private boolean stepping;
+    private boolean paused;
+    private int stepsAllowed;
+    private long stepCount;
+    private boolean debugDrawEnabled;
+
+    private final ArcadeSolver solver;
+
+    /** A world named {@link #DEFAULT_NAME}. */
+    public ArcadeWorld2D() {
+        this(DEFAULT_NAME);
+    }
+
+    /**
+     * @param name name of the world for the command {@code physics}, followed by #2, #3... if a world alive of the
+     *             engine of the thread already has it
+     */
+    public ArcadeWorld2D(String name) {
+        Objects.requireNonNull(name, "name");
+        bodies = new ArrayList<>();
+        bodiesView = Collections.unmodifiableList(bodies);
+        pixelsPerUnit = 1;
+        events = new ArcadeEvents();
+        solver = new ArcadeSolver(this, bodies, events);
+
+        // Listed once complete, only on the main thread of its engine, where the command physics reads it
+        Engine engine = Engine.currentOrNull();
+        if (engine != null && engine.mainThread().isCurrent()) {
+            registry = ArcadeWorlds.of(engine);
+            this.name = registry.register(this, name);
+        } else {
+            this.name = name;
+        }
+    }
+
+    /**
+     * Takes the world out of the list of the command {@code physics} of its engine, its name free again for a new
+     * world: call it when the scene that steps it ends ({@code unload}), else it stays listed until it is garbage
+     * collected. The world still works. Does nothing for a world not listed.
+     */
+    public void unregister() {
+        if (registry != null) {
+            registry.unregister(this);
+            registry = null;
+        }
+    }
+
+    /**
+     * Name of the world for the command {@code physics}, unique among the worlds listed by its engine when it was
+     * created.
+     */
+    public String name() {
+        return name;
+    }
+
+    // ---- Settings ----
+
+    /** Physics pixels in one unit of the game. */
+    public float pixelsPerUnit() {
+        return pixelsPerUnit;
+    }
+
+    /**
+     * Sets the physics pixels in one unit of the game (16 for a game that counts in tiles of 16 pixels).
+     * @throws IllegalStateException once a body was created (its pixels were computed with the previous value)
+     */
+    public ArcadeWorld2D setPixelsPerUnit(float pixelsPerUnit) {
+        if (!(pixelsPerUnit > 0) || Float.isInfinite(pixelsPerUnit))
+            throw new IllegalArgumentException("Pixels per unit must be more than 0, got " + pixelsPerUnit);
+        if (createdBodies > 0)
+            throw new IllegalStateException("Pixels per unit set after the creation of a body");
+
+        this.pixelsPerUnit = pixelsPerUnit;
+        return this;
+    }
+
+    /** Horizontal gravity, in units per second squared. */
+    public float gravityX() {
+        return gravityX;
+    }
+
+    /** Vertical gravity, in units per second squared (positive downward). */
+    public float gravityY() {
+        return gravityY;
+    }
+
+    /** Sets the gravity, in units per second squared (y positive downward); none by default. */
+    public ArcadeWorld2D setGravity(float gravityX, float gravityY) {
+        this.gravityX = gravityX;
+        this.gravityY = gravityY;
+        return this;
+    }
+
+    /** The grid that blocks the bodies, {@code null} for none. */
+    public IArcadeGrid grid() {
+        return grid;
+    }
+
+    /** Sets the grid that blocks the bodies ({@code null} for none), read at each step. */
+    public ArcadeWorld2D setGrid(IArcadeGrid grid) {
+        if (grid != null && grid.cellSize() <= 0)
+            throw new IllegalArgumentException("The size of a cell must be more than 0, got " + grid.cellSize());
+
+        this.grid = grid;
+        return this;
+    }
+
+    /** The listener of the events of the steps, {@code null} for none. */
+    public IArcadeListener listener() {
+        return listener;
+    }
+
+    /** Sets the listener of the events of the steps ({@code null} for none), called at the end of each step. */
+    public ArcadeWorld2D setListener(IArcadeListener listener) {
+        this.listener = listener;
+        return this;
+    }
+
+    // ---- Bodies ----
+
+    /**
+     * Creates an actor (moved by the physics) and adds it to the world.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     */
+    public ArcadeBody createActor(float x, float y, float width, float height) {
+        ArcadeBody body = new ArcadeBody(this, EArcadeRole.ACTOR, x, y, width, height);
+        ++createdBodies;
+        add(body);
+        return body;
+    }
+
+    /**
+     * Creates a kinematic solid (moved by the code: velocity, {@link ArcadeBody#moveBy}, {@link ArcadeBody#moveTo}),
+     * without gravity, that blocks, pushes and carries the actors, and adds it to the world.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     */
+    public ArcadeBody createKinematic(float x, float y, float width, float height) {
+        ArcadeBody body = new ArcadeBody(this, EArcadeRole.KINEMATIC, x, y, width, height);
+        ++createdBodies;
+        add(body);
+        return body;
+    }
+
+    /**
+     * Puts back a body of this world removed by {@link #remove} (an object dropped where the game placed it), after
+     * the bodies already there.
+     * @throws IllegalArgumentException for a body of another world
+     * @throws IllegalStateException if it is already in the world
+     */
+    public void add(ArcadeBody body) {
+        Objects.requireNonNull(body, "body");
+        if (body.world() != this)
+            throw new IllegalArgumentException("Body of another world: " + body);
+        if (body.inWorld)
+            throw new IllegalStateException("Body already in the world: " + body);
+
+        body.inWorld = true;
+        body.index = bodies.size();
+        bodies.add(body);
+    }
+
+    /**
+     * Takes a body out of the world (an object picked up): no longer stepped nor colliding, its state kept, its
+     * contacts forgotten; it is no longer the {@link ArcadeBody#ground} of the bodies standing on it (their contacts
+     * follow at the next step). Does nothing for a body not in the world.
+     * @return whether the body was in the world
+     */
+    public boolean remove(ArcadeBody body) {
+        if (body == null || body.world() != this || !body.inWorld)
+            return false;
+
+        bodies.remove(body.index);
+        for (int i = body.index; i < bodies.size(); ++i)
+            bodies.get(i).index = i;
+        body.inWorld = false;
+        body.forgetContacts();
+        solver.removed(body);
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody other = bodies.get(i);
+            if (other.ground == body)
+                other.ground = null;
+        }
+        // The bodies that rode it or dropped through it forget it at the next step
+        return true;
+    }
+
+    /** The bodies in the world, in the order they are stepped (read-only view). */
+    public List<ArcadeBody> bodies() {
+        return bodiesView;
+    }
+
+    // ---- Step ----
+
+    /**
+     * Steps the world by the fixed duration of a tick of the engine of the thread ({@link GameTime#FixedDeltaTime()}).
+     */
+    public void step() {
+        step(GameTime.FixedDeltaTime());
+    }
+
+    /**
+     * Moves every body by this duration: call it with the same duration at each tick for a deterministic result.
+     * @param seconds duration of the step (0 or more)
+     */
+    public void step(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("A step lasts 0 seconds or more, got " + seconds);
+        if (stepping)
+            throw new IllegalStateException("Step of the world asked during its step (by its listener)");
+        if (paused) {
+            if (stepsAllowed == 0)
+                return;
+            --stepsAllowed;
+        }
+
+        stepping = true;
+        try {
+            ++stepCount;
+            solver.step(seconds);
+            events.dispatch(listener);
+        } finally {
+            events.clear();
+            stepping = false;
+        }
+    }
+
+    /**
+     * The steps run since the creation of the world; a step skipped by the pause of the command {@code physics} does
+     * not count. A path given by the game ({@link ArcadeBody#moveTo} at each tick) computed from it stops with the
+     * physics.
+     */
+    public long stepCount() {
+        return stepCount;
+    }
+
+    // Called by ArcadeBody
+    ArcadeSolver solver() {
+        return solver;
+    }
+
+    // ---- Debug ----
+
+    /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code physics draw}). */
+    public boolean isDebugDrawEnabled() {
+        return debugDrawEnabled;
+    }
+
+    public ArcadeWorld2D setDebugDrawEnabled(boolean enabled) {
+        this.debugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
+     * Draws the bodies (box by role and settings, top of the one-way ones, arrow to the body they stand on, sides in
+     * contact) and the blocking cells around them, in units of the game,
+     * when {@link #isDebugDrawEnabled}: call it at each update after the step (the drawings last one frame). The
+     * camera of the view shows units of the game.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+
+        for (int i = 0; i < bodies.size(); ++i)
+            debugDrawCells(draw, bodies.get(i));
+
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            float left = body.x / pixelsPerUnit;
+            float top = body.y / pixelsPerUnit;
+            float right = (body.x + body.width) / pixelsPerUnit;
+            float bottom = (body.y + body.height) / pixelsPerUnit;
+            draw.rect(left, top, right - left, bottom - top, debugColor(body));
+            if (body.oneWay)
+                draw.line(left, top, right, top, ONE_WAY_CELL_COLOR);
+
+            // An arrow to the body it stands on
+            ArcadeBody ground = body.ground;
+            if (ground != null) {
+                float x = (left + right) / 2;
+                draw.arrow(x, (top + bottom) / 2, x, (ground.y + ground.height / 2f) / pixelsPerUnit, GROUND_COLOR);
+            }
+
+            if (body.isTouching(EArcadeSide.LEFT))
+                draw.line(left, top, left, bottom, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.RIGHT))
+                draw.line(right, top, right, bottom, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.TOP))
+                draw.line(left, top, right, top, CONTACT_COLOR);
+            if (body.isTouching(EArcadeSide.BOTTOM))
+                draw.line(left, bottom, right, bottom, CONTACT_COLOR);
+        }
+    }
+
+    // Box of a body by role and settings
+    private static Color4f debugColor(ArcadeBody body) {
+        if (body.role() == EArcadeRole.KINEMATIC)
+            return body.blocksActors || body.oneWay ? KINEMATIC_COLOR : GRATING_COLOR;
+        if (body.pushable)
+            return PUSHABLE_COLOR;
+        return body.blocksActors ? BLOCKING_COLOR : ACTOR_COLOR;
+    }
+
+    // The blocking cells of the grid within one cell around the body
+    private void debugDrawCells(DebugDraw2D draw, ArcadeBody body) {
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return;
+
+        int size = cells.cellSize();
+        int firstColumn = Math.floorDiv(body.x - cells.originX(), size) - 1;
+        int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size) + 1;
+        int firstRow = Math.floorDiv(body.y - cells.originY(), size) - 1;
+        int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size) + 1;
+        float unitSize = size / pixelsPerUnit;
+        for (int row = firstRow; row <= lastRow; ++row) {
+            for (int column = firstColumn; column <= lastColumn; ++column) {
+                EArcadeCell kind = cells.cell(column, row);
+                float left = (cells.originX() + column * size) / pixelsPerUnit;
+                float top = (cells.originY() + row * size) / pixelsPerUnit;
+                if (kind == EArcadeCell.SOLID)
+                    draw.rect(left, top, unitSize, unitSize, SOLID_CELL_COLOR);
+                else if (kind == EArcadeCell.ONE_WAY)
+                    draw.line(left, top, left + unitSize, top, ONE_WAY_CELL_COLOR);
+            }
+        }
+    }
+
+    private JSONObject describe() {
+        JSONObject data = new JSONObject()
+                .put("name", name)
+                .put("pixelsPerUnit", pixelsPerUnit)
+                .put("gravity", new JSONArray().put(gravityX).put(gravityY))
+                .put("bodies", bodies.size())
+                .put("paused", paused)
+                .put("stepsAllowed", stepsAllowed)
+                .put("stepCount", stepCount)
+                .put("draw", debugDrawEnabled);
+        if (grid != null) {
+            data.put("grid", new JSONObject()
+                    .put("type", grid.getClass().getSimpleName())
+                    .put("cellSize", grid.cellSize())
+                    .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
+                    .put("columns", grid.columns())
+                    .put("rows", grid.rows()));
+        }
+        return data;
+    }
+
+    private JSONArray describeBodies() {
+        JSONArray array = new JSONArray();
+        for (int i = 0; i < bodies.size(); ++i) {
+            ArcadeBody body = bodies.get(i);
+            JSONArray contacts = new JSONArray();
+            for (EArcadeSide side : EArcadeSide.values()) {
+                if (body.isTouching(side))
+                    contacts.put(side.name());
+            }
+
+            JSONObject data = new JSONObject()
+                    .put("index", i)
+                    .put("role", body.role().name())
+                    .put("pixel", new JSONArray().put(body.x).put(body.y))
+                    .put("position", new JSONArray().put(body.x()).put(body.y()))
+                    .put("remainder", new JSONArray().put(body.remainderX).put(body.remainderY))
+                    .put("pixelSize", new JSONArray().put(body.width).put(body.height))
+                    .put("size", new JSONArray().put(body.width()).put(body.height()))
+                    .put("velocity", new JSONArray().put(body.velocityX).put(body.velocityY))
+                    .put("contacts", contacts)
+                    .put("dropping", body.isDroppingThrough())
+                    .put("blocksActors", body.blocksActors)
+                    .put("pushable", body.pushable)
+                    .put("oneWay", body.oneWay)
+                    .put("incompressible", body.incompressible)
+                    .put("gravityScale", body.gravityScale)
+                    .put("restitution", body.restitution)
+                    .put("bounceThreshold", body.bounceThreshold);
+            if (body.name() != null)
+                data.put("name", body.name());
+            if (body.ground != null)
+                data.put("ground", body.ground.index);
+            if (body.attachedTo != null)
+                data.put("attachedTo", body.attachedTo.inWorld ? body.attachedTo.index : -1);
+            array.put(data);
+        }
+        return array;
+    }
+
+    // The command physics reaches the members below through PhysicsAccess
+    private static final class Access implements PhysicsAccess.IArcadeWorldAccess {
+        @Override
+        public JSONObject describe(ArcadeWorld2D world) { return world.describe(); }
+
+        @Override
+        public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
+
+        @Override
+        public void setPaused(ArcadeWorld2D world, boolean paused) {
+            world.paused = paused;
+            world.stepsAllowed = 0;
+        }
+
+        @Override
+        public boolean isPaused(ArcadeWorld2D world) { return world.paused; }
+
+        @Override
+        public void allowSteps(ArcadeWorld2D world, int count) {
+            if (count < 0)
+                throw new IllegalArgumentException("Negative count of steps: " + count);
+            world.stepsAllowed += count;
+        }
+    }
+}
