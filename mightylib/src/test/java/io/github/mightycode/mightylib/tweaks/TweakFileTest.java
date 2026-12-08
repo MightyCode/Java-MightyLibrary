@@ -110,7 +110,7 @@ class TweakFileTest {
         title.set("two \"words\" # here");
 
         String content = fileContent();
-        assertTrue(content.contains("test:file.trip.speed = 13.5   # default 15 · TweakFileTest.java:" + line
+        assertTrue(content.contains("test:file.trip.speed = 13.5   # default 15, TweakFileTest.java:" + line
                 + " (" + TweakFileTest.class.getName() + ")\n"), content);
         assertTrue(content.contains("test:file.trip.title = \"two \\\"words\\\" # here\"   # default \"Hello\""), content);
         assertTrue(content.startsWith("# "), "a header explains the file");
@@ -146,7 +146,7 @@ class TweakFileTest {
     void entryEqualToTheDefaultIsRemovedAtTheStart() throws IOException {
         FloatTweak speed = Tweaks.floatValue("test:file.reported.speed", 13.5f);
         IntTweak count = Tweaks.intValue("test:file.reported.count", 1);
-        writeFile("test:file.reported.speed = 13.5   # default 15 · Player.java:42 (Player)",
+        writeFile("test:file.reported.speed = 13.5   # default 15, Player.java:42 (Player)",
                 "test:file.reported.count = 4   # default 1");
         open();
         assertEquals(13.5f, speed.get());

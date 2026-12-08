@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 // The values changed by one engine in debug mode, kept in tweaks.txt of its player folder so that they can be reported
 // in the code: one line by value that differs from the default of the code,
-//   historia:player.speed = 13.5   # default 15 · Player.java:42 (com.example.Player)
+//   historia:player.speed = 13.5   # default 15, Player.java:42 (com.example.Player)
 // rewritten at each change (workers, last version only). Read at the start of the engine: each value is applied to its
 // tweak, at once when it is declared, else at its declaration (a global declared later, a tweak of a group created
 // later); a value equal to the default of the code (reported) leaves the file. A line unreadable or refused stays in
@@ -27,7 +27,8 @@ final class TweakFile {
     static final String PATH = "tweaks.txt";
     private static final String HEADER = "# Tweaked values (debug mode): one line by value that differs from the default "
             + "of the code.\n# Report each value in the code at the place given: its line goes away at the next start.\n";
-    private static final String SEPARATOR = " · ";
+    // ASCII: read the same in any console, whatever its code page
+    private static final String SEPARATOR = ", ";
     private static final Pattern INSTANCE_ID = Pattern.compile("[a-z0-9_-]+(#[0-9]+)?(\\.[a-z0-9_-]+)+");
 
     private final Engine engine;

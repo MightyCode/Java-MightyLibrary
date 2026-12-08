@@ -57,7 +57,7 @@ In debug mode, each value that differs from the default is written to `tweaks.tx
 data (`data/` by default):
 
 ```text
-manual:runner.speed = 13.5   # default 15 · Runner.java:12 (io.github.mightycode.mightylibmanual.Runner)
+manual:runner.speed = 13.5   # default 15, Runner.java:12 (io.github.mightycode.mightylibmanual.Runner)
 ```
 
 The default stays in your code, which remains the truth: report the value at the line given, and the line leaves the

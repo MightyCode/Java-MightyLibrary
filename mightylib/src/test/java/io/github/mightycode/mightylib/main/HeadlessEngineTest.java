@@ -500,7 +500,7 @@ class HeadlessEngineTest {
                 .setMode(EEngineMode.DEBUG));
         try (Engine.ThreadBinding ignored = Engine.bind(started)) {
             assertEquals(22f, TWEAKED_SPEED.get());
-            assertTrue(TweaksAccess.tweaks().fileText(started).contains("test:headless.speed = 22   # default 15 "),
+            assertTrue(TweaksAccess.tweaks().fileText(started).contains("test:headless.speed = 22   # default 15, "),
                     TweaksAccess.tweaks().fileText(started));
         }
     }
