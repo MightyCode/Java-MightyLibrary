@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
@@ -18,6 +19,24 @@ class ArcadeWorld2DTest {
     static void steps(ArcadeWorld2D world, int count, float seconds) {
         for (int i = 0; i < count; ++i)
             world.step(seconds);
+    }
+
+    @Test
+    void stepsCountedWithoutThePausedOnes() {
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        assertEquals(0, world.stepCount());
+        steps(world, 3, TICK);
+        assertEquals(3, world.stepCount());
+
+        PhysicsAccess.arcadeWorld().setPaused(world, true);
+        steps(world, 3, TICK);
+        assertEquals(3, world.stepCount(), "skipped while paused");
+        PhysicsAccess.arcadeWorld().allowSteps(world, 2);
+        steps(world, 3, TICK);
+        assertEquals(5, world.stepCount(), "the steps allowed run");
+        PhysicsAccess.arcadeWorld().setPaused(world, false);
+        world.step(0);
+        assertEquals(6, world.stepCount(), "a step of 0 seconds counts");
     }
 
     @Test

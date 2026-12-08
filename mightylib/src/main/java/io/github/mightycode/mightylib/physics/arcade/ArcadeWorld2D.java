@@ -34,7 +34,11 @@ public final class ArcadeWorld2D {
     public static final String DEFAULT_NAME = "world";
 
     private static final Color4f ACTOR_COLOR = new Color4f(0.3f, 0.7f, 1f, 1f);
+    private static final Color4f BLOCKING_COLOR = new Color4f(0.2f, 0.4f, 1f, 1f);
+    private static final Color4f PUSHABLE_COLOR = new Color4f(0.85f, 0.5f, 1f, 1f);
     private static final Color4f KINEMATIC_COLOR = new Color4f(1f, 0.55f, 0.15f, 1f);
+    private static final Color4f GRATING_COLOR = new Color4f(1f, 0.85f, 0.6f, 1f);
+    private static final Color4f GROUND_COLOR = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
     private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
@@ -57,6 +61,7 @@ public final class ArcadeWorld2D {
     private boolean stepping;
     private boolean paused;
     private int stepsAllowed;
+    private long stepCount;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
@@ -246,12 +251,22 @@ public final class ArcadeWorld2D {
 
         stepping = true;
         try {
+            ++stepCount;
             solver.step(seconds);
             events.dispatch(listener);
         } finally {
             events.clear();
             stepping = false;
         }
+    }
+
+    /**
+     * The steps run since the creation of the world; a step skipped by the pause of the command {@code physics} does
+     * not count. A path given by the game ({@link ArcadeBody#moveTo} at each tick) computed from it stops with the
+     * physics.
+     */
+    public long stepCount() {
+        return stepCount;
     }
 
     // Called by ArcadeBody
@@ -272,7 +287,8 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Draws the bodies (box by role, sides in contact) and the blocking cells around them, in units of the game,
+     * Draws the bodies (box by role and settings, top of the one-way ones, arrow to the body they stand on, sides in
+     * contact) and the blocking cells around them, in units of the game,
      * when {@link #isDebugDrawEnabled}: call it at each update after the step (the drawings last one frame). The
      * camera of the view shows units of the game.
      */
@@ -289,8 +305,16 @@ public final class ArcadeWorld2D {
             float top = body.y / pixelsPerUnit;
             float right = (body.x + body.width) / pixelsPerUnit;
             float bottom = (body.y + body.height) / pixelsPerUnit;
-            draw.rect(left, top, right - left, bottom - top,
-                    body.role() == EArcadeRole.KINEMATIC ? KINEMATIC_COLOR : ACTOR_COLOR);
+            draw.rect(left, top, right - left, bottom - top, debugColor(body));
+            if (body.oneWay)
+                draw.line(left, top, right, top, ONE_WAY_CELL_COLOR);
+
+            // An arrow to the body it stands on
+            ArcadeBody ground = body.ground;
+            if (ground != null) {
+                float x = (left + right) / 2;
+                draw.arrow(x, (top + bottom) / 2, x, (ground.y + ground.height / 2f) / pixelsPerUnit, GROUND_COLOR);
+            }
 
             if (body.isTouching(EArcadeSide.LEFT))
                 draw.line(left, top, left, bottom, CONTACT_COLOR);
@@ -301,6 +325,15 @@ public final class ArcadeWorld2D {
             if (body.isTouching(EArcadeSide.BOTTOM))
                 draw.line(left, bottom, right, bottom, CONTACT_COLOR);
         }
+    }
+
+    // Box of a body by role and settings
+    private static Color4f debugColor(ArcadeBody body) {
+        if (body.role() == EArcadeRole.KINEMATIC)
+            return body.blocksActors || body.oneWay ? KINEMATIC_COLOR : GRATING_COLOR;
+        if (body.pushable)
+            return PUSHABLE_COLOR;
+        return body.blocksActors ? BLOCKING_COLOR : ACTOR_COLOR;
     }
 
     // The blocking cells of the grid within one cell around the body
@@ -336,6 +369,7 @@ public final class ArcadeWorld2D {
                 .put("bodies", bodies.size())
                 .put("paused", paused)
                 .put("stepsAllowed", stepsAllowed)
+                .put("stepCount", stepCount)
                 .put("draw", debugDrawEnabled);
         if (grid != null) {
             data.put("grid", new JSONObject()

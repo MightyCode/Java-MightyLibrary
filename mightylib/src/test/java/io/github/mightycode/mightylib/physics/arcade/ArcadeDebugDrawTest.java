@@ -63,4 +63,18 @@ class ArcadeDebugDrawTest {
         assertEquals(0, off.size(), "nothing when the debug drawings of the engine are off");
         world.debugDraw(null);
     }
+
+    @Test
+    void oneWayTopAndArrowToTheGround() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGravity(0, 60);
+        world.createKinematic(0, 2, 3, 0.5f).setOneWay(true);
+        ArcadeBody body = world.createActor(1, 1, 1, 1);
+        world.step(1 / 60f);
+        assertNotNull(body.ground());
+
+        DebugDraw2D draw = draw(true);
+        world.setDebugDrawEnabled(true).debugDraw(draw);
+        // The solid: box and top; the actor: box, arrow to its ground, bottom in contact
+        assertEquals(5, draw.size());
+    }
 }
