@@ -1,7 +1,10 @@
 package io.github.mightycode.mightylibdemo.main;
 
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera2DComponent;
 
 /**
@@ -19,12 +22,23 @@ public final class DemoCamera {
 
     /** The same, the world dragged with this mouse button (a scene that uses the right one itself). */
     public static FreeCamera2DComponent free(Scene scene, InputAction drag) {
-        FreeCamera2DComponent camera = new FreeCamera2DComponent(scene.context().getInputManager(),
-                scene.context().getMouseManager(), scene.camera2D(), scene.context().getWindow().getInfo().getSizeRef(),
-                ActionId.SHIFT)
-                .setMove(ActionId.MOVE_LEFT_2D, ActionId.MOVE_RIGHT_2D, ActionId.MOVE_UP_2D, ActionId.MOVE_DOWN_2D)
-                .setDrag(drag);
+        FreeCamera2DComponent camera = create(scene.context(), scene.camera2D(), drag);
         scene.addUpdatable(camera);
         return camera;
+    }
+
+    /** The free camera on the 2D camera of a view of another window (call it in its launch), updated with it. */
+    public static FreeCamera2DComponent free(WindowView view) {
+        FreeCamera2DComponent camera = create(view.window(), view.camera2D(), ActionId.RIGHT_CLICK);
+        view.addUpdatable(camera);
+        return camera;
+    }
+
+    // The mouse positions are virtual: the zoom around the mouse divides them by the virtual size
+    private static FreeCamera2DComponent create(WindowContext window, Camera2D camera2D, InputAction drag) {
+        return new FreeCamera2DComponent(window.getInputManager(), window.getMouseManager(), camera2D,
+                window.getWindow().getInfo().getVirtualSizeRef(), ActionId.SHIFT)
+                .setMove(ActionId.MOVE_LEFT_2D, ActionId.MOVE_RIGHT_2D, ActionId.MOVE_UP_2D, ActionId.MOVE_DOWN_2D)
+                .setDrag(drag);
     }
 }

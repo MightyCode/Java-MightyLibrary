@@ -217,12 +217,14 @@ public class Camera2D extends Camera {
         setY(camPos.y + value);
     }
 
+    /** Moves by this many virtual pixels of the screen, whatever the zoom and the pixels per unit. */
     public void moveXinZoom(float value){
-        setX(camPos.x + value / zoomLevel.x);
+        setX(camPos.x + value / (zoomLevel.x * pixelsPerUnit));
     }
 
+    /** Moves by this many virtual pixels of the screen, whatever the zoom and the pixels per unit. */
     public void moveYinZoom(float value){
-        setY(camPos.y + value / zoomLevel.y);
+        setY(camPos.y + value / (zoomLevel.y * pixelsPerUnit));
     }
 
     public void setPos(Vector2f newPos){

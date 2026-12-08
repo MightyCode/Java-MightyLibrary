@@ -33,12 +33,11 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
  * Arcade physics sandbox: a room of tiles of 16 pixels (16 pixels per unit) that the mouse edits, a fast player
  * (15 tiles per second, 4 pixels per tick), a stone that bounces, picked up and dropped, a knockback, crates pushed
  * and stacked, platforms moving horizontally and vertically, a press that crushes against a wall, a moving grating the
- * player grabs. The camera shows units of the game (zoom of 2 x 16 pixels per unit) until the camera converts units
- * itself.
+ * player grabs. The camera counts in units of the game (16 pixels per unit), zoomed twice.
  */
 public class ArcadePhysics2D extends Scene {
     private static final int PIXELS_PER_UNIT = 16;
-    private static final float ZOOM = 2f * PIXELS_PER_UNIT;
+    private static final float ZOOM = 2f;
     private static final int COLUMNS = 40;
     private static final int ROWS = 22;
 
@@ -106,6 +105,7 @@ public class ArcadePhysics2D extends Scene {
         context().getMouseManager().setCursor(true);
         // Not DemoCamera.free: the player uses the arrows; the camera shows the whole room in units of the game
         Camera2D hud = screenCamera2D();
+        camera2D().setPixelsPerUnit(PIXELS_PER_UNIT);
         camera2D().setZoomReference(EDirection.LeftUp);
         camera2D().setZoomLevel(ZOOM);
         camera2D().setPos(new Vector2f(0, 0));
@@ -313,10 +313,11 @@ public class ArcadePhysics2D extends Scene {
             grid.set(column, row, shift ? EArcadeCell.EMPTY : EArcadeCell.ONE_WAY);
     }
 
+    // In units: the size in pixels of the game
     private void draw(float x, float y, float width, float height, Color4f color) {
         rectangle.setColorMode(color);
         rectangle.setPosition(new Vector2f(x, y));
-        rectangle.setSizePix(width, height);
+        rectangle.setSizePix(width * PIXELS_PER_UNIT, height * PIXELS_PER_UNIT);
         rectangle.display();
     }
 

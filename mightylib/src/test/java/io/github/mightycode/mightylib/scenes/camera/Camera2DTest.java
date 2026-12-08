@@ -141,6 +141,18 @@ class Camera2DTest {
         assertVector(new Vector2f(60f, 20f), camera.getCamPosCopy());
     }
 
+    // A move in zoom is in pixels of the screen: divided by the pixels per unit too
+    @Test
+    void aMoveInZoomIsDividedByThePixelsPerUnit() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomReference(EDirection.LeftUp);
+        camera.setZoomLevel(2f);
+        camera.moveXinZoom(64f);
+        camera.moveYinZoom(-32f);
+        assertVector(new Vector2f(2f, -1f), camera.getCamPosCopy());
+    }
+
     // A copy shows the same: same view, same projection, even zoomed around the center (the copy of a zoomed camera
     // was moved by its zoom from 1), then zooms the same way (reference and levels)
     @Test
