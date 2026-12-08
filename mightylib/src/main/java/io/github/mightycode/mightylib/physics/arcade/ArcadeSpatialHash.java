@@ -4,8 +4,9 @@ import java.util.Arrays;
 
 // The bodies of a world by square cells of CELL_SIZE pixels, for the searches of the solver: a body is listed in every
 // cell its box overlaps, updated only when that range of cells changes. The cells are an open addressing table (keys
-// never removed: an empty cell stays until the table grows, which drops the empty ones) whose lists are linked nodes
-// of a pool: allocation free once the arrays are large enough.
+// never removed: an empty cell stays until the table is rebuilt, which drops the empty ones, into spare arrays when
+// its size does not change) whose lists are linked nodes of a pool: allocation free once the arrays are large enough,
+// also for bodies that keep entering new cells.
 final class ArcadeSpatialHash {
     static final int CELL_SHIFT = 6;
     static final int CELL_SIZE = 1 << CELL_SHIFT;
@@ -17,6 +18,10 @@ final class ArcadeSpatialHash {
     private int[] heads = new int[64];
     private boolean[] used = new boolean[64];
     private int usedCount;
+    // Arrays of the table before its last rebuild, reused by the next rebuild at the same size
+    private long[] spareKeys = new long[0];
+    private int[] spareHeads = new int[0];
+    private boolean[] spareUsed = new boolean[0];
 
     // Pool of the nodes: body and next node of the list, free nodes chained by next
     private ArcadeBody[] nodeBodies = new ArcadeBody[64];
@@ -168,7 +173,8 @@ final class ArcadeSpatialHash {
         return slot;
     }
 
-    // Rebuilds the table without its empty cells, twice as large if it stays more than half full
+    // Rebuilds the table without its empty cells, twice as large if it stays more than half full; the old arrays become
+    // the spare ones
     private void grow() {
         long[] oldKeys = keys;
         int[] oldHeads = heads;
@@ -182,9 +188,16 @@ final class ArcadeSpatialHash {
         int capacity = oldKeys.length;
         while ((kept + 1) * 2 > capacity)
             capacity *= 2;
-        keys = new long[capacity];
-        heads = new int[capacity];
-        used = new boolean[capacity];
+        if (spareKeys.length == capacity) {
+            keys = spareKeys;
+            heads = spareHeads;
+            used = spareUsed;
+            Arrays.fill(used, false);
+        } else {
+            keys = new long[capacity];
+            heads = new int[capacity];
+            used = new boolean[capacity];
+        }
         usedCount = 0;
         int mask = capacity - 1;
         for (int i = 0; i < oldKeys.length; ++i) {
@@ -199,6 +212,10 @@ final class ArcadeSpatialHash {
             heads[slot] = oldHeads[i];
             ++usedCount;
         }
+
+        spareKeys = oldKeys;
+        spareHeads = oldHeads;
+        spareUsed = oldUsed;
     }
 
     private void insert(int slot, ArcadeBody body) {

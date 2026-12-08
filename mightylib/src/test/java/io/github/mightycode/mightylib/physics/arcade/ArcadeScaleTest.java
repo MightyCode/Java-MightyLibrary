@@ -269,6 +269,19 @@ class ArcadeScaleTest {
     }
 
     @Test
+    void bodyThatEntersNewCellsAllocatesNothing() {
+        // One new cell of the hash at each step: the table drops its empty cells again and again, at the same size
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        world.createActor(0, 0, 8, 8).setVelocityX(ArcadeSpatialHash.CELL_SIZE / TICK);
+        for (int i = 0; i < 600; ++i)
+            world.step(TICK);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                world.step(TICK);
+        }, 240);
+    }
+
+    @Test
     void searchWorkPerBodyIndependentOfTheirNumber() {
         double small = visitsPerBodyStep(100);
         double large = visitsPerBodyStep(400);
