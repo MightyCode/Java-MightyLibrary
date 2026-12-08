@@ -9,9 +9,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The arcade worlds created on the thread of one engine, for the command physics: weakly held (registering never
- * keeps a world alive, nothing to free), in their order of creation, each under a name unique among the worlds alive
- * (the name asked, then the name followed by #2, #3...). Any thread.
+ * The arcade worlds created on the main thread of one engine, for the command physics: weakly held (registering never
+ * keeps a world alive), in their order of creation, until unregistered or collected, each under a name unique among
+ * the worlds listed (the name asked, then the name followed by #2, #3...). Any thread.
  */
 public final class ArcadeWorlds {
     private final List<WeakReference<ArcadeWorld2D>> worlds = new ArrayList<>();
@@ -38,6 +38,14 @@ public final class ArcadeWorlds {
                 return true;
         }
         return false;
+    }
+
+    /** Takes the world out of the list (its name free again); does nothing for a world not listed. */
+    public synchronized void unregister(ArcadeWorld2D world) {
+        worlds.removeIf(reference -> {
+            ArcadeWorld2D listed = reference.get();
+            return listed == null || listed == world;
+        });
     }
 
     /** The worlds still reachable, in their order of creation (the others forgotten). */

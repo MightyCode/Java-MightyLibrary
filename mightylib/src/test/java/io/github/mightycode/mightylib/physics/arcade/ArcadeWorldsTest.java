@@ -2,7 +2,9 @@ package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -11,9 +13,14 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The worlds registered weakly in the engine of their thread, under unique names
+// The worlds registered weakly in the engine of their main thread, under unique names
 @ExtendWith(BareEngineExtension.class)
 class ArcadeWorldsTest {
+    @BeforeEach
+    void setUp() {
+        MainThreadTestAccess.setCurrentAsMain();
+    }
+
     private static ArcadeWorlds worlds() {
         return ArcadeWorlds.of(Engine.current());
     }
@@ -47,6 +54,44 @@ class ArcadeWorldsTest {
         assertNull(forgotten.get(), "the world was collected");
         assertEquals(List.of(kept), worlds().worlds());
         assertEquals("level", new ArcadeWorld2D("level").name(), "its name is free again");
+    }
+
+    @Test
+    void unregisteredWorldLeavesTheListAndItsName() {
+        ArcadeWorld2D kept = new ArcadeWorld2D();
+        ArcadeWorld2D left = new ArcadeWorld2D("level");
+
+        left.unregister();
+        left.unregister();
+        assertEquals(List.of(kept), worlds().worlds());
+        assertNull(worlds().find("level"));
+        assertEquals("level", new ArcadeWorld2D("level").name(), "its name is free again");
+        assertEquals("level", left.name(), "it keeps its own name");
+
+        ArcadeWorld2D notListed = unlisted();
+        notListed.unregister();
+        assertEquals(2, worlds().worlds().size(), "a world not listed changes nothing");
+    }
+
+    // A world created on another thread of the engine (a worker)
+    private static ArcadeWorld2D unlisted() {
+        ArcadeWorld2D[] created = new ArcadeWorld2D[1];
+        try {
+            Throwable error = MainThreadTestAccess.onOtherThreadOfTheEngine(() -> created[0] = new ArcadeWorld2D());
+            assertNull(error);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            fail(e);
+        }
+        return created[0];
+    }
+
+    @Test
+    void notRegisteredOutsideTheMainThread() {
+        ArcadeWorld2D world = unlisted();
+
+        assertEquals("world", world.name());
+        assertTrue(worlds().worlds().isEmpty(), "the command physics reads the worlds on the main thread only");
     }
 
     @Test

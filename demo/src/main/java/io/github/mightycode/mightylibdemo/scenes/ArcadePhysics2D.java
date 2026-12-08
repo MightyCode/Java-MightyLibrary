@@ -372,6 +372,10 @@ public class ArcadePhysics2D extends Scene {
     public void unload() {
         super.unload();
 
+        // Out of the list of the command physics: the world of the next visit gets the same name
+        if (world != null)
+            world.unregister();
+
         if (rectangle == null)
             return;
 

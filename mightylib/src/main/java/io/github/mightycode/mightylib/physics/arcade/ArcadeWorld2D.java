@@ -21,13 +21,15 @@ import java.util.Objects;
  * <p>
  * Every value of the API is in units of the game, converted to integer physics pixels by
  * {@link #setPixelsPerUnit} (1 by default: one unit is one pixel). Coordinates are those of the screen: y grows
- * downward, a gravity that pulls down is positive. A step moves the kinematic solids, then the actors, each kind in the order
- * the bodies were added: velocity (and gravity for an actor), then the X axis then the Y axis pixel by pixel, so that
- * nothing is crossed whatever the speed. A solid pushes the actors it enters and carries the ones standing on it; an
- * actor pushes the pushable bodies in front of it, all of them by the same pixel or none. Not thread-safe: created, changed and stepped on one thread.
+ * downward, a gravity that pulls down is positive. A step moves the kinematic solids, then the actors, each kind in
+ * the order the bodies were added: velocity (and gravity for an actor), then the X axis then the Y axis pixel by
+ * pixel, so that nothing is crossed whatever the speed. A solid pushes the actors it enters and carries the ones
+ * standing on it; an actor pushes the pushable bodies in front of it, all of them by the same pixel or none. Not
+ * thread-safe: created, changed and stepped on one thread.
  * <p>
- * Created on the thread of an engine, the world is listed by the command {@code physics} of that engine (weakly: it
- * is forgotten with its last reference, nothing to free), which shows its bodies, draws them and pauses or steps it.
+ * Created on the main thread of an engine, the world is listed by the command {@code physics} of that engine, which
+ * shows its bodies, draws them and pauses or steps it: weakly (nothing to free), until {@link #unregister} (in the
+ * {@code unload} of its scene) or its last reference. A world created on another thread is not listed.
  */
 public final class ArcadeWorld2D {
     /** Name of a world created without a name. */
@@ -48,6 +50,8 @@ public final class ArcadeWorld2D {
     }
 
     private final String name;
+    // The worlds of the command physics listing this one, null when not listed
+    private ArcadeWorlds registry;
     private final List<ArcadeBody> bodies;
     private final List<ArcadeBody> bodiesView;
 
@@ -77,16 +81,38 @@ public final class ArcadeWorld2D {
      */
     public ArcadeWorld2D(String name) {
         Objects.requireNonNull(name, "name");
-        Engine engine = Engine.currentOrNull();
-        this.name = engine == null ? name : ArcadeWorlds.of(engine).register(this, name);
         bodies = new ArrayList<>();
         bodiesView = Collections.unmodifiableList(bodies);
         pixelsPerUnit = 1;
         events = new ArcadeEvents();
         solver = new ArcadeSolver(this, bodies, events);
+
+        // Listed once complete, only on the main thread of its engine, where the command physics reads it
+        Engine engine = Engine.currentOrNull();
+        if (engine != null && engine.mainThread().isCurrent()) {
+            registry = ArcadeWorlds.of(engine);
+            this.name = registry.register(this, name);
+        } else {
+            this.name = name;
+        }
     }
 
-    /** Name of the world for the command {@code physics}, unique among the worlds alive of its engine. */
+    /**
+     * Takes the world out of the list of the command {@code physics} of its engine, its name free again for a new
+     * world: call it when the scene that steps it ends ({@code unload}), else it stays listed until it is garbage
+     * collected. The world still works. Does nothing for a world not listed.
+     */
+    public void unregister() {
+        if (registry != null) {
+            registry.unregister(this);
+            registry = null;
+        }
+    }
+
+    /**
+     * Name of the world for the command {@code physics}, unique among the worlds listed by its engine when it was
+     * created.
+     */
     public String name() {
         return name;
     }
@@ -229,7 +255,9 @@ public final class ArcadeWorld2D {
 
     // ---- Step ----
 
-    /** Steps the world by the fixed duration of a tick of the engine of the thread ({@link GameTime#FixedDeltaTime()}). */
+    /**
+     * Steps the world by the fixed duration of a tick of the engine of the thread ({@link GameTime#FixedDeltaTime()}).
+     */
     public void step() {
         step(GameTime.FixedDeltaTime());
     }
