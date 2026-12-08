@@ -30,6 +30,7 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.terrain}</li>
  * <li>{@link io.github.mightycode.mightylib.network}</li>
  * <li>{@link io.github.mightycode.mightylib.physics}</li>
+ * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
@@ -115,6 +116,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.main.utils;
     exports io.github.mightycode.mightylib.network;
     exports io.github.mightycode.mightylib.physics;
+    exports io.github.mightycode.mightylib.physics.arcade;
     exports io.github.mightycode.mightylib.physics.collision;
     exports io.github.mightycode.mightylib.physics.tweenings;
     exports io.github.mightycode.mightylib.physics.tweenings.type;
