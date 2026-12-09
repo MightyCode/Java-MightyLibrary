@@ -227,6 +227,66 @@ class Camera2DTest {
                 () -> camera.setPixelsPerUnit(Float.NaN));
     }
 
+    // The size seen in units: the virtual size divided by the pixels per unit and the zoom of each axis
+    @Test
+    void theViewSizeIsInUnits() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        assertEquals(1000f, camera.getViewWidth(), EPSILON);
+        assertEquals(500f, camera.getViewHeight(), EPSILON);
+
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomLevel(new Vector2f(2f, 4f));
+        assertEquals(31.25f, camera.getViewWidth(), EPSILON);
+        assertEquals(7.8125f, camera.getViewHeight(), EPSILON);
+    }
+
+    // The center set is the point of the world under the center of the screen, under any zoom and pixels per unit
+    @Test
+    void theViewCenterIsThePointUnderTheCenterOfTheScreen() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomLevel(2f);
+
+        camera.setViewCenter(100f, 50f);
+        assertVector(new Vector2f(100f, 50f), camera.getViewCenter(new Vector2f()));
+        assertVector(new Vector2f(100f, 50f), camera.transformPosition(new Vector2f(500f, 250f)));
+        assertVector(new Vector2f(100f - 15.625f, 50f - 7.8125f), camera.getCamPosCopy());
+
+        // The same output vector is written and returned
+        Vector2f out = new Vector2f(-1f, -1f);
+        assertTrue(out == camera.getViewCenter(out));
+    }
+
+    // A zoom around the center keeps the center; around a corner it keeps the corner and moves the center
+    @Test
+    void theViewCenterFollowsTheZoomReference() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        camera.setPixelsPerUnit(16f);
+        camera.setViewCenter(40f, 20f);
+
+        camera.setZoomReference(EDirection.None);
+        camera.setZoomLevel(3f);
+        assertVector(new Vector2f(40f, 20f), camera.getViewCenter(new Vector2f()));
+
+        camera.setZoomReference(EDirection.LeftUp);
+        Vector2f corner = camera.getCamPosCopy();
+        camera.setZoomLevel(1.5f);
+        assertVector(corner, camera.getCamPosCopy());
+        assertVector(new Vector2f(corner.x + 1000f / 16f / 1.5f / 2f, corner.y + 500f / 16f / 1.5f / 2f),
+                camera.getViewCenter(new Vector2f()));
+        assertVector(camera.getViewCenter(new Vector2f()), camera.transformPosition(new Vector2f(500f, 250f)));
+    }
+
+    // setPos with two floats is setPos with a vector, and marks the view once
+    @Test
+    void setPosWithTwoFloatsMovesTheCorner() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f());
+        int version = camera.getView().version();
+        camera.setPos(12.5f, -3f);
+        assertVector(new Vector2f(12.5f, -3f), camera.getCamPosCopy());
+        assertEquals(version + 1, camera.getView().version());
+    }
+
     private static void assertMatrix(Matrix4f expected, Matrix4f actual) {
         assertTrue(expected.equals(actual, EPSILON), "expected\n" + expected + "actual\n" + actual);
     }

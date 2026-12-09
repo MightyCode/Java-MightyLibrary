@@ -110,7 +110,8 @@ public final class SceneManager implements ISceneManager {
         // Assign the new scene
         currentScene = sceneInterface.getNewScene();
         assert currentScene != null;
-        currentScene.setSceneManagerInterface(sceneInterface);
+        // Its window is the main window of this context, whatever the view that made it
+        currentScene.adopt(sceneInterface, context.getMainWindow());
         Logger.Info(Logger.CATEGORY_SCENES, "Init scene " + currentScene.getClass().getName());
 
         for (String batch : currentScene.getInvolvedBatch())

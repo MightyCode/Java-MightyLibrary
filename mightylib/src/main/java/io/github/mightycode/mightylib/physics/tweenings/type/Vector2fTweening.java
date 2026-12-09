@@ -65,6 +65,11 @@ public final class Vector2fTweening extends Tweening<Vector2f> {
         return new Vector2f(computedValue);
     }
 
+    /** Writes the current value into out and returns it; allocates nothing. */
+    public Vector2f value(Vector2f out) {
+        return out.set(computedValue);
+    }
+
     @Override
     public Vector2f goalValue() {
         return new Vector2f(endingValue);

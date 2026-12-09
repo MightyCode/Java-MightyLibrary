@@ -57,7 +57,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     // Its debug drawings were drawn in the current display
     private boolean debugDrawn;
 
-    private final WindowContext mainContext;
+    // The window of the view that creates the scene, then the main window of the scene manager that adopts it
+    private WindowContext mainContext;
     private Camera3D main3DCamera;
     private Camera2D main2DCamera;
     private Camera2D screen2DCamera;
@@ -92,7 +93,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     // Cameras reachable by the camera command
     private final List<Camera> cameras = new CopyOnWriteArrayList<>();
 
-    // A scene belongs to the engine and the window of the view that creates it
+    // A scene belongs to the engine of the view that creates it, and to the window of the scene manager that adopts
+    // it (the window of the creator until then: a view of another window may make the next scene)
     public Scene(Camera3DCreationInfo info) {
         IView creator = Views.current();
         engine = creator.engine();
@@ -324,7 +326,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             loadingScene = createLoadingScene(args);
             if (loadingScene != null) {
                 // Lets the loading scene leave the loading (a key to go back to the menu...)
-                loadingScene.setSceneManagerInterface(sceneManagerInterface);
+                loadingScene.adopt(sceneManagerInterface, mainContext);
                 loadingScene.launchByManager(args);
             }
 
@@ -391,8 +393,10 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         engine.commands().register(command, CommandOwner.Of(this, "scene"));
     }
 
-    final void setSceneManagerInterface(SceneManagerInterface sceneManagerInterface) {
+    // Before initByManager: the scene is run by this manager, in this window
+    final void adopt(SceneManagerInterface sceneManagerInterface, WindowContext window) {
         this.sceneManagerInterface = sceneManagerInterface;
+        mainContext = window;
     }
 
     final void updateByManager(){

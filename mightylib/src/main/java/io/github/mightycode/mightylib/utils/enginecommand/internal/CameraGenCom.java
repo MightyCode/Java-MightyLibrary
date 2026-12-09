@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
@@ -204,9 +206,37 @@ public final class CameraGenCom extends BaseCommand {
             // The setting and the rounding it gives now (AUTO: the scale mode of the window)
             json.put("pixelSnap", camera2D.getPixelSnap().name().toLowerCase(Locale.ROOT));
             json.put("pixelSnapped", camera2D.isPixelSnapped());
+            FollowCamera2DComponent follow = CameraFollowers.find(camera2D);
+            if (follow != null)
+                json.put("follow", describe(follow));
         }
 
         return json;
+    }
+
+    // The component that follows a 2D camera: what it aims, its settings and its state of the last tick, in units
+    static JSONObject describe(FollowCamera2DComponent follow) {
+        Vector2f vector = new Vector2f();
+        JSONObject json = new JSONObject();
+        json.put("target", follow.getTarget() != null);
+        if (follow.getTarget() != null)
+            json.put("aim", toArray(follow.getAim(vector)));
+        json.put("goal", toArray(follow.getGoal(vector)));
+        json.put("center", toArray(follow.getCenter(vector)));
+        json.put("shown", toArray(follow.getShownCenter(vector)));
+        json.put("gapPixels", toArray(follow.getPixelGap(vector)));
+        json.put("offset", toArray(follow.getOffset(vector)));
+        json.put("deadZone", toArray(follow.getDeadZoneWidth(), follow.getDeadZoneHeight()));
+        json.put("smoothing", toArray(follow.getSmoothingX(), follow.getSmoothingY()));
+        if (follow.hasBounds())
+            json.put("bounds", toArray(follow.getMinX(), follow.getMinY(), follow.getMaxX(), follow.getMaxY()));
+        json.put("bounded", follow.isBounded());
+        json.put("shaking", follow.getShake() != null);
+        return json;
+    }
+
+    private static JSONArray toArray(Vector2f vector) {
+        return toArray(vector.x, vector.y);
     }
 
     private static JSONArray toArray(float... values) {

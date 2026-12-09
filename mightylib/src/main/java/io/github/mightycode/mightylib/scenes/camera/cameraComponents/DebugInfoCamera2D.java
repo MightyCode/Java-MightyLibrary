@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -18,12 +19,13 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * A text that shows the state of a 2D camera (position, zoom, rotation...), the values chosen by name.
+ * A text that shows the state of a 2D camera (position, zoom, rotation, the follow of a target...), the values chosen
+ * by name.
  */
 public final class DebugInfoCamera2D implements IUpdatableDisplayable {
     // Names accepted by addInfo
     static final List<String> KNOWN_INFO = Collections.unmodifiableList(Arrays.asList("position", "rotation", "zoom", "ppu",
-            "pixelsnap"));
+            "pixelsnap", "follow"));
 
     private Camera2D camera;
     private final Text text;
@@ -62,7 +64,10 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
         return this;
     }
 
-    /** Adds a line (position, rotation, zoom, ppu or pixelSnap, any case); an unknown name is reported as a WARNING and ignored. */
+    /**
+     * Adds a line (position, rotation, zoom, ppu, pixelSnap or follow: the {@link FollowCamera2DComponent} of the
+     * camera, any case); an unknown name is reported as a WARNING and ignored.
+     */
     public DebugInfoCamera2D addInfo(String info){
         AddInfo(this.info, info);
         return this;
@@ -125,6 +130,9 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
                     result.append("Pixel snap: ").append(camera.getPixelSnap().name().toLowerCase(Locale.ROOT))
                             .append(camera.isPixelSnapped() ? " (on)\n" : " (off)\n");
                     break;
+                case "follow":
+                    DescribeFollow(result, CameraFollowers.find(camera), numberFormat);
+                    break;
                 default:
                     // Refused by addInfo
                     break;
@@ -132,6 +140,39 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
         }
 
         return result.toString();
+    }
+
+    // The aimed point, the goal, the gap shown, the settings and the bounds of the component that follows the camera
+    private static void DescribeFollow(StringBuilder result, FollowCamera2DComponent follow, String numberFormat) {
+        if (follow == null) {
+            result.append("Follow: none\n");
+            return;
+        }
+
+        Vector2f vector = new Vector2f();
+        if (follow.getTarget() == null)
+            result.append("Follow: no target\n");
+        else
+            AppendPair(result.append("Follow aim: "), follow.getAim(vector), numberFormat).append('\n');
+        AppendPair(result.append("Follow goal: "), follow.getGoal(vector), numberFormat);
+        AppendPair(result.append(" gap px: "), follow.getPixelGap(vector), numberFormat).append('\n');
+        result.append("Follow smoothing: ").append(Prec(numberFormat, follow.getSmoothingX())).append(' ')
+                .append(Prec(numberFormat, follow.getSmoothingY())).append(" s dead zone: ")
+                .append(Prec(numberFormat, follow.getDeadZoneWidth())).append(' ')
+                .append(Prec(numberFormat, follow.getDeadZoneHeight())).append('\n');
+        result.append("Follow bounds: ");
+        if (!follow.hasBounds())
+            result.append("none");
+        else
+            result.append(Prec(numberFormat, follow.getMinX())).append(' ').append(Prec(numberFormat, follow.getMinY()))
+                    .append(' ').append(Prec(numberFormat, follow.getMaxX())).append(' ')
+                    .append(Prec(numberFormat, follow.getMaxY())).append(follow.isBounded() ? "" : " (off)");
+        result.append(follow.getShake() != null ? " shaking\n" : "\n");
+    }
+
+    private static StringBuilder AppendPair(StringBuilder result, Vector2f pair, String numberFormat) {
+        return result.append("x(").append(Prec(numberFormat, pair.x)).append(") y(").append(Prec(numberFormat, pair.y))
+                .append(")");
     }
 
     String describe() {
