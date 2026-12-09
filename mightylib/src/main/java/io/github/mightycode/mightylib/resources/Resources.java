@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 
@@ -697,11 +698,24 @@ public final class Resources {
 
     // ---- Batches (see BatchManager) ----
 
+    // With AllResourcesMethod everything is loaded at the start: the batches of a scene (Scene.getInvolvedBatch) have
+    // nothing to do, so that the same scene runs with both methods
+    private boolean ignoresBatches(String action, String batchName) {
+        if (loadingMethod instanceof BatchResourcesMethod)
+            return false;
+        if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_RESOURCES))
+            Logger.Debug(Logger.CATEGORY_RESOURCES, action + " batch " + batchName
+                    + " ignored: every resource is loaded (AllResourcesMethod)");
+        return true;
+    }
+
+    /**
+     * Loads the data of a batch and keeps them until {@link #unloadBatch}. Does nothing with
+     * {@link AllResourcesMethod}: everything is loaded already.
+     */
     public void loadBatch(String batchName) {
-        if (!(loadingMethod instanceof BatchResourcesMethod)) {
-            Logger.Error(Logger.CATEGORY_RESOURCES, "Can't load batch: " + batchName + " when loading method is not BatchResources");
+        if (ignoresBatches("Load", batchName))
             return;
-        }
 
         batches.load(batchName);
     }
@@ -710,12 +724,11 @@ public final class Resources {
      * Load a batch in advance (the next scene): its data are read and loaded after everything wanted now, and a
      * loading screen does not wait for them. Loading the batch for real (loadBatch) makes them urgent, and costs
      * nothing for what is already loaded. Cancel with cancelPreloadBatch once the batch is loaded or no longer wanted.
+     * Does nothing with {@link AllResourcesMethod}.
      */
     public void preloadBatch(String batchName) {
-        if (!(loadingMethod instanceof BatchResourcesMethod)) {
-            Logger.Error(Logger.CATEGORY_RESOURCES, "Can't preload batch: " + batchName + " when loading method is not BatchResources");
+        if (ignoresBatches("Preload", batchName))
             return;
-        }
 
         batches.preload(batchName);
     }
@@ -733,11 +746,13 @@ public final class Resources {
         return batches.preview(batchName);
     }
 
+    /**
+     * Releases what {@link #loadBatch} keeps: what nothing else wants is unloaded. Does nothing with
+     * {@link AllResourcesMethod}.
+     */
     public void unloadBatch(String batchName) {
-        if (!(loadingMethod instanceof BatchResourcesMethod)) {
-            Logger.Error(Logger.CATEGORY_RESOURCES, "Can't unload batch: " + batchName + " when loading method is not BatchResources");
+        if (ignoresBatches("Unload", batchName))
             return;
-        }
 
         batches.unload(batchName);
     }

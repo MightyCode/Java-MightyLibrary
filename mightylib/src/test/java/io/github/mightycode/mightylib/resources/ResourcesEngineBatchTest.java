@@ -108,6 +108,36 @@ class ResourcesEngineBatchTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // A scene that declares its batches runs with both methods: with the one that loads everything, its batches do
+    // nothing, without an error
+    @Test
+    void batchesOfASceneDoNothingWithTheMethodThatLoadsEverything() throws Exception {
+        FakeData game = fake(THREAD_CONTEXT, "gameData");
+        batch(EngineResources.ENGINE_BATCH);
+        batch(GAME_BATCH, "gameData");
+        useMethod(new Resources.AllResourcesMethod());
+        loadCapturing();
+
+        PrintStream previousErr = System.err;
+        ByteArrayOutputStream err = new ByteArrayOutputStream();
+        System.setErr(new PrintStream(err, true, StandardCharsets.UTF_8));
+        try {
+            resources.preloadBatch(GAME_BATCH);
+            resources.cancelPreloadBatch(GAME_BATCH);
+            resources.loadBatch(GAME_BATCH);
+            pump();
+            resources.unloadBatch(GAME_BATCH);
+            pump();
+        } finally {
+            System.setErr(previousErr);
+        }
+
+        assertEquals("", err.toString(StandardCharsets.UTF_8));
+        assertTrue(game.isLoaded(), "still loaded after the unload of the batch");
+        assertFalse(game.references.contains(GAME_BATCH));
+        assertConsistent();
+    }
+
     // Source of the engine missing or incomplete: one clear line, the game loads anyway
     @Test
     void missingBatchIsReported() throws Exception {
