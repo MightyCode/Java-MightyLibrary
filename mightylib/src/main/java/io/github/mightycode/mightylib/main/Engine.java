@@ -1015,7 +1015,7 @@ public final class Engine implements IView {
         return false;
     }
 
-    // One tick of every context, then the inputs of every window
+    // The inputs of every window, then one tick of every context
     void update() {
         // First the inputs of this tick, from the events read since the previous one (and the simulated inputs given
         // meanwhile): a key read by the last frame acts in the next tick, not one tick later
