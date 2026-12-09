@@ -52,7 +52,6 @@ public class FollowCamera2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
 
     private Text help;
-    private FollowView view;
 
     @Override
     public void launch(String[] args) {
@@ -70,17 +69,19 @@ public class FollowCamera2D extends Scene {
                 .setDisplay(new DisplaySettings().setResizable(true))
                 .setSize(1440, 810)
                 .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
-                .setScaleMode(EScaleMode.INTEGER), view = new FollowView(this));
+                .setScaleMode(EScaleMode.INTEGER), new FollowView(this));
     }
 
-    // The menu is made here: a scene belongs to the window of the view that creates it, and the window of the
-    // follow view closes with this scene
     @Override
     public void update() {
         super.update();
 
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE) || view.menuWanted)
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
+            backToMenu();
+    }
+
+    void backToMenu() {
+        sceneManager().setNewScene(new MenuScene(), new String[]{});
     }
 
     @Override
@@ -136,8 +137,6 @@ public class FollowCamera2D extends Scene {
         private final Random shakeRandom = new Random(1);
         private DebugInfoCamera2D info;
         private boolean drawing;
-        // Escape pressed in this window: read by the scene, which makes the menu
-        private boolean menuWanted;
 
         private RectangleRenderer rectangle;
         private Text targetText;
@@ -235,9 +234,8 @@ public class FollowCamera2D extends Scene {
             super.update();
             IInputManager input = window().getInputManager();
             KeyboardManager keyboard = window().getKeyboardManager();
-            // The scene goes back to the menu at its next update
             if (input.inputPressed(ActionId.ESCAPE)) {
-                menuWanted = true;
+                scene.backToMenu();
                 return;
             }
 
