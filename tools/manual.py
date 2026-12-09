@@ -1154,7 +1154,8 @@ def lesson_maven_command(mvn, environ, require_gl):
     """The command that builds the game of the lesson as its reader does, once the engine is installed
     (tools/install.py): the game verified (its tests, its complete jar). Offline unless in the CI."""
     offline = [] if environ.get("CI") else ["-o"]
-    return [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"]         + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
+    return [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"] \
+        + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
 
 
 def getting_started(require_gl):
