@@ -125,3 +125,32 @@ Voir la section suivante ; un commit de docs.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/caisses-et-manuel-physique`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Fait
+1. **Kit** : `TestCameras.camera2D(largeur, hauteur, mode)` (pont `KitWindowAccess.detached` dans `main`, sans réflexion) ; `TestCamerasTest` (taille vue 30 × 16,875 à PPU 16, arrondi `AUTO` en `INTEGER` seulement, vue arrondie au pixel le plus proche, caméra qui suit collée à sa cible, taille vide refusée) ; `KitApiTest` à jour.
+2. **Niveau sans GL** (`demo/.../scenes/physicscrates/`) : `CratesLevel`, `CratesInput`, `CratesScript` (commandes par pas du monde, phases nommées), `CratesCamera` (caméra qui suit bornée à la salle de sa cible, cinq cibles). `CratesLevelTest` : dix tests, chaque règle à chaque tick de sa phase (piles des deux plateformes, pile poussée au pixel et joueur à 4 px par tick, caisse du haut seule qui tombe du bord, traversable, recul, caisse portée au pixel, caméra, presse, déterminisme, aucune allocation par tick).
+3. **`PhysicsCratesScene`** : fenêtre « Physics crates » 480 × 270 `INTEGER`, script rejoué au lancement (phase affichée), R relance, une commande du joueur ou une édition rend la main, bac à sable avec tous les extras des deux scènes supprimées. `ArcadePhysics2D` et `FollowCamera2D` supprimées, `DemoScenes` à jour.
+4. **Défauts révélés** : aucun. Tous les invariants ont tenu dès le premier passage du script ; le moteur n'a pas changé.
+5. **Exemple `Platformer`** (régions `display`, `controls`, `world`, `player`, `camera`, `crate`, `platform`, `follow`, `update`, `unload`), `PlatformerTest` (GL) et `PlatformerCameraTest` (sans GL, région `test`).
+6. **Pages** : `guides/pixel-perfect-display.md`, `guides/arcade-physics.md`, `guides/follow-camera.md`, dans `NAV` et l'index des guides.
+7. **Documents** : `current.md` vidé (en-tête seul), `later.md` (feuille de route, traduction des trois guides, bug de la Javadoc périmée), `architecture.md`, `debug-tools.md`, `CLAUDE.md` ; note dans `todo-jeu.md` d'Historia (non commitée dans son dépôt) ; `manques-moteur.md` d'Historia vide, rien à retirer.
+
+### Écarts au plan
+- **Caméra de la scène** : la logique des cibles et des salles est dans `CratesCamera` (sans GL) plutôt que dans la scène, pour que le test suive exactement comme la scène ; R reconstruit le niveau et garde la caméra (`setLevel`).
+- **Port** : un corps porté (caisse ou pierre) sort du monde et est replacé au pixel sur le porteur après chaque pas (`placeCarried`), centré au-dessus de la tête.
+- **Règle « jamais en recul » de la caméra** vérifiée pendant la course portée seulement (phase `carry`) ; à la phase `pick up` le joueur est immobile et la caméra finit de rattraper la marche (recul normal), à la phase `stop` le recul est monotone puis la caisse est immobile pendant plus d'une demi-seconde.
+- **Exemple** : actions du joueur déclarées par un petit plugin (`Controls`, région `controls`) ; la configuration ne donne pas `setStartScene` (le test lance la scène lui-même, la page le dit).
+- **`test-your-game.md`** : inchangée, la page n'a pas de liste des outils du kit (règle du plan).
+- **Javadoc périmée** : la première `python tools/manual.py build` a lu la Javadoc du 8 décembre (liens vers `FollowCamera2DComponent` refusés) sans erreur de Maven ; un `javadoc:javadoc` seul l'a régénérée, non reproduit ensuite. Noté dans `later.md`, « Bugs relevés en passant ».
+
+### Vérifié
+- `mvn -o -q test` (tous les modules, GL compris) ; `CratesLevelTest` détecte un retard (mutation : caisse placée avant le pas → échecs du port et de la caméra), puis code rendu.
+- Test de fumée `DemoScenesSmokeGLTest` avec la nouvelle scène (aucun cas particulier dans `SmokeCases`).
+- En jeu : `scenario.py "scene PhysicsCratesScene" … "?physics bodies" "?camera follow" "problems"` (0 erreur, 0 avertissement, caméra `follow` arrondie) ; `leakcheck PhysicsCratesScene` (aucune fuite) ; R (17 corps, nom du monde sans `#2`, `stepCount` 6) ; gauche tenue après R : le joueur reste contre le mur alors que le script courait à droite (main rendue).
+- `python tools/manual.py build` (deux langues, liens `[[api:…]]` vérifiés), `python -m unittest discover -s tools/tests` (146 tests).
+
+### À vérifier à la main
+- `PhysicsCratesScene` : regarder le scénario rejoué dans la fenêtre « Physics crates » agrandie (aucun écart ni tremblement de la pile, de la caisse poussée et de la caisse portée) ; R relance ; reprendre la main aux flèches ; éditer la salle à la souris (clic, clic droit, Maj, C, P) ; Tab entre les cibles, X, G ; fenêtre redimensionnée (bandes, facteur entier).
+- Relecture des trois pages : `python tools/manual.py serve`.
