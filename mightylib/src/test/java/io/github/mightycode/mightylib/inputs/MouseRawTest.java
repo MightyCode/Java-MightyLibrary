@@ -79,6 +79,31 @@ class MouseRawTest {
         assertTrue(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
     }
 
+    // The events are read at the end of a frame, the inputs of a tick computed at its start: the real scroll read
+    // between two ticks is the scroll of the next one, added to the simulated one, then gone
+    @Test
+    void theRealScrollIsSeenByTheNextTick() {
+        FakeMouse mouse = new FakeMouse();
+        mouse.updateInputs();
+
+        mouse.addRealScroll(0, 1);
+        mouse.addRealScroll(0, 2);
+        mouse.simulateScroll(0, -0.5f);
+        mouse.updateInputs();
+        assertEquals(new Vector2f(0, 2.5f), mouse.getMouseScroll());
+        assertEquals(new Vector2f(0, 2.5f), mouse.getRawMouseScroll());
+
+        mouse.updateInputs();
+        assertEquals(new Vector2f(), mouse.getMouseScroll());
+
+        // Captured: the game sees no scroll, its owner does
+        mouse.setCaptured(true);
+        mouse.addRealScroll(0, -1);
+        mouse.updateInputs();
+        assertEquals(new Vector2f(), mouse.getMouseScroll());
+        assertEquals(new Vector2f(0, -1), mouse.getRawMouseScroll());
+    }
+
     @Test
     void rawReadsFollowTheSimulation() {
         FakeMouse mouse = new FakeMouse();

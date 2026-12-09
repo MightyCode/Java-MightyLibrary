@@ -52,6 +52,8 @@ public class MouseManager {
     private Vector2f simulatedCursor;
     private double lastRealCursorX, lastRealCursorY;
     private final Vector2f pendingScroll;
+    // Real scroll events read since the last updateInputs (the events are read at the end of a frame)
+    private final Vector2f realScroll = new Vector2f();
 
     // Cursor movement in window pixels
     private final Vector2f delta = new Vector2f();
@@ -98,9 +100,7 @@ public class MouseManager {
                 MainAccess.engine().runActivated(engine, () -> {
                     if (RealDevices.isIgnored())
                         return;
-                    // Several scroll events can happen during one tick
-                    mouseScroll.x += (float) xOffset;
-                    mouseScroll.y += (float) yOffset;
+                    addRealScroll(xOffset, yOffset);
                 });
             }
         });
@@ -283,6 +283,11 @@ public class MouseManager {
         pendingScroll.set(0, 0);
     }
 
+    // A real scroll event (GLFW callback), seen by the next tick; several can come between two ticks
+    void addRealScroll(double x, double y) {
+        realScroll.add((float) x, (float) y);
+    }
+
     // Scroll seen by the next tick (positive y : up)
     public void simulateScroll(float x, float y) {
         pendingScroll.add(x, y);
@@ -341,11 +346,12 @@ public class MouseManager {
             state[key] = !blocked && (realButton(key) || buttonSimulation.getState(key));
         }
 
-        // Real scroll events of the next tick are added by the callback
+        // The real scroll read since the previous tick, then the simulated one
         if (blocked)
             mouseScroll.set(0);
         else
-            mouseScroll.set(pendingScroll);
+            mouseScroll.set(realScroll).add(pendingScroll);
+        realScroll.set(0);
         pendingScroll.set(0);
     }
 
