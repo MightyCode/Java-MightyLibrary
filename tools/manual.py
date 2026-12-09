@@ -6,7 +6,8 @@
   python tools/manual.py translations           pages of each translation: missing, out of date, up to date
   python tools/manual.py stamp <page>...         write the fingerprint of the English page into translated pages
   python tools/manual.py affected [--base dev] [--json]   pages to read again after the changes since the base
-  python tools/manual.py getting-started [--require-gl]   install the engine, build and test the lesson's game
+  python tools/manual.py getting-started [--require-gl]   install the engine (tools/install.py), build and test
+                                                         the lesson's game
   python tools/manual.py lock                   regenerate tools/manual-requirements.txt (uv, universal, sha256)
   python tools/manual.py clean                  delete target/manual/
 
@@ -46,6 +47,7 @@ from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import scenario  # noqa: E402 (after the path of tools/): the paths of Maven
+import install  # noqa: E402: the installation of the engine in the local Maven repository
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANUAL_DIR = os.path.join(ROOT, "manual")
@@ -857,9 +859,7 @@ def maven_api_command(mvn, environ, data_dir):
 def generate_api():
     """Runs Maven; False when it fails (a doclint warning or a failed test included), after the end of its output.
     Raises when Maven cannot be run (an error of the machine, not of the build)."""
-    environment = dict(os.environ)
-    if scenario.MAVEN_JDK:
-        environment["JAVA_HOME"] = scenario.MAVEN_JDK
+    environment = install.maven_environment(os.environ, scenario.MAVEN_JDK)
     print("manual: generating the Javadoc and the data of the generated pages (Maven)", flush=True)
     if os.path.exists(DATA_DIR):
         shutil.rmtree(DATA_DIR)
@@ -1150,35 +1150,32 @@ def check_lesson_version():
     return lesson_version_problems(lesson, engine)
 
 
-def lesson_maven_commands(mvn, environ, require_gl):
-    """The commands that build the game of the lesson as its reader does: the engine installed in the local Maven
-    repository (its tests skipped), then the game verified (its tests, its complete jar). Offline unless in the CI."""
+def lesson_maven_command(mvn, environ, require_gl):
+    """The command that builds the game of the lesson as its reader does, once the engine is installed
+    (tools/install.py): the game verified (its tests, its complete jar). Offline unless in the CI."""
     offline = [] if environ.get("CI") else ["-o"]
-    engine = [mvn, "-B", "-q"] + offline + ["install", "-DskipTests"]
-    game = [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"] \
-        + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
-    return [engine, game]
+    return [mvn, "-B"] + offline + ["-f", _relative(LESSON_POM, ROOT), "verify"]         + (["-Dmightylib.test.requireGL=true"] if require_gl else [])
 
 
 def getting_started(require_gl):
-    """Builds the game of the lesson (lesson_maven_commands); False when Maven fails, after its output."""
-    environment = dict(os.environ)
-    if scenario.MAVEN_JDK:
-        environment["JAVA_HOME"] = scenario.MAVEN_JDK
+    """Installs the engine (tools/install.py), then builds the game of the lesson (lesson_maven_command); False when
+    Maven fails, after its output."""
     problems = check_lesson_version()
     if problems:
         for message in problems:
             print("manual: %s" % message, file=sys.stderr)
         return False
-    for command in lesson_maven_commands(scenario.MVN, os.environ, require_gl):
-        print("manual: %s" % " ".join(command[1:]), flush=True)
-        try:
-            result = subprocess.run(command, cwd=ROOT, env=environment)
-        except OSError as e:
-            raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
-        if result.returncode != 0:
-            print("manual: the game of the lesson failed (Maven, exit code %d)" % result.returncode, file=sys.stderr)
+    command = lesson_maven_command(scenario.MVN, os.environ, require_gl)
+    try:
+        if not install.install():
             return False
+        print("manual: %s" % " ".join(command[1:]), flush=True)
+        result = subprocess.run(command, cwd=ROOT, env=install.maven_environment(os.environ, scenario.MAVEN_JDK))
+    except OSError as e:
+        raise ManualError("cannot run Maven (%s, MIGHTY_MVN): %s" % (scenario.MVN, e))
+    if result.returncode != 0:
+        print("manual: the game of the lesson failed (Maven, exit code %d)" % result.returncode, file=sys.stderr)
+        return False
     print("manual: the game of the lesson builds and passes its tests")
     return True
 

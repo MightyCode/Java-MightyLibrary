@@ -346,12 +346,12 @@ class LessonVersionTest(unittest.TestCase):
         with self.assertRaises(manual.ManualError):
             manual.lesson_version_problems("<project>", self.ENGINE)
 
-    def test_maven_commands(self):
-        engine, game = manual.lesson_maven_commands("mvn", {}, False)
-        self.assertEqual(["mvn", "-B", "-q", "-o", "install", "-DskipTests"], engine)
-        self.assertEqual(["mvn", "-B", "-o", "-f", "manual/getting-started/pom.xml", "verify"], game)
-        engine, game = manual.lesson_maven_commands("mvn", {"CI": "true"}, True)
-        self.assertNotIn("-o", engine + game)
+    def test_maven_command(self):
+        # The engine is installed by tools/install.py (test_install.py), then the game is verified
+        self.assertEqual(["mvn", "-B", "-o", "-f", "manual/getting-started/pom.xml", "verify"],
+                         manual.lesson_maven_command("mvn", {}, False))
+        game = manual.lesson_maven_command("mvn", {"CI": "true"}, True)
+        self.assertNotIn("-o", game)
         self.assertEqual("-Dmightylib.test.requireGL=true", game[-1])
 
 
