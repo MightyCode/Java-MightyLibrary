@@ -52,7 +52,8 @@ class KitApiTest {
                 .map(Class::getSimpleName).sorted().collect(Collectors.toList());
         assertEquals(List.of("Allocations", "CapturedDrawing", "CapturedImage", "EmptyTestScene", "GLUnavailableException", "ImageComparison",
                 "ImageTolerance", "MightyEngineExtension", "MightyEngineTest", "MightySceneExtension",
-                "MightySceneTest", "MightyTest", "ReferenceImages", "RendererKey", "SceneRunner", "TestEngine"),
+                "MightySceneTest", "MightyTest", "ReferenceImages", "RendererKey", "SceneRunner", "TestCameras",
+                "TestEngine"),
                 names);
     }
 
