@@ -1,0 +1,64 @@
+package io.github.mightycode.mightylibmanual;
+
+import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.test.TestCameras;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The camera of the example follows the player without trembling, checked without window nor engine
+class PlatformerCameraTest {
+    private static final float TICK = 1f / 60f;
+
+    // Where the view puts the center of the player, in pixels of the screen
+    private static float onScreenX(Camera2D camera, ArcadeBody player) {
+        float x = (player.pixelX() + player.pixelWidth() * 0.5f) / Platformer.PIXELS_PER_UNIT;
+        return camera.getViewMatrix().transformPosition(new Vector3f(x, 0, 0)).x * Platformer.PIXELS_PER_UNIT;
+    }
+
+    @Test
+    void theCameraFollowsThePlayerWithoutTrembling() {
+        // @start region=test
+        // A camera of the game's screen, without window: 480 x 270 pixels scaled by a whole factor
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER);
+        camera.setPixelsPerUnit(Platformer.PIXELS_PER_UNIT);
+        ArcadeWorld2D world = Platformer.createWorld();
+        ArcadeBody player = Platformer.createPlayer(world);
+        FollowCamera2DComponent follow = Platformer.followPlayer(camera, player);
+
+        float previous = onScreenX(camera, player);
+        for (int tick = 0; tick < 100; ++tick) {
+            // The order of a tick: the player, the step of the world, then the camera
+            player.setVelocityX(Platformer.RUN_SPEED);
+            world.step(TICK);
+            follow.follow(TICK);
+
+            float x = onScreenX(camera, player);
+            assertEquals(Math.round(x), x, 1e-3f, "the player on a whole pixel of the screen");
+            assertTrue(x >= previous, "running right, never back by a pixel on the screen");
+            previous = x;
+        }
+        // @end
+
+        // Stopped: the camera catches up, then the player stays still on the screen
+        float[] last = new float[30];
+        for (int tick = 0; tick < 60 + last.length; ++tick) {
+            player.setVelocityX(0);
+            world.step(TICK);
+            follow.follow(TICK);
+            if (tick >= 60)
+                last[tick - 60] = onScreenX(camera, player);
+        }
+        for (float x : last)
+            assertEquals(last[0], x, 0f, "still on the screen");
+
+        follow.unload();
+        world.unregister();
+    }
+}
