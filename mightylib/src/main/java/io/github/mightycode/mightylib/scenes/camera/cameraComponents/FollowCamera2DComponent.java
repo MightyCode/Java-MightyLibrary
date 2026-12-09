@@ -260,8 +260,9 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     /**
-     * Moves the camera toward its target and updates the shake over this time, in seconds (0 or less: no move);
-     * allocates nothing. Without target, the camera stays where it is shown.
+     * Moves the camera toward its target and updates the shake over this time, in seconds (0 or less: the smoothing
+     * and the shake do not advance, but a smoothing of 0 still puts the camera on its goal, and the dead zone and the
+     * bounds still apply); allocates nothing. Without target, the camera stays where it is shown.
      */
     public void follow(float seconds) {
         float time = Math.max(seconds, 0f);
