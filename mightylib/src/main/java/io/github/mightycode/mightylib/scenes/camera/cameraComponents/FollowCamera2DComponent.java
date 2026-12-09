@@ -414,10 +414,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     }
 
     /**
-     * Draws, in units of the world, the dead zone around the center shown, the bounds kept, the goal (a cross) and the
-     * aimed point (a circle, with a target) when {@link #isDebugDrawEnabled}: call it at each tick after the follow
-     * (in the postUpdate of the scene, after super.postUpdate(); the drawings last one frame). The camera of the view
-     * shows units of the world.
+     * Draws, in units of the world, the dead zone around the smoothed center (where the follow measures it), the bounds
+     * kept, the goal (a cross) and the aimed point (a circle, with a target) when {@link #isDebugDrawEnabled}: call it
+     * at each tick after the follow (in the postUpdate of the scene, after super.postUpdate(); the drawings last one
+     * frame). The camera of the view shows units of the world.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (!debugDrawEnabled || draw == null || !draw.isEnabled())
@@ -427,7 +427,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
         float deadWidth = getDeadZoneWidth() * camera.getViewWidth();
         float deadHeight = getDeadZoneHeight() * camera.getViewHeight();
         if (deadWidth > 0f || deadHeight > 0f)
-            draw.rect(shown.x - deadWidth * 0.5f, shown.y - deadHeight * 0.5f, deadWidth, deadHeight,
+            draw.rect(center.x - deadWidth * 0.5f, center.y - deadHeight * 0.5f, deadWidth, deadHeight,
                     DEAD_ZONE_COLOR);
         if (isBounded())
             draw.rect(minX, minY, maxX - minX, maxY - minY, BOUNDS_COLOR);
