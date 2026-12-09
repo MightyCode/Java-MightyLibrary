@@ -146,10 +146,10 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 Absent. Historia en a (dont une partie à défi). Service générique : déclaration, progression, déblocage, enregistrement local (`PlayerData`), notification à l'écran ; point d'accroche pour une plateforme (Steam, « Intégrations plateformes ») plus tard.
 
 ## Historia sur un jar temporaire
-Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone` ; sa création, git, Maven et IntelliJ, sur le jar du moteur : `current.md`), moteur installé dans le dépôt Maven local par `mvn install` (temporaire, jusqu'à « Distribution et versions »), tests avec le kit.
-- À préparer : licences de ses ressources (packs de tuiles et d'effets) notées dans le projet du jeu.
+Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module `io.github.mightycode.historia`), moteur installé dans le dépôt Maven local par `python tools/install.py` (temporaire, jusqu'à « Distribution et versions »), tests avec le kit, lancé par `scenario.py --project`. Ses manques du moteur arrivent dans son `documents/manques-moteur.md` (lu à chaque `/planification-ml`, chaque ligne rangée dans le point concerné puis supprimée là-bas).
 - Tranche verticale puis production (`06-besoins-moteur.md`, partie 2) ; chaque manque du moteur qu'il montre va dans le point concerné.
-- Il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
+- **Source classpath du jeu** : aujourd'hui le jeu lit `resources/` comme dossier relatif au dossier de lancement ; son jar complet lancé ailleurs ne trouve rien. Cible : les ressources du jeu dans son jar (source classpath du jeu dans la pile, comme `assets/<plugin>/` des plugins), le dossier du projet au-dessus en développement (rechargement à chaud). À décider : nom du dossier dans le jar, choix de la source selon le mode ou la présence du dossier.
+- Avant un passage du dépôt du jeu en public : sortir ses images de git (paquet hors git, sur le modèle de `tools/demo_assets.py` ; licences des packs dans son `licence.md`).
 
 ## Physique 2D : corps rigides et suites (arcade de base : `physics/arcade`)
 - Constat : aucune physique de corps rigides dans le moteur. Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), en `float`, pour des tests de recouvrement ; la physique arcade ne s'en sert pas (positions entières).
