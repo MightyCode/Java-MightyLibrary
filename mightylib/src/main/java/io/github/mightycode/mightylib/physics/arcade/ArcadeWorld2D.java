@@ -334,6 +334,15 @@ public final class ArcadeWorld2D {
         return stepCount;
     }
 
+    /**
+     * Whether the next {@link #step} moves the bodies: false while the command {@code physics pause} holds it (until
+     * {@code physics step} or {@code physics resume}). A game whose commands only make sense with a step (a press of a
+     * key, a timer in ticks) skips them when false, so that they are not applied again at each frame of the pause.
+     */
+    public boolean willStep() {
+        return !paused || stepsAllowed > 0;
+    }
+
     // Called by ArcadeBody
     ArcadeSolver solver() {
         return solver;

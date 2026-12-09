@@ -185,8 +185,13 @@ public final class CratesLevel {
 
     // ---- Tick ----
 
-    /** One tick: the commands of the player, the paths, the step of the world, then the body carried placed. */
+    /**
+     * One tick: the commands of the player, the paths, the step of the world, then the body carried placed. Nothing
+     * while the command {@code physics pause} holds the world: a press would else be applied again at each frame.
+     */
     public void tick(CratesInput input) {
+        if (!world.willStep())
+            return;
         controlPlayer(input);
 
         // The time of the paths is the one of the physics: they stop with it (command physics pause)
