@@ -77,12 +77,12 @@ class FreeCamera2DComponentTest {
     void create() throws ReflectiveOperationException {
         camera = new Camera2D(windowInfo(), new Vector2f());
         component = new FreeCamera2DComponent(inputs, mouse, camera, new Vector2i(1280, 720), QUICK);
-        mouse.postUpdate();
+        mouse.updateInputs();
     }
 
     // A tick of a tenth of a second
     private void tick() {
-        mouse.postUpdate();
+        mouse.updateInputs();
         component.update(0.1f);
         pressed.clear();
         released.clear();

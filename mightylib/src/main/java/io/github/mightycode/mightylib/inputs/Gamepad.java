@@ -13,7 +13,7 @@ import java.util.Map;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * State of one gamepad slot, seen by a whole tick (computed by GamepadManager.postUpdate).
+ * State of one gamepad slot, seen by a whole tick (computed by GamepadManager.updateInputs, at its start).
  * Buttons and axes use the GLFW ids (GLFW_GAMEPAD_BUTTON_A, GLFW_GAMEPAD_AXIS_LEFT_X...), with the standard
  * layout of an Xbox pad whatever the real pad is (mapping of GLFW / SDL_GameControllerDB).
  * Sticks : -1 to 1, y positive downward (like the window coordinates), radial dead zone applied.

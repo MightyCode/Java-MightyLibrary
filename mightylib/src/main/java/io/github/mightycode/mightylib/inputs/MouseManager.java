@@ -44,7 +44,7 @@ public class MouseManager {
 
     private final Vector2f mouseScroll;
 
-    // Simulated mouse (commands, scripts, later replays), applied at the next postUpdate like real inputs
+    // Simulated mouse (commands, scripts, later replays), applied at the next updateInputs like real inputs
     private final InputSimulation buttonSimulation;
     // Window pixels, origin at the top left
     private Vector2f pendingSimulatedCursor;
@@ -106,7 +106,7 @@ public class MouseManager {
         });
 
         mouseUpdate();
-        postUpdate();
+        updateInputs();
     }
 
     public boolean getButton(int buttonId){
@@ -150,7 +150,7 @@ public class MouseManager {
     // button, no scroll, no movement and a cursor out of the window ----
     private static final float NOWHERE = -1_000_000f;
     private boolean captured;
-    // The focus changed during this tick: its presses, releases and scroll are for nobody (until postUpdate)
+    // The focus changed during this tick: its presses, releases and scroll are for nobody (until the next updateInputs)
     private boolean edgesDropped;
 
     void setCaptured(boolean captured) { this.captured = captured; }
@@ -314,7 +314,12 @@ public class MouseManager {
 
     public boolean isBlocked() { return blocked; }
 
-    public void postUpdate(){
+    /**
+     * Computes the buttons, the position and the scroll of the tick that starts, from the events read since the
+     * previous one and the simulated inputs. Called by the input manager of the window at the start of each tick; an
+     * override calls super.updateInputs().
+     */
+    public void updateInputs(){
         edgesDropped = false;
         oldPos.set(pos);
         mouseUpdate();

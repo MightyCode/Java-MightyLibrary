@@ -230,11 +230,11 @@ public final class ContextManager {
     // At the start of a tick: gamepads, then the inputs of all the windows, the "pressed" states of the tick renewed
     void updateInputs() {
         if (gamepadManager != null)
-            gamepadManager.postUpdate();
+            gamepadManager.updateInputs();
 
         for (Context context : contexts) {
             for (WindowContext window : context.getWindows())
-                window.postUpdate();
+                window.updateInputs();
         }
     }
 

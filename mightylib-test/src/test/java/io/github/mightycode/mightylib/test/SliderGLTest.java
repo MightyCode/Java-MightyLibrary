@@ -71,7 +71,7 @@ class SliderGLTest {
         void mouse(double x, double y) {
             mouse.x = x;
             mouse.y = y;
-            mouse.postUpdate();
+            mouse.updateInputs();
             slider.update();
             pressed.clear();
             released.clear();

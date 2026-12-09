@@ -15,7 +15,7 @@ class MouseRawTest {
         FakeMouse mouse = new FakeMouse();
         mouse.setCaptured(true);
         mouse.left = true;
-        mouse.postUpdate();
+        mouse.updateInputs();
 
         assertFalse(mouse.getButton(GLFW_MOUSE_BUTTON_LEFT));
         assertFalse(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
@@ -26,19 +26,19 @@ class MouseRawTest {
         // Without window the virtual coordinates are the pixels
         assertEquals(new Vector2f(50, 60), mouse.getRawVirtualPos());
 
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertFalse(mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
         assertTrue(mouse.getRawButton(GLFW_MOUSE_BUTTON_LEFT));
 
         // The capture ends with the button held: no press for the game
         mouse.setCaptured(false);
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.getButton(GLFW_MOUSE_BUTTON_LEFT));
         assertFalse(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
 
         mouse.setCaptured(true);
         mouse.left = false;
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.rawButtonReleased(GLFW_MOUSE_BUTTON_LEFT));
         assertFalse(mouse.buttonReleased(GLFW_MOUSE_BUTTON_LEFT));
 
@@ -53,9 +53,9 @@ class MouseRawTest {
     @Test
     void droppedEdgesLastUntilTheNextTick() {
         FakeMouse mouse = new FakeMouse();
-        mouse.postUpdate();
+        mouse.updateInputs();
         mouse.left = true;
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
         mouse.simulateScroll(0, 2);
 
@@ -67,33 +67,33 @@ class MouseRawTest {
         assertEquals(0, mouse.getRawMouseScroll().y);
 
         mouse.left = false;
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.buttonReleased(GLFW_MOUSE_BUTTON_LEFT));
         mouse.dropEdges();
         assertFalse(mouse.buttonReleased(GLFW_MOUSE_BUTTON_LEFT));
         assertFalse(mouse.rawButtonReleased(GLFW_MOUSE_BUTTON_LEFT));
 
-        mouse.postUpdate();
+        mouse.updateInputs();
         mouse.left = true;
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.buttonPressed(GLFW_MOUSE_BUTTON_LEFT));
     }
 
     @Test
     void rawReadsFollowTheSimulation() {
         FakeMouse mouse = new FakeMouse();
-        mouse.postUpdate();
+        mouse.updateInputs();
         mouse.setCaptured(true);
 
         mouse.simulateMove(10, 20);
         mouse.simulateButton(GLFW_MOUSE_BUTTON_LEFT, 1);
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertEquals(new Vector2f(10, 20), mouse.getRawPos());
         assertTrue(mouse.rawButtonPressed(GLFW_MOUSE_BUTTON_LEFT));
 
         // The real cursor moves: it takes over again
         mouse.x = 70;
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertEquals(new Vector2f(70, 60), mouse.getRawPos());
     }
 
@@ -101,15 +101,15 @@ class MouseRawTest {
     @Test
     void aSimulatedButtonIsSeenByTheStateOfTheActions() {
         FakeMouse mouse = new FakeMouse();
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertFalse(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT));
 
         mouse.simulateButton(GLFW_MOUSE_BUTTON_RIGHT, Simulation.UNTIL_RELEASE);
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.getButton(GLFW_MOUSE_BUTTON_RIGHT));
         assertTrue(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT));
 
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertTrue(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT), "held until released");
 
         // Hidden by the capture, like the real button
@@ -118,7 +118,7 @@ class MouseRawTest {
         mouse.setCaptured(false);
 
         mouse.simulateButtonRelease(GLFW_MOUSE_BUTTON_RIGHT);
-        mouse.postUpdate();
+        mouse.updateInputs();
         assertFalse(mouse.getState(GLFW_MOUSE_BUTTON_RIGHT));
         assertFalse(mouse.getButton(GLFW_MOUSE_BUTTON_RIGHT));
 

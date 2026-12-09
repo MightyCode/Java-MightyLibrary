@@ -33,7 +33,7 @@ class ActionValueTest {
         gamepads = new GamepadManager(source);
         gamepads.init();
         source.plug(0, true);
-        gamepads.postUpdate();
+        gamepads.updateInputs();
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
         IAction right = new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.POSITIVE);
@@ -50,7 +50,7 @@ class ActionValueTest {
     // Raw stick value, 0.2 dead zone : 0.6 gives 0.5
     private void stick(float rawX) {
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_LEFT_X] = rawX;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
     }
 
     @Test
@@ -70,7 +70,7 @@ class ActionValueTest {
     void triggerValueGoesFromZeroToOne() {
         assertEquals(0, inputManager.getValue(TRIGGER));
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = 1;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
         assertEquals(1, inputManager.getValue(TRIGGER), 1e-6);
     }
 
@@ -81,7 +81,7 @@ class ActionValueTest {
         assertEquals(0, inputManager.getValue(A_AND_RIGHT), "And : the weakest, A is released");
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
         assertEquals(1, inputManager.getValue(RIGHT_OR_A), 1e-6);
         assertEquals(0.5f, inputManager.getValue(A_AND_RIGHT), 1e-6);
     }

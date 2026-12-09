@@ -20,7 +20,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_JOYSTICK_LAST;
  * "press a button to join" screen, then assignPlayer). A gamepad that reconnects takes back its player if it
  * is still free. A disconnected gamepad keeps its last player in getPlayer() but frees the player slot.
  *
- * <p>Connections are applied in postUpdate, at the start of a tick, with its state : a tick sees a stable set of
+ * <p>Connections are applied in updateInputs, at the start of a tick, with its state : a tick sees a stable set of
  * gamepads.
  * Main thread only.
  */
@@ -96,8 +96,8 @@ public final class GamepadManager {
         }
     }
 
-    // Compute the gamepads of the next tick
-    public void postUpdate() {
+    // The gamepads of the tick that starts: connections, then buttons and axes (ContextManager.updateInputs)
+    public void updateInputs() {
         for (Gamepad gamepad : gamepads)
             gamepad.clearConnectionFlags();
 

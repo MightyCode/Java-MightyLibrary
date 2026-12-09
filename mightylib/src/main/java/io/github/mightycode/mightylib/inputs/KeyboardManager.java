@@ -43,7 +43,7 @@ public final class KeyboardManager {
     private final ArrayList<KeyEvent> incomingKeyEvents;
     private List<KeyEvent> keyEvents;
 
-    // Simulated keys and text (commands, scripts, later replays), applied at the next postUpdate like real inputs
+    // Simulated keys and text (commands, scripts, later replays), applied at the next updateInputs like real inputs
     private final InputSimulation keySimulation;
     private final StringBuilder pendingSimulatedText;
     private final boolean[] oldSimulated = new boolean[KEYS];
@@ -118,7 +118,7 @@ public final class KeyboardManager {
     private boolean captured;
     // Engine actions are read while the keyboard is captured (IInputManager)
     private boolean rawRead;
-    // The focus changed during this tick: what was typed or pressed in it is for nobody (until postUpdate)
+    // The focus changed during this tick: what was typed or pressed in it is for nobody (until the next updateInputs)
     private boolean edgesDropped;
 
     void setCaptured(boolean captured) { this.captured = captured; }
@@ -227,10 +227,11 @@ public final class KeyboardManager {
 
     public boolean isBlocked() { return blocked; }
 
-    public void postUpdate(){
+    // The keys of the tick that starts (InputManager.updateInputs)
+    public void updateInputs(){
         edgesDropped = false;
 
-        // Text typed since the last postUpdate, then the simulated one
+        // Text typed since the last updateInputs, then the simulated one
         incomingText.append(pendingSimulatedText);
         pendingSimulatedText.setLength(0);
         typedText = blocked ? "" : incomingText.toString();

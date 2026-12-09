@@ -402,10 +402,10 @@ public final class InputManager implements IInputManager {
 
     // The inputs of the tick that starts
     @Override
-    public void postUpdate(){
+    public void updateInputs(){
         resetDroppedEdges();
-        keyManager.postUpdate();
-        mouseManager.postUpdate();
+        keyManager.updateInputs();
+        mouseManager.updateInputs();
         simulation.update();
         updateAxisSimulation();
     }
