@@ -227,8 +227,8 @@ public final class ContextManager {
 
     // ---- Run by the engine ----
 
-    // Gamepads, then the inputs of all the windows: the "pressed" states of the tick are renewed
-    void postUpdate() {
+    // At the start of a tick: gamepads, then the inputs of all the windows, the "pressed" states of the tick renewed
+    void updateInputs() {
         if (gamepadManager != null)
             gamepadManager.postUpdate();
 

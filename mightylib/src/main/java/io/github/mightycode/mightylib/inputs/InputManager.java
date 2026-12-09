@@ -400,7 +400,7 @@ public final class InputManager implements IInputManager {
     }
 
 
-    // Compute the inputs of the next tick
+    // The inputs of the tick that starts
     @Override
     public void postUpdate(){
         resetDroppedEdges();

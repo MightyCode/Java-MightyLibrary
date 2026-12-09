@@ -1017,6 +1017,10 @@ public final class Engine implements IView {
 
     // One tick of every context, then the inputs of every window
     void update() {
+        // First the inputs of this tick, from the events read since the previous one (and the simulated inputs given
+        // meanwhile): a key read by the last frame acts in the next tick, not one tick later
+        contexts.updateInputs();
+
         // Before the scenes: the console captures the inputs and runs what is typed in this tick
         services.update();
 
@@ -1024,7 +1028,6 @@ public final class Engine implements IView {
             context.update();
 
         services.lateUpdate();
-        contexts.postUpdate();
 
         for (Context context : contexts.getContexts())
             context.postUpdate();

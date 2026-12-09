@@ -101,6 +101,9 @@ public interface IInputManager {
      */
     void simulateReleaseAll();
 
-    // Compute the inputs of the next tick
+    /**
+     * Computes the inputs of the tick that starts, from the events read since the previous one and the simulated
+     * inputs given meanwhile. Called by the engine at the start of each tick, before the services and the scenes.
+     */
     void postUpdate();
 }
