@@ -20,6 +20,7 @@ public final class CratesCamera {
     private static final String[] NAMES = {"player (or what it carries)", "crate carried or dropped",
             "crate of the horizontal platform", "crate of the vertical platform", "stone"};
 
+    private CratesLevel level;
     private final FollowCamera2DComponent follow;
     private final ICameraTarget2D[] targets;
     private final Vector2f aim = new Vector2f();
@@ -27,14 +28,15 @@ public final class CratesCamera {
     private boolean inSmallRoom;
 
     public CratesCamera(CratesLevel level, Camera2D camera) {
+        this.level = level;
         follow = new FollowCamera2DComponent(camera).setSmoothing(SMOOTHING)
                 .setDeadZone(DEAD_ZONE_WIDTH, DEAD_ZONE_HEIGHT).setOffset(0, OFFSET_Y);
         targets = new ICameraTarget2D[]{
-                out -> center(level.carried() != null ? level.carried() : level.player(), out),
-                out -> center(level.lastCarried() != null ? level.lastCarried() : level.player(), out),
-                out -> center(level.horizontalTop(), out),
-                out -> center(level.verticalTop(), out),
-                out -> center(level.stone(), out)};
+                out -> center(this.level.carried() != null ? this.level.carried() : this.level.player(), out),
+                out -> center(this.level.lastCarried() != null ? this.level.lastCarried() : this.level.player(), out),
+                out -> center(this.level.horizontalTop(), out),
+                out -> center(this.level.verticalTop(), out),
+                out -> center(this.level.stone(), out)};
         follow.setTarget(targets[0]);
         setRoom(false);
     }
@@ -43,6 +45,14 @@ public final class CratesCamera {
     static Vector2f center(ArcadeBody body, Vector2f out) {
         return out.set((body.pixelX() + body.pixelWidth() * 0.5f) / CratesLevel.PIXELS_PER_UNIT,
                 (body.pixelY() + body.pixelHeight() * 0.5f) / CratesLevel.PIXELS_PER_UNIT);
+    }
+
+    /** Follows a new level from its player, the camera on it at once. */
+    public void setLevel(CratesLevel level) {
+        this.level = level;
+        target = 0;
+        follow.setTarget(targets[0]);
+        setRoom(false);
     }
 
     public FollowCamera2DComponent follow() {
