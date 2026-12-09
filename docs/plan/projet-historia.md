@@ -115,3 +115,37 @@ Aucune nouvelle scène dans la démo : la scène minimale vit dans le jeu (c'est
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour.
 - Ici en plus : la même relecture et la même PR pour la branche `feature/projet-maven` du jeu vers son `dev` (dépôt `MightyCode/historia-vision-stone`), fusionnée **avant** celle du moteur ; le jeu revient sur `dev` à jour.
 - Vérifications manuelles : celles du « Bilan ».
+
+## Bilan
+### Fait
+- Moteur, `feature/projet-historia` : plan ; `tools/install.py` (utilisé par `manual.py getting-started`, `test_install`) ; `scenario.py --project` (`test_scenario`) ; trois corrections révélées par le jeu (ci-dessous) ; documents (`CLAUDE.md`, `debug-tools.md`, `architecture.md`, `current.md`, `later.md`, `bonnes-pratiques.md` point 18, skills `planification-ml` et `revue-pratiques`, mémoire `todo-jeu-historia`).
+- Jeu, `feature/projet-maven` (depuis `dev`, créée depuis `main` et poussée) : `.gitignore` et `licence.md` ; projet Maven en module, `Main.createConfig()`, `HistoriaPlugin`, `.idea/` partagé, README ; `PrototypeScene` et ses ressources (`resources/textures`, `tileset`, `tilemap`, `batchs`) ; `PrototypeSceneTest` (5 tests) ; `CLAUDE.md`, `docs/` (`current.md`, `later.md`, `architecture.md`, `decisions.md`, `bonnes-pratiques.md`), `documents/manques-moteur.md`, `todo-jeu.md` réduit, skills `planification-jeu`, `pr-jeu`, `revue-pratiques` (avec `collect.py`).
+
+### Corrections du moteur (étape 8, décidées avec l'utilisateur)
+1. Les batchs d'une scène (`getInvolvedBatch`) sont sans effet avec `AllResourcesMethod` (message DEBUG) au lieu d'une ERROR ; test dans `ResourcesEngineBatchTest`. Le jeu utilise de toute façon `BatchResourcesMethod("historia")`.
+2. Entrées simulées relâchées entre deux tests : `IInputManager.simulateReleaseAll` (clavier, souris, manettes, actions, axes), `SceneRunner.releaseInputs()`, appelé par l'extension avant chaque test ; tests `EngineExtensionTest` (bouton tenu par un test en échec, vérifié rouge sans la correction), `SceneRunnerTest`, `GamepadManagerTest`.
+3. Plus de tick de retard des entrées : `ContextManager.updateInputs` au début de `Engine.update` (avant les services et les scènes) au lieu de la fin du tick précédent ; test `SceneRunnerTest.aSimulatedInputActsInTheFirstTick`. Le jeu a perdu ses contournements (`@AfterEach`, attente du premier mouvement).
+
+### Écarts au plan
+- `docs/current.md` du jeu laissé vide (en-tête et format) : le prochain point du jeu est à discuter avec l'utilisateur ; `docs/later.md` du jeu propose en tête « Joueur et Pierre sur la physique arcade (salles bac à sable) ».
+- `docs/plan/` du jeu non créé (git ne garde pas un dossier vide) : `/planification-jeu` le crée.
+- La scène est aussi inscrite dans le plugin (`historia:prototype`) pour `scene prototype` et `leakcheck prototype 3 prototype` (le jeu n'a pas de `MenuScene`).
+- `todo-jeu.md` : les lignes faites sont retirées, les modes d'emploi (`tweak list`, `tweak window`, réglage de la caméra) passés dans `docs/architecture.md` du jeu, la convention des réglables dans son `CLAUDE.md`.
+- `collect.py` du moteur n'est pas étendu pour le point 18 (lecture de deux `CLAUDE.md`, point de jugement) ; celui du jeu vérifie les chemins du moteur cités et liste les commits du `CLAUDE.md` du moteur.
+
+### Constats pour la suite (notés dans `docs/later.md` du jeu)
+- La propriété `solid` de `tiled/tileset.tsj` vaut 0 sur les 18 tuiles qui la portent : la scène traite toute tuile du calque `Solid` comme pleine.
+- Les dossiers de ressources du moteur (`tileset/`, `tilemap/`, `batchs/`, `textures/`) diffèrent de ceux proposés par le GDD (`rooms/`, `tilesets/`) : à aligner avec l'import Tiled.
+- Le moteur est sous GPL v3 : noté dans `licence.md` du jeu (conséquence pour une sortie).
+
+### Vérifié
+- `python -m unittest discover -s tools/tests` : 146 tests OK ; `python tools/manual.py getting-started` vert.
+- Moteur : `mvn -o test` complet vert (bibliothèque, kit, démo, exemples du manuel) après les corrections des entrées.
+- Jeu : `mvn -o verify` vert (5 tests, jar complet construit) sur le moteur installé par `install.py`.
+- En jeu : `scenario.py --project C:/Autres/Projet/historia-vision-stone` : fenêtre 1440 × 810, image 480 × 270 en `INTEGER`, 0 problème ; flèche droite = 4 px par tick dès la première tick, arrêt au pixel 180 contre le mur ; vue de la caméra sur des pixels entiers ; réglables `historia:` listés ; `leakcheck prototype 2 prototype` sans fuite ; une capture de zone : tuiles nettes au plus proche voisin.
+
+### À vérifier à la main (utilisateur)
+- Ouvrir le jeu seul dans IntelliJ par son `pom.xml` : import Maven sans erreur, inspections sans alerte, `Main` se lance.
+- `mvn exec:java` dans le jeu : flèches = course, flèche du haut ou Espace = saut ; pousser la caisse (collée, sans écart) ; monter sur la plateforme (emporté sans glisser) ; la caméra suit sans tremblement et s'arrête aux bords de la carte.
+- `tweak window` : changer `historia:player.run_speed` et `historia:player.jump_speed` au curseur, effet immédiat ; valeur gardée dans `data/tweaks.txt`.
+- Dans le moteur, une scène qui lit les touches (`Scene2D`, `ArcadePhysics2D`) : réponse aux touches inchangée (une tick plus tôt qu'avant).
