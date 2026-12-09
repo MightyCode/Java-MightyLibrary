@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
@@ -11,12 +14,15 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The hooks of the scenes in their order: a change unloads and releases the previous scene before the next one is
  * set; a scene left while it loads is only released; its loading scene is launched first, shown until the scene is
- * ready, then unloaded; an exit asked by a scene stops its updates and gives its status.
+ * ready, then unloaded; an exit asked by a scene stops its updates and gives its status; a scene made by the view of
+ * another window runs in the main window of the scene manager.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class SceneLifecycleGLTest {
@@ -171,5 +177,51 @@ class SceneLifecycleGLTest {
         // A scene set after it starts again
         runner.toEmptyScene().untilLoaded();
         assertFalse(manager.isExitRequested());
+    }
+
+    // Opens a second window whose view makes the next scene, then closes with this scene
+    static final class OpeningScene extends Scene {
+        Scene next;
+        WindowContext opened;
+
+        @Override
+        public void launch(String[] args) {
+            opened = openWindow(new WindowConfig("Second").setSize(64, 64), new MakingView(this));
+        }
+
+        void change(Scene scene) {
+            next = scene;
+            sceneManager().setNewScene(scene, new String[]{});
+        }
+    }
+
+    static final class MakingView extends WindowView {
+        private final OpeningScene scene;
+
+        MakingView(OpeningScene scene) {
+            this.scene = scene;
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            if (scene.next == null)
+                scene.change(new RecordingScene("b", new ArrayList<>(), null));
+        }
+    }
+
+    @Test
+    void aSceneMadeByTheViewOfAnotherWindowRunsInTheMainWindow(SceneRunner runner) {
+        OpeningScene opening = new OpeningScene();
+        runner.start(() -> opening).untilLoaded();
+        runner.frames(4);
+
+        Scene next = opening.next;
+        assertTrue(next != null, "the view made the next scene");
+        assertTrue(next.isLaunched());
+        WindowContext main = runner.engine().engine().contexts().requireMainWindow();
+        assertSame(main, next.context());
+        assertNotSame(opening.opened, next.context());
+        runner.frames(2);
     }
 }
