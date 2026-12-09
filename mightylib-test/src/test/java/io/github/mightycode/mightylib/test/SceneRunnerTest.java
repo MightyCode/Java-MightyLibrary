@@ -125,6 +125,23 @@ class SceneRunnerTest {
         assertEquals(1, scene.pressed);
     }
 
+    // Every simulated input of the window released at once, from the next ticks
+    @Test
+    void releaseInputsReleasesWhatIsHeld(SceneRunner runner) {
+        runner.start("mouse_scene").untilLoaded();
+        MouseScene scene = assertInstanceOf(MouseScene.class, runner.scene());
+        runner.mouseHold(GLFW.GLFW_MOUSE_BUTTON_RIGHT).keyHold(GLFW.GLFW_KEY_SPACE).frames(3);
+        assertTrue(scene.down >= 1);
+        assertTrue(runner.inputs().getKeyboardManager().getKeyState(GLFW.GLFW_KEY_SPACE));
+
+        runner.releaseInputs().frames(2);
+        int down = scene.down;
+        runner.frames(5);
+        assertEquals(down, scene.down);
+        assertFalse(runner.inputs().getMouseManager().getButton(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
+        assertFalse(runner.inputs().getKeyboardManager().getKeyState(GLFW.GLFW_KEY_SPACE));
+    }
+
     @Test
     void theEngineStartsOnTheEmptyScene(SceneRunner runner, TestEngine engine) {
         assertInstanceOf(EmptyTestScene.class, runner.scene());

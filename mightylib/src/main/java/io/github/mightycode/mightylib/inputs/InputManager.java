@@ -389,6 +389,16 @@ public final class InputManager implements IInputManager {
         return simulation.isHeld(registry.index(action));
     }
 
+    @Override
+    public void simulateReleaseAll() {
+        simulation.releaseAll();
+        axisSimulation.releaseAll();
+        pendingAxisValues.clear();
+        keyManager.simulateReleaseAll();
+        mouseManager.simulateReleaseAll();
+        gamepadManager.simulateReleaseAll();
+    }
+
 
     // Compute the inputs of the next tick
     @Override

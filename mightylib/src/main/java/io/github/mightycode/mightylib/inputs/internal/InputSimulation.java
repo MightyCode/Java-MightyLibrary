@@ -57,6 +57,13 @@ public final class InputSimulation {
         pendingEvents.add(new SimulatedEvent(actionId, 0));
     }
 
+    // Release every held action and drop the presses not applied yet, from the next tick
+    public void releaseAll() {
+        pendingEvents.clear();
+        for (Integer actionId : heldActions.keySet())
+            pendingEvents.add(new SimulatedEvent(actionId, 0));
+    }
+
     // Called when the inputs of the next tick are computed
     public void update() {
         oldState.clear();

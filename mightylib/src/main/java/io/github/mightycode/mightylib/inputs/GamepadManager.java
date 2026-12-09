@@ -244,6 +244,15 @@ public final class GamepadManager {
         return gamepads[id];
     }
 
+    /**
+     * Releases the simulated buttons and axes of every gamepad, connected or not, from the next tick. The virtual
+     * gamepads stay connected.
+     */
+    public void simulateReleaseAll() {
+        for (Gamepad gamepad : gamepads)
+            gamepad.simulateReleaseAll();
+    }
+
     // Connected gamepads (with or without mapping) in their connection order, not to be modified
     public List<Gamepad> getConnectedGamepads() {
         return connectedView;

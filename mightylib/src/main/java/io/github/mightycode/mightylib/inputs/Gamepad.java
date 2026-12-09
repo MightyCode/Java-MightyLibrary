@@ -336,6 +336,13 @@ public final class Gamepad {
         axisSimulation.release(checkAxis(axis));
     }
 
+    /** Releases every simulated button and axis from the next tick. */
+    public void simulateReleaseAll() {
+        buttonSimulation.releaseAll();
+        axisSimulation.releaseAll();
+        pendingAxisValues.clear();
+    }
+
     private static int checkButton(int button) {
         if (button < 0 || button >= BUTTONS)
             throw new IllegalArgumentException("Gamepad button must be between 0 and " + (BUTTONS - 1) + " : " + button);

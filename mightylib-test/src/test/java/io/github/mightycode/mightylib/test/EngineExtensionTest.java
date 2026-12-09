@@ -5,14 +5,18 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.Engine;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.MethodOrderer;
+import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.lwjgl.glfw.GLFW;
 import org.junit.platform.engine.DiscoverySelector;
 import org.junit.platform.engine.TestExecutionResult;
 import org.junit.platform.engine.discovery.DiscoverySelectors;
@@ -180,6 +184,29 @@ class EngineExtensionTest {
         }
     }
 
+    // A test that fails while it holds a button, then a test on the same engine: the button is up from its start
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class HeldInputClass {
+        @Test
+        @Order(1)
+        void failsWhileItHoldsAButton(SceneRunner scenes) {
+            scenes.mouseHold(GLFW.GLFW_MOUSE_BUTTON_RIGHT).frames(3);
+            assertTrue(scenes.inputs().getMouseManager().getButton(GLFW.GLFW_MOUSE_BUTTON_RIGHT));
+            fail("failed on purpose before its release");
+        }
+
+        @Test
+        @Order(2)
+        void startsWithNothingHeld(SceneRunner scenes) {
+            for (int i = 0; i < 3; ++i) {
+                scenes.frames(1);
+                assertFalse(scenes.inputs().getMouseManager().getButton(GLFW.GLFW_MOUSE_BUTTON_RIGHT), "tick " + i);
+            }
+        }
+    }
+
     // The scene extension refuses before any engine (no GL needed)
     @MightySceneTest(config = Config.class)
     @EnabledIf(INNER_RUN)
@@ -266,6 +293,17 @@ class EngineExtensionTest {
         assertEquals(1, SCENE_THREADS.size(), SCENE_THREADS.toString());
         // The headless classes met meanwhile
         assertEquals(0, together.getCount());
+    }
+
+    // What a test holds never reaches the next one, even when it fails before its release
+    @Test
+    @Tag("gl")
+    void theSimulatedInputsAreReleasedBeforeEachTest() {
+        EngineExecutionResults results = run(false, HeldInputClass.class);
+        List<Throwable> failures = failures(results);
+        assertEquals(1, failures.size(), failures.toString());
+        assertEquals("failed on purpose before its release", failures.get(0).getMessage());
+        results.testEvents().assertStatistics(stats -> stats.started(2).failed(1).succeeded(1));
     }
 
     @Test

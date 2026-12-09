@@ -274,6 +274,15 @@ public class MouseManager {
         buttonSimulation.release(buttonId);
     }
 
+    /**
+     * Releases every simulated button from the next tick, and drops the simulated scroll not seen yet. The simulated
+     * cursor stays where it is, until the real cursor moves or another position is simulated.
+     */
+    public void simulateReleaseAll() {
+        buttonSimulation.releaseAll();
+        pendingScroll.set(0, 0);
+    }
+
     // Scroll seen by the next tick (positive y : up)
     public void simulateScroll(float x, float y) {
         pendingScroll.add(x, y);

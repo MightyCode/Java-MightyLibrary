@@ -305,6 +305,33 @@ class GamepadManagerTest {
         assertThrows(IllegalArgumentException.class, () -> manager.disconnectVirtual(manager.getGamepad(0)));
     }
 
+    // Every simulated button and axis of every gamepad released at once, the virtual gamepads still connected
+    @Test
+    void simulateReleaseAllReleasesEveryGamepad() {
+        manager.init();
+        Gamepad first = manager.connectVirtual();
+        Gamepad second = manager.connectVirtual();
+        manager.postUpdate();
+        first.simulateButton(GLFW_GAMEPAD_BUTTON_X, Simulation.UNTIL_RELEASE);
+        second.simulateAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, 1, Simulation.UNTIL_RELEASE);
+        // Pending, not applied yet: dropped too
+        second.simulateButton(GLFW_GAMEPAD_BUTTON_A, 5);
+        manager.postUpdate();
+        assertTrue(first.getButton(GLFW_GAMEPAD_BUTTON_X));
+        assertEquals(1, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER), 1e-6);
+
+        second.simulateButton(GLFW_GAMEPAD_BUTTON_B, 5);
+        manager.simulateReleaseAll();
+        manager.postUpdate();
+        assertFalse(first.getButton(GLFW_GAMEPAD_BUTTON_X));
+        assertTrue(first.buttonReleased(GLFW_GAMEPAD_BUTTON_X));
+        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_A));
+        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_B));
+        assertEquals(0, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER));
+        assertTrue(first.isConnected());
+        assertTrue(second.isConnected());
+    }
+
     @Test
     void simulatedValuesAreChecked() {
         Gamepad gamepad = manager.getGamepad(0);

@@ -156,6 +156,12 @@ public final class KeyboardManager {
         keySimulation.release(keyId);
     }
 
+    /** Releases every simulated key from the next tick, and drops the simulated text not seen yet. */
+    public void simulateReleaseAll() {
+        keySimulation.releaseAll();
+        pendingSimulatedText.setLength(0);
+    }
+
     // Text seen by getTypedText() at the next tick
     public void simulateText(String text) {
         pendingSimulatedText.append(text);
