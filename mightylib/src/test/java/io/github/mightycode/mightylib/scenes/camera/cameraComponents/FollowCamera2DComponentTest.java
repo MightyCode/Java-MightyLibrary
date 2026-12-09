@@ -254,8 +254,9 @@ class FollowCamera2DComponentTest {
         assertEquals(Math.round(value), value, 1e-3f, what + " on a pixel: " + value);
     }
 
-    // A target on whole pixels at 2.5 pixels per tick (2, 3, 2, 3...): never back by a pixel on the screen, the view on
-    // the pixel, and the camera exactly on its goal once the target stops
+    // A target on whole pixels at 2.5 pixels per tick to the right (2, 3, 2, 3...) and 1.5 upward (1, 2, 1, 2...),
+    // each axis with its smoothing: never back by a pixel on the screen, the view on the pixel, and the camera exactly
+    // on its goal once the target stops
     @Test
     void theRoundedGapNeverMovesTheTargetBack() {
         for (float zoom : new float[]{1f, 3f}) {
@@ -265,18 +266,26 @@ class FollowCamera2DComponentTest {
             FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
                     .setSmoothing(0.15f, 0.3f).snapToTarget();
 
-            int pixels = 0;
-            float previous = onScreen(camera, point).x;
+            int pixelsX = 0;
+            int pixelsY = 0;
+            Vector2f start = onScreen(camera, point);
+            float previousX = start.x;
+            float previousY = start.y;
             for (int i = 0; i < 240; ++i) {
-                pixels += i % 2 == 0 ? 2 : 3;
-                point.set(15f + pixels / 16f, 8.4375f - pixels / 32f);
+                pixelsX += i % 2 == 0 ? 2 : 3;
+                pixelsY += i % 2 == 0 ? 1 : 2;
+                point.set(15f + pixelsX / 16f, 8.4375f - pixelsY / 16f);
                 follow.follow(TICK);
 
                 Vector2f screen = onScreen(camera, point);
                 assertPixel(screen.x, "x of the target at tick " + i);
-                assertTrue(screen.x >= previous, "the target went back at tick " + i + ": " + previous + " then "
-                        + screen.x);
-                previous = screen.x;
+                assertPixel(screen.y, "y of the target at tick " + i);
+                assertTrue(screen.x >= previousX, "the target went back to the left at tick " + i + ": " + previousX
+                        + " then " + screen.x);
+                assertTrue(screen.y <= previousY, "the target went back down at tick " + i + ": " + previousY
+                        + " then " + screen.y);
+                previousX = screen.x;
+                previousY = screen.y;
                 Matrix4f view = camera.getViewMatrix();
                 assertPixel(view.m30() * 16f, "x of the view");
                 assertPixel(view.m31() * 16f, "y of the view");
