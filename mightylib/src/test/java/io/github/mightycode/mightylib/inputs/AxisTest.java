@@ -34,7 +34,7 @@ class AxisTest {
         gamepads = new GamepadManager(source);
         gamepads.init();
         source.plug(0, true);
-        gamepads.postUpdate();
+        gamepads.updateInputs();
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[0], new AxisInput[]{
@@ -54,7 +54,7 @@ class AxisTest {
     private void axes(float rightX, float leftX) {
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_X] = rightX;
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_LEFT_X] = leftX;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
     }
 
     @Test
@@ -78,7 +78,7 @@ class AxisTest {
         assertEquals(0.5f, inputManager.getAxis(BUTTONS), 1e-6, "Positive : the stick value");
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = true;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
         assertEquals(-0.5f, inputManager.getAxis(BUTTONS), 1e-6, "Negative held : 0.5 - 1");
     }
 

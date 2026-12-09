@@ -29,9 +29,9 @@ class GamepadManagerTest {
     void gamepadsAlreadyPluggedAreFoundAtInit() {
         source.plug(0, true);
         manager.init();
-        assertTrue(manager.getConnectedGamepads().isEmpty(), "Applied at the next postUpdate");
+        assertTrue(manager.getConnectedGamepads().isEmpty(), "Applied at the next updateInputs");
 
-        manager.postUpdate();
+        manager.updateInputs();
         Gamepad gamepad = manager.getGamepad(0);
         assertTrue(gamepad.isConnected());
         assertTrue(gamepad.connectedThisTick());
@@ -39,7 +39,7 @@ class GamepadManagerTest {
         assertEquals(0, gamepad.getPlayer());
         assertSame(gamepad, manager.getPlayerGamepad(0));
 
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(gamepad.connectedThisTick(), "The flag lasts one tick");
     }
 
@@ -47,10 +47,10 @@ class GamepadManagerTest {
     void buttonsArePressedHeldAndReleased() {
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
-        manager.postUpdate();
+        manager.updateInputs();
         Gamepad gamepad = manager.getGamepad(0);
         assertTrue(gamepad.getButton(GLFW_GAMEPAD_BUTTON_A));
         assertTrue(gamepad.buttonPressed(GLFW_GAMEPAD_BUTTON_A));
@@ -58,12 +58,12 @@ class GamepadManagerTest {
         assertTrue(manager.buttonPressed(GLFW_GAMEPAD_BUTTON_A, 0));
         assertFalse(manager.buttonPressed(GLFW_GAMEPAD_BUTTON_A, 1));
 
-        manager.postUpdate();
+        manager.updateInputs();
         assertTrue(gamepad.getButton(GLFW_GAMEPAD_BUTTON_A));
         assertFalse(gamepad.buttonPressed(GLFW_GAMEPAD_BUTTON_A));
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
-        manager.postUpdate();
+        manager.updateInputs();
         assertTrue(gamepad.buttonReleased(GLFW_GAMEPAD_BUTTON_A));
         assertTrue(manager.buttonReleased(GLFW_GAMEPAD_BUTTON_A, GamepadManager.ANY_PLAYER));
     }
@@ -73,18 +73,18 @@ class GamepadManagerTest {
         manager.init();
         source.plug(3, true);
         source.plug(1, true);
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(0, manager.getGamepad(3).getPlayer());
         assertEquals(1, manager.getGamepad(1).getPlayer());
 
         source.unplug(3);
-        manager.postUpdate();
+        manager.updateInputs();
         assertNull(manager.getPlayerGamepad(0));
         assertTrue(manager.getGamepad(3).disconnectedThisTick());
         assertEquals(0, manager.getGamepad(3).getPlayer(), "A disconnected gamepad keeps its last player");
 
         source.plug(3, true);
-        manager.postUpdate();
+        manager.updateInputs();
         assertSame(manager.getGamepad(3), manager.getPlayerGamepad(0), "Takes back its player");
     }
 
@@ -93,17 +93,17 @@ class GamepadManagerTest {
         manager.init();
         source.plug(0, true);
         source.plug(1, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         source.unplug(0);
-        manager.postUpdate();
+        manager.updateInputs();
         source.plug(2, true);
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(0, manager.getGamepad(2).getPlayer());
 
         // Its player is taken : the first one gets a new player
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(2, manager.getGamepad(0).getPlayer());
     }
 
@@ -112,7 +112,7 @@ class GamepadManagerTest {
         manager.init();
         source.plug(0, true);
         source.plug(1, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         manager.assignPlayer(manager.getGamepad(1), 0);
         assertEquals(0, manager.getGamepad(1).getPlayer());
@@ -125,7 +125,7 @@ class GamepadManagerTest {
         manager.setAutoAssign(false);
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         Gamepad gamepad = manager.getGamepad(0);
         assertEquals(Gamepad.NO_PLAYER, gamepad.getPlayer());
@@ -143,7 +143,7 @@ class GamepadManagerTest {
     void unmappedJoystickIsConnectedWithoutPlayer() {
         manager.init();
         source.plug(0, false);
-        manager.postUpdate();
+        manager.updateInputs();
 
         Gamepad joystick = manager.getGamepad(0);
         assertTrue(joystick.isConnected());
@@ -156,16 +156,16 @@ class GamepadManagerTest {
     void disconnectionReleasesTheHeldButtons() {
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_B] = true;
-        manager.postUpdate();
+        manager.updateInputs();
 
         source.unplug(0);
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(manager.getButton(GLFW_GAMEPAD_BUTTON_B, GamepadManager.ANY_PLAYER));
         assertTrue(manager.buttonReleased(GLFW_GAMEPAD_BUTTON_B, GamepadManager.ANY_PLAYER));
 
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(manager.buttonReleased(GLFW_GAMEPAD_BUTTON_B, GamepadManager.ANY_PLAYER));
     }
 
@@ -173,12 +173,12 @@ class GamepadManagerTest {
     void lostReadIsSeenAsDisconnection() {
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         // Gone without callback
         source.callback = null;
         source.unplug(0);
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(manager.getGamepad(0).isConnected());
         assertTrue(manager.getConnectedGamepads().isEmpty());
     }
@@ -187,32 +187,32 @@ class GamepadManagerTest {
     void sticksUseARadialDeadZone() {
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
         Gamepad gamepad = manager.getGamepad(0);
 
         float[] axes = source.axes.get(0);
         axes[GLFW_GAMEPAD_AXIS_LEFT_X] = 0.15f;
         axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = -0.1f;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(0, gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_X));
         assertEquals(0, gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_Y));
         assertFalse(gamepad.isAnyInputActive());
 
         axes[GLFW_GAMEPAD_AXIS_LEFT_X] = 1;
         axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = 0;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(1, gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_X), 1e-6);
 
         // Halfway between the dead zone and the border
         axes[GLFW_GAMEPAD_AXIS_LEFT_X] = 0;
         axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = -0.6f;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(-0.5f, gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_Y), 1e-6);
 
         // A raw diagonal beyond 1 is clamped to a length of 1
         axes[GLFW_GAMEPAD_AXIS_LEFT_X] = 1;
         axes[GLFW_GAMEPAD_AXIS_LEFT_Y] = 1;
-        manager.postUpdate();
+        manager.updateInputs();
         float x = gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_X);
         float y = gamepad.getAxis(GLFW_GAMEPAD_AXIS_LEFT_Y);
         assertEquals(1, Math.sqrt(x * x + y * y), 1e-6);
@@ -222,17 +222,17 @@ class GamepadManagerTest {
     void triggersGoFromZeroToOne() {
         manager.init();
         source.plug(0, true);
-        manager.postUpdate();
+        manager.updateInputs();
         Gamepad gamepad = manager.getGamepad(0);
         assertEquals(0, gamepad.getAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER));
 
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = 1;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(1, gamepad.getAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER), 1e-6);
 
         // 0.55 once normalized, 0.5 after the dead zone of 0.1
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = 0.1f;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(0.5f, gamepad.getAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER), 1e-6);
     }
 
@@ -241,11 +241,11 @@ class GamepadManagerTest {
         manager.init();
         source.plug(0, true);
         source.plug(1, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         source.axes.get(0)[GLFW_GAMEPAD_AXIS_LEFT_X] = 0.6f;
         source.axes.get(1)[GLFW_GAMEPAD_AXIS_LEFT_X] = -1f;
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(-1, manager.getAxis(GLFW_GAMEPAD_AXIS_LEFT_X, GamepadManager.ANY_PLAYER), 1e-6);
         assertEquals(0.5f, manager.getAxis(GLFW_GAMEPAD_AXIS_LEFT_X, 0), 1e-6);
     }
@@ -255,17 +255,17 @@ class GamepadManagerTest {
         manager.init();
         source.plug(0, true);
         source.plug(1, true);
-        manager.postUpdate();
+        manager.updateInputs();
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
-        manager.postUpdate();
+        manager.updateInputs();
         source.buttons.get(1)[GLFW_GAMEPAD_BUTTON_A] = true;
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(manager.buttonPressed(GLFW_GAMEPAD_BUTTON_A, GamepadManager.ANY_PLAYER));
         assertTrue(manager.buttonPressed(GLFW_GAMEPAD_BUTTON_A, 1));
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(manager.buttonReleased(GLFW_GAMEPAD_BUTTON_A, GamepadManager.ANY_PLAYER), "Still held by the second one");
     }
 
@@ -275,7 +275,7 @@ class GamepadManagerTest {
         Gamepad first = manager.connectVirtual();
         Gamepad second = manager.connectVirtual();
         assertNotSame(first, second, "A pending slot is not given twice");
-        manager.postUpdate();
+        manager.updateInputs();
 
         assertTrue(first.isVirtual());
         assertEquals(0, first.getPlayer());
@@ -283,26 +283,53 @@ class GamepadManagerTest {
 
         second.simulateButton(GLFW_GAMEPAD_BUTTON_X, 2);
         second.simulateAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, 1, Simulation.UNTIL_RELEASE);
-        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_X), "Applied at the next postUpdate");
+        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_X), "Applied at the next updateInputs");
 
-        manager.postUpdate();
+        manager.updateInputs();
         assertTrue(second.buttonPressed(GLFW_GAMEPAD_BUTTON_X));
         assertEquals(1, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER), 1e-6);
-        manager.postUpdate();
+        manager.updateInputs();
         assertTrue(second.getButton(GLFW_GAMEPAD_BUTTON_X));
-        manager.postUpdate();
+        manager.updateInputs();
         assertTrue(second.buttonReleased(GLFW_GAMEPAD_BUTTON_X));
         assertEquals(1, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER), 1e-6);
 
         second.simulateAxisRelease(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER);
-        manager.postUpdate();
+        manager.updateInputs();
         assertEquals(0, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER));
 
         manager.disconnectVirtual(first);
-        manager.postUpdate();
+        manager.updateInputs();
         assertFalse(first.isConnected());
         assertSame(second, manager.getPlayerGamepad(1));
         assertThrows(IllegalArgumentException.class, () -> manager.disconnectVirtual(manager.getGamepad(0)));
+    }
+
+    // Every simulated button and axis of every gamepad released at once, the virtual gamepads still connected
+    @Test
+    void simulateReleaseAllReleasesEveryGamepad() {
+        manager.init();
+        Gamepad first = manager.connectVirtual();
+        Gamepad second = manager.connectVirtual();
+        manager.updateInputs();
+        first.simulateButton(GLFW_GAMEPAD_BUTTON_X, Simulation.UNTIL_RELEASE);
+        second.simulateAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, 1, Simulation.UNTIL_RELEASE);
+        // Pending, not applied yet: dropped too
+        second.simulateButton(GLFW_GAMEPAD_BUTTON_A, 5);
+        manager.updateInputs();
+        assertTrue(first.getButton(GLFW_GAMEPAD_BUTTON_X));
+        assertEquals(1, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER), 1e-6);
+
+        second.simulateButton(GLFW_GAMEPAD_BUTTON_B, 5);
+        manager.simulateReleaseAll();
+        manager.updateInputs();
+        assertFalse(first.getButton(GLFW_GAMEPAD_BUTTON_X));
+        assertTrue(first.buttonReleased(GLFW_GAMEPAD_BUTTON_X));
+        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_A));
+        assertFalse(second.getButton(GLFW_GAMEPAD_BUTTON_B));
+        assertEquals(0, second.getAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER));
+        assertTrue(first.isConnected());
+        assertTrue(second.isConnected());
     }
 
     @Test

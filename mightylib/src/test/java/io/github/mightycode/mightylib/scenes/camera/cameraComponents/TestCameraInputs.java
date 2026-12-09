@@ -58,7 +58,7 @@ final class TestCameraInputs {
 
     // The mouse of the next tick, then the presses and releases of this tick dropped
     void tick(Runnable update) {
-        mouse.postUpdate();
+        mouse.updateInputs();
         update.run();
         pressed.clear();
         released.clear();

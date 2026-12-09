@@ -6,8 +6,10 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.KitStatsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -327,6 +329,23 @@ public final class SceneRunner {
         engine.enter();
         try {
             inputs().getKeyboardManager().simulateKeyRelease(key);
+            return this;
+        } finally {
+            engine.exit();
+        }
+    }
+
+    /**
+     * Releases every simulated input of every window from the next tick (IInputManager.simulateReleaseAll): what a
+     * test held (keyHold, mouseHold, hold) never reaches the next one. Called by the scene extension before each test.
+     */
+    public SceneRunner releaseInputs() {
+        engine.enter();
+        try {
+            for (Context context : engine.engine().contexts().getContexts()) {
+                for (WindowContext window : context.getWindows())
+                    window.getInputManager().simulateReleaseAll();
+            }
             return this;
         } finally {
             engine.exit();

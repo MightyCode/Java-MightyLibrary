@@ -12,7 +12,7 @@ import static io.github.mightycode.mightylib.inputs.Simulation.UNTIL_RELEASE;
 
 /**
  * Simulated presses of ids (actions, keys or mouse buttons) from commands, scripts, later replays,
- * stored then applied when the inputs of the next tick are computed.
+ * stored then applied when the inputs of the next tick are computed (at its start).
  * A simulated press is seen by the whole next tick, exactly like a real one.
  * Main thread only.
  */
@@ -55,6 +55,13 @@ public final class InputSimulation {
     // Release the action from the next tick
     public void release(int actionId) {
         pendingEvents.add(new SimulatedEvent(actionId, 0));
+    }
+
+    // Release every held action and drop the presses not applied yet, from the next tick
+    public void releaseAll() {
+        pendingEvents.clear();
+        for (Integer actionId : heldActions.keySet())
+            pendingEvents.add(new SimulatedEvent(actionId, 0));
     }
 
     // Called when the inputs of the next tick are computed

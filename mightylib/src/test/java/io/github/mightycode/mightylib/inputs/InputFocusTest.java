@@ -26,7 +26,7 @@ class InputFocusTest {
         gamepads = new GamepadManager(source);
         gamepads.init();
         source.plug(0, true);
-        gamepads.postUpdate();
+        gamepads.updateInputs();
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[]{
@@ -36,12 +36,12 @@ class InputFocusTest {
         focus = inputManager.focus();
 
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
     }
 
     // The tick after: the button is held, nothing is pressed anymore
     private void nextTick() {
-        gamepads.postUpdate();
+        gamepads.updateInputs();
         inputManager.updateActionSimulation();
         inputManager.resetDroppedEdges();
     }
@@ -176,7 +176,7 @@ class InputFocusTest {
     @Test
     void simulatedGameActionsAreHiddenWhileTheFocusIsHeld() {
         source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
-        gamepads.postUpdate();
+        gamepads.updateInputs();
         inputManager.simulatePress(GAME, 2);
         inputManager.updateActionSimulation();
 
@@ -189,12 +189,12 @@ class InputFocusTest {
     // A tick in which the button of the mouse goes down, the focus being held since the tick before
     private void mouseWithFocusHeld(InputManager manager) {
         FakeMouse mouse = (FakeMouse) manager.getMouseManager();
-        mouse.postUpdate();
+        mouse.updateInputs();
         manager.focus().request("owner");
-        mouse.postUpdate();
+        mouse.updateInputs();
         manager.resetDroppedEdges();
         mouse.left = true;
-        mouse.postUpdate();
+        mouse.updateInputs();
     }
 
     @Test

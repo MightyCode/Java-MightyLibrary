@@ -94,6 +94,16 @@ public interface IInputManager {
 
     boolean isSimulated(InputAction action);
 
-    // Compute the inputs of the next tick
-    void postUpdate();
+    /**
+     * Releases every simulated input from the next tick: the actions and axes of this window, its keys and mouse buttons
+     * (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads (shared by the
+     * windows). The simulated cursor stays. The test kit calls it before each test.
+     */
+    void simulateReleaseAll();
+
+    /**
+     * Computes the inputs of the tick that starts, from the events read since the previous one and the simulated
+     * inputs given meanwhile. Called by the engine at the start of each tick, before the services and the scenes.
+     */
+    void updateInputs();
 }

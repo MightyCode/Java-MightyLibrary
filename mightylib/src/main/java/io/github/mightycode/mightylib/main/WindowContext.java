@@ -133,8 +133,9 @@ public final class WindowContext {
     }
 
 
-    public void postUpdate(){
-        inputManager.postUpdate();
+    // The inputs of the tick that starts (ContextManager.updateInputs)
+    public void updateInputs(){
+        inputManager.updateInputs();
     }
 
 

@@ -389,13 +389,23 @@ public final class InputManager implements IInputManager {
         return simulation.isHeld(registry.index(action));
     }
 
-
-    // Compute the inputs of the next tick
     @Override
-    public void postUpdate(){
+    public void simulateReleaseAll() {
+        simulation.releaseAll();
+        axisSimulation.releaseAll();
+        pendingAxisValues.clear();
+        keyManager.simulateReleaseAll();
+        mouseManager.simulateReleaseAll();
+        gamepadManager.simulateReleaseAll();
+    }
+
+
+    // The inputs of the tick that starts
+    @Override
+    public void updateInputs(){
         resetDroppedEdges();
-        keyManager.postUpdate();
-        mouseManager.postUpdate();
+        keyManager.updateInputs();
+        mouseManager.updateInputs();
         simulation.update();
         updateAxisSimulation();
     }
