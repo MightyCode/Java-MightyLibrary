@@ -5,7 +5,9 @@ Usage:
     python tools/scenario.py "scene Scene2D" wait-loaded gl "input ENTER" stats
     python tools/scenario.py --attach "stats"          # use an already running game
     python tools/scenario.py --no-compile "scene" ...  # skip compilation
-    python tools/scenario.py --modulepath "scene" ...  # run the demo as a Java module (default: classpath)
+    python tools/scenario.py --modulepath "scene" ...  # run the game as a Java module (default: classpath)
+    python tools/scenario.py --project ../my-game wait-loaded "?gl summary"
+                                                       # run a game built on the engine instead of the demo
     python tools/scenario.py --jfr "scene BatchStress2D" wait-loaded "input key PAGE_UP" sleep:5
                                                        # record a Java Flight Recorder profile, summarized at the end
 
@@ -30,10 +32,16 @@ Without result after --timeout seconds (20 by default) the game is considered bl
 The game is killed after --max-duration seconds whatever it is doing.
 Exit code: 0 if every step succeeded, the engine received no error and the game exited without error, 1 otherwise.
 
+--project FOLDER launches the Maven project of FOLDER (a game on the jar of the engine, installed by tools/install.py)
+instead of the demo: built offline in its folder (compile and its runtime classpath in FOLDER/target/classpath.txt),
+started by the class of the property mightylib.mainClass of its pom (the module of its module-info.java with
+--modulepath), FOLDER as working directory. The steps, the summary and the problems are the same.
+
 Machine specific paths can be changed with the environment variables MIGHTY_JAVA (java used to run the game),
 MIGHTY_MVN (maven executable) and MIGHTY_MAVEN_JDK (JAVA_HOME used by maven).
 """
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -42,6 +50,7 @@ import subprocess
 import sys
 import threading
 import time
+from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mighty  # noqa: E402
@@ -61,7 +70,8 @@ MVN = os.environ.get("MIGHTY_MVN", _DEFAULT_MVN)
 MAVEN_JDK = os.environ.get("MIGHTY_MAVEN_JDK", _DEFAULT_MAVEN_JDK)
 MAIN_CLASS = "io.github.mightycode.mightylibdemo.main.Main"
 MAIN_MODULE = "io.github.mightycode.mightylibdemo"
-CLASSPATH_FILE = os.path.join(ROOT, "target", "classpath.txt")
+# The property of the pom of a game that names its main class (game-parent: mvn exec:java and the complete jar)
+MAIN_CLASS_PROPERTY = "mightylib.mainClass"
 # The launched game writes there the port of its debug server (the first free one from 7777):
 # one file per scenario, so that several games and scenarios can run at the same time
 PORT_FILE = os.path.join(ROOT, "target", f"scenario-{os.getpid()}.port")
@@ -74,32 +84,124 @@ NO_CURSOR_CAPTURE_PROPERTY = "mightylib.input.noCursorCapture"
 PROBLEMS_FILE_PROPERTY = "mightylib.problems.file"
 
 
-def run_maven(*goals):
+@dataclasses.dataclass(frozen=True)
+class Game:
+    """What a scenario builds and launches: the demo of the engine, or a Maven project (--project)."""
+    folder: str  # the working directory of the game and of its Maven build
+    main_class: str
+    main_module: str  # None: not a Java module, --modulepath refused
+    classes: str  # the compiled classes, first on the classpath
+    classpath_file: str  # the runtime classpath written by Maven
+    poms: tuple  # the classpath is computed again when one of them is newer
+    build_goals: tuple  # compile and write the classpath (into -Dmdep.outputFile)
+    compile_goals: tuple  # compile only
+
+
+def demo_game():
+    """The demo, built in the reactor of the engine."""
+    poms = tuple(os.path.join(ROOT, folder, "pom.xml")
+                 for folder in ("", "bom", "base-parent", "game-parent", "mightylib", "mightylib-test", "demo"))
+    # Built in the reactor with the compilation: the library is then its classes folder, not a jar of the local
+    # repository (test-compile: the test kit mightylib-test, a test dependency of the demo, must be resolved too).
+    # Every module of the reactor writes the file, the demo last: its runtime classpath, natives included.
+    return Game(ROOT, MAIN_CLASS, MAIN_MODULE, os.path.join(ROOT, "demo", "target", "classes"),
+                os.path.join(ROOT, "target", "classpath.txt"), poms,
+                ("test-compile", "dependency:build-classpath", "-pl", "demo", "-am"), ("compile",))
+
+
+def _local_name(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def pom_main_class(pom_text):
+    """The value of the property mightylib.mainClass of a pom (with or without the namespace of Maven), None when
+    the pom does not define it. Raises ElementTree.ParseError on an invalid pom."""
+    project = ElementTree.fromstring(pom_text)
+    for child in project:
+        if _local_name(child.tag) == "properties":
+            for prop in child:
+                if _local_name(prop.tag) == MAIN_CLASS_PROPERTY and prop.text and prop.text.strip():
+                    return prop.text.strip()
+    return None
+
+
+# Strings first (a comment marker inside a string), then the comments of Java
+_JAVA_SKIPPED = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+_MODULE_DECLARATION = re.compile(r"\b(?:open\s+)?module\s+([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\{")
+
+
+def module_name(module_info_text):
+    """The name of the module declared by a module-info.java (comments, annotations and imports skipped), None when
+    the text declares none."""
+    code = _JAVA_SKIPPED.sub(lambda match: '""' if match.group().startswith('"') else " ", module_info_text)
+    match = _MODULE_DECLARATION.search(code)
+    return re.sub(r"\s+", "", match.group(1)) if match else None
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+def project_game(folder):
+    """The Maven project of folder (a game on the jar of the engine): its main class read in its pom, its module in
+    src/main/java/module-info.java (None without one). Raises ValueError when folder is not such a project."""
+    folder = os.path.abspath(folder)
+    pom = os.path.join(folder, "pom.xml")
+    if not os.path.isfile(pom):
+        raise ValueError(f"{folder}: no pom.xml")
+    try:
+        main_class = pom_main_class(_read(pom))
+    except ElementTree.ParseError as error:
+        raise ValueError(f"{pom}: invalid pom ({error})")
+    if main_class is None:
+        raise ValueError(f"{pom}: no property {MAIN_CLASS_PROPERTY} (the class that starts the game)")
+    module_info = os.path.join(folder, "src", "main", "java", "module-info.java")
+    main_module = module_name(_read(module_info)) if os.path.isfile(module_info) else None
+    return Game(folder, main_class, main_module, os.path.join(folder, "target", "classes"),
+                os.path.join(folder, "target", "classpath.txt"), (pom,),
+                ("compile", "dependency:build-classpath"), ("compile",))
+
+
+def game_classpath(game, classpath_text):
+    """The classpath of the game: its classes, then the runtime classpath written by Maven."""
+    return game.classes + os.pathsep + classpath_text.strip()
+
+
+def launch_target(game, classpath, module_path):
+    """The arguments of java that start the game, after its options: on the classpath, or as a module."""
+    if module_path:
+        # The same entries as a module path. ALL-MODULE-PATH: the natives of LWJGL are modules that nothing requires
+        # (org.lwjgl.natives...), they must be resolved to be found
+        return ["--module-path", classpath, "--add-modules", "ALL-MODULE-PATH",
+                "--module", game.main_module + "/" + game.main_class]
+    return ["-cp", classpath, game.main_class]
+
+
+def run_maven(folder, *goals):
     environment = dict(os.environ)
     if MAVEN_JDK:
         environment["JAVA_HOME"] = MAVEN_JDK
-    result = subprocess.run([MVN, "-q", *goals], cwd=ROOT, env=environment, capture_output=True, text=True)
+    result = subprocess.run([MVN, "-q", *goals], cwd=folder, env=environment, capture_output=True, text=True)
     if result.returncode != 0:
         print("Maven failed:\n" + (result.stdout + result.stderr)[-3000:])
         sys.exit(1)
 
 
-def prepare(compile_sources):
-    poms = [os.path.join(ROOT, folder, "pom.xml") for folder in ("", "bom", "base-parent", "game-parent", "mightylib", "mightylib-test", "demo")]
-    if (not os.path.exists(CLASSPATH_FILE) or os.path.getsize(CLASSPATH_FILE) == 0
-            or os.path.getmtime(CLASSPATH_FILE) < max(map(os.path.getmtime, poms))):
-        # Built in the reactor with the compilation: the library is then its classes folder, not a jar of the local
-        # repository (test-compile: the test kit mightylib-test, a test dependency of the demo, must be resolved too). Every module of the reactor writes the file, the demo last: its runtime classpath, natives included.
+def prepare(game, compile_sources):
+    classpath_file = game.classpath_file
+    if (not os.path.exists(classpath_file) or os.path.getsize(classpath_file) == 0
+            or os.path.getmtime(classpath_file) < max(map(os.path.getmtime, game.poms))):
         # Written to a temporary file, kept only when the whole build succeeded: a failed build would otherwise leave
         # the classpath of another module (empty for the poms), reused by the next scenarios
-        temporary = CLASSPATH_FILE + ".tmp"
+        temporary = classpath_file + ".tmp"
         if os.path.exists(temporary):
             os.remove(temporary)
-        run_maven("-o", "test-compile", "dependency:build-classpath", "-pl", "demo", "-am",
-                  "-DincludeScope=runtime", "-Dmdep.outputFile=" + temporary)
-        os.replace(temporary, CLASSPATH_FILE)
+        os.makedirs(os.path.dirname(classpath_file), exist_ok=True)
+        run_maven(game.folder, "-o", *game.build_goals, "-DincludeScope=runtime", "-Dmdep.outputFile=" + temporary)
+        os.replace(temporary, classpath_file)
     elif compile_sources:
-        run_maven("-o", "compile")
+        run_maven(game.folder, "-o", *game.compile_goals)
 
 
 JFR_FILE = os.path.join(ROOT, "target", "jfr", "scenario.jfr")
@@ -111,10 +213,9 @@ def jfr_options(path):
             f"-XX:StartFlightRecording=filename={path},settings=profile,dumponexit=true"]
 
 
-def launch(log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=(), module_path=False,
+def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=(), module_path=False,
            jfr_path=None):
-    with open(CLASSPATH_FILE, encoding="utf-8") as file:
-        classpath = os.path.join(ROOT, "demo", "target", "classes") + os.pathsep + file.read().strip()
+    classpath = game_classpath(game, _read(game.classpath_file))
 
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
@@ -140,14 +241,8 @@ def launch(log_path, monitor, strict=False, capture_mouse=False, platform=None, 
             os.remove(jfr_path)
         options.extend(jfr_options(jfr_path))
 
-    if module_path:
-        # The same entries as a module path. ALL-MODULE-PATH: the natives of LWJGL are modules that nothing requires
-        # (org.lwjgl.natives...), they must be resolved to be found
-        target = ["--module-path", classpath, "--add-modules", "ALL-MODULE-PATH",
-                  "--module", MAIN_MODULE + "/" + MAIN_CLASS]
-    else:
-        target = ["-cp", classpath, MAIN_CLASS]
-    return subprocess.Popen([JAVA, *options, *target], cwd=ROOT,
+    target = launch_target(game, classpath, module_path)
+    return subprocess.Popen([JAVA, *options, *target], cwd=game.folder,
                             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
 
@@ -479,7 +574,9 @@ def main():
                              " by default GLFW chooses")
     parser.add_argument("--no-compile", action="store_true", help="skip the compilation")
     parser.add_argument("--modulepath", action="store_true",
-                        help="launch the demo as a Java module (--module-path), not on the classpath")
+                        help="launch the game as a Java module (--module-path), not on the classpath")
+    parser.add_argument("--project", metavar="FOLDER",
+                        help="launch the Maven project of FOLDER (a game on the jar of the engine) instead of the demo")
     parser.add_argument("--strict", action="store_true",
                         help="a resource that fails stops the game instead of using its fallback (debug mode only)")
     parser.add_argument("--capture-mouse", action="store_true",
@@ -502,8 +599,16 @@ def main():
     if args.attach:
         return 0 if run_steps(args.port, args.steps, args.timeout) else 1
 
-    prepare(not args.no_compile)
-    process = launch(args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines,
+    try:
+        game = project_game(args.project) if args.project else demo_game()
+    except (OSError, ValueError) as error:
+        print(f"--project: {error}")
+        return 1
+    if args.modulepath and game.main_module is None:
+        print(f"--modulepath: {game.folder} has no src/main/java/module-info.java")
+        return 1
+    prepare(game, not args.no_compile)
+    process = launch(game, args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines,
                      args.modulepath, args.jfr_file if args.jfr else None)
 
     # A blocked game (main thread stuck, no answer) must not block the caller forever
