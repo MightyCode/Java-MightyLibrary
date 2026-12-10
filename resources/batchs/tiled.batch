@@ -1,0 +1,14 @@
+{
+    "batchs": [
+        {
+            "type" : "TileSet",
+            "files" : ["tiledDemo"],
+            "regex" : []
+        },
+        {
+            "type" : "TileMap",
+            "files" : ["tiledRoom"],
+            "regex" : []
+        }
+    ]
+}
