@@ -487,7 +487,7 @@ class SVGRendererGLTest {
                 try {
                     Allocations.assertNoAllocationPerOperation(count -> {
                         for (int i = 0; i < count; ++i) {
-                            // Turned (setX allocates its Vector3f): the rows of the elements change at each draw
+                            // Turned: the rows of the elements change at each draw
                             svg.setRotationZ((i & 1) * 0.1f);
                             svg.display();
                         }

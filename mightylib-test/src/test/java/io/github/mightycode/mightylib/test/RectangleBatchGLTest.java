@@ -236,6 +236,31 @@ class RectangleBatchGLTest {
         });
     }
 
+    // Moving or resizing a sprite at each frame allocates nothing (setX, setY, setZ, setPosition, setSizePix)
+    @Test
+    void movingASpriteAllocatesNothing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                RectangleRenderer sprite = new RectangleRenderer(EngineResources.TEXTURE_2D);
+                Vector2f position = new Vector2f();
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i) {
+                        sprite.setX(i);
+                        sprite.setY(i * 0.5f);
+                        sprite.setZ(-i);
+                        sprite.setPosition(position.set(i, -i));
+                        sprite.setSizePix(16 + (i & 7), 16);
+                    }
+                }, 200);
+                sprite.setX(3);
+                sprite.setY(4);
+                Vector2f moved = sprite.get2DPosition();
+                sprite.unload();
+                assertEquals(new Vector2f(3, 4), moved);
+            }
+        });
+    }
+
     // Not created by the batch: the batches of the engine exist from its start
     @Test
     void theBatchesExistFromTheStart(SceneRunner runner) {

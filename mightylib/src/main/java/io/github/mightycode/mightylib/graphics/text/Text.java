@@ -35,6 +35,8 @@ public final class Text extends MeshRenderer {
     private float maxWidth;
 
     private final Vector2f leftUpPosition;
+    // Argument given to setPosition(Vector3f) by setPosition(Vector2f), reused so that moving a text allocates nothing
+    private final Vector3f positionArgument = new Vector3f();
     // Text and padding : what the reference and size() are about
     private final Vector2f rectangleSize;
     // Space between the edges of the rectangle and the text : x left, y up, z right, w down
@@ -220,7 +222,7 @@ public final class Text extends MeshRenderer {
         if (position == null || (position.x == position().x && position.y == position().y))
             return this;
 
-        setPosition(new Vector3f(position.x, position.y, 0.0f));
+        setPosition(positionArgument.set(position.x, position.y, 0.0f));
 
         return this;
     }
