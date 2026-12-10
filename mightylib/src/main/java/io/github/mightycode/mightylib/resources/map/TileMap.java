@@ -35,6 +35,8 @@ public final class TileMap extends SingleSourceDataType {
     private TileLayer[] layers;
     // Every layer in drawing order (tile layers and object layers), unmodifiable
     private List<MapLayer> allLayers = Collections.emptyList();
+    // The slices of the tile layers between the other layers, unmodifiable
+    private List<TileMapSlice> slices = Collections.emptyList();
     // The objects of every object layer by id
     private Map<Integer, MapObject> objects = new HashMap<>();
     private MapProperties properties = MapProperties.EMPTY;
@@ -107,6 +109,10 @@ public final class TileMap extends SingleSourceDataType {
         List<MapLayer> otherAllLayers = other.allLayers;
         other.allLayers = allLayers;
         allLayers = otherAllLayers;
+
+        List<TileMapSlice> otherSlices = other.slices;
+        other.slices = slices;
+        slices = otherSlices;
 
         Map<Integer, MapObject> otherObjects = other.objects;
         other.objects = objects;
@@ -194,16 +200,30 @@ public final class TileMap extends SingleSourceDataType {
         placeLayers(ordered);
     }
 
-    // The order of the layers, their numbers, the objects by id
+    // The order of the layers, their numbers, the slices, the objects by id
     private void placeLayers(List<? extends MapLayer> ordered) {
         Map<Integer, MapObject> byId = new HashMap<>();
+        List<TileMapSlice> cut = new ArrayList<>();
         int tileLayerNumber = 0;
+        // The open slice: its first tile layer and its first place, -1 when none
+        int sliceFirstTile = -1, sliceFirstIndex = -1;
         for (int index = 0; index < ordered.size(); ++index) {
             MapLayer layer = ordered.get(index);
             layer.setIndex(index);
             if (layer instanceof TileLayer) {
+                if (sliceFirstTile < 0) {
+                    sliceFirstTile = tileLayerNumber;
+                    sliceFirstIndex = index;
+                }
                 ((TileLayer) layer).setTileLayerNumber(tileLayerNumber++);
-            } else if (layer instanceof ObjectLayer) {
+                continue;
+            }
+
+            if (sliceFirstTile >= 0) {
+                cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex, index - 1));
+                sliceFirstTile = -1;
+            }
+            if (layer instanceof ObjectLayer) {
                 for (MapObject object : ((ObjectLayer) layer).objects()) {
                     if (byId.putIfAbsent(object.id(), object) != null)
                         throw new IllegalArgumentException("Two objects of id " + object.id() + " in the map "
@@ -212,7 +232,12 @@ public final class TileMap extends SingleSourceDataType {
             }
         }
 
+        if (sliceFirstTile >= 0)
+            cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex,
+                    ordered.size() - 1));
+
         allLayers = Collections.unmodifiableList(new ArrayList<>(ordered));
+        slices = Collections.unmodifiableList(cut);
         objects = byId;
     }
 
@@ -252,6 +277,16 @@ public final class TileMap extends SingleSourceDataType {
     @API(status = API.Status.EXPERIMENTAL)
     public List<MapLayer> layers() {
         return allLayers;
+    }
+
+    /**
+     * The slices of the tile layers, the back ones first: the tile layers in a row between two layers of another kind
+     * (object layers). A map without object layers has one slice. Unmodifiable, empty until loaded; a reload may
+     * change them.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<TileMapSlice> slices() {
+        return slices;
     }
 
     // The tile layers (the layer numbers of getTileType)
@@ -417,6 +452,7 @@ public final class TileMap extends SingleSourceDataType {
     public void internUnload() {
         layers = null;
         allLayers = Collections.emptyList();
+        slices = Collections.emptyList();
         objects = new HashMap<>();
         properties = MapProperties.EMPTY;
         tileSize.set(0, 0);

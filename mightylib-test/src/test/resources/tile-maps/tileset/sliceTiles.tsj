@@ -1,0 +1,13 @@
+{ "columns":3,
+ "image":"..\/textures\/tiles\/layerTiles.png",
+ "imageheight":1,
+ "imagewidth":3,
+ "margin":0,
+ "name":"sliceTiles",
+ "spacing":0,
+ "tilecount":3,
+ "tileheight":1,
+ "tilewidth":1,
+ "type":"tileset",
+ "version":"1.10"
+}

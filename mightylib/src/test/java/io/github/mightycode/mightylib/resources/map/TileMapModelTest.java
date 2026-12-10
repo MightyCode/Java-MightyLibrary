@@ -68,6 +68,37 @@ class TileMapModelTest {
                         new ObjectLayer(new MapLayer.Attributes(), List.of(twin)))));
     }
 
+    // Tile layers in a row form a slice; another layer cuts it; a map without tile layers has none
+    @Test
+    void slicesOfTheTileLayers() {
+        TileMap map = new TileMap("room", "room.tmj");
+        ObjectLayer first = new ObjectLayer(new MapLayer.Attributes().id(1), List.of());
+        ObjectLayer middle = new ObjectLayer(new MapLayer.Attributes().id(4), List.of());
+        map.setLayers(SIZE, List.of(first, tiles("A", 2), tiles("B", 3), middle, tiles("C", 5)));
+
+        List<TileMapSlice> slices = map.slices();
+        assertEquals(2, slices.size());
+        assertEquals(0, slices.get(0).index());
+        assertEquals(0, slices.get(0).firstTileLayer());
+        assertEquals(1, slices.get(0).lastTileLayer());
+        assertEquals(1, slices.get(0).firstLayerIndex());
+        assertEquals(2, slices.get(0).lastLayerIndex());
+        assertEquals(2, slices.get(1).firstTileLayer());
+        assertEquals(2, slices.get(1).lastTileLayer());
+        assertEquals(4, slices.get(1).firstLayerIndex());
+        assertEquals(4, slices.get(1).lastLayerIndex());
+
+        TileMap objectsOnly = new TileMap("objects", "objects.tmj");
+        objectsOnly.setLayers(SIZE, List.of(first));
+        assertTrue(objectsOnly.slices().isEmpty());
+
+        TileMap engine = new TileMap("map", "map.tilemap");
+        engine.setInformation(SIZE, new TileLayer[]{tiles("", 0), tiles("", 0)}, new String[]{"Back", "Front"},
+                new int[]{0, 1});
+        assertEquals(1, engine.slices().size(), "the engine's format: one slice");
+        assertEquals(1, engine.slices().get(0).lastTileLayer());
+    }
+
     @Test
     void engineFormatLayersAreTheLayersOfTheMap() {
         TileMap map = new TileMap("map", "map.tilemap");
