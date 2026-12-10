@@ -282,6 +282,9 @@ class DebugHttpServerTest {
         return socket;
     }
 
+    // Published by awaitStreams: a stream whose client went away ends at its next write
+    private static final String PING = "tweaks.ping";
+
     private static Map<String, String> readHeaders(BufferedReader in) throws IOException {
         Map<String, String> headers = new TreeMap<>();
         String status = in.readLine();
@@ -294,7 +297,8 @@ class DebugHttpServerTest {
         return headers;
     }
 
-    // The next event of a chunked stream: its lines "event:" and "data:", comments and chunk sizes skipped
+    // The next event of a chunked stream: its lines "event:" and "data:", comments and chunk sizes skipped, and the
+    // pings of awaitStreams (one may reach the stream opened while it waits)
     private static String nextEvent(BufferedReader in) throws IOException {
         StringBuilder event = new StringBuilder();
         for (String line = in.readLine(); line != null; line = in.readLine()) {
@@ -302,8 +306,11 @@ class DebugHttpServerTest {
                 if (event.length() > 0)
                     event.append('\n');
                 event.append(line);
-                if (line.startsWith("data:"))
-                    return event.toString();
+                if (line.startsWith("data:")) {
+                    if (!event.toString().startsWith("event: " + PING))
+                        return event.toString();
+                    event.setLength(0);
+                }
             }
         }
         return event.toString();
@@ -312,7 +319,7 @@ class DebugHttpServerTest {
     // A stream whose client went away ends at its next write: events are published while waiting
     private void awaitStreams(int count) throws InterruptedException {
         for (int i = 0; i < 500 && server.streamCount() != count; ++i) {
-            server.publish("tweaks.ping", new JSONObject());
+            server.publish(PING, new JSONObject());
             Thread.sleep(10);
         }
         assertEquals(count, server.streamCount());
