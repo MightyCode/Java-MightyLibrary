@@ -419,6 +419,8 @@ def drag(connection, reader, words):
 
 def run_steps(port, steps, timeout, log_path=None):
     success = True
+    # A step "exit" may close the game: after it, a closed connection is the end of the game, not an error
+    exited = False
     connection = mighty.connect(port, timeout)
     with connection:
         reader = connection.makefile("r", encoding="utf-8")
@@ -443,7 +445,14 @@ def run_steps(port, steps, timeout, log_path=None):
                 success = drag(connection, reader, words) and success
                 continue
 
-            if step == "wait-loaded":
+            if words and words[0] == "exit":
+                exited = True
+                try:
+                    answer = mighty.send(connection, reader, step)
+                except OSError:
+                    print(f"> {step}  game closed")
+                    break
+            elif step == "wait-loaded":
                 answer, timed_out = wait_loaded(connection, reader, timeout)
                 if timed_out:
                     print(f"> {step}\n  BLOCKED: not loaded after {timeout:g}s, scenario stopped: {compact(answer)}")
@@ -458,7 +467,13 @@ def run_steps(port, steps, timeout, log_path=None):
                 print(f"> {step}\n  {compact(answer)}")
             success = success and answer.get("success", False)
 
-        success = report_problems(connection, reader, log_path) and success
+        try:
+            success = report_problems(connection, reader, log_path) and success
+        except OSError:
+            if not exited:
+                raise
+            # A launched game: its problems file is read at the end (report_end)
+            print("problems: not read, the game was closed by the step exit")
     return success
 
 

@@ -4,9 +4,14 @@ Java.
   python -m unittest discover -s tools/tests
 """
 import os
+import contextlib
+import io
+import json
 import shutil
+import socket
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -157,3 +162,66 @@ class ProjectGameTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeGame:
+    """A debug server that answers each command with success, and closes the connection without answering when it
+    receives close_on (the game ends); close_on None: it never closes (exit of a sub-window, the game goes on)."""
+
+    def __init__(self, close_on="exit"):
+        self.close_on = close_on
+        self.commands = []
+        self.server = socket.create_server(("127.0.0.1", 0))
+        self.port = self.server.getsockname()[1]
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        connection, _ = self.server.accept()
+        with connection, connection.makefile("r", encoding="utf-8") as reader:
+            for line in reader:
+                command = line.strip()
+                self.commands.append(command)
+                if command.split()[0] == self.close_on:
+                    return
+                data = {"errors": 0} if command == "problems" else {}
+                connection.sendall((json.dumps({"success": True, "message": "", "data": data}) + "\n").encode())
+
+    def close(self):
+        self.server.close()
+        self.thread.join(5)
+
+
+class RunStepsTest(unittest.TestCase):
+    def run_steps(self, game, steps):
+        output = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(output):
+                success = scenario.run_steps(game.port, steps, 5)
+        finally:
+            game.close()
+        return success, output.getvalue()
+
+    def test_problems_read_after_the_steps(self):
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["stats"])
+        self.assertTrue(success)
+        self.assertEqual(["stats", "problems"], game.commands)
+
+    def test_game_closed_by_exit_is_not_an_error(self):
+        game = FakeGame()
+        success, output = self.run_steps(game, ["stats", "exit --all"])
+        self.assertTrue(success)
+        self.assertIn("> exit --all  game closed", output)
+        self.assertIn("problems: not read", output)
+
+    def test_exit_of_a_window_keeps_reading_the_problems(self):
+        game = FakeGame(close_on=None)
+        success, output = self.run_steps(game, ["exit"])
+        self.assertTrue(success)
+        self.assertEqual(["exit", "problems"], game.commands)
+        self.assertNotIn("not read", output)
+
+    def test_game_closed_without_exit_is_an_error(self):
+        with self.assertRaises(OSError):
+            self.run_steps(FakeGame(close_on="stats"), ["stats"])
