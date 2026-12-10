@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeom
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import io.github.mightycode.mightylib.utils.internal.LogFile;
 import io.github.mightycode.mightylib.utils.internal.ProblemLog;
@@ -53,6 +54,16 @@ public final class MainAccess {
 
         // Started without window nor GL (setupHeadless): no scenes, stopped by its owner; read from any thread
         boolean isHeadless(Engine engine);
+
+        // The HTTP debug server of the engine, null while not started (command web); any thread
+        DebugHttpServer webServer(Engine engine);
+
+        // The HTTP debug server started when it is not (main thread), the one running otherwise
+        // throws IllegalStateException in release, when disabled (port -1) or without free port, with the reason
+        DebugHttpServer startWebServer(Engine engine);
+
+        // Stops it; false when not started (main thread)
+        boolean stopWebServer(Engine engine);
 
         // Runs the task on the current thread with the engine bound to it (Engine.current), the previous one restored
         void runBound(Engine engine, Runnable task);

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 // The global tweaks of the process, in their order of declaration: a declaration is common to the process (a static
@@ -14,6 +15,8 @@ final class TweakRegistry {
     private static final Map<String, Tweak<?>> BY_ID = new HashMap<>();
     // The files of the changes of the engines running in debug mode: a global declared later takes its value there
     private static final List<TweakFile> FILES = new ArrayList<>();
+    // Raised at each declaration: the debug tools build their tree again only when it moves
+    private static final AtomicInteger VERSION = new AtomicInteger();
 
     private TweakRegistry() {}
 
@@ -30,6 +33,7 @@ final class TweakRegistry {
             T tweak = create.apply(new TweakKey(id, GLOBALS.size(), site));
             GLOBALS.add(tweak);
             BY_ID.put(id, tweak);
+            VERSION.incrementAndGet();
             // Just made: no listener to call yet
             for (TweakFile file : FILES)
                 file.apply(tweak, true);
@@ -72,6 +76,10 @@ final class TweakRegistry {
         synchronized (LOCK) {
             return new ArrayList<>(GLOBALS);
         }
+    }
+
+    static int Version() {
+        return VERSION.get();
     }
 
     static Tweak<?> Find(String id) {
