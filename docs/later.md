@@ -90,6 +90,7 @@ La lecture des cartes de Tiled est faite (`resources/map/tiled`, `architecture.m
 - **Tuiles animées orientées** : une tuile animée retournée ou tournée montre sa première image (l'animation porte l'identifiant de la tuile non orientée).
 - **Zones de tuiles** : zone tournée ignorée, ellipse et polygone = boîte englobante dans la grille arcade.
 - **Formats refusés** : cartes infinies (morceaux), compression zstd, orientations isométrique et hexagonale, tilesets « collection d'images ».
+- **Coût à l'échelle d'un vrai jeu** (suffit à Historia aujourd'hui) : chaque lecture d'une carte ou d'un tileset relit et analyse le JSON de chaque projet `.tiled-project` déclaré (`TiledProjects.classes`), sans se servir des classes déjà lues par la ressource `TiledProject` ; coût en nombre de fichiers × taille du projet. Cible : classes partagées par chemin et version du projet. De même, `Resources.getResourceByPath` reconstruit tout l'index du type à chaque recherche qui échoue (chemin absent) : coût en nombre de ressources par échec ; cible : index tenu à jour par le registre, ou échecs mémorisés jusqu'au prochain changement du registre.
 
 ## Éclairage 2D et ombres
 Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante faible, spots texturés sans ombre posés dans Tiled, lumières ponctuelles dynamiques (objet porté, torches, joueur) arrêtées par les tuiles opaques, lumières attachées aux entités et aux plateformes mouvantes, interface jamais assombrie.
