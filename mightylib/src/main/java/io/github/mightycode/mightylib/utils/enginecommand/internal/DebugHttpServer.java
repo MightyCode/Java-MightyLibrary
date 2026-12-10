@@ -246,7 +246,7 @@ public final class DebugHttpServer {
                 refuse(exchange);
                 return;
             }
-            boolean tokenInQuery = token.equals(QueryValue(exchange.getRequestURI(), "token"));
+            boolean tokenInQuery = sameToken(QueryValue(exchange.getRequestURI(), "token"));
             if (!tokenInQuery && !carriesToken(exchange.getRequestHeaders())) {
                 refuse(exchange);
                 return;
