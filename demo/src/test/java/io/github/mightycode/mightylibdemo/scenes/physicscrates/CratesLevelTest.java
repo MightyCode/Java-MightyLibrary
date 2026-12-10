@@ -326,6 +326,25 @@ class CratesLevelTest {
         assertFalse(level.pressCrate.isInWorld(), "a crushed crate is taken out");
     }
 
+    // ---- Sandbox ----
+
+    @Test
+    void aPlatformAddedStartsWhereItIsPut() {
+        start();
+        // A quarter of the period of the platforms (4 s): a path counted from the start would be halfway
+        for (int step = 0; step < 60; ++step)
+            tick(step);
+
+        level.addPlatform(10, 4);
+        List<ArcadeBody> bodies = level.world().bodies();
+        ArcadeBody platform = bodies.get(bodies.size() - 1);
+        assertEquals("platform", platform.name());
+        input.clear();
+        level.tick(input);
+        assertEquals(10 * PPU, platform.pixelX(), "the platform did not jump at its first step");
+        assertEquals(4 * PPU, platform.pixelY());
+    }
+
     // ---- Whole ----
 
     @Test

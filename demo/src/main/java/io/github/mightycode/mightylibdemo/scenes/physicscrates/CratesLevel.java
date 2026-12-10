@@ -51,7 +51,7 @@ public final class CratesLevel {
     // The stone falls again from its start every this many seconds, unless carried
     static final float STONE_PERIOD = 4f;
 
-    // A kinematic solid that goes back and forth by an offset, smoothly, in a period
+    // A kinematic solid that goes back and forth by an offset, smoothly, in a period, from where it is created
     static final class Mover {
         final ArcadeBody body;
         final float x;
@@ -59,18 +59,21 @@ public final class CratesLevel {
         final float dx;
         final float dy;
         final float period;
+        // The time of its creation: its path starts there (one added in the sandbox does not jump)
+        final float start;
 
-        Mover(ArcadeBody body, float dx, float dy, float period) {
+        Mover(ArcadeBody body, float dx, float dy, float period, float start) {
             this.body = body;
             this.x = body.x();
             this.y = body.y();
             this.dx = dx;
             this.dy = dy;
             this.period = period;
+            this.start = start;
         }
 
         void moveAt(float time) {
-            float phase = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * time / period);
+            float phase = 0.5f - 0.5f * (float) Math.cos(2 * Math.PI * (time - start) / period);
             body.moveTo(x + dx * phase, y + dy * phase);
         }
     }
@@ -164,7 +167,8 @@ public final class CratesLevel {
     }
 
     private Mover mover(ArcadeBody body, float dx, float dy, float period) {
-        Mover mover = new Mover(body, dx, dy, period);
+        // The time of the paths is (stepCount + 1) * tick at the next step (tick)
+        Mover mover = new Mover(body, dx, dy, period, world.stepCount() * tickSeconds);
         movers.add(mover);
         return mover;
     }
