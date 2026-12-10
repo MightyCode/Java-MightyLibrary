@@ -1,0 +1,72 @@
+{
+ "automappingRulesFile": "",
+ "commands": [],
+ "compatibilityVersion": 1100,
+ "extensionsPath": "extensions",
+ "folders": [
+  "."
+ ],
+ "properties": [],
+ "propertyTypes": [
+  {
+   "id": 1,
+   "name": "Block",
+   "type": "class",
+   "useAs": [
+    "tile"
+   ],
+   "members": [
+    {
+     "name": "Solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Platform",
+   "type": "class",
+   "useAs": [
+    "tile"
+   ],
+   "members": [
+    {
+     "name": "OneWay",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Crate",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "Bounce",
+     "type": "float",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Room",
+   "type": "class",
+   "useAs": [
+    "map"
+   ],
+   "members": [
+    {
+     "name": "Title",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  }
+ ]
+}

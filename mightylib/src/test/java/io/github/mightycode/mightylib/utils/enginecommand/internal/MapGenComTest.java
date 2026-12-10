@@ -1,0 +1,136 @@
+package io.github.mightycode.mightylib.utils.enginecommand.internal;
+
+import io.github.mightycode.mightylib.TestFiles;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.WorkersTestAccess;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.ResourceReaders;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.TileMapLoader;
+import io.github.mightycode.mightylib.resources.map.TileSetLoader;
+import io.github.mightycode.mightylib.resources.map.tiled.TiledMapReader;
+import io.github.mightycode.mightylib.resources.map.tiled.TiledProjectLoader;
+import io.github.mightycode.mightylib.resources.map.tiled.TiledTemplateLoader;
+import io.github.mightycode.mightylib.resources.map.tiled.TiledTileSetReader;
+import io.github.mightycode.mightylib.resources.source.FolderSource;
+import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.Commands;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import org.json.JSONObject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The command map: the layers, slices, objects and tiles of a loaded map of Tiled (test resources "tiled/")
+@ExtendWith(BareEngineExtension.class)
+class MapGenComTest {
+    private Resources resources;
+
+    @BeforeEach
+    void setUp() throws InterruptedException {
+        MainThreadTestAccess.setCurrentAsMain();
+        WorkersTestAccess.ensureThreads(2);
+        resources = new Resources(new Resources.AllResourcesMethod(), 2,
+                ResourceSources.of(new FolderSource(TestFiles.path("tiled"))),
+                List.of(new TextureDataLoader(), new TileSetLoader(), new TileMapLoader(), new TiledProjectLoader(),
+                        new TiledTemplateLoader()),
+                ResourceReaders.of(List.of(new TiledTileSetReader(), new TiledMapReader())));
+        resources.init();
+        resources.load();
+        long end = System.currentTimeMillis() + 10_000;
+        while (!resources.finishedCurrentLoading() && System.currentTimeMillis() < end) {
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
+        MainThreadTestAccess.processAll();
+    }
+
+    private CommandResult execute(String line) {
+        Commands commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
+        commands.register(new MapGenCom(() -> resources), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+        return commands.execute(line);
+    }
+
+    @Test
+    void info() {
+        CommandResult result = execute("map info room");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String[] lines = result.getMessage().split("\n");
+        assertEquals("Map room: 4 x 3 tiles of 16 x 16, 4 layers, 2 slices, 1 tile sets drawn, 5 objects, class Room",
+                lines[0]);
+        assertEquals("layer 0: tiles Background (id 1)", lines[1]);
+        assertEquals("layer 1: tiles Background (id 2), hidden", lines[2]);
+        assertEquals("layer 2: objects Objects (id 3): 5 objects", lines[3]);
+        assertEquals("layer 3: tiles Foreground (id 5)", lines[4]);
+        assertEquals("slice 0 (tile layers 0 to 1)", lines[5]);
+        assertEquals("tile set blocks from id 0", lines[7]);
+
+        JSONObject data = result.getData();
+        assertEquals(4, data.getJSONArray("layers").length());
+        assertEquals("Actors", data.getJSONArray("layers").getJSONObject(2).getString("class"));
+        assertEquals(3, data.getJSONArray("slices").getJSONObject(1).getJSONArray("layers").getInt(0),
+                "after the object layer");
+        assertEquals("Room", data.getString("class"));
+        assertEquals("Room", data.getJSONObject("properties").getJSONObject("Name").getString("value"),
+                data.toString());
+        assertFalse(data.getJSONArray("layers").getJSONObject(0).getJSONObject("properties").has("properties"),
+                "the values right under properties");
+    }
+
+    // Tile layers whose tiles are all empty: no tile set drawn, the map loads all the same
+    @Test
+    void mapWithoutTileSetDrawn() {
+        CommandResult result = execute("map info tinted");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains(", 0 tile sets drawn, "), result.getMessage());
+    }
+
+    @Test
+    void objects() {
+        CommandResult all = execute("map objects room");
+        assertTrue(all.isSuccess(), all.getMessage());
+        assertTrue(all.getMessage().startsWith("Map room: 5 objects\n"), all.getMessage());
+        JSONObject door = all.getData().getJSONArray("objects").getJSONObject(1);
+        assertEquals("Door", door.getString("class"));
+        assertEquals(3.625, door.getJSONArray("box").getDouble(2), 1e-6);
+
+        CommandResult ofLayer = execute("map objects room --layer 3");
+        assertTrue(ofLayer.getMessage().startsWith("Map room: 5 objects in the layer 3"), ofLayer.getMessage());
+        assertEquals("icons", ofLayer.getData().getJSONArray("objects").getJSONObject(0).getJSONObject("tile")
+                .getString("tileSet"));
+        assertFalse(execute("map objects room --layer 1").isSuccess(), "a tile layer");
+    }
+
+    @Test
+    void tile() {
+        CommandResult result = execute("map tile room 1 1");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String[] lines = result.getMessage().split("\n");
+        assertEquals("Map room, cell 1, 1:", lines[0]);
+        assertTrue(lines[1].startsWith("layer 0 Background: tile 1 of blocks, orientation 8, "), lines[1]);
+        assertTrue(lines[1].endsWith(", 1 zones"), lines[1]);
+        assertEquals("layer 1 Background: tile 5 of blocks, 1 zones", lines[2]);
+        assertEquals("layer 2 Foreground: empty", lines[3]);
+        JSONObject zone = result.getData().getJSONArray("tiles").getJSONObject(0).getJSONArray("zones")
+                .getJSONObject(0);
+        assertEquals(0, zone.getJSONArray("box").getDouble(1), 1e-6, "flipped vertically: the top half");
+    }
+
+    @Test
+    void errors() {
+        assertTrue(execute("map info nowhere").getMessage().contains("No TileMap named nowhere"));
+        assertTrue(execute("map info infinite").getMessage().contains("failed to load"));
+        CommandResult outside = execute("map tile room 4 0");
+        assertFalse(outside.isSuccess());
+        assertTrue(outside.getMessage().contains("outside the map"), outside.getMessage());
+    }
+}

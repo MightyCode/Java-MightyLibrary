@@ -139,4 +139,17 @@ class ResourceSourcesTest {
         assertThrows(IllegalArgumentException.class, () -> ResourceSources.normalize("textures/../../a"));
         assertThrows(IllegalArgumentException.class, () -> ResourceSources.normalize(".."));
     }
+
+    @Test
+    void referenceRelativeToAFile() {
+        assertEquals("sets/b.tsj", ResourceSources.relativeTo("maps/a.tmj", "../sets/b.tsj"));
+        assertEquals("maps/rooms/c.tj", ResourceSources.relativeTo("maps/a.tmj", "rooms\\c.tj"));
+        assertEquals("maps/c.tj", ResourceSources.relativeTo("./maps//a.tmj", "./rooms/../c.tj"));
+        assertEquals("b.tsj", ResourceSources.relativeTo("a.tmj", "b.tsj"));
+        assertEquals("b.tsj", ResourceSources.relativeTo("maps/a.tmj", "../b.tsj"));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSources.relativeTo("maps/a.tmj", "../../b.tsj"));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSources.relativeTo("a.tmj", "../b.tsj"));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSources.relativeTo("maps/a.tmj", "/b.tsj"));
+        assertThrows(IllegalArgumentException.class, () -> ResourceSources.relativeTo("maps/a.tmj", "C:/b.tsj"));
+    }
 }

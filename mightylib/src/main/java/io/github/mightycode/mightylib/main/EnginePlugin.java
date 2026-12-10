@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.FileMethods;
+import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.scenes.SceneManager;
 import io.github.mightycode.mightylib.services.EngineServices;
@@ -63,6 +64,9 @@ final class EnginePlugin implements IPlugin {
     @Override
     public void register(EngineRegistry registry) {
         registry.resources().addAll(LibraryLoaders.mandatory(shaderService, playerData));
+        // The text formats of the engine for the maps: read once the game registers the optional loaders
+        for (IResourceReader<?> reader : LibraryLoaders.readers())
+            registry.resources().reader(reader);
         // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
         String engineFolder = config.getEngineResourcesFolder();
         if (engineFolder != null)

@@ -36,6 +36,7 @@ public final class ListGeneralCommand {
         registry.register(new GLGenCom());
         registry.register(new TextureUploadGenCom());
         registry.register(new SVGGenCom());
+        registry.register(new MapGenCom());
         registry.register(new BatchGenCom());
         registry.register(new DebugDrawGenCom());
         registry.register(new ResourcesGenCom());

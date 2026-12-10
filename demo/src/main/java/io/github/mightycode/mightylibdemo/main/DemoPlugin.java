@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
+import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
@@ -76,6 +77,8 @@ public class DemoPlugin implements IPlugin {
                 // The files of the demo in its jar (demo/src/main/resources/assets/demo), above the folder of the
                 // game, as a mod would be: ResourceSourcesScene2D
                 .classpath();
+        // The files of Tiled (maps, tile sets, templates), completed by the classes of the project of the demo
+        Tiled.register(registry, "tiled/demo.tiled-project");
 
         // Commands of the game: kept for the whole run, whatever the scene
         registry.commands().register(new BaseCommand(registry.id("menu"), ECommandLevel.USER, "Go back to the menu") {

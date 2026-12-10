@@ -1,0 +1,280 @@
+package io.github.mightycode.mightylib.utils.enginecommand.internal;
+
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileMapSlice;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import io.github.mightycode.mightylib.resources.map.TileSetAtlas;
+import io.github.mightycode.mightylib.resources.map.TileShape;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.function.Supplier;
+
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
+
+/*
+ * A loaded tile map as read: map info (layers in their order and their kind, slices, tile sets, objects), map objects
+ * (each object, maybe of one layer), map tile (the tile of each layer at a cell, its properties and zones)
+ */
+public final class MapGenCom extends BaseCommand {
+    public static final String COMMAND_NAME = "map";
+    private static final String NAME = "map";
+    private static final String LAYER = "layer";
+
+    private final Supplier<Resources> resources;
+
+    public MapGenCom() {
+        this(() -> Views.engine().resources());
+    }
+
+    // The resources given (tests)
+    public MapGenCom(Supplier<Resources> resources) {
+        super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
+                "A loaded tile map as read: its layers and slices, its objects, the tile of each layer at a cell");
+        this.resources = resources;
+    }
+
+    @Override
+    protected void syntax(CommandNode root) {
+        root.then(literal("info", "The layers in their order (tiles or objects), the slices, the tile sets, the"
+                        + " number of objects, the properties of the map")
+                .then(mapArgument().executes(context -> withMap(context.get(NAME), MapGenCom::info))));
+        root.then(literal("objects", "Each object: id, name, class, shape, box in pixels of the map")
+                .then(mapArgument()
+                        .option(Option.of(LAYER, "Only the objects of the object layer of this id (Tiled id)")
+                                .value("id", integer(0, Integer.MAX_VALUE)))
+                        .executes(context -> withMap(context.get(NAME),
+                                map -> objects(map, context.getOr(LAYER, null))))));
+        root.then(literal("tile", "The tile of each tile layer at a cell: its type, tile set, tile and orientation,"
+                        + " its properties and zones")
+                .then(mapArgument()
+                        .then(argument("x", integer(0, Integer.MAX_VALUE), "Column of the cell, from the left")
+                                .then(argument("y", integer(0, Integer.MAX_VALUE), "Row of the cell, from the top")
+                                        .executes(context -> withMap(context.get(NAME),
+                                                map -> tile(map, context.get("x"), context.get("y"))))))));
+    }
+
+    private CommandNode mapArgument() {
+        return argument(NAME, suggest(this::names), "Name of the TileMap (its file without extension)");
+    }
+
+    private interface MapAction {
+        CommandResult run(TileMap map);
+    }
+
+    private List<String> names() {
+        try {
+            return resources.get().getResourceNames(TileMap.class);
+        } catch (RuntimeException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    private CommandResult withMap(String name, MapAction action) {
+        TileMap map;
+        try {
+            map = resources.get().getResource(TileMap.class, name);
+        } catch (IllegalStateException e) {
+            // No loader of TileMap registered: the message names it
+            return CommandResult.error(e.getMessage());
+        }
+        if (map == null)
+            return CommandResult.error("No TileMap named " + name);
+        if (map.hasFailed())
+            return CommandResult.error("TileMap " + name + " failed to load (see the log): its users get the fallback");
+        if (!map.isLoaded())
+            return CommandResult.error("TileMap " + name + " is not loaded" + (map.isReferenced()
+                    ? " yet (loading)" : " (no batch loads it)"));
+        return action.run(map);
+    }
+
+    // ---- info ----
+
+    private static CommandResult info(TileMap map) {
+        TileSetAtlas atlas = map.tileSetAtlas();
+        StringBuilder message = new StringBuilder("Map ").append(map.getDataName()).append(": ")
+                .append(map.mapWidth()).append(" x ").append(map.mapHeight()).append(" tiles of ")
+                .append(map.tileWidth()).append(" x ").append(map.tileHeight()).append(", ")
+                .append(map.layers().size()).append(" layers, ").append(map.slices().size()).append(" slices, ")
+                .append(atlas.getNumberTileset()).append(" tile sets drawn, ").append(map.objectCount())
+                .append(" objects");
+        if (!map.properties().className().isEmpty())
+            message.append(", class ").append(map.properties().className());
+
+        JSONArray layers = new JSONArray();
+        for (MapLayer layer : map.layers()) {
+            message.append("\nlayer ").append(layer.index()).append(": ").append(kind(layer)).append(' ')
+                    .append(layer.name().isEmpty() ? "(no name)" : layer.name()).append(" (id ").append(layer.id())
+                    .append(')');
+            if (layer instanceof ObjectLayer)
+                message.append(": ").append(((ObjectLayer) layer).objects().size()).append(" objects");
+            if (!layer.isVisible())
+                message.append(", hidden");
+            layers.put(describe(layer));
+        }
+
+        JSONArray slices = new JSONArray();
+        for (TileMapSlice slice : map.slices()) {
+            message.append('\n').append(slice);
+            slices.put(new JSONObject().put("index", slice.index())
+                    .put("tileLayers", new JSONArray().put(slice.firstTileLayer()).put(slice.lastTileLayer()))
+                    .put("layers", new JSONArray().put(slice.firstLayerIndex()).put(slice.lastLayerIndex())));
+        }
+
+        JSONArray tileSets = new JSONArray();
+        for (int i = 0; i < atlas.getNumberTileset(); ++i) {
+            TileSet tileSet = atlas.getTileSet(i);
+            message.append("\ntile set ").append(tileSet.getDataName()).append(" from id ").append(atlas.getStartId(i));
+            tileSets.put(new JSONObject().put("name", tileSet.getDataName()).put("startId", atlas.getStartId(i))
+                    .put("texture", tileSet.texture()));
+        }
+
+        JSONObject data = new JSONObject()
+                .put("name", map.getDataName())
+                .put("size", new JSONArray().put(map.mapWidth()).put(map.mapHeight()))
+                .put("tileSize", new JSONArray().put(map.tileWidth()).put(map.tileHeight()))
+                .put("layers", layers)
+                .put("slices", slices)
+                .put("tileSets", tileSets)
+                .put("objects", map.objectCount())
+                .put("class", map.properties().className())
+                .put("properties", values(map.properties()));
+        return CommandResult.ok(message.toString(), data);
+    }
+
+    // The values of properties, name -> {type, value}: the class goes in the "class" of the element
+    private static JSONObject values(MapProperties properties) {
+        return properties.toJSON().getJSONObject("properties");
+    }
+
+    private static String kind(MapLayer layer) {
+        if (layer instanceof TileLayer)
+            return "tiles";
+        return layer instanceof ObjectLayer ? "objects" : layer.getClass().getSimpleName();
+    }
+
+    private static JSONObject describe(MapLayer layer) {
+        JSONObject json = new JSONObject()
+                .put("index", layer.index())
+                .put("id", layer.id())
+                .put("name", layer.name())
+                .put("kind", kind(layer))
+                .put("class", layer.className())
+                .put("visible", layer.isVisible())
+                .put("opacity", layer.opacity())
+                .put("offset", new JSONArray().put(layer.offsetX()).put(layer.offsetY()))
+                .put("properties", values(layer.properties()));
+        if (layer instanceof TileLayer)
+            json.put("tileLayer", ((TileLayer) layer).tileLayerNumber());
+        if (layer instanceof ObjectLayer)
+            json.put("objects", ((ObjectLayer) layer).objects().size());
+        return json;
+    }
+
+    // ---- objects ----
+
+    private static CommandResult objects(TileMap map, Integer layerId) {
+        StringBuilder message = new StringBuilder();
+        JSONArray objects = new JSONArray();
+        int count = 0;
+        boolean layerFound = false;
+        for (MapLayer layer : map.layers()) {
+            if (!(layer instanceof ObjectLayer) || (layerId != null && layer.id() != layerId))
+                continue;
+            layerFound = true;
+            for (MapObject object : ((ObjectLayer) layer).objects()) {
+                ++count;
+                message.append('\n').append(object);
+                objects.put(describe(object, layer));
+            }
+        }
+        if (layerId != null && !layerFound)
+            return CommandResult.error("No object layer of id " + layerId + " in " + map.getDataName());
+
+        String head = "Map " + map.getDataName() + ": " + count + " objects"
+                + (layerId == null ? "" : " in the layer " + layerId);
+        return CommandResult.ok(head + message, new JSONObject().put("name", map.getDataName()).put("objects", objects));
+    }
+
+    private static JSONObject describe(MapObject object, MapLayer layer) {
+        JSONObject json = new JSONObject()
+                .put("id", object.id())
+                .put("name", object.name())
+                .put("class", object.className())
+                .put("shape", object.shape().name())
+                .put("layer", layer.id())
+                .put("box", new JSONArray().put(object.x()).put(object.y()).put(object.width()).put(object.height()))
+                .put("rotation", object.rotation())
+                .put("visible", object.isVisible())
+                .put("properties", values(object.properties()));
+        if (object.tileSet() != null)
+            json.put("tile", new JSONObject().put("tileSet", object.tileSet().getDataName())
+                    .put("tile", object.tileId()).put("orientation", object.tileOrientation()));
+        return json;
+    }
+
+    // ---- tile ----
+
+    private static CommandResult tile(TileMap map, int x, int y) {
+        if (x >= map.mapWidth() || y >= map.mapHeight())
+            return CommandResult.error("Cell " + x + ", " + y + " outside the map " + map.getDataName() + " of "
+                    + map.mapWidth() + " x " + map.mapHeight());
+
+        TileSetAtlas atlas = map.tileSetAtlas();
+        StringBuilder message = new StringBuilder("Map ").append(map.getDataName()).append(", cell ").append(x)
+                .append(", ").append(y).append(':');
+        JSONArray tiles = new JSONArray();
+        for (int layer = 0; layer < map.tileLayerCount(); ++layer) {
+            TileLayer tileLayer = map.tileLayer(layer);
+            int type = map.getTileType(layer, x, y);
+            message.append("\nlayer ").append(layer).append(' ').append(tileLayer.name()).append(": ");
+            JSONObject json = new JSONObject().put("tileLayer", layer).put("name", tileLayer.name()).put("type", type);
+            int index = atlas.getTileSetIndexRelatedTo(type);
+            if (type < 0 || index < 0) {
+                message.append(type < 0 ? "empty" : "type " + type + " of no tile set");
+                tiles.put(json);
+                continue;
+            }
+
+            TileSet tileSet = atlas.getTileSet(index);
+            int raw = type - atlas.getStartId(index);
+            int tile = tileSet.getConvertedId(raw);
+            int orientation = tileSet.getTileOrientation(raw);
+            List<TileShape> zones = map.tileShapesOfType(type);
+            message.append("tile ").append(tile).append(" of ").append(tileSet.getDataName());
+            if (orientation != 0)
+                message.append(", orientation ").append(orientation);
+            if (!map.tilePropertiesOfType(type).isEmpty() || !map.tilePropertiesOfType(type).className().isEmpty())
+                message.append(", ").append(map.tilePropertiesOfType(type));
+            if (!zones.isEmpty())
+                message.append(", ").append(zones.size()).append(" zones");
+
+            JSONArray shapes = new JSONArray();
+            for (TileShape zone : zones)
+                shapes.put(new JSONObject().put("name", zone.name()).put("shape", zone.shape().name())
+                        .put("box", new JSONArray().put(zone.x()).put(zone.y()).put(zone.width()).put(zone.height())));
+            tiles.put(json.put("tileSet", tileSet.getDataName()).put("tile", tile).put("orientation", orientation)
+                    .put("class", map.tilePropertiesOfType(type).className())
+                    .put("properties", values(map.tilePropertiesOfType(type))).put("zones", shapes));
+        }
+        return CommandResult.ok(message.toString(), new JSONObject().put("name", map.getDataName())
+                .put("cell", new JSONArray().put(x).put(y)).put("tiles", tiles));
+    }
+}

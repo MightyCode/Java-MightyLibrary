@@ -21,9 +21,10 @@ import org.joml.Vector4fc;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Draws the layers of one category of a tile map in one mesh, only the tiles in view. An animated tile rewrites only
+ * Draws the layers of one category or one slice of a tile map in one mesh, only the tiles in view. An animated tile rewrites only
  * its texture coordinates; a tile changed by the code rebuilds the mesh at the next update.
  */
 public final class TileMapRenderer extends MeshRenderer {
@@ -117,7 +118,10 @@ public final class TileMapRenderer extends MeshRenderer {
     private Texture atlasTexture;
     private Vector2i[] tileSetsNumber;
     private TileSetAtlas tileSetAtlas;
+    // The category of layers it draws, or null for a slice
     private final String layerCategory;
+    // The slice it draws (TileMap.slices()), -1 for a category
+    private final int sliceIndex;
     private final List<AnimatedTile> animatedTiles;
 
     private Vector2i tileSize;
@@ -140,8 +144,25 @@ public final class TileMapRenderer extends MeshRenderer {
     private final Vector4f viewBox = new Vector4f();
     private final int[] visibleRange = new int[4];
 
+    /** Draws the layers of a category of the map (TileMap.getLayersCategories()). */
     public TileMapRenderer(String shaderName, boolean willChange, String layerCategory) {
+        this(shaderName, willChange, Objects.requireNonNull(layerCategory, "layerCategory"), -1);
+    }
+
+    /**
+     * Draws a slice of the map (TileMap.slices()): its visible tile layers. A slice the map does not have (after a
+     * reload that removed it) draws nothing.
+     * @param willChange true if the tiles of the map change often (dynamic buffers)
+     */
+    public static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
+        if (sliceIndex < 0)
+            throw new IllegalArgumentException("slice " + sliceIndex);
+        return new TileMapRenderer(shaderName, willChange, null, sliceIndex);
+    }
+
+    private TileMapRenderer(String shaderName, boolean willChange, String layerCategory, int sliceIndex) {
         super(shaderName, true);
+        this.sliceIndex = sliceIndex;
 
         // Null let renderer's old setting for text
         this.reference = EDirection.LeftUp;
@@ -225,7 +246,9 @@ public final class TileMapRenderer extends MeshRenderer {
             }
         }
 
-        tileSize = tileSetAtlas.getTileSize();
+        // Without tile set drawn (objects only): the tiles of the map, none drawn
+        tileSize = tileSetAtlas.getNumberTileset() > 0 ? tileSetAtlas.getTileSize()
+                : new Vector2i(tilemap.tileWidth(), tilemap.tileHeight());
         realMapSize = tilemap.getMapSize().mul(tileSize, new Vector2i());
     }
 
@@ -233,7 +256,28 @@ public final class TileMapRenderer extends MeshRenderer {
         // Local: the position goes through the model matrix
         ReferenceOffset(reference, realMapSize, referenceOffset);
 
-        int tileNumber = tilemap.numberOfNonEmptyTile(layerCategory);
+        int layerIndexFrom, layerIndexTo;
+        if (layerCategory != null) {
+            layerIndexFrom = tilemap.getLayerCategoryFrom(layerCategory);
+            layerIndexTo = tilemap.getLayerCategoryTo(layerCategory);
+        } else if (sliceIndex < tilemap.slices().size()) {
+            TileMapSlice slice = tilemap.slices().get(sliceIndex);
+            layerIndexFrom = slice.firstTileLayer();
+            layerIndexTo = slice.lastTileLayer();
+        } else {
+            layerIndexFrom = 0;
+            layerIndexTo = -1;
+        }
+
+        int tileNumber = 0;
+        for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
+            if (!tilemap.tileLayer(layer).isVisible())
+                continue;
+            for (int y = 0; y < tilemap.mapHeight(); ++y)
+                for (int x = 0; x < tilemap.mapWidth(); ++x)
+                    if (tilemap.getTileType(layer, x, y) >= 0)
+                        ++tileNumber;
+        }
         int tileCount = 0;
 
         tilesIndices = new int[tileNumber * 6];
@@ -245,9 +289,6 @@ public final class TileMapRenderer extends MeshRenderer {
         int rawTileType;
         int tileType;
 
-        int layerIndexFrom = tilemap.getLayerCategoryFrom(layerCategory);
-        int layerIndexTo = tilemap.getLayerCategoryTo(layerCategory);
-
         builtLayers = java.lang.Math.max(0, layerIndexTo - layerIndexFrom + 1);
         builtRows = tilemap.mapHeight();
         builtColumns = tilemap.mapWidth();
@@ -258,11 +299,12 @@ public final class TileMapRenderer extends MeshRenderer {
             animatedTile.clearConcernedTiles();
 
         for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
+            // An invisible layer: its rows empty
+            boolean visible = tilemap.tileLayer(layer).isVisible();
             for (int y = 0; y < tilemap.mapHeight(); ++y) {
                 rowStarts[(layer - layerIndexFrom) * builtRows + y] = tileCount;
-                for (int x = 0; x < tilemap.mapWidth(); ++x) {
-                    // The layer in its category (getTileType counts from the first layer of the category)
-                    rawTileType = tilemap.getTileType(layerCategory, layer - layerIndexFrom, x, y);
+                for (int x = 0; visible && x < tilemap.mapWidth(); ++x) {
+                    rawTileType = tilemap.getTileType(layer, x, y);
 
                     if (rawTileType < 0)
                         continue;

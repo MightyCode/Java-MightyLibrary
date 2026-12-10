@@ -41,6 +41,11 @@ the positions afterward: [[api:ArcadeBody#x|x()]] and [[api:ArcadeBody#y|y()]] i
 next step sees it. A level drawn in a [[api:TileMap]] uses [[api:TileMapArcadeGrid]] instead: it reads one layer of
 the map directly, and a function of yours gives the kind of each tile number.
 
+A tile does not have to block as a whole: [[api:ArrayArcadeGrid#setBoxes|setBoxes]] gives a cell one or more boxes in
+whole pixels (a half tile, a quarter, a thin one-way plank), and only they block. A map made with Tiled gets them from
+the collision zones of its tiles with [[api:TileMapArcadeGrid#ofTileRule|ofTileRule]], see
+[Tiled maps](tiled-maps.md).
+
 A *one-way* tile blocks only a body that comes down on its top: the player jumps through it from below and lands on
 it. [[api:ArcadeBody#dropThrough|dropThrough()]] lets a body fall through the one-way tile or body it stands on
 (Down on a platform).
@@ -142,4 +147,5 @@ that turn are not part of the arcade physics today.
 
 - [Pixel-perfect display](pixel-perfect-display.md): the units and the pixel.
 - [Follow camera](follow-camera.md): a camera that follows the player.
+- [Tiled maps](tiled-maps.md): the grid read from a map, with the boxes of its partial tiles.
 - [Reference of the commands](../reference/commands.md): `physics` in full.

@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
 import io.github.mightycode.mightylib.resources.data.JSONLoader;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
+import io.github.mightycode.mightylib.resources.map.TextTileSetReader;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
@@ -46,6 +48,17 @@ public final class LibraryLoaders {
         loaders.add(new CubeMapLoader());
         loaders.add(new SVGDataLoader());
         return loaders;
+    }
+
+    /**
+     * New instances of the readers of the library, registered by the plugin of the engine: the text formats of the
+     * engine for the tile maps (.tilemap) and the tile sets (.tileset).
+     */
+    public static List<IResourceReader<?>> readers() {
+        List<IResourceReader<?>> readers = new ArrayList<>();
+        readers.add(new TextTileSetReader());
+        readers.add(new TextTileMapReader());
+        return readers;
     }
 
     /**

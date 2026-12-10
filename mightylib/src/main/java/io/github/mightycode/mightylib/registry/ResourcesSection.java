@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.source.ClasspathSource;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
@@ -13,7 +14,8 @@ import java.util.Objects;
  * The engine registers the mandatory ones; the game adds those it uses (LibraryLoaders.all() for every optional loader
  * of the library) and its own.
  * And the sources of the files (ResourceSources): the engine's, then the folder of the game, then those of the plugins
- * in their order.
+ * in their order. And the readers of the files of some types by extension (IResourceReader: tile maps, tile sets),
+ * whatever the namespace: the engine registers those of the library.
  */
 public final class ResourcesSection {
     // Prefix of the classpath source of a plugin, followed by its namespace (unique: one jar holds it)
@@ -79,6 +81,31 @@ public final class ResourcesSection {
         registrations.checkOpen();
         Objects.requireNonNull(loader, "loader");
         registrations.loaders.replace(plugin, loader.getType(), loader);
+        return this;
+    }
+
+    /**
+     * Adds a reader of the files of a type of data, for each of its extensions.
+     * @throws IllegalStateException if a reader of one of its extensions for this type is registered (the message
+     *                               names both plugins)
+     */
+    public ResourcesSection reader(IResourceReader<?> reader) {
+        registrations.checkOpen();
+        Objects.requireNonNull(reader, "reader");
+        for (String extension : reader.extensions())
+            registrations.readers.register(plugin, new Registrations.ReaderKey(reader.type(), extension), reader);
+        return this;
+    }
+
+    /**
+     * Replaces the readers of each extension of this reader registered by previous plugins (the engine included).
+     * @throws IllegalStateException if no reader of one of its extensions for this type is registered
+     */
+    public ResourcesSection replaceReader(IResourceReader<?> reader) {
+        registrations.checkOpen();
+        Objects.requireNonNull(reader, "reader");
+        for (String extension : reader.extensions())
+            registrations.readers.replace(plugin, new Registrations.ReaderKey(reader.type(), extension), reader);
         return this;
     }
 }

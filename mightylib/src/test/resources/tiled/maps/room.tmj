@@ -1,0 +1,228 @@
+{
+ "compressionlevel": -1,
+ "height": 3,
+ "infinite": false,
+ "layers": [
+  {
+   "height": 3,
+   "id": 1,
+   "name": "Background",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 4,
+   "x": 0,
+   "y": 0,
+   "data": [
+    1,
+    2,
+    0,
+    0,
+    2147483650,
+    1073741826,
+    2684354562,
+    0,
+    3,
+    0,
+    0,
+    8
+   ]
+  },
+  {
+   "height": 3,
+   "id": 2,
+   "name": "Background",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": false,
+   "width": 4,
+   "x": 0,
+   "y": 0,
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    6,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Middle",
+   "type": "group",
+   "opacity": 0.5,
+   "offsetx": 4,
+   "offsety": 0,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "layers": [
+    {
+     "draworder": "topdown",
+     "id": 3,
+     "name": "Objects",
+     "opacity": 1,
+     "type": "objectgroup",
+     "visible": true,
+     "x": 0,
+     "y": 0,
+     "class": "Actors",
+     "objects": [
+      {
+       "id": 1,
+       "template": "../templates/spawner.tj",
+       "x": 16,
+       "y": 48
+      },
+      {
+       "id": 2,
+       "name": "exit",
+       "type": "Door",
+       "x": -8,
+       "y": 8,
+       "width": 3.625,
+       "height": 32,
+       "rotation": 0,
+       "visible": true,
+       "properties": [
+        {
+         "name": "Target",
+         "type": "object",
+         "value": 1
+        }
+       ]
+      },
+      {
+       "id": 3,
+       "name": "light",
+       "point": true,
+       "x": 40,
+       "y": 8,
+       "width": 0,
+       "height": 0,
+       "rotation": 0,
+       "type": "",
+       "visible": true
+      },
+      {
+       "id": 4,
+       "polygon": [
+        {
+         "x": 0,
+         "y": 0
+        },
+        {
+         "x": 16,
+         "y": 0
+        },
+        {
+         "x": 8,
+         "y": -8
+        }
+       ],
+       "x": 32,
+       "y": 40,
+       "width": 0,
+       "height": 0,
+       "rotation": 0,
+       "type": "",
+       "visible": true,
+       "name": "roof"
+      },
+      {
+       "id": 5,
+       "gid": 2147483658,
+       "x": 48,
+       "y": 32,
+       "width": 16,
+       "height": 16,
+       "rotation": 0,
+       "type": "",
+       "visible": false,
+       "name": "icon"
+      },
+      {
+       "id": 6,
+       "text": {
+        "text": "hello",
+        "wrap": true
+       },
+       "x": 0,
+       "y": 0,
+       "width": 30,
+       "height": 10,
+       "rotation": 0,
+       "type": "",
+       "visible": true,
+       "name": "label"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "height": 3,
+   "id": 5,
+   "name": "Foreground",
+   "opacity": 1,
+   "type": "tilelayer",
+   "visible": true,
+   "width": 4,
+   "x": 0,
+   "y": 0,
+   "encoding": "base64",
+   "compression": "zlib",
+   "data": "eJxjYiAeMDEwHAAAAVgAxQ=="
+  },
+  {
+   "id": 7,
+   "name": "Sky",
+   "type": "imagelayer",
+   "image": "../textures/sky.png",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 10,
+ "nextobjectid": 20,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "../tilesets/blocks.tsj"
+  },
+  {
+   "firstgid": 9,
+   "source": "../tilesets/icons.tsj"
+  }
+ ],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 4,
+ "class": "Room",
+ "properties": [
+  {
+   "name": "Name",
+   "type": "string",
+   "value": "Room"
+  },
+  {
+   "name": "Spawn",
+   "type": "object",
+   "value": 1
+  }
+ ]
+}

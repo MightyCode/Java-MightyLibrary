@@ -38,6 +38,8 @@ final class ArcadeSolver {
 
     // What refused the last move of an actor: a body, or the cell (blockingColumn, blockingRow) when null
     private ArcadeBody blockingBody;
+    // A box of a cell of the grid, read by the grid (left, top, width, height)
+    private final int[] box = new int[4];
     private int blockingColumn;
     private int blockingRow;
 
@@ -607,7 +609,7 @@ final class ArcadeSolver {
         body.dropBodyCount = kept;
     }
 
-    // Whether a one-way cell starts just under the bottom of the body
+    // Whether a one-way cell (or a one-way box) starts just under the bottom of the body
     private boolean oneWayCellUnder(ArcadeBody body) {
         IArcadeGrid cells = grid;
         if (cells == null)
@@ -615,14 +617,17 @@ final class ArcadeSolver {
 
         int size = cells.cellSize();
         int entered = body.y + body.height - cells.originY();
-        if (Math.floorMod(entered, size) != 0)
+        boolean boxes = cells.hasBoxes();
+        if (!boxes && Math.floorMod(entered, size) != 0)
             return false;
 
         int row = Math.floorDiv(entered, size);
+        int local = Math.floorMod(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
         for (int column = firstColumn; column <= lastColumn; ++column) {
-            if (cells.cell(column, row) == EArcadeCell.ONE_WAY)
+            if (cells.cell(column, row) == EArcadeCell.ONE_WAY
+                    && entersCell(cells, column, row, Y, 1, local, body.x, body.x + body.width - 1))
                 return true;
         }
         return false;
@@ -630,41 +635,77 @@ final class ArcadeSolver {
 
     // ---- Grid ----
 
-    // Whether a cell of the grid blocks a move of the body by one pixel. A cell blocks only the pixel that enters it.
-    // A one-way cell blocks only a body that goes down onto its top, unless the body drops through that line.
+    // Whether a cell of the grid blocks a move of the body by one pixel. A cell (or a box of a cell) blocks only the
+    // pixel that enters it. A one-way cell blocks only a body that goes down onto its top, unless the body drops
+    // through that line.
     private boolean gridBlocks(ArcadeBody body, int axis, int sign) {
         IArcadeGrid cells = grid;
         if (cells == null)
             return false;
 
         int size = cells.cellSize();
+        boolean boxes = cells.hasBoxes();
         if (axis == X) {
             int entered = (sign > 0 ? body.x + body.width : body.x - 1) - cells.originX();
-            if (Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
+            if (!boxes && Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
                 return false;
 
             int column = Math.floorDiv(entered, size);
+            int local = Math.floorMod(entered, size);
             int firstRow = Math.floorDiv(body.y - cells.originY(), size);
             int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size);
             for (int row = firstRow; row <= lastRow; ++row) {
-                if (cells.cell(column, row) == EArcadeCell.SOLID)
+                if (cells.cell(column, row) == EArcadeCell.SOLID
+                        && entersCell(cells, column, row, X, sign, local, body.y, body.y + body.height - 1))
                     return blockedBy(column, row);
             }
             return false;
         }
 
         int entered = (sign > 0 ? body.y + body.height : body.y - 1) - cells.originY();
-        if (Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
+        if (!boxes && Math.floorMod(sign > 0 ? entered : entered + 1, size) != 0)
             return false;
 
         int row = Math.floorDiv(entered, size);
+        int local = Math.floorMod(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
         boolean oneWayBlocks = sign > 0 && !(body.dropGrid && body.y + body.height == body.dropLine);
         for (int column = firstColumn; column <= lastColumn; ++column) {
             EArcadeCell kind = cells.cell(column, row);
-            if (kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
+            if ((kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))
+                    && entersCell(cells, column, row, Y, sign, local, body.x, body.x + body.width - 1))
                 return blockedBy(column, row);
+        }
+        return false;
+    }
+
+    /*
+     * Whether the pixel line entered (local: its place in the cell along the axis) enters the cell or one of its boxes,
+     * on its side for this direction, where it meets the body across the axis (from first to last, physics pixels).
+     * The whole cell: entered by its first pixel only.
+     */
+    private boolean entersCell(IArcadeGrid cells, int column, int row, int axis, int sign, int local, int first,
+                               int last) {
+        int size = cells.cellSize();
+        int count = cells.hasBoxes() ? cells.boxCount(column, row) : 0;
+        if (count <= 0)
+            return local == (sign > 0 ? 0 : size - 1);
+
+        // Across the axis: the cell starts at this pixel
+        int across = axis == X ? cells.originY() + row * size : cells.originX() + column * size;
+        for (int i = 0; i < count; ++i) {
+            cells.box(column, row, i, box);
+            int start = axis == X ? box[0] : box[1];
+            int length = axis == X ? box[2] : box[3];
+            int side = sign > 0 ? start : start + length - 1;
+            if (local != side)
+                continue;
+
+            int acrossStart = across + (axis == X ? box[1] : box[0]);
+            int acrossEnd = acrossStart + (axis == X ? box[3] : box[2]) - 1;
+            if (acrossStart <= last && acrossEnd >= first)
+                return true;
         }
         return false;
     }

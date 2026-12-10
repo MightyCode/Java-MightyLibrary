@@ -19,4 +19,9 @@ public final class DataTypeTestAccess {
     public static void describeDetails(DataType data, JSONObject details) {
         data.describeDetails(details);
     }
+
+    // The dependencies the data declared
+    public static java.util.List<DataType> dependencies(DataType data) {
+        return data.getDependencies();
+    }
 }

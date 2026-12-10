@@ -5,13 +5,22 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.apiguardian.api.API;
 import org.joml.Vector2i;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
- * A tile map as a resource: layers of tiles over tile sets, changed by the code tile by tile (each change raises its
- * version).
+ * A tile map as a resource: its layers in drawing order ({@link #layers()}, the back ones first), of tiles over tile
+ * sets ({@link TileLayer}, changed by the code tile by tile, each change raising its version) or of objects
+ * ({@link ObjectLayer}, read only), and its properties. The tile layers are numbered among themselves (the layer number
+ * of getTileType and setTileType); the categories of the engine's format are named ranges of them.
  */
 public final class TileMap extends SingleSourceDataType {
     // Increased at each tile changed and at each reload (main thread): readers compare it to the version they used
@@ -24,6 +33,15 @@ public final class TileMap extends SingleSourceDataType {
     private final TileSetAtlas tileSetAtlas;
 
     private TileLayer[] layers;
+    // Every layer in drawing order (tile layers and object layers), unmodifiable
+    private List<MapLayer> allLayers = Collections.emptyList();
+    // The slices of the tile layers between the other layers, unmodifiable
+    private List<TileMapSlice> slices = Collections.emptyList();
+    // The objects of every object layer by id
+    private Map<Integer, MapObject> objects = new HashMap<>();
+    private MapProperties properties = MapProperties.EMPTY;
+    // Size of a tile of the map in pixels, (0, 0) when the reader does not give it: the one of the first tile set
+    private final Vector2i tileSize = new Vector2i();
 
     private String[] layersCategories;
     private HashMap<String, Integer> layersCategoriesFrom;
@@ -88,6 +106,26 @@ public final class TileMap extends SingleSourceDataType {
         other.layersCategories = layersCategories;
         layersCategories = otherCategories;
 
+        List<MapLayer> otherAllLayers = other.allLayers;
+        other.allLayers = allLayers;
+        allLayers = otherAllLayers;
+
+        List<TileMapSlice> otherSlices = other.slices;
+        other.slices = slices;
+        slices = otherSlices;
+
+        Map<Integer, MapObject> otherObjects = other.objects;
+        other.objects = objects;
+        objects = otherObjects;
+
+        MapProperties otherProperties = other.properties;
+        other.properties = properties;
+        properties = otherProperties;
+
+        int tileWidth = tileSize.x, tileHeight = tileSize.y;
+        tileSize.set(other.tileSize);
+        other.tileSize.set(tileWidth, tileHeight);
+
         HashMap<String, Integer> otherFrom = other.layersCategoriesFrom, otherTo = other.layersCategoriesTo;
         other.layersCategoriesFrom = layersCategoriesFrom;
         other.layersCategoriesTo = layersCategoriesTo;
@@ -106,9 +144,23 @@ public final class TileMap extends SingleSourceDataType {
         tileSetAtlas.addTileSet(tileset, startId);
     }
 
+    /**
+     * A tile set whose tiles the map does not draw (objects of tiles only): a dependency of the map, not in its atlas.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void addObjectTileset(TileSet tileset) {
+        addDependency(tileset);
+    }
+
+    /**
+     * The tile layers of the engine's format, every one a layer of the map in this order, grouped by category: each
+     * category from its first layer to the first layer of the next one.
+     * @param layersCategories null or empty: one category, TileLayer.DEFAULT_CATEGORY_NAME
+     */
     public void setInformation(Vector2i mapSize, TileLayer[] layers, String[] layersCategories, int[] layersCategoriesBeginIndex) {
         this.mapSize.set(mapSize);
         this.layers = layers.clone();
+        placeLayers(Arrays.asList(this.layers));
 
         if (layersCategories == null || layersCategories.length == 0){
             this.layersCategories = new String[]{TileLayer.DEFAULT_CATEGORY_NAME};
@@ -130,6 +182,186 @@ public final class TileMap extends SingleSourceDataType {
         }
     }
 
+
+    /**
+     * Every layer of the map in drawing order, tiles and objects; the tile layers in one category,
+     * TileLayer.DEFAULT_CATEGORY_NAME. The object ids must be unique in the map.
+     * @throws IllegalArgumentException if two objects have the same id
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setLayers(Vector2i mapSize, List<? extends MapLayer> ordered) {
+        List<TileLayer> tileLayers = new ArrayList<>();
+        for (MapLayer layer : ordered) {
+            if (layer instanceof TileLayer)
+                tileLayers.add((TileLayer) layer);
+        }
+
+        setInformation(mapSize, tileLayers.toArray(new TileLayer[0]), null, null);
+        placeLayers(ordered);
+    }
+
+    // The order of the layers, their numbers, the slices, the objects by id
+    private void placeLayers(List<? extends MapLayer> ordered) {
+        Map<Integer, MapObject> byId = new HashMap<>();
+        List<TileMapSlice> cut = new ArrayList<>();
+        int tileLayerNumber = 0;
+        // The open slice: its first tile layer and its first place, -1 when none
+        int sliceFirstTile = -1, sliceFirstIndex = -1;
+        for (int index = 0; index < ordered.size(); ++index) {
+            MapLayer layer = ordered.get(index);
+            layer.setIndex(index);
+            if (layer instanceof TileLayer) {
+                if (sliceFirstTile < 0) {
+                    sliceFirstTile = tileLayerNumber;
+                    sliceFirstIndex = index;
+                }
+                ((TileLayer) layer).setTileLayerNumber(tileLayerNumber++);
+                continue;
+            }
+
+            if (sliceFirstTile >= 0) {
+                cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex, index - 1));
+                sliceFirstTile = -1;
+            }
+            if (layer instanceof ObjectLayer) {
+                for (MapObject object : ((ObjectLayer) layer).objects()) {
+                    if (byId.putIfAbsent(object.id(), object) != null)
+                        throw new IllegalArgumentException("Two objects of id " + object.id() + " in the map "
+                                + getDataName());
+                }
+            }
+        }
+
+        if (sliceFirstTile >= 0)
+            cut.add(new TileMapSlice(cut.size(), sliceFirstTile, tileLayerNumber - 1, sliceFirstIndex,
+                    ordered.size() - 1));
+
+        allLayers = Collections.unmodifiableList(new ArrayList<>(ordered));
+        slices = Collections.unmodifiableList(cut);
+        objects = byId;
+    }
+
+    // The properties of the map, their class (properties.className()) being the class of the map
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setProperties(MapProperties properties) {
+        this.properties = Objects.requireNonNull(properties, "properties");
+    }
+
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapProperties properties() {
+        return properties;
+    }
+
+    // The size of a tile of the map in pixels, when its file gives it (else the one of its first tile set)
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setTileSize(int width, int height) {
+        tileSize.set(width, height);
+    }
+
+    // In pixels: the one the file gives, else the one of the first tile set, 0 without tile set
+    @API(status = API.Status.EXPERIMENTAL)
+    public int tileWidth() {
+        if (tileSize.x > 0 || tileSetAtlas.getNumberTileset() == 0)
+            return tileSize.x;
+        return tileSetAtlas.getTileSize().x;
+    }
+
+    @API(status = API.Status.EXPERIMENTAL)
+    public int tileHeight() {
+        if (tileSize.y > 0 || tileSetAtlas.getNumberTileset() == 0)
+            return tileSize.y;
+        return tileSetAtlas.getTileSize().y;
+    }
+
+    // Every layer in drawing order (the back ones first), tiles and objects; unmodifiable, empty until loaded
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<MapLayer> layers() {
+        return allLayers;
+    }
+
+    /**
+     * The slices of the tile layers, the back ones first: the tile layers in a row between two layers of another kind
+     * (object layers). A map without object layers has one slice. Unmodifiable, empty until loaded; a reload may
+     * change them.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<TileMapSlice> slices() {
+        return slices;
+    }
+
+    // The tile layers (the layer numbers of getTileType)
+    @API(status = API.Status.EXPERIMENTAL)
+    public int tileLayerCount() {
+        return layers == null ? 0 : layers.length;
+    }
+
+    // A tile layer by its number among the tile layers
+    @API(status = API.Status.EXPERIMENTAL)
+    public TileLayer tileLayer(int layerNumber) {
+        return layers[layerNumber];
+    }
+
+    // The object of this id in any object layer, null if none
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapObject object(int id) {
+        return objects.get(id);
+    }
+
+    // The objects of every object layer
+    @API(status = API.Status.EXPERIMENTAL)
+    public int objectCount() {
+        return objects.size();
+    }
+
+    /**
+     * The properties of the tile at this position of a tile layer (its number among the tile layers), EMPTY for an
+     * empty tile or a tile without properties; their class is the class of the tile.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapProperties tileProperties(int layerNumber, int x, int y) {
+        return tilePropertiesOfType(getTileType(layerNumber, x, y));
+    }
+
+    // The properties of a tile type as the layers write it (getTileType), EMPTY for -1 or a tile without properties
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapProperties tilePropertiesOfType(int tileType) {
+        int index = tileSetAtlas.getTileSetIndexRelatedTo(tileType);
+        if (index < 0)
+            return MapProperties.EMPTY;
+
+        TileSet tileSet = tileSetAtlas.getTileSet(index);
+        return tileSet.tileProperties(tileSet.getConvertedId(tileType - tileSetAtlas.getStartId(index)));
+    }
+
+    /**
+     * The zones of the tile at this position of a tile layer, oriented like the tile, in pixels of the tile; empty
+     * for an empty tile or a tile without zones. A new list for an oriented tile.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<TileShape> tileShapes(int layerNumber, int x, int y) {
+        return tileShapesOfType(getTileType(layerNumber, x, y));
+    }
+
+    // The zones of a tile type as the layers write it (getTileType), oriented like it
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<TileShape> tileShapesOfType(int tileType) {
+        int index = tileSetAtlas.getTileSetIndexRelatedTo(tileType);
+        if (index < 0)
+            return Collections.emptyList();
+
+        TileSet tileSet = tileSetAtlas.getTileSet(index);
+        int raw = tileType - tileSetAtlas.getStartId(index);
+        List<TileShape> shapes = tileSet.tileShapes(tileSet.getConvertedId(raw));
+        int orientation = tileSet.getTileOrientation(raw);
+        if (shapes.isEmpty() || orientation == 0)
+            return shapes;
+
+        Vector2i size = tileSet.tileSize();
+        List<TileShape> oriented = new ArrayList<>(shapes.size());
+        for (TileShape shape : shapes)
+            oriented.add(shape.oriented(orientation, size.x, size.y));
+        return oriented;
+    }
 
     public Vector2i getMapSize() { return new Vector2i(mapSize); }
 
@@ -219,6 +451,11 @@ public final class TileMap extends SingleSourceDataType {
     @Override
     public void internUnload() {
         layers = null;
+        allLayers = Collections.emptyList();
+        slices = Collections.emptyList();
+        objects = new HashMap<>();
+        properties = MapProperties.EMPTY;
+        tileSize.set(0, 0);
         tileChanges = 0;
         tileSetAtlas.clear();
         mapSize.x = 0;

@@ -1,0 +1,190 @@
+package io.github.mightycode.mightylib.resources.map.tiled;
+
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// A map of Tiled read into a TileMap: tile sets by gid, encodings, flips, groups, objects; refused cases
+@ExtendWith(BareEngineExtension.class)
+class TiledMapReaderTest {
+    private static final int IDS = TiledTileSets.IDS_PER_TILE;
+    private TiledTestResources files;
+
+    @BeforeEach
+    void setUp() {
+        MainThreadTestAccess.setCurrentAsMain();
+        files = new TiledTestResources(List.of(new TiledProjectLoader(), new TiledTemplateLoader()),
+                new TiledTileSetReader(), new TiledMapReader());
+    }
+
+    private TileMap read(String name) {
+        TileMap map = files.resources.getResource(TileMap.class, name);
+        assertNotNull(map, name);
+        files.tileMaps.initWithFile(map);
+        return map;
+    }
+
+    @Test
+    void layersInTheirOrder() {
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("room"));
+        TileMap room = files.resources.getResource(TileMap.class, "room");
+
+        assertEquals(4, room.mapWidth());
+        assertEquals(3, room.mapHeight());
+        assertEquals(16, room.tileWidth());
+        List<MapLayer> layers = room.layers();
+        assertEquals(4, layers.size(), "the group flattened, the image layer left out");
+        assertEquals(List.of("Background", "Background", "Objects", "Foreground"),
+                List.of(layers.get(0).name(), layers.get(1).name(), layers.get(2).name(), layers.get(3).name()),
+                "two layers of the same name both kept");
+        assertTrue(layers.get(0) instanceof TileLayer && layers.get(2) instanceof ObjectLayer);
+        assertFalse(layers.get(1).isVisible());
+        assertEquals(3, room.tileLayerCount());
+
+        MapLayer objects = layers.get(2);
+        assertEquals("Actors", objects.className());
+        assertEquals(0.5f, objects.opacity(), 1e-6, "the opacity of its group");
+        assertEquals(4f, objects.offsetX(), "the offset of its group");
+
+        assertEquals("Room", room.properties().className());
+        assertEquals("Room", room.properties().getString("Name", ""));
+        assertEquals(1, room.properties().getObject("Spawn", 0));
+
+        assertEquals(2, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("1 image layers"), problems.toString());
+        assertTrue(problems.get(1).message().contains("1 text objects"), problems.toString());
+    }
+
+    @Test
+    void tilesAndTheirOrientations() {
+        TileMap room = read("room");
+        TileLayer back = room.tileLayer(0);
+
+        assertEquals(0, back.getTile(0, 0), "gid 1: the first tile");
+        assertEquals(IDS, back.getTile(1, 0));
+        assertEquals(-1, back.getTile(2, 0), "gid 0: no tile");
+        assertEquals(IDS + 4, back.getTile(0, 1), "flipped horizontally");
+        assertEquals(IDS + 8, back.getTile(1, 1), "flipped vertically");
+        assertEquals(IDS + 1, back.getTile(2, 1), "horizontal and diagonal: a quarter turn clockwise");
+        assertEquals(7 * IDS, back.getTile(3, 2));
+        assertEquals(5 * IDS, room.tileLayer(1).getTile(1, 1), "gid 6");
+
+        TileLayer front = room.tileLayer(2);
+        assertEquals(IDS, front.getTile(0, 0), "base64 and zlib");
+        assertEquals(IDS + 2, front.getTile(3, 2), "both flips: a half turn");
+
+        TileSet blocks = files.resources.getResource(TileSet.class, "blocks");
+        files.tileSets.initWithFile(blocks);
+        // Its texture is not loaded here: its number of tiles given
+        blocks.setTilesNumberAxis(4, 2);
+        assertTrue(room.tileProperties(0, 1, 0).getBool("Collision", false), "the properties of the tile");
+        assertEquals(8f, room.tileShapes(0, 1, 0).get(0).y());
+        assertEquals(0f, room.tileShapes(0, 1, 1).get(0).y(), "the zone of a tile flipped vertically: flipped");
+
+        TileSet icons = files.resources.getResource(TileSet.class, "icons");
+        assertEquals(1, room.tileSetAtlas().getNumberTileset(), "only the tile sets of the tile layers in the atlas");
+        assertSame(blocks, room.tileSetAtlas().getTileSet(0));
+        assertEquals(0, room.tileSetAtlas().getStartId(0));
+        List<?> dependencies = DataTypeTestAccess.dependencies(room);
+        assertTrue(dependencies.contains(blocks) && dependencies.contains(icons), "tile objects only: a dependency");
+    }
+
+    @Test
+    void objects() {
+        TileMap room = read("room");
+        assertEquals(5, room.objectCount(), "the text object left out");
+
+        MapObject spawner = room.object(1);
+        assertEquals(EMapObjectShape.TILE, spawner.shape());
+        assertEquals(32f, spawner.y(), "a tile object from its top left corner");
+        assertSame(files.resources.getResource(TileSet.class, "icons"), spawner.tileSet());
+
+        MapObject exit = room.object(2);
+        assertEquals("Door", exit.className());
+        assertEquals(-8f, exit.x(), "out of the map: kept");
+        assertEquals(3.625f, exit.width(), "a width not made of pixels: kept");
+        assertEquals(1, exit.properties().getObject("Target", 0));
+
+        assertEquals(EMapObjectShape.POINT, room.object(3).shape());
+        MapObject roof = room.object(4);
+        assertEquals(EMapObjectShape.POLYGON, roof.shape());
+        assertEquals(3, roof.pointCount());
+
+        MapObject icon = room.object(5);
+        assertEquals(1, icon.tileId(), "gid 10 of the tile set of first gid 9");
+        assertEquals(4, icon.tileOrientation(), "flipped horizontally");
+        assertFalse(icon.isVisible());
+        assertNull(room.object(6));
+    }
+
+    @Test
+    void encodings() {
+        int[] expected = new int[12];
+        TileLayer csv = read("room").tileLayer(0);
+        for (int i = 0; i < 12; ++i)
+            expected[i] = csv.getTile(i % 4, i / 4);
+
+        for (String name : List.of("plain64", "gzip")) {
+            TileLayer layer = read(name).tileLayer(0);
+            for (int i = 0; i < 12; ++i)
+                assertEquals(expected[i], layer.getTile(i % 4, i / 4), name + " " + i);
+        }
+    }
+
+    @Test
+    void tileSetWrittenInTheMap() {
+        TileMap map = read("embedded");
+        TileSet inline = map.tileSetAtlas().getTileSet(0);
+        assertEquals("embedded#inline", inline.getDataName());
+        assertNull(files.resources.getResource(TileSet.class, "embedded#inline"), "a tile set of the map only");
+        assertEquals("icons", inline.texture());
+        assertEquals(IDS, map.tileLayer(0).getTile(3, 2));
+        assertTrue(map.tileProperties(0, 3, 2).getBool("Collision", false));
+        assertTrue(DataTypeTestAccess.dependencies(map).contains(files.resources.getResource(TextureData.class,
+                "icons")), "its texture: a dependency of the map");
+    }
+
+    @Test
+    void drawingAttributesOfATileLayerWarned() {
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("tinted"));
+        assertEquals(1, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("kept, not drawn"), problems.toString());
+        assertEquals(0xff00ff00, read("tinted").layers().get(0).tintArgb());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "infinite, infinite map",
+            "isometric, isometric map",
+            "zstd, compression zstd",
+            "bomb, more data than the tiles",
+            "short, has 11 tiles",
+            "unknown-gid, gid 50"
+    })
+    void refusedMaps(String name, String reason) {
+        TileMap map = files.resources.getResource(TileMap.class, name);
+        assertNotNull(map, name);
+        ResourceException failure = assertThrows(ResourceException.class, () -> files.tileMaps.initWithFile(map));
+        assertTrue(failure.getMessage().contains("bad/" + name + ".tmj"), failure.getMessage());
+        assertTrue(failure.getMessage().contains(reason), failure.getMessage());
+    }
+}

@@ -3,14 +3,22 @@ package io.github.mightycode.mightylib.resources.map;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import org.apiguardian.api.API;
 import org.joml.Vector2i;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
 /**
- * A tile set as a resource: a texture cut into tiles, with their animations, rotations and flips.
+ * A tile set as a resource: a texture cut into tiles, with their animations, rotations and flips, and for each tile
+ * its properties and zones ({@link TileShape}) when its file gives them.
  */
 public final class TileSet extends SingleSourceDataType {
     private String texture;
@@ -33,6 +41,17 @@ public final class TileSet extends SingleSourceDataType {
             times = new float[frames];
         }
 
+        /**
+         * Sets a frame (for a reader of another format).
+         * @param tileId  the tile shown, as the maps write it (with its orientation bits when the tile set uses them)
+         * @param seconds the duration of the frame, more than 0
+         */
+        @API(status = API.Status.EXPERIMENTAL)
+        public void setFrame(int frame, int tileId, float seconds) {
+            ids[frame] = tileId;
+            times[frame] = seconds;
+        }
+
         public int getReferenceId(){
             return refId;
         }
@@ -51,6 +70,10 @@ public final class TileSet extends SingleSourceDataType {
     }
 
     private Map<Integer, TileAnimation> animations;
+    // Properties (and class) of the tile set, then of each tile that has some, by tile id (without orientation)
+    private MapProperties properties = MapProperties.EMPTY;
+    private Map<Integer, MapProperties> tileProperties = new HashMap<>();
+    private Map<Integer, List<TileShape>> tileShapes = new HashMap<>();
 
     public TileSet(String dataName, String path) {
         super(TYPE_SET_UP.THREAD_CONTEXT, dataName, path);
@@ -94,6 +117,18 @@ public final class TileSet extends SingleSourceDataType {
         Map<Integer, TileAnimation> otherAnimations = other.animations;
         other.animations = animations;
         animations = otherAnimations;
+
+        MapProperties otherProperties = other.properties;
+        other.properties = properties;
+        properties = otherProperties;
+
+        Map<Integer, MapProperties> otherTileProperties = other.tileProperties;
+        other.tileProperties = tileProperties;
+        tileProperties = otherTileProperties;
+
+        Map<Integer, List<TileShape>> otherShapes = other.tileShapes;
+        other.tileShapes = tileShapes;
+        tileShapes = otherShapes;
     }
 
     private static void swap(Vector2i first, Vector2i second) {
@@ -105,6 +140,55 @@ public final class TileSet extends SingleSourceDataType {
     public void setTileParameters(boolean useRotation, boolean useFlip){
         this.useRotation = useRotation;
         this.useFlip = useFlip;
+    }
+
+    // The properties of the tile set (their class: properties.className()), read by its reader
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setProperties(MapProperties properties) {
+        this.properties = Objects.requireNonNull(properties, "properties");
+    }
+
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapProperties properties() {
+        return properties;
+    }
+
+    /**
+     * The properties (their class: properties.className()) and the zones of a tile, read by its reader.
+     * @param tileId the tile without orientation (getConvertedId)
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setTile(int tileId, MapProperties properties, List<TileShape> shapes) {
+        Objects.requireNonNull(properties, "properties");
+        if (properties.isEmpty() && properties.className().isEmpty())
+            tileProperties.remove(tileId);
+        else
+            tileProperties.put(tileId, properties);
+
+        if (shapes.isEmpty())
+            tileShapes.remove(tileId);
+        else
+            tileShapes.put(tileId, Collections.unmodifiableList(new ArrayList<>(shapes)));
+    }
+
+    // The properties of a tile (without orientation), EMPTY if it has none; their class is the class of the tile
+    @API(status = API.Status.EXPERIMENTAL)
+    public MapProperties tileProperties(int tileId) {
+        return tileProperties.getOrDefault(tileId, MapProperties.EMPTY);
+    }
+
+    // The zones of a tile (without orientation), in pixels of the tile, not oriented; empty if it has none
+    @API(status = API.Status.EXPERIMENTAL)
+    public List<TileShape> tileShapes(int tileId) {
+        return tileShapes.getOrDefault(tileId, Collections.emptyList());
+    }
+
+    // The tiles that have properties or zones, without orientation, in no order
+    @API(status = API.Status.EXPERIMENTAL)
+    public Set<Integer> describedTiles() {
+        Set<Integer> ids = new HashSet<>(tileProperties.keySet());
+        ids.addAll(tileShapes.keySet());
+        return ids;
     }
 
     public void addAnimation(int tileId, TileAnimation animation){
@@ -131,6 +215,27 @@ public final class TileSet extends SingleSourceDataType {
         // Unknown texture: the fallback one. The number of tiles is known once the texture is loaded (internLoad)
         textureData = resources().getResourceOrFallback(TextureData.class, texture);
         addDependency(textureData);
+    }
+
+    /**
+     * The texture of the tiles and their size in pixels, from a texture data found by its reader (by path), a
+     * dependency of the tile set.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setTileSize(TextureData texture, Vector2i tileSize) {
+        this.tileSize.set(tileSize);
+        this.texture = texture.getDataName();
+        textureData = texture;
+        addDependency(texture);
+    }
+
+    /**
+     * The number of tiles on each axis, for a tile set that is not a resource (written in a map): a tile set
+     * loaded as a resource counts them from its texture.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public void setTilesNumberAxis(int columns, int rows) {
+        tileNumber.set(columns, rows);
     }
 
     public Vector2i tilesNumberAxis() {
@@ -199,6 +304,43 @@ public final class TileSet extends SingleSourceDataType {
         return id % 4;
     }
 
+    // flip * 4 + rotation of a tile id (0 without them): the orientation TileShape.oriented takes
+    @API(status = API.Status.EXPERIMENTAL)
+    public int getTileOrientation(int id) {
+        return getTileFlip(id) * 4 + getTileRotation(id);
+    }
+
+    /**
+     * The id of a tile with an orientation (flip * 4 + rotation) in this tile set, as the maps write it.
+     * @throws IllegalArgumentException if the tile set does not use the rotation or the flip the orientation needs
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public int getOrientedId(int tileId, int orientation) {
+        int flip = (orientation / 4) % 4, rotation = orientation % 4;
+        if ((rotation != 0 && !useRotation) || (flip != 0 && !useFlip))
+            throw new IllegalArgumentException("The tile set " + getDataName() + " does not use "
+                    + (rotation != 0 && !useRotation ? "rotations" : "flips"));
+
+        if (useRotation && useFlip)
+            return tileId * 16 + flip * 4 + rotation;
+        if (useRotation)
+            return tileId * 4 + rotation;
+        if (useFlip)
+            return tileId * 4 + flip;
+        return tileId;
+    }
+
+    // Whether the tile ids of the maps carry a rotation, a flip
+    @API(status = API.Status.EXPERIMENTAL)
+    public boolean usesRotation() {
+        return useRotation;
+    }
+
+    @API(status = API.Status.EXPERIMENTAL)
+    public boolean usesFlip() {
+        return useFlip;
+    }
+
     @Override
     protected boolean internLoad() {
         if (textureData == null || tileSize.x <= 0 || tileSize.y <= 0)
@@ -216,6 +358,9 @@ public final class TileSet extends SingleSourceDataType {
     protected void internUnload() {
         useRotation = false;
         useFlip = false;
+        properties = MapProperties.EMPTY;
+        tileProperties.clear();
+        tileShapes.clear();
         texture = "error";
         textureData = null;
 

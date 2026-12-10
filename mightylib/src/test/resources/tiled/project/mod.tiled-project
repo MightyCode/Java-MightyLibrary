@@ -1,0 +1,30 @@
+{
+    "propertyTypes": [
+        {
+            "id": 1,
+            "name": "Ground",
+            "type": "class",
+            "useAs": ["tile"],
+            "members": [
+                {
+                    "name": "Friction",
+                    "type": "float",
+                    "value": 0.9
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "name": "Ice",
+            "type": "class",
+            "useAs": ["tile"],
+            "members": [
+                {
+                    "name": "Slippery",
+                    "type": "bool",
+                    "value": true
+                }
+            ]
+        }
+    ]
+}

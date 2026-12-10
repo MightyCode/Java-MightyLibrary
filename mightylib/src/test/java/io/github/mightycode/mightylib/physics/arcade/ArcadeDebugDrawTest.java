@@ -64,6 +64,19 @@ class ArcadeDebugDrawTest {
         world.debugDraw(null);
     }
 
+    // A cell of two boxes: one drawing per box
+    @Test
+    void boxesOfACell() {
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(5, 5, 16).setBoxes(1, 2, EArcadeCell.SOLID, 0, 8, 8, 8, 8, 12, 8, 4)
+                .setBoxes(2, 1, EArcadeCell.ONE_WAY, 0, 0, 16, 4);
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(grid);
+        world.createActor(1, 1, 1, 1);
+        DebugDraw2D draw = draw(true);
+        world.setDebugDrawEnabled(true).debugDraw(draw);
+        // The body, two solid boxes, the top of the one-way box
+        assertEquals(4, draw.size());
+    }
+
     @Test
     void oneWayTopAndArrowToTheGround() {
         ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGravity(0, 60);

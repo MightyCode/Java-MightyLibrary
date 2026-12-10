@@ -89,8 +89,9 @@ public final class TileSetAtlas {
         return tilesets.get(index).tilesNumberAxis();
     }
 
+    // The tile size of the first tile set, (0, 0) without tile set
     public Vector2i getTileSize(){
-        return tilesets.get(0).tileSize();
+        return tilesets.isEmpty() ? new Vector2i() : tilesets.get(0).tileSize();
     }
 
     public TextureDataAtlas getTextureAtlas(){
