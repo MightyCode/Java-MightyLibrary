@@ -143,8 +143,8 @@ public class Platformer extends Scene {
 
     @Override
     public void launch(String[] args) {
+        // Its camera2D() already counts 16 pixels per unit, the value of the project
         setClearColor(0.08f, 0.08f, 0.1f);
-        camera2D().setPixelsPerUnit(PIXELS_PER_UNIT);
 
         world = createWorld();
         player = createPlayer(world);
