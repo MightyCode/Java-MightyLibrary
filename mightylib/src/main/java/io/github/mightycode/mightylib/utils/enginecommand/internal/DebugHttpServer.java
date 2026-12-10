@@ -395,12 +395,19 @@ public final class DebugHttpServer {
             return;
         }
         String logical = path.substring(1);
-        if (logical.endsWith("/") || logical.indexOf('/') < 0)
-            logical = (logical.endsWith("/") ? logical : logical + "/") + "index.html";
-        if (!isSafe(logical)) {
+        if (!isSafe(logical.endsWith("/") ? logical + "index.html" : logical)) {
             refuse(exchange);
             return;
         }
+        if (logical.indexOf('/') < 0) {
+            // A page without its slash: its relative links (tweaks.js) are read from its folder
+            String query = exchange.getRequestURI().getRawQuery();
+            exchange.getResponseHeaders().set("Location", path + "/" + (query == null ? "" : "?" + query));
+            send(exchange, 301, "text/plain", new byte[0]);
+            return;
+        }
+        if (logical.endsWith("/"))
+            logical += "index.html";
         byte[] content;
         try {
             content = pages.read(WEB + logical);

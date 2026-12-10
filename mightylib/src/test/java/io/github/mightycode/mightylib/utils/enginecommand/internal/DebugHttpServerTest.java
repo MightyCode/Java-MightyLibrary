@@ -175,8 +175,11 @@ class DebugHttpServerTest {
         HttpResponse<String> index = get("/?token=" + server.token());
         assertTrue(index.body().contains("href=\"/game/\"") && index.body().contains("href=\"/tweaks/\""),
                 index.body());
-        assertEquals(200, get("/game", DebugHttpServer.TOKEN_HEADER, server.token()).statusCode(),
-                "a page without its slash");
+        HttpResponse<String> withoutSlash = get("/game?token=" + server.token());
+        assertEquals(301, withoutSlash.statusCode(), "a page without its slash: its relative links need it");
+        assertEquals("/game/?token=" + server.token(), withoutSlash.headers().firstValue("Location").orElse(""));
+        assertEquals("/game/", get("/game", DebugHttpServer.TOKEN_HEADER, server.token()).headers()
+                .firstValue("Location").orElse(""));
     }
 
     // Two engines on two ports of 127.0.0.1: the browser sends both cookies to each, each server reads its own
