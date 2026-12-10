@@ -2,7 +2,12 @@ package io.github.mightycode.mightylib.tweaks;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -72,6 +77,34 @@ class TweakButtonsTest {
 
         MainThreadTestAccess.processAll();
         assertSame(Thread.currentThread(), ranOn.get(), "run on the main thread of the engine");
+    }
+
+    private static final class FakeView implements IView {
+        @Override public Engine engine() { return Engine.current(); }
+        @Override public WindowContext context() { return null; }
+        @Override public Camera2D camera2D() { return null; }
+        @Override public Camera3D camera3D() { return null; }
+    }
+
+    @Test
+    void actionRunInTheViewOfItsDeclaration() {
+        IView scene = new FakeView();
+        IView window = new FakeView();
+        AtomicReference<IView> seen = new AtomicReference<>();
+        TweakButton button;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            button = Tweaks.group("level").button("reload", () -> seen.set(Views.currentOrNull()));
+        }
+        // Pressed by another window (the debug window of the tweaks), or by a command without view
+        try (Views.Scope ignored = Views.enter(window)) {
+            assertTrue(button.press());
+            assertSame(window, Views.currentOrNull(), "the view of the caller given back");
+        }
+        assertSame(scene, seen.get());
+        seen.set(null);
+        assertTrue(button.press());
+        assertSame(scene, seen.get());
+        assertNull(Views.currentOrNull());
     }
 
     @Test
