@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -123,6 +124,17 @@ public final class Tweaks {
     }
 
     /**
+     * Every entry the engine of the thread shows to its debug tools: the global values, then the values, monitors and
+     * buttons of its groups (in the order of the groups, then of their declaration).
+     */
+    public static List<ITweakEntry> entries() {
+        List<ITweakEntry> all = new ArrayList<>(globals());
+        for (TweakGroup group : groups())
+            all.addAll(group.entries());
+        return all;
+    }
+
+    /**
      * The tweak of this identifier: a global one ({@code namespace:path}), or one of a group listed by the engine of
      * the thread ({@code group.name}); {@code null} when none.
      */
@@ -176,6 +188,14 @@ public final class Tweaks {
         @Override
         public String openWindow(Engine engine) {
             return TweakWindowView.Open(engine);
+        }
+
+        @Override
+        public TweaksAccess.ITweakTree tree(Engine engine, String search) {
+            TweakTree tree = EngineTweaks.of(engine).commandTree(engine);
+            if (!tree.searchText().equals(search == null ? "" : search.trim().toLowerCase(Locale.ROOT)))
+                tree.search(search);
+            return tree;
         }
     }
 

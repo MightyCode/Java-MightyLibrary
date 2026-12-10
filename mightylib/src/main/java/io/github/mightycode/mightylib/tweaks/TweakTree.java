@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.tweaks;
 
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -15,7 +16,7 @@ import java.util.Map;
 // has its children and entries in their order of declaration (the groups in their order of creation). Built again only
 // when the set of the entries changes (versions of the globals and of the engine); the counts of the values changed
 // and the search are computed on demand without building. Main thread of the engine
-final class TweakTree {
+final class TweakTree implements TweaksAccess.ITweakTree {
     static final String SETTINGS = "@settings";
     static final String OBJECTS = "@objects";
 
@@ -118,17 +119,20 @@ final class TweakTree {
     }
 
     // The two sections, Settings then Objects
-    List<Node> roots() {
+    @Override
+    public List<Node> roots() {
         return roots;
     }
 
     // The node of this path ("demo:crates", "world#2", SETTINGS), null when none
-    Node find(String path) {
+    @Override
+    public Node find(String path) {
         return byPath.get(path);
     }
 
     // The number of builds: changes when the nodes or their entries changed
-    int builds() {
+    @Override
+    public int builds() {
         return builds;
     }
 
@@ -138,9 +142,10 @@ final class TweakTree {
     }
 
     // The entries under the node, its own then those of its children, in order
-    List<ITweakEntry> entriesUnder(Node node) {
+    @Override
+    public List<ITweakEntry> entriesUnder(TweaksAccess.ITweakNode node) {
         List<ITweakEntry> all = new ArrayList<>();
-        collect(node, all);
+        collect((Node) node, all);
         return all;
     }
 
@@ -196,7 +201,8 @@ final class TweakTree {
         return search;
     }
 
-    boolean isSearching() {
+    @Override
+    public boolean isSearching() {
         return !search.isEmpty();
     }
 
@@ -223,7 +229,7 @@ final class TweakTree {
     }
 
     // A node of the tree: a section, a namespace, a part of the identifiers or a group
-    static final class Node {
+    static final class Node implements TweaksAccess.ITweakNode {
         private final String path;
         private final String name;
         private final Node parent;
@@ -253,11 +259,13 @@ final class TweakTree {
             matched = new boolean[0];
         }
 
-        String path() {
+        @Override
+        public String path() {
             return path;
         }
 
-        String name() {
+        @Override
+        public String name() {
             return name;
         }
 
@@ -277,30 +285,36 @@ final class TweakTree {
             return depth;
         }
 
-        List<Node> children() {
+        @Override
+        public List<Node> children() {
             return childrenView;
         }
 
-        List<ITweakEntry> entries() {
+        @Override
+        public List<ITweakEntry> entries() {
             return entriesView;
         }
 
-        TweakGroup group() {
+        @Override
+        public TweakGroup group() {
             return group;
         }
 
         // The values changed under the node (its own and its children's), at the last count
-        int changed() {
+        @Override
+        public int changed() {
             return changed;
         }
 
         // The entries found by the search under the node (every entry without search)
-        int found() {
+        @Override
+        public int found() {
             return found;
         }
 
         // True when the entry of this index (in entries()) is found by the search
-        boolean isFound(int entry) {
+        @Override
+        public boolean isFound(int entry) {
             return matched[entry];
         }
 

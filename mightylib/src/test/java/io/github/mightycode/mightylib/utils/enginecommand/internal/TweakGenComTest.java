@@ -149,6 +149,127 @@ class TweakGenComTest {
         assertEquals(List.of("15"), commands.complete("tweak set tweakcom:player.speed ").getCandidates());
     }
 
+    @Test
+    void treeOfTheNodes() {
+        TweakGroup world = Tweaks.group("world");
+        world.floatValue("gravity", 60f);
+        world.boolValue("debug.draw", false);
+        world.watchInt("bodies", () -> 4);
+        world.button("respawn", () -> { });
+        run("tweak set world.gravity 30");
+        run("tweak set tweakcom:player.debug true");
+
+        CommandResult all = run("tweak tree");
+        JSONArray sections = all.getData().getJSONArray("sections");
+        assertEquals("@settings", sections.getJSONObject(0).getString("path"));
+        assertEquals("@objects", sections.getJSONObject(1).getString("path"));
+        assertTrue(all.getMessage().contains("Objects  (1 changed)"), all.getMessage());
+
+        CommandResult node = run("tweak tree world");
+        assertEquals("world  (1 changed)\n"
+                + "  * gravity = 30 (default 60)\n"
+                + "    bodies -> 4\n"
+                + "    [respawn]\n"
+                + "  debug\n"
+                + "      draw = false", node.getMessage());
+        JSONObject data = node.getData().getJSONObject("node");
+        assertEquals("world", data.getString("group"));
+        assertEquals(1, data.getInt("changed"));
+        JSONArray entries = data.getJSONArray("entries");
+        assertEquals(List.of("value", "monitor", "button"), List.of(entries.getJSONObject(0).getString("kind"),
+                entries.getJSONObject(1).getString("kind"), entries.getJSONObject(2).getString("kind")));
+        assertEquals("gravity", entries.getJSONObject(0).getString("name"));
+        assertEquals("4", entries.getJSONObject(1).getString("value"));
+        assertEquals("world.debug", data.getJSONArray("children").getJSONObject(0).getString("path"));
+
+        JSONObject shallow = run("tweak tree world --depth 0").getData().getJSONObject("node");
+        JSONObject child = shallow.getJSONArray("children").getJSONObject(0);
+        assertTrue(child.getBoolean("more"));
+        assertFalse(child.has("entries"));
+
+        CommandResult settings = run("tweak tree tweakcom:");
+        assertTrue(settings.getMessage().startsWith("tweakcom  (1 changed)\n"), settings.getMessage());
+
+        CommandResult searched = run("tweak tree --search \"tiles by second\"");
+        assertTrue(searched.getMessage().contains("speed = 15"), searched.getMessage());
+        assertFalse(searched.getMessage().contains("gravity"), searched.getMessage());
+        assertFalse(searched.getMessage().contains("debug"), searched.getMessage());
+
+        assertFalse(commands.execute("tweak tree nonode").isSuccess());
+        run("tweak reset world.gravity");
+        run("tweak reset tweakcom:player.debug");
+    }
+
+    @Test
+    void resetOfANode() {
+        TweakGroup world = Tweaks.group("world");
+        FloatTweak gravity = world.floatValue("gravity", 60f);
+        BoolTweak draw = world.boolValue("debug.draw", false);
+        gravity.set(1f);
+        draw.set(true);
+        run("tweak set tweakcom:player.speed 3");
+
+        CommandResult debug = run("tweak reset world.debug");
+        assertEquals("Reset: world.debug.draw", debug.getMessage());
+        assertFalse(draw.isChanged());
+        assertTrue(gravity.isChanged());
+
+        draw.set(true);
+        run("tweak reset world");
+        assertFalse(gravity.isChanged());
+        assertFalse(draw.isChanged(), "the values of the children too");
+        assertEquals("No value changed under world", run("tweak reset world").getMessage());
+
+        run("tweak reset @settings");
+        assertFalse(SPEED.isChanged());
+        assertTrue(commands.complete("tweak reset world").getCandidates().containsAll(
+                List.of("world", "world.debug", "world.gravity")));
+    }
+
+    @Test
+    void monitorsReadAndButtonsPressed() {
+        TweakGroup level = Tweaks.group("level");
+        int[] presses = {0};
+        level.watchFloat("time", () -> 1.5).describe("Seconds in the level");
+        level.button("reload", () -> ++presses[0]);
+        level.button("broken", () -> {
+            throw new IllegalStateException("no level");
+        });
+
+        CommandResult get = run("tweak get level.time");
+        assertEquals("level.time -> 1.5\nmonitor, float\nSeconds in the level\ndeclared at "
+                + level.findEntry("time").site(), get.getMessage());
+        assertEquals("monitor", get.getData().getString("kind"));
+        assertEquals("1.5", get.getData().getString("value"));
+
+        CommandResult set = commands.execute("tweak set level.time 3");
+        assertFalse(set.isSuccess());
+        assertTrue(set.getMessage().contains("read only"), set.getMessage());
+        CommandResult setButton = commands.execute("tweak set level.reload 3");
+        assertFalse(setButton.isSuccess());
+        assertTrue(setButton.getMessage().contains("tweak press"), setButton.getMessage());
+        assertFalse(commands.execute("tweak reset level.time").isSuccess());
+
+        assertEquals("level.reload pressed", run("tweak press level.reload").getMessage());
+        assertEquals(1, presses[0]);
+        CommandResult broken = commands.execute("tweak press level.broken");
+        assertFalse(broken.isSuccess());
+        assertEquals("level.broken failed: IllegalStateException: no level", broken.getMessage());
+        assertFalse(commands.execute("tweak press level.time").isSuccess(), "not a button");
+        assertEquals(List.of("level.broken", "level.reload"),
+                sorted(commands.complete("tweak press level.").getCandidates()));
+
+        CommandResult list = run("tweak list level.");
+        assertTrue(list.getMessage().startsWith("0 values, 1 monitor, 2 buttons\n"), list.getMessage());
+        assertEquals("monitor", list.getData().getJSONArray("tweaks").getJSONObject(0).getString("kind"));
+        assertEquals("value", run("tweak list tweakcom:shape").getData().getJSONArray("tweaks").getJSONObject(0)
+                .getString("kind"));
+        assertTrue(commands.complete("tweak set level.").getCandidates().isEmpty(), "set completes the values only");
+
+        level.close();
+        assertFalse(commands.execute("tweak press level.reload").isSuccess(), "a closed group is not listed");
+    }
+
     private static List<String> sorted(List<String> values) {
         List<String> copy = new ArrayList<>(values);
         Collections.sort(copy);
