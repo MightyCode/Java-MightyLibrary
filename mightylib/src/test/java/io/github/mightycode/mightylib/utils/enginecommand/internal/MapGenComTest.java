@@ -67,10 +67,10 @@ class MapGenComTest {
         String[] lines = result.getMessage().split("\n");
         assertEquals("Map room: 4 x 3 tiles of 16 x 16, 4 layers, 2 slices, 1 tile sets drawn, 5 objects, class Room",
                 lines[0]);
-        assertEquals("0 tiles Background (id 1)", lines[1]);
-        assertEquals("1 tiles Background (id 2), hidden", lines[2]);
-        assertEquals("2 objects Objects (id 3): 5 objects", lines[3]);
-        assertEquals("3 tiles Foreground (id 5)", lines[4]);
+        assertEquals("layer 0: tiles Background (id 1)", lines[1]);
+        assertEquals("layer 1: tiles Background (id 2), hidden", lines[2]);
+        assertEquals("layer 2: objects Objects (id 3): 5 objects", lines[3]);
+        assertEquals("layer 3: tiles Foreground (id 5)", lines[4]);
         assertEquals("slice 0 (tile layers 0 to 1)", lines[5]);
         assertEquals("tile set blocks from id 0", lines[7]);
 
@@ -79,8 +79,11 @@ class MapGenComTest {
         assertEquals("Actors", data.getJSONArray("layers").getJSONObject(2).getString("class"));
         assertEquals(3, data.getJSONArray("slices").getJSONObject(1).getJSONArray("layers").getInt(0),
                 "after the object layer");
-        assertEquals("Room", data.getJSONObject("properties").getJSONObject("properties").getJSONObject("Name")
-                .getString("value"), data.toString());
+        assertEquals("Room", data.getString("class"));
+        assertEquals("Room", data.getJSONObject("properties").getJSONObject("Name").getString("value"),
+                data.toString());
+        assertFalse(data.getJSONArray("layers").getJSONObject(0).getJSONObject("properties").has("properties"),
+                "the values right under properties");
     }
 
     // Tile layers whose tiles are all empty: no tile set drawn, the map loads all the same

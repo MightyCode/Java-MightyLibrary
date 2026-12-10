@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -119,7 +120,7 @@ public final class MapGenCom extends BaseCommand {
 
         JSONArray layers = new JSONArray();
         for (MapLayer layer : map.layers()) {
-            message.append('\n').append(layer.index()).append(' ').append(kind(layer)).append(' ')
+            message.append("\nlayer ").append(layer.index()).append(": ").append(kind(layer)).append(' ')
                     .append(layer.name().isEmpty() ? "(no name)" : layer.name()).append(" (id ").append(layer.id())
                     .append(')');
             if (layer instanceof ObjectLayer)
@@ -153,8 +154,14 @@ public final class MapGenCom extends BaseCommand {
                 .put("slices", slices)
                 .put("tileSets", tileSets)
                 .put("objects", map.objectCount())
-                .put("properties", map.properties().toJSON());
+                .put("class", map.properties().className())
+                .put("properties", values(map.properties()));
         return CommandResult.ok(message.toString(), data);
+    }
+
+    // The values of properties, name -> {type, value}: the class goes in the "class" of the element
+    private static JSONObject values(MapProperties properties) {
+        return properties.toJSON().getJSONObject("properties");
     }
 
     private static String kind(MapLayer layer) {
@@ -173,7 +180,7 @@ public final class MapGenCom extends BaseCommand {
                 .put("visible", layer.isVisible())
                 .put("opacity", layer.opacity())
                 .put("offset", new JSONArray().put(layer.offsetX()).put(layer.offsetY()))
-                .put("properties", layer.properties().toJSON());
+                .put("properties", values(layer.properties()));
         if (layer instanceof TileLayer)
             json.put("tileLayer", ((TileLayer) layer).tileLayerNumber());
         if (layer instanceof ObjectLayer)
@@ -216,7 +223,7 @@ public final class MapGenCom extends BaseCommand {
                 .put("box", new JSONArray().put(object.x()).put(object.y()).put(object.width()).put(object.height()))
                 .put("rotation", object.rotation())
                 .put("visible", object.isVisible())
-                .put("properties", object.properties().toJSON());
+                .put("properties", values(object.properties()));
         if (object.tileSet() != null)
             json.put("tile", new JSONObject().put("tileSet", object.tileSet().getDataName())
                     .put("tile", object.tileId()).put("orientation", object.tileOrientation()));
@@ -264,7 +271,8 @@ public final class MapGenCom extends BaseCommand {
                 shapes.put(new JSONObject().put("name", zone.name()).put("shape", zone.shape().name())
                         .put("box", new JSONArray().put(zone.x()).put(zone.y()).put(zone.width()).put(zone.height())));
             tiles.put(json.put("tileSet", tileSet.getDataName()).put("tile", tile).put("orientation", orientation)
-                    .put("properties", map.tilePropertiesOfType(type).toJSON()).put("zones", shapes));
+                    .put("class", map.tilePropertiesOfType(type).className())
+                    .put("properties", values(map.tilePropertiesOfType(type))).put("zones", shapes));
         }
         return CommandResult.ok(message.toString(), new JSONObject().put("name", map.getDataName())
                 .put("cell", new JSONArray().put(x).put(y)).put("tiles", tiles));
