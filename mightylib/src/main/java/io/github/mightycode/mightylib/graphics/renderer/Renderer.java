@@ -57,6 +57,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private float modelUnit = 1f;
 
     private final Vector3f position;
+    // Argument of setPosition given by setX/setY/setZ, reused so that moving a renderer allocates nothing
+    private final Vector3f positionArgument = new Vector3f();
     private final Vector3f scale;
     private final Vector3f rotation;
     private float angle;
@@ -564,7 +566,10 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         getShader().sendValueToShader(value);
     }
 
-    // Hook (call super): a subclass that follows the position redefines it
+    /**
+     * Hook (call super): a subclass that follows the position redefines it. The argument is only read: it may be a
+     * vector reused by the renderer (setX, setY, setZ), so a redefinition copies it and never keeps it.
+     */
     public void setPosition(Vector3f position){
         this.position.x = position.x;
         this.position.y = position.y;
@@ -575,15 +580,15 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     // Through setPosition: a subclass that follows the position sees these changes too
     public final void setX(float x){
-        setPosition(new Vector3f(x, position.y, position.z));
+        setPosition(positionArgument.set(x, position.y, position.z));
     }
 
     public final void setY(float y){
-        setPosition(new Vector3f(position.x, y, position.z));
+        setPosition(positionArgument.set(position.x, y, position.z));
     }
 
     public final void setZ(float z){
-        setPosition(new Vector3f(position.x, position.y, z));
+        setPosition(positionArgument.set(position.x, position.y, z));
     }
 
     public final void setScale(Vector3f scale){

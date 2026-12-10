@@ -33,6 +33,8 @@ public abstract class Shape2DRenderer extends MeshRenderer {
     private Vector4f texturePosition;
     // The texture position set by setTextureRegion, reused (texturePosition may be a vector of the caller)
     private final Vector4f regionTexturePosition = new Vector4f();
+    // Argument of setPosition and setScale, copied by them: reused so that moving or resizing allocates nothing
+    private final Vector3f vectorArgument = new Vector3f();
     // The region of the texture read (setTextureRegion) when regionLimited, reused; its vbo added at the first region
     // (-1 before, and for a shape that reads no region: readsTextureRegion)
     private final Vector4f textureRegion = new Vector4f();
@@ -311,7 +313,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
      */
     public Shape2DRenderer setSizePix(float width, float height){
         float pixelsPerUnit = cameraPixelsPerUnit();
-        setScale(new Vector3f(width / pixelsPerUnit, height / pixelsPerUnit, 1.0f));
+        setScale(vectorArgument.set(width / pixelsPerUnit, height / pixelsPerUnit, 1.0f));
 
         return this;
     }
@@ -323,7 +325,8 @@ public abstract class Shape2DRenderer extends MeshRenderer {
             return this;
 
         float pixelsPerUnit = cameraPixelsPerUnit();
-        setScale(new Vector3f(mainTexture.getWidth() / pixelsPerUnit, mainTexture.getHeight() / pixelsPerUnit, 1.0f));
+        setScale(vectorArgument.set(mainTexture.getWidth() / pixelsPerUnit, mainTexture.getHeight() / pixelsPerUnit,
+                1.0f));
 
         return this;
     }
@@ -331,7 +334,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
 
     // Hook (call super): a subclass that follows the position redefines it
     public Shape2DRenderer setPosition(Vector2f position){
-        super.setPosition(new Vector3f(position.x, position.y, 0.0f));
+        super.setPosition(vectorArgument.set(position.x, position.y, 0.0f));
 
         return this;
     }
