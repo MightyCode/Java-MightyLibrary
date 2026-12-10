@@ -26,22 +26,18 @@ In debug mode, open the console and use the command `tweak` (developer level, ab
 
 | Command | Effect |
 |---|---|
-| `tweak list [filter] [--changed]` | the values: identifier, value, default, bounds, line of the declaration |
-| `tweak get <id>` | one value with its description |
-| `tweak set <id> <value>` | changes it: `true`, `12`, `13.5`, a constant of the enum, `x y`, `r g b [a]` or `#rrggbb`, a text |
-| `tweak reset <id>` or `tweak reset --all` | gives back the default of the code |
+| `tweak list [filter] [--changed]` | the entries: values, monitors and buttons, with their line of declaration |
+| `tweak tree [node] [--search text] [--depth n]` | the entries as a tree (see below) |
+| `tweak get <id>` | one value or monitor with its description |
+| `tweak set <id> <value>` | changes a value: `true`, `12`, `13.5`, a constant of the enum, `x y`, `r g b [a]` or `#rrggbb`, a text |
+| `tweak reset <id or node>` or `tweak reset --all` | gives back the default of the code, of one value or of every value under a node |
+| `tweak press <id>` | runs the action of a button |
 | `tweak changes` | the file of the values changed |
 | `tweak window` | a window to change them with the mouse |
 
-A value out of its bounds is refused with the reason. Tab completes the identifiers, `true` and `false` and the
-constants of an enum. To rebuild something when a value changes (a texture of a new size), add a listener with
+A value out of its bounds is refused with the reason. Tab completes the identifiers, the nodes, `true` and `false` and
+the constants of an enum. To rebuild something when a value changes (a texture of a new size), add a listener with
 [[api:Tweak#onChange|onChange]]: it runs after each change, on the main thread of the engine that added it.
-
-`tweak window` opens a window of its own, kept when the scene changes: a filter at the top (a part of the identifier
-or of the description), then one row by value, its control under its name: a checkbox for a boolean, a slider for a
-number with bounds (it stops on the step), arrows for an enum, fields for the others (Enter applies them). A value
-changed is shown in orange with a `reset` button; the line at the bottom gives the result of the last change, or why it
-was refused.
 
 ## Each engine keeps its own value
 
@@ -76,7 +72,63 @@ When a setter of the object gives the value, it calls `setDefault`: the value gi
 and `tweaks.txt` cites the line that calls the setter. The engine does this for the gravity of an arcade world
 (`world.gravity`, set by `setGravity`) and for the speeds of the camera moved by the keys (`camera.move_speed`).
 
+## Watch the state and run actions
+
+A group also holds what is not a setting: a *monitor* shows a state of the object (a position, a count, a flag) and a
+*button* runs an action of the debug tools (restart, reload the level, freeze):
+
+[[example:MovingPlatform#platform]]
+
+[[api:TweakGroup#watchFloat|watchFloat]], `watchInt`, `watchBool`, `watchVector2`, `watchColor` and `watchText` take
+a function or an object read in place. A monitor is read only while a tool shows it, on the main thread of the engine:
+the game pays nothing otherwise. It is never written and never saved; a function that throws shows `error: ...` with
+one error in the log. [[api:TweakGroup#button|button]] gives a [[api:TweakButton]]: its action runs on the main thread
+of the engine, in the scene that declared it, and an exception is reported without stopping the game. A test reads
+and presses them through the command:
+
+[[example:MovingPlatformTest#test]]
+
+## The tree of the entries
+
+The tools show the entries as a tree deduced from their identifiers, without any category to declare:
+
+- **Settings** holds the global values, by namespace then by each part of the path: `demo:physics.gravity` is under
+  `demo` > `physics`. This is the setting of a type, shared by all its objects (`enemy.max_speed` of every enemy).
+- **Objects** holds the groups, by each part of their name: name a group `entities.player` or `entities.enemy` and
+  the objects are gathered under `entities`. This is the setting of one instance (`entities.enemy#3.speed`).
+
+A node is a prefix of the identifiers of its entries. `tweak tree entities --depth 1` shows a node and its children,
+with the number of values changed under each one; `tweak reset entities.enemy#3` gives back the defaults of every value
+under that node.
+
+## The window and the web page
+
+`tweak window` opens a window of its own, kept when the scene changes, in two zones. On the left, the hierarchy:
+the nodes, folded or unfolded, with the number of values changed. On the right, the inspector of the node chosen: its
+entries, then a section by child node that you can fold, each with a `reset`. A value shows its control under its name
+(a checkbox, a slider that stops on its step, arrows for an enum, fields for the others: Enter applies them), its
+description and the line of its declaration; a value changed is shown in orange with a `reset` button. Monitors are
+read a few times per second, buttons are pressed with the mouse. The search field at the top keeps the entries whose
+identifier or description holds the text. The node chosen, the folds, the search and the width of the two zones are
+found again at the next start (debug mode).
+
+The same view exists in a browser of your computer, handy on a second screen or to keep the game window free. Type
+`web` in the console: it starts the HTTP debug server of the engine and gives its address with a secret token.
+
+```text
+> web
+HTTP debug server started: http://127.0.0.1:7780/?token=42f6...
+  tweaks: http://127.0.0.1:7780/tweaks/?token=42f6...
+```
+
+Open the address of `tweaks`: a change made in the game or in the console is shown at once in the page, and the page
+changes the game through the same commands. The server listens to this computer only, refuses any request without the
+token, never runs in a released game, and stops with the engine or with `web stop`. Its first port is set by
+[[api:EngineConfig#setDebugHttpPort|setDebugHttpPort]] (the next free one is taken, `-1` disables it). A game or a mod
+adds a page of its own by placing `web/<name>/index.html` in its resources: `web pages` lists them.
+
 ## See also
+
 
 - [The debug console](../getting-started/debug-console.md): open the console and type commands.
 - [Test your game](../getting-started/test-your-game.md): the test kit and `TestEngine`.

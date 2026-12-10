@@ -54,7 +54,7 @@ Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour fa
 - Animations : retournement horizontal, événements sur une frame, points d'attache, boîtes par frame (`Animation`/`Animator`) ; machine à états.
 - Combat générique : boîtes d'attaque et de dégâts, recul, invincibilité.
 - Temps : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
-- **Valeurs réglables exposées aux scripts** : un script déclare et lit ses valeurs (`tweaks.float("speed", 15)`, dans le groupe de son entité) avec le même modèle (défaut dans le script, valeur par moteur, `tweaks.txt`, commande et fenêtre `tweak`) ; lieu de la déclaration = ligne du script.
+- **Valeurs réglables exposées aux scripts** : un script déclare et lit ses valeurs (`tweaks.float("speed", 15)`, dans le groupe de son entité) avec le même modèle (défaut dans le script, valeur par moteur, `tweaks.txt`, commande, fenêtre et page web `tweak`) ; ses moniteurs et boutons aussi, dans le groupe de son entité ; lieu de la déclaration = ligne du script.
 
 ### Unité du monde (à trancher au début du point, avec `/planification-ml`)
 La caméra 2D convertit déjà les unités (`Camera2D.setPixelsPerUnit`, défaut du projet `EngineConfig.setPixelsPerUnit`), et les tailles en pixels d'image sont divisées par le PPU de la caméra du renderer (`architecture.md`, « Unités de la caméra 2D »). Reste : des images de résolutions différentes (images HD d'un mod) et les mètres d'une physique de corps rigides (Box2D : objets mobiles de 0,1 à 10 m).
@@ -139,7 +139,9 @@ Dépend du point d'injection (thèmes et langues fournis par le projet et les mo
 - **Thème** : `Theme` en JSON (couleurs, polices, tailles, espacements, styles par composant) géré par `ThemeManager`, lu par les composants GUI au lieu de valeurs en dur (`setFontSize(20)`, `new Color4f(0.5f)`, police d'interface choisie par `EngineConfig.setDefaultFont`).
 - **Tailles automatiques** : unité relative à la résolution virtuelle, ancres et pourcentages, recalcul au redimensionnement.
 - **Padding du texte** : utiliser `Text.setPadding` dans les composants GUI et l'exposer au thème.
-- **Fenêtre des valeurs réglables** (`tweak window`, `TweakPanel`) : couleurs, police et tailles en dur, contrôles dessinés par elle (une fenêtre du moteur n'a pas les actions du projet que lisent `Slider` et `ValueSelector`) ; la passer au thème, et aux composants GUI une fois qu'ils liront la souris sans action du projet.
+- **Fenêtre des valeurs réglables** (`tweak window`, `TweakPanel`) : couleurs, police et tailles en dur, contrôles dessinés par elle (une fenêtre du moteur n'a pas les actions du projet que lisent `Slider` et `ValueSelector`) ; la passer au thème, et aux composants GUI une fois qu'ils liront la souris sans action du projet (la page web `web/tweaks/` suivra le même thème).
+- **Suites de l'inspecteur des valeurs réglables** : graphes des moniteurs (un nombre dans le temps) ; édition de plusieurs instances à la fois (toutes les `entities.enemy#n`) ; annuler/refaire des changements ; choisir un objet dans la scène pour choisir son nœud (avec les entités).
+- **Autres pages du serveur HTTP de debug** : console (journal suivi, commandes, complétion), profilage (compteurs de `stats`), scènes (liste, changement, ressources) ; chacune un dossier `web/<nom>/` de la source du moteur.
 - **Polices** : gestion des styles (une famille liée logiquement à ses variantes Regular, Bold, Italic, BoldItalic, `setFont(famille, style)` ; le moteur livre déjà les 4 atlas de chaque famille), polices sur plusieurs fichiers (pages, plusieurs tailles), texte net à toutes les tailles (atlas SDF/MSDF, ou atlas généré au lancement depuis le `.ttf`) ; à décider avec l'utilisateur.
 
 ## Succès
