@@ -64,6 +64,9 @@ public final class Resources {
 
     // Read from any thread, written by the main thread (and by addOwnedResource, atomically)
     private final Map<Class<? extends DataType>, Map<String, DataType>> resources;
+    // The registered data of each type by logical path (getResourceByPath): rebuilt from the registry when a lookup
+    // misses or finds a data no longer registered, so that no change of the registry has to maintain it
+    private final Map<Class<? extends DataType>, Map<String, DataType>> byPath = new ConcurrentHashMap<>();
     private final LoadingMethod loadingMethod;
     // Hot reload on file change: created off, started explicitly (code, command watch, system property)
     private final ResourceWatcher watcher = new ResourceWatcher(this);
@@ -694,6 +697,85 @@ public final class Resources {
             return false;
 
         return resources.get(type).containsKey(name);
+    }
+
+    /**
+     * The registered data of this type read from this file (a logical path among its sourcePaths), null if none.
+     * The name stays the key of the registry: a file hidden by another of the same name has no data. Any thread.
+     * @throws IllegalStateException if no loader serves this type
+     * @throws IllegalArgumentException if the path is absolute or contains ".."
+     */
+    public <T extends DataType> T getResourceByPath(Class<T> type, String path) {
+        Map<String, DataType> ofType = resources.get(type);
+        if (ofType == null)
+            throw new IllegalStateException(NoLoaderMessage(type));
+
+        String logical = ResourceSources.normalize(path);
+        Map<String, DataType> index = byPath.get(type);
+        DataType found = index == null ? null : index.get(logical);
+        if (found == null || ofType.get(found.getDataName()) != found) {
+            index = indexByPath(ofType);
+            byPath.put(type, index);
+            found = index.get(logical);
+        }
+
+        return type.cast(found);
+    }
+
+    private static Map<String, DataType> indexByPath(Map<String, DataType> ofType) {
+        Map<String, DataType> index = new HashMap<>();
+        for (DataType data : ofType.values()) {
+            for (String path : data.sourcePaths()) {
+                try {
+                    index.putIfAbsent(ResourceSources.normalize(path), data);
+                } catch (IllegalArgumentException e) {
+                    // A path written by the code outside of the sources: never found by path
+                }
+            }
+        }
+
+        return index;
+    }
+
+    /**
+     * The data of this type that a file references by a path relative to it (ResourceSources.relativeTo), for the
+     * loaders that read references between files. Any thread.
+     * @param file the logical path of the file that writes the reference
+     * @throws ResourceException naming the file and the reference: path absolute or out of the sources, no file
+     *                           there, a file of another type, or a file hidden by another of the same name
+     */
+    public <T extends DataType> T resolveResource(Class<T> type, String file, String reference) {
+        String logical;
+        try {
+            logical = ResourceSources.relativeTo(file, reference);
+        } catch (IllegalArgumentException e) {
+            throw new ResourceException(file + ": " + e.getMessage());
+        }
+
+        T data = getResourceByPath(type, logical);
+        if (data != null)
+            return data;
+
+        String referenced = file + ": " + reference + " (" + logical + ")";
+        if (!sources.exists(logical) || sources.isFolder(logical))
+            throw new ResourceException(referenced + " is not in the sources");
+
+        ResourceLoader loader = getLoader(type);
+        String name = loader == null ? null : loader.filterFile(logical);
+        if (name == null)
+            throw new ResourceException(referenced + " is not a " + typeName(type) + " file");
+
+        DataType sameName = resources.get(type).get(name);
+        if (sameName != null)
+            throw new ResourceException(referenced + " is hidden by " + String.join(", ", sameName.sourcePaths())
+                    + ", the " + typeName(type) + " of the same name " + name + ": rename one of them");
+
+        throw new ResourceException(referenced + " has no " + typeName(type));
+    }
+
+    private String typeName(Class<? extends DataType> type) {
+        ResourceLoader loader = getLoader(type);
+        return loader == null ? type.getSimpleName() : loader.getResourceNameType();
     }
 
     // ---- Batches (see BatchManager) ----

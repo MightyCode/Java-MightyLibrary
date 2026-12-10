@@ -13,6 +13,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -113,6 +114,40 @@ public final class ResourceSources {
         }
 
         return logical.toString();
+    }
+
+    /**
+     * The logical path of a reference written in a file, relative to the folder of that file: '/' or '\', "." and
+     * ".." accepted (relativeTo("maps/a.tmj", "../sets/b.tsj") = "sets/b.tsj").
+     * @throws IllegalArgumentException if the reference is absolute or leads out of the root of the sources
+     */
+    public static String relativeTo(String file, String reference) {
+        Objects.requireNonNull(reference, "reference");
+        String slashes = reference.replace('\\', '/');
+        if (slashes.startsWith("/") || (slashes.length() >= 2 && slashes.charAt(1) == ':'))
+            throw new IllegalArgumentException("absolute path ->" + reference
+                    + "<-: a reference is relative to the file that writes it");
+
+        String folder = normalize(file);
+        List<String> parts = new ArrayList<>();
+        if (!folder.isEmpty()) {
+            String[] fileParts = folder.split("/");
+            parts.addAll(Arrays.asList(fileParts).subList(0, fileParts.length - 1));
+        }
+
+        for (String part : slashes.split("/")) {
+            if (part.isEmpty() || ".".equals(part))
+                continue;
+            if ("..".equals(part)) {
+                if (parts.isEmpty())
+                    throw new IllegalArgumentException("path ->" + reference + "<- leads out of the sources");
+                parts.remove(parts.size() - 1);
+            } else {
+                parts.add(part);
+            }
+        }
+
+        return String.join("/", parts);
     }
 
     // From the lowest to the highest priority; unmodifiable
