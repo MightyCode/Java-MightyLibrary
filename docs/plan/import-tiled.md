@@ -103,3 +103,26 @@
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/import-tiled`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan ».
+
+## Bilan
+### Fait
+Les 14 étapes, dans l'ordre, sur `feature/import-tiled` : recherche par chemin (`getResourceByPath`, `resolveResource`), lecteurs par extension (`IResourceReader`, `registry.resources().reader`, formats texte du moteur dans `TextTileMapReader`/`TextTileSetReader`), modèle générique (`MapLayer`, `TileLayer`, `ObjectLayer`, `MapObject`, `MapProperties`, `TileShape`, propriétés et zones des tuiles), lecteur Tiled (`.tsj`, `.tiled-project`, `.tj`, `.tmj` ; `Tiled.register`), tranches (`TileMapSlice`, `SlicedTileMapRenderer`, `TileMapRenderer.ofSlice`), grille arcade à boîtes (`IArcadeGrid.box`, `ArrayArcadeGrid.setBoxes`, `TileMapArcadeGrid.ofTileRule`), commande `map`, scène `TiledMapScene2D`, guide « Tiled maps » (anglais et français, exemple `TiledRoom`), docs, `todo-jeu.md` d'Historia (non commité dans le dépôt du jeu : il a des changements en cours de l'utilisateur). `manques-moteur.md` d'Historia : vide, rien à prendre.
+
+### Écarts au plan et raison
+- Étapes 7 et 8 en un seul commit : templates et cartes partagent la lecture des objets (`TiledObjects`), un template seul n'avait rien à lire sans la carte.
+- Un commit de plus entre 10 et 11 : une carte dont les calques de tuiles ne dessinent aucun tileset (objets seuls, calques vides) plantait à la construction de l'atlas (`IndexOutOfBoundsException`), trouvé par `MapGenComTest` ; atlas d'un pixel transparent, taille de tuile prise de la carte.
+- Décision 10 : les projets sont fusionnés dans l'ordre où le jeu les donne à `Tiled.register` (pas dans l'ordre des plugins) ; un mod remplace le lecteur (`replaceReader`) pour ajouter les siens. Un projet par plugin demandera un point d'enregistrement dans `EngineRegistry` (à discuter avec le modding).
+- Noms courts gardés (question posée à l'utilisateur, « Garder les noms courts ») : deux fichiers de même nom dans deux dossiers entrent en collision ; noté dans `decisions.md` et le guide.
+- Limites connues, notées dans `later.md` (« Import Tiled : suites ») : tuile animée retournée ou tournée figée sur sa première image ; zone de tuile tournée ignorée (WARNING) ; ellipse et polygone = boîte englobante dans la grille (WARNING une fois par tuile) ; l'image d'un tileset doit être une texture déclarée dans `textures.json`.
+- L'exemple du manuel garde ses fichiers dans son jar (`manual/examples/src/main/resources/assets/room/`, source `classpath()`) : les inclusions du manuel ne lisent que `manual/examples/src`.
+- La section « Import Tiled : suites » de `later.md` est placée après « Entités et scripts Lua » (le point en tête devient les entités) : ses restes attendent les entités (objets → entités, rechargement vu par le jeu) ou une demande d'Historia (`.world`). À confirmer par l'utilisateur.
+
+### Vérifié et comment
+- Suite complète (`mvn -o -q test`, GL compris) verte après chaque étape ; tests ajoutés : `ResourcesByPathTest`, `MapReadersTest`, `TileMapModelTest`, `MapObjectTest`, `MapPropertiesTest`, `TileShapeOrientationTest`, `TiledTileSetReaderTest`, `TiledProjectTest`, `TiledTemplatesTest`, `TiledMapReaderTest`, `ArcadeBoxesTest`, `MapGenComTest`, kit `TileMapSlicesGLTest`, manuel `TiledRoomTest` ; compléments de `EngineRegistryTest`, `ResourceSourcesTest`, `ArcadeDebugDrawTest`.
+- Test de fumée de la démo (`DemoScenesSmokeGLTest`, 55 cas) avec `TiledMapScene2D` ; `scenario.py` : `map info tiledRoom` (4 calques, 2 tranches, 1 tileset, 11 objets, classe `Room`), caisses posées après 180 ticks sur les demi-tuiles (tuile 1, dessus à +8 px) et sur les planches traversables (tuile 3) vérifiées par `physics bodies` et `map tile`, `leakcheck TiledMapScene2D` sans fuite, aucun ERROR ni WARNING.
+- Manuel : `python tools/manual.py build` strict (Javadoc, liens d'API, inclusions) et `python -m unittest discover -s tools/tests` (150 tests) verts.
+
+### À vérifier à la main
+- `TiledMapScene2D` : les caisses passent sous l'herbe du calque `Front` (dessinées entre les tranches) ; elles tombent et reposent sur les demi-tuiles, les quarts et les planches fines ; `G` montre les boîtes de la grille et les objets points ; `R` les relâche ; `?map info tiledRoom` dans la console.
+- Rouvrir `resources/tiled/tiledRoom.tmj` (et `tiledDemo.tsj`, `demo.tiled-project`) dans Tiled, réenregistrer : la carte doit rester lue (`?map info tiledRoom` identique).
+- Salles d'Historia, une fois `todo-jeu.md` fait : `python tools/scenario.py --project <historia> "scene …" wait-loaded "?map info sanctuary"` (calques, tranches, tilesets, objets) et `?map tile` sur une demi-tuile.
