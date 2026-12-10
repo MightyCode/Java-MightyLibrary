@@ -245,6 +245,23 @@ public abstract class Tweak<S extends Tweak<S>> implements ITweakEntry {
         return slot != null ? slot : defaultValue;
     }
 
+    // The value of that engine (a global) or of the object, whatever the engine of the thread. Allocates nothing
+    final TweakValue currentFor(Engine engine) {
+        if (group != null || engine == null)
+            return current();
+        TweakValue slot = EngineTweaks.of(engine).slot(index);
+        return slot != null ? slot : defaultValue;
+    }
+
+    // The value of that engine as text, and whether it differs from the default (events of the HTTP debug server)
+    final String textFor(Engine engine) {
+        return format(currentFor(engine));
+    }
+
+    final boolean isChangedFor(Engine engine) {
+        return currentFor(engine) != defaultValue;
+    }
+
     // The slot to change in place, made from the default at the first change; written must follow
     final TweakValue writable() {
         if (group != null) {

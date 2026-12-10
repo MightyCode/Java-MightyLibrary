@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.tweaks;
 
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
+import org.json.JSONObject;
 
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -16,6 +18,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 // created on its main thread, weakly, under unique names, and the version of the set of its entries
 final class EngineTweaks {
     private static final TweakValue[] NONE = new TweakValue[0];
+    // Events of the HTTP debug server: a value changed (id, value, changed), the tree to read again (version)
+    static final String TOPIC_CHANGED = "tweaks.changed";
+    static final String TOPIC_TREE = "tweaks.tree";
 
     private final List<WeakReference<TweakGroup>> groups = new ArrayList<>();
     // The references of the groups forgotten without close: the set changed
@@ -23,6 +28,8 @@ final class EngineTweaks {
     // Raised at each group listed or dropped and each entry declared in a listed group: the debug tools build their
     // tree again only when it moves (with the version of the globals, TweakRegistry.Version)
     private final AtomicInteger version = new AtomicInteger();
+    // The engine of this state, set by the first call of of (the events of its HTTP debug server)
+    private volatile Engine engine;
 
     private volatile TweakValue[] slots = NONE;
     // The file of the changes (debug mode, from the start to the shutdown of the engine), null without
@@ -34,7 +41,10 @@ final class EngineTweaks {
 
     // The state of the engine, made at the first call (attachment of the engine: no allocation once made)
     static EngineTweaks of(Engine engine) {
-        return MainAccess.engine().attachment(engine, EngineTweaks.class, EngineTweaks::new);
+        EngineTweaks state = MainAccess.engine().attachment(engine, EngineTweaks.class, EngineTweaks::new);
+        if (state.engine == null)
+            state.engine = engine;
+        return state;
     }
 
     TweakValue slot(int index) {
@@ -85,7 +95,7 @@ final class EngineTweaks {
             unique = name + "#" + suffix;
 
         groups.add(new WeakReference<>(group, collected));
-        version.incrementAndGet();
+        treeMoved();
         return unique;
     }
 
@@ -102,12 +112,29 @@ final class EngineTweaks {
             TweakGroup listed = reference.get();
             return listed == null || listed == group;
         });
-        version.incrementAndGet();
+        treeMoved();
     }
 
     // An entry declared in a listed group
     void touch() {
-        version.incrementAndGet();
+        treeMoved();
+    }
+
+    // The set of the groups or of their entries changed: the pages of the HTTP debug server read the tree again
+    private void treeMoved() {
+        int moved = version.incrementAndGet();
+        DebugHttpServer web = listening(TOPIC_TREE);
+        if (web != null)
+            web.publish(TOPIC_TREE, new JSONObject().put("version", moved));
+    }
+
+    // The HTTP debug server of the engine when a page listens to the topic, else null. Allocates nothing
+    private DebugHttpServer listening(String topic) {
+        Engine owner = engine;
+        if (owner == null)
+            return null;
+        DebugHttpServer web = MainAccess.engine().webServer(owner);
+        return web != null && web.wants(topic) ? web : null;
     }
 
     // The version of the set of the groups and of their entries; a group forgotten since moves it. Allocates nothing
@@ -149,11 +176,18 @@ final class EngineTweaks {
         return found;
     }
 
-    // After each change of a value of this engine, on its thread: the file of the changes follows them
+    // After each change of a value of this engine, on its thread: the file of the changes follows them, and the pages
+    // of the HTTP debug server
     void changed(Tweak<?> tweak) {
         TweakFile current = file;
         if (current != null)
             current.changed(tweak);
+        DebugHttpServer web = listening(TOPIC_CHANGED);
+        if (web != null) {
+            Engine owner = engine;
+            web.publish(TOPIC_CHANGED, new JSONObject().put("id", tweak.id()).put("value", tweak.textFor(owner))
+                    .put("changed", tweak.isChangedFor(owner)));
+        }
     }
 
     TweakFile file() {
