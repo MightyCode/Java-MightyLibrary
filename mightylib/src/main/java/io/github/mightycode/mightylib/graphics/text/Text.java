@@ -37,6 +37,8 @@ public final class Text extends MeshRenderer {
     private final Vector2f leftUpPosition;
     // Argument given to setPosition(Vector3f) by setPosition(Vector2f), reused so that moving a text allocates nothing
     private final Vector3f positionArgument = new Vector3f();
+    // Offset of the left top corner of the box from the position, given by the reference and the size of the box
+    private final Vector2f boxOffset = new Vector2f();
     // Text and padding : what the reference and size() are about
     private final Vector2f rectangleSize;
     // Space between the edges of the rectangle and the text : x left, y up, z right, w down
@@ -227,11 +229,18 @@ public final class Text extends MeshRenderer {
         return this;
     }
 
-    // The box of the text (leftUpPosition) follows the position
+    // The box of the text (leftUpPosition) follows the position; the characters are placed from the position (model
+    // matrix): moving a text never lays it out again
     @Override
     public void setPosition(Vector3f position) {
         super.setPosition(position);
-        computeRightUpPosition();
+        placeBox();
+    }
+
+    // The left top corner of the box, from the position, the reference and the size of the box
+    private void placeBox() {
+        Direction.AnchorOffset(reference, rectangleSize.x, rectangleSize.y, boxOffset);
+        leftUpPosition.set(position().x + boxOffset.x, position().y + boxOffset.y);
     }
 
     public Vector2f leftUpPosition() { return this.leftUpPosition; }
@@ -316,9 +325,6 @@ public final class Text extends MeshRenderer {
         }
         builtWithVersion = used.getVersion();
 
-        leftUpPosition.x = position().x;
-        leftUpPosition.y = position().y;
-
         // The line feeds added by the wrapping are not characters: the index of each one is the one of text
         String laidOut = TextWrap.Wrap(text, maxWidth, this::measureWidth);
 
@@ -364,7 +370,7 @@ public final class Text extends MeshRenderer {
         int charCount = 0;
 
         Direction.AnchorOffset(this.reference, rectangleSize.x, rectangleSize.y, referenceOffset);
-        leftUpPosition.add(referenceOffset);
+        placeBox();
 
         for (int j = 0; j < lines.length; ++j) {
             switch(this.alignment){
@@ -440,8 +446,7 @@ public final class Text extends MeshRenderer {
     // the previous text (a GUI would still find the mouse over it)
     private void emptyBox() {
         rectangleSize.set(padding.x + padding.z, padding.y + padding.w);
-        leftUpPosition.set(position().x, position().y);
-        leftUpPosition.add(Direction.AnchorOffset(reference, rectangleSize.x, rectangleSize.y, new Vector2f()));
+        placeBox();
     }
 
     // X Y Z W
