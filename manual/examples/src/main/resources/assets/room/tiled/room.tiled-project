@@ -1,0 +1,19 @@
+{
+ "propertyTypes": [
+  {
+   "id": 1,
+   "name": "Block",
+   "type": "class",
+   "useAs": [
+    "tile"
+   ],
+   "members": [
+    {
+     "name": "Solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  }
+ ]
+}

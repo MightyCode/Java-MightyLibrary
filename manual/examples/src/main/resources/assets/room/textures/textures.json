@@ -1,0 +1,10 @@
+{
+ "textures": {
+  "tiles": {
+   "room": {
+    "file": "room.png",
+    "qualityType": "pixelart"
+   }
+  }
+ }
+}
