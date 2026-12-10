@@ -130,10 +130,16 @@ final class TweakTree implements TweaksAccess.ITweakTree {
         return byPath.get(path);
     }
 
-    // The number of builds: changes when the nodes or their entries changed
-    @Override
-    public int builds() {
+    // The number of builds of this tree: changes when the nodes or their entries changed
+    int builds() {
         return builds;
+    }
+
+    // The version of the set of the entries built: the same for two trees of the same set, whatever their builds
+    // (both versions only go up: their sum moves with either)
+    @Override
+    public int version() {
+        return globalsVersion + engineVersion;
     }
 
     // Every node of the tree, children before their parent

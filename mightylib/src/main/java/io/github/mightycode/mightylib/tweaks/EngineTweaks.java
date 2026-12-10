@@ -36,8 +36,6 @@ final class EngineTweaks {
     private volatile TweakFile file;
     // The debug window of the tweaks, null when closed (main thread of the engine)
     private TweakWindowView window;
-    // The tree read by the commands of the engine, made at the first (main thread of the engine)
-    private TweakTree commandTree;
 
     // The state of the engine, made at the first call (attachment of the engine: no allocation once made)
     static EngineTweaks of(Engine engine) {
@@ -196,15 +194,6 @@ final class EngineTweaks {
 
     void setFile(TweakFile file) {
         this.file = file;
-    }
-
-    // The tree of the commands, built again when the set changed, the values changed counted
-    TweakTree commandTree(Engine engine) {
-        if (commandTree == null)
-            commandTree = new TweakTree(engine);
-        commandTree.update();
-        commandTree.countChanges();
-        return commandTree;
     }
 
     TweakWindowView window() {

@@ -19,7 +19,7 @@
 
     const state = loadState();
     let nodes = new Map();       // path -> node of the last tree read
-    let builds = -1;             // builds of the tree in the engine: a change asks to draw the inspector again
+    let version = -1;            // version of the tree in the engine: a change asks to draw the inspector again
     let shownPath = null;        // the node in the inspector
     let shownSearch = null;
     let controls = new Map();    // id of an entry -> its update(entry)
@@ -129,8 +129,8 @@
         drawHierarchy(sections);
 
         const shown = nearestNode(state.chosen);
-        const changed = result.data.builds !== builds || shown !== shownPath || state.search !== shownSearch;
-        builds = result.data.builds;
+        const changed = result.data.version !== version || shown !== shownPath || state.search !== shownSearch;
+        version = result.data.version;
         if (changed)
             drawInspector(shown);
         else
@@ -510,7 +510,7 @@
         polling = true;
         try {
             const result = await command('tweak tree ' + shownPath + searchOption());
-            if (!result.success || result.data.builds !== builds)
+            if (!result.success || result.data.version !== version)
                 scheduleReload(0);
             else
                 updateInspector(result.data.node);

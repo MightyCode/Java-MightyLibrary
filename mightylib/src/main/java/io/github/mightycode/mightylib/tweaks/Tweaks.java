@@ -8,7 +8,6 @@ import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -192,8 +191,11 @@ public final class Tweaks {
 
         @Override
         public TweaksAccess.ITweakTree tree(Engine engine, String search) {
-            TweakTree tree = EngineTweaks.of(engine).commandTree(engine);
-            if (!tree.searchText().equals(search == null ? "" : search.trim().toLowerCase(Locale.ROOT)))
+            // Made for the command, never kept: a tree holds its entries, a group never closed must stay collectable
+            TweakTree tree = new TweakTree(engine);
+            tree.update();
+            tree.countChanges();
+            if (search != null && !search.isBlank())
                 tree.search(search);
             return tree;
         }

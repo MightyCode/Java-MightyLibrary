@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -198,6 +199,32 @@ class TweakGenComTest {
         assertFalse(commands.execute("tweak tree nonode").isSuccess());
         run("tweak reset world.gravity");
         run("tweak reset tweakcom:player.debug");
+    }
+
+    // The tree of a command is never kept: a group never closed is collected after the commands that showed it, and
+    // the version of the tree tells the pages when the set changed
+    @Test
+    void treeOfTheCommandsKeepsNoGroup() throws InterruptedException {
+        TweakGroup world = Tweaks.group("world");
+        world.floatValue("gravity", 60f);
+        int version = run("tweak tree").getData().getInt("version");
+        assertEquals(version, run("tweak tree world").getData().getInt("version"), "the same set");
+        world.watchInt("bodies", () -> 4);
+        assertNotEquals(version, run("tweak tree").getData().getInt("version"), "an entry declared");
+
+        WeakReference<TweakGroup> forgotten = new WeakReference<>(Tweaks.group("level"));
+        forgotten.get().button("reload", () -> { });
+        run("tweak tree level");
+        run("tweak press level.reload");
+        commands.complete("tweak reset ");
+        for (int i = 0; i < 50 && forgotten.get() != null; ++i) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertNull(forgotten.get(), "the group shown by the commands was collected");
+        assertTrue(run("tweak tree").getMessage().contains("world"));
+        assertFalse(run("tweak tree").getMessage().contains("level"));
+        world.close();
     }
 
     @Test

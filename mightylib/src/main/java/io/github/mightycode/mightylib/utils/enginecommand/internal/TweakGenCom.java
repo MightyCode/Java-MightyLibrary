@@ -241,7 +241,7 @@ public final class TweakGenCom extends BaseCommand {
         String search = context.getOr(SEARCH, "");
         int depth = context.getOr(DEPTH, Integer.MAX_VALUE);
         TweaksAccess.ITweakTree tree = tree(search);
-        JSONObject data = new JSONObject().put("builds", tree.builds()).put(SEARCH, search);
+        JSONObject data = new JSONObject().put("version", tree.version()).put(SEARCH, search);
         StringBuilder message = new StringBuilder();
 
         if (context.has(NODE)) {

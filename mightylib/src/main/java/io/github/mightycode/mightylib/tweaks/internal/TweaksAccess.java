@@ -47,8 +47,9 @@ public final class TweaksAccess {
         // The entries under the node, its own then those of its children
         List<ITweakEntry> entriesUnder(ITweakNode node);
 
-        // Changes at each build of the tree
-        int builds();
+        // The version of the set of the entries: changes when the nodes or their entries changed, the same for two
+        // trees of the same set
+        int version();
 
         boolean isSearching();
     }
