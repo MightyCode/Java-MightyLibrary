@@ -7,11 +7,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
-import java.util.List;
-
 import static org.junit.jupiter.api.Assertions.*;
 
-// The debug window of the tweaks without GL: filter, order, scroll, control by type, values of the controls
+// The controls of the debug window of the tweaks without GL: control by type, values of the controls
 @ExtendWith(BareEngineExtension.class)
 class TweakPanelModelTest {
     private enum EMode { WALK, RUN, FLY }
@@ -22,51 +20,6 @@ class TweakPanelModelTest {
     void setUp() {
         MainThreadTestAccess.setCurrentAsMain();
         group = Tweaks.group("panel");
-    }
-
-    @Test
-    void theFilterKeepsAPartOfTheIdentifierOrOfTheDescriptionSorted() {
-        FloatTweak speed = group.floatValue("speed", 1f).describe("How fast the player runs");
-        BoolTweak debug = group.boolValue("debug", false);
-        IntTweak lives = group.intValue("lives", 3);
-
-        TweakPanelModel model = new TweakPanelModel();
-        assertTrue(model.refresh(List.of(speed, debug, lives), 10));
-        assertEquals(List.of(debug, lives, speed), model.rows());
-        assertFalse(model.refresh(List.of(lives, speed, debug), 10), "same tweaks: nothing to rebuild");
-
-        model.setFilter("  LIV ");
-        assertTrue(model.refresh(List.of(speed, debug, lives), 10));
-        assertEquals(List.of(lives), model.rows());
-
-        model.setFilter("runs");
-        model.refresh(List.of(speed, debug, lives), 10);
-        assertEquals(List.of(speed), model.rows(), "found by its description");
-
-        model.setFilter("none");
-        model.refresh(List.of(speed, debug, lives), 10);
-        assertTrue(model.rows().isEmpty());
-    }
-
-    @Test
-    void theScrollKeepsTheLastRowsInTheWindow() {
-        List<Tweak<?>> all = List.of(group.intValue("a", 0), group.intValue("b", 0), group.intValue("c", 0),
-                group.intValue("d", 0), group.intValue("e", 0));
-        TweakPanelModel model = new TweakPanelModel();
-        model.refresh(all, 3);
-
-        assertFalse(model.scroll(-1, 3), "already at the top");
-        assertTrue(model.scroll(1, 3));
-        assertEquals(1, model.first());
-        assertTrue(model.scroll(10, 3));
-        assertEquals(2, model.first(), "the last three rows fill the window");
-
-        // Fewer rows after a filter: the first row shown comes back
-        model.setFilter(".a");
-        assertTrue(model.refresh(all, 3));
-        assertEquals(1, model.rows().size());
-        assertEquals(0, model.first());
-        assertEquals(1, TweakPanelModel.ClampFirst(4, 2, 0), "a window without room shows the last row");
     }
 
     @Test

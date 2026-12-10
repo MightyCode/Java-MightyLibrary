@@ -1,15 +1,11 @@
 package io.github.mightycode.mightylib.tweaks;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
-// What the debug window of the tweaks shows, without GL: the tweaks kept by the filter, sorted by identifier, the
-// first one shown, and the values its controls give (a slider at a place of its bar, the next choice of an enum, the
-// words of several fields). Every value is written as text, the path of the command tweak set.
+// The controls of a value in the debug window of the tweaks, without GL: the control of each type and the values it
+// gives (a slider at a place of its bar, the next choice of an enum, the words of several fields). Every value is
+// written as text, the path of the command tweak set. The rows of the window: TweakInspectorModel
 final class TweakPanelModel {
     // The control of a row
     enum EControl {
@@ -19,78 +15,6 @@ final class TweakPanelModel {
     private static final Pattern WORDS = Pattern.compile("[\\s,]+");
     // A slider without step gives this many significant digits over its range
     private static final int SLIDER_DIGITS = 3;
-
-    private String filter = "";
-    private List<Tweak<?>> rows = Collections.emptyList();
-    private int first;
-
-    String filter() {
-        return filter;
-    }
-
-    void setFilter(String filter) {
-        this.filter = filter.trim().toLowerCase(Locale.ROOT);
-    }
-
-    List<Tweak<?>> rows() {
-        return rows;
-    }
-
-    int first() {
-        return first;
-    }
-
-    /**
-     * Keeps the tweaks of {@code all} the filter lets through, sorted by identifier; the first row shown stays in the
-     * list. True when the rows changed (other tweaks, or another order).
-     */
-    boolean refresh(List<Tweak<?>> all, int visibleRows) {
-        List<Tweak<?>> kept = new ArrayList<>();
-        for (Tweak<?> tweak : all) {
-            if (Matches(tweak, filter))
-                kept.add(tweak);
-        }
-        kept.sort(Comparator.comparing(Tweak::id));
-
-        boolean changed = !SameTweaks(kept, rows);
-        if (changed)
-            rows = Collections.unmodifiableList(kept);
-        int clamped = ClampFirst(first, rows.size(), visibleRows);
-        changed |= clamped != first;
-        first = clamped;
-        return changed;
-    }
-
-    /** Moves the first row shown by {@code delta} rows, kept so that the last rows fill the window; true if moved. */
-    boolean scroll(int delta, int visibleRows) {
-        int moved = ClampFirst(first + delta, rows.size(), visibleRows);
-        if (moved == first)
-            return false;
-        first = moved;
-        return true;
-    }
-
-    static int ClampFirst(int first, int rows, int visibleRows) {
-        return Math.max(0, Math.min(first, rows - Math.max(1, visibleRows)));
-    }
-
-    // An empty filter keeps everything; otherwise a part of the identifier or of the description
-    static boolean Matches(Tweak<?> tweak, String filter) {
-        if (filter.isEmpty())
-            return true;
-        return tweak.id().toLowerCase(Locale.ROOT).contains(filter)
-                || tweak.description().toLowerCase(Locale.ROOT).contains(filter);
-    }
-
-    private static boolean SameTweaks(List<Tweak<?>> a, List<Tweak<?>> b) {
-        if (a.size() != b.size())
-            return false;
-        for (int i = 0; i < a.size(); ++i) {
-            if (a.get(i) != b.get(i))
-                return false;
-        }
-        return true;
-    }
 
     static EControl ControlOf(Tweak<?> tweak) {
         switch (tweak.type()) {

@@ -7,16 +7,18 @@ import io.github.mightycode.mightylib.main.WindowView;
 import static org.lwjgl.glfw.GLFW.glfwFocusWindow;
 
 // The debug window of the tweaks (command tweak window): one by engine, kept when the scene changes, its panel over
-// the whole window
+// the whole window; its state (node chosen, folds, search, separator) taken back from the player folder in debug mode
 final class TweakWindowView extends WindowView {
-    static final int WIDTH = 560;
+    static final int WIDTH = 900;
     static final int HEIGHT = 680;
     static final String TITLE = "Tweaks";
 
+    private final Engine engine;
     private final EngineTweaks state;
     private TweakPanel panel;
 
-    private TweakWindowView(EngineTweaks state) {
+    private TweakWindowView(Engine engine, EngineTweaks state) {
+        this.engine = engine;
         this.state = state;
     }
 
@@ -29,7 +31,7 @@ final class TweakWindowView extends WindowView {
             return "The window of the tweaks is already open";
         }
 
-        TweakWindowView view = new TweakWindowView(state);
+        TweakWindowView view = new TweakWindowView(engine, state);
         state.setWindow(view);
         WindowConfig config = new WindowConfig(TITLE).setSize(WIDTH, HEIGHT).setVirtualSize(WIDTH, HEIGHT)
                 .setPersistent(true).setProjectInputs(false);
@@ -45,7 +47,11 @@ final class TweakWindowView extends WindowView {
     @Override
     protected void launch(String[] args) {
         setClearColor(0.08f, 0.08f, 0.1f);
-        panel = new TweakPanel(window(), WIDTH, HEIGHT, Tweaks::all);
+        TweakInspectorModel model = new TweakInspectorModel(engine);
+        TweakWindowState store = TweakWindowState.Of(engine.config().getMode(), engine.playerData());
+        if (store != null)
+            store.load(model);
+        panel = new TweakPanel(window(), WIDTH, HEIGHT, model, store);
     }
 
     @Override
