@@ -83,6 +83,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
 | `assets/demo/svg/*` (source de la démo : pièce, cœur, bouton, engrenage, contour) | écrits à la main pour le projet | aucune |
 | `textures/world/stressAtlas.png`, `animations/stressSlime.anim` | assemblés par `tools/generate_stress_atlas.py` depuis `textures/world/tileset.png` et `slime.png` (et `slime.anim`), sans autre contenu | ceux de `tileset.png` et `slime.png` (**à confirmer**, ligne `textures/world/*.png`) |
+| `textures/world/tiledDemo.png`, `tiled/*` (carte, tileset, template et projet Tiled de la démo) ; `manual/examples/src/main/resources/assets/room/*` (salle de l'exemple du manuel) ; images et fichiers Tiled des tests (`mightylib/src/test/resources/tiled/*`, `mightylib-test/src/test/resources/tile-maps/*`) | images générées par programme pour le projet (tuiles pleines, demi, quarts, planches, décor), fichiers Tiled écrits pour le projet | aucune |
 | shaders GLSL (`mightylib/src/main/resources/assets/mightylib/shaders` et `resources/shaders`) | écrits pour le projet, techniques de LearnOpenGL (`docs/techniquegraphique.md`) | les idées ne sont pas protégées ; vérifier tout code copié |
 | page des valeurs réglables (`mightylib/src/main/resources/assets/mightylib/web/tweaks` : HTML, JavaScript, CSS) | écrite à la main pour le projet, sans bibliothèque ni CDN ; servie par `jdk.httpserver` (module du JDK) | aucune |
 
