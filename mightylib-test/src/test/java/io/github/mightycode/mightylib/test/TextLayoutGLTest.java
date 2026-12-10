@@ -164,6 +164,41 @@ class TextLayoutGLTest {
 
     // A text emptied draws nothing and its box is the padding alone at its place (it kept the box of the previous
     // text, which stayed under the mouse for a GUI)
+    // A moved text keeps its layout: the box and the characters move with the position, nothing laid out again (no
+    // allocation: a text that follows an entity at each frame), an empty text too
+    @Test
+    void aMovedTextKeepsItsLayoutWithoutAllocating(SceneRunner runner) {
+        withTexts(runner, texts -> {
+            Text text = text(texts, "Hello\nHi everyone", 20).setReference(EDirection.Down)
+                    .setAlignment(ETextAlignment.Center);
+            text.setPadding(3, 4, 5, 6);
+            Vector2f size = new Vector2f(text.size());
+            Vector2f boxOffset = new Vector2f(text.leftUpPosition()).sub(100f, 50f);
+            Vector4f firstChar = text.getPositionOfChar(0);
+
+            Vector2f position = new Vector2f();
+            Allocations.assertNoAllocationPerOperation(count -> {
+                for (int i = 0; i < count; ++i) {
+                    text.setPosition(position.set(i, -i));
+                    text.setX(i * 0.5f);
+                }
+            }, 200);
+
+            text.setPosition(new Vector2f(300f, 200f));
+            assertVector(size.x, size.y, text.size(), "size");
+            assertVector(300f + boxOffset.x, 200f + boxOffset.y, text.leftUpPosition(), "left up");
+            Vector4f moved = text.getPositionOfChar(0);
+            // Left, right, top, bottom
+            assertEquals(firstChar.x + 200f, moved.x, EPSILON, "first character left");
+            assertEquals(firstChar.z + 150f, moved.z, EPSILON, "first character top");
+
+            text.setText("");
+            text.setPosition(new Vector2f(10f, 20f));
+            assertVector(8f, 10f, text.size(), "empty: padding");
+            assertVector(10f - 4f, 20f - 10f, text.leftUpPosition(), "empty: left up of the padding");
+        });
+    }
+
     @Test
     void anEmptiedTextHasTheBoxOfItsPaddingOnly(SceneRunner runner) {
         withTexts(runner, texts -> {
