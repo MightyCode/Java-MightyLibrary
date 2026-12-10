@@ -351,8 +351,11 @@ public final class EngineConfig {
         return this;
     }
 
-    // First port of the HTTP debug server started by the command web (pages of a browser of this computer), the next
-    // ones when taken; -1 to disable it. Debug mode only, never in release
+    /**
+     * The first port tried by the HTTP debug server, started by the command {@code web} to show the debug pages (the
+     * tweaks...) in a browser of this computer: {@value #DEFAULT_DEBUG_HTTP_PORT} by default, the next free one when
+     * it is taken. Zero or less (-1) disables the server. It only runs in debug mode, never in a released game.
+     */
     public EngineConfig setDebugHttpPort(int debugHttpPort) {
         this.debugHttpPort = debugHttpPort;
         return this;
