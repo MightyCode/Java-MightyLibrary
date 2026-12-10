@@ -126,6 +126,9 @@ In debug mode, the command `physics` lists the worlds of the engine (call
 | `physics pause`, `physics step 1`, `physics resume` | stops the steps, runs one step, starts again |
 | `physics draw on` | draws the boxes, the contacts, the tiles around the bodies |
 
+While `physics pause` holds the world, [[api:ArcadeWorld2D#willStep|willStep()]] is false: skip the commands of
+the player then (a press, a timer in ticks), or they are applied again at each frame of the pause.
+
 The drawing needs the world to give it to the debug drawings of its view, after the step:
 `world.debugDraw(debugDraw())` in the `postUpdate` of your scene. The gravity of a world is a tweakable value of its
 group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-values.md)).
