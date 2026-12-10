@@ -140,14 +140,17 @@ public final class Resources {
     }
 
     /**
-     * The stack of the sources of the files, from the lowest to the highest priority. Immutable and set by the
-     * constructor: safe to read from any thread (workers, resource watcher).
+     * The readers of the files by type and extension ({@link IResourceReader}). Immutable and set by the constructor:
+     * safe to read from any thread.
      */
-    // The readers of the files by type and extension (IResourceReader), immutable; any thread
     public ResourceReaders readers() {
         return readers;
     }
 
+    /**
+     * The stack of the sources of the files, from the lowest to the highest priority. Immutable and set by the
+     * constructor: safe to read from any thread (workers, resource watcher).
+     */
     public ResourceSources sources() {
         return sources;
     }
