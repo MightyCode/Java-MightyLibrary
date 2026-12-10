@@ -4,7 +4,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
+import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
@@ -18,7 +20,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Everything the plugins registered (EngineRegistry.Collect), frozen once the last plugin is done: the engine reads it
@@ -28,6 +32,7 @@ public final class Registrations {
     private final List<String> plugins = new ArrayList<>();
     final Entries<Class<? extends DataType>, ResourceLoader> loaders =
             new Entries<>("Loader of", Class::getSimpleName);
+    final Entries<ReaderKey, IResourceReader<?>> readers = new Entries<>("Reader of", ReaderKey::toString);
     final Entries<Identifier, BaseCommand> commands = new Entries<>("Command", Identifier::toString);
     final Entries<Identifier, InputsSection.Input> inputs = new Entries<>("Input", Identifier::toString);
     final Entries<Identifier, ScenesSection.SceneEntry> scenes = new Entries<>("Scene", Identifier::toString);
@@ -139,6 +144,45 @@ public final class Registrations {
     // The batch format of each batch program, by shader name (a new map)
     public Map<String, BatchFormat> batchFormats() {
         return Collections.unmodifiableMap(batchFormats.toMap());
+    }
+
+    // A type of data and an extension of its files, in lower case
+    static final class ReaderKey {
+        private final Class<? extends DataType> type;
+        private final String extension;
+
+        ReaderKey(Class<? extends DataType> type, String extension) {
+            this.type = Objects.requireNonNull(type, "type");
+            this.extension = Objects.requireNonNull(extension, "extension").toLowerCase(Locale.ROOT);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof ReaderKey))
+                return false;
+
+            ReaderKey key = (ReaderKey) other;
+            return type == key.type && extension.equals(key.extension);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * type.hashCode() + extension.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return type.getSimpleName() + " files " + extension;
+        }
+    }
+
+    // The readers of every plugin by type and extension (a replaced extension keeps its place)
+    public ResourceReaders readers() {
+        ResourceReaders.Builder builder = ResourceReaders.builder();
+        for (Map.Entry<ReaderKey, IResourceReader<?>> entry : readers.toMap().entrySet())
+            builder.add(entry.getValue(), entry.getKey().extension);
+
+        return builder.build();
     }
 
     // The loaders of every plugin, in registration order

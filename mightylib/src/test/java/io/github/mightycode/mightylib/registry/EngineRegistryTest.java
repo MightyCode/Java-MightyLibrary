@@ -13,6 +13,9 @@ import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import io.github.mightycode.mightylib.resources.map.MapReadersTestAccess;
+import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -141,6 +144,31 @@ class EngineRegistryTest {
         assertTrue(twice.getMessage().contains("mightylib") && twice.getMessage().contains("game"));
         assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
                 List.of(plugin("game", registry -> registry.shaders().replaceBatchFormat("none", mine)))));
+    }
+
+    // Readers of the files by type and extension: the engine's, those of the plugins; one per extension
+    @Test
+    void readersOfTheFilesByExtension() {
+        MapReadersTestAccess.FakeMapReader fake = new MapReadersTestAccess.FakeMapReader();
+        Registrations registrations = EngineRegistry.Collect(
+                engine(registry -> registry.resources().reader(new TextTileMapReader())),
+                List.of(plugin("game", registry -> registry.resources().reader(fake))));
+        assertInstanceOf(TextTileMapReader.class, registrations.readers().find(TileMap.class, "a.tilemap"));
+        assertSame(fake, registrations.readers().find(TileMap.class, "a.fakemap"));
+
+        IllegalStateException twice = assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(
+                engine(registry -> registry.resources().reader(new TextTileMapReader())),
+                List.of(plugin("game", registry -> registry.resources().reader(new TextTileMapReader())))));
+        assertTrue(twice.getMessage().contains("mightylib") && twice.getMessage().contains("game")
+                && twice.getMessage().contains(".tilemap"), twice.getMessage());
+
+        TextTileMapReader mine = new TextTileMapReader();
+        Registrations replaced = EngineRegistry.Collect(
+                engine(registry -> registry.resources().reader(new TextTileMapReader())),
+                List.of(plugin("game", registry -> registry.resources().replaceReader(mine))));
+        assertSame(mine, replaced.readers().find(TileMap.class, "a.tilemap"));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(EMPTY_ENGINE,
+                List.of(plugin("game", registry -> registry.resources().replaceReader(mine)))));
     }
 
     @Test

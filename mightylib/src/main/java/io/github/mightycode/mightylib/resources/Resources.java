@@ -61,6 +61,8 @@ public final class Resources {
     // Fixed at the construction: the mandatory loaders, then those of the project, one per type of data
     private final List<ResourceLoader> loaders;
     private final ResourceSources sources;
+    // The readers of the files by type and extension, read by the loaders on any thread
+    private final ResourceReaders readers;
 
     // Read from any thread, written by the main thread (and by addOwnedResource, atomically)
     private final Map<Class<? extends DataType>, Map<String, DataType>> resources;
@@ -91,8 +93,18 @@ public final class Resources {
      */
     public Resources(LoadingMethod loadingMethod, int maxNumberOfWorkers, ResourceSources sources,
                      List<ResourceLoader> loaders) {
+        this(loadingMethod, maxNumberOfWorkers, sources, loaders, ResourceReaders.of(LibraryLoaders.readers()));
+    }
+
+    /**
+     * The given loaders, and the readers of the files by extension the loaders of some types choose from (those of
+     * the plugins: Registrations.readers()).
+     */
+    public Resources(LoadingMethod loadingMethod, int maxNumberOfWorkers, ResourceSources sources,
+                     List<ResourceLoader> loaders, ResourceReaders readers) {
         this.loadingMethod = loadingMethod;
         this.sources = Objects.requireNonNull(sources, "sources");
+        this.readers = Objects.requireNonNull(readers, "readers");
         resources = new ConcurrentHashMap<>();
         this.loaders = checkedLoaders(loaders);
 
@@ -131,6 +143,11 @@ public final class Resources {
      * The stack of the sources of the files, from the lowest to the highest priority. Immutable and set by the
      * constructor: safe to read from any thread (workers, resource watcher).
      */
+    // The readers of the files by type and extension (IResourceReader), immutable; any thread
+    public ResourceReaders readers() {
+        return readers;
+    }
+
     public ResourceSources sources() {
         return sources;
     }
