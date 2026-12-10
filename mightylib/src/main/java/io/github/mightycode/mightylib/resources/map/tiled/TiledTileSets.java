@@ -24,9 +24,10 @@ final class TiledTileSets {
     /**
      * @param file     the file that writes the tile set (references relative to it)
      * @param resource true for a tile set loaded as a resource (it counts its tiles from its texture)
+     * @return the texture of the tile set, its dependency
      */
-    static void fill(TileSet tileSet, JSONObject json, String file, Resources resources, TiledClasses classes,
-                     boolean resource) {
+    static TextureData fill(TileSet tileSet, JSONObject json, String file, Resources resources, TiledClasses classes,
+                            boolean resource) {
         String what = "tile set " + json.optString("name", tileSet.getDataName());
         if (!json.has("image"))
             throw TiledFormat.error(file, what + " is a collection of images: not read (one image per tile set)");
@@ -39,7 +40,8 @@ final class TiledTileSets {
             throw TiledFormat.error(file, what + ": tiles of " + tileWidth + " x " + tileHeight);
 
         tileSet.setTileParameters(true, true);
-        tileSet.setTileSize(texture(json.getString("image"), file, resources), new Vector2i(tileWidth, tileHeight));
+        TextureData texture = texture(json.getString("image"), file, resources);
+        tileSet.setTileSize(texture, new Vector2i(tileWidth, tileHeight));
         if (!resource) {
             int columns = Math.max(1, json.optInt("columns", 1));
             int count = json.optInt("tilecount", columns);
@@ -50,7 +52,7 @@ final class TiledTileSets {
 
         JSONArray tiles = json.optJSONArray("tiles");
         if (tiles == null)
-            return;
+            return texture;
 
         int rotatedZones = 0;
         for (int i = 0; i < tiles.length(); ++i) {
@@ -96,6 +98,7 @@ final class TiledTileSets {
         if (rotatedZones > 0)
             Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + what + " has " + rotatedZones
                     + " rotated zones of tiles: their rotation is ignored");
+        return texture;
     }
 
     // The texture of the image, a texture of the resources at that path (textures.json)

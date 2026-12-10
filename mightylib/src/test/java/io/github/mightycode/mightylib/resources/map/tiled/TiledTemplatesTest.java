@@ -1,0 +1,118 @@
+package io.github.mightycode.mightylib.resources.map.tiled;
+
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.FileMethods;
+import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import org.json.JSONObject;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// An object of a map made from its template: the template, then what the object changes
+@ExtendWith(BareEngineExtension.class)
+class TiledTemplatesTest {
+    private static final String MAP = "maps/room.tmj";
+    private TiledTestResources files;
+    private TileMap map;
+    private TiledObjects.Context context;
+
+    @BeforeEach
+    void setUp() {
+        MainThreadTestAccess.setCurrentAsMain();
+        files = new TiledTestResources(List.of(new TiledProjectLoader(), new TiledTemplateLoader()),
+                new TiledTileSetReader());
+        map = new TileMap("room", MAP);
+        TiledClasses classes = TiledClasses.parse(FileMethods.readJSONObject(files.resources.sources(),
+                "project/game.tiled-project"), "project/game.tiled-project");
+        context = new TiledObjects.Context(MAP, files.resources, classes, map, List.of());
+    }
+
+    private MapObject read(String json) {
+        return TiledObjects.read(new JSONObject(json), context);
+    }
+
+    @Test
+    void tileObjectOfATemplate() {
+        MapObject spawner = read("{\"id\":5, \"template\":\"../templates/spawner.tj\", \"x\":32, \"y\":48}");
+
+        assertEquals(5, spawner.id());
+        assertEquals("Spawner", spawner.name());
+        assertEquals("Spawner", spawner.className());
+        assertEquals(EMapObjectShape.TILE, spawner.shape());
+        assertEquals(32f, spawner.x());
+        assertEquals(32f, spawner.y(), "placed by its bottom left corner: the box from its top left one");
+        assertEquals(16f, spawner.width());
+        assertSame(files.resources.getResource(TileSet.class, "icons"), spawner.tileSet(), "the tile set of the template");
+        assertEquals(1, spawner.tileId(), "gid 2 of a tile set of first gid 1");
+        assertEquals(0, spawner.properties().getInt("Id", -1));
+
+        List<?> dependencies = DataTypeTestAccess.dependencies(map);
+        assertTrue(dependencies.contains(files.resources.getResource(TiledTemplate.class, "spawner")));
+        assertTrue(dependencies.contains(files.resources.getResource(TileSet.class, "icons")));
+    }
+
+    @Test
+    void objectChangesItsTemplate() {
+        MapObject spawner = read("{\"id\":6, \"template\":\"../templates/spawner.tj\", \"x\":0, \"y\":16,"
+                + " \"name\":\"Second\", \"width\":32, \"height\":32,"
+                + " \"properties\":[{\"name\":\"Id\", \"type\":\"int\", \"value\":2}]}");
+        assertEquals("Second", spawner.name());
+        assertEquals(-16f, spawner.y(), "its own size");
+        assertEquals(32f, spawner.width());
+        assertEquals(2, spawner.properties().getInt("Id", -1));
+        assertEquals("Spawner", spawner.className(), "the class of the template");
+
+        MapObject door = read("{\"id\":7, \"template\":\"../templates/doors/door.tj\", \"x\":8, \"y\":4}");
+        assertEquals(EMapObjectShape.RECTANGLE, door.shape());
+        assertEquals(8f, door.x());
+        assertEquals(4f, door.y());
+        assertEquals(32f, door.height());
+    }
+
+    @Test
+    void classThenTemplateThenObject() {
+        MapObject patch = read("{\"id\":8, \"template\":\"../templates/ground.tj\", \"x\":1, \"y\":2,"
+                + " \"properties\":[{\"name\":\"Solid\", \"type\":\"bool\", \"value\":false}]}");
+
+        assertEquals(EMapObjectShape.POINT, patch.shape());
+        assertEquals("Ground", patch.properties().className());
+        assertEquals("Stone", patch.properties().getString("Material", ""), "the class");
+        assertEquals(0.7f, patch.properties().getFloat("Friction", 0), "the template over its class");
+        assertFalse(patch.properties().getBool("Solid", true), "the object over its template");
+    }
+
+    @Test
+    void textObjectAndMissingTemplate() {
+        assertNull(read("{\"id\":9, \"x\":0, \"y\":0, \"text\":{\"text\":\"Hello\"}}"));
+        assertEquals(1, context.textObjects);
+
+        ResourceException missing = assertThrows(ResourceException.class,
+                () -> read("{\"id\":10, \"template\":\"../templates/missing.tj\"}"));
+        assertTrue(missing.getMessage().contains(MAP) && missing.getMessage().contains("templates/missing.tj"),
+                missing.getMessage());
+    }
+
+    @Test
+    void flipsOfTiledToTheOrientationsOfTheEngine() {
+        assertEquals(0, TiledObjects.orientation(1));
+        assertEquals(4, TiledObjects.orientation(TiledObjects.FLIP_HORIZONTAL | 1));
+        assertEquals(8, TiledObjects.orientation(TiledObjects.FLIP_VERTICAL | 1));
+        assertEquals(2, TiledObjects.orientation(TiledObjects.FLIP_HORIZONTAL | TiledObjects.FLIP_VERTICAL));
+        assertEquals(1, TiledObjects.orientation(TiledObjects.FLIP_HORIZONTAL | TiledObjects.FLIP_DIAGONAL),
+                "a quarter turn clockwise");
+        assertEquals(3, TiledObjects.orientation(TiledObjects.FLIP_VERTICAL | TiledObjects.FLIP_DIAGONAL));
+        assertEquals(7, TiledObjects.orientation(TiledObjects.FLIP_DIAGONAL));
+        assertEquals(5, TiledObjects.orientation(TiledObjects.FLIP_HORIZONTAL | TiledObjects.FLIP_VERTICAL
+                | TiledObjects.FLIP_DIAGONAL));
+    }
+}

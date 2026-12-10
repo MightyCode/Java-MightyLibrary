@@ -1,0 +1,12 @@
+{ "object":
+    {
+     "height":32,
+     "id":0,
+     "name":"Door",
+     "rotation":0,
+     "type":"Door",
+     "visible":true,
+     "width":16
+    },
+ "type":"template"
+}
