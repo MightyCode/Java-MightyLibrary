@@ -30,4 +30,32 @@ public interface IArcadeGrid {
      * the thread of the step, many times per step: no allocation.
      */
     EArcadeCell cell(int column, int row);
+
+    /**
+     * Whether some cell may have boxes ({@link #boxCount} more than 0): false (the default) lets the bodies check
+     * the cells only at their sides.
+     */
+    default boolean hasBoxes() {
+        return false;
+    }
+
+    /**
+     * Number of boxes of a cell: 0 (the default) for the whole cell; otherwise only its boxes block, each like a cell
+     * of its kind (a {@link EArcadeCell#ONE_WAY} box by its top). Same calls as {@link #cell}: no allocation.
+     */
+    default int boxCount(int column, int row) {
+        return 0;
+    }
+
+    /**
+     * Writes a box of a cell into {@code out}: left, top, width, height, in physics pixels from the top left corner of
+     * the cell, inside the cell, width and height more than 0. Same calls as {@link #cell}: no allocation.
+     * @param index from 0 to {@link #boxCount} - 1
+     */
+    default void box(int column, int row, int index, int[] out) {
+        out[0] = 0;
+        out[1] = 0;
+        out[2] = cellSize();
+        out[3] = cellSize();
+    }
 }

@@ -78,6 +78,8 @@ public final class ArcadeWorld2D {
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
+    // A box of a cell, for the debug drawing
+    private final int[] debugBox = new int[4];
 
     /** A world named {@link #DEFAULT_NAME}. */
     public ArcadeWorld2D() {
@@ -410,7 +412,14 @@ public final class ArcadeWorld2D {
         return body.blocksActors ? BLOCKING_COLOR : ACTOR_COLOR;
     }
 
-    // The blocking cells of the grid within one cell around the body
+    private static void setWholeCell(int[] box, int size) {
+        box[0] = 0;
+        box[1] = 0;
+        box[2] = size;
+        box[3] = size;
+    }
+
+    // The blocking cells (or their boxes) of the grid within one cell around the body
     private void debugDrawCells(DebugDraw2D draw, ArcadeBody body) {
         IArcadeGrid cells = grid;
         if (cells == null)
@@ -421,16 +430,28 @@ public final class ArcadeWorld2D {
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size) + 1;
         int firstRow = Math.floorDiv(body.y - cells.originY(), size) - 1;
         int lastRow = Math.floorDiv(body.y + body.height - 1 - cells.originY(), size) + 1;
-        float unitSize = size / pixelsPerUnit;
         for (int row = firstRow; row <= lastRow; ++row) {
             for (int column = firstColumn; column <= lastColumn; ++column) {
                 EArcadeCell kind = cells.cell(column, row);
                 float left = (cells.originX() + column * size) / pixelsPerUnit;
                 float top = (cells.originY() + row * size) / pixelsPerUnit;
-                if (kind == EArcadeCell.SOLID)
-                    draw.rect(left, top, unitSize, unitSize, SOLID_CELL_COLOR);
-                else if (kind == EArcadeCell.ONE_WAY)
-                    draw.line(left, top, left + unitSize, top, ONE_WAY_CELL_COLOR);
+                if (kind == EArcadeCell.EMPTY)
+                    continue;
+
+                int count = cells.hasBoxes() ? cells.boxCount(column, row) : 0;
+                for (int i = 0; i < Math.max(1, count); ++i) {
+                    if (count > 0)
+                        cells.box(column, row, i, debugBox);
+                    else
+                        setWholeCell(debugBox, size);
+                    float boxLeft = left + debugBox[0] / pixelsPerUnit;
+                    float boxTop = top + debugBox[1] / pixelsPerUnit;
+                    float boxWidth = debugBox[2] / pixelsPerUnit;
+                    if (kind == EArcadeCell.SOLID)
+                        draw.rect(boxLeft, boxTop, boxWidth, debugBox[3] / pixelsPerUnit, SOLID_CELL_COLOR);
+                    else
+                        draw.line(boxLeft, boxTop, boxLeft + boxWidth, boxTop, ONE_WAY_CELL_COLOR);
+                }
             }
         }
     }
