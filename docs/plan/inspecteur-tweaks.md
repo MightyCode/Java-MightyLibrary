@@ -115,3 +115,34 @@ Chaque étape compile, passe `mvn -o -q test` et est un commit. Les étapes 1 à
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/inspecteur-tweaks`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan ».
+
+## Bilan (discussion A)
+
+### Fait
+- Étapes 1 à 9, un commit chacune (plus un correctif entre 5 et 6, voir les écarts) : moniteurs et boutons (`TweakMonitor`, `TweakButton`, `ITweakEntry`, `ETweakEntryKind`), versions des ensembles ; `TweakTree` sans GL ; commande `tweak` (`tree`, `reset <nœud>`, `press`, `get` d'un moniteur, `list` avec `kind`) ; `TweakInspectorModel` et `TweakWindowState` sans GL ; `TweakPanel` en deux zones (900 × 680) ; scène `TweakInspector2D` ; `DebugHttpServer`, `EngineConfig.setDebugHttpPort`, commande `web` ; page `web/tweaks/` et événements `tweaks.changed`/`tweaks.tree` ; docs (`architecture.md`, `debug-tools.md`, `decisions.md`, `later.md`, `licence.md`, `CLAUDE.md`) et manuel (`guides/tweak-values.md`, exemple `MovingPlatform` et `MovingPlatformTest`).
+
+### Écarts au plan, et pourquoi
+- `watchColor(nom, Vector4fc)` au lieu de `Color4f` : `Color4f` l'implémente, et une couleur JOML du jeu passe aussi.
+- `TweakButton.lastFailure()` en plus : la page et la commande montrent l'échec du dernier appui sans relire le journal.
+- **Correctif ajouté** (commit `Tweaks: a button runs its action in the view of its declaration`) : pressé par la commande ou la fenêtre des tweaks, le bouton `level.reload` de la scène n'avait pas sa vue (« The engine has no camera ») ; l'action entre désormais dans la vue courante à la déclaration (sa scène). Testé (`TweakButtonsTest.actionRunInTheViewOfItsDeclaration`).
+- Chemins des sections : `@settings` et `@objects` (le `@` ne peut pas être un identifiant : aucune collision avec un groupe).
+- Noms de groupe à points (`entities.player`) : un identifiant va au groupe dont le nom est le plus long préfixe (`a.b` avant `a` pour `a.b.c`).
+- `tweak list` inclut aussi les moniteurs et les boutons (avec `kind`), comme `tree`.
+- Release de l'état de la fenêtre : vérifié dans `TweakInspectorModelTest` (`TweakWindowState.Of` rend `null` hors debug), pas dans `HeadlessEngineTest`.
+- Pas de réservation du port HTTP dans `EngineProcess` : chaque serveur lie lui-même son port (le suivant s'il est tenu), deux moteurs ont donc deux ports (testé), sans état du processus à libérer.
+- Page web : les moniteurs sont relus par `tweak tree <nœud montré>` (sous-arbre entier, pas `--depth 1`), seulement si ce sous-arbre a des moniteurs et que la page est visible ; l'arbre est aussi relu quand `builds` change, ce qui couvre les groupes oubliés par le ramasse-miettes (aucun événement pour eux) et les globaux déclarés plus tard.
+- `manques-moteur.md` d'Historia : non lu, le dépôt du jeu n'est pas sur cette machine (Linux) ; ses lignes rangées sont à supprimer à la discussion B ou depuis Windows.
+- Limite connue, documentée dans `architecture.md` : tant qu'un arbre (commande, fenêtre) tient des entrées, un groupe jamais fermé reste vivant.
+
+### Vérifié, et comment
+- Suite complète `mvn -o -q test` (GL compris) verte ; nouveaux tests : `TweakMonitorsTest`, `TweakButtonsTest`, `TweakTreeTest`, `TweakInspectorModelTest`, `TweakPanelGLTest` (réécrit), `DebugHttpServerTest` (10), `WebGenComTest` (4), `TweaksWebPageTest`, `MovingPlatformTest` ; compléments de `TweakGroupsTest`, `TweakGenComTest`, `TweakPanelModelTest`.
+- En jeu (`scenario.py`) : `TweakInspector2D` (arbre, `tweak press entities.mover#2.freeze` puis moniteur `frozen` = `true`, `level.reload`, `leakcheck` sans fuite, 0 erreur et 0 warning), fenêtre `Tweaks` capturée en deux zones (réglages sur plusieurs niveaux).
+- Page web dans le navigateur intégré (`--keep-open`, `web`) : chargement par l'adresse à jeton, choix d'un nœud, moniteur `position` qui bouge, bouton `freeze` (moniteur `frozen` à `true`), curseur `bounce`, couleur par le sélecteur, `reset` d'une section (compteurs à 0), recherche, `tweak set` envoyé au jeu (`--attach`) vu aussitôt dans la page, flux d'événements connecté.
+- Manuel : `python tools/manual.py build` complet (Javadoc et doclint compris, Maven en ligne une fois pour le plugin Javadoc absent du dépôt local) et `python -m unittest discover -s tools/tests` verts.
+- Plancher de couverture (`tools/coverage_floor.json`, 86 %) non relevé : à relire sur le chiffre du CI de la branche.
+
+### À vérifier à la main
+- Scène `TweakInspector2D` : `tweak window` ; choisir un nœud dans la hiérarchie, plier et déplier (hiérarchie et sections de l'inspecteur), rechercher (`bounce`), glisser un curseur, `reset` d'un nœud, bouton `respawn`, moniteurs `position`/`velocity` qui bougent ; déplacer le séparateur, fermer le jeu, relancer : nœud, plis, recherche et séparation retrouvés.
+- `web` dans la console, puis l'adresse de `tweaks` dans un navigateur : mêmes gestes ; une valeur changée dans la console du jeu se voit aussitôt dans la page ; fermer l'onglet ne laisse aucun problème au jeu.
+- Build release (`-Ddemo.release=true`) : ni `tweak window` ni `web`.
+- Sous Windows : la page dans le navigateur par défaut (sélecteur de couleur, curseurs), le port 7780 libre ou le suivant pris.
