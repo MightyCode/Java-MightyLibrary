@@ -49,7 +49,8 @@ import java.util.function.Consumer;
  * commands of the engine ({@code POST /api/command}: a line, the JSON answer of the TCP debug server) and events pushed
  * by Server-Sent Events ({@code GET /api/events?topics=log,tweaks}).
  * Security: it listens on 127.0.0.1 only; every request carries the token of the start (128 random bits): the
- * parameter token of the URL of a page (then a cookie HttpOnly, SameSite=Strict) or the header X-Mighty-Token; the
+ * parameter token of the URL of a page (then a cookie HttpOnly, SameSite=Strict, named after the port: a browser
+ * shares its cookies between the ports of a host, two engines keep their own) or the header X-Mighty-Token; the
  * header Host is 127.0.0.1 or localhost with the port (against the DNS rebinding); the Origin of a POST, when given, is
  * the server's own; no CORS header. A refusal is a 403 without detail.
  * Threads: the requests and the event streams run on daemon threads bound to the engine, never on the workers; each
@@ -88,7 +89,8 @@ public final class DebugHttpServer {
     }
 
     public static final String TOKEN_HEADER = "X-Mighty-Token";
-    public static final String TOKEN_COOKIE = "mighty_token";
+    // The name of the cookie of the token is this prefix followed by the port (cookieName)
+    public static final String TOKEN_COOKIE_PREFIX = "mighty_token_";
     static final int MAX_PORT_TRIES = 100;
     static final int EVENT_QUEUE_SIZE = 1000;
     static final int MAX_STREAMS = 32;
@@ -164,6 +166,14 @@ public final class DebugHttpServer {
     /** The token every request carries. */
     public String token() {
         return token;
+    }
+
+    /**
+     * The name of the cookie of the token, {@code mighty_token_<port>}: a browser sends the cookies of a host to all its
+     * ports, a name by port keeps the token of each engine.
+     */
+    public String cookieName() {
+        return TOKEN_COOKIE_PREFIX + port();
     }
 
     /** The address of the list of the pages, with the token: to open in a browser of this computer. */
@@ -253,7 +263,7 @@ public final class DebugHttpServer {
                 events(exchange);
             } else if (method.equals("GET")) {
                 if (tokenInQuery)
-                    exchange.getResponseHeaders().add("Set-Cookie", TOKEN_COOKIE + "=" + token
+                    exchange.getResponseHeaders().add("Set-Cookie", cookieName() + "=" + token
                             + "; HttpOnly; SameSite=Strict; Path=/");
                 file(exchange, path);
             } else {
@@ -287,10 +297,11 @@ public final class DebugHttpServer {
         List<String> cookies = headers.get("Cookie");
         if (cookies == null)
             return false;
+        String prefix = cookieName() + "=";
         for (String header : cookies) {
             for (String cookie : header.split(";")) {
                 String trimmed = cookie.trim();
-                if (trimmed.startsWith(TOKEN_COOKIE + "=") && sameToken(trimmed.substring(TOKEN_COOKIE.length() + 1)))
+                if (trimmed.startsWith(prefix) && sameToken(trimmed.substring(prefix.length())))
                     return true;
             }
         }

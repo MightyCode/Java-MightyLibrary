@@ -161,11 +161,12 @@ class DebugHttpServerTest {
         assertEquals("<html>tweaks</html>", page.body());
         assertTrue(page.headers().firstValue("Content-Type").orElse("").startsWith("text/html"));
         String cookie = page.headers().firstValue("Set-Cookie").orElse("");
-        assertTrue(cookie.startsWith(DebugHttpServer.TOKEN_COOKIE + "=" + server.token()), cookie);
+        assertEquals("mighty_token_" + server.port(), server.cookieName(), "a name by port");
+        assertTrue(cookie.startsWith(server.cookieName() + "=" + server.token()), cookie);
         assertTrue(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"), cookie);
         assertFalse(page.headers().firstValue("Access-Control-Allow-Origin").isPresent(), "no CORS");
 
-        HttpResponse<String> script = get("/tweaks/tweaks.js", "Cookie", DebugHttpServer.TOKEN_COOKIE + "="
+        HttpResponse<String> script = get("/tweaks/tweaks.js", "Cookie", "other=1; " + server.cookieName() + "="
                 + server.token());
         assertEquals(200, script.statusCode());
         assertTrue(script.headers().firstValue("Content-Type").orElse("").startsWith("text/javascript"));
@@ -176,6 +177,16 @@ class DebugHttpServerTest {
                 index.body());
         assertEquals(200, get("/game", DebugHttpServer.TOKEN_HEADER, server.token()).statusCode(),
                 "a page without its slash");
+    }
+
+    // Two engines on two ports of 127.0.0.1: the browser sends both cookies to each, each server reads its own
+    @Test
+    void cookieOfAnotherPortRefused() throws IOException, InterruptedException {
+        int other = server.port() + 1;
+        assertEquals(403, get("/tweaks/", "Cookie", DebugHttpServer.TOKEN_COOKIE_PREFIX + other + "="
+                + server.token()).statusCode(), "the token under the name of another port");
+        assertEquals(200, get("/tweaks/", "Cookie", DebugHttpServer.TOKEN_COOKIE_PREFIX + other + "=wrong; "
+                + server.cookieName() + "=" + server.token()).statusCode(), "its own among those of the others");
     }
 
     @Test
