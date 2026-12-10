@@ -1,0 +1,3 @@
+{ "columns":0, "margin":0, "name":"images", "spacing":0, "tilecount":1, "tileheight":16, "tilewidth":16,
+ "tiles":[{"id":0, "image":"..\/textures\/tilesets\/blocks.png", "imageheight":16, "imagewidth":16}],
+ "type":"tileset", "version":"1.10" }

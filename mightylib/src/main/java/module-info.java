@@ -33,6 +33,7 @@
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.map.tiled}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
@@ -123,6 +124,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.resources.config;
     exports io.github.mightycode.mightylib.resources.data;
     exports io.github.mightycode.mightylib.resources.map;
+    exports io.github.mightycode.mightylib.resources.map.tiled;
     exports io.github.mightycode.mightylib.resources.models;
     exports io.github.mightycode.mightylib.resources.sound;
     exports io.github.mightycode.mightylib.resources.sound.decoder;

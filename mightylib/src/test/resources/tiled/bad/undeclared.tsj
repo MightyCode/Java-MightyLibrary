@@ -1,0 +1,2 @@
+{ "columns":4, "image":"..\/textures\/undeclared.png", "imageheight":32, "imagewidth":64, "margin":0,
+ "name":"undeclared", "spacing":0, "tilecount":8, "tileheight":16, "tilewidth":16, "type":"tileset", "version":"1.10" }

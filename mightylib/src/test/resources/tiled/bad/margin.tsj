@@ -1,0 +1,2 @@
+{ "columns":4, "image":"..\/textures\/tilesets\/blocks.png", "imageheight":32, "imagewidth":64, "margin":1,
+ "name":"margin", "spacing":0, "tilecount":8, "tileheight":16, "tilewidth":16, "type":"tileset", "version":"1.10" }
