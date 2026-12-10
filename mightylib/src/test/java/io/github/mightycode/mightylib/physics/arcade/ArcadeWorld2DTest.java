@@ -28,13 +28,20 @@ class ArcadeWorld2DTest {
         steps(world, 3, TICK);
         assertEquals(3, world.stepCount());
 
+        assertTrue(world.willStep());
         PhysicsAccess.arcadeWorld().setPaused(world, true);
+        assertFalse(world.willStep(), "paused");
         steps(world, 3, TICK);
         assertEquals(3, world.stepCount(), "skipped while paused");
         PhysicsAccess.arcadeWorld().allowSteps(world, 2);
-        steps(world, 3, TICK);
+        assertTrue(world.willStep(), "a step allowed");
+        steps(world, 1, TICK);
+        assertTrue(world.willStep(), "a second step allowed");
+        steps(world, 2, TICK);
         assertEquals(5, world.stepCount(), "the steps allowed run");
+        assertFalse(world.willStep(), "the steps allowed are done");
         PhysicsAccess.arcadeWorld().setPaused(world, false);
+        assertTrue(world.willStep());
         world.step(0);
         assertEquals(6, world.stepCount(), "a step of 0 seconds counts");
     }

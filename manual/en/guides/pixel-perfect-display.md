@@ -1,0 +1,82 @@
+# Pixel-perfect display
+
+A pixel art game is drawn in a small picture, 480 x 270 pixels for instance, then scaled to the window. Scaled by
+2.37, some pixels of the picture become 2 pixels of the screen and others 3: lines wobble and sprites shimmer as they
+move. The engine scales the picture by a whole factor, counts the world in tiles, and rounds the view of the camera to
+the pixel, so that every pixel of your art is a square of the same size, at the same place, at every frame.
+
+## The settings of the game
+
+[[example:Platformer#display]]
+
+- [[api:EngineConfig#setVirtualSize|setVirtualSize]] gives the size of the picture your game draws, in *virtual
+  pixels*, whatever the size of the window.
+- [[api:EngineConfig#setScaleMode|setScaleMode]] with [[api:EScaleMode#INTEGER|INTEGER]] scales it by the largest
+  whole factor that fits in the window: in a window of 1920 x 1080, a picture of 480 x 270 is drawn 4 times larger.
+- [[api:EngineConfig#setPixelsPerUnit|setPixelsPerUnit]] makes a unit of the world a tile of 16 pixels: positions,
+  sizes and speeds count in tiles (see below).
+
+These are the settings of the main window; another window takes its own with
+[[api:WindowConfig#setScaleMode|WindowConfig.setScaleMode]] (`null`: the one of the project) and
+[[api:WindowConfig#setVirtualSize|setVirtualSize]].
+
+## Whole factor or fit
+
+| Mode | Factor | Around the picture |
+|---|---|---|
+| [[api:EScaleMode#INTEGER|INTEGER]] | the largest whole factor that fits | bands of the border color, the picture centered |
+| [[api:EScaleMode#FIT|FIT]] (default) | the largest factor that fits, not whole | bands on two sides only |
+
+When the window is smaller than the picture, `INTEGER` falls back to `FIT`: a picture is never cut. The bands are
+cleared with the border color, black by default ([[api:WindowConfig#setBorderColor|setBorderColor]]). In
+`INTEGER`, the picture is drawn without filtering (each virtual pixel a sharp square); in `FIT`, it is filtered, so
+that a pixel stretched by 2.37 stays smooth.
+
+The mode can change while the game runs, from an option screen for example:
+[[api:WindowContext#setScaleMode|context().setScaleMode(EScaleMode.FIT)]], applied at the next frame.
+
+## Units and pixels per unit
+
+With 16 pixels per unit, a [[api:Camera2D]] at zoom 1 shows 480 / 16 = 30 tiles across and 270 / 16 = 16.875 tiles
+down; the zoom of the player stays apart. Each `camera2D()` of a scene starts with the value of the project, or takes its
+own with [[api:Camera2D#setPixelsPerUnit|setPixelsPerUnit]]. The [arcade physics](arcade-physics.md) world takes the
+same value: a body, the camera and the images count in the same tiles.
+
+A size given in pixels of an image stays in pixels: `setSizePix(16, 16)` on a renderer of a camera at 16 pixels per
+unit draws a tile, one pixel of the image on one virtual pixel at zoom 1. Texts and SVG drawings stay in units of
+their camera.
+
+The mouse comes in units too: `camera2D().transformPosition(mouse.pos())` gives the point of the world under the
+cursor, a tile column is `Math.floor` of its x. On the bands, outside the picture, the position goes past the edges
+of the view.
+
+## The view rounded to the pixel
+
+A camera that moves by 0.3 pixel would move every sprite by 0.3 pixel: drawn between two pixels, they shimmer. In
+`INTEGER`, the camera rounds the view it writes to the nearest virtual pixel; the position you give it is kept as is,
+so a slow camera still moves, a pixel at a time. This is [[api:EPixelSnap#AUTO|EPixelSnap.AUTO]], the default:
+rounded when the window of the camera is in `INTEGER`, not in `FIT`. [[api:Camera2D#setPixelSnap|setPixelSnap]]
+forces it ([[api:EPixelSnap#ON|ON]]) or turns it off ([[api:EPixelSnap#OFF|OFF]]). The rotation is never rounded.
+
+Draw your bodies at their pixel too: the [arcade physics](arcade-physics.md) gives each body a whole position in
+pixels (`pixelX()`, `pixelY()`), and the [follow camera](follow-camera.md) rounds its own movement so that a body on
+whole pixels never trembles on the screen.
+
+## Check it in the game
+
+In debug mode, the console gives what the engine computed:
+
+| Command | Gives |
+|---|---|
+| `?window` | `scaleMode`, `scaleFactor`, `integerScaled` (false when `INTEGER` fell back to `FIT`), `imageRect` |
+| `window scale fit` or `window scale integer` | changes the mode of the window, at the next frame |
+| `window border #202020` | the color of the bands |
+| `?camera main2D` | `ppu`, `pixelSnap`, `pixelSnapped` (rounded now or not), the position and the zoom |
+
+Resize the window: the factor jumps from one whole value to the next, the picture stays centered between its bands.
+
+## See also
+
+- [Arcade physics](arcade-physics.md): bodies moved pixel by pixel, in the same units.
+- [Follow camera](follow-camera.md): a camera that follows a body without trembling.
+- [Reference of the commands](../reference/commands.md): `window` and `camera` in full.

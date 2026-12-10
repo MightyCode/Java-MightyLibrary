@@ -1,0 +1,384 @@
+package io.github.mightycode.mightylibdemo.scenes;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
+import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
+import io.github.mightycode.mightylib.main.DisplaySettings;
+import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowView;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
+import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
+import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.color.ColorList;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesCamera;
+import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesInput;
+import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesLevel;
+import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesScript;
+import org.joml.Vector2f;
+
+import java.util.List;
+import java.util.Random;
+
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
+
+/**
+ * The acceptance of the basic 2D physics, the display at the pixel and the follow camera, in a window of 480 x 270
+ * virtual pixels scaled by a whole factor (INTEGER), the world in tiles of 16 pixels (16 pixels per unit). At the
+ * start, a script replays the scenario checked by CratesLevelTest (stacks carried by platforms, a stack pushed, the
+ * top crate pushed alone from a step, a one-way platform, a knockback, a crate carried, a press that crushes); R
+ * replays it, a key of the player takes the hand: the level is then a sandbox. The camera of that window is
+ * registered in the scene as {@code follow} (command {@code camera follow}).
+ */
+public class PhysicsCratesScene extends Scene {
+    static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
+
+    private Text help;
+
+    @Override
+    public void launch(String[] args) {
+        setClearColor(0.1f, 0.12f, 0.16f);
+        help = new Text();
+        help.setReferenceCamera(screenCamera2D());
+        help.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+                .setPosition(new Vector2f(20, 20))
+                .setText("Physics crates: see the window \"Physics crates\" (480 x 270, 16 pixels per unit, integer)\n"
+                        + "A script replays the scenario at the start; R replays it, arrows / WASD / Space take the hand\n"
+                        + "In it: arrows / WASD run and jump, Down drops through   E: pick up / drop   K: knockback"
+                        + "   F: grab the grating\n"
+                        + "Click: solid tile, right click: one-way tile, Shift: empty   C / P: crate / platform at the mouse\n"
+                        + "Tab: next target of the camera   X: shake   G: follow and physics drawing\n"
+                        + "Commands: physics, camera follow, tweak list demo:crates, tweak list follow_camera\n"
+                        + "ESC: menu");
+
+        openWindow(new WindowConfig("Physics crates")
+                .setDisplay(new DisplaySettings().setResizable(true))
+                .setSize(1440, 810)
+                .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
+                .setScaleMode(EScaleMode.INTEGER), new CratesView(this));
+    }
+
+    @Override
+    public void update() {
+        super.update();
+
+        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
+            backToMenu();
+    }
+
+    void backToMenu() {
+        sceneManager().setNewScene(new MenuScene(), new String[]{});
+    }
+
+    @Override
+    public void display() {
+        setVirtualScene();
+        clear();
+        help.display();
+        setAndDisplayRealScene();
+    }
+
+    @Override
+    public void unload() {
+        super.unload();
+        if (help != null)
+            help.unload();
+    }
+
+    // The window of 480 x 270 virtual pixels: the level, its camera that follows a target
+    static final class CratesView extends WindowView {
+        private static final int PPU = CratesLevel.PIXELS_PER_UNIT;
+
+        private static final Color4f SOLID = new Color4f(0.35f, 0.35f, 0.42f, 1f);
+        private static final Color4f ONE_WAY = new Color4f(0.85f, 0.7f, 0.3f, 1f);
+        private static final Color4f PLAYER = new Color4f(0.25f, 0.65f, 1f, 1f);
+        private static final Color4f STONE = new Color4f(0.75f, 0.45f, 0.9f, 1f);
+        private static final Color4f CRATE = new Color4f(0.65f, 0.42f, 0.2f, 1f);
+        private static final Color4f PLATFORM = new Color4f(0.3f, 0.75f, 0.45f, 1f);
+        private static final Color4f GRATING = new Color4f(0.6f, 0.8f, 0.85f, 0.35f);
+        private static final Color4f TARGET = new Color4f(1f, 0.9f, 0.3f, 1f);
+        private static final Color4f CURSOR = new Color4f(1f, 1f, 1f, 0.25f);
+
+        private final PhysicsCratesScene scene;
+        private final CratesScript script = CratesLevel.script();
+        private final CratesInput input = new CratesInput();
+        private final Vector2f mouse = new Vector2f();
+        private final Vector2f followed = new Vector2f();
+
+        private CratesLevel level;
+        private CratesCamera crateCamera;
+        private boolean replaying;
+
+        private final Random shakeRandom = new Random(1);
+        private DebugInfoCamera2D info;
+        private boolean drawing;
+
+        private RectangleRenderer rectangle;
+        private Text status;
+        private String statusShown = "";
+
+        CratesView(PhysicsCratesScene scene) {
+            this.scene = scene;
+        }
+
+        @Override
+        protected void launch(String[] args) {
+            setClearColor(0.08f, 0.08f, 0.1f);
+            window().getMouseManager().setCursor(true);
+            // Not DemoCamera.free: the camera follows its target, the player uses the arrows
+            Camera2D camera = camera2D();
+            camera.setPixelsPerUnit(PPU);
+            scene.registerCamera(camera, "follow");
+
+            level = new CratesLevel("PhysicsCrates", GameTime.FixedDeltaTime());
+            crateCamera = new CratesCamera(level, camera);
+            // The follow component (an updatable) follows in postUpdate, after the tick of the level
+            addUpdatable(crateCamera.follow());
+            replaying = true;
+
+            info = new DebugInfoCamera2D(screenCamera2D()).init(camera, new Vector2f(4, 16))
+                    .addInfo("position").addInfo("follow").setPrecision(2);
+            info.text().setFontSize(8).setColor(ColorList.White());
+
+            rectangle = new RectangleRenderer("colorShape2D");
+            status = new Text();
+            status.setReferenceCamera(screenCamera2D());
+            status.setFontSize(10).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+                    .setColor(ColorList.White()).setPosition(new Vector2f(4, 4));
+            showStatus();
+        }
+
+        // A new level, the script replayed from its start
+        private void replay() {
+            level.unload();
+            level = new CratesLevel("PhysicsCrates", GameTime.FixedDeltaTime());
+            level.world().setDebugDrawEnabled(drawing);
+            crateCamera.setLevel(level);
+            replaying = true;
+        }
+
+        private void showStatus() {
+            String text;
+            if (replaying) {
+                int phase = script.phaseIndex(level.world().stepCount());
+                text = "Replay " + (phase + 1) + "/" + script.phaseCount() + ": " + script.phaseName(phase)
+                        + "   (arrows: take the hand)";
+            } else {
+                text = "Sandbox   R: replay";
+            }
+            text += "\nTarget: " + crateCamera.targetName() + " (Tab)";
+            // Written again only when it changes
+            if (!text.equals(statusShown)) {
+                statusShown = text;
+                status.setText(text);
+            }
+        }
+
+        @Override
+        public void update() {
+            super.update();
+            IInputManager inputs = window().getInputManager();
+            KeyboardManager keyboard = window().getKeyboardManager();
+            if (inputs.inputPressed(ActionId.ESCAPE)) {
+                scene.backToMenu();
+                return;
+            }
+
+            if (keyboard.keyPressed(GLFW_KEY_R))
+                replay();
+            if (keyboard.keyPressed(GLFW_KEY_TAB))
+                crateCamera.nextTarget();
+            if (keyboard.keyPressed(GLFW_KEY_X))
+                crateCamera.follow().setShake(shake());
+            if (keyboard.keyPressed(GLFW_KEY_G)) {
+                drawing = !drawing;
+                crateCamera.follow().setDebugDrawEnabled(drawing);
+                level.world().setDebugDrawEnabled(drawing);
+            }
+
+            // The keys of the player, then the script while it replays and no key is used
+            readPlayer(inputs, keyboard);
+            boolean edited = editRoom(inputs, keyboard);
+            if (input.any() || edited)
+                replaying = false;
+            if (replaying && !script.write(level.world().stepCount(), input))
+                replaying = false;
+
+            level.tick(input);
+            crateCamera.update();
+            showStatus();
+        }
+
+        private void readPlayer(IInputManager inputs, KeyboardManager keyboard) {
+            input.clear()
+                    .setLeft(inputs.getState(ActionId.MOVE_LEFT_2D))
+                    .setRight(inputs.getState(ActionId.MOVE_RIGHT_2D))
+                    .setUp(inputs.getState(ActionId.MOVE_UP_2D))
+                    .setDown(inputs.getState(ActionId.MOVE_DOWN_2D))
+                    .setJump(inputs.inputPressed(ActionId.MOVE_UP_2D) || keyboard.keyPressed(GLFW_KEY_SPACE))
+                    .setDropThrough(inputs.inputPressed(ActionId.MOVE_DOWN_2D))
+                    .setCarry(keyboard.keyPressed(GLFW_KEY_E))
+                    .setKnockback(keyboard.keyPressed(GLFW_KEY_K))
+                    .setGrab(keyboard.keyPressed(GLFW_KEY_F));
+        }
+
+        // The mouse edits the room; true when something changed
+        private boolean editRoom(IInputManager inputs, KeyboardManager keyboard) {
+            mouse.set(camera2D().transformPosition(window().getMouseManager().pos()));
+            int column = (int) Math.floor(mouse.x);
+            int row = (int) Math.floor(mouse.y);
+            if (!level.isEditable(column, row))
+                return false;
+
+            boolean edited = false;
+            if (keyboard.keyPressed(GLFW_KEY_C)) {
+                level.addCrate(column, row);
+                edited = true;
+            }
+            if (keyboard.keyPressed(GLFW_KEY_P)) {
+                level.addPlatform(column, row);
+                edited = true;
+            }
+
+            boolean shift = inputs.getState(ActionId.SHIFT);
+            if (inputs.getState(ActionId.LEFT_CLICK)) {
+                level.setCell(column, row, shift ? EArcadeCell.EMPTY : EArcadeCell.SOLID);
+                edited = true;
+            } else if (inputs.getState(ActionId.RIGHT_CLICK)) {
+                level.setCell(column, row, shift ? EArcadeCell.EMPTY : EArcadeCell.ONE_WAY);
+                edited = true;
+            }
+            return edited;
+        }
+
+        // From a quarter of a unit to nothing in half a second
+        private Shaking2D shake() {
+            Vector2fTweening decay = new Vector2fTweening();
+            decay.setTweeningOption(ETweeningOption.Direct)
+                    .setTweeningValues(ETweeningType.Linear, ETweeningBehaviour.In)
+                    .initTwoValue(0.5f, new Vector2f(0.25f, 0.25f), new Vector2f(0, 0));
+            return new Shaking2D(decay, shakeRandom);
+        }
+
+        @Override
+        public void postUpdate() {
+            // The camera follows here, after the tick of the level
+            super.postUpdate();
+            level.world().debugDraw(debugDraw());
+            crateCamera.follow().debugDraw(debugDraw());
+            if (drawing)
+                info.postUpdate();
+        }
+
+        // In units: the size in pixels of the game
+        private void draw(float x, float y, float width, float height, Color4f color) {
+            rectangle.setColorMode(color);
+            rectangle.setPosition(new Vector2f(x, y));
+            rectangle.setSizePix(width * PPU, height * PPU);
+            rectangle.display();
+        }
+
+        // A body at its pixel position (the remainder below one pixel is not drawn)
+        private void draw(ArcadeBody body, Color4f color) {
+            draw((float) body.pixelX() / PPU, (float) body.pixelY() / PPU, body.width(), body.height(), color);
+        }
+
+        private Color4f colorOf(ArcadeBody body) {
+            if (body == level.player())
+                return PLAYER;
+            if (body == level.stone())
+                return STONE;
+            if (body.role() == EArcadeRole.KINEMATIC)
+                return body.blocksActors() ? PLATFORM : GRATING;
+            return CRATE;
+        }
+
+        @Override
+        public void display() {
+            setVirtualScene();
+            clear();
+
+            // The tiles in the view only
+            Camera2D camera = camera2D();
+            int firstColumn = Math.max(0, (int) Math.floor(camera.getCamPosRef().x) - 1);
+            int firstRow = Math.max(0, (int) Math.floor(camera.getCamPosRef().y) - 1);
+            int lastColumn = Math.min(CratesLevel.COLUMNS - 1, firstColumn + (int) camera.getViewWidth() + 2);
+            int lastRow = Math.min(CratesLevel.ROWS - 1, firstRow + (int) camera.getViewHeight() + 2);
+            for (int row = firstRow; row <= lastRow; ++row) {
+                for (int column = firstColumn; column <= lastColumn; ++column) {
+                    EArcadeCell kind = level.grid().cell(column, row);
+                    if (kind == EArcadeCell.SOLID)
+                        draw(column, row, 1, 1, SOLID);
+                    else if (kind == EArcadeCell.ONE_WAY)
+                        draw(column, row, 1, 0.25f, ONE_WAY);
+                }
+            }
+            if (!replaying)
+                draw((float) Math.floor(mouse.x), (float) Math.floor(mouse.y), 1, 1, CURSOR);
+
+            // The point followed, to color its body
+            crateCamera.follow().getAim(followed);
+            List<ArcadeBody> bodies = level.world().bodies();
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody body = bodies.get(i);
+                if (body != level.player())
+                    draw(body, isFollowed(body) ? TARGET : colorOf(body));
+            }
+            draw(level.player(), PLAYER);
+            ArcadeBody carried = level.carried();
+            if (carried != null)
+                draw(carried, isFollowed(carried) ? TARGET : colorOf(carried));
+
+            status.display();
+            if (drawing)
+                info.display();
+
+            setAndDisplayRealScene();
+        }
+
+        // The body under the point aimed by the camera (its center, a unit above)
+        private boolean isFollowed(ArcadeBody body) {
+            float x = followed.x;
+            float y = followed.y - CratesCamera.OFFSET_Y;
+            return body != level.player() && x > body.x() && x < body.x() + body.width()
+                    && y > body.y() && y < body.y() + body.height();
+        }
+
+        @Override
+        public void unload() {
+            // The follow component (an updatable) is unloaded by super.unload()
+            super.unload();
+            scene.unregisterCamera(camera2D());
+            if (level != null)
+                level.unload();
+            if (rectangle == null)
+                return;
+            rectangle.unload();
+            status.unload();
+            info.unload();
+        }
+    }
+}
