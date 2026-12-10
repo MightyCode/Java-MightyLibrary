@@ -64,6 +64,8 @@ module io.github.mightycode.mightylib {
     // Provider of the jar file systems (ClasspathSource), only looked up at run time: named so that an image built
     // by jlink contains it
     requires jdk.zipfs;
+    // HTTP debug server of the pages of a browser (command web, debug mode only); no HTTP type in the public API
+    requires jdk.httpserver;
     requires org.lwjgl;
     requires org.lwjgl.assimp;
     requires org.lwjgl.openal;

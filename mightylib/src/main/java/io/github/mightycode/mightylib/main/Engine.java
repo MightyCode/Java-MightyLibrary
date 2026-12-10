@@ -63,6 +63,7 @@ import io.github.mightycode.mightylib.utils.internal.ThreadValue;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.enginecommand.Commands;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
 import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.joml.Vector2i;
@@ -112,6 +113,8 @@ public final class Engine implements IView {
     // The sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
     private OpenALSoundService openAL;
     private DebugServer debugServer;
+    // The HTTP debug server, started by the command web (main thread), null until then
+    private volatile DebugHttpServer webServer;
     // Program output and commands: null without console nor debug mode
     private ConsoleLog consoleLog;
     // Its console log receives the standard streams of the process (one engine at a time)
@@ -452,6 +455,15 @@ public final class Engine implements IView {
 
         @Override
         public boolean isHeadless(Engine engine) { return engine.headless; }
+
+        @Override
+        public DebugHttpServer webServer(Engine engine) { return engine.webServer; }
+
+        @Override
+        public DebugHttpServer startWebServer(Engine engine) { return engine.startWebServer(); }
+
+        @Override
+        public boolean stopWebServer(Engine engine) { return engine.stopWebServer(); }
 
         @Override
         public SVGGeometryCache svgGeometries(Engine engine) { return engine.svgGeometries; }
@@ -1070,6 +1082,8 @@ public final class Engine implements IView {
         json.put("sound", sound);
         DebugServer server = debugServer;
         json.put("debugPort", server == null ? JSONObject.NULL : server.getPort());
+        DebugHttpServer web = webServer;
+        json.put("webPort", web == null ? JSONObject.NULL : web.port());
         PlayerData data = playerData;
         json.put("playerData", data == null ? JSONObject.NULL : data.folder().toString());
         return json;
@@ -1094,6 +1108,37 @@ public final class Engine implements IView {
 
         if (contexts.processClosures())
             stopRequested = true;
+    }
+
+    // ---- HTTP debug server ----
+
+    // Started at the first call (command web, main thread), the one already started after; debug mode only
+    private DebugHttpServer startWebServer() {
+        DebugHttpServer running = webServer;
+        if (running != null)
+            return running;
+        if (config.getMode() != EEngineMode.DEBUG)
+            throw new IllegalStateException("The HTTP debug server only runs in debug mode");
+        if (config.getDebugHttpPort() <= 0)
+            throw new IllegalStateException("The HTTP debug server is disabled (EngineConfig.setDebugHttpPort)");
+
+        DebugHttpServer server = new DebugHttpServer(commands, consoleLog,
+                DebugHttpServer.FromSources(resources.sources()), config.getDebugHttpPort());
+        if (!server.start())
+            throw new IllegalStateException("The HTTP debug server found no free port from "
+                    + config.getDebugHttpPort());
+        webServer = server;
+        return server;
+    }
+
+    // True when it was running
+    private boolean stopWebServer() {
+        DebugHttpServer running = webServer;
+        if (running == null)
+            return false;
+        webServer = null;
+        running.stop();
+        return true;
     }
 
     // ---- Stop ----
@@ -1133,6 +1178,7 @@ public final class Engine implements IView {
             debugServer.stop();
             debugServer = null;
         }
+        stopWebServer();
 
         // What every window shows, then the resources, while the OpenGL contexts exist
         contexts.unloadViews();

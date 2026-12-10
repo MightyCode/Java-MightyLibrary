@@ -36,6 +36,8 @@ import java.util.function.Supplier;
  */
 public final class EngineConfig {
     public static final int DEFAULT_DEBUG_SERVER_PORT = 7777;
+    // First port tried by the HTTP debug server (command web), the next ones when taken
+    public static final int DEFAULT_DEBUG_HTTP_PORT = 7780;
 
     private Supplier<Scene> startScene;
     private Supplier<TemplateSceneLoading> loadingScene = DefaultLoadingScene::new;
@@ -68,6 +70,7 @@ public final class EngineConfig {
     private boolean debugDraw = true;
     private boolean viewCulling2D = true;
     private int debugServerPort = DEFAULT_DEBUG_SERVER_PORT;
+    private int debugHttpPort = DEFAULT_DEBUG_HTTP_PORT;
     // Commands of the player: unset (null) gives DEV in debug mode, none in release
     private boolean commandAccessSet;
     private ECommandLevel commandAccess;
@@ -348,6 +351,13 @@ public final class EngineConfig {
         return this;
     }
 
+    // First port of the HTTP debug server started by the command web (pages of a browser of this computer), the next
+    // ones when taken; -1 to disable it. Debug mode only, never in release
+    public EngineConfig setDebugHttpPort(int debugHttpPort) {
+        this.debugHttpPort = debugHttpPort;
+        return this;
+    }
+
     /**
      * Level of the player at the start, bounded by setMaxCommandAccess; null: no access, no in-game console.
      * By default, DEV in debug mode, none in release: a released game opens the access itself (USER for a chat or
@@ -613,6 +623,7 @@ public final class EngineConfig {
     }
     public boolean isOpenGLErrorCheck() { return openGLErrorCheck; }
     public int getDebugServerPort() { return debugServerPort; }
+    public int getDebugHttpPort() { return debugHttpPort; }
     // Null: no access at all (setMaxCommandAccess(null)), the launch option is ignored
     public ECommandLevel getMaxCommandAccess() {
         if (maxCommandAccessSet)
