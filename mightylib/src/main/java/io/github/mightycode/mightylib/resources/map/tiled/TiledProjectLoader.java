@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -35,7 +36,8 @@ public final class TiledProjectLoader extends ResourceLoader {
 
     @Override
     public String filterFile(String path) {
-        return path.endsWith(EXTENSION) ? getFileName(path) : null;
+        // Without case, like the extensions of the readers (ResourceReaders)
+        return path.toLowerCase(Locale.ROOT).endsWith(EXTENSION) ? getFileName(path) : null;
     }
 
     @Override

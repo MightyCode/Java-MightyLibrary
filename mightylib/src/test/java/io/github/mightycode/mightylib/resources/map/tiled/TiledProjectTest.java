@@ -119,4 +119,12 @@ class TiledProjectTest {
         ResourceException failure = assertThrows(ResourceException.class, () -> files.tileSets.initWithFile(classy));
         assertTrue(failure.getMessage().contains("project/missing.tiled-project"), failure.getMessage());
     }
+
+    // Like the extensions of the readers: without case
+    @Test
+    void projectsAndTemplatesFoundWithoutCase() {
+        assertEquals("Game", new TiledProjectLoader().filterFile("project/Game.TILED-PROJECT"));
+        assertEquals("door", new TiledTemplateLoader().filterFile("templates/door.TJ"));
+        assertNull(new TiledTemplateLoader().filterFile("templates/door.tjs"));
+    }
 }
