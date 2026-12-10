@@ -127,15 +127,24 @@ public final class Tweaks {
      * the thread ({@code group.name}); {@code null} when none.
      */
     public static Tweak<?> find(String id) {
+        ITweakEntry entry = findEntry(id);
+        return entry instanceof Tweak ? (Tweak<?>) entry : null;
+    }
+
+    /**
+     * The value, monitor or button of this identifier: a global value ({@code namespace:path}), or an entry of a group
+     * listed by the engine of the thread ({@code group.name}, the longest name of a group first:
+     * {@code entities.player#2.speed}); {@code null} when none.
+     */
+    public static ITweakEntry findEntry(String id) {
         if (id.indexOf(':') >= 0)
             return TweakRegistry.Find(id);
 
-        int dot = id.indexOf('.');
         Engine engine = Engine.currentOrNull();
-        if (dot <= 0 || engine == null)
+        if (engine == null)
             return null;
-        TweakGroup group = EngineTweaks.of(engine).findGroup(id.substring(0, dot));
-        return group == null ? null : group.find(id.substring(dot + 1));
+        TweakGroup group = EngineTweaks.of(engine).groupOf(id);
+        return group == null ? null : group.findEntry(id.substring(group.name().length() + 1));
     }
 
     // The engine reaches the file of the changes through TweaksAccess

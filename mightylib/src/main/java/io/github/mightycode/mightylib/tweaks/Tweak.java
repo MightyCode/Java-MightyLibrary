@@ -20,8 +20,9 @@ import java.util.Objects;
  *
  * @param <S> the type of the handle, given back by the methods that chain
  */
-public abstract class Tweak<S extends Tweak<S>> {
+public abstract class Tweak<S extends Tweak<S>> implements ITweakEntry {
     private final String id;
+    private final String name;
     private final ETweakType type;
     // Changed with the default of a tweak of a group (setDefault)
     private volatile String site;
@@ -44,6 +45,7 @@ public abstract class Tweak<S extends Tweak<S>> {
     // Closed hierarchy: the handles of this package only
     Tweak(TweakKey key, ETweakType type, TweakValue defaultValue) {
         this.id = key.id;
+        this.name = LastPart(key.id);
         this.index = key.index;
         this.group = key.group;
         this.site = key.site;
@@ -77,11 +79,25 @@ public abstract class Tweak<S extends Tweak<S>> {
     // ---- Shared ----
 
     /** The identifier: {@code namespace:path} for a global tweak, {@code group.name} in a group. */
+    @Override
     public final String id() {
         return id;
     }
 
+    /** The last part of the identifier ({@code speed} for {@code game:player.speed}). */
+    @Override
+    public final String name() {
+        return name;
+    }
+
+    /** {@link ETweakEntryKind#VALUE}. */
+    @Override
+    public final ETweakEntryKind kind() {
+        return ETweakEntryKind.VALUE;
+    }
+
     /** The group of an instance tweak, {@code null} for a global one. */
+    @Override
     public final TweakGroup group() {
         return group;
     }
@@ -94,11 +110,13 @@ public abstract class Tweak<S extends Tweak<S>> {
      * Where the tweak is declared, {@code File.java:42 (package.Class)}, for the reports of the changes; {@code null}
      * when unknown.
      */
+    @Override
     public final String site() {
         return site;
     }
 
     /** What the value does, for the command and the debug window; empty by default. */
+    @Override
     public final String description() {
         return description;
     }
@@ -375,5 +393,10 @@ public abstract class Tweak<S extends Tweak<S>> {
 
     final int index() {
         return index;
+    }
+
+    // The last part of an identifier: after the last dot, else after the namespace
+    static String LastPart(String id) {
+        return id.substring(Math.max(id.lastIndexOf('.'), id.lastIndexOf(':')) + 1);
     }
 }

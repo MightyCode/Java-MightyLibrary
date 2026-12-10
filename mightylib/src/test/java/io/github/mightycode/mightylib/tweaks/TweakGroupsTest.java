@@ -37,8 +37,89 @@ class TweakGroupsTest {
         assertTrue(first.isListed());
 
         assertThrows(IllegalArgumentException.class, () -> Tweaks.group("World"));
-        assertThrows(IllegalArgumentException.class, () -> Tweaks.group("a.b"));
+        assertThrows(IllegalArgumentException.class, () -> Tweaks.group("a..b"));
+        assertThrows(IllegalArgumentException.class, () -> Tweaks.group(".a"));
         assertThrows(IllegalArgumentException.class, () -> Tweaks.group("a#2"));
+    }
+
+    @Test
+    void dottedNameOfAGroup() {
+        TweakGroup entities = Tweaks.group("entities");
+        TweakGroup player = Tweaks.group("entities.player");
+        TweakGroup second = Tweaks.group("entities.player");
+        assertEquals("entities.player#2", second.name());
+        FloatTweak shared = entities.floatValue("player.speed", 1f);
+        FloatTweak speed = player.floatValue("speed", 2f);
+        FloatTweak otherSpeed = second.floatValue("speed", 3f);
+
+        assertEquals("entities.player#2.speed", otherSpeed.id());
+        assertEquals("speed", otherSpeed.name());
+        assertSame(otherSpeed, Tweaks.find("entities.player#2.speed"));
+        assertSame(speed, Tweaks.find("entities.player.speed"), "the longest name of a group first");
+        assertNotSame(shared, Tweaks.find("entities.player.speed"));
+        assertSame(shared, entities.find("player.speed"), "still found in its group");
+    }
+
+    @Test
+    void entriesInTheirCommonOrderOfDeclaration() {
+        TweakGroup group = Tweaks.group("mover");
+        FloatTweak speed = group.floatValue("speed", 1f);
+        TweakMonitor position = group.watchFloat("x", () -> 0);
+        TweakButton respawn = group.button("respawn", () -> { });
+        BoolTweak frozen = group.boolValue("frozen", false);
+        assertEquals(List.of(speed, position, respawn, frozen), group.entries());
+        assertEquals(List.of(speed, frozen), group.tweaks(), "the values only");
+        assertEquals(ETweakEntryKind.VALUE, speed.kind());
+        assertEquals("speed", speed.name());
+        assertEquals("draw", Tweaks.boolValue("test:groups.debug.draw", false).name());
+    }
+
+    @Test
+    void versionMovesWithTheSetOfTheEntries() {
+        EngineTweaks state = EngineTweaks.of(Engine.current());
+        int start = state.version();
+        assertEquals(start, state.version(), "nothing changed");
+
+        TweakGroup group = Tweaks.group("mover");
+        int opened = state.version();
+        assertNotEquals(start, opened, "a group listed");
+        group.floatValue("speed", 1f);
+        int declared = state.version();
+        assertNotEquals(opened, declared, "a value declared");
+        group.watchInt("bounces", () -> 0);
+        int watched = state.version();
+        assertNotEquals(declared, watched, "a monitor declared");
+        group.button("respawn", () -> { });
+        int button = state.version();
+        assertNotEquals(watched, button, "a button declared");
+
+        FloatTweak speed = (FloatTweak) group.find("speed");
+        speed.set(3f);
+        assertEquals(button, state.version(), "a value changed keeps the set");
+        group.close();
+        assertNotEquals(button, state.version(), "a group closed");
+
+        int globals = TweakRegistry.Version();
+        Tweaks.intValue("test:groups.version.count", 1);
+        assertNotEquals(globals, TweakRegistry.Version(), "a global declared");
+    }
+
+    @Test
+    void versionMovesWhenAGroupIsForgotten() throws InterruptedException {
+        EngineTweaks state = EngineTweaks.of(Engine.current());
+        WeakReference<TweakGroup> forgotten = new WeakReference<>(Tweaks.group("level"));
+        int before = state.version();
+        for (int i = 0; i < 50 && forgotten.get() != null; ++i) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertNull(forgotten.get(), "the group was collected");
+        int after = state.version();
+        for (int i = 0; i < 50 && after == before; ++i) {
+            Thread.sleep(10);
+            after = state.version();
+        }
+        assertNotEquals(before, after);
     }
 
     @Test
