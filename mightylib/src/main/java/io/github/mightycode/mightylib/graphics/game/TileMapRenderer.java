@@ -246,7 +246,9 @@ public final class TileMapRenderer extends MeshRenderer {
             }
         }
 
-        tileSize = tileSetAtlas.getTileSize();
+        // Without tile set drawn (objects only): the tiles of the map, none drawn
+        tileSize = tileSetAtlas.getNumberTileset() > 0 ? tileSetAtlas.getTileSize()
+                : new Vector2i(tilemap.tileWidth(), tilemap.tileHeight());
         realMapSize = tilemap.getMapSize().mul(tileSize, new Vector2i());
     }
 

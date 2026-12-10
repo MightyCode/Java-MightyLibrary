@@ -116,6 +116,12 @@ public final class TextureDataAtlas extends TextureData {
     }
 
     private boolean createAtlas() {
+        if (textures.isEmpty()) {
+            // Nothing to place (a map whose tile layers draw no tile set): one transparent pixel
+            setSize(1, 1);
+            return constructTexture();
+        }
+
         // Biggest first; sizes are known once the textures are loaded
         textures.sort((o1, o2) -> {
             TextureData u1 = usable(o1), u2 = usable(o2);
