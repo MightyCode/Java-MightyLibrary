@@ -65,14 +65,14 @@ class MapGenComTest {
         CommandResult result = execute("map info room");
         assertTrue(result.isSuccess(), result.getMessage());
         String[] lines = result.getMessage().split("\n");
-        assertEquals("Map room: 4 x 3 tiles of 16 x 16, 4 layers, 2 slices, 1 tile sets drawn, 5 objects, class Room",
-                lines[0]);
+        assertEquals("Map room: 4 x 3 tiles of 16 x 16, 4 layers, 2 slices, 1 tile sets drawn, 5 objects, 1 pixels per"
+                + " unit, class Room", lines[0]);
         assertEquals("layer 0: tiles Background (id 1)", lines[1]);
         assertEquals("layer 1: tiles Background (id 2), hidden", lines[2]);
         assertEquals("layer 2: objects Objects (id 3): 5 objects", lines[3]);
         assertEquals("layer 3: tiles Foreground (id 5)", lines[4]);
         assertEquals("slice 0 (tile layers 0 to 1)", lines[5]);
-        assertEquals("tile set blocks from id 0", lines[7]);
+        assertEquals("tile set blocks from id 0, pixels per unit of the camera", lines[7]);
 
         JSONObject data = result.getData();
         assertEquals(4, data.getJSONArray("layers").length());
@@ -80,10 +80,20 @@ class MapGenComTest {
         assertEquals(3, data.getJSONArray("slices").getJSONObject(1).getJSONArray("layers").getInt(0),
                 "after the object layer");
         assertEquals("Room", data.getString("class"));
+        assertEquals(1.0, data.getDouble("pixelsPerUnit"), "without the property: the project");
         assertEquals("Room", data.getJSONObject("properties").getJSONObject("Name").getString("value"),
                 data.toString());
         assertFalse(data.getJSONArray("layers").getJSONObject(0).getJSONObject("properties").has("properties"),
                 "the values right under properties");
+    }
+
+    // The property pixelsPerUnit of the map
+    @Test
+    void pixelsPerUnitOfTheMap() {
+        CommandResult result = execute("map info gzip");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains(" objects, 32 pixels per unit"), result.getMessage());
+        assertEquals(32.0, result.getData().getDouble("pixelsPerUnit"));
     }
 
     // Tile layers whose tiles are all empty: no tile set drawn, the map loads all the same

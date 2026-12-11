@@ -21,6 +21,13 @@
  "nextlayerid": 10,
  "nextobjectid": 20,
  "orientation": "orthogonal",
+ "properties": [
+  {
+   "name": "pixelsPerUnit",
+   "type": "int",
+   "value": 32
+  }
+ ],
  "renderorder": "right-down",
  "tiledversion": "1.11.2",
  "tileheight": 16,
