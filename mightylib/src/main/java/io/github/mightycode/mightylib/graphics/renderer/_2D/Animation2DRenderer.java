@@ -78,8 +78,9 @@ public final class Animation2DRenderer extends MeshRenderer {
     public void init(Animator animator){
         this.animator = animator;
 
-        updateInfoForFrame();
+        // The texture first: its pixels per unit size the first frame
         updateTextureChannel();
+        updateInfoForFrame();
     }
 
     // The texture of the usable animation: it changes when the animation changes, or is loaded after its fallback

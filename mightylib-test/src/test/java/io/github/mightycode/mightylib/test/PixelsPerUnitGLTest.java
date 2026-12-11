@@ -132,6 +132,37 @@ class PixelsPerUnitGLTest {
         });
     }
 
+    // The first frame after init, without setScale nor frame change: sized by the texture of the animation already
+    @Test
+    void theFirstFrameAfterInitIsSizedByTheTextureOfTheAnimation(SceneRunner runner) {
+        inScene(runner, scene -> {
+            runner.engine().loadUntilDone();
+            AnimationData highFrames = frames(HIGH, 32, 8);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(highFrames);
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Camera2D units = scene.camera2D().copy();
+                units.setPixelsPerUnit(16);
+                Animator animator = new Animator();
+                animator.addAndInitAnimation("frame", highFrames, true);
+                Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                animation.setReferenceCamera(units);
+                try {
+                    animation.init(animator);
+                    // 32 pixels at 32 per unit: one unit, not two (the camera)
+                    assertEquals(1f, animation.scale().x, 1e-6f);
+                    assertEquals(1f, animation.scale().y, 1e-6f);
+                } finally {
+                    animation.unload();
+                    Views.engine().resources().deleteResource(highFrames);
+                }
+            }
+        });
+    }
+
     // At the same places: a sprite of the whole texture, an animation of one frame (the whole texture, a hot point at
     // a quarter of it), the 2 x 2 tiles of a map that cut the texture, each scaled by 4
     private static List<Renderer> draws(Scene scene, Camera2D camera, String texture, AnimationData frames) {
