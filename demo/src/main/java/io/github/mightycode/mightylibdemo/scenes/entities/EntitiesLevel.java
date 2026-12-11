@@ -1,0 +1,251 @@
+package io.github.mightycode.mightylibdemo.scenes.entities;
+
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityFactories;
+import io.github.mightycode.mightylib.entities.EntityGroup;
+import io.github.mightycode.mightylib.entities.EntityStates;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Box;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.DemoEntity;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Door;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Exit;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Gem;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Lever;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Plate;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Player;
+import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Walker;
+import org.joml.Vector4f;
+
+import java.util.function.Function;
+
+/**
+ * The level of the scene of the entities, without GL: rooms made with Tiled (resources/tiled, classes of the project
+ * of the demo) read as groups of entities of one world, one room at a time. The player goes from a room to the next by
+ * an exit and comes back: what the entities remember (a lever, a door, a gem taken) is kept by the states of the world
+ * and written in the data of the player, so a room found again is as it was left; a walker is made again at each
+ * entry; a key throws away what a room remembers.
+ * <p>
+ * A tick ({@link #tick}): the step of the physics, the update of the entities (their signals delivered after it), then
+ * the change of room asked during it.
+ */
+public final class EntitiesLevel {
+    public static final int PIXELS_PER_UNIT = 16;
+    public static final String FIRST_ROOM = "entitiesRoomA";
+    public static final String FIRST_SPAWN = "Start";
+    /** The file of the data of the player where the states are written. */
+    public static final String SAVE_PATH = "entities.json";
+
+    static final float GRAVITY = 40f, RUN_SPEED = 8f, JUMP_SPEED = 16f;
+
+    /** Draws an entity of the level (the view of the scene); the level itself draws nothing. */
+    public interface IPainter {
+        void paint(Entity entity, EntityKind kind);
+    }
+
+    private final float tickSeconds;
+    private final ArcadeWorld2D physics;
+    private final EntityWorld world;
+    private final EntityStates states;
+    private final PlayerData data;
+    private final Function<String, TileMap> maps;
+    private final EntitiesInput input = new EntitiesInput();
+    private final Vector4f box = new Vector4f();
+    private final Player player;
+
+    private IPainter painter;
+    private TileMap map;
+    private EntityGroup group;
+    private String room, spawn;
+    private String nextRoom, nextSpawn;
+
+    /**
+     * A level in its first room.
+     *
+     * @param name        name of its worlds (commands {@code entities} and {@code physics})
+     * @param tickSeconds duration of a step of the physics
+     * @param maps        gives the map of a room by its name
+     * @param data        the data of the player where the states are read now and written, {@code null} for none
+     */
+    public EntitiesLevel(String name, float tickSeconds, Function<String, TileMap> maps, PlayerData data) {
+        this.tickSeconds = tickSeconds;
+        this.maps = maps;
+        this.data = data;
+        states = data == null ? new EntityStates() : EntityStates.Load(data, SAVE_PATH);
+        physics = new ArcadeWorld2D(name).setPixelsPerUnit(PIXELS_PER_UNIT).setGravity(0, GRAVITY);
+        world = new EntityWorld(name).setFactories(factories()).setStates(states);
+        player = new Player(this);
+        world.add(player);
+        world.update(0);
+        enter(FIRST_ROOM, FIRST_SPAWN);
+    }
+
+    public ArcadeWorld2D physics() {
+        return physics;
+    }
+
+    public EntityWorld world() {
+        return world;
+    }
+
+    public EntityStates states() {
+        return states;
+    }
+
+    public Entity player() {
+        return player;
+    }
+
+    /** The box carried above the head of the player, {@code null} for none. */
+    public Entity carried() {
+        return player.heldBox();
+    }
+
+    public String room() {
+        return room;
+    }
+
+    public TileMap map() {
+        return map;
+    }
+
+    public int gems() {
+        return states.global().getInt("gems", 0);
+    }
+
+    /** The painter of the entities, {@code null} to draw nothing (a test). */
+    public EntitiesLevel setPainter(IPainter painter) {
+        this.painter = painter;
+        return this;
+    }
+
+    EntitiesInput input() {
+        return input;
+    }
+
+    void paint(DemoEntity entity) {
+        if (painter != null)
+            painter.paint(entity, entity.kind());
+    }
+
+    // The entities of the classes of the objects of the maps; the others (Spawn) stay data of the map
+    private EntityFactories factories() {
+        return EntityFactories.builder()
+                .add("Box", (object, context) -> context.place(new Box(this, object.name(), context.x(), context.y(),
+                        context.width(), context.height())))
+                .add("Lever", (object, context) -> context.place(new Lever(this, object.name())))
+                .add("Door", (object, context) -> context.place(
+                        new Door(this, object.name(), object.properties().getString("topic", ""))))
+                .add("Plate", (object, context) -> context.place(
+                        new Plate(this, object.name(), object.properties().getString("topic", ""))))
+                .add("Enemy", (object, context) -> context.place(
+                        new Walker(this, object.name(), object.properties().getFloat("speed", 2f))))
+                .add("Gem", (object, context) -> context.place(new Gem(this, object.name())))
+                .add("Exit", (object, context) -> context.place(new Exit(this, object.name(),
+                        object.properties().getString("room", ""), object.properties().getString("spawn", ""))))
+                .build();
+    }
+
+    // The rule of the grid: the classes of the project give Solid to the blocks, OneWay to the platforms
+    private static EArcadeCell kind(MapProperties tile) {
+        if (tile.getBool("Solid", false))
+            return EArcadeCell.SOLID;
+        return tile.getBool("OneWay", false) ? EArcadeCell.ONE_WAY : EArcadeCell.EMPTY;
+    }
+
+    /**
+     * Enters a room: the one left is taken out of the world (its entities leave, the states stay), the room is made
+     * from its map (what it remembers is found again), the player stands at the point {@code spawn}.
+     */
+    private void enter(String roomName, String spawnName) {
+        if (group != null)
+            world.removeGroup(group);
+        player.drop();
+
+        room = roomName;
+        spawn = spawnName;
+        map = maps.apply(roomName);
+        int ground = 0;
+        for (MapLayer layer : map.layers()) {
+            if (layer instanceof TileLayer && "Ground".equals(layer.name()))
+                ground = ((TileLayer) layer).tileLayerNumber();
+        }
+        physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
+                EntitiesLevel::kind, ground).setOutside(EArcadeCell.SOLID));
+        group = world.spawnMap(roomName, map, 0, 0);
+        world.update(0);
+
+        if (!placePlayerAtSpawn())
+            player.placeAt(1, 1);
+    }
+
+    // The player stands, its feet at the point named by the current spawn
+    private boolean placePlayerAtSpawn() {
+        for (MapLayer layer : map.layers()) {
+            if (!(layer instanceof ObjectLayer))
+                continue;
+            for (MapObject object : ((ObjectLayer) layer).objects()) {
+                if ("Spawn".equals(object.className()) && spawn.equals(object.name())) {
+                    object.boxInUnits(map, box);
+                    player.placeAt(box.x, box.y);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    void requestRoom(String room, String spawn) {
+        nextRoom = room;
+        nextSpawn = spawn;
+    }
+
+    void collectGem(Gem gem) {
+        states.global().setInt("gems", gems() + 1);
+        gem.removeForGood();
+    }
+
+    /** The commands of the tick, the step of the physics, the entities, then a room change asked. */
+    public void tick(EntitiesInput commands) {
+        input.set(commands);
+        physics.step(tickSeconds);
+        world.update(tickSeconds);
+        if (player.touchesHazard())
+            placePlayerAtSpawn();
+        if (nextRoom != null) {
+            String roomName = nextRoom, spawnName = nextSpawn;
+            nextRoom = null;
+            nextSpawn = null;
+            enter(roomName, spawnName);
+            save();
+        }
+    }
+
+    /** The current room made again as new: what it remembered is forgotten. */
+    public void resetRoom() {
+        states.resetMap(room);
+        enter(room, spawn);
+        save();
+    }
+
+    /** Writes the states in the data of the player (asynchronously); nothing without data. */
+    public void save() {
+        if (data != null)
+            states.save(data, SAVE_PATH);
+    }
+
+    /** Takes the worlds out of the lists of the commands. */
+    public void unload() {
+        world.unregister();
+        physics.unregister();
+    }
+}

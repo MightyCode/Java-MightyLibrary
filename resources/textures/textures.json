@@ -60,6 +60,11 @@
 				"file": "tiledDemo.png",
 				"qualityType" : "pixelart"
 			},
+			"entitiesTiles" : {
+				"file": "entitiesTiles.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 16
+			},
 			"painting" : {
 				"file": "painting.png",
 				"qualityType" : "pixelart"

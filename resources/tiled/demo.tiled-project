@@ -67,6 +67,113 @@
      "value": ""
     }
    ]
+  },
+  {
+   "id": 5,
+   "name": "Spawn",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 6,
+   "name": "Box",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 7,
+   "name": "Lever",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "target",
+     "type": "object",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Door",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Plate",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Enemy",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "speed",
+     "type": "float",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Gem",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 12,
+   "name": "Exit",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "room",
+     "type": "string",
+     "value": ""
+    },
+    {
+     "name": "spawn",
+     "type": "string",
+     "value": ""
+    }
+   ]
   }
  ]
 }
