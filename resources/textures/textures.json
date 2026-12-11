@@ -67,6 +67,15 @@
 			"hexagon" : {
 				"file": "hexagon.png",
 				"qualityType" : "pixelart"
+			},
+			"worldUnitsLow" : {
+				"file": "worldUnitsLow.png",
+				"qualityType" : "pixelart"
+			},
+			"worldUnitsHigh" : {
+				"file": "worldUnitsHigh.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 32
 			}
 		},
 		"shaderEffects" : {
