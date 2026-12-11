@@ -48,14 +48,19 @@ public final class TileSetAtlas {
         textureAtlas.attachTo(resources);
         for (TileSet tileset : tilesets)
             textureAtlas.addTexture(tileset.textureData());
-        textureAtlas.setPixelsPerUnit(pixelsPerUnit());
+        textureAtlas.setPixelsPerUnit(firstTileSetPixelsPerUnit());
 
         return textureAtlas.build();
     }
 
+    // Image pixels per world unit of the tiles, 0 when the camera of the renderer decides (set by build)
+    float pixelsPerUnit() {
+        return textureAtlas.getPixelsPerUnit();
+    }
+
     // The tiles of a map share one scale: the pixels per unit of the first tile set's texture (0 = the camera decides),
     // the others differing reported once
-    private float pixelsPerUnit() {
+    float firstTileSetPixelsPerUnit() {
         if (tilesets.isEmpty())
             return 0f;
 

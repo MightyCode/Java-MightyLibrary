@@ -173,6 +173,49 @@ class TileMapTest {
         assertEquals("map.tilemap", copy.path());
     }
 
+    // The warnings about the pixels per unit of the map, once its atlas is built
+    private List<String> pixelsPerUnitWarnings() {
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().startsWith("Map map:"))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            map.reportPixelsPerUnit();
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        return warnings;
+    }
+
+    // The grid of the map (property pixelsPerUnit, else the project: 1 without engine) and its tiles (the texture of the
+    // tile sets, else the camera: the project's) compared; an invalid property reported
+    @Test
+    void pixelsPerUnitOfTheGridAndOfTheTilesDifferingReported() {
+        assertTrue(pixelsPerUnitWarnings().isEmpty(), "no tile set");
+        map.setProperties(MapProperties.builder().integer("pixelsPerUnit", 32).build());
+        assertTrue(pixelsPerUnitWarnings().isEmpty(), "no tile set: no tile to compare");
+
+        map.addTileset(new TileSet("set", "set.tileset"), 0);
+        List<String> warnings = pixelsPerUnitWarnings();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("grid has 32.0") && warnings.get(0).contains("tiles 1.0"), warnings.get(0));
+
+        map.tileSetAtlas().getTextureAtlas().setPixelsPerUnit(32);
+        assertTrue(pixelsPerUnitWarnings().isEmpty(), "both at 32");
+
+        map.setProperties(MapProperties.EMPTY);
+        warnings = pixelsPerUnitWarnings();
+        assertEquals(1, warnings.size(), "tiles at 32, the grid at the project's: " + warnings);
+
+        map.tileSetAtlas().getTextureAtlas().setPixelsPerUnit(0);
+        map.setProperties(MapProperties.builder().string("pixelsPerUnit", "big").build());
+        warnings = pixelsPerUnitWarnings();
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("not a number > 0"), warnings.get(0));
+    }
+
     // Problems of the map sent during the action
     private static List<LogEntry> problemsOf(Runnable action) {
         List<LogEntry> entries = new CopyOnWriteArrayList<>();

@@ -87,7 +87,7 @@ class MapGenComTest {
                 "the values right under properties");
     }
 
-    // The property pixelsPerUnit of the map
+    // The property pixelsPerUnit of the map (its tiles stay at the project's: a WARNING at its load, see TileMapTest)
     @Test
     void pixelsPerUnitOfTheMap() {
         CommandResult result = execute("map info gzip");

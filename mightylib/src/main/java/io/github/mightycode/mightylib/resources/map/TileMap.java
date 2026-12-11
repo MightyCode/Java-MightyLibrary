@@ -267,6 +267,11 @@ public final class TileMap extends SingleSourceDataType {
         float declared = properties.getFloat(PIXELS_PER_UNIT_PROPERTY, 0f);
         if (declared > 0f && !Float.isInfinite(declared))
             return declared;
+        return ProjectPixelsPerUnit();
+    }
+
+    // The pixels per unit of the project: those of the engine of the thread, 1 without engine
+    private static float ProjectPixelsPerUnit() {
         Engine engine = Engine.currentOrNull();
         return engine != null ? engine.config().getPixelsPerUnit() : 1f;
     }
@@ -464,13 +469,36 @@ public final class TileMap extends SingleSourceDataType {
 
     @Override
     protected boolean internLoad() {
+        if (layers == null || mapSize.x == 0 || mapSize.y == 0 || !tileSetAtlas.build(resources()))
+            return false;
+        reportPixelsPerUnit();
+        return true;
+    }
+
+    /*
+     * A property pixelsPerUnit that is not a number > 0 is reported. The tiles are drawn by the pixels per unit of
+     * their tile sets (else of the camera, the project's in general), the objects and zones placed by those of the map:
+     * a difference draws the tiles at another size than the grid of the map, reported too (a map without tile set
+     * drawn has no tile to compare). Once the atlas is built.
+     */
+    void reportPixelsPerUnit() {
         if (properties.has(PIXELS_PER_UNIT_PROPERTY)) {
             float declared = properties.getFloat(PIXELS_PER_UNIT_PROPERTY, 0f);
             if (!(declared > 0f) || Float.isInfinite(declared))
                 Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + getDataName() + ": property " + PIXELS_PER_UNIT_PROPERTY
                         + " is not a number > 0, the pixels per unit of the project are used");
         }
-        return layers != null && mapSize.x != 0 && mapSize.y != 0 && tileSetAtlas.build(resources());
+
+        if (tileSetAtlas.getNumberTileset() == 0)
+            return;
+        float tiles = tileSetAtlas.pixelsPerUnit();
+        float tilesScale = tiles > 0f ? tiles : ProjectPixelsPerUnit();
+        float mapScale = pixelsPerUnit();
+        if (tilesScale != mapScale)
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + getDataName() + ": its grid has " + mapScale
+                    + " pixels per unit (property " + PIXELS_PER_UNIT_PROPERTY + ", else the project), its tiles "
+                    + (tiles > 0f ? tiles + " (texture of its tile sets)" : tilesScale + " (the camera, the project's)")
+                    + ": the tiles are not drawn at the size of the grid of its objects and zones");
     }
 
     @Override
