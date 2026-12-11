@@ -35,6 +35,7 @@ public final class DrawnTexts {
 
         public float height() { return height; }
 
+        /** The font size given to Text.setFontSize, in pixels of font. */
         public float fontSize() { return fontSize; }
     }
 
