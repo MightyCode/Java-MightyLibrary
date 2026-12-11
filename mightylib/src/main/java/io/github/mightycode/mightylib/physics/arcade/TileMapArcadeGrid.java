@@ -99,18 +99,6 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
     }
 
     /**
-     * A grid over tile layers of the map, read at each step. The kind of a tile is the rule applied to its properties
-     * (TileMap.tilePropertiesOfType, EMPTY for a tile without properties); its zones (oriented like the tile) are the
-     * boxes of its cell, the whole cell for a tile without zones. A zone that is not a rectangle blocks by its bounding
-     * box (a warning once per tile). A cell is the one of the first of these layers whose tile is not EMPTY.
-     * <p>
-     * The rule is applied once per tile type after each load or reload of the map, not at each step.
-     * @param cellSize   size of a tile in physics pixels (more than 0); the zones are scaled from the tiles of the map
-     * @param rule       kind of a tile from its properties ({@code null} is {@link EArcadeCell#EMPTY})
-     * @param tileLayers the tile layers read, by their numbers among the tile layers (TileMap.tileLayer), the first
-     *                   one first
-     */
-    /**
      * The size of a cell, in physics pixels, for the tiles of the map to keep their size in world units: the width of a
      * tile (TileMap.tileWidth) divided by the pixels per unit of the map (TileMap.pixelsPerUnit), multiplied by those of
      * the world, rounded (at least 1). A map at 32 pixels per unit with tiles of 32 pixels and one at 16 with tiles of
@@ -127,6 +115,19 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
         return rounded;
     }
 
+    /**
+     * A grid over tile layers of the map, read at each step. The kind of a tile is the rule applied to its properties
+     * (TileMap.tilePropertiesOfType, EMPTY for a tile without properties); its zones (oriented like the tile) are the
+     * boxes of its cell, the whole cell for a tile without zones. A zone that is not a rectangle blocks by its bounding
+     * box (a warning once per tile). A cell is the one of the first of these layers whose tile is not EMPTY.
+     * <p>
+     * The rule is applied once per tile type after each load or reload of the map, not at each step.
+     * @param cellSize   size of a tile in physics pixels (more than 0, {@link #CellSizeOf} keeps the tiles at their
+     *                   size in world units); the zones are scaled from the tiles of the map
+     * @param rule       kind of a tile from its properties ({@code null} is {@link EArcadeCell#EMPTY})
+     * @param tileLayers the tile layers read, by their numbers among the tile layers (TileMap.tileLayer), the first
+     *                   one first
+     */
     @API(status = API.Status.EXPERIMENTAL)
     public static TileMapArcadeGrid ofTileRule(TileMap map, int cellSize, Function<MapProperties, EArcadeCell> rule,
                                                int... tileLayers) {
