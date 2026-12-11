@@ -31,7 +31,8 @@ warning, and nothing overrides it by renderer.
 This holds for [[api:Shape2DRenderer#setSizePix|setSizePix]] and
 [[api:Shape2DRenderer#setSizeToTexture|setSizeToTexture]] (computed when you call them), for the frames and the hot
 point of an [[api:Animation2DRenderer]] (the texture of its animation) and for the tiles of a
-[[api:TileMapRenderer]] (the texture of its tile set, read again at each frame).
+[[api:TileMapRenderer]] (read again at each frame). The tiles of a map share one value, the one of the texture of its
+first tile set: give all its tile sets the same, a different one is reported.
 
 ## Texts
 
@@ -56,6 +57,10 @@ project. [[api:TileMap#pixelsPerUnit|TileMap.pixelsPerUnit]] reads it, and
 [arcade physics](arcade-physics.md), [[api:TileMapArcadeGrid#CellSizeOf|TileMapArcadeGrid.CellSizeOf]] gives the size
 of a cell that keeps the tiles of the map at their size in units: a map of tiles of 32 pixels at 32 pixels per unit
 and a map of tiles of 16 at 16 give the same cells.
+
+The tiles are drawn by the pixels per unit of their texture, the objects placed by those of the map: declare the same
+value in both places (or in neither). When they differ, the tiles would not lie on the grid of the objects, and the
+engine reports it with a warning when the map loads.
 
 ## Check it in the game
 
