@@ -151,6 +151,33 @@ public class Entity {
         return group;
     }
 
+    // Persistent state
+
+    /**
+     * The persistent state of the entity in the store of its world ({@link EntityWorld#states()}), made at the first
+     * call: what survives the removal of the entity and the end of the game once saved.
+     *
+     * @throws IllegalStateException for an entity without identifier (made by the code) or in no world
+     */
+    public final EntityState state() {
+        if (id == null)
+            throw new IllegalStateException(this + " has no identifier (made by the code): no persistent state");
+        if (world == null)
+            throw new IllegalStateException(this + " is in no world: no store of states");
+        return world.states().of(id);
+    }
+
+    /**
+     * Removes the entity from its world for good: its state says so ({@link EntityState#setRemovedForGood}), its map
+     * no longer makes it.
+     *
+     * @throws IllegalStateException as {@link #state()}
+     */
+    public final void removeForGood() {
+        state().setRemovedForGood(true);
+        removeFromWorld();
+    }
+
     // Links
 
     /**

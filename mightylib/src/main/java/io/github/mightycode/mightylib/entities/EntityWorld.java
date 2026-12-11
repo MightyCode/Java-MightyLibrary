@@ -58,6 +58,7 @@ public final class EntityWorld {
     private final OrderedIndex<EntityId> byId;
     private EntityFactories factories;
     private final EntitySignals signals;
+    private EntityStates states;
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -96,6 +97,7 @@ public final class EntityWorld {
         byName = new OrderedIndex<>();
         byId = new OrderedIndex<>();
         signals = new EntitySignals(this);
+        states = new EntityStates();
         byType = new HashMap<>();
         trackedTypes = new ArrayList<>();
         trackedLists = new ArrayList<>();
@@ -319,6 +321,19 @@ public final class EntityWorld {
         remove(entity);
     }
 
+    // Persistent state
+
+    /** The persistent state of the game played in this world: a new empty store by default. */
+    public EntityStates states() {
+        return states;
+    }
+
+    /** Uses this persistent state from now on (the store of the game loaded, one store per game played). */
+    public EntityWorld setStates(EntityStates states) {
+        this.states = Objects.requireNonNull(states, "states");
+        return this;
+    }
+
     // Maps
 
     /** The factories used by {@link #spawnMap}: those of the plugins of the engine of the thread at the creation. */
@@ -344,8 +359,9 @@ public final class EntityWorld {
      * the layers, then of the objects) whose class has a factory ({@link #factories()}), the entity of the factory,
      * with the identifier {@code name#objectId} and the layer of the index of its object layer. The links of each
      * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
-     * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. A factory that throws
-     * is an ERROR, its object is skipped.
+     * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. An object whose entity
+     * was removed for good ({@link EntityState#isRemovedForGood()} in {@link #states()}) is skipped. A factory that
+     * throws is an ERROR, its object is skipped.
      *
      * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})
      * @param offsetX where the left side of the map is in the world, units
@@ -367,7 +383,7 @@ public final class EntityWorld {
             ObjectLayer layer = (ObjectLayer) layers.get(layerIndex);
             for (MapObject object : layer.objects()) {
                 IEntityFactory factory = factories.get(object.className());
-                if (factory == null)
+                if (factory == null || states.isRemovedForGood(new EntityId(name, object.id())))
                     continue;
                 Entity entity = create(factory, object, layer, layerIndex, context);
                 if (entity == null)
