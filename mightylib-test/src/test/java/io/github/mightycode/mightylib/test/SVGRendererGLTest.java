@@ -169,6 +169,35 @@ class SVGRendererGLTest {
         });
     }
 
+    // The document in its pixels, divided by the pixels per unit of the camera of the renderer, followed when they
+    // change; setSize stays in units
+    @Test
+    void theSizeOfTheDocumentIsDividedByThePixelsPerUnitOfTheCamera(SceneRunner runner) {
+        inScene(runner, scene -> {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Camera2D units = scene.camera2D().copy();
+                units.setPixelsPerUnit(16);
+                SVGRenderer svg = new SVGRenderer(TINT);
+                svg.setReferenceCamera(units);
+                svg.setSizeToDocument();
+                // 40 pixels at 16 per unit
+                assertEquals(2.5f, svg.getWidth());
+                assertEquals(2.5f, svg.getHeight());
+
+                units.setPixelsPerUnit(20);
+                svg.prepare();
+                assertEquals(2f, svg.getWidth());
+
+                svg.setSize(3, 4);
+                units.setPixelsPerUnit(10);
+                svg.prepare();
+                assertEquals(3f, svg.getWidth());
+                assertEquals(4f, svg.getHeight());
+                svg.unload();
+            }
+        });
+    }
+
     // Nothing drawn before the first geometry; a new size draws the nearest level built until its own one is built
     @Test
     void theNearestLevelIsDrawnWhileTheAskedOneBuilds(SceneRunner runner) {
