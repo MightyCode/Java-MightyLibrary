@@ -57,6 +57,7 @@ public final class EntityWorld {
     private final OrderedIndex<String> byName;
     private final OrderedIndex<EntityId> byId;
     private EntityFactories factories;
+    private final EntitySignals signals;
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -94,6 +95,7 @@ public final class EntityWorld {
         batch = new ArrayList<>();
         byName = new OrderedIndex<>();
         byId = new OrderedIndex<>();
+        signals = new EntitySignals(this);
         byType = new HashMap<>();
         trackedTypes = new ArrayList<>();
         trackedLists = new ArrayList<>();
@@ -230,6 +232,7 @@ public final class EntityWorld {
             entity.endComponentPass();
         }
         entity.dropCarrying();
+        signals.left(entity);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
     }
@@ -448,9 +451,26 @@ public final class EntityWorld {
 
     // Passes
 
+    /** The signals of the world: sent to entities, published on the topics of its bus. */
+    public EntitySignals signals() {
+        return signals;
+    }
+
+    // A signal of the queue reaches its target (EntitySignals.deliver, during a pass)
+    void deliver(Entity target, String signal, Object value, Entity sender) {
+        if (target.world() != this || target.place() != Entity.ADDED)
+            return;
+        try {
+            target.onSignal(signal, value, sender);
+        } catch (RuntimeException e) {
+            fail(target, "onSignal(" + signal + ")", e);
+        }
+    }
+
     /**
      * Updates the active entities in the order they were added (each one: its components then
-     * {@link Entity#update}), then applies the additions and removals asked meanwhile. Called once per tick.
+     * {@link Entity#update}), applies the additions and removals asked meanwhile, then delivers the signals queued
+     * ({@link #signals()}) and applies the changes they asked. Called once per tick.
      *
      * @param seconds the duration of the tick
      * @throws IllegalStateException when called during a pass of this world (by a hook)
@@ -471,6 +491,14 @@ public final class EntityWorld {
                 if (active)
                     updateEntity(entity, seconds);
             }
+        } finally {
+            passing = false;
+        }
+        applyChanges();
+
+        passing = true;
+        try {
+            signals.deliver();
         } finally {
             passing = false;
         }

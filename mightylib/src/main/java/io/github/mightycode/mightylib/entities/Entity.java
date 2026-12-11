@@ -4,11 +4,8 @@ import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 /**
  * A thing of the game that lives in an {@link EntityWorld}: a player, a lever, a door, an enemy. A project extends it
@@ -25,6 +22,7 @@ import java.util.Set;
  * <li>{@link #onAwake}: every entity added with it is in the world;</li>
  * <li>{@link #update}: once per {@link EntityWorld#update} while active (its components first);</li>
  * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
+ * <li>{@link #onSignal}: a signal delivered after the update of the world;</li>
  * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
  * </ul>
  */
@@ -60,7 +58,11 @@ public class Entity {
 
     // The group of the map it was made for, and its links (object properties of its map object), null for none
     private EntityGroup group;
-    private Map<String, Entity> links;
+    private List<String> linkNames;
+    private List<String> linkNamesView;
+    private List<Entity> linkTargets;
+    // Topics of the bus this entity subscribed to, null for none
+    private List<String> topics;
 
     private EntityWorld world;
     private int place;
@@ -158,16 +160,77 @@ public class Entity {
      * in the world of this one.
      */
     public final Entity link(String property) {
-        Entity target = links == null ? null : links.get(property);
-        return target == null || target.world() == null || target.world() != world ? null : target;
+        if (linkNames == null)
+            return null;
+        int index = linkNames.indexOf(property);
+        return index < 0 ? null : linked(linkTargets.get(index));
+    }
+
+    private Entity linked(Entity target) {
+        return target.world() == null || target.world() != world || target.place != ADDED ? null : target;
     }
 
     /**
-     * The names of the properties of type object that point to an entity of its group (see {@link #link}), in no
-     * particular order; empty for an entity made by the code.
+     * The names of the properties of type object that point to an entity of its group (see {@link #link}), in the
+     * order of the properties; empty for an entity made by the code.
      */
-    public final Set<String> linkNames() {
-        return links == null ? Collections.emptySet() : Collections.unmodifiableSet(links.keySet());
+    public final List<String> linkNames() {
+        return linkNamesView == null ? Collections.emptyList() : linkNamesView;
+    }
+
+    // Signals
+
+    /**
+     * Called for each signal delivered to this entity (after the update of the world, in the order of emission): sent
+     * through a link ({@link #emit}, {@link #send}), by {@link EntitySignals#send}, or published on a topic it
+     * subscribed to (the topic is the name). It may emit other signals, delivered in the same tick.
+     *
+     * @param signal the name of the signal (or the topic)
+     * @param value  its value, maybe {@code null}
+     * @param sender the entity that sent it, {@code null} for none
+     */
+    protected void onSignal(String signal, Object value, Entity sender) {}
+
+    /**
+     * Queues a signal to every entity linked to this one ({@link #link}), in the order of the properties.
+     *
+     * @return the number of signals queued
+     * @throws IllegalStateException when the entity is in no world
+     */
+    public final int emit(String signal, Object value) {
+        EntitySignals signals = requireWorld().signals();
+        int count = 0;
+        if (linkTargets != null) {
+            for (int i = 0; i < linkTargets.size(); ++i) {
+                Entity target = linked(linkTargets.get(i));
+                if (target != null) {
+                    signals.send(target, signal, value, this);
+                    ++count;
+                }
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Queues a signal to the entity linked by a property ({@link #link}).
+     *
+     * @return false when no entity is linked by it (nothing queued)
+     * @throws IllegalStateException when the entity is in no world
+     */
+    public final boolean send(String property, String signal, Object value) {
+        EntitySignals signals = requireWorld().signals();
+        Entity target = link(property);
+        if (target == null)
+            return false;
+        signals.send(target, signal, value, this);
+        return true;
+    }
+
+    private EntityWorld requireWorld() {
+        if (world == null)
+            throw new IllegalStateException(this + " is in no world: it can't send signals");
+        return world;
     }
 
     // Box, in units of the world
@@ -482,9 +545,42 @@ public class Entity {
     }
 
     final void setLink(String property, Entity target) {
-        if (links == null)
-            links = new HashMap<>(4);
-        links.put(property, target);
+        if (linkNames == null) {
+            linkNames = new ArrayList<>(2);
+            linkNamesView = Collections.unmodifiableList(linkNames);
+            linkTargets = new ArrayList<>(2);
+        }
+        linkNames.add(property);
+        linkTargets.add(target);
+    }
+
+    // The raw target of a link, for the command (null for none)
+    final Entity linkTarget(int index) {
+        return linkTargets.get(index);
+    }
+
+    final void addTopic(String topic) {
+        if (topics == null)
+            topics = new ArrayList<>(2);
+        topics.add(topic);
+    }
+
+    final void removeTopic(String topic) {
+        if (topics != null)
+            topics.remove(topic);
+    }
+
+    final int topicCount() {
+        return topics == null ? 0 : topics.size();
+    }
+
+    final String topic(int index) {
+        return topics.get(index);
+    }
+
+    final void clearTopics() {
+        if (topics != null)
+            topics.clear();
     }
 
     final List<EntityComponent> componentList() {

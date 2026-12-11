@@ -132,7 +132,7 @@ class MapEntitiesTest {
         assertSame(door, lever.link("target"));
         assertSame(door, lever.targetAtAwake, "linked at onAwake");
         assertSame(door, lever.targetAtAdded, "linked from onAdded on, the door maybe not added yet");
-        assertEquals(java.util.Set.of("target"), lever.linkNames());
+        assertEquals(List.of("target"), lever.linkNames());
         assertNull(lever.link("power"), "not an object property");
         assertNull(lever.link("absent"));
 
