@@ -17,7 +17,7 @@ import java.util.concurrent.CompletableFuture;
  * The persistent state of a game (one store per game played, given to its world by {@link EntityWorld#setStates}):
  * the state of each entity of a map by its identifier ({@link Entity#state()}), of each map, and of the game. It
  * survives the removal of the entities (a map left then visited again finds its levers as they were) and is saved by
- * the game where and when it chooses ({@link #save}, {@link #load}: its save slot). Everything else of an entity is
+ * the game where and when it chooses ({@link #save}, {@link #Load}: its save slot). Everything else of an entity is
  * transient: an enemy without state is made again at each visit.
  * <p>
  * JSON: {@code {"global": {...}, "maps": {"room": {...}}, "entities": {"room#3": {"removedForGood": true, "values":
