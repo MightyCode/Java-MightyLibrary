@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.entities.EntityFactories;
+import io.github.mightycode.mightylib.entities.IEntityFactory;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
@@ -41,6 +43,7 @@ public final class Registrations {
     final Replaceable<ISceneManagerFactory> sceneManagerFactory = new Replaceable<>("Scene manager factory");
     final Replaceable<IInputManagerFactory> inputManagerFactory = new Replaceable<>("Input manager factory");
     final LifecycleHooks lifecycle = new LifecycleHooks();
+    final Entries<String, IEntityFactory> entityFactories = new Entries<>("Entity factory of the class", name -> name);
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
 
@@ -48,6 +51,7 @@ public final class Registrations {
     // Built at the freeze
     private InputRegistry inputRegistry;
     private SceneRegistry sceneRegistry;
+    private EntityFactories entityFactorySet = EntityFactories.NONE;
     private List<ServiceDeclaration<?>> serviceOrder = Collections.emptyList();
 
     Registrations() {}
@@ -84,6 +88,11 @@ public final class Registrations {
         sceneRegistry.freeze();
 
         serviceOrder = ServiceOrder.Sort(services.values());
+
+        EntityFactories.Builder factories = EntityFactories.builder();
+        for (Map.Entry<String, IEntityFactory> entry : entityFactories.toMap().entrySet())
+            factories.add(entry.getKey(), entry.getValue());
+        entityFactorySet = factories.build();
 
         frozen = true;
     }
@@ -193,6 +202,11 @@ public final class Registrations {
     // The actions and axes of every plugin with their default bindings, frozen; null before the freeze
     public InputRegistry inputs() {
         return inputRegistry;
+    }
+
+    /** The entity factories of every plugin by class name, frozen; none before the freeze. */
+    public EntityFactories entityFactories() {
+        return entityFactorySet;
     }
 
     // The scenes of every plugin by name, frozen; null before the freeze

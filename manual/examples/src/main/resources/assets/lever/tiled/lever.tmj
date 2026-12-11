@@ -1,0 +1,35 @@
+{
+ "class": "",
+ "compressionlevel": -1,
+ "height": 4,
+ "infinite": false,
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Logic",
+   "objects": [
+    {"id": 1, "name": "lever", "type": "Lever", "x": 16, "y": 32, "width": 16, "height": 16, "rotation": 0, "visible": true,
+     "properties": [{"name": "target", "type": "object", "value": 2}]},
+    {"id": 2, "name": "door", "type": "Door", "x": 64, "y": 16, "width": 16, "height": 32, "rotation": 0, "visible": true}
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ],
+ "nextlayerid": 2,
+ "nextobjectid": 3,
+ "orientation": "orthogonal",
+ "properties": [{"name": "pixelsPerUnit", "type": "float", "value": 16}],
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilesets": [],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 6
+}

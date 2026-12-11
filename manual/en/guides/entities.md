@@ -1,0 +1,110 @@
+# Entities
+
+A game is full of things that live a while, react to each other and come back as you left them: a lever, a door, an
+enemy, a box you carry. [[api:EntityWorld]] holds them. It updates and draws your [[api:Entity]] objects, finds them
+by name, type or place, makes them from the objects of a Tiled map, lets them talk by signals, and remembers what they
+must keep from one visit of a room to the next.
+
+!!! note "Experimental"
+    The package `entities` is experimental: its API may still change.
+
+## Make an entity from a Tiled object
+
+An entity is a class of yours that extends [[api:Entity]]: a box in world units (`x`, `y`, `width`, `height`), a name,
+a layer, and hooks you override when you need them (`update`, `draw`, `onSignal`…). There is no component system to
+learn: a list of entities, each with plain Java fields, and small [[api:EntityComponent]] objects when a behavior is
+shared (a body of the physics, a sprite).
+
+[[example:LeverRoom#entities]]
+
+Tiled draws the room; the plugin of your game says which class of Tiled object becomes which entity:
+
+[[example:LeverRoom#plugin]]
+
+[[api:EngineRegistry#entities|registry.entities()]] maps the *class* of an object (the one you give it in Tiled, from
+the classes of your project) to a factory. The plugin of a mod can add its own classes, or replace one of yours. The
+factory receives the object and an [[api:EntitySpawnContext]]: `place` gives the entity the box of the object, in
+units, so a tile of 16 pixels at 16 pixels per unit is one unit.
+
+[[example:LeverRoom#world]]
+
+[[api:EntityWorld#spawnMap(TileMap,float,float)|spawnMap]] makes one entity per object that has a factory, in a group
+you can remove later ([[api:EntityWorld#removeGroup|removeGroup]]); the objects without a factory stay data of the map.
+The group takes an offset, so two maps can sit side by side. The *links* of the map (a property of type object: the
+`target` of the lever) are resolved before `onAwake`, so `link("target")` already gives the door there.
+
+## A tick
+
+[[api:EntityWorld#update|update(seconds)]] is called once per tick by your scene, after the physics:
+
+1. every entity and its components are updated, in their order of addition;
+2. the additions and removals asked during the pass are applied (`onAdded` for all, then `onAwake` for all): an entity
+   can add or remove entities, even itself, without disturbing the loop;
+3. the queued signals are delivered, then the changes they caused are applied again.
+
+An entity that throws is reported as an ERROR and removed; the rest of the world goes on.
+
+## Find, and only near
+
+[[api:EntityWorld#find(String)|find]] by name or identifier, [[api:EntityWorld#first|first]] and
+[[api:EntityWorld#all|all]] by type, [[api:EntityWorld#findIn|findIn]] in a
+rectangle: the lists are indexed, so a query allocates nothing and costs by what is near, not by the size of the world.
+Give [[api:EntityWorld#followCamera|followCamera]] a margin and only the entities in view are updated: a level of a
+thousand entities costs what you see. An entity that must always run (a boss in another room) is
+[[api:Entity#setAlwaysActive|always active]].
+
+## Signals
+
+An entity never calls another one. It *emits* a signal along the links of its map
+([[api:Entity#emit|emit]], [[api:Entity#send|send("target", …)]]) or *publishes* it on a topic of the bus
+([[api:EntitySignals#publish(String,Object,Entity)|publish]]), and its receivers get it in
+[[api:Entity#onSignal|onSignal]] after the update, in the order it was sent.
+
+[[example:LeverRoom#signal]]
+
+Why queued: the order of the updates no longer matters (the door sees the lever the same way whoever is first), a
+signal never reenters the sender, and a loop of signals is bounded: after a few rounds in one tick the engine stops it
+and warns, naming the entities that keep sending. A pressure plate that opens a gate publishes on a topic; the gate,
+which subscribes to it, does not know the plate.
+
+## What the world remembers
+
+`state()` of an entity is a small bag of typed values (boolean, integer, float, text) the world keeps by the identifier
+of the object (map and number), not by the life of the entity object: the room left is taken out of the world, the room
+entered is made again from its map, and the lever finds its position in `onAwake`.
+[[api:Entity#removeForGood|removeForGood]] marks an object that must not come back (a gem taken): `spawnMap` skips it.
+An enemy that keeps nothing is made again at each entry. The `global()` part holds what belongs to the whole game, such
+as a gem counter.
+
+[[example:LeverRoom#save]]
+
+The states are JSON, written on a worker with the data of the player, so they sit next to the saves of the game.
+`resetMap(name)` forgets what one room remembers: the key that makes a room new again.
+
+## Carry, collide, draw
+
+[[api:Entity#attachTo|attachTo]] makes an entity carry another one: the object held above the head follows the player at
+the end of each update, at the pixel, without a physics joint. The components [[api:ArcadeBodyComponent]],
+[[api:SpriteComponent]] and [[api:AnimationComponent]] link an entity to a body of the
+[arcade physics](arcade-physics.md), a renderer or an animation. [[api:EntityWorld#draw()|draw()]] draws by layer, then
+depth, then order of addition; with a [[api:SlicedTileMapRenderer]] the entities of an object layer are drawn between
+the slices of the map, as in [Tiled maps](tiled-maps.md): `draw(slices)`.
+
+## Look at it while it runs
+
+| Command | Effect |
+|---|---|
+| `entities list --type Door --map room` | the entities, filtered by type, name, map or area |
+| `entities info <entity>` | the box, the components, the links, the state of one entity |
+| `entities signal lever toggle` | sends a signal by hand: try a door without the lever |
+| `entities state` / `entities state reset <map>` | what the world remembers |
+| `entities draw on` | the boxes (active green, inactive grey), the links and the carried objects drawn |
+
+Call [[api:EntityWorld#debugDraw|debugDraw]] in the `postUpdate` of your scene to see the drawings. A world you create is
+listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: do it when the scene unloads.
+
+## See also
+
+- [Tiled maps](tiled-maps.md): the rooms the entities come from.
+- [Arcade physics](arcade-physics.md): the bodies they move with.
+- [Follow camera](follow-camera.md): the camera that follows the player and only wakes what it sees.

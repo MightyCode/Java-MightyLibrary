@@ -1,0 +1,1035 @@
+package io.github.mightycode.mightylib.entities;
+
+import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * The entities of a game: a flat list of {@link Entity}, updated in the order they were added
+ * ({@link #update(float)}, once per tick in the update of the scene), drawn by layer then depth ({@link #draw()}),
+ * found by name, identifier, type or area.
+ * <p>
+ * An active area ({@link #setActiveArea}, {@link #followCamera}) limits the update to the entities that overlap it
+ * (and the ones {@link Entity#setAlwaysActive always active}): far from the camera, nothing runs. Without an area,
+ * every entity is active. The drawing is not limited by it (the renderers cull what is out of the view).
+ * <p>
+ * Changes are never made during a pass: an entity added or removed during {@link #update} or {@link #draw} (by a hook)
+ * joins or leaves the world at the end of that pass, an entity added during an update is updated from the next one;
+ * an entity whose removal is asked is no longer updated nor drawn. Outside a pass, {@link #add} and {@link #remove}
+ * take effect at once.
+ * <p>
+ * Plain Java: no OpenGL nor engine for its logic, deterministic, nothing allocated per update once its lists have
+ * grown. Not thread-safe: created, changed and updated on one thread.
+ * <p>
+ * Created on the main thread of an engine, the world is listed by the command {@code entities} of that engine, which
+ * shows its entities, their links and states, sends signals and draws them: weakly (nothing to free), until
+ * {@link #unregister} (in the {@code unload} of its scene) or its last reference. A world created on another thread
+ * is not listed.
+ */
+public final class EntityWorld {
+    /** Name of a world created without a name. */
+    public static final String DEFAULT_NAME = "entities";
+    private static final Color4f ACTIVE_COLOR = new Color4f(0.3f, 1f, 0.45f, 1f);
+    private static final Color4f INACTIVE_COLOR = new Color4f(0.55f, 0.55f, 0.55f, 1f);
+    private static final Color4f LINK_COLOR = new Color4f(1f, 0.8f, 0.2f, 1f);
+    private static final Color4f CARRY_COLOR = new Color4f(0.4f, 0.7f, 1f, 1f);
+    private static final Color4f AREA_COLOR = new Color4f(1f, 0.35f, 0.9f, 1f);
+    // Side of a cell of the spatial index, in pixels of the project (divided by its pixels per unit)
+    private static final float DEFAULT_CELL_PIXELS = 64;
+
+    private final String name;
+    // The worlds of the command entities listing this one, null when not listed
+    private EntityWorlds registry;
+    private boolean debugDrawEnabled;
+
+    private final ArrayList<Entity> entities;
+    private final List<Entity> entitiesView;
+    private final ArrayList<Entity> pendingAdds;
+    private final ArrayList<Entity> batch;
+    private boolean pendingRemovals;
+    // A pass (update, draw, hooks of a change) runs: changes wait for its end
+    private boolean passing;
+    private long nextOrder;
+
+    private final OrderedIndex<String> byName;
+    private final OrderedIndex<EntityId> byId;
+    private EntityFactories factories;
+    private final EntitySignals signals;
+    private EntityStates states;
+    // The types asked to the type queries, each with its entities in their order (subtypes included)
+    private final Map<Class<?>, ArrayList<Entity>> byType;
+    private final ArrayList<Class<?>> trackedTypes;
+    private final ArrayList<ArrayList<Entity>> trackedLists;
+    // The entities in their drawing order: layer, depth, order of addition (sorted before a draw when changed)
+    private final ArrayList<Entity> drawOrder;
+    private final List<Entity> drawOrderView;
+    private boolean drawOrderDirty;
+    private final EntitySpatialHash<Entity> spatial;
+    // Entities read by an area query before the filter
+    private final ArrayList<Entity> scratch;
+
+    // Active area (units), fixed or the view of a camera plus a margin
+    private boolean hasActiveArea;
+    private float activeX;
+    private float activeY;
+    private float activeWidth;
+    private float activeHeight;
+    private Camera2D followedCamera;
+    private float cameraMargin;
+
+    /** A world named {@link #DEFAULT_NAME}. */
+    public EntityWorld() {
+        this(DEFAULT_NAME);
+    }
+
+    /**
+     * @param name name of the world for the command {@code entities}, followed by #2, #3... if a world alive of the
+     *             engine of the thread already has it
+     */
+    public EntityWorld(String name) {
+        Objects.requireNonNull(name, "name");
+        entities = new ArrayList<>();
+        entitiesView = Collections.unmodifiableList(entities);
+        pendingAdds = new ArrayList<>();
+        batch = new ArrayList<>();
+        byName = new OrderedIndex<>();
+        byId = new OrderedIndex<>();
+        signals = new EntitySignals(this);
+        states = new EntityStates();
+        byType = new HashMap<>();
+        trackedTypes = new ArrayList<>();
+        trackedLists = new ArrayList<>();
+        Engine engine = Engine.currentOrNull();
+        // Listed only on the main thread of its engine, where the command entities reads it
+        if (engine != null && engine.mainThread().isCurrent()) {
+            registry = EntityWorlds.of(engine);
+            this.name = registry.register(this, name);
+        } else {
+            this.name = name;
+        }
+        Registrations registrations = engine != null ? engine.registrations() : null;
+        // The factories of the plugins (EngineRegistry.entities), none without engine
+        factories = registrations != null ? registrations.entityFactories() : EntityFactories.NONE;
+        // 64 pixels of the project (EngineConfig.setPixelsPerUnit), 64 units without engine
+        spatial = new EntitySpatialHash<>(DEFAULT_CELL_PIXELS / (engine != null ? engine.config().getPixelsPerUnit() : 1));
+        scratch = new ArrayList<>();
+        drawOrder = new ArrayList<>();
+        drawOrderView = Collections.unmodifiableList(drawOrder);
+    }
+
+    /** The name of the world. */
+    public String name() {
+        return name;
+    }
+
+    /**
+     * Takes the world out of the list of the command {@code entities} of its engine, its name free again for a new
+     * world: call it when the scene that updates it ends ({@code unload}), else it stays listed until it is garbage
+     * collected. The world still works. Does nothing for a world not listed.
+     */
+    public void unregister() {
+        if (registry != null) {
+            registry.unregister(this);
+            registry = null;
+        }
+    }
+
+    // Debug drawing
+
+    /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code entities draw}). */
+    public boolean isDebugDrawEnabled() {
+        return debugDrawEnabled;
+    }
+
+    /** See {@link #isDebugDrawEnabled()}. */
+    public EntityWorld setDebugDrawEnabled(boolean enabled) {
+        debugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
+     * Draws the boxes of the entities (green when active, grey when not), an arrow along each link, a line from each
+     * carrier to what it carries and the active area, in units of the game, when {@link #isDebugDrawEnabled}: call it
+     * at each update (the drawings last one frame). The camera of the view shows units of the game.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+        if (hasActiveArea)
+            draw.rect(activeX, activeY, activeWidth, activeHeight, AREA_COLOR);
+        for (int i = 0; i < entities.size(); ++i) {
+            Entity entity = entities.get(i);
+            if (entity.place() != Entity.ADDED)
+                continue;
+            if (entity.width() > 0 || entity.height() > 0)
+                draw.rect(entity.x(), entity.y(), entity.width(), entity.height(),
+                        entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+            else
+                draw.cross(entity.x(), entity.y(), cellSize() / 16, entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+            for (int link = 0; link < entity.linkNames().size(); ++link) {
+                Entity target = entity.link(entity.linkNames().get(link));
+                if (target != null)
+                    draw.arrow(entity.centerX(), entity.centerY(), target.centerX(), target.centerY(), LINK_COLOR);
+            }
+            Entity carrier = entity.carrier();
+            if (carrier != null)
+                draw.line(carrier.centerX(), carrier.centerY(), entity.centerX(), entity.centerY(), CARRY_COLOR);
+        }
+    }
+
+    // Changes
+
+    /**
+     * Adds an entity: at once outside a pass (its {@code onAdded} then {@code onAwake} called before the return), at
+     * the end of the pass during one.
+     *
+     * @throws IllegalStateException when the entity is in a world, this one included
+     */
+    public void add(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        if (entity.world() != null)
+            throw new IllegalStateException(entity + " is already in the world " + entity.world().name());
+        entity.setWorld(this);
+        entity.setPlace(Entity.PENDING_ADD);
+        entity.setOrder(nextOrder++);
+        pendingAdds.add(entity);
+        if (!passing)
+            applyChanges();
+    }
+
+    /**
+     * Removes an entity: at once outside a pass (its {@code onRemoved} called before the return), at the end of the
+     * pass during one, the entity no longer updated nor drawn meanwhile. An entity whose addition was not done yet
+     * leaves without any hook.
+     *
+     * @return false when the entity is not in this world or its removal was already asked
+     */
+    public boolean remove(Entity entity) {
+        if (entity == null || entity.world() != this)
+            return false;
+        switch (entity.place()) {
+            case Entity.PENDING_ADD:
+                pendingAdds.remove(entity);
+                signals.left(entity);
+                entity.setWorld(null);
+                entity.setPlace(Entity.FREE);
+                return true;
+            case Entity.ADDED:
+                entity.setPlace(Entity.PENDING_REMOVE);
+                pendingRemovals = true;
+                if (!passing)
+                    applyChanges();
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** Removes every entity (see {@link #remove}). */
+    public void clear() {
+        for (int i = pendingAdds.size() - 1; i >= 0; --i)
+            remove(pendingAdds.get(i));
+        boolean wasPassing = passing;
+        passing = true;
+        for (int i = 0; i < entities.size(); ++i)
+            remove(entities.get(i));
+        passing = wasPassing;
+        if (!passing)
+            applyChanges();
+    }
+
+    // The additions and removals asked, in their order, until none is left (hooks may ask more)
+    private void applyChanges() {
+        while (pendingRemovals || !pendingAdds.isEmpty()) {
+            if (pendingRemovals)
+                applyRemovals();
+            if (!pendingAdds.isEmpty())
+                applyAdditions();
+        }
+    }
+
+    private void applyRemovals() {
+        pendingRemovals = false;
+        int kept = 0;
+        for (int i = 0; i < entities.size(); ++i) {
+            Entity entity = entities.get(i);
+            if (entity.place() == Entity.PENDING_REMOVE)
+                batch.add(entity);
+            else
+                entities.set(kept++, entity);
+        }
+        for (int i = entities.size() - 1; i >= kept; --i)
+            entities.remove(i);
+        // Out of the queries before any hook runs
+        for (int i = 0; i < batch.size(); ++i)
+            unindex(batch.get(i));
+        // One pass over each list, not one search per entity removed
+        dropRemoved(drawOrder);
+        for (int i = 0; i < trackedLists.size(); ++i)
+            dropRemoved(trackedLists.get(i));
+
+        passing = true;
+        try {
+            for (int i = 0; i < batch.size(); ++i)
+                leave(batch.get(i));
+        } finally {
+            passing = false;
+            batch.clear();
+        }
+    }
+
+    private void leave(Entity entity) {
+        if (entity.isAddedHookCalled()) {
+            entity.setAddedHookCalled(false);
+            try {
+                entity.onRemoved();
+            } catch (RuntimeException e) {
+                Logger.Error(Logger.CATEGORY_ENTITIES, "Entity " + entity + ": onRemoved threw", e);
+            }
+        }
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            for (int i = 0; i < components.size(); ++i) {
+                EntityComponent component = components.get(i);
+                if (component.isAttached())
+                    detachComponent(entity, component);
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        entity.dropCarrying();
+        signals.left(entity);
+        entity.setPlace(Entity.FREE);
+        entity.setWorld(null);
+    }
+
+    private void applyAdditions() {
+        batch.addAll(pendingAdds);
+        pendingAdds.clear();
+        for (int i = 0; i < batch.size(); ++i) {
+            Entity entity = batch.get(i);
+            entity.setPlace(Entity.ADDED);
+            entities.add(entity);
+            index(entity);
+        }
+
+        passing = true;
+        try {
+            for (int i = 0; i < batch.size(); ++i)
+                enter(batch.get(i));
+            for (int i = 0; i < batch.size(); ++i) {
+                Entity entity = batch.get(i);
+                if (entity.place() != Entity.ADDED)
+                    continue;
+                try {
+                    entity.onAwake();
+                } catch (RuntimeException e) {
+                    fail(entity, "onAwake", e);
+                }
+            }
+        } finally {
+            passing = false;
+            batch.clear();
+        }
+    }
+
+    private void enter(Entity entity) {
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            for (int i = 0; i < components.size() && entity.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (!component.isAttached() && !component.isDetached())
+                    attach(entity, component);
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        if (entity.place() != Entity.ADDED)
+            return;
+        entity.setAddedHookCalled(true);
+        try {
+            entity.onAdded(this);
+        } catch (RuntimeException e) {
+            fail(entity, "onAdded", e);
+        }
+    }
+
+    // A component starts to live in the world (Entity.add on an entity in it, or its entity entering it)
+    void attach(Entity entity, EntityComponent component) {
+        component.setAttached(true);
+        try {
+            component.onAdded(entity);
+        } catch (RuntimeException e) {
+            fail(entity, component + ".onAdded", e);
+        }
+    }
+
+    // A component taken out of an entity in the world
+    void detach(Entity entity, EntityComponent component) {
+        detachComponent(entity, component);
+    }
+
+    private static void detachComponent(Entity entity, EntityComponent component) {
+        component.setAttached(false);
+        try {
+            component.onRemoved();
+        } catch (RuntimeException e) {
+            Logger.Error(Logger.CATEGORY_ENTITIES, "Entity " + entity + ": " + component + ".onRemoved threw", e);
+        }
+    }
+
+    // A hook threw: the entity leaves the world, the game goes on
+    private void fail(Entity entity, String hook, RuntimeException e) {
+        Logger.Error(Logger.CATEGORY_ENTITIES, "Entity " + entity + ": " + hook + " threw, the entity is removed", e);
+        remove(entity);
+    }
+
+    // Persistent state
+
+    /** The persistent state of the game played in this world: a new empty store by default. */
+    public EntityStates states() {
+        return states;
+    }
+
+    /** Uses this persistent state from now on (the store of the game loaded, one store per game played). */
+    public EntityWorld setStates(EntityStates states) {
+        this.states = Objects.requireNonNull(states, "states");
+        return this;
+    }
+
+    // Maps
+
+    /** The factories used by {@link #spawnMap}: those of the plugins of the engine of the thread at the creation. */
+    public EntityFactories factories() {
+        return factories;
+    }
+
+    /** Uses these factories from now on (a world without engine, a test). */
+    public EntityWorld setFactories(EntityFactories factories) {
+        this.factories = Objects.requireNonNull(factories, "factories");
+        return this;
+    }
+
+    /**
+     * {@link #spawnMap(String, TileMap, float, float)} under the name of the map resource.
+     */
+    public EntityGroup spawnMap(TileMap map, float offsetX, float offsetY) {
+        return spawnMap(map.getDataName(), map, offsetX, offsetY);
+    }
+
+    /**
+     * Makes the entities of a map, at an offset in the world: for each object of each object layer (in the order of
+     * the layers, then of the objects) whose class has a factory ({@link #factories()}), the entity of the factory,
+     * with the identifier {@code name#objectId} and the layer of the index of its object layer. The links of each
+     * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
+     * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. An object whose entity
+     * was removed for good ({@link EntityState#isRemovedForGood()} in {@link #states()}) is skipped. A factory that
+     * throws is an ERROR, its object is skipped.
+     *
+     * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})
+     * @param offsetX where the left side of the map is in the world, units
+     * @param offsetY where the top side of the map is in the world, units
+     * @return the group of the entities made
+     */
+    public EntityGroup spawnMap(String name, TileMap map, float offsetX, float offsetY) {
+        Objects.requireNonNull(map, "map");
+        EntityId.CheckMap(name);
+        EntityGroup group = new EntityGroup(this, name, map, offsetX, offsetY);
+        EntitySpawnContext context = new EntitySpawnContext(this, group);
+        Map<Integer, Entity> byObject = new HashMap<>();
+        List<MapObject> objects = new ArrayList<>();
+
+        List<MapLayer> layers = map.layers();
+        for (int layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
+            if (!(layers.get(layerIndex) instanceof ObjectLayer))
+                continue;
+            ObjectLayer layer = (ObjectLayer) layers.get(layerIndex);
+            for (MapObject object : layer.objects()) {
+                IEntityFactory factory = factories.get(object.className());
+                if (factory == null || states.isRemovedForGood(new EntityId(name, object.id())))
+                    continue;
+                Entity entity = create(factory, object, layer, layerIndex, context);
+                if (entity == null)
+                    continue;
+                entity.setId(new EntityId(name, object.id()));
+                entity.setLayer(layerIndex);
+                entity.setGroup(group);
+                group.addEntity(entity);
+                byObject.put(object.id(), entity);
+                objects.add(object);
+            }
+        }
+
+        // Links among the entities of the group
+        for (int i = 0; i < objects.size(); ++i) {
+            MapProperties properties = objects.get(i).properties();
+            Entity entity = group.entities().get(i);
+            for (String property : properties.names()) {
+                if (properties.type(property) != EPropertyType.OBJECT)
+                    continue;
+                Entity target = byObject.get(properties.getObject(property, 0));
+                if (target != null)
+                    entity.setLink(property, target);
+            }
+        }
+
+        // Added together: every onAdded, then every onAwake
+        boolean wasPassing = passing;
+        passing = true;
+        try {
+            for (Entity entity : group.entities())
+                add(entity);
+        } finally {
+            passing = wasPassing;
+        }
+        if (!passing)
+            applyChanges();
+        return group;
+    }
+
+    private static Entity create(IEntityFactory factory, MapObject object, ObjectLayer layer, int layerIndex,
+                                 EntitySpawnContext context) {
+        context.set(object, layer, layerIndex);
+        try {
+            Entity entity = factory.create(object, context);
+            if (entity != null && entity.world() != null) {
+                Logger.Error(Logger.CATEGORY_ENTITIES, "The factory of " + object.className() + " gave " + entity
+                        + ", already in a world, for the object " + object.id() + " of " + context.group().name());
+                return null;
+            }
+            return entity;
+        } catch (RuntimeException e) {
+            Logger.Error(Logger.CATEGORY_ENTITIES, "The factory of " + object.className() + " threw for the object "
+                    + object.id() + " of " + context.group().name() + ": skipped", e);
+            return null;
+        }
+    }
+
+    /**
+     * Removes the entities of a group still in this world (their persistent state is kept); the entities made by
+     * the code stay.
+     *
+     * @throws IllegalArgumentException for a group of another world
+     */
+    public void removeGroup(EntityGroup group) {
+        Objects.requireNonNull(group, "group");
+        if (group.world() != this)
+            throw new IllegalArgumentException("The " + group + " belongs to the world " + group.world().name());
+        group.setRemoved();
+        boolean wasPassing = passing;
+        passing = true;
+        try {
+            for (Entity entity : group.entities())
+                remove(entity);
+        } finally {
+            passing = wasPassing;
+        }
+        if (!passing)
+            applyChanges();
+    }
+
+    // Passes
+
+    /** The signals of the world: sent to entities, published on the topics of its bus. */
+    public EntitySignals signals() {
+        return signals;
+    }
+
+    // A signal of the queue reaches its target (EntitySignals.deliver, during a pass)
+    void deliver(Entity target, String signal, Object value, Entity sender) {
+        if (target.world() != this || target.place() != Entity.ADDED)
+            return;
+        try {
+            target.onSignal(signal, value, sender);
+        } catch (RuntimeException e) {
+            fail(target, "onSignal(" + signal + ")", e);
+        }
+    }
+
+    /**
+     * Updates the active entities in the order they were added (each one: its components then
+     * {@link Entity#update}), applies the additions and removals asked meanwhile, then delivers the signals queued
+     * ({@link #signals()}) and applies the changes they asked. Called once per tick.
+     *
+     * @param seconds the duration of the tick
+     * @throws IllegalStateException when called during a pass of this world (by a hook)
+     */
+    public void update(float seconds) {
+        beginPass("update");
+        try {
+            if (followedCamera != null)
+                readCameraArea();
+            int count = entities.size();
+            for (int i = 0; i < count; ++i) {
+                Entity entity = entities.get(i);
+                if (entity.place() != Entity.ADDED)
+                    continue;
+                boolean active = !hasActiveArea || entity.isAlwaysActive()
+                        || entity.overlaps(activeX, activeY, activeWidth, activeHeight);
+                entity.setActive(active);
+                if (active)
+                    updateEntity(entity, seconds);
+            }
+        } finally {
+            passing = false;
+        }
+        applyChanges();
+
+        passing = true;
+        try {
+            signals.deliver();
+        } finally {
+            passing = false;
+        }
+        applyChanges();
+    }
+
+    private void updateEntity(Entity entity, float seconds) {
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            int count = components.size();
+            for (int i = 0; i < count && entity.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (!component.isAttached())
+                    continue;
+                try {
+                    component.update(seconds);
+                } catch (RuntimeException e) {
+                    fail(entity, component + ".update", e);
+                }
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        if (entity.place() != Entity.ADDED)
+            return;
+        try {
+            entity.update(seconds);
+        } catch (RuntimeException e) {
+            fail(entity, "update", e);
+        }
+        entity.placeCarried();
+    }
+
+    /**
+     * Draws the entities by layer, then depth, then order of addition (each one: its components then
+     * {@link Entity#draw}), then applies the additions and removals asked meanwhile. Inactive entities are drawn too
+     * (the renderers cull what is out of the view). Main thread of the engine that draws.
+     *
+     * @throws IllegalStateException when called during a pass of this world (by a hook)
+     */
+    public void draw() {
+        drawLayers(Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Draws the entities whose layer is in [fromLayer, toLayer) (see {@link #draw()}): what a game draws between two
+     * slices of a map, or over its own renderers.
+     *
+     * @param fromLayer first layer drawn
+     * @param toLayer   layer after the last one drawn ({@link Integer#MAX_VALUE}: every layer from fromLayer on)
+     */
+    public void drawLayers(int fromLayer, int toLayer) {
+        beginPass("draw");
+        try {
+            sortDrawOrder();
+            int count = drawOrder.size();
+            for (int i = firstDrawn(fromLayer); i < count; ++i) {
+                Entity entity = drawOrder.get(i);
+                if (toLayer != Integer.MAX_VALUE && entity.layer() >= toLayer)
+                    break;
+                if (entity.place() == Entity.ADDED)
+                    drawEntity(entity);
+            }
+        } finally {
+            passing = false;
+        }
+        applyChanges();
+    }
+
+    /**
+     * Draws a map and the entities between its slices: the entities of layer {@code l} are drawn over the slices made
+     * of the layers before {@code l} and under the others, so that an entity made from an object of the map (its layer
+     * is the index of its object layer in {@code TileMap.layers()}) is drawn where its layer is in the map. Entities of
+     * a negative layer are drawn under the map, the ones after its last layer over it.
+     */
+    public void draw(SlicedTileMapRenderer map) {
+        Objects.requireNonNull(map, "map");
+        int from = Integer.MIN_VALUE;
+        if (map.getTileMap() != null) {
+            for (int slice = 0; slice < map.sliceCount(); ++slice) {
+                int first = map.getTileMap().slices().get(slice).firstLayerIndex();
+                drawLayers(from, first);
+                map.display(slice);
+                from = map.getTileMap().slices().get(slice).lastLayerIndex() + 1;
+            }
+        }
+        drawLayers(from, Integer.MAX_VALUE);
+    }
+
+    // The first entity of the drawing order whose layer is at least this one
+    private int firstDrawn(int layer) {
+        int low = 0;
+        int high = drawOrder.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (drawOrder.get(middle).layer() < layer)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
+
+    // Insertion sort: stable, allocation free, nearly linear on an order that changed a little (a depth by y)
+    private void sortDrawOrder() {
+        if (!drawOrderDirty)
+            return;
+        drawOrderDirty = false;
+        for (int i = 1; i < drawOrder.size(); ++i) {
+            Entity entity = drawOrder.get(i);
+            int j = i - 1;
+            while (j >= 0 && DrawnAfter(drawOrder.get(j), entity)) {
+                drawOrder.set(j + 1, drawOrder.get(j));
+                --j;
+            }
+            drawOrder.set(j + 1, entity);
+        }
+    }
+
+    private static boolean DrawnAfter(Entity a, Entity b) {
+        if (a.layer() != b.layer())
+            return a.layer() > b.layer();
+        int depth = Float.compare(a.depth(), b.depth());
+        if (depth != 0)
+            return depth > 0;
+        return a.order() > b.order();
+    }
+
+    /**
+     * The entities in their drawing order (layer, depth, order of addition), read-only; sorted by this call when a
+     * layer or a depth changed.
+     */
+    public List<Entity> drawOrder() {
+        sortDrawOrder();
+        return drawOrderView;
+    }
+
+    private void drawEntity(Entity entity) {
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            int count = components.size();
+            for (int i = 0; i < count && entity.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (!component.isAttached())
+                    continue;
+                try {
+                    component.draw();
+                } catch (RuntimeException e) {
+                    fail(entity, component + ".draw", e);
+                }
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        if (entity.place() != Entity.ADDED)
+            return;
+        try {
+            entity.draw();
+        } catch (RuntimeException e) {
+            fail(entity, "draw", e);
+        }
+    }
+
+    private void beginPass(String pass) {
+        if (passing)
+            throw new IllegalStateException("The world " + name + " can't " + pass + " during one of its passes");
+        passing = true;
+    }
+
+    // Changes of an entity in the world
+
+    void renamed(Entity entity, String previous) {
+        byName.remove(previous, entity);
+        if (!entity.name().isEmpty())
+            byName.add(entity.name(), entity);
+    }
+
+    void moved(Entity entity) {
+        int handle = entity.spatialHandle();
+        if (handle >= 0)
+            spatial.move(handle, entity.x(), entity.y(), entity.width(), entity.height());
+    }
+
+    void drawOrderChanged() {
+        drawOrderDirty = true;
+    }
+
+    private void index(Entity entity) {
+        drawOrder.add(entity);
+        drawOrderDirty = true;
+        entity.setSpatialHandle(spatial.add(entity, entity.order(), entity.x(), entity.y(), entity.width(),
+                entity.height()));
+        if (!entity.name().isEmpty())
+            byName.add(entity.name(), entity);
+        if (entity.id() != null)
+            byId.add(entity.id(), entity);
+        for (int i = 0; i < trackedTypes.size(); ++i) {
+            if (trackedTypes.get(i).isInstance(entity))
+                trackedLists.get(i).add(entity);
+        }
+    }
+
+    // Takes the entities whose removal is applied (PENDING_REMOVE) out of a list, keeping the order
+    private static void dropRemoved(ArrayList<Entity> list) {
+        int kept = 0;
+        for (int i = 0; i < list.size(); ++i) {
+            Entity entity = list.get(i);
+            if (entity.place() != Entity.PENDING_REMOVE)
+                list.set(kept++, entity);
+        }
+        for (int i = list.size() - 1; i >= kept; --i)
+            list.remove(i);
+    }
+
+    // The lists that hold the entities by value are purged by dropRemoved, once for the whole batch
+    private void unindex(Entity entity) {
+        spatial.remove(entity.spatialHandle());
+        entity.setSpatialHandle(-1);
+        if (!entity.name().isEmpty())
+            byName.remove(entity.name(), entity);
+        if (entity.id() != null)
+            byId.remove(entity.id(), entity);
+    }
+
+    // Queries
+
+    /** The entities of the world, in their order of addition, read-only (an addition asked is there once done). */
+    public List<Entity> entities() {
+        return entitiesView;
+    }
+
+    /** The number of entities in the world. */
+    public int size() {
+        return entities.size();
+    }
+
+    /**
+     * The first entity added with this identifier, {@code null} for none (two groups of the same map share their
+     * identifiers: the first one added).
+     */
+    public Entity find(EntityId id) {
+        return id == null ? null : byId.first(id);
+    }
+
+    /** The first entity added of this name, {@code null} for none (an empty name finds nothing). */
+    public Entity find(String name) {
+        return byName.first(name);
+    }
+
+    /**
+     * Puts the entities of this name in {@code out} (cleared first), in their order of addition.
+     *
+     * @return out
+     */
+    public List<Entity> findAll(String name, List<Entity> out) {
+        out.clear();
+        byName.all(name, out);
+        return out;
+    }
+
+    /**
+     * The first entity added of this type (subtypes and interfaces included), {@code null} for none. The first query
+     * of a type makes its index, kept up to date at each addition and removal: nothing allocated afterwards.
+     */
+    public <T> T first(Class<T> type) {
+        ArrayList<Entity> list = typeList(type);
+        return list.isEmpty() ? null : type.cast(list.get(0));
+    }
+
+    /**
+     * Puts the entities of this type (subtypes and interfaces included) in {@code out} (cleared first), in their order
+     * of addition. Nothing allocated once the type is indexed and {@code out} has grown (see {@link #first}).
+     *
+     * @return out
+     */
+    public <T> List<T> all(Class<T> type, List<T> out) {
+        out.clear();
+        ArrayList<Entity> list = typeList(type);
+        for (int i = 0; i < list.size(); ++i)
+            out.add(type.cast(list.get(i)));
+        return out;
+    }
+
+    /** The number of entities of this type (see {@link #first}). */
+    public int count(Class<?> type) {
+        return typeList(type).size();
+    }
+
+    private ArrayList<Entity> typeList(Class<?> type) {
+        Objects.requireNonNull(type, "type");
+        ArrayList<Entity> list = byType.get(type);
+        if (list == null) {
+            list = new ArrayList<>();
+            for (int i = 0; i < entities.size(); ++i) {
+                if (type.isInstance(entities.get(i)))
+                    list.add(entities.get(i));
+            }
+            byType.put(type, list);
+            trackedTypes.add(type);
+            trackedLists.add(list);
+        }
+        return list;
+    }
+
+    /**
+     * Puts the entities whose box overlaps the area in {@code out} (cleared first), in their order of addition (see
+     * {@link Entity#overlaps} for the sides). Through the spatial index: the work grows with the entities near the
+     * area, not with the world; nothing allocated once the lists have grown.
+     *
+     * @return out
+     */
+    public List<Entity> findIn(float x, float y, float width, float height, List<Entity> out) {
+        return findIn(Entity.class, x, y, width, height, out);
+    }
+
+    /**
+     * Same as {@link #findIn(float, float, float, float, List)}, keeping the entities of this type (subtypes and
+     * interfaces included).
+     *
+     * @return out
+     */
+    public <T> List<T> findIn(Class<T> type, float x, float y, float width, float height, List<T> out) {
+        out.clear();
+        scratch.clear();
+        spatial.query(x, y, x + width, y + height, scratch);
+        for (int i = 0; i < scratch.size(); ++i) {
+            Entity entity = scratch.get(i);
+            if (entity.place() == Entity.ADDED && type.isInstance(entity))
+                out.add(type.cast(entity));
+        }
+        scratch.clear();
+        return out;
+    }
+
+    /** The side of a cell of the spatial index, units: 64 pixels of the project by default. */
+    public float cellSize() {
+        return spatial.cellSize();
+    }
+
+    /**
+     * Changes the side of a cell of the spatial index, units: about the size of the largest common entity (each
+     * entity is listed in every cell it overlaps); the entities are listed again.
+     */
+    public EntityWorld setCellSize(float cellSize) {
+        spatial.setCellSize(cellSize);
+        return this;
+    }
+
+    // Active area
+
+    /**
+     * Limits the updates to the entities that overlap this area (units), and the ones always active; stops following
+     * a camera.
+     */
+    public EntityWorld setActiveArea(float x, float y, float width, float height) {
+        if (!(width >= 0) || !(height >= 0))
+            throw new IllegalArgumentException("The size of an area is at least 0: " + width + " x " + height);
+        followedCamera = null;
+        hasActiveArea = true;
+        activeX = x;
+        activeY = y;
+        activeWidth = width;
+        activeHeight = height;
+        return this;
+    }
+
+    /**
+     * Limits the updates to the entities that overlap the view of the camera (its position and view size, rotation
+     * ignored) grown by a margin on each side, read at each update, and the ones always active.
+     *
+     * @param margin units added on each side of the view, at least 0: room for the entities that come into view
+     */
+    public EntityWorld followCamera(Camera2D camera, float margin) {
+        Objects.requireNonNull(camera, "camera");
+        if (!(margin >= 0))
+            throw new IllegalArgumentException("The margin is at least 0: " + margin);
+        followedCamera = camera;
+        cameraMargin = margin;
+        hasActiveArea = true;
+        readCameraArea();
+        return this;
+    }
+
+    private void readCameraArea() {
+        activeX = followedCamera.getCamPosRef().x - cameraMargin;
+        activeY = followedCamera.getCamPosRef().y - cameraMargin;
+        activeWidth = followedCamera.getViewWidth() + 2 * cameraMargin;
+        activeHeight = followedCamera.getViewHeight() + 2 * cameraMargin;
+    }
+
+    /** Every entity is active again (no area, no camera followed). */
+    public EntityWorld clearActiveArea() {
+        hasActiveArea = false;
+        followedCamera = null;
+        return this;
+    }
+
+    /** True when an area limits the updates. */
+    public boolean hasActiveArea() {
+        return hasActiveArea;
+    }
+
+    /** The camera whose view is the active area, {@code null} for none. */
+    public Camera2D followedCamera() {
+        return followedCamera;
+    }
+
+    /** The left side of the active area at the last update (or when it was set), units. */
+    public float activeAreaX() {
+        return activeX;
+    }
+
+    /** The top side of the active area, units. */
+    public float activeAreaY() {
+        return activeY;
+    }
+
+    /** The width of the active area, units. */
+    public float activeAreaWidth() {
+        return activeWidth;
+    }
+
+    /** The height of the active area, units. */
+    public float activeAreaHeight() {
+        return activeHeight;
+    }
+
+    @Override
+    public String toString() {
+        return "EntityWorld " + name + " (" + entities.size() + " entities)";
+    }
+}

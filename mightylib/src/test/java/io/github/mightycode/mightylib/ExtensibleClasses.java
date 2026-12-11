@@ -33,7 +33,9 @@ final class ExtensibleClasses {
             "io.github.mightycode.mightylib.graphics.gui.Slider",
             "io.github.mightycode.mightylib.graphics.gui.ValueSelector",
             // Open to the projects, EXPERIMENTAL
-            "io.github.mightycode.mightylib.physics.tweenings.Tweening"
+            "io.github.mightycode.mightylib.physics.tweenings.Tweening",
+            "io.github.mightycode.mightylib.entities.Entity",
+            "io.github.mightycode.mightylib.entities.EntityComponent"
     );
 
     /*

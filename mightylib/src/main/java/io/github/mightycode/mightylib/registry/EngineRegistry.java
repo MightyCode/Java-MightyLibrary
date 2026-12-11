@@ -20,6 +20,7 @@ public final class EngineRegistry {
     private final ServicesSection services;
     private final ShadersSection shaders;
     private final LifecycleSection lifecycle;
+    private final EntitiesSection entities;
 
     private EngineRegistry(Registrations registrations, String namespace, ClassLoader classLoader) {
         this.registrations = registrations;
@@ -31,6 +32,7 @@ public final class EngineRegistry {
         services = new ServicesSection(registrations, this);
         shaders = new ShadersSection(registrations, namespace);
         lifecycle = new LifecycleSection(registrations, namespace);
+        entities = new EntitiesSection(registrations, this);
     }
 
     /**
@@ -120,6 +122,12 @@ public final class EngineRegistry {
     public LifecycleSection lifecycle() {
         registrations.checkOpen();
         return lifecycle;
+    }
+
+    /** The entity factories by class name of the map objects. */
+    public EntitiesSection entities() {
+        registrations.checkOpen();
+        return entities;
     }
 
     // A plugin registers the identifiers of its namespace only (replace excepted)
