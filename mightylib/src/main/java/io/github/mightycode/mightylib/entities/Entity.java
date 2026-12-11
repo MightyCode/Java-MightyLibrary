@@ -1,0 +1,378 @@
+package io.github.mightycode.mightylib.entities;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * A thing of the game that lives in an {@link EntityWorld}: a player, a lever, a door, an enemy. A project extends it
+ * and overrides its hooks, or uses it as it is with {@link EntityComponent components}; the world keeps a flat list
+ * of them, updated in the order they were added.
+ * <p>
+ * Its box is in units of the world (the units of the game, like the physics and the boxes of the map objects): x and
+ * y are its top left corner, y grows downward. Its layer and depth order its drawing ({@link EntityWorld#draw}).
+ * <p>
+ * Hooks, all called on the thread of the world, never while a list they read changes; an exception thrown by one is
+ * logged (ERROR, naming the entity) and removes the entity, the game goes on:
+ * <ul>
+ * <li>{@link #onAdded}: the entity enters a world (its components first);</li>
+ * <li>{@link #onAwake}: every entity added with it is in the world;</li>
+ * <li>{@link #update}: once per {@link EntityWorld#update} while active (its components first);</li>
+ * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
+ * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
+ * </ul>
+ */
+public class Entity {
+    // The place of the entity in a world (EntityWorld)
+    static final int FREE = 0;
+    static final int PENDING_ADD = 1;
+    static final int ADDED = 2;
+    static final int PENDING_REMOVE = 3;
+
+    private EntityId id;
+    private String name;
+    private float x;
+    private float y;
+    private float width;
+    private float height;
+    private int layer;
+    private float depth;
+    private boolean alwaysActive;
+
+    private final List<EntityComponent> components;
+    private final List<EntityComponent> componentsView;
+    // Passes running over the components: a component taken out meanwhile is dropped at the end
+    private int componentPasses;
+    private boolean componentsDetached;
+
+    private EntityWorld world;
+    private int place;
+    // onAdded called (so onRemoved is due)
+    private boolean addedHookCalled;
+    // Order of the addition in its world: the order of the update and of the draws of equal layer and depth
+    private long order;
+
+    /** An entity without name nor identifier. */
+    public Entity() {
+        this("");
+    }
+
+    /**
+     * @param name name of the entity, for {@link EntityWorld#find(String)} and the command; may be empty
+     */
+    public Entity(String name) {
+        this.name = Objects.requireNonNull(name, "name");
+        components = new ArrayList<>(2);
+        componentsView = Collections.unmodifiableList(components);
+    }
+
+    // Hooks
+
+    /**
+     * Called when the entity enters a world, after the {@code onAdded} of its components. The other entities added
+     * at the same time may not be there yet: read them in {@link #onAwake}.
+     *
+     * @param world the world of the entity, also {@link #world()}
+     */
+    protected void onAdded(EntityWorld world) {}
+
+    /**
+     * Called once after {@link #onAdded}, when every entity added with this one (the objects of a map, one
+     * {@link EntityWorld#add} otherwise) is in the world: the place to find the others.
+     */
+    protected void onAwake() {}
+
+    /**
+     * Called once per {@link EntityWorld#update} while the entity is active, after its components. Entities added or
+     * removed meanwhile change the world at the end of the update.
+     *
+     * @param seconds the duration of the tick
+     */
+    protected void update(float seconds) {}
+
+    /** Called by {@link EntityWorld#draw}, after its components (main thread of the engine that draws). */
+    protected void draw() {}
+
+    /**
+     * Called when the entity leaves its world, before the {@code onRemoved} of its components; it is still in the
+     * world ({@link #world()}). Not called when {@link #onAdded} never was (entity removed before being added).
+     */
+    protected void onRemoved() {}
+
+    // Identity
+
+    /** The identifier of an entity made from a map object, {@code null} for an entity made by the code. */
+    public final EntityId id() {
+        return id;
+    }
+
+    /** The name of the entity, maybe empty. */
+    public final String name() {
+        return name;
+    }
+
+    /** Renames the entity (its world finds it by its new name). */
+    public final Entity setName(String name) {
+        Objects.requireNonNull(name, "name");
+        if (!name.equals(this.name)) {
+            String previous = this.name;
+            this.name = name;
+            if (world != null && place != PENDING_ADD)
+                world.renamed(this, previous);
+        }
+        return this;
+    }
+
+    // Box, in units of the world
+
+    /** The left side, units. */
+    public final float x() {
+        return x;
+    }
+
+    /** The top side, units (y grows downward). */
+    public final float y() {
+        return y;
+    }
+
+    /** The width, units. */
+    public final float width() {
+        return width;
+    }
+
+    /** The height, units. */
+    public final float height() {
+        return height;
+    }
+
+    /** The horizontal center, units. */
+    public final float centerX() {
+        return x + width / 2;
+    }
+
+    /** The vertical center, units. */
+    public final float centerY() {
+        return y + height / 2;
+    }
+
+    /** Moves the top left corner to (x, y), units. */
+    public final Entity setPosition(float x, float y) {
+        this.x = x;
+        this.y = y;
+        moved();
+        return this;
+    }
+
+    /** Moves the entity by (dx, dy), units. */
+    public final Entity moveBy(float dx, float dy) {
+        return setPosition(x + dx, y + dy);
+    }
+
+    /** Changes the size, units, at least 0 each. */
+    public final Entity setSize(float width, float height) {
+        if (!(width >= 0) || !(height >= 0))
+            throw new IllegalArgumentException("The size of an entity is at least 0: " + width + " x " + height);
+        this.width = width;
+        this.height = height;
+        moved();
+        return this;
+    }
+
+    /** Changes the top left corner and the size together, units. */
+    public final Entity setBox(float x, float y, float width, float height) {
+        setSize(width, height);
+        return setPosition(x, y);
+    }
+
+    // The spatial index of the world follows the box
+    private void moved() {
+        if (world != null && place != PENDING_ADD)
+            world.moved(this);
+    }
+
+    // Drawing order
+
+    /** The layer of the entity: drawn above the lower layers, 0 by default (the index of its object layer in a map). */
+    public final int layer() {
+        return layer;
+    }
+
+    /** Changes the layer, see {@link #layer()}. */
+    public final Entity setLayer(int layer) {
+        if (layer != this.layer) {
+            this.layer = layer;
+            if (world != null)
+                world.drawOrderChanged();
+        }
+        return this;
+    }
+
+    /** The depth in its layer: drawn above the lower depths, 0 by default. */
+    public final float depth() {
+        return depth;
+    }
+
+    /** Changes the depth, see {@link #depth()}. */
+    public final Entity setDepth(float depth) {
+        if (Float.compare(depth, this.depth) != 0) {
+            this.depth = depth;
+            if (world != null)
+                world.drawOrderChanged();
+        }
+        return this;
+    }
+
+    // Activity
+
+    /** True when the entity is updated even out of the active area of its world, false by default. */
+    public final boolean isAlwaysActive() {
+        return alwaysActive;
+    }
+
+    /** See {@link #isAlwaysActive()}. */
+    public final Entity setAlwaysActive(boolean alwaysActive) {
+        this.alwaysActive = alwaysActive;
+        return this;
+    }
+
+    // World
+
+    /** The world of the entity, from its {@link EntityWorld#add} until its removal is done; {@code null} otherwise. */
+    public final EntityWorld world() {
+        return world;
+    }
+
+    /** True from the end of its addition to a world until a removal is asked. */
+    public final boolean isInWorld() {
+        return place == ADDED;
+    }
+
+    /** Asks its world to remove the entity ({@link EntityWorld#remove}); false when it is in none. */
+    public final boolean removeFromWorld() {
+        return world != null && world.remove(this);
+    }
+
+    // Components
+
+    /**
+     * Adds a component at the end of the components of the entity; its {@code onAdded} is called at once when the
+     * entity is in a world, else when the entity is added to one.
+     *
+     * @return the component
+     * @throws IllegalStateException when the component already belongs to an entity
+     */
+    public final <T extends EntityComponent> T add(T component) {
+        Objects.requireNonNull(component, "component");
+        if (component.entity() != null)
+            throw new IllegalStateException("The component " + component + " already belongs to " + component.entity());
+        component.setEntity(this);
+        components.add(component);
+        if (place == ADDED)
+            world.attach(this, component);
+        return component;
+    }
+
+    /**
+     * Takes a component out of the entity (its {@code onRemoved} called if it was added to the world). It can't be
+     * added again, to this entity or another.
+     *
+     * @return false when the component is not one of this entity
+     */
+    public final boolean remove(EntityComponent component) {
+        if (component == null || component.entity() != this || component.isDetached())
+            return false;
+        component.setDetached(true);
+        if (component.isAttached())
+            world.detach(this, component);
+        if (componentPasses > 0)
+            componentsDetached = true;
+        else
+            components.remove(component);
+        return true;
+    }
+
+    /** The first component of the entity of this type (subtypes included), {@code null} for none. */
+    public final <T> T component(Class<T> type) {
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (!component.isDetached() && type.isInstance(component))
+                return type.cast(component);
+        }
+        return null;
+    }
+
+    /** The components, in their order, read-only. */
+    public final List<EntityComponent> components() {
+        return componentsView;
+    }
+
+    /** The type, the name and the identifier of the entity, for the messages. */
+    @Override
+    public String toString() {
+        StringBuilder text = new StringBuilder(TypeName(getClass()));
+        if (!name.isEmpty())
+            text.append(" \"").append(name).append('"');
+        if (id != null)
+            text.append(' ').append(id);
+        return text.toString();
+    }
+
+    // The name of a class without its package (an anonymous class has no simple name: Outer$1)
+    static String TypeName(Class<?> type) {
+        String name = type.getName();
+        return name.substring(name.lastIndexOf('.') + 1);
+    }
+
+    // Package access for the world
+
+    final void setId(EntityId id) {
+        this.id = id;
+    }
+
+    final List<EntityComponent> componentList() {
+        return components;
+    }
+
+    final void beginComponentPass() {
+        ++componentPasses;
+    }
+
+    final void endComponentPass() {
+        if (--componentPasses == 0 && componentsDetached) {
+            componentsDetached = false;
+            for (int i = components.size() - 1; i >= 0; --i) {
+                if (components.get(i).isDetached())
+                    components.remove(i);
+            }
+        }
+    }
+
+    final void setWorld(EntityWorld world) {
+        this.world = world;
+    }
+
+    final int place() {
+        return place;
+    }
+
+    final void setPlace(int place) {
+        this.place = place;
+    }
+
+    final boolean isAddedHookCalled() {
+        return addedHookCalled;
+    }
+
+    final void setAddedHookCalled(boolean called) {
+        addedHookCalled = called;
+    }
+
+    final long order() {
+        return order;
+    }
+
+    final void setOrder(long order) {
+        this.order = order;
+    }
+}
