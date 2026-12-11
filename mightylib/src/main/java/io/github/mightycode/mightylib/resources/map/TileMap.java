@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.SingleSourceDataType;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -252,6 +253,24 @@ public final class TileMap extends SingleSourceDataType {
         return properties;
     }
 
+    // The property of the map that gives its pixels per unit
+    private static final String PIXELS_PER_UNIT_PROPERTY = "pixelsPerUnit";
+
+    /**
+     * Pixels of the map grid per world unit: what divides the positions and sizes of its objects and zones, given in
+     * pixels (MapObject.boxInUnits). The property pixelsPerUnit of the map when it is a number
+     * &gt; 0, else the pixels per unit of the project (EngineConfig.getPixelsPerUnit of the engine of the thread, 1
+     * without engine).
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public float pixelsPerUnit() {
+        float declared = properties.getFloat(PIXELS_PER_UNIT_PROPERTY, 0f);
+        if (declared > 0f && !Float.isInfinite(declared))
+            return declared;
+        Engine engine = Engine.currentOrNull();
+        return engine != null ? engine.config().getPixelsPerUnit() : 1f;
+    }
+
     // The size of a tile of the map in pixels, when its file gives it (else the one of its first tile set)
     @API(status = API.Status.EXPERIMENTAL)
     public void setTileSize(int width, int height) {
@@ -445,6 +464,12 @@ public final class TileMap extends SingleSourceDataType {
 
     @Override
     protected boolean internLoad() {
+        if (properties.has(PIXELS_PER_UNIT_PROPERTY)) {
+            float declared = properties.getFloat(PIXELS_PER_UNIT_PROPERTY, 0f);
+            if (!(declared > 0f) || Float.isInfinite(declared))
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + getDataName() + ": property " + PIXELS_PER_UNIT_PROPERTY
+                        + " is not a number > 0, the pixels per unit of the project are used");
+        }
         return layers != null && mapSize.x != 0 && mapSize.y != 0 && tileSetAtlas.build(resources());
     }
 

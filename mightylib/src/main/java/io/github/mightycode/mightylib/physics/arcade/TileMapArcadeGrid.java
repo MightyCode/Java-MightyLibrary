@@ -110,6 +110,23 @@ public final class TileMapArcadeGrid implements IArcadeGrid {
      * @param tileLayers the tile layers read, by their numbers among the tile layers (TileMap.tileLayer), the first
      *                   one first
      */
+    /**
+     * The size of a cell, in physics pixels, for the tiles of the map to keep their size in world units: the width of a
+     * tile (TileMap.tileWidth) divided by the pixels per unit of the map (TileMap.pixelsPerUnit), multiplied by those of
+     * the world, rounded (at least 1). A map at 32 pixels per unit with tiles of 32 pixels and one at 16 with tiles of
+     * 16 give the same cells. A size that is not a whole number of physics pixels is reported. The map is loaded.
+     */
+    @API(status = API.Status.EXPERIMENTAL)
+    public static int CellSizeOf(TileMap map, ArcadeWorld2D world) {
+        float size = map.tileWidth() / map.pixelsPerUnit() * world.pixelsPerUnit();
+        int rounded = Math.max(1, Math.round(size));
+        if (Math.abs(size - rounded) > 1e-3f)
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + map.getDataName() + ": a tile of " + map.tileWidth()
+                    + " pixels at " + map.pixelsPerUnit() + " pixels per unit is " + size + " physics pixels at "
+                    + world.pixelsPerUnit() + " pixels per unit: " + rounded + " used");
+        return rounded;
+    }
+
     @API(status = API.Status.EXPERIMENTAL)
     public static TileMapArcadeGrid ofTileRule(TileMap map, int cellSize, Function<MapProperties, EArcadeCell> rule,
                                                int... tileLayers) {

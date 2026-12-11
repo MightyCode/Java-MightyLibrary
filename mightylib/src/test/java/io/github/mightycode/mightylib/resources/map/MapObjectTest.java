@@ -38,6 +38,14 @@ class MapObjectTest {
         MapObject rectangle = MapObject.builder(2).rectangle(32, 16, 3.625f, 16).build();
         assertEquals(new Vector4f(2, 1, 3.625f / 16, 1), rectangle.boxInUnits(16, new Vector4f()));
 
+        // By the property pixelsPerUnit of its map; without it, the project (1 without engine)
+        TileMap map = new TileMap("map", "map.tilemap");
+        assertEquals(new Vector4f(32, 16, 3.625f, 16), rectangle.boxInUnits(map, new Vector4f()));
+        map.setProperties(MapProperties.builder().integer("pixelsPerUnit", 16).build());
+        assertEquals(new Vector4f(2, 1, 3.625f / 16, 1), rectangle.boxInUnits(map, new Vector4f()));
+        map.setProperties(MapProperties.builder().decimal("pixelsPerUnit", -2).build());
+        assertEquals(1f, map.pixelsPerUnit(), "not a number > 0: the project");
+
         TileSet tileSet = new TileSet("set", "set.tileset");
         MapObject tile = MapObject.builder(3).tile(0, 0, 16, 16, tileSet, 5, 4).build();
         assertEquals(EMapObjectShape.TILE, tile.shape());

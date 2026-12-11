@@ -159,6 +159,8 @@ class TiledMapReaderTest {
         assertEquals("icons", inline.texture());
         assertEquals(IDS, map.tileLayer(0).getTile(3, 2));
         assertTrue(map.tileProperties(0, 3, 2).getBool("Collision", false));
+        assertEquals(32f, map.pixelsPerUnit(), "its property pixelsPerUnit");
+        assertEquals(1f, read("room").pixelsPerUnit(), "without the property: the project, 1 without engine");
         assertTrue(DataTypeTestAccess.dependencies(map).contains(files.resources.getResource(TextureData.class,
                 "icons")), "its texture: a dependency of the map");
     }

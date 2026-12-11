@@ -250,6 +250,11 @@ public final class MapObject {
         return out.set(x / pixelsPerUnit, y / pixelsPerUnit, width / pixelsPerUnit, height / pixelsPerUnit);
     }
 
+    /** The box in units of the world, by the pixels per unit of its map (TileMap.pixelsPerUnit), written in out. */
+    public Vector4f boxInUnits(TileMap map, Vector4f out) {
+        return boxInUnits(map.pixelsPerUnit(), out);
+    }
+
     @Override
     public String toString() {
         return "MapObject " + id + (name.isEmpty() ? "" : " " + name) + (className.isEmpty() ? "" : " (" + className + ")")
