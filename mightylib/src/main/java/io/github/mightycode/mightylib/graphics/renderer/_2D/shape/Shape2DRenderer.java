@@ -307,12 +307,13 @@ public abstract class Shape2DRenderer extends MeshRenderer {
     }
 
     /**
-     * The size in image pixels, divided by the pixels per unit of the camera of the renderer (getCamera) now: one
-     * image pixel is one virtual pixel at zoom 1. A camera given or changed later does not resize it. Hook (call
-     * super): a subclass that follows the size redefines it.
+     * The size in image pixels, divided now by the pixels per unit of the main texture when it declares them
+     * ("pixelsPerUnit" of textures.json), else by those of the camera of the renderer (getCamera): without declared
+     * value one image pixel is one virtual pixel at zoom 1. A texture or camera given or changed later does not resize
+     * it. Hook (call super): a subclass that follows the size redefines it.
      */
     public Shape2DRenderer setSizePix(float width, float height){
-        float pixelsPerUnit = cameraPixelsPerUnit();
+        float pixelsPerUnit = imagePixelsPerUnit(getMainTexture());
         setScale(vectorArgument.set(width / pixelsPerUnit, height / pixelsPerUnit, 1.0f));
 
         return this;
@@ -324,7 +325,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
         if (mainTexture == null)
             return this;
 
-        float pixelsPerUnit = cameraPixelsPerUnit();
+        float pixelsPerUnit = imagePixelsPerUnit(mainTexture);
         setScale(vectorArgument.set(mainTexture.getWidth() / pixelsPerUnit, mainTexture.getHeight() / pixelsPerUnit,
                 1.0f));
 
