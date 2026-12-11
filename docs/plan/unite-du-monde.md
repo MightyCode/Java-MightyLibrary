@@ -72,3 +72,34 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml <branche>`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (un commit par étape, branche `feature/unite-du-monde`) :
+1. PPU par texture : `TextureData.getPixelsPerUnit`/`setPixelsPerUnit` (0 = non déclaré), lu de `textures.json` (≤ 0 ou non numérique : WARNING, ignoré), gardé par la copie de rechargement, détail `pixelsPerUnit` de `resources` ; `Texture.getPixelsPerUnit` ; `Renderer.imagePixelsPerUnit(texture)`.
+2. Images : `Shape2DRenderer` (`setSizePix`, `setSizeToTexture` : texture principale), `Animation2DRenderer` (frames, point chaud), `TileMapRenderer` (atlas de la carte : PPU de la texture du premier tileset, WARNING si les autres diffèrent ; `TileSet.pixelsPerUnit()`).
+3. Texte : `setFontSize` en pixels de police / PPU de la caméra ; mise en page refaite au changement de PPU (au `display` et à la lecture de `size`, `leftUpPosition`, `getPositionOfChar`) ; mesures (`charAdvance`, `measureWidth`, `lineHeight`) en unités.
+4. SVG : taille du document / PPU de la caméra, relue à chaque dessin et `prepare`.
+5. Cartes : `TileMap.pixelsPerUnit()` (propriété `pixelsPerUnit`, sinon PPU du projet du moteur du thread, 1 sans moteur ; WARNING au chargement si invalide), `MapObject.boxInUnits(map, out)`, `TileMapArcadeGrid.CellSizeOf(map, world)`.
+6. Commande `map info` : PPU de la carte et de chaque tileset (texte et `data`).
+7. Scène `WorldUnits2D` (inscrite dans `DemoScenes`, `DemoCamera.free`).
+8. Documents, page du manuel `guides/world-units.md` avec l'exemple `WorldUnits` et son test.
+
+**Écarts au plan et raisons** :
+- Noms : `TextureData.getPixelsPerUnit()` (et non `pixelsPerUnit()`) pour suivre `getColorSpace` et `Camera2D.getPixelsPerUnit` ; `TileSet`/`TileMap.pixelsPerUnit()` suivent le style de ces classes (`tileSize()`, `tileWidth()`).
+- `Renderer.imagePixelsPerUnit` prend un `IRenderTextureBindable` (texture principale d'un `Material`) : un `FrameBuffer` ou une texture sans `TextureData` donne le PPU de la caméra.
+- Zones de tuiles de la grille arcade : elles étaient déjà mises à l'échelle de la cellule (`cellSize / tileWidth`) ; le lien avec le PPU passe par `TileMapArcadeGrid.CellSizeOf(map, world)`, à donner aux constructeurs existants (pas de nouveau constructeur).
+- Étape 7, migration : rien à réécrire. Les textes des scènes à PPU ≠ 1 (`PhysicsCratesScene`, `PixelPerfect2D`, dont `DebugInfoCamera2D`) sont sur `screenCamera2D()` (PPU 1) ; `CratesLevel` n'a pas de texte ; l'exemple `Platformer` n'a ni texte ni SVG ; le jeu de la leçon est à PPU 1. Références d'images inchangées (`ReferenceImagesGLTest` vert sans régénération).
+- Étape 6 : la propriété `pixelsPerUnit` des tests Tiled est sur `gzip.tmj` et non `embedded.tmj` : `embedded.tmj` échoue dans un chargement complet (bug existant, noté dans `later.md`, « Bugs relevés en passant »).
+- Commande `resources` : aucun changement de code (le détail vient de `describeDetails`, testé par `TexturePixelsPerUnitTest`).
+
+**Vérifié et comment** :
+- `mvn -o -q test` : 2 635 tests verts (bibliothèque 2 240, kit 251, démo 132, exemples du manuel 12), dont `PixelsPerUnitGLTest` (image HD à PPU 32 = basse résolution sous PPU 16 : sprite, animation, tuiles, dans les quatre modes du lot), `TextLayoutGLTest`, `SVGRendererGLTest`, `TexturePixelsPerUnitTest`, `TileMapArcadeGridTest`, `MapObjectTest`, `TiledMapReaderTest`, `MapGenComTest`, `WorldUnitsTest`, le test de fumée et les références d'images.
+- `python tools/scenario.py "scene WorldUnits2D" …` : 0 erreur, 0 avertissement, `resources` montre `pixelsPerUnit: 32`, `leakcheck WorldUnits2D` sans fuite, caméra déplacée par `input key hold D` ; une capture relue : les deux emblèmes ont la même taille (celui de 64 px plus fin), texte, SVG et tuiles aux tailles attendues.
+- `python tools/manual.py build` (Javadoc avec doclint, construction stricte des deux langues) et `python -m unittest discover -s tools/tests` (150 tests) : verts.
+- Non lancé : `python tools/manual.py getting-started` (le jeu de la leçon est à PPU 1, son rendu ne change pas) ; `mvn package` (frontière bibliothèque/démo inchangée).
+
+**À vérifier à la main par l'utilisateur** :
+- `WorldUnits2D` : emblème de 32 px et sa version de 64 px de même taille (2 tuiles), la seconde plus fine ; texte de 16 px ; pièce SVG de 4 tuiles ; tuiles de 16 px ; étiquettes lisibles ; Z Q S D, clic droit glissé, molette (zoom : tout grandit ensemble, l'emblème HD reste plus fin).
+- `PhysicsCratesScene` et `PixelPerfect2D` : textes d'aide et d'information inchangés (caméra d'écran), rendu identique.
+- Jeu de la leçon (`manual/getting-started`) : score affiché comme avant.
+- Traduction française de `guides/world-units.md` et de `guides/index.md` (en retard sur l'anglais) : en lot avant une version.
