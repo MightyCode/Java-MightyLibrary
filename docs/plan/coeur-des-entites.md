@@ -107,3 +107,29 @@ Une étape = un commit, dans l'ordre. Chaque étape compile, passe `mvn -o -q te
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/coeur-des-entites`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (scène `EntitiesScene2D`).
+
+## Bilan
+Fait : les onze étapes du plan, un commit chacune sur `feature/coeur-des-entites` (monde et index, attache, zone active, dessin par couche et entre les tranches, fabriques et `spawnMap`, signaux, état persistant, mondes listés, commande `entities` et dessins de debug, scène `EntitiesScene2D` et ses deux salles Tiled, guide du manuel, documents de fin).
+
+Écarts et précisions (aucun ne change le périmètre) :
+- La fabrique place elle-même l'entité (`EntitySpawnContext.place`) ; le monde fixe l'identifiant, la couche et le groupe.
+- Dans une passe, les composants sont mis à jour et dessinés avant les hooks de l'entité ; `onAdded` des composants avant celui de l'entité, `onRemoved` de l'entité avant ceux des composants. `EntityComponent` est une classe abstraite.
+- La zone active est testée en O(N) à chaque passe, hors de l'index spatial (l'index sert les requêtes).
+- Les signaux sont livrés aussi aux entités inactives ; `Entity.link` rend `null` quand la cible n'est plus dans le monde.
+- L'option `--world` de la commande `entities` est déclarée une fois par branche de syntaxe (la syntaxe refuse un nom d'option répété dans une branche).
+- Démo : le niveau construit ses fabriques lui-même (`setFactories`, elles ont besoin du niveau) ; le plugin et `registry.entities()` sont montrés par l'exemple du manuel (`LeverRoom`). La démo a son tileset `entitiesTiles` (copie de `tiledDemo` à 16 pixels par unité) : `tiledDemo` reste à 1 pixel par unité pour `TiledMapScene2D`. Les entités n'ont pas d'image : des boîtes de couleur (`EntityKind`).
+- Un ennemi qui touche le joueur le renvoie au départ de la salle (le combat est un autre objectif de `current.md`).
+- Manuel : la page est en anglais seulement (le français se traduit en lot avant une version). Un `{@link #load}` cassé de la Javadoc d'`EntityStates` (trouvé par la construction du manuel) est corrigé.
+- `tools/coverage_floor.json` n'est pas relevé (la couverture n'a pas été relancée).
+
+Vérifié : `mvn -o -q test` complet vert à chaque étape (dont `EntityDrawGLTest`, le test de fumée des scènes de la démo avec `EntitiesScene2D`, `EntitiesLevelTest`, `LeverRoomTest`) ; `python tools/manual.py build` (Javadoc et deux langues) et `python -m unittest discover -s tools/tests` ; en jeu, `python tools/scenario.py "scene EntitiesScene2D" wait-loaded "window Entities" …` : `entities list` (9 entités de la salle A, identifiants, couche 1), le joueur qui marche jusqu'au levier, `input key E` : `entities state` montre le levier (`on`) et la porte (`open`) retenus, aucune ERROR ni WARNING ; une capture : tuiles et entités alignées (boîtes de couleur sur les tuiles de 16 pixels).
+
+Non vu à l'écran (couvert seulement par `EntitiesLevelTest`) : la plaque et la passerelle, la caisse portée, la sortie et le retour, la touche de remise à zéro, `entities draw on`.
+
+À vérifier à la main (`scene EntitiesScene2D`, fenêtre « Entities », flèches / ZQSD, Espace, E, R, G) :
+1. Aller au levier (carré gris, à 10 tuiles du départ), E : il devient jaune, la porte rouge sombre devient transparente et laisse passer.
+2. Prendre la caisse marron près du départ (E à côté d'elle) : elle se porte au-dessus de la tête ; la poser sur la plaque grise (E) : elle devient verte et la passerelle (la deuxième porte) s'ouvre ; reprendre la caisse : elle se referme.
+3. Éviter le marcheur rouge (un contact renvoie au départ) ; prendre la gemme cyan sur la plateforme.
+4. Sortie violette à droite : salle B, ennemi et gemmes ; la gemme prise ne revient plus ; revenir par la sortie de gauche : la porte de la salle A est restée ouverte, le marcheur de B revient à chaque entrée.
+5. R : la salle redevient neuve (porte fermée, gemmes revenues) ; quitter et relancer la scène : `entities.json` du dossier du joueur redonne l'état.
+6. G (ou `entities draw on`) : boîtes des entités, liens, zone de la caméra ; commandes `entities list`, `entities info lever`, `entities signal lever toggle`, `entities state`.

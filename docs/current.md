@@ -8,7 +8,6 @@ Historia (`C:\Autres\Projet\historia-vision-stone`, `documents/06-besoins-moteur
 
 - **Arguments de la commande `scene`** : `scene <nom>` crée la scène par sa fabrique sans paramètre (`scenes/SceneRegistry`) ; Historia veut `room <nom> [arrivée]` (ouvrir n'importe quelle salle à n'importe quelle arrivée) et contourne par une scène enregistrée par salle d'entrée (`HistoriaPlugin.java:65-68`, ligne de son `documents/manques-moteur.md` au 2026-12-11).
   - À décider : arguments reçus par `launch(String[] args)` ou par la fabrique ; syntaxe déclarée par scène (complétion) ou texte libre.
-- **Cœur des entités** : plan `docs/plan/coeur-des-entites.md` (liste plate + attache + composants, fabriques depuis Tiled, signaux, état persistant, zone active, commande `entities`, démo `EntitiesScene2D`).
 - **Lua** : scripts qui font agir les entités, modifiables sans relancer.
   - Bibliothèque : **LuaJava de gudzpoz** (`party.iroiro.luajava`, MIT, Maven Central, ≥ 4.0.2) : Lua 5.1–5.4 ou LuaJIT natif par plateforme (Windows/Linux/macOS/Android), secours LuaJ (LuaJ seul n'est plus maintenu, ~2015) ; vérifier l'activité à l'adoption. Interface de script indépendante du langage, LuaJava = première implémentation.
   - API **explicite** (fonctions enregistrées une à une, pas de réflexion), bibliothèques Lua limitées (pas de `io`/`os` libres) ; le jeu enregistre ses fonctions par le point d'injection ; moteur générique (sprites, animations, physique, sons, particules, caméra et tremblement, manettes, debug, log, temps, sauvegarde).
