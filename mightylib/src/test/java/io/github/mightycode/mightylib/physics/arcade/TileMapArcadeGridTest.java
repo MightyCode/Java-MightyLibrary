@@ -3,8 +3,14 @@ package io.github.mightycode.mightylib.physics.arcade;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
@@ -59,6 +65,29 @@ class TileMapArcadeGridTest {
         TileMap project = map();
         project.setTileSize(32, 32);
         assertEquals(32, TileMapArcadeGrid.CellSizeOf(project, world));
+    }
+
+    // A tile that is not a whole number of physics pixels: rounded, reported
+    @Test
+    void cellSizeNotAWholeNumberOfPixelsReported() {
+        TileMap map = map();
+        map.setTileSize(16, 16);
+        map.setProperties(MapProperties.builder().integer("pixelsPerUnit", 16).build());
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(2.5f);
+
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            assertEquals(3, TileMapArcadeGrid.CellSizeOf(map, world));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("2.5 physics pixels"), warnings.get(0));
     }
 
     @Test

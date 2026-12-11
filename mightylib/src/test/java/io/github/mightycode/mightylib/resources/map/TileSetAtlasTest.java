@@ -1,9 +1,15 @@
 package io.github.mightycode.mightylib.resources.map;
 
+import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Field;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -97,5 +103,55 @@ class TileSetAtlasTest {
     @Test
     void theTextureOfTheAtlasIsNamedAfterTheMap() {
         assertEquals("tilemap:map", atlas.getTextureAtlas().getDataName());
+    }
+
+    // A tile set whose texture declares these pixels per unit (0: none)
+    private static TileSet tileSet(String name, float pixelsPerUnit) throws ReflectiveOperationException {
+        TileSet tileSet = tileSet(name, 1, 1);
+        TextureData texture = new TextureData(name, name + ".png");
+        texture.setPixelsPerUnit(pixelsPerUnit);
+        Field field = TileSet.class.getDeclaredField("textureData");
+        field.setAccessible(true);
+        field.set(tileSet, texture);
+        return tileSet;
+    }
+
+    // The tiles of a map share the pixels per unit of the first tile set's texture, the others differing reported once
+    @Test
+    void pixelsPerUnitOfTheFirstTileSetOthersDifferingReported() throws ReflectiveOperationException {
+        assertEquals(0f, atlas.firstTileSetPixelsPerUnit(), "no tile set: the camera");
+
+        atlas.addTileSet(tileSet("a", 32), 0);
+        atlas.addTileSet(tileSet("b", 32), 1);
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            assertEquals(32f, atlas.firstTileSetPixelsPerUnit());
+            assertTrue(warnings.isEmpty(), warnings.toString());
+
+            atlas.addTileSet(tileSet("c", 16), 2);
+            atlas.addTileSet(tileSet("d", 0), 3);
+            assertEquals(32f, atlas.firstTileSetPixelsPerUnit());
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("tile set c has 16.0"), warnings.get(0));
+    }
+
+    // A reload takes the pixels per unit of the new atlas
+    @Test
+    void reloadTakesThePixelsPerUnitOfTheNewAtlas() {
+        atlas.getTextureAtlas().setPixelsPerUnit(16);
+        TileSetAtlas newer = new TileSetAtlas("map");
+        newer.getTextureAtlas().setPixelsPerUnit(32);
+
+        atlas.replaceContentWith(newer);
+
+        assertEquals(32f, atlas.pixelsPerUnit());
     }
 }
