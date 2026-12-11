@@ -300,4 +300,24 @@ class EntitySignalsTest {
             world.update(TICK);
         }, 500);
     }
+
+    @Test
+    void anEntityRemovedBeforeItsAdditionLeavesTheTopicsItSubscribedTo() {
+        EntityWorld world = new EntityWorld();
+        Entity first = new Entity("first");
+        world.add(first);
+        Entity late = new Entity("late");
+        world.add(new Entity("adder") {
+            @Override
+            protected void update(float seconds) {
+                // Added during the pass: pending, in the world of the call
+                world.add(late);
+                world.signals().subscribe("topic", late);
+                assertTrue(world.remove(late));
+            }
+        });
+        world.update(TICK);
+        assertEquals(0, world.signals().subscriberCount("topic"));
+        assertEquals(0, late.topicCount());
+    }
 }

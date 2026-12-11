@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static io.github.mightycode.mightylib.entities.EntityWorldTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The queries of a world by name and by type, in the order of addition, kept up to date
@@ -142,5 +143,39 @@ class EntityQueriesTest {
                 world.first(Lever.class);
             }
         }, 2000);
+    }
+
+    @Test
+    void aBatchOfRemovalsKeepsTheOrderOfTheOthers() {
+        EntityWorld world = new EntityWorld();
+        List<Entity> all = new ArrayList<>();
+        for (int i = 0; i < 12; ++i) {
+            Entity entity = new Entity("e" + i);
+            entity.setLayer(i % 3);
+            all.add(entity);
+            world.add(entity);
+        }
+        assertEquals(12, world.count(Entity.class));
+        // Removed together, by one pass of the world
+        world.add(new Entity("remover") {
+            @Override
+            protected void update(float seconds) {
+                for (int i = 0; i < all.size(); i += 2)
+                    world.remove(all.get(i));
+            }
+        });
+        world.update(TICK);
+        List<Entity> kept = new ArrayList<>();
+        for (int i = 1; i < all.size(); i += 2)
+            kept.add(all.get(i));
+        kept.add(world.find("remover"));
+        assertEquals(kept.size(), world.count(Entity.class));
+        List<Entity> found = world.all(Entity.class, new ArrayList<>());
+        assertEquals(kept, found);
+        List<Entity> drawn = new ArrayList<>(world.drawOrder());
+        assertEquals(kept.size(), drawn.size());
+        assertTrue(drawn.containsAll(kept));
+        for (int i = 1; i < drawn.size(); ++i)
+            assertTrue(drawn.get(i - 1).layer() <= drawn.get(i).layer());
     }
 }

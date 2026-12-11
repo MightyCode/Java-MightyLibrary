@@ -229,6 +229,7 @@ public final class EntityWorld {
         switch (entity.place()) {
             case Entity.PENDING_ADD:
                 pendingAdds.remove(entity);
+                signals.left(entity);
                 entity.setWorld(null);
                 entity.setPlace(Entity.FREE);
                 return true;
@@ -281,6 +282,10 @@ public final class EntityWorld {
         // Out of the queries before any hook runs
         for (int i = 0; i < batch.size(); ++i)
             unindex(batch.get(i));
+        // One pass over each list, not one search per entity removed
+        dropRemoved(drawOrder);
+        for (int i = 0; i < trackedLists.size(); ++i)
+            dropRemoved(trackedLists.get(i));
 
         passing = true;
         try {
@@ -798,18 +803,26 @@ public final class EntityWorld {
         }
     }
 
+    // Takes the entities whose removal is applied (PENDING_REMOVE) out of a list, keeping the order
+    private static void dropRemoved(ArrayList<Entity> list) {
+        int kept = 0;
+        for (int i = 0; i < list.size(); ++i) {
+            Entity entity = list.get(i);
+            if (entity.place() != Entity.PENDING_REMOVE)
+                list.set(kept++, entity);
+        }
+        for (int i = list.size() - 1; i >= kept; --i)
+            list.remove(i);
+    }
+
+    // The lists that hold the entities by value are purged by dropRemoved, once for the whole batch
     private void unindex(Entity entity) {
-        drawOrder.remove(entity);
         spatial.remove(entity.spatialHandle());
         entity.setSpatialHandle(-1);
         if (!entity.name().isEmpty())
             byName.remove(entity.name(), entity);
         if (entity.id() != null)
             byId.remove(entity.id(), entity);
-        for (int i = 0; i < trackedTypes.size(); ++i) {
-            if (trackedTypes.get(i).isInstance(entity))
-                trackedLists.get(i).remove(entity);
-        }
     }
 
     // Queries
