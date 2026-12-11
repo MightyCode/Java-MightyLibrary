@@ -81,6 +81,7 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
 
 ## Entrées : remappage et manettes
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
+- **Mémoire d'une action pressée** (demandé par Historia, *jump buffer*) : savoir si une action a été pressée dans les N dernières ticks (`IInputManager.pressedWithin(action, ticks)`), et un tampon qui se consomme (`consumePressed(action, ticks)`) pour qu'un appui ne serve qu'une fois. Brique générique (saut, attaque, interaction) ; les règles et leurs durées restent au jeu, pas de contrôleur de plateformer dans le moteur. Le jeu compte les ticks lui-même en attendant ; urgence basse.
 - **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
 - **Manettes** (base faite : `GamepadManager`, joueurs, `InputGamepadButton`/`InputGamepadAxis`, virtuelles, commande `gamepad`). Reste :
   - mettre à jour `gamecontrollerdb.txt` du moteur de temps en temps (SDL_GameControllerDB ; le commit est noté dans `licence.md`), à la main ou par un script de `tools/`.
@@ -120,6 +121,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - interface `IPhysicsWorld2D` et injection d'un autre monde (à concevoir avec une seconde implémentation : corps rigides) ;
 - catégories de collision par nom déclarées par le projet (attendues par l'API Lua ; aujourd'hui `blocksActors` seul filtre les acteurs entre eux) ;
 - vitesse du porteur donnée à l'acteur qui le quitte (*lift speed* : un saut depuis une plateforme mobile garde son élan ; aujourd'hui l'acteur ne garde que sa propre vitesse) ;
+- ticks depuis le sol d'un corps (demandé par Historia, *coyote time*) : `ArcadeBody.isOnGround()` ne dit que l'état de la tick ; dire depuis combien de ticks un acteur a quitté le sol, et si c'est par une chute ou par sa propre vitesse vers le haut (saut). Brique seulement : la règle et sa durée restent au jeu ; urgence basse ;
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
 - zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
 - exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
