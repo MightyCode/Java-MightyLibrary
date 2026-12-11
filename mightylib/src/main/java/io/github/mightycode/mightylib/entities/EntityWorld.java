@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -51,6 +52,10 @@ public final class EntityWorld {
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
     private final ArrayList<ArrayList<Entity>> trackedLists;
+    // The entities in their drawing order: layer, depth, order of addition (sorted before a draw when changed)
+    private final ArrayList<Entity> drawOrder;
+    private final List<Entity> drawOrderView;
+    private boolean drawOrderDirty;
     private final EntitySpatialHash<Entity> spatial;
     // Entities read by an area query before the filter
     private final ArrayList<Entity> scratch;
@@ -86,6 +91,8 @@ public final class EntityWorld {
         // 64 pixels of the project (EngineConfig.setPixelsPerUnit), 64 units without engine
         spatial = new EntitySpatialHash<>(DEFAULT_CELL_PIXELS / (engine != null ? engine.config().getPixelsPerUnit() : 1));
         scratch = new ArrayList<>();
+        drawOrder = new ArrayList<>();
+        drawOrderView = Collections.unmodifiableList(drawOrder);
     }
 
     /** The name of the world. */
@@ -356,17 +363,32 @@ public final class EntityWorld {
     }
 
     /**
-     * Draws the entities (each one: its components then {@link Entity#draw}), then applies the additions and
-     * removals asked meanwhile. Main thread of the engine that draws.
+     * Draws the entities by layer, then depth, then order of addition (each one: its components then
+     * {@link Entity#draw}), then applies the additions and removals asked meanwhile. Inactive entities are drawn too
+     * (the renderers cull what is out of the view). Main thread of the engine that draws.
      *
      * @throws IllegalStateException when called during a pass of this world (by a hook)
      */
     public void draw() {
+        drawLayers(Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Draws the entities whose layer is in [fromLayer, toLayer) (see {@link #draw()}): what a game draws between two
+     * slices of a map, or over its own renderers.
+     *
+     * @param fromLayer first layer drawn
+     * @param toLayer   layer after the last one drawn ({@link Integer#MAX_VALUE}: every layer from fromLayer on)
+     */
+    public void drawLayers(int fromLayer, int toLayer) {
         beginPass("draw");
         try {
-            int count = entities.size();
-            for (int i = 0; i < count; ++i) {
-                Entity entity = entities.get(i);
+            sortDrawOrder();
+            int count = drawOrder.size();
+            for (int i = firstDrawn(fromLayer); i < count; ++i) {
+                Entity entity = drawOrder.get(i);
+                if (toLayer != Integer.MAX_VALUE && entity.layer() >= toLayer)
+                    break;
                 if (entity.place() == Entity.ADDED)
                     drawEntity(entity);
             }
@@ -374,6 +396,74 @@ public final class EntityWorld {
             passing = false;
         }
         applyChanges();
+    }
+
+    /**
+     * Draws a map and the entities between its slices: the entities of layer {@code l} are drawn over the slices made
+     * of the layers before {@code l} and under the others, so that an entity made from an object of the map (its layer
+     * is the index of its object layer in {@code TileMap.layers()}) is drawn where its layer is in the map. Entities of
+     * a negative layer are drawn under the map, the ones after its last layer over it.
+     */
+    public void draw(SlicedTileMapRenderer map) {
+        Objects.requireNonNull(map, "map");
+        int from = Integer.MIN_VALUE;
+        if (map.getTileMap() != null) {
+            for (int slice = 0; slice < map.sliceCount(); ++slice) {
+                int first = map.getTileMap().slices().get(slice).firstLayerIndex();
+                drawLayers(from, first);
+                map.display(slice);
+                from = map.getTileMap().slices().get(slice).lastLayerIndex() + 1;
+            }
+        }
+        drawLayers(from, Integer.MAX_VALUE);
+    }
+
+    // The first entity of the drawing order whose layer is at least this one
+    private int firstDrawn(int layer) {
+        int low = 0;
+        int high = drawOrder.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (drawOrder.get(middle).layer() < layer)
+                low = middle + 1;
+            else
+                high = middle;
+        }
+        return low;
+    }
+
+    // Insertion sort: stable, allocation free, nearly linear on an order that changed a little (a depth by y)
+    private void sortDrawOrder() {
+        if (!drawOrderDirty)
+            return;
+        drawOrderDirty = false;
+        for (int i = 1; i < drawOrder.size(); ++i) {
+            Entity entity = drawOrder.get(i);
+            int j = i - 1;
+            while (j >= 0 && DrawnAfter(drawOrder.get(j), entity)) {
+                drawOrder.set(j + 1, drawOrder.get(j));
+                --j;
+            }
+            drawOrder.set(j + 1, entity);
+        }
+    }
+
+    private static boolean DrawnAfter(Entity a, Entity b) {
+        if (a.layer() != b.layer())
+            return a.layer() > b.layer();
+        int depth = Float.compare(a.depth(), b.depth());
+        if (depth != 0)
+            return depth > 0;
+        return a.order() > b.order();
+    }
+
+    /**
+     * The entities in their drawing order (layer, depth, order of addition), read-only; sorted by this call when a
+     * layer or a depth changed.
+     */
+    public List<Entity> drawOrder() {
+        sortDrawOrder();
+        return drawOrderView;
     }
 
     private void drawEntity(Entity entity) {
@@ -424,10 +514,12 @@ public final class EntityWorld {
     }
 
     void drawOrderChanged() {
-        // The draws are ordered by layer and depth
+        drawOrderDirty = true;
     }
 
     private void index(Entity entity) {
+        drawOrder.add(entity);
+        drawOrderDirty = true;
         entity.setSpatialHandle(spatial.add(entity, entity.order(), entity.x(), entity.y(), entity.width(),
                 entity.height()));
         if (!entity.name().isEmpty())
@@ -439,6 +531,7 @@ public final class EntityWorld {
     }
 
     private void unindex(Entity entity) {
+        drawOrder.remove(entity);
         spatial.remove(entity.spatialHandle());
         entity.setSpatialHandle(-1);
         if (!entity.name().isEmpty())
