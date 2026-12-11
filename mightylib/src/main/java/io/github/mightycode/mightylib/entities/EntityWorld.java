@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.registry.Registrations;
@@ -12,6 +14,7 @@ import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -36,14 +39,27 @@ import java.util.Objects;
  * <p>
  * Plain Java: no OpenGL nor engine for its logic, deterministic, nothing allocated per update once its lists have
  * grown. Not thread-safe: created, changed and updated on one thread.
+ * <p>
+ * Created on the main thread of an engine, the world is listed by the command {@code entities} of that engine, which
+ * shows its entities, their links and states, sends signals and draws them: weakly (nothing to free), until
+ * {@link #unregister} (in the {@code unload} of its scene) or its last reference. A world created on another thread
+ * is not listed.
  */
 public final class EntityWorld {
     /** Name of a world created without a name. */
     public static final String DEFAULT_NAME = "entities";
+    private static final Color4f ACTIVE_COLOR = new Color4f(0.3f, 1f, 0.45f, 1f);
+    private static final Color4f INACTIVE_COLOR = new Color4f(0.55f, 0.55f, 0.55f, 1f);
+    private static final Color4f LINK_COLOR = new Color4f(1f, 0.8f, 0.2f, 1f);
+    private static final Color4f CARRY_COLOR = new Color4f(0.4f, 0.7f, 1f, 1f);
+    private static final Color4f AREA_COLOR = new Color4f(1f, 0.35f, 0.9f, 1f);
     // Side of a cell of the spatial index, in pixels of the project (divided by its pixels per unit)
     private static final float DEFAULT_CELL_PIXELS = 64;
 
     private final String name;
+    // The worlds of the command entities listing this one, null when not listed
+    private EntityWorlds registry;
+    private boolean debugDrawEnabled;
 
     private final ArrayList<Entity> entities;
     private final List<Entity> entitiesView;
@@ -86,10 +102,11 @@ public final class EntityWorld {
     }
 
     /**
-     * @param name name of the world for the command {@code entities}
+     * @param name name of the world for the command {@code entities}, followed by #2, #3... if a world alive of the
+     *             engine of the thread already has it
      */
     public EntityWorld(String name) {
-        this.name = Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(name, "name");
         entities = new ArrayList<>();
         entitiesView = Collections.unmodifiableList(entities);
         pendingAdds = new ArrayList<>();
@@ -102,6 +119,13 @@ public final class EntityWorld {
         trackedTypes = new ArrayList<>();
         trackedLists = new ArrayList<>();
         Engine engine = Engine.currentOrNull();
+        // Listed only on the main thread of its engine, where the command entities reads it
+        if (engine != null && engine.mainThread().isCurrent()) {
+            registry = EntityWorlds.of(engine);
+            this.name = registry.register(this, name);
+        } else {
+            this.name = name;
+        }
         Registrations registrations = engine != null ? engine.registrations() : null;
         // The factories of the plugins (EngineRegistry.entities), none without engine
         factories = registrations != null ? registrations.entityFactories() : EntityFactories.NONE;
@@ -115,6 +139,61 @@ public final class EntityWorld {
     /** The name of the world. */
     public String name() {
         return name;
+    }
+
+    /**
+     * Takes the world out of the list of the command {@code entities} of its engine, its name free again for a new
+     * world: call it when the scene that updates it ends ({@code unload}), else it stays listed until it is garbage
+     * collected. The world still works. Does nothing for a world not listed.
+     */
+    public void unregister() {
+        if (registry != null) {
+            registry.unregister(this);
+            registry = null;
+        }
+    }
+
+    // Debug drawing
+
+    /** Whether {@link #debugDraw} draws (off by default; also switched by the command {@code entities draw}). */
+    public boolean isDebugDrawEnabled() {
+        return debugDrawEnabled;
+    }
+
+    /** See {@link #isDebugDrawEnabled()}. */
+    public EntityWorld setDebugDrawEnabled(boolean enabled) {
+        debugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
+     * Draws the boxes of the entities (green when active, grey when not), an arrow along each link, a line from each
+     * carrier to what it carries and the active area, in units of the game, when {@link #isDebugDrawEnabled}: call it
+     * at each update (the drawings last one frame). The camera of the view shows units of the game.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+            return;
+        if (hasActiveArea)
+            draw.rect(activeX, activeY, activeWidth, activeHeight, AREA_COLOR);
+        for (int i = 0; i < entities.size(); ++i) {
+            Entity entity = entities.get(i);
+            if (entity.place() != Entity.ADDED)
+                continue;
+            if (entity.width() > 0 || entity.height() > 0)
+                draw.rect(entity.x(), entity.y(), entity.width(), entity.height(),
+                        entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+            else
+                draw.cross(entity.x(), entity.y(), cellSize() / 16, entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+            for (int link = 0; link < entity.linkNames().size(); ++link) {
+                Entity target = entity.link(entity.linkNames().get(link));
+                if (target != null)
+                    draw.arrow(entity.centerX(), entity.centerY(), target.centerX(), target.centerY(), LINK_COLOR);
+            }
+            Entity carrier = entity.carrier();
+            if (carrier != null)
+                draw.line(carrier.centerX(), carrier.centerY(), entity.centerX(), entity.centerY(), CARRY_COLOR);
+        }
     }
 
     // Changes
