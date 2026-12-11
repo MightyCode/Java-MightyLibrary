@@ -287,12 +287,29 @@ def short(answer):
 
 
 def gl_snapshot(connection, reader, timeout):
-    # OpenGL counters once the waiting GL elements are loaded; names lose their "#id" suffix (renderer ids change)
+    # OpenGL counters once the waiting GL elements are loaded and the SVG geometries built (an SVG renderer takes its
+    # batch program at its first draw, once its geometry is built on the workers: without that wait, a count taken
+    # before and one after that draw differ by one); names lose their "#id" suffix (renderer ids change)
     deadline = time.monotonic() + timeout
+    svg_built = False
     while True:
-        data = mighty.send(connection, reader, "gl").get("data", {})
-        shared = data.get("sharedElements", {})
-        if shared.get("waitingToLoad", 0) == 0 or time.monotonic() > deadline:
+        svg = mighty.send(connection, reader, "svg cache")
+        svg_building = svg.get("success") and svg.get("data", {}).get("pendingBuilds", 0) > 0
+        if svg_building:
+            svg_built = True
+        else:
+            if svg_built:
+                # A few frames for the renderers to draw the geometry built
+                time.sleep(0.25)
+                svg_built = False
+                continue
+            data = mighty.send(connection, reader, "gl").get("data", {})
+            shared = data.get("sharedElements", {})
+            if shared.get("waitingToLoad", 0) == 0:
+                break
+        if time.monotonic() > deadline:
+            data = mighty.send(connection, reader, "gl").get("data", {})
+            shared = data.get("sharedElements", {})
             break
         time.sleep(0.25)
 
