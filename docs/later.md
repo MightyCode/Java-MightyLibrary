@@ -30,55 +30,17 @@ Feuille de route, dans l'ordre (suite : `techniquegraphique.md`), guidée par le
 - Pas de second gros point : un objectif qui grossit au point d'en devenir un retourne dans `later.md`.
 
 ## Feuille de route : Historia d'abord
-Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (entités et Lua, suites de l'import Tiled (monde, salles voisines), éclairage 2D et ombres, son, post-traitement, options, succès), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie ci-dessus, `CLAUDE.md`, `/implement-next-objective`) est la première section qui la suit.
+Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (entités et Lua : `current.md` ; suites de l'import Tiled (monde, salles voisines), éclairage 2D et ombres, son, post-traitement, options, succès), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie ci-dessus, `CLAUDE.md`, `/implement-next-objective`) est la première section qui la suit.
 - Chaque point reste générique : rien de propre à Historia dans la bibliothèque (règles du jeu, noms de ses entités), seulement les points d'accroche dont il a besoin.
 - Les scènes de démo de ces points peuvent reprendre un morceau du jeu (objet lourd porté, caméra fixée sur lui, plateforme mouvante qui l'emporte) pour éprouver tôt le cœur du concept.
 - Un point qui ne sert qu'un autre jeu (le clicker en SVG : « Rendu SVG : suites ») attend son tour plus bas.
-
-## Entités et scripts Lua
-Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour faire agir les entités, modifiables sans relancer. L'utilisateur en est très satisfait dans un projet C++ (avec un ami) : s'en inspirer en corrigeant ses défauts.
-- **Prérequis** : modèle d'entités (ECS et/ou graphe de scène ; aujourd'hui de simples listes par scène), à décider au début du point.
-
-### Entités : ce qu'Historia demande
-- Création depuis des données (objets Tiled), mise à jour, ordre de dessin, recherche par type, zone ou nom, destruction ; une entité en porte une autre (point d'attache : objet tenu au-dessus de la tête), bus d'événements (levier → porte).
-- **État persistant et état passager** : la logique d'une carte (levier, porte, plaque) survit à son déchargement et à la fermeture du jeu (`PlayerData`), remise à zéro sur demande ; les ennemis sont recréés à chaque entrée. API `save.get/set` en Lua.
-- **Scène de jeu qui charge des cartes** : changer de scène à chaque salle afficherait l'écran de chargement ; une scène charge les cartes (et leurs voisines en avance), avec retour en arrière et téléportation ; seules les entités utiles (près de la caméra) se mettent à jour.
-- Animations : retournement horizontal, événements sur une frame, points d'attache, boîtes par frame (`Animation`/`Animator`) ; machine à états.
-- Combat générique : boîtes d'attaque et de dégâts, recul, invincibilité.
-- Temps : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
-- **Valeurs réglables exposées aux scripts** : un script déclare et lit ses valeurs (`tweaks.float("speed", 15)`, dans le groupe de son entité) avec le même modèle (défaut dans le script, valeur par moteur, `tweaks.txt`, commande, fenêtre et page web `tweak`) ; ses moniteurs et boutons aussi, dans le groupe de son entité ; lieu de la déclaration = ligne du script.
-
-### Bibliothèque
-- **LuaJava de gudzpoz** (`party.iroiro.luajava`, MIT, Maven Central, ≥ 4.0.2) : Lua 5.1–5.4 ou LuaJIT natif par plateforme (Windows/Linux/macOS/Android), secours LuaJ. LuaJ seul n'est plus maintenu (~2015). Vérifier l'activité à l'adoption.
-- Interface de script indépendante du langage ; LuaJava = première implémentation.
-- API **explicite** (fonctions enregistrées une à une, pas de réflexion), bibliothèques Lua limitées (pas de `io`/`os` libres).
-
-### Référence : le projet C++
-- Un script par type d'entité, choisi depuis Tiled (propriété `LuaScript`) ; propriétés Tiled copiées dans la mémoire de l'entité (`tiled_tileId`, `tiled_positionX/Y`, `tiled_sizeX/Y`, image…).
-- Rappels : `Init`, `Update(dt)`, `Draw`, `DrawLight`, `TakeDamage(damage, direction)`, `SetState(state)`.
-- Drapeaux lus par le moteur : `__canTakeDamage`, `__needBeDestroy`, `__needDrawSprite`, `__haveFinishChangeState`…
-- Fonctions `_Xxx(entityPtr, …)` : mémoire, sauvegarde permanente, sprite et animations (ajout, lecture, retournement, position, échelle, couleur, fin), sprite de lumière, collisions (catégories/masques, hitbox, déplacement corrigé, traversables, poussables, contact joueur), attaque et dégâts, signaux de logique (levier → porte), création d'entités, UI (vie du boss, textes de dégâts), formes de debug, tremblement, vibration, log, temps.
-
-### Améliorations prévues
-- **Entité = objet Lua** (`self:playAnimation("run", true)`), fonctions par module (`sprite`, `physics`, `save`, `ui`, `log`…).
-- **Mémoire = table** (`self.memory.hp = 3`) au lieu de `_AddField`/`_SetFloatValue` typés (fini les erreurs int/float) ; propriétés Tiled dans `self.props`.
-- `save.get(clé)` → `nil` si absente ; clés à espace de noms par carte/entité.
-- Collisions par nom (`"player"`, `"enemy"`, `"environment"`) déclarées par le projet.
-- Signaux de logique via le bus d'événements (Modding), pas d'IDs en dur.
-- Moteur = générique (sprites, animations, physique, sons, particules, caméra et tremblement, manettes, debug, log, temps, sauvegarde) ; le jeu enregistre ses fonctions par le point d'injection.
-- **Rechargement à chaud** des `.lua` en gardant la mémoire des entités ; commandes `lua reload`, `lua eval <code>` (niveau `DEV`).
-- **Commandes écrites en Lua** : enregistrées par un script (propriétaire = le script, retirées à son rechargement).
-- Erreur de script → log fichier:ligne, entité désactivée, le jeu continue.
-- Documentation de l'API générée depuis les fonctions enregistrées.
-- À décider : état Lua par scène (environnement isolé par script) ou par entité ; coût Java ↔ Lua mesuré dans `stats`.
-- `LuaPlatformer2D` : joueur, ennemi scripté, levier et porte, rechargement à chaud.
 
 ## Import Tiled : suites
 La lecture des cartes de Tiled est faite (`resources/map/tiled`, `architecture.md`, « Cartes »). Restent, quand Historia ou un autre jeu les demande :
 - **Fichier de monde** (`.world` : cartes et leur position, motifs `multiMaps` à décider) : salles voisines (chargement des voisines, carte du jeu, transitions) ; lu par un lecteur du même package. Historia : `tiled/map.world`.
 - **Rechargement vu par le jeu** : une carte réenregistrée dans Tiled est relue (dépendances en chaîne, `SlicedTileMapRenderer` reconstruit) ; mais les objets lus par le jeu (corps, entités) ne sont pas recréés : un signal de version (ou un écouteur) à prévoir avec les entités.
 - **État d'une carte partagé entre scènes** (avec les sauvegardes) : une `TileMap` est une ressource partagée et modifiable (`setTileType`) ; les changements d'une scène survivent ou non selon que la ressource reste chargée (autre référence, lot), et un rechargement à chaud les perd (WARNING). Cible durable : la ressource est le modèle, le jeu travaille sur une instance (copie des calques) liée aux sauvegardes.
-- **Objets → entités** (attend « Entités et scripts Lua ») : aujourd'hui le jeu lit la liste des objets (`ObjectLayer`, `MapObject`) et crée les siens ; propriété de type objet = id d'un autre objet, résolue par `TileMap.object(id)`.
+- **Objets → entités** (cœur des entités, `current.md`) : aujourd'hui le jeu lit la liste des objets (`ObjectLayer`, `MapObject`) et crée les siens ; propriété de type objet = id d'un autre objet, résolue par `TileMap.object(id)`.
 - **Dessin des attributs des calques** : opacité, décalage, teinte et parallaxe gardés dans le modèle, non dessinés par `TileMapRenderer` (WARNING au chargement d'un calque de tuiles qui en a) ; calques d'image et objets texte ignorés (WARNING).
 - **Tuiles animées orientées** : une tuile animée retournée ou tournée montre sa première image (l'animation porte l'identifiant de la tuile non orientée).
 - **Zones de tuiles** : zone tournée ignorée, ellipse et polygone = boîte englobante dans la grille arcade.
@@ -245,7 +207,7 @@ Le moteur lit les SVG et les dessine en vectoriel dans le lot 2D (`architecture.
 
 ## Culling 2D : suites
 
-- **Structure spatiale et cache statique** (grille, arbre) : le culling de vue teste chaque renderer à son affichage ; un dessin éliminé coûte encore ~40 à 50 ns à 16 000 objets, mais ~150 à 200 ns à 128 000 (chemin borné par la mémoire : chaque `display()` lit l'état froid de son renderer). C'est la cible durable des scènes de dizaines de milliers d'objets : ne parcourir que les cellules de la vue (les tuiles ont déjà leur plage visible), et ne pas réécrire les objets statiques ; à relier à « Entités et scripts Lua » (qui possède la liste des objets).
+- **Structure spatiale et cache statique** (grille, arbre) : le culling de vue teste chaque renderer à son affichage ; un dessin éliminé coûte encore ~40 à 50 ns à 16 000 objets, mais ~150 à 200 ns à 128 000 (chemin borné par la mémoire : chaque `display()` lit l'état froid de son renderer). C'est la cible durable des scènes de dizaines de milliers d'objets : ne parcourir que les cellules de la vue (les tuiles ont déjà leur plage visible), et ne pas réécrire les objets statiques ; à relier aux entités (`current.md`, cœur des entités : index spatial et zone active).
 - **Réordonnancement automatique avec test de chevauchement** (comme Godot) : suite possible de la clé de tri, quand un jeu montre des séries coupées par des états alternés (`BatchStress2D` non trié : 8 000 appels pour 16 000 rectangles, l'envoi vaut alors ~45 ns par dessin ; 3 002 pour 16 000 objets du mélange). Au 2026-11-26, sur le mélange, le tri par état fait passer de 3 002 appels à 5 sans gain de CPU (2,8 à 3,0 ms contre 2,9 à 3,6), et rend les formes seules un peu plus lentes (4,8 ms contre 4,3) : à 16 000 objets l'envoi n'est pas le goulot.
 - **Renderers qui envoient encore leurs VBO à chaque mise à jour, même dessinés par le lot** : `Shape2DRenderer` (taille, référence), `PointsRenderer`, `StrokeMesh` (formes géométriques), `TileMapRenderer` n'ont pas de copie CPU (`Mesh.keepCpuData`), donc pas d'envoi différé : leurs mises à jour partent au GPU même quand seul le lot les lit. Cible : `keepCpuData` chez ceux que le lot dessine, comme `Animation2DRenderer` et `Text`, quand un jeu les met à jour souvent.
 - **Allocations fixes d'une frame de `BatchStress2D`** : ~6,6 Ko par frame quel que soit N (`BatchStress2DGLTest` : 396 Ko pour 60 frames à 2 000 et à 8 000 objets) ; source à identifier (textes des compteurs, `engine().stats().toJson()`…), à regarder si un jeu demande zéro allocation par frame.
@@ -265,7 +227,7 @@ Le moteur lit les SVG et les dessine en vectoriel dans le lot 2D (`architecture.
 - **Commandes, suite** :
   - complétion dans `mighty.py` à partir du JSON de `help <cmd>`, et documentation des commandes générée depuis les schémas ;
   - conditions de multijoueur (commande réservée à l'hôte) : le mécanisme `requires(CommandCondition.hidden|check)` existe, les conditions viendront avec le réseau (permissions par joueur, `futur-discussion.md`) ;
-  - commandes Lua : elles déclareront leur syntaxe par la même API (voir Entités et scripts Lua) ;
+  - commandes Lua : elles déclareront leur syntaxe par la même API (objectif Lua de `current.md`) ;
   - traduction des messages et aides des commandes du joueur (système de langues) : les descriptions de la syntaxe deviendront des clés de langue.
 - **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : la console relit le fichier du journal (`logs/latest.log`, `LogFile`) au-delà de son anneau ; filtres par type, source et catégorie.
 - **Lier un thread du jeu à un moteur** : un thread créé par le jeu n'a pas de moteur ; ses entrées du journal sont données à chaque moteur en cours, marquées « sans moteur », et il n'a ni vue ni contexte OpenAL. Cible : une API publique (`engine.bind(Runnable)` ou équivalent) qui pose l'activation du moteur (moteur du thread, vue, contexte OpenAL) pendant le code donné, pour que ses messages soient attribués à ce moteur ; à trancher avec `/planification-ml` (portée, imbrication, threads longs).
