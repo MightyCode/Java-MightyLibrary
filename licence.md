@@ -81,6 +81,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
 | `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
+| `textures/world/worldUnitsLow.png`, `textures/world/worldUnitsHigh.png` ; `manual/examples/src/main/resources/assets/units/*` (exemple des unités du monde) ; `mightylib-test/src/test/resources/world-units/*` | images générées par programme pour le projet (un même emblème dessiné à deux résolutions) | aucune |
 | `assets/demo/svg/*` (source de la démo : pièce, cœur, bouton, engrenage, contour) | écrits à la main pour le projet | aucune |
 | `textures/world/stressAtlas.png`, `animations/stressSlime.anim` | assemblés par `tools/generate_stress_atlas.py` depuis `textures/world/tileset.png` et `slime.png` (et `slime.anim`), sans autre contenu | ceux de `tileset.png` et `slime.png` (**à confirmer**, ligne `textures/world/*.png`) |
 | `textures/world/tiledDemo.png`, `tiled/*` (carte, tileset, template et projet Tiled de la démo) ; `manual/examples/src/main/resources/assets/room/*` (salle de l'exemple du manuel) ; images et fichiers Tiled des tests (`mightylib/src/test/resources/tiled/*`, `mightylib-test/src/test/resources/tile-maps/*`) | images générées par programme pour le projet (tuiles pleines, demi, quarts, planches, décor), fichiers Tiled écrits pour le projet | aucune |

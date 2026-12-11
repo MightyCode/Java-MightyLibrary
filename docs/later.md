@@ -48,13 +48,6 @@ Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour fa
 - Temps : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
 - **Valeurs réglables exposées aux scripts** : un script déclare et lit ses valeurs (`tweaks.float("speed", 15)`, dans le groupe de son entité) avec le même modèle (défaut dans le script, valeur par moteur, `tweaks.txt`, commande, fenêtre et page web `tweak`) ; ses moniteurs et boutons aussi, dans le groupe de son entité ; lieu de la déclaration = ligne du script.
 
-### Unité du monde (à trancher au début du point, avec `/planification-ml`)
-La caméra 2D convertit déjà les unités (`Camera2D.setPixelsPerUnit`, défaut du projet `EngineConfig.setPixelsPerUnit`), et les tailles en pixels d'image sont divisées par le PPU de la caméra du renderer (`architecture.md`, « Unités de la caméra 2D »). Reste : des images de résolutions différentes (images HD d'un mod) et les mètres d'une physique de corps rigides (Box2D : objets mobiles de 0,1 à 10 m).
-- Cible : **Image** : taille d'un sprite en unités = pixels / PPU de l'image, `"pixelsPerUnit"` par texture dans `textures.json` et les tilesets (défaut : celui de la caméra, comme aujourd'hui), comme Unity. **Textes et SVG** : tailles aujourd'hui en unités de leur caméra, non converties (une police de 0,5 dans un monde à 16 PPU = 8 px) ; décider d'une taille en pixels convertie comme les images. **Physique** : la physique arcade a la sienne par monde (`ArcadeWorld2D.setPixelsPerUnit`) ; les corps rigides auront aussi des unités par mètre propres à chaque monde.
-- GUI et console restent en pixels virtuels (espace écran).
-- 3D : unité déjà libre (perspective, modèles dans leurs unités) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet), le PPU donnant la taille d'un sprite ou d'un texte posé dans un monde 3D (`Game3D2D`). Rien à changer en 3D.
-- À fixer au plus tard avant l'API Lua des entités (les distances du gameplay s'y figent) ; lien avec « Tailles automatiques ».
-
 ### Bibliothèque
 - **LuaJava de gudzpoz** (`party.iroiro.luajava`, MIT, Maven Central, ≥ 4.0.2) : Lua 5.1–5.4 ou LuaJIT natif par plateforme (Windows/Linux/macOS/Android), secours LuaJ. LuaJ seul n'est plus maintenu (~2015). Vérifier l'activité à l'adoption.
 - Interface de script indépendante du langage ; LuaJava = première implémentation.
@@ -182,6 +175,7 @@ Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
 - Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher par une scène de démo de corps rigides refaite avec chacun.
 - Coexistence avec l'arcade (joueur arcade poussant des caisses simulées) : à prototyper.
 - Au début du point : prototype de `PhysicsCratesScene` avec Box2D v3 pour comparer.
+- **Unités** : mètres des corps rigides (Box2D : objets mobiles de 0,1 à 10 m), propres à chaque monde comme le PPU de l'arcade (`ArcadeWorld2D.setPixelsPerUnit`) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet).
 
 ### Compatibilité 3D
 Interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.

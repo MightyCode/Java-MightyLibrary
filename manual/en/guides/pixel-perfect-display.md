@@ -43,8 +43,8 @@ own with [[api:Camera2D#setPixelsPerUnit|setPixelsPerUnit]]. The [arcade physics
 same value: a body, the camera and the images count in the same tiles.
 
 A size given in pixels of an image stays in pixels: `setSizePix(16, 16)` on a renderer of a camera at 16 pixels per
-unit draws a tile, one pixel of the image on one virtual pixel at zoom 1. Texts and SVG drawings stay in units of
-their camera.
+unit draws a tile, one pixel of the image on one virtual pixel at zoom 1. The size of a text and of an SVG drawing is
+converted the same way; an image can declare its own pixels per unit (see [Units of the world](world-units.md)).
 
 The mouse comes in units too: `camera2D().transformPosition(mouse.pos())` gives the point of the world under the
 cursor, a tile column is `Math.floor` of its x. On the bands, outside the picture, the position goes past the edges
