@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -46,8 +48,19 @@ public class Entity {
     private int componentPasses;
     private boolean componentsDetached;
 
+    // Carrying: the carrier of this entity and its offset, the entities this one carries
+    private Entity carrier;
+    private float carryOffsetX;
+    private float carryOffsetY;
+    private List<Entity> carried;
+    private List<Entity> carriedView;
+
     private EntityWorld world;
     private int place;
+    // Handle in the spatial index of its world, -1 when not listed
+    private int spatialHandle = -1;
+    // In the active area of its world at its last update (or always active)
+    private boolean active = true;
     // onAdded called (so onRemoved is due)
     private boolean addedHookCalled;
     // Order of the addition in its world: the order of the update and of the draws of equal layer and depth
@@ -225,6 +238,23 @@ public class Entity {
 
     // Activity
 
+    /**
+     * True when the entity was updated by the last {@link EntityWorld#update} of its world: in its active area, or
+     * always active, or in a world without area. True before its first update.
+     */
+    public final boolean isActive() {
+        return active;
+    }
+
+    /**
+     * True when the box of the entity overlaps the area (x, y, width, height), units: sides of positive length overlap
+     * when they share more than a point; a side of length 0 (a point) overlaps when it is in the area, its left (top)
+     * side included, its right (bottom) side excluded.
+     */
+    public final boolean overlaps(float x, float y, float width, float height) {
+        return EntitySpatialHash.Overlaps(this.x, this.y, this.width, this.height, x, y, x + width, y + height);
+    }
+
     /** True when the entity is updated even out of the active area of its world, false by default. */
     public final boolean isAlwaysActive() {
         return alwaysActive;
@@ -251,6 +281,90 @@ public class Entity {
     /** Asks its world to remove the entity ({@link EntityWorld#remove}); false when it is in none. */
     public final boolean removeFromWorld() {
         return world != null && world.remove(this);
+    }
+
+    // Carrying
+
+    /**
+     * Makes another entity carry this one (an object held above the head): from now on, at the end of each update of
+     * the carrier, this entity is placed at the top left corner of the carrier plus the offset, and at once. One
+     * carrier at a time (the previous one lets go); the carrier keeps a list of what it carries. Removing the carrier
+     * from its world lets this entity go, it is not removed with it. No rotation nor scale is composed.
+     *
+     * @param offsetX horizontal offset of the top left corner of this entity from the one of the carrier, units
+     * @param offsetY vertical offset, units
+     * @throws IllegalArgumentException when the carrier is this entity or is carried by it (directly or not), or when
+     *                                  both entities are in different worlds
+     */
+    public final Entity attachTo(Entity carrier, float offsetX, float offsetY) {
+        Objects.requireNonNull(carrier, "carrier");
+        for (Entity above = carrier; above != null; above = above.carrier) {
+            if (above == this)
+                throw new IllegalArgumentException(this + " can't be carried by " + carrier + ", which it carries");
+        }
+        if (world != null && carrier.world != null && world != carrier.world)
+            throw new IllegalArgumentException(this + " and " + carrier + " are in different worlds");
+        detach();
+        this.carrier = carrier;
+        carryOffsetX = offsetX;
+        carryOffsetY = offsetY;
+        if (carrier.carried == null) {
+            carrier.carried = new ArrayList<>(2);
+            carrier.carriedView = Collections.unmodifiableList(carrier.carried);
+        }
+        carrier.carried.add(this);
+        setPosition(carrier.x + offsetX, carrier.y + offsetY);
+        placeCarried();
+        return this;
+    }
+
+    /** Lets go of the carrier, the entity stays where it is; does nothing when not carried. */
+    public final Entity detach() {
+        if (carrier != null) {
+            carrier.carried.remove(this);
+            carrier = null;
+        }
+        return this;
+    }
+
+    /** The entity that carries this one, {@code null} for none. */
+    public final Entity carrier() {
+        return carrier;
+    }
+
+    /** The horizontal offset from the carrier, units (0 when not carried). */
+    public final float carryOffsetX() {
+        return carrier == null ? 0 : carryOffsetX;
+    }
+
+    /** The vertical offset from the carrier, units (0 when not carried). */
+    public final float carryOffsetY() {
+        return carrier == null ? 0 : carryOffsetY;
+    }
+
+    /** The entities carried by this one, in the order they were attached, read-only. */
+    public final List<Entity> carried() {
+        return carriedView == null ? Collections.emptyList() : carriedView;
+    }
+
+    // Places the entities carried by this one (and the ones they carry) after its moves
+    final void placeCarried() {
+        if (carried == null)
+            return;
+        for (int i = 0; i < carried.size(); ++i) {
+            Entity held = carried.get(i);
+            held.setPosition(x + held.carryOffsetX, y + held.carryOffsetY);
+            held.placeCarried();
+        }
+    }
+
+    // Lets go of the carrier and of the entities carried (the entity leaves its world)
+    final void dropCarrying() {
+        detach();
+        if (carried != null) {
+            for (int i = carried.size() - 1; i >= 0; --i)
+                carried.get(i).detach();
+        }
     }
 
     // Components
@@ -366,6 +480,18 @@ public class Entity {
 
     final void setAddedHookCalled(boolean called) {
         addedHookCalled = called;
+    }
+
+    final int spatialHandle() {
+        return spatialHandle;
+    }
+
+    final void setSpatialHandle(int handle) {
+        spatialHandle = handle;
+    }
+
+    final void setActive(boolean active) {
+        this.active = active;
     }
 
     final long order() {

@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
@@ -12,7 +15,11 @@ import java.util.Objects;
 /**
  * The entities of a game: a flat list of {@link Entity}, updated in the order they were added
  * ({@link #update(float)}, once per tick in the update of the scene), drawn by layer then depth ({@link #draw()}),
- * found by name, identifier or type.
+ * found by name, identifier, type or area.
+ * <p>
+ * An active area ({@link #setActiveArea}, {@link #followCamera}) limits the update to the entities that overlap it
+ * (and the ones {@link Entity#setAlwaysActive always active}): far from the camera, nothing runs. Without an area,
+ * every entity is active. The drawing is not limited by it (the renderers cull what is out of the view).
  * <p>
  * Changes are never made during a pass: an entity added or removed during {@link #update} or {@link #draw} (by a hook)
  * joins or leaves the world at the end of that pass, an entity added during an update is updated from the next one;
@@ -25,6 +32,8 @@ import java.util.Objects;
 public final class EntityWorld {
     /** Name of a world created without a name. */
     public static final String DEFAULT_NAME = "entities";
+    // Side of a cell of the spatial index, in pixels of the project (divided by its pixels per unit)
+    private static final float DEFAULT_CELL_PIXELS = 64;
 
     private final String name;
 
@@ -42,6 +51,18 @@ public final class EntityWorld {
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
     private final ArrayList<ArrayList<Entity>> trackedLists;
+    private final EntitySpatialHash<Entity> spatial;
+    // Entities read by an area query before the filter
+    private final ArrayList<Entity> scratch;
+
+    // Active area (units), fixed or the view of a camera plus a margin
+    private boolean hasActiveArea;
+    private float activeX;
+    private float activeY;
+    private float activeWidth;
+    private float activeHeight;
+    private Camera2D followedCamera;
+    private float cameraMargin;
 
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
@@ -61,6 +82,10 @@ public final class EntityWorld {
         byType = new HashMap<>();
         trackedTypes = new ArrayList<>();
         trackedLists = new ArrayList<>();
+        Engine engine = Engine.currentOrNull();
+        // 64 pixels of the project (EngineConfig.setPixelsPerUnit), 64 units without engine
+        spatial = new EntitySpatialHash<>(DEFAULT_CELL_PIXELS / (engine != null ? engine.config().getPixelsPerUnit() : 1));
+        scratch = new ArrayList<>();
     }
 
     /** The name of the world. */
@@ -184,6 +209,7 @@ public final class EntityWorld {
         } finally {
             entity.endComponentPass();
         }
+        entity.dropCarrying();
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
     }
@@ -282,10 +308,17 @@ public final class EntityWorld {
     public void update(float seconds) {
         beginPass("update");
         try {
+            if (followedCamera != null)
+                readCameraArea();
             int count = entities.size();
             for (int i = 0; i < count; ++i) {
                 Entity entity = entities.get(i);
-                if (entity.place() == Entity.ADDED)
+                if (entity.place() != Entity.ADDED)
+                    continue;
+                boolean active = !hasActiveArea || entity.isAlwaysActive()
+                        || entity.overlaps(activeX, activeY, activeWidth, activeHeight);
+                entity.setActive(active);
+                if (active)
                     updateEntity(entity, seconds);
             }
         } finally {
@@ -319,6 +352,7 @@ public final class EntityWorld {
         } catch (RuntimeException e) {
             fail(entity, "update", e);
         }
+        entity.placeCarried();
     }
 
     /**
@@ -384,7 +418,9 @@ public final class EntityWorld {
     }
 
     void moved(Entity entity) {
-        // The spatial index follows the box of the entity
+        int handle = entity.spatialHandle();
+        if (handle >= 0)
+            spatial.move(handle, entity.x(), entity.y(), entity.width(), entity.height());
     }
 
     void drawOrderChanged() {
@@ -392,6 +428,8 @@ public final class EntityWorld {
     }
 
     private void index(Entity entity) {
+        entity.setSpatialHandle(spatial.add(entity, entity.order(), entity.x(), entity.y(), entity.width(),
+                entity.height()));
         if (!entity.name().isEmpty())
             byName.add(entity.name(), entity);
         for (int i = 0; i < trackedTypes.size(); ++i) {
@@ -401,6 +439,8 @@ public final class EntityWorld {
     }
 
     private void unindex(Entity entity) {
+        spatial.remove(entity.spatialHandle());
+        entity.setSpatialHandle(-1);
         if (!entity.name().isEmpty())
             byName.remove(entity.name(), entity);
         for (int i = 0; i < trackedTypes.size(); ++i) {
@@ -479,6 +519,129 @@ public final class EntityWorld {
             trackedLists.add(list);
         }
         return list;
+    }
+
+    /**
+     * Puts the entities whose box overlaps the area in {@code out} (cleared first), in their order of addition (see
+     * {@link Entity#overlaps} for the sides). Through the spatial index: the work grows with the entities near the
+     * area, not with the world; nothing allocated once the lists have grown.
+     *
+     * @return out
+     */
+    public List<Entity> findIn(float x, float y, float width, float height, List<Entity> out) {
+        return findIn(Entity.class, x, y, width, height, out);
+    }
+
+    /**
+     * Same as {@link #findIn(float, float, float, float, List)}, keeping the entities of this type (subtypes and
+     * interfaces included).
+     *
+     * @return out
+     */
+    public <T> List<T> findIn(Class<T> type, float x, float y, float width, float height, List<T> out) {
+        out.clear();
+        scratch.clear();
+        spatial.query(x, y, x + width, y + height, scratch);
+        for (int i = 0; i < scratch.size(); ++i) {
+            Entity entity = scratch.get(i);
+            if (entity.place() == Entity.ADDED && type.isInstance(entity))
+                out.add(type.cast(entity));
+        }
+        scratch.clear();
+        return out;
+    }
+
+    /** The side of a cell of the spatial index, units: 64 pixels of the project by default. */
+    public float cellSize() {
+        return spatial.cellSize();
+    }
+
+    /**
+     * Changes the side of a cell of the spatial index, units: about the size of the largest common entity (each
+     * entity is listed in every cell it overlaps); the entities are listed again.
+     */
+    public EntityWorld setCellSize(float cellSize) {
+        spatial.setCellSize(cellSize);
+        return this;
+    }
+
+    // Active area
+
+    /**
+     * Limits the updates to the entities that overlap this area (units), and the ones always active; stops following
+     * a camera.
+     */
+    public EntityWorld setActiveArea(float x, float y, float width, float height) {
+        if (!(width >= 0) || !(height >= 0))
+            throw new IllegalArgumentException("The size of an area is at least 0: " + width + " x " + height);
+        followedCamera = null;
+        hasActiveArea = true;
+        activeX = x;
+        activeY = y;
+        activeWidth = width;
+        activeHeight = height;
+        return this;
+    }
+
+    /**
+     * Limits the updates to the entities that overlap the view of the camera (its position and view size, rotation
+     * ignored) grown by a margin on each side, read at each update, and the ones always active.
+     *
+     * @param margin units added on each side of the view, at least 0: room for the entities that come into view
+     */
+    public EntityWorld followCamera(Camera2D camera, float margin) {
+        Objects.requireNonNull(camera, "camera");
+        if (!(margin >= 0))
+            throw new IllegalArgumentException("The margin is at least 0: " + margin);
+        followedCamera = camera;
+        cameraMargin = margin;
+        hasActiveArea = true;
+        readCameraArea();
+        return this;
+    }
+
+    private void readCameraArea() {
+        activeX = followedCamera.getCamPosRef().x - cameraMargin;
+        activeY = followedCamera.getCamPosRef().y - cameraMargin;
+        activeWidth = followedCamera.getViewWidth() + 2 * cameraMargin;
+        activeHeight = followedCamera.getViewHeight() + 2 * cameraMargin;
+    }
+
+    /** Every entity is active again (no area, no camera followed). */
+    public EntityWorld clearActiveArea() {
+        hasActiveArea = false;
+        followedCamera = null;
+        return this;
+    }
+
+    /** True when an area limits the updates. */
+    public boolean hasActiveArea() {
+        return hasActiveArea;
+    }
+
+    /** The camera whose view is the active area, {@code null} for none. */
+    public Camera2D followedCamera() {
+        return followedCamera;
+    }
+
+    /** The left side of the active area at the last update (or when it was set), units. */
+    public float activeAreaX() {
+        return activeX;
+    }
+
+    /** The top side of the active area, units. */
+    public float activeAreaY() {
+        return activeY;
+    }
+
+    /** The width of the active area, units. */
+    public float activeAreaWidth() {
+        return activeWidth;
+    }
+
+    /** The height of the active area, units. */
+    public float activeAreaHeight() {
+        return activeHeight;
     }
 
     @Override
