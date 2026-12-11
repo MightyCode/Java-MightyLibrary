@@ -59,7 +59,8 @@ public final class TextureDataLoader extends ResourceLoader {
     }
 
     /**
-     * The textures of textures.json (field "colorSpace": "srgb" by default, "linear" for a data map), plus the images of the textures folder it does not list: named after their file,
+     * The textures of textures.json (field "colorSpace": "srgb" by default, "linear" for a data map; field
+     * "pixelsPerUnit": image pixels per world unit, the camera of the renderer when absent), plus the images of the textures folder it does not list: named after their file,
      * with the default parameters of TextureData (realistic, 2D) and a warning, so a file dropped in the folder can be
      * used (and reloaded) without editing the list.
      */
@@ -150,11 +151,26 @@ public final class TextureDataLoader extends ResourceLoader {
                         currentTexture.setColorSpace(colorSpace);
                 }
 
+                if (information.has("pixelsPerUnit"))
+                    readPixelsPerUnit(currentTexture, information.get("pixelsPerUnit"));
+
                 data.put(currentNode, currentTexture);
             } else {
                 create(data, node.getJSONObject(currentNode), currentPath + currentNode + "/");
             }
         } while(arrayNodes.hasNext());
+    }
+
+    // A number > 0; any other value is ignored with a warning (the texture follows the camera of its renderers)
+    private static void readPixelsPerUnit(TextureData texture, Object value) {
+        float pixelsPerUnit = value instanceof Number ? ((Number) value).floatValue() : Float.NaN;
+        if (pixelsPerUnit > 0f && !Float.isInfinite(pixelsPerUnit)) {
+            texture.setPixelsPerUnit(pixelsPerUnit);
+            return;
+        }
+
+        Logger.Warn(Logger.CATEGORY_RESOURCES, "Texture " + texture.getDataName() + ": pixelsPerUnit " + value
+                + " ignored (a number > 0), the camera of each renderer decides");
     }
 
     @Override

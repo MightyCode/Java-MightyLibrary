@@ -177,6 +177,16 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     }
 
     /**
+     * Image pixels per world unit of a picture drawn by this renderer: those of the texture when it declares them
+     * (Texture.getPixelsPerUnit), else cameraPixelsPerUnit(); texture may be null. What divides the sizes given in
+     * pixels of that image.
+     */
+    protected final float imagePixelsPerUnit(Texture texture) {
+        float pixelsPerUnit = texture == null ? 0f : texture.getPixelsPerUnit();
+        return pixelsPerUnit > 0f ? pixelsPerUnit : cameraPixelsPerUnit();
+    }
+
+    /**
      * Multiplies the local coordinates after the scale (1 by default), the position staying in units: a renderer
      * whose mesh is in image pixels gives 1 / cameraPixelsPerUnit().
      */

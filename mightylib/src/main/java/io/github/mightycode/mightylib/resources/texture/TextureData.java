@@ -42,6 +42,8 @@ public class TextureData extends SingleSourceDataType {
     private ETextureColorSpace colorSpace = ETextureColorSpace.SRGB;
     // Unknown value of textures.json: the data fails when it is read (TextureDataLoader.initWithFile)
     String rejectedColorSpace;
+    // Image pixels per world unit, 0 when not declared (the camera of each renderer decides)
+    private float pixelsPerUnit;
 
     public TextureData(String name, String path) {
         this(TYPE_SET_UP.THREAD_CONTEXT, name, path);
@@ -74,6 +76,7 @@ public class TextureData extends SingleSourceDataType {
         defaultTextureType = original.defaultTextureType;
         colorSpace = original.colorSpace;
         rejectedColorSpace = original.rejectedColorSpace;
+        pixelsPerUnit = original.pixelsPerUnit;
     }
 
     @Override
@@ -229,9 +232,32 @@ public class TextureData extends SingleSourceDataType {
         this.colorSpace = Objects.requireNonNull(colorSpace, "colorSpace");
     }
 
+    /**
+     * Image pixels per world unit of this picture ("pixelsPerUnit" of textures.json), 0 when it is not declared: a
+     * renderer then divides the sizes in image pixels by the pixels per unit of its camera.
+     */
+    public final float getPixelsPerUnit() {
+        return pixelsPerUnit;
+    }
+
+    /**
+     * Sets the image pixels per world unit of this picture, 0 to let the camera of each renderer decide. Read by the
+     * renderers when they compute a size, so set it before the texture is drawn.
+     *
+     * @throws IllegalArgumentException if pixelsPerUnit is negative, infinite or NaN
+     */
+    public final void setPixelsPerUnit(float pixelsPerUnit) {
+        if (!(pixelsPerUnit >= 0f) || Float.isInfinite(pixelsPerUnit))
+            throw new IllegalArgumentException("Pixels per unit of the texture " + getDataName() + ": " + pixelsPerUnit
+                    + " (0 or more)");
+        this.pixelsPerUnit = pixelsPerUnit;
+    }
+
     @Override
     protected void describeDetails(JSONObject details) {
         details.put("colorSpace", colorSpace.jsonName());
+        if (pixelsPerUnit > 0f)
+            details.put("pixelsPerUnit", pixelsPerUnit);
         if (rejectedColorSpace != null)
             details.put("rejectedColorSpace", rejectedColorSpace);
     }
