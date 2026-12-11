@@ -14,7 +14,9 @@ import java.util.List;
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 
 /**
- * Reads the text format of the engine for the tile maps (.tilemap): size, layers by category, tile sets by name.
+ * Reads the text format of the engine for the tile maps (.tilemap): size, layers by category, tile sets by name, and
+ * the pixels per unit of the grid of the map (line {@code pixelsPerUnit <number>}, the property pixelsPerUnit of
+ * TileMap.pixelsPerUnit; the project's without it).
  */
 @API(status = EXPERIMENTAL)
 public final class TextTileMapReader implements IResourceReader<TileMap> {
@@ -42,6 +44,8 @@ public final class TextTileMapReader implements IResourceReader<TileMap> {
 
         ArrayList<String> layersCategories = new ArrayList<>();
         ArrayList<Integer> layersCategoriesBeginIndex = new ArrayList<>();
+        // 0: not declared, the pixels per unit of the project
+        float pixelsPerUnit = 0f;
 
         while (lineIndex < parts.length) {
             String[] linePart = parts[lineIndex].trim().split(" ");
@@ -61,6 +65,12 @@ public final class TextTileMapReader implements IResourceReader<TileMap> {
                         startId = TextFormat.integer(linePart, 2, path, lineNumber, "first tile id") - 1;
 
                     tileMap.addTileset(tileset, startId);
+                    break;
+                }
+                case "pixelsPerUnit": {
+                    pixelsPerUnit = TextFormat.decimal(linePart, 1, path, lineNumber, "pixels per unit");
+                    if (!(pixelsPerUnit > 0f) || Float.isInfinite(pixelsPerUnit))
+                        throw TextFormat.error(path, lineNumber, "the pixels per unit must be a number > 0");
                     break;
                 }
                 case "layerSize": {
@@ -133,6 +143,8 @@ public final class TextTileMapReader implements IResourceReader<TileMap> {
             if (layers[i] == null)
                 throw new ResourceException("bad format in " + path + ": layer " + i + " is not described");
 
+        if (pixelsPerUnit > 0f)
+            tileMap.setProperties(MapProperties.builder().decimal("pixelsPerUnit", pixelsPerUnit).build());
         tileMap.setInformation(layerSize, layers,
                 layersCategories.toArray(new String[0]),
                 layersCategoriesBeginIndex.stream().mapToInt(i -> i).toArray());

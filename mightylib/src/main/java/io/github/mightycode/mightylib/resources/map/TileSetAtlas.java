@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.resources.map;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlas;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 
 import java.util.ArrayList;
@@ -34,6 +35,7 @@ public final class TileSetAtlas {
         startIds = newerStartIds;
 
         textureAtlas.replaceContentWith(newer.textureAtlas);
+        textureAtlas.setPixelsPerUnit(newer.textureAtlas.getPixelsPerUnit());
     }
 
     void addTileSet(TileSet tileset, int startId) {
@@ -46,8 +48,32 @@ public final class TileSetAtlas {
         textureAtlas.attachTo(resources);
         for (TileSet tileset : tilesets)
             textureAtlas.addTexture(tileset.textureData());
+        textureAtlas.setPixelsPerUnit(firstTileSetPixelsPerUnit());
 
         return textureAtlas.build();
+    }
+
+    // Image pixels per world unit of the tiles, 0 when the camera of the renderer decides (set by build)
+    float pixelsPerUnit() {
+        return textureAtlas.getPixelsPerUnit();
+    }
+
+    // The tiles of a map share one scale: the pixels per unit of the first tile set's texture (0 = the camera decides),
+    // the others differing reported once
+    float firstTileSetPixelsPerUnit() {
+        if (tilesets.isEmpty())
+            return 0f;
+
+        float pixelsPerUnit = tilesets.get(0).pixelsPerUnit();
+        for (int i = 1; i < tilesets.size(); i++) {
+            if (tilesets.get(i).pixelsPerUnit() != pixelsPerUnit) {
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Map " + textureAtlas.getDataName() + ": the tile set "
+                        + tilesets.get(i).getDataName() + " has " + tilesets.get(i).pixelsPerUnit()
+                        + " pixels per unit, the first one " + pixelsPerUnit + " (0 = the camera): the first one is used");
+                break;
+            }
+        }
+        return pixelsPerUnit;
     }
 
     public int getTileSetIndexRelatedTo(int tileId){

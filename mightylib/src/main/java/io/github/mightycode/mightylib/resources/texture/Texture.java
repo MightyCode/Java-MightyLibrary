@@ -323,6 +323,14 @@ public class Texture extends GLElement implements IGLBindable, IRenderTextureBin
         return textureId;
     }
 
+    /**
+     * Image pixels per world unit of the data of this texture (TextureData.getPixelsPerUnit), 0 when it is not declared
+     * or the texture has no data.
+     */
+    public final float getPixelsPerUnit() {
+        return data == null ? 0f : data.getPixelsPerUnit();
+    }
+
     @Override
     public int getWidth() {
         return isLoaded() ? uploadedWidth : sizeData().getWidth();

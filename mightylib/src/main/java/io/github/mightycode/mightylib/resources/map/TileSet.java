@@ -258,6 +258,14 @@ public final class TileSet extends SingleSourceDataType {
     // The texture data used (the fallback one for an unknown name), placed in the atlas of the maps
     TextureData textureData() { return textureData; }
 
+    /**
+     * Image pixels per world unit of the tiles: those of the texture ("pixelsPerUnit" of textures.json), 0 when it
+     * does not declare them (the camera of the renderer decides) or without texture.
+     */
+    public float pixelsPerUnit() {
+        return textureData == null ? 0f : textureData.getPixelsPerUnit();
+    }
+
     public Vector2i tileSize() { return new Vector2i(tileSize); }
 
     public int getConvertedId(int id){

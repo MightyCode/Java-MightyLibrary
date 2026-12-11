@@ -36,7 +36,9 @@ import java.util.Arrays;
  * its shapes, written in the 2D batch in one draw (renderers of SVG files of the same state share a draw call), or
  * drawn alone with the same vertices when the batch is off. Main thread.
  * <p>
- * Size: the size of the document (its pixels at 96 dpi, in world units) until {@link #setSize} is called; the
+ * Size: the size of the document (its pixels at 96 dpi, divided by the pixels per unit of the camera of the renderer,
+ * read again at each draw: one pixel of the document is one virtual pixel at zoom 1) until {@link #setSize} is called,
+ * in world units; the
  * {@code viewBox} of the file is stretched onto the size by its {@code preserveAspectRatio}. Reference point: the point
  * of the size at the position, the top left corner by default; position, rotation and scale through the methods of
  * {@link Renderer}.
@@ -139,19 +141,28 @@ public final class SVGRenderer extends Renderer {
         return this;
     }
 
-    /** The size follows the size of the document again (its width and height at 96 dpi), the default. */
+    /**
+     * The size follows the size of the document again (its width and height at 96 dpi, divided by the pixels per unit
+     * of the camera of the renderer), the default.
+     */
     public SVGRenderer setSizeToDocument() {
         sizeSet = false;
         followDocumentSize(drawnDocument());
         return this;
     }
 
-    /** In world units: the width of the document unless {@link #setSize} was called, 1 until the file is loaded. */
+    /**
+     * In world units: the width of the document (divided by the pixels per unit of the camera) unless {@link #setSize}
+     * was called, 1 until the file is loaded.
+     */
     public float getWidth() {
         return scale().x;
     }
 
-    /** In world units: the height of the document unless {@link #setSize} was called, 1 until the file is loaded. */
+    /**
+     * In world units: the height of the document (divided by the pixels per unit of the camera) unless
+     * {@link #setSize} was called, 1 until the file is loaded.
+     */
     public float getHeight() {
         return scale().y;
     }
@@ -277,11 +288,14 @@ public final class SVGRenderer extends Renderer {
         return drawn == null ? null : drawn.document();
     }
 
+    // The document in its pixels: divided by the pixels per unit of the camera, read again at each draw
     private void followDocumentSize(SVGDocument document) {
         if (sizeSet || document == null)
             return;
-        if (scale().x != document.width() || scale().y != document.height()) {
-            scale().set(document.width(), document.height(), 1f);
+        float pixelsPerUnit = cameraPixelsPerUnit();
+        float width = document.width() / pixelsPerUnit, height = document.height() / pixelsPerUnit;
+        if (scale().x != width || scale().y != height) {
+            scale().set(width, height, 1f);
             applyModel();
         }
     }

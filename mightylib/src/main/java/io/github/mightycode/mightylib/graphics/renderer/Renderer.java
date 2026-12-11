@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer;
 import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
@@ -174,6 +175,16 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     protected final float cameraPixelsPerUnit() {
         Camera camera = getCamera();
         return camera instanceof Camera2D ? ((Camera2D) camera).getPixelsPerUnit() : 1f;
+    }
+
+    /**
+     * Image pixels per world unit of a picture drawn by this renderer: those of the texture when it declares them
+     * (Texture.getPixelsPerUnit), else cameraPixelsPerUnit(); texture may be null or another picture (a frame buffer:
+     * the camera). What divides the sizes given in pixels of that image.
+     */
+    protected final float imagePixelsPerUnit(IRenderTextureBindable texture) {
+        float pixelsPerUnit = texture instanceof Texture ? ((Texture) texture).getPixelsPerUnit() : 0f;
+        return pixelsPerUnit > 0f ? pixelsPerUnit : cameraPixelsPerUnit();
     }
 
     /**

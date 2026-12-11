@@ -1,9 +1,16 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
@@ -35,6 +42,52 @@ class TileMapArcadeGridTest {
         }
         map.setInformation(size, layers, new String[]{"Back", "Front"}, new int[]{0, 1});
         return map;
+    }
+
+    // A cell keeps the size of a tile in world units: tiles of 16 pixels at 16 per unit and of 32 at 32 per unit are
+    // one unit, the cells of a world at 16 pixels per unit
+    @Test
+    void cellSizeKeepsTheTilesInWorldUnits() {
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16);
+        TileMap low = map();
+        low.setTileSize(16, 16);
+        low.setProperties(MapProperties.builder().integer("pixelsPerUnit", 16).build());
+        TileMap high = map();
+        high.setTileSize(32, 32);
+        high.setProperties(MapProperties.builder().integer("pixelsPerUnit", 32).build());
+
+        assertEquals(16, TileMapArcadeGrid.CellSizeOf(low, world));
+        assertEquals(16, TileMapArcadeGrid.CellSizeOf(high, world));
+        world.setPixelsPerUnit(1);
+        assertEquals(1, TileMapArcadeGrid.CellSizeOf(high, world));
+
+        // Without the property: the project (1 without engine), the tile is 32 units
+        TileMap project = map();
+        project.setTileSize(32, 32);
+        assertEquals(32, TileMapArcadeGrid.CellSizeOf(project, world));
+    }
+
+    // A tile that is not a whole number of physics pixels: rounded, reported
+    @Test
+    void cellSizeNotAWholeNumberOfPixelsReported() {
+        TileMap map = map();
+        map.setTileSize(16, 16);
+        map.setProperties(MapProperties.builder().integer("pixelsPerUnit", 16).build());
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(2.5f);
+
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            assertEquals(3, TileMapArcadeGrid.CellSizeOf(map, world));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).contains("2.5 physics pixels"), warnings.get(0));
     }
 
     @Test

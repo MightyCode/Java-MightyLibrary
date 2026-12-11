@@ -150,7 +150,7 @@ NAV = (
     "concepts/index.md",
     Section("guides/index.md", pages=("guides/pixel-perfect-display.md", "guides/arcade-physics.md",
                                       "guides/follow-camera.md", "guides/tiled-maps.md",
-                                      "guides/tweak-values.md")),
+                                      "guides/tweak-values.md", "guides/world-units.md")),
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),

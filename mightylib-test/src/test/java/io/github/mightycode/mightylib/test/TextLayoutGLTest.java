@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
@@ -73,6 +74,33 @@ class TextLayoutGLTest {
             text.setFontSize(30);
             assertVector(small.x * 2, small.y * 2, text.size(), "font size 30");
             assertEquals(30f, text.getFontSize());
+        });
+    }
+
+    // The font size is in pixels of font: under a camera of 16 pixels per unit the box is 16 times smaller, the padding
+    // and the widest line staying in units; another camera, or its value changed, lays the text out again
+    @Test
+    void theFontSizeIsInPixelsDividedByThePixelsPerUnitOfTheCamera(SceneRunner runner) {
+        withTexts(runner, texts -> {
+            Text pixels = text(texts, "Units\nof the world", 32);
+            Vector2f inPixels = new Vector2f(pixels.size());
+            float lineInPixels = pixels.lineHeight();
+
+            Camera2D units = Views.current().camera2D().copy();
+            units.setPixelsPerUnit(16);
+            Text text = text(texts, "Units\nof the world", 32);
+            text.setReferenceCamera(units);
+            assertVector(inPixels.x / 16, inPixels.y / 16, text.size(), "16 pixels per unit");
+            assertEquals(lineInPixels / 16, text.lineHeight(), EPSILON);
+            assertEquals(32f, text.getFontSize());
+
+            text.setPadding(1, 2, 3, 4);
+            assertVector(inPixels.x / 16 + 4, inPixels.y / 16 + 6, text.size(), "padding in units");
+
+            units.setPixelsPerUnit(32);
+            assertVector(inPixels.x / 32 + 4, inPixels.y / 32 + 6, text.size(), "32 pixels per unit");
+            text.display();
+            assertVector(inPixels.x / 32 + 4, inPixels.y / 32 + 6, text.size(), "displayed");
         });
     }
 

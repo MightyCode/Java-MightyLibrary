@@ -150,6 +150,13 @@ class TiledMapReaderTest {
         }
     }
 
+    // The property pixelsPerUnit of the map; without it, the project (1 without engine)
+    @Test
+    void pixelsPerUnitOfTheMap() {
+        assertEquals(32f, read("gzip").pixelsPerUnit());
+        assertEquals(1f, read("plain64").pixelsPerUnit());
+    }
+
     @Test
     void tileSetWrittenInTheMap() {
         TileMap map = read("embedded");

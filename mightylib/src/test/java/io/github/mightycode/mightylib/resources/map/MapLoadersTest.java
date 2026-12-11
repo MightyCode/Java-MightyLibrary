@@ -102,6 +102,23 @@ class MapLoadersTest {
         assertThrows(ResourceException.class, () -> loader(new TileMapLoader()).initWithFile(new TileMap("negative", path)));
     }
 
+    // Line pixelsPerUnit: the property of the grid of the map; without it, the project (1 without engine)
+    @Test
+    void pixelsPerUnitOfTheGridIsRead() throws IOException {
+        assertEquals(32f, load("pixelsPerUnit 32\nlayerSize 1 1\nlayerNumber 1 0\nlayer 0\n1\n").pixelsPerUnit());
+        assertEquals(1f, load("layerSize 1 1\nlayerNumber 1 0\nlayer 0\n1\n").pixelsPerUnit());
+    }
+
+    @Test
+    void pixelsPerUnitThatIsNotANumberAbove0IsRefused() throws IOException {
+        for (String value : new String[]{"0", "-16", "big"}) {
+            String path = write("ppu.tilemap", "pixelsPerUnit " + value + "\nlayerSize 1 1\nlayerNumber 1 0\nlayer 0\n1\n");
+            ResourceException error = assertThrows(ResourceException.class,
+                    () -> loader(new TileMapLoader()).initWithFile(new TileMap("ppu", path)), value);
+            assertTrue(error.getMessage().contains("ppu.tilemap"), error.getMessage());
+        }
+    }
+
     @Test
     void linesThatAreNotKnownAreIgnored() throws IOException {
         TileMap map = load("# a comment\nlayerSize 1 1\nfoo bar\nlayerNumber 1 0\nlayer 0\n5\n");

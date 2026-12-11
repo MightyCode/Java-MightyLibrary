@@ -86,7 +86,9 @@ cell the kind your rule chooses from the properties of its tile:
 The zones drawn on a tile in the collision editor of Tiled are its boxes: a half tile blocks only its lower half, a
 plank a few pixels thick is a thin one-way platform. A tile without zone blocks its whole cell. An ellipse or a polygon
 blocks by its bounding box, with a warning; a rotated zone is ignored. With several layers, the first layer whose cell
-holds a tile gives the kind. See [Arcade physics](arcade-physics.md) for the bodies that move on this grid.
+holds a tile gives the kind. The size of a cell is in pixels of the physics world: when the map and the world do not
+have the same pixels per unit, [[api:TileMapArcadeGrid#CellSizeOf|CellSizeOf]] gives it (see
+[Units of the world](world-units.md)). See [Arcade physics](arcade-physics.md) for the bodies that move on this grid.
 
 ## Check a map in the game
 

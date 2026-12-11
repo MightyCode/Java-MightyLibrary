@@ -107,6 +107,12 @@ public final class MapGenCom extends BaseCommand {
 
     // ---- info ----
 
+    // A whole number without its decimals
+    private static String Ppu(float pixelsPerUnit) {
+        return pixelsPerUnit == Math.rint(pixelsPerUnit) ? String.valueOf((long) pixelsPerUnit)
+                : String.valueOf(pixelsPerUnit);
+    }
+
     private static CommandResult info(TileMap map) {
         TileSetAtlas atlas = map.tileSetAtlas();
         StringBuilder message = new StringBuilder("Map ").append(map.getDataName()).append(": ")
@@ -114,7 +120,7 @@ public final class MapGenCom extends BaseCommand {
                 .append(map.tileWidth()).append(" x ").append(map.tileHeight()).append(", ")
                 .append(map.layers().size()).append(" layers, ").append(map.slices().size()).append(" slices, ")
                 .append(atlas.getNumberTileset()).append(" tile sets drawn, ").append(map.objectCount())
-                .append(" objects");
+                .append(" objects, ").append(Ppu(map.pixelsPerUnit())).append(" pixels per unit");
         if (!map.properties().className().isEmpty())
             message.append(", class ").append(map.properties().className());
 
@@ -142,14 +148,18 @@ public final class MapGenCom extends BaseCommand {
         for (int i = 0; i < atlas.getNumberTileset(); ++i) {
             TileSet tileSet = atlas.getTileSet(i);
             message.append("\ntile set ").append(tileSet.getDataName()).append(" from id ").append(atlas.getStartId(i));
+            float tilePixelsPerUnit = tileSet.pixelsPerUnit();
+            message.append(", ").append(tilePixelsPerUnit > 0f ? Ppu(tilePixelsPerUnit) + " pixels per unit"
+                    : "pixels per unit of the camera");
             tileSets.put(new JSONObject().put("name", tileSet.getDataName()).put("startId", atlas.getStartId(i))
-                    .put("texture", tileSet.texture()));
+                    .put("texture", tileSet.texture()).put("pixelsPerUnit", tilePixelsPerUnit));
         }
 
         JSONObject data = new JSONObject()
                 .put("name", map.getDataName())
                 .put("size", new JSONArray().put(map.mapWidth()).put(map.mapHeight()))
                 .put("tileSize", new JSONArray().put(map.tileWidth()).put(map.tileHeight()))
+                .put("pixelsPerUnit", map.pixelsPerUnit())
                 .put("layers", layers)
                 .put("slices", slices)
                 .put("tileSets", tileSets)

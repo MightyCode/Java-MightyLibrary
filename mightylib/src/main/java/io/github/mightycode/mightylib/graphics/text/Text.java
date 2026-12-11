@@ -22,7 +22,10 @@ public final class Text extends MeshRenderer {
     private static final int SIZE_INDICES = 6;
     private static final int SIZE_COORDINATES = 8;
 
+    // In pixels of font: divided by the pixels per unit of the camera of the text (unitFontSize)
     private float fontSize;
+    // Pixels per unit of the camera when the characters were placed: a change places them again
+    private float laidOutPixelsPerUnit = 1f;
     private final int positionIndex;
     private final int textureIndex;
 
@@ -94,6 +97,8 @@ public final class Text extends MeshRenderer {
         FontFace used = usedFont();
         if (used != builtWithFont || used.getVersion() != builtWithVersion)
             computeRightUpPosition();
+        else
+            followCameraUnit();
 
         if (charPositions != null && charPositions.length >= SIZE_COORDINATES)
             Engine.current().drawnTexts().record(text, charPositions[0] + position().x, charPositions[1] + position().y,
@@ -164,7 +169,7 @@ public final class Text extends MeshRenderer {
                 result.append(c);
             } else {
                 result.append(c);
-                sizeTaken = usedFont().computeSize(result.toString(), fontSize);
+                sizeTaken = usedFont().computeSize(result.toString(), unitFontSize());
 
                 if (sizeTaken.x > boxSize.x){
                     result.setLength(result.length() - 1);
@@ -243,9 +248,17 @@ public final class Text extends MeshRenderer {
         leftUpPosition.set(position().x + boxOffset.x, position().y + boxOffset.y);
     }
 
-    public Vector2f leftUpPosition() { return this.leftUpPosition; }
+    /** The left top corner of the box, in units of the camera of the text (padding included). */
+    public Vector2f leftUpPosition() {
+        followCameraUnit();
+        return this.leftUpPosition;
+    }
 
-    public Vector2f size() { return this.rectangleSize; }
+    /** The size of the box, in units of the camera of the text (padding included). */
+    public Vector2f size() {
+        followCameraUnit();
+        return this.rectangleSize;
+    }
 
     public ETextAlignment getAlignment() {
         return alignment;
@@ -262,6 +275,11 @@ public final class Text extends MeshRenderer {
     }
 
 
+    /**
+     * The font size in pixels of font (10 by default), divided by the pixels per unit of the camera of the text
+     * (getCamera), read again at each display: one pixel of font is one virtual pixel at zoom 1 under any camera. The
+     * box, the padding and the widest line stay in units.
+     */
     public Text setFontSize(float size) {
         if (size == this.fontSize)
             return this;
@@ -272,8 +290,21 @@ public final class Text extends MeshRenderer {
         return this;
     }
 
+    /** The font size given to setFontSize, in pixels of font. */
     public float getFontSize() {
         return this.fontSize;
+    }
+
+    // The font size in units of the camera of the text
+    private float unitFontSize() {
+        return fontSize / cameraPixelsPerUnit();
+    }
+
+    // The characters are placed in units: placed again when the pixels per unit of the camera changed (another
+    // camera given, or its value changed)
+    private void followCameraUnit() {
+        if (cameraPixelsPerUnit() != laidOutPixelsPerUnit)
+            computeRightUpPosition();
     }
 
     public Text setColor(Color4f color) {
@@ -286,24 +317,24 @@ public final class Text extends MeshRenderer {
     }
 
 
-    // Horizontal advance of a character with the font used now and the font size (cutting long lines, cursors)
+    // Horizontal advance of a character with the font used now and the font size, in units (cutting long lines, cursors)
     public float charAdvance(char c) {
-        return (float) (usedFont().getFontFile().getCharacter(c).getxAdvance() * fontSize);
+        return (float) (usedFont().getFontFile().getCharacter(c).getxAdvance() * unitFontSize());
     }
 
-    // Width of one line (no line break) with the font used now, linear in its length
+    // Width of one line (no line break) with the font used now, in units, linear in its length
     public float measureWidth(CharSequence line) {
         FontFile file = usedFont().getFontFile();
         double width = 0;
         for (int i = 0; i < line.length(); ++i)
             width += file.getCharacter(line.charAt(i)).getxAdvance();
 
-        return (float) (width * fontSize);
+        return (float) (width * unitFontSize());
     }
 
-    // Distance between two lines with the font used now
+    // Distance between two lines with the font used now, in units
     public float lineHeight() {
-        return (float) (usedFont().getFontFile().getLineHeight() * fontSize);
+        return (float) (usedFont().getFontFile().getLineHeight() * unitFontSize());
     }
 
     // The font if loaded, otherwise the fallback one (failed or still loading)
@@ -312,6 +343,7 @@ public final class Text extends MeshRenderer {
     }
 
     private void computeRightUpPosition() {
+        laidOutPixelsPerUnit = cameraPixelsPerUnit();
         if (shouldNotDrawText()) {
             emptyBox();
             return;
@@ -324,6 +356,7 @@ public final class Text extends MeshRenderer {
             setMainTextureChannel(used.getTexture().getDataName());
         }
         builtWithVersion = used.getVersion();
+        float size = fontSize / laidOutPixelsPerUnit;
 
         // The line feeds added by the wrapping are not characters: the index of each one is the one of text
         String laidOut = TextWrap.Wrap(text, maxWidth, this::measureWidth);
@@ -352,7 +385,7 @@ public final class Text extends MeshRenderer {
             int measured = maxWidth > 0 ? TextWrap.TrimmedLength(lines[j]) : lines[j].length();
             for (int i = 0; i < lines[j].length(); i++) {
                 if (i < measured)
-                    currentCharOffset.x += (float) (usedFont().getFontFile().getCharacter(lines[j].charAt(i)).getxAdvance() * fontSize);
+                    currentCharOffset.x += (float) (usedFont().getFontFile().getCharacter(lines[j].charAt(i)).getxAdvance() * size);
             }
 
             linesSize[j] = currentCharOffset.x;
@@ -360,7 +393,7 @@ public final class Text extends MeshRenderer {
             currentCharOffset.x = 0;
         }
 
-        rectangleSize.set(usedFont().computeSize(laidOut, fontSize));
+        rectangleSize.set(usedFont().computeSize(laidOut, size));
         if (maxWidth > 0)
             rectangleSize.x = widestLine;
         float textWidth = rectangleSize.x;
@@ -398,7 +431,7 @@ public final class Text extends MeshRenderer {
                 fontChar = usedFont().getFontFile().getCharacter(c);
 
                 // Left, right, top, bottom of the character, its pen at the left top
-                TextLayout.CharacterQuad(fontChar, fontSize,
+                TextLayout.CharacterQuad(fontChar, size,
                         currentCharOffset.x + referenceOffset.x + lineAlignmentOffset + padding.x,
                         currentCharOffset.y + referenceOffset.y + padding.y, temp);
 
@@ -428,13 +461,13 @@ public final class Text extends MeshRenderer {
                 texturePosition[charCount * SIZE_COORDINATES + 6] = temp.y;
                 texturePosition[charCount * SIZE_COORDINATES + 7] = temp.z;
 
-                currentCharOffset.x += (float) (fontChar.getxAdvance() * fontSize);
+                currentCharOffset.x += (float) (fontChar.getxAdvance() * size);
 
                 ++charCount;
             }
 
             currentCharOffset.x = 0;
-            currentCharOffset.y += (float) (usedFont().getFontFile().getLineHeight() * fontSize);
+            currentCharOffset.y += (float) (usedFont().getFontFile().getLineHeight() * size);
         }
 
         getMesh().setEbo(indices);
@@ -451,6 +484,7 @@ public final class Text extends MeshRenderer {
 
     // X Y Z W
     public Vector4f getPositionOfChar(int index){
+        followCameraUnit();
         return new Vector4f(
                 charPositions[index * SIZE_COORDINATES] + position().x,
                 charPositions[index * SIZE_COORDINATES + 4] + position().x,

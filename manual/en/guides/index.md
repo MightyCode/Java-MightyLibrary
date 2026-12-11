@@ -12,3 +12,5 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
 - [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
   found.
+- [Units of the world](world-units.md): count the world in tiles, size images, texts and SVG drawings in pixels, give an
+  HD image its own pixels per unit.

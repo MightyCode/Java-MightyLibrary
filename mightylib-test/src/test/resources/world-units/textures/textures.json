@@ -1,0 +1,15 @@
+{
+	"textures" : {
+		"units" : {
+			"unitsLow" : {
+				"file" : "unitsLow.png",
+				"qualityType" : "pixelart"
+			},
+			"unitsHigh" : {
+				"file" : "unitsHigh.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 32
+			}
+		}
+	}
+}

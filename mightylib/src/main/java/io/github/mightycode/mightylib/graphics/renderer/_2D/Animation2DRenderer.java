@@ -78,8 +78,9 @@ public final class Animation2DRenderer extends MeshRenderer {
     public void init(Animator animator){
         this.animator = animator;
 
-        updateInfoForFrame();
+        // The texture first: its pixels per unit size the first frame
         updateTextureChannel();
+        updateInfoForFrame();
     }
 
     // The texture of the usable animation: it changes when the animation changes, or is loaded after its fallback
@@ -132,8 +133,8 @@ public final class Animation2DRenderer extends MeshRenderer {
             animation.currentHotPoint(horizontalFlip, verticalFlip, hotPoint);
             animation.getFrameSize(frameSize);
 
-            // Frames in image pixels: divided by the pixels per unit of the camera
-            float unit = 1f / cameraPixelsPerUnit();
+            // Frames in image pixels: divided by the pixels per unit of the texture of the animation, else of the camera
+            float unit = 1f / imagePixelsPerUnit(getMainTexture());
             temp.x -= hotPoint.x * animationScale.x * unit;
             temp.y -= hotPoint.y * animationScale.y * unit;
 
@@ -295,8 +296,9 @@ public final class Animation2DRenderer extends MeshRenderer {
 
         Vector2i info = animator.getCurrentAnimation().getFrameSize(frameSize);
 
-        // The frame in image pixels, divided by the pixels per unit of the camera (read at each frame change)
-        float unit = 1f / cameraPixelsPerUnit();
+        // The frame in image pixels, divided by the pixels per unit of the texture of the animation, else of the camera
+        // (read at each frame change)
+        float unit = 1f / imagePixelsPerUnit(getMainTexture());
         super.setScale(workVector.set(info.x * animationScale.x * unit, info.y * animationScale.y * unit, 1f));
     }
 }
