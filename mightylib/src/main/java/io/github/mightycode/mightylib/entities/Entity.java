@@ -4,8 +4,11 @@ import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * A thing of the game that lives in an {@link EntityWorld}: a player, a lever, a door, an enemy. A project extends it
@@ -54,6 +57,10 @@ public class Entity {
     private float carryOffsetY;
     private List<Entity> carried;
     private List<Entity> carriedView;
+
+    // The group of the map it was made for, and its links (object properties of its map object), null for none
+    private EntityGroup group;
+    private Map<String, Entity> links;
 
     private EntityWorld world;
     private int place;
@@ -135,6 +142,32 @@ public class Entity {
                 world.renamed(this, previous);
         }
         return this;
+    }
+
+    /** The group of the map the entity was made for ({@link EntityWorld#spawnMap}), {@code null} for none. */
+    public final EntityGroup group() {
+        return group;
+    }
+
+    // Links
+
+    /**
+     * The entity a property of type object of its map object points to (a lever to its door), resolved when the
+     * group of the map was spawned, before {@link #onAwake}: {@code null} when there is no such property, or the
+     * object pointed to made no entity (no factory, removed for good, in another map), or that entity is no longer
+     * in the world of this one.
+     */
+    public final Entity link(String property) {
+        Entity target = links == null ? null : links.get(property);
+        return target == null || target.world() == null || target.world() != world ? null : target;
+    }
+
+    /**
+     * The names of the properties of type object that point to an entity of its group (see {@link #link}), in no
+     * particular order; empty for an entity made by the code.
+     */
+    public final Set<String> linkNames() {
+        return links == null ? Collections.emptySet() : Collections.unmodifiableSet(links.keySet());
     }
 
     // Box, in units of the world
@@ -442,6 +475,16 @@ public class Entity {
 
     final void setId(EntityId id) {
         this.id = id;
+    }
+
+    final void setGroup(EntityGroup group) {
+        this.group = group;
+    }
+
+    final void setLink(String property, Entity target) {
+        if (links == null)
+            links = new HashMap<>(4);
+        links.put(property, target);
     }
 
     final List<EntityComponent> componentList() {

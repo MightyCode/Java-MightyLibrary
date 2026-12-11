@@ -16,11 +16,16 @@ public final class EntityId {
      * @param objectId id of the object in the map
      */
     public EntityId(String map, int objectId) {
+        this.map = CheckMap(map);
+        this.objectId = objectId;
+    }
+
+    // The name of a map for the identifiers of its entities: not empty, without '#'
+    static String CheckMap(String map) {
         Objects.requireNonNull(map, "map");
         if (map.isEmpty() || map.indexOf('#') >= 0)
             throw new IllegalArgumentException("The name of a map is not empty and has no '#': \"" + map + "\"");
-        this.map = map;
-        this.objectId = objectId;
+        return map;
     }
 
     /**

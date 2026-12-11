@@ -3,6 +3,13 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -48,6 +55,8 @@ public final class EntityWorld {
     private long nextOrder;
 
     private final OrderedIndex<String> byName;
+    private final OrderedIndex<EntityId> byId;
+    private EntityFactories factories;
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -84,10 +93,14 @@ public final class EntityWorld {
         pendingAdds = new ArrayList<>();
         batch = new ArrayList<>();
         byName = new OrderedIndex<>();
+        byId = new OrderedIndex<>();
         byType = new HashMap<>();
         trackedTypes = new ArrayList<>();
         trackedLists = new ArrayList<>();
         Engine engine = Engine.currentOrNull();
+        Registrations registrations = engine != null ? engine.registrations() : null;
+        // The factories of the plugins (EngineRegistry.entities), none without engine
+        factories = registrations != null ? registrations.entityFactories() : EntityFactories.NONE;
         // 64 pixels of the project (EngineConfig.setPixelsPerUnit), 64 units without engine
         spatial = new EntitySpatialHash<>(DEFAULT_CELL_PIXELS / (engine != null ? engine.config().getPixelsPerUnit() : 1));
         scratch = new ArrayList<>();
@@ -301,6 +314,136 @@ public final class EntityWorld {
     private void fail(Entity entity, String hook, RuntimeException e) {
         Logger.Error(Logger.CATEGORY_ENTITIES, "Entity " + entity + ": " + hook + " threw, the entity is removed", e);
         remove(entity);
+    }
+
+    // Maps
+
+    /** The factories used by {@link #spawnMap}: those of the plugins of the engine of the thread at the creation. */
+    public EntityFactories factories() {
+        return factories;
+    }
+
+    /** Uses these factories from now on (a world without engine, a test). */
+    public EntityWorld setFactories(EntityFactories factories) {
+        this.factories = Objects.requireNonNull(factories, "factories");
+        return this;
+    }
+
+    /**
+     * {@link #spawnMap(String, TileMap, float, float)} under the name of the map resource.
+     */
+    public EntityGroup spawnMap(TileMap map, float offsetX, float offsetY) {
+        return spawnMap(map.getDataName(), map, offsetX, offsetY);
+    }
+
+    /**
+     * Makes the entities of a map, at an offset in the world: for each object of each object layer (in the order of
+     * the layers, then of the objects) whose class has a factory ({@link #factories()}), the entity of the factory,
+     * with the identifier {@code name#objectId} and the layer of the index of its object layer. The links of each
+     * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
+     * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. A factory that throws
+     * is an ERROR, its object is skipped.
+     *
+     * @param name    name of the map, the first part of the identifiers (not empty, without {@code #})
+     * @param offsetX where the left side of the map is in the world, units
+     * @param offsetY where the top side of the map is in the world, units
+     * @return the group of the entities made
+     */
+    public EntityGroup spawnMap(String name, TileMap map, float offsetX, float offsetY) {
+        Objects.requireNonNull(map, "map");
+        EntityId.CheckMap(name);
+        EntityGroup group = new EntityGroup(this, name, map, offsetX, offsetY);
+        EntitySpawnContext context = new EntitySpawnContext(this, group);
+        Map<Integer, Entity> byObject = new HashMap<>();
+        List<MapObject> objects = new ArrayList<>();
+
+        List<MapLayer> layers = map.layers();
+        for (int layerIndex = 0; layerIndex < layers.size(); ++layerIndex) {
+            if (!(layers.get(layerIndex) instanceof ObjectLayer))
+                continue;
+            ObjectLayer layer = (ObjectLayer) layers.get(layerIndex);
+            for (MapObject object : layer.objects()) {
+                IEntityFactory factory = factories.get(object.className());
+                if (factory == null)
+                    continue;
+                Entity entity = create(factory, object, layer, layerIndex, context);
+                if (entity == null)
+                    continue;
+                entity.setId(new EntityId(name, object.id()));
+                entity.setLayer(layerIndex);
+                entity.setGroup(group);
+                group.addEntity(entity);
+                byObject.put(object.id(), entity);
+                objects.add(object);
+            }
+        }
+
+        // Links among the entities of the group
+        for (int i = 0; i < objects.size(); ++i) {
+            MapProperties properties = objects.get(i).properties();
+            Entity entity = group.entities().get(i);
+            for (String property : properties.names()) {
+                if (properties.type(property) != EPropertyType.OBJECT)
+                    continue;
+                Entity target = byObject.get(properties.getObject(property, 0));
+                if (target != null)
+                    entity.setLink(property, target);
+            }
+        }
+
+        // Added together: every onAdded, then every onAwake
+        boolean wasPassing = passing;
+        passing = true;
+        try {
+            for (Entity entity : group.entities())
+                add(entity);
+        } finally {
+            passing = wasPassing;
+        }
+        if (!passing)
+            applyChanges();
+        return group;
+    }
+
+    private static Entity create(IEntityFactory factory, MapObject object, ObjectLayer layer, int layerIndex,
+                                 EntitySpawnContext context) {
+        context.set(object, layer, layerIndex);
+        try {
+            Entity entity = factory.create(object, context);
+            if (entity != null && entity.world() != null) {
+                Logger.Error(Logger.CATEGORY_ENTITIES, "The factory of " + object.className() + " gave " + entity
+                        + ", already in a world, for the object " + object.id() + " of " + context.group().name());
+                return null;
+            }
+            return entity;
+        } catch (RuntimeException e) {
+            Logger.Error(Logger.CATEGORY_ENTITIES, "The factory of " + object.className() + " threw for the object "
+                    + object.id() + " of " + context.group().name() + ": skipped", e);
+            return null;
+        }
+    }
+
+    /**
+     * Removes the entities of a group still in this world (their persistent state is kept); the entities made by
+     * the code stay.
+     *
+     * @throws IllegalArgumentException for a group of another world
+     */
+    public void removeGroup(EntityGroup group) {
+        Objects.requireNonNull(group, "group");
+        if (group.world() != this)
+            throw new IllegalArgumentException("The " + group + " belongs to the world " + group.world().name());
+        group.setRemoved();
+        boolean wasPassing = passing;
+        passing = true;
+        try {
+            for (Entity entity : group.entities())
+                remove(entity);
+        } finally {
+            passing = wasPassing;
+        }
+        if (!passing)
+            applyChanges();
     }
 
     // Passes
@@ -524,6 +667,8 @@ public final class EntityWorld {
                 entity.height()));
         if (!entity.name().isEmpty())
             byName.add(entity.name(), entity);
+        if (entity.id() != null)
+            byId.add(entity.id(), entity);
         for (int i = 0; i < trackedTypes.size(); ++i) {
             if (trackedTypes.get(i).isInstance(entity))
                 trackedLists.get(i).add(entity);
@@ -536,6 +681,8 @@ public final class EntityWorld {
         entity.setSpatialHandle(-1);
         if (!entity.name().isEmpty())
             byName.remove(entity.name(), entity);
+        if (entity.id() != null)
+            byId.remove(entity.id(), entity);
         for (int i = 0; i < trackedTypes.size(); ++i) {
             if (trackedTypes.get(i).isInstance(entity))
                 trackedLists.get(i).remove(entity);
@@ -552,6 +699,14 @@ public final class EntityWorld {
     /** The number of entities in the world. */
     public int size() {
         return entities.size();
+    }
+
+    /**
+     * The first entity added with this identifier, {@code null} for none (two groups of the same map share their
+     * identifiers: the first one added).
+     */
+    public Entity find(EntityId id) {
+        return id == null ? null : byId.first(id);
     }
 
     /** The first entity added of this name, {@code null} for none (an empty name finds nothing). */
