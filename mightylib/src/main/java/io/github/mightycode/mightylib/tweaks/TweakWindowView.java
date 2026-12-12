@@ -1,8 +1,11 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import io.github.mightycode.mightylib.main.DisplaySettings;
+import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowView;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 
 import static org.lwjgl.glfw.GLFW.glfwFocusWindow;
 
@@ -33,7 +36,10 @@ final class TweakWindowView extends WindowView {
 
         TweakWindowView view = new TweakWindowView(engine, state);
         state.setWindow(view);
+        // Resizable: the panel keeps its virtual size and the image follows the window
         WindowConfig config = new WindowConfig(TITLE).setSize(WIDTH, HEIGHT).setVirtualSize(WIDTH, HEIGHT)
+                .setDisplay(new DisplaySettings().setResizable(true)).setScaleMode(EScaleMode.FIT)
+                .setBorderColor(new Color4f(0.08f, 0.08f, 0.1f, 1f))
                 .setPersistent(true).setProjectInputs(false);
         try {
             engine.contexts().requireMainWindow().getContext().openWindow(config, view);

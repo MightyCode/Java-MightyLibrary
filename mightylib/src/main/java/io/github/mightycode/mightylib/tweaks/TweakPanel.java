@@ -328,9 +328,12 @@ final class TweakPanel {
         model.clampScroll(visibleNodes(), lastEntriesFitting());
         if (builtLayout != model.layout() || builtSplit != model.split())
             rebuild();
-        sync();
+        else
+            sync();
     }
 
+    // The lines made again, with their texts at once: new lines are blank until synchronized, which showed as a flicker
+    // while scrolling
     private void rebuild() {
         unloadLines();
         builtLayout = model.layout();
@@ -366,6 +369,7 @@ final class TweakPanel {
             entryLines.add(new EntryLine(row, top));
             top += rowHeight;
         }
+        sync();
     }
 
     // The texts and controls shown again from the values

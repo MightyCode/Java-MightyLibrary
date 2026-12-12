@@ -1,7 +1,7 @@
 // The tweaks of the engine in a browser: the same hierarchy | inspector as the debug window of the engine (command
 // tweak window). Everything goes through the commands of the engine (tweak tree, set, reset, press), posted to
 // /api/command; the changes come back by the events tweaks.changed and tweaks.tree (/api/events). The monitors of the
-// node shown are read again 5 times per second while the page is visible. The state of the page (node chosen,
+// node shown are read again 5 times per second while the page is visible (its values once per second). The state of the page (node chosen,
 // folds, search, split) is kept in the localStorage of the browser.
 'use strict';
 
@@ -9,6 +9,7 @@
     const STORAGE = 'mightylib.tweaks';
     const SECTIONS = ['@settings', '@objects'];
     const MONITOR_PERIOD = 200;
+    const VALUES_EVERY = 5;      // without monitors, the values are read every 5 periods
 
     const hierarchy = document.getElementById('hierarchy');
     const inspector = document.getElementById('inspector');
@@ -503,9 +504,14 @@
     }
 
     // The monitors of the node shown, while the page is visible
+    // The values too, at a slower pace when there is no monitor: a change the events did not tell (made in the game,
+    // or before the stream was open) is seen without any interaction with the page
+    let pollTicks = 0;
+
     async function pollMonitors() {
-        if (polling || document.visibilityState !== 'visible' || shownPath === null
-            || !hasMonitors(nodes.get(shownPath)))
+        if (polling || document.visibilityState !== 'visible' || shownPath === null)
+            return;
+        if (!hasMonitors(nodes.get(shownPath)) && ++pollTicks % VALUES_EVERY !== 0)
             return;
         polling = true;
         try {
