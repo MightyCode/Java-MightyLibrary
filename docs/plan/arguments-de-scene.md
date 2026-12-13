@@ -76,3 +76,25 @@ Nouvelle scène `SceneArguments2D` (ne modifie aucune scène existante), ajouté
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/arguments-de-scene`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : `scene <nom>` sans mot donne `new String[0]` (`SceneGenCom`).
+- Étape 2 : `scenes/SceneArguments` (public, `final`, immuable : `create()`, `required`, `optional`, `list()`, `size()`, `requiredCount()`, `usage()` ; classe imbriquée `Argument`), `SceneRegistry.Entry.arguments()` (`null` = texte libre) et `declare(…, arguments)`, surcharges `ScenesSection.register/replace(…, arguments)`, type délégant `utils/enginecommand/internal/SceneArgumentsType` (argument variadique `args` de `scene` : chaque mot lu par le type de sa place, gardé tel que tapé ; complétion par place), argument obligatoire manquant refusé par `SceneGenCom` avec l'usage de la scène, `arguments` dans le JSON (`scene`, changement, refus) et `args` dans celui du changement.
+- Étape 3 : scène de démo `SceneArguments2D` (`[lines] [scene]` : entier 1..9, nom d'une scène de la démo), inscrite dans `DemoScenes` avec sa syntaxe (`DemoScenes.Names`, `Description`).
+- Étape 4 : `architecture.md` (« Scènes »), `debug-tools.md` (commande `scene`), `current.md` (ligne supprimée), `later.md` (pages du manuel des scènes : arguments), `CLAUDE.md` (tests couverts, résumé de `current.md`) ; Historia : `documents/todo-jeu.md` (section « Arguments des scènes »), ligne « Commande `scene` sans arguments » supprimée de `documents/manques-moteur.md` (deux fichiers modifiés dans le dépôt du jeu, non commités).
+
+### Écarts au plan
+- Règles de déclaration ajoutées : obligatoires avant facultatifs, noms d'un mot et uniques, type d'un mot (`Arguments.text`/`commandLine` refusés), description exigée ; `SceneArguments.create()` seul = la scène n'accepte aucun mot (différent de `null` = texte libre).
+- Syntaxe de la scène de démo : `[lines] [scene]` (entier puis nom), et non « nom puis entier », pour que la vérification du plan `scene SceneArguments2D 3` soit valable.
+- Pas de page du manuel : aucune page des scènes n'existe ; la ligne « Pages du manuel des systèmes existants » de `later.md` cite les arguments.
+- Tests de la commande complète dans le kit (`SceneRunnerTest`, GL : la commande `scene` exige une fenêtre) ; la délégation est testée sans GL sur un arbre de syntaxe identique (`SceneArgumentsTypeTest`).
+
+### Vérifié
+- `mvn -o -q test` et `package` verts ; `python tools/manual.py build` vert (Javadoc avec doclint).
+- Tests ajoutés : `SceneArgumentsTest`, `SceneArgumentsTypeTest`, `EngineRegistryTest.replaceOfASceneReplacesItsArguments`, kit `SceneRunnerTest` (tableau vide, mots tels que tapés, refus sans changement, obligatoire manquant, JSON) ; test de fumée de `SceneArguments2D`.
+- En jeu : `python tools/scenario.py "scene SceneArguments2D 12" "scene SceneArguments2D 3 nothing" "scene SceneArguments2D 3 menuscene" wait-loaded "?scene" "input key hold D" "input scroll 3" "?camera"` : les deux premiers refusés (`<lines>`, `<scene>` nommés, usage de la scène), le troisième chargé, `arguments` dans le JSON, caméra déplacée, 0 erreur, 0 avertissement.
+
+### À vérifier à la main
+- Console (touche à gauche de 1) : `scene SceneArguments2D 3 menuscene` (trois lignes et la description du menu affichées), Tab après `scene SceneArguments2D 3 ` (noms des scènes proposés), `scene SceneArguments2D 12` (refus, la scène ne change pas).
+- Scène sans argument : `scene Scene2D` se lance comme avant.
