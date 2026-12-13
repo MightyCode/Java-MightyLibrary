@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputOr;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
@@ -25,6 +26,8 @@ import io.github.mightycode.mightylib.resources.models.ModelLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -39,7 +42,7 @@ import org.json.JSONObject;
 /**
  * What the demo adds to the engine, like a real game: the loaders it uses, its commands, its actions and axes with
  * their default bindings (in every window of the game, not in the detached console), its scenes (DemoScenes), a service
- * (TickCounterService, shown by EngineServices2D), and hooks on the life of the engine, counted and shown by the command
+ * (TickCounterService, shown by EngineServices2D), a function of Java for the scripts (demo.bounce, LuaScripts2D), and hooks on the life of the engine, counted and shown by the command
  * demo:lifecycle.
  */
 public class DemoPlugin implements IPlugin {
@@ -98,6 +101,13 @@ public class DemoPlugin implements IPlugin {
                 .requires(EngineServices.SOUND)
                 .after(EngineServices.CONSOLE);
         registry.services().register(ColorSpaceToggleService.KEY, ColorSpaceToggleService::new);
+
+        // A function of Java for the scripts (LuaScripts2D): demo.bounce(index), counted by a service of the demo
+        registry.services().register(BounceCounterService.KEY, engine -> new BounceCounterService());
+        registry.scripting().module(NAMESPACE).function("bounce",
+                ScriptSignature.of("Tells the demo that a square of LuaScripts2D starts a new turn")
+                        .argument("index", EScriptType.INTEGER),
+                call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
         registerLifecycle(registry);
     }
 
