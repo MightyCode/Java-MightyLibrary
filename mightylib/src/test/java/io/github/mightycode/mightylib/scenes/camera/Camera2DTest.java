@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scenes.camera;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Matrix4f;
@@ -285,6 +286,58 @@ class Camera2DTest {
         camera.setPos(12.5f, -3f);
         assertVector(new Vector2f(12.5f, -3f), camera.getCamPosCopy());
         assertEquals(version + 1, camera.getView().version());
+    }
+
+    @Test
+    void worldToScreenIsInPixelsFromTheTopLeftThroughThePixelsPerUnit() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(1f, 2f));
+        camera.setPixelsPerUnit(16f);
+        assertVector(new Vector2f(32f, 0f), camera.worldToScreen(3f, 2f, new Vector2f()));
+
+        camera.setZoomReference(EDirection.LeftUp);
+        camera.setZoomLevel(2f);
+        assertVector(new Vector2f(64f, 32f), camera.worldToScreen(3f, 3f, new Vector2f()));
+    }
+
+    @Test
+    void screenToWorldIsTheInverseOfWorldToScreenAndAgreesWithTransformPosition()
+            throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(-7f, 12f));
+        camera.setPixelsPerUnit(16f);
+        camera.setZoomLevel(new Vector2f(2f, 3f));
+        camera.setRotation(0.7f);
+
+        Vector2f screen = camera.worldToScreen(5.5f, -3.25f, new Vector2f());
+        assertVector(new Vector2f(5.5f, -3.25f), camera.screenToWorld(screen.x, screen.y, new Vector2f()));
+        assertVector(camera.transformPosition(new Vector2f(130f, 410f)),
+                camera.screenToWorld(130f, 410f, new Vector2f()));
+    }
+
+    @Test
+    void anInvertedViewKeepsTheScreenFromTheTopLeft() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(), true);
+        assertVector(new Vector2f(10f, 480f), camera.worldToScreen(10f, 20f, new Vector2f()));
+        assertVector(new Vector2f(10f, 20f), camera.screenToWorld(10f, 480f, new Vector2f()));
+    }
+
+    @Test
+    void worldToScreenFollowsTheRoundedView() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(0.3f, 0.6f));
+        camera.setPixelSnap(EPixelSnap.ON);
+        assertVector(new Vector2f(10f, -1f), camera.worldToScreen(10f, 0f, new Vector2f()));
+    }
+
+    @Test
+    void theConversionsAllocateNothing() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(3f, 4f));
+        camera.setRotation(0.3f);
+        Vector2f out = new Vector2f();
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                camera.worldToScreen(i, -i, out);
+                camera.screenToWorld(out.x, out.y, out);
+            }
+        }, 1000);
     }
 
     private static void assertMatrix(Matrix4f expected, Matrix4f actual) {
