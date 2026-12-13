@@ -44,9 +44,10 @@ public final class OffscreenIndicator2D {
      * Places the indicator of this box of the world (units of the camera, min and max in any order). The box is
      * taken on the screen as the box of its 4 corners (exact without rotation, cautious with one). Returns true when
      * it is entirely out of the view (touching an edge is in view); direction is then the side or the corner of the
-     * screen it is beyond, None otherwise. The point is always the center of the box on the screen brought into the
-     * view inset by the margins, rounded to the pixel: along an edge at the height or abscissa of the box when one
-     * side is passed, at a corner when two are. A box with a non finite coordinate is not located (false, None).
+     * screen it is beyond, None otherwise. The point is the center of the box on the screen brought into the view
+     * inset by the margins, rounded to the pixel, in view or not: along an edge at the height or abscissa of the box
+     * when one side is passed, at a corner when two are. A box with a non finite coordinate is not located (false,
+     * None) and keeps the point of the previous locate.
      */
     public boolean locate(Camera2D camera, float minX, float minY, float maxX, float maxY) {
         direction = EDirection.None;

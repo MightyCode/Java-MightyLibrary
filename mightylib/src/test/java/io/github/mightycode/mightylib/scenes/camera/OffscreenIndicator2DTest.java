@@ -130,6 +130,9 @@ class OffscreenIndicator2DTest {
         assertLocated(EDirection.Right, 472, 120, 500, 100, 520, 140);
         assertInView(Float.NaN, 0, 10, 10);
         assertInView(0, 0, Float.POSITIVE_INFINITY, 10);
+        // The point of the previous locate is kept
+        assertEquals(472, indicator.x());
+        assertEquals(120, indicator.y());
     }
 
     @Test
