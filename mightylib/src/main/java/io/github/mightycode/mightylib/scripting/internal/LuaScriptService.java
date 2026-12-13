@@ -16,6 +16,9 @@ import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.ScriptSymbols;
+import io.github.mightycode.mightylib.tweaks.IntTweak;
+import io.github.mightycode.mightylib.tweaks.TweakGroup;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
@@ -47,9 +50,22 @@ import java.util.Objects;
  * inside a function of Java called by a script that a function of Java of the level 1 called... Each level has its
  * floor on the stack (what its calls never remove), its call frames, and its serial, which tells a frame that its
  * call is over.
+ *
+ * A script that never ends is stopped by its budget: Lua calls the function "tick" every HOOK_INTERVAL instructions
+ * (a count hook, set by the kernel function "budget"), which counts them since the last call of the level 0 and
+ * raises a Lua error above the budget (the tweakable value scripting.budget). The pcall of the sandbox raises that
+ * error again: a script cannot swallow it.
  */
 public final class LuaScriptService implements IScriptService {
     public static final String LANGUAGE = "Lua 5.4";
+    // The group of the tweakable values of the service, and its values
+    public static final String TWEAKS = "scripting";
+    public static final String BUDGET_TWEAK = "budget";
+    // Instructions of Lua per call from Java: about one second of a script that does nothing else
+    public static final int DEFAULT_BUDGET = 100_000_000;
+    // Instructions between two counts: the budget is exact to that number
+    private static final int HOOK_INTERVAL = 100_000;
+    private static final int MIN_HOOK_INTERVAL = 100;
     // In the source of the engine and outside of scripts/: no require reaches it
     public static final String PRELUDE_PATH = "scripting/prelude.lua";
 
@@ -82,6 +98,7 @@ public final class LuaScriptService implements IScriptService {
     private final int eval;
     private final int memory;
     private final int collect;
+    private final int applyBudget;
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
@@ -101,6 +118,15 @@ public final class LuaScriptService implements IScriptService {
     private int liveReferences;
     // The message of the last call that failed
     private String lastError;
+
+    private final TweakGroup tweaks;
+    private final IntTweak budgetTweak;
+    // Set by the tweak on the thread that changes it: the budget is read again at the next call of the level 0
+    private volatile boolean budgetStale = true;
+    // Instructions per call of the level 0, 0 for no limit; counted by steps of `interval`
+    private long budget;
+    private int interval;
+    private long used;
 
     /**
      * The service of an engine, its prelude read from the source of the engine alone: a source above (the game, a
@@ -155,12 +181,19 @@ public final class LuaScriptService implements IScriptService {
             created.newTable();
             // Both are called by a Lua function of the prelude, itself called by the script
             pushHost(created, "print", ScriptSignature.of("One line of the log").argument("line", EScriptType.STRING),
-                    call -> Logger.Info(Logger.CATEGORY_SCRIPTS, call.string(0)));
+                    call -> Logger.Info(Logger.CATEGORY_SCRIPTS, call.string(0)), true);
             created.setField(-2, "print");
             pushHost(created, "intern", ScriptSignature.of("The integer of a name")
                             .argument("name", EScriptType.STRING).returns("symbol", EScriptType.INTEGER),
-                    call -> call.result((long) symbols.of(call.string(0))));
+                    call -> call.result((long) symbols.of(call.string(0))), true);
             created.setField(-2, "intern");
+            // Called by Lua itself in the middle of the script that runs: its error has the line of that script
+            pushHost(created, "tick", ScriptSignature.of("Counts the instructions of the script"), call -> tick(),
+                    false);
+            created.setField(-2, "tick");
+            pushHost(created, "exhausted", ScriptSignature.of("True once the budget is used up")
+                    .returns("exhausted", EScriptType.BOOLEAN), call -> call.result(isExhausted()), true);
+            created.setField(-2, "exhausted");
             created.pCall(1, 1);
 
             handler = kernelFunction("handler");
@@ -169,6 +202,7 @@ public final class LuaScriptService implements IScriptService {
             eval = kernelFunction("eval");
             memory = kernelFunction("memory");
             collect = kernelFunction("collect");
+            applyBudget = kernelFunction("budget");
             for (HostModule module : this.modules)
                 install(created, module);
             created.setTop(0);
@@ -179,6 +213,13 @@ public final class LuaScriptService implements IScriptService {
             created.close();
             throw e;
         }
+
+        // Listed by the engine of the thread, when there is one
+        tweaks = Tweaks.group(TWEAKS);
+        budgetTweak = tweaks.intValue(BUDGET_TWEAK, DEFAULT_BUDGET).range(0, Integer.MAX_VALUE)
+                .describe("Instructions of Lua a call of a script may run before it is stopped (a script that never "
+                        + "ends), 0 for no limit; taken at the next call")
+                .onChange(() -> budgetStale = true);
     }
 
     private static String NativesHint() {
@@ -190,13 +231,11 @@ public final class LuaScriptService implements IScriptService {
         return hint;
     }
 
-    // A function of the engine for the prelude, pushed on the stack: called by a Lua function of the prelude
-    private void pushHost(Lua created, String name, ScriptSignature signature, IHostFunction body) {
-        push(created, new HostFunction("host", name, signature, body, Identifier.ENGINE_NAMESPACE), true);
-    }
-
-    private void push(Lua created, HostFunction function, boolean behindLua) {
-        Binding binding = new Binding(function, behindLua);
+    // A function of the engine for the prelude, pushed on the stack
+    private void pushHost(Lua created, String name, ScriptSignature signature, IHostFunction body,
+                          boolean behindLua) {
+        Binding binding = new Binding(new HostFunction("host", name, signature, body, Identifier.ENGINE_NAMESPACE),
+                behindLua, false);
         created.push((JFunction) caller -> hostCall(binding));
     }
 
@@ -215,7 +254,8 @@ public final class LuaScriptService implements IScriptService {
                 created.pushNil();
             else
                 created.push(wrapper);
-            push(created, function, wrapper != null);
+            Binding binding = new Binding(function, wrapper != null, true);
+            created.push((JFunction) caller -> hostCall(binding));
             created.pCall(4, 0);
         }
     }
@@ -339,6 +379,44 @@ public final class LuaScriptService implements IScriptService {
         return modules;
     }
 
+    // The tweakable value scripting.budget of this service
+    public IntTweak budgetTweak() {
+        return budgetTweak;
+    }
+
+    // Called by Lua every `interval` instructions
+    private void tick() {
+        used += interval;
+        if (isExhausted())
+            throw new ScriptException(tooLong());
+    }
+
+    private String tooLong() {
+        return "script ran too long (budget of " + budget + " instructions, " + tweaks.name() + "." + BUDGET_TWEAK
+                + ")";
+    }
+
+    // True from the count that passes the budget to the next call of the level 0: every script that still runs is
+    // stopped at its next count
+    private boolean isExhausted() {
+        return budget > 0 && used >= budget;
+    }
+
+    // The stack holds the handler only
+    private void readBudget() {
+        budgetStale = false;
+        budget = Math.max(0, budgetTweak.get());
+        // A small budget (a test) is counted in four steps, of 100 instructions at least: the message handler of an
+        // error runs fewer than that between two counts
+        interval = budget == 0 ? 0 : (int) Math.min(HOOK_INTERVAL, Math.max(MIN_HOOK_INTERVAL, budget / 4));
+        natives.luaJ_rawgeti(state, registry, applyBudget);
+        natives.lua_pushinteger(state, interval);
+        if (natives.lua_pcall(state, 1, 0, 1) != 0) {
+            Logger.Error(Logger.CATEGORY_SCRIPTS, "The budget of the scripts cannot be set: " + text(-1));
+            natives.lua_settop(state, 1);
+        }
+    }
+
     // Closes the state: after the resources, which released their references
     @Override
     public void terminate() {
@@ -348,6 +426,7 @@ public final class LuaScriptService implements IScriptService {
         checkThread();
         if (liveReferences > 0)
             Logger.Debug(Logger.CATEGORY_SCRIPTS, liveReferences + " script reference(s) not released at the end");
+        tweaks.close();
         lua.close();
         lua = null;
     }
@@ -375,8 +454,13 @@ public final class LuaScriptService implements IScriptService {
             natives.lua_settop(state, floor);
             dirty = false;
         }
-        if (hostDepth == 0)
+        if (hostDepth == 0) {
+            // A new call from Java: its own budget
+            used = 0;
+            if (budgetStale)
+                readBudget();
             return 1;
+        }
 
         // Inside a function of Java called by Lua: the stack is its own, the handler goes above its arguments
         if (floor == UNKNOWN_FLOOR)
@@ -447,8 +531,11 @@ public final class LuaScriptService implements IScriptService {
         final boolean[] optionalResults;
         // The level of the script that called, seen from the function of Java (0): 1, or 2 behind a Lua function
         final int callerLevel;
+        // A function of a module of the registry, not one of the service for its prelude
+        final boolean registered;
 
-        Binding(HostFunction function, boolean behindLua) {
+        Binding(HostFunction function, boolean behindLua, boolean registered) {
+            this.registered = registered;
             name = function.qualifiedName();
             body = function.body();
             arguments = function.signature().arguments();
@@ -487,6 +574,10 @@ public final class LuaScriptService implements IScriptService {
         frame.given = 0;
         try {
             binding.body.call(frame);
+            // A script the function called used up the budget: the one that called the function stops here, not at
+            // its next count
+            if (binding.registered && isExhausted())
+                return raise(binding.callerLevel, tooLong());
             return frame.pushResults();
         } catch (ScriptException e) {
             // The function refuses what the script gave: an error of the script, at the line that called

@@ -6,11 +6,12 @@ local host = ...
 local assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget, rawlen, rawset, select, setmetatable,
     tonumber, tostring, type, xpcall = assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget,
     rawlen, rawset, select, setmetatable, tonumber, tostring, type, xpcall
--- Kept by the engine, never given to a script: compiling code, the garbage collector, the stack of an error
-local compile, collect, traceback = load, collectgarbage, debug.traceback
+-- Kept by the engine, never given to a script: compiling code, the garbage collector, the stack of an error, the
+-- count of the instructions
+local compile, collect, traceback, sethook = load, collectgarbage, debug.traceback, debug.sethook
 local math, string, table, utf8 = math, string, table, utf8
 local format, concat = string.format, table.concat
-local host_print, host_intern = host.print, host.intern
+local host_print, host_intern, host_tick, host_exhausted = host.print, host.intern, host.tick, host.exhausted
 
 -- Nothing stays in the real globals (java, load, dofile, debug...): what a script may use is in `globals`
 local real_globals = _G
@@ -53,6 +54,27 @@ local globals = {
     math = readonly(math, "math"), string = readonly(string, "string"), table = readonly(table, "table"),
     utf8 = readonly(utf8, "utf8"),
 }
+
+-- A script that ran too long is stopped by an error (kernel.budget): no pcall of a script catches that one
+local function checked(ok, ...)
+    if not ok and host_exhausted() then
+        error((...), 0)
+    end
+    return ok, ...
+end
+
+function globals.pcall(called, ...)
+    return checked(pcall(called, ...))
+end
+
+function globals.xpcall(called, handler, ...)
+    return checked(xpcall(called, function(message)
+        if host_exhausted() then
+            return message
+        end
+        return handler(message)
+    end, ...))
+end
 
 function globals.rawset(target, key, value)
     if protected[target] then
@@ -113,6 +135,16 @@ local modules = {}
 
 local kernel = {}
 
+-- The instructions between two calls of host.tick, which counts them and raises the error of a script that ran too
+-- long, at the line that was running; 0: not counted
+function kernel.budget(interval)
+    if interval > 0 then
+        sethook(host_tick, "", interval)
+    else
+        sethook()
+    end
+end
+
 -- A module of functions of the engine: a global of the scripts, read-only
 function kernel.module(name)
     if rawget(globals, name) ~= nil then
@@ -137,6 +169,7 @@ function kernel.bind(module, name, source, fn)
 end
 
 -- The message handler of every call made by the engine: the message of the error, then the stack of the script
+-- (an error raised in here, the one of a script that ran too long, is handled by this function in its turn)
 function kernel.handler(message)
     if type(message) ~= "string" then
         local meta = getmetatable(message)

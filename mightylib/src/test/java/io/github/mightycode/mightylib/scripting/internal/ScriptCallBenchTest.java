@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
+import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
@@ -7,6 +8,7 @@ import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.extension.ExtendWith;
 import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
 import party.iroiro.luajava.LuaNatives;
@@ -29,14 +31,18 @@ import static io.github.mightycode.mightylib.scripting.internal.ScriptTesting.Lo
  * Only with -Dmightylib.bench=true: it measures, it checks nothing. One JSON line per case: ns per call (median of
  * the passes after a warm-up).
  *
- * Read on 2026-12-13 (development machine, JDK 21): Java to Lua 27 ns without argument, 66 ns with 3 arguments and 2
- * results; Lua to Java 136 ns for the bare call of LuaJava, 140 ns through the service without argument, 180 ns with
- * 2 numbers and a result, 215 ns with a number, an integer, a name and a result (262 ns bare, with a String
- * allocated). The same checks written in Lua (math.type, type per argument) cost 225 ns for the 2 numbers: a call
- * of a C function from Lua is dearer than a JNI call (about 6 ns), so only the names are handled in Lua.
- * A function read from its module at each call (test.add) costs 25 ns more than one kept in a local.
+ * Read on 2026-12-13 (development machine, JDK 21), the budget counted as in a game: Java to Lua 34 ns without
+ * argument, 74 ns with 3 arguments and 2 results; Lua to Java 137 ns for the bare call of LuaJava (not counted),
+ * 147 ns through the service without argument, 196 ns with 2 numbers and a result, 254 ns with a number, an integer,
+ * a name and a result (269 ns bare, with a String allocated). The same checks written in Lua (math.type, type per
+ * argument) cost 45 ns more for the 2 numbers: a call of a C function from Lua is dearer than a JNI call (about
+ * 6 ns), so only the names are handled in Lua. A function read from its module at each call (test.add) costs 20 ns
+ * more than one kept in a local.
+ * The count of the instructions (the budget) doubles the cost of the code of a script that calls nothing: 10.8 ns
+ * per turn of a small loop against 5.4 ns with the budget at 0; it adds 5 to 15 % to a call.
  */
 @EnabledIfSystemProperty(named = "mightylib.bench", matches = "true")
+@ExtendWith(BareEngineExtension.class)
 class ScriptCallBenchTest {
     private static final int PASSES = 31;
     private static final int CALLS = 20_000;
@@ -84,6 +90,22 @@ class ScriptCallBenchTest {
                         sum[0] += call.number(0) + call.integer(1);
                 }
             });
+        } finally {
+            service.terminate();
+        }
+    }
+
+    // What the count of the instructions costs to a script that calls nothing: one "call" is one turn of a loop
+    @Test
+    void aLoopOfAScriptWithAndWithoutItsBudget() {
+        LuaScriptService service = ScriptTesting.Open();
+        try {
+            IScriptFunction turns = Load(service, "return { run = function(count)\n"
+                    + "  local sum = 0\n  for index = 1, count do sum = sum + index % 7 end\n  return sum\nend }")
+                    .function("run");
+            bench("lua loop turn, budget counted", count -> loop(turns, count * 50));
+            service.budgetTweak().set(0);
+            bench("lua loop turn, no budget", count -> loop(turns, count * 50));
         } finally {
             service.terminate();
         }
