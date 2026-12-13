@@ -23,6 +23,7 @@ public final class Animator {
     private String currentAnimationName;
 
     private boolean animationChanged;
+    private IAnimationListener listener;
 
     // Its animations read the resources of the engine of the current view (the usual case)
     public Animator(){
@@ -106,6 +107,7 @@ public final class Animator {
     private Animation newAnimation(AnimationSetData set, String clip) {
         Animation animation = resources != null ? new Animation(resources) : new Animation();
         animation.init(set, clip);
+        animation.setListener(listener);
         return animation;
     }
 
@@ -127,24 +129,75 @@ public final class Animator {
     }
 
 
-    public void setCurrentAnimation(String name, boolean resetOldAnimation){
+    /**
+     * Plays the animation of this name: one that is not the current one starts from its start, the current one goes
+     * on. An animator of a set finds a clip of the set by its name the first time. An unknown name is an ERROR that
+     * changes nothing.
+     */
+    public void play(String name){
+        play(name, false);
+    }
+
+    /** {@link #play(String)}; restart: the current animation starts again too. */
+    public void play(String name, boolean restart){
+        Animation animation = find(name);
+        if (animation == null)
+            return;
+
+        if (animation != currentAnimation || restart)
+            animation.restart();
+        if (animation != currentAnimation) {
+            currentAnimation = animation;
+            currentAnimationName = name;
+            animationChanged = true;
+        }
+    }
+
+    /**
+     * Plays the animation of this name from its start for this time at speed 1 ({@link Animation#playFor}).
+     * @throws IllegalArgumentException if the seconds are not &gt; 0
+     */
+    public void playFor(String name, float seconds){
+        Animation animation = find(name);
+        if (animation == null)
+            return;
+
+        play(name, true);
+        animation.playFor(seconds);
+    }
+
+    private Animation find(String name) {
         Animation animation = animations.get(name);
         // A clip of the set of the animator, asked for the first time
-        if (animation == null && set != null) {
-            animation = newAnimation(set, name);
-            animations.put(name, animation);
+        if (animation == null && set != null && name != null) {
+            AnimationSetData usable = usableSet();
+            if (usable == null || usable.clip(name) != null || !usable.isLoaded()) {
+                animation = newAnimation(set, name);
+                animations.put(name, animation);
+            }
         }
-        if (animation == null) {
+        if (animation == null)
             Logger.Error(Logger.CATEGORY_ENGINE, "No animation named " + name);
-            return;
-        }
 
-        if (resetOldAnimation)
-            currentAnimation.restart();
+        return animation;
+    }
 
-        currentAnimation = animation;
-        currentAnimationName = name;
-        animationChanged = true;
+    // The set of the animator if loaded, null while it loads (its clips are not known yet)
+    private AnimationSetData usableSet() {
+        return set.isLoaded() ? set : null;
+    }
+
+    /** Told of the events and ends of every animation of the animator, those added later included (null: nobody). */
+    public void setListener(IAnimationListener listener){
+        this.listener = listener;
+        for (Animation animation : animations.values())
+            animation.setListener(listener);
+        if (currentAnimation != null)
+            currentAnimation.setListener(listener);
+    }
+
+    public IAnimationListener getListener(){
+        return listener;
     }
 
 

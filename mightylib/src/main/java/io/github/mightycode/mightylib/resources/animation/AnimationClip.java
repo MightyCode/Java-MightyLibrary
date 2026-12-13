@@ -23,6 +23,13 @@ public final class AnimationClip {
     private final float duration;
     private final String[] pointNames;
     private final String[] boxNames;
+    // One turn: the frame of each step, the time of the turn at its start, the duration of the turn
+    private final int[] turnFrames;
+    private final float[] turnStarts;
+    private final float turnDuration;
+    // A clip that ends: its steps (the turns, then the first step again for a ping-pong) and their duration
+    private final int stepCount;
+    private final float playDuration;
 
     private AnimationClip(String name, FrameData[] frames, EAnimationDirection direction, int repeat,
                           String[] pointNames, String[] boxNames) {
@@ -37,6 +44,38 @@ public final class AnimationClip {
         for (FrameData frame : frames)
             total += frame.duration();
         this.duration = total;
+
+        turnFrames = TurnFrames(frames.length, direction);
+        turnStarts = new float[turnFrames.length];
+        float time = 0f;
+        for (int step = 0; step < turnFrames.length; ++step) {
+            turnStarts[step] = time;
+            time += frames[turnFrames[step]].duration();
+        }
+        turnDuration = time;
+
+        // A ping-pong ends where it started: the first frame of a turn after the last turn
+        boolean pingPong = direction == EAnimationDirection.PING_PONG
+                || direction == EAnimationDirection.PING_PONG_REVERSE;
+        boolean back = pingPong && frames.length > 1;
+        stepCount = repeat == 0 ? -1 : repeat * turnFrames.length + (back ? 1 : 0);
+        playDuration = repeat == 0 ? turnDuration
+                : repeat * turnDuration + (back ? frames[turnFrames[0]].duration() : 0f);
+    }
+
+    // The frames of one turn in this direction: a ping-pong never plays the frame of an end twice in a row
+    private static int[] TurnFrames(int count, EAnimationDirection direction) {
+        int length = (direction == EAnimationDirection.PING_PONG || direction == EAnimationDirection.PING_PONG_REVERSE)
+                && count > 1 ? 2 * count - 2 : count;
+        int[] steps = new int[length];
+        for (int step = 0; step < length; ++step) {
+            int forward = step < count ? step : 2 * count - 2 - step;
+            boolean reverse = direction == EAnimationDirection.REVERSE
+                    || direction == EAnimationDirection.PING_PONG_REVERSE;
+            steps[step] = reverse ? count - 1 - forward : forward;
+        }
+
+        return steps;
     }
 
     /** A builder of a clip of this name. */
@@ -74,6 +113,39 @@ public final class AnimationClip {
     /** Sum of the durations of its frames, seconds (one way: a turn of a ping-pong plays most frames twice). */
     public float duration() {
         return duration;
+    }
+
+    /**
+     * Seconds of a play of the clip at speed 1: its turns (and the frame back to the start of a ping-pong), or one
+     * turn for a clip that loops. The unit of {@link Animation#progress()}.
+     */
+    public float playDuration() {
+        return playDuration;
+    }
+
+    /** Number of steps of one turn: the frames once, or the way there and back of a ping-pong. */
+    public int turnLength() {
+        return turnFrames.length;
+    }
+
+    /** The frame shown at this step of a turn (from 0). */
+    public int turnFrame(int step) {
+        return turnFrames[step];
+    }
+
+    // The time of a turn at the start of this step, seconds
+    float turnStart(int step) {
+        return turnStarts[step];
+    }
+
+    // Seconds of one turn
+    float turnDuration() {
+        return turnDuration;
+    }
+
+    // Steps of a play of a clip that ends; -1 for a clip that loops
+    int stepCount() {
+        return stepCount;
     }
 
     /** Number of names of points of the clip (the frames have some of them). */

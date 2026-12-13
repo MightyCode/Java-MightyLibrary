@@ -60,7 +60,7 @@ class AnimatorTest {
         Animation first = animator.getCurrentAnimation();
 
         animator.add(WALK, resources.set(), RUN);
-        animator.setCurrentAnimation(WALK, false);
+        animator.play(WALK);
         assertSame(first, animator.getCurrentAnimation());
         assertEquals(WALK, animator.getCurrentAnimation().clipPlayed().name());
     }
@@ -72,7 +72,7 @@ class AnimatorTest {
         animator.update(FIRST);
         assertEquals(1, walk.getCurrentFrame());
 
-        animator.setCurrentAnimation(RUN, false);
+        animator.play(RUN);
         Animation run = animator.getCurrentAnimation();
         animator.update(SECOND);
         assertEquals(1, run.getCurrentFrame());
@@ -80,26 +80,70 @@ class AnimatorTest {
     }
 
     @Test
-    void changingWithResetRestartsTheOldAnimation() {
+    void anotherAnimationStartsFromItsStart() {
+        addBoth();
+        animator.play(RUN);
+        animator.update(SECOND);
+        assertEquals(1, animator.getCurrentAnimation().getCurrentFrame());
+
+        animator.play(WALK);
+        animator.play(RUN);
+        assertEquals(RUN, animator.getCurrentName());
+        assertEquals(0, animator.getCurrentAnimation().getCurrentFrame());
+    }
+
+    @Test
+    void theCurrentAnimationGoesOnUnlessRestarted() {
         addBoth();
         Animation walk = animator.getCurrentAnimation();
         animator.update(FIRST);
+        animator.lateUpdate();
 
-        animator.setCurrentAnimation(RUN, true);
-        assertEquals(RUN, animator.getCurrentName());
+        animator.play(WALK);
+        assertSame(walk, animator.getCurrentAnimation());
+        assertEquals(1, walk.getCurrentFrame());
+        assertFalse(animator.animationChanged());
+
+        animator.play(WALK, true);
         assertEquals(0, walk.getCurrentFrame());
     }
 
     @Test
-    void changingWithoutResetKeepsTheOldAnimationWhereItWas() {
+    void playForRestartsTheAnimationForThatTime() {
         addBoth();
-        Animation walk = animator.getCurrentAnimation();
-        animator.update(FIRST);
+        animator.play(RUN);
+        animator.update(SECOND);
 
-        animator.setCurrentAnimation(RUN, false);
-        animator.setCurrentAnimation(WALK, false);
-        assertSame(walk, animator.getCurrentAnimation());
-        assertEquals(1, walk.getCurrentFrame());
+        // Run: one turn of 1 s played in 4 s
+        animator.playFor(RUN, 4f);
+        assertEquals(0, animator.getCurrentAnimation().getCurrentFrame());
+        animator.update(1.5f);
+        assertEquals(0, animator.getCurrentAnimation().getCurrentFrame());
+        animator.update(0.5f);
+        assertEquals(1, animator.getCurrentAnimation().getCurrentFrame());
+    }
+
+    @Test
+    void theListenerOfTheAnimatorHearsEveryAnimation() {
+        addBoth();
+        int[] ends = new int[1];
+        animator.setListener(new IAnimationListener() {
+            @Override
+            public void onAnimationEvent(Animation animation, String event, int frame) {
+                // No event in these clips
+            }
+
+            @Override
+            public void onAnimationEnd(Animation animation) {
+                ++ends[0];
+            }
+        });
+        animator.update(WALK_TIME);
+        assertEquals(1, ends[0]);
+        assertSame(animator.getListener(), animator.getCurrentAnimation().getListener());
+
+        animator.play(RUN);
+        assertSame(animator.getListener(), animator.getCurrentAnimation().getListener());
     }
 
     @Test
@@ -108,7 +152,7 @@ class AnimatorTest {
         animator.lateUpdate();
         Animation walk = animator.getCurrentAnimation();
 
-        animator.setCurrentAnimation("jump", true);
+        animator.play("jump", true);
         assertSame(walk, animator.getCurrentAnimation());
         assertEquals(WALK, animator.getCurrentName());
         assertFalse(animator.animationChanged());
@@ -120,7 +164,7 @@ class AnimatorTest {
         animator.lateUpdate();
         assertFalse(animator.animationChanged());
 
-        animator.setCurrentAnimation(RUN, false);
+        animator.play(RUN);
         assertTrue(animator.animationChanged());
         animator.lateUpdate();
         assertFalse(animator.animationChanged());
@@ -133,7 +177,7 @@ class AnimatorTest {
         assertTrue(animator.isCurrentAnimationFinished());
 
         // A loop never ends
-        animator.setCurrentAnimation(RUN, false);
+        animator.play(RUN);
         animator.update(10);
         assertFalse(animator.isCurrentAnimationFinished());
     }
@@ -148,7 +192,7 @@ class AnimatorTest {
 
         animator.setAllAnimationSpeed(3);
         assertEquals(3f, animator.getCurrentAnimationSpeed());
-        animator.setCurrentAnimation(RUN, false);
+        animator.play(RUN);
         assertEquals(3f, animator.getCurrentAnimationSpeed());
     }
 
@@ -168,7 +212,7 @@ class AnimatorTest {
         assertFalse(animator.isFrameChanged());
 
         // Back to the first frame of a loop: a change
-        animator.setCurrentAnimation(RUN, false);
+        animator.play(RUN);
         animator.update(SECOND);
         animator.lateUpdate();
         animator.update(SECOND);
@@ -183,7 +227,7 @@ class AnimatorTest {
 
         assertNull(animator.getCurrentAnimation());
         assertNull(animator.getCurrentName());
-        animator.setCurrentAnimation(WALK, false);
+        animator.play(WALK);
         assertNull(animator.getCurrentAnimation());
     }
 
@@ -193,9 +237,13 @@ class AnimatorTest {
         Animator ofSet = new Animator(resources.resources(), resources.set());
         assertEquals(WALK, ofSet.getCurrentName());
 
-        ofSet.setCurrentAnimation(RUN, false);
+        ofSet.play(RUN);
         assertEquals(RUN, ofSet.getCurrentName());
         assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
         assertTrue(ofSet.animationChanged());
+
+        // A name the loaded set has not: nothing changes
+        ofSet.play("jump");
+        assertEquals(RUN, ofSet.getCurrentName());
     }
 }

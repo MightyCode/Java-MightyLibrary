@@ -46,6 +46,11 @@ final class AnimationResources {
     }
 
     static AnimationResources create(Path folder) throws IOException {
+        return create(folder, "");
+    }
+
+    // With more clips in the set: "name": {...} separated by commas, written in the object of the clips
+    static AnimationResources create(Path folder, String moreClips) throws IOException {
         MainThreadTestAccess.setCurrentAsMain();
         WorkersTestAccess.ensureThreads(2);
 
@@ -61,7 +66,8 @@ final class AnimationResources {
                 + "\"" + WALK + "\": {\"repeat\": 1, \"frames\": " + walkFrames + "},"
                 + "\"" + WALK_LOOP + "\": {\"frames\": " + walkFrames + "},"
                 + "\"" + RUN + "\": {\"frames\": [{\"rect\": [0, 8, 8, 8], \"duration\": 0.5},"
-                + "{\"rect\": [8, 8, 8, 8], \"duration\": 0.5}]}}}");
+                + "{\"rect\": [8, 8, 8, 8], \"duration\": 0.5}]}"
+                + (moreClips.isEmpty() ? "" : "," + moreClips) + "}}");
         // The first batch and that of the engine are empty: only the fallbacks at first
         write(folder.resolve("batchs/start.batch"), "{\"batchs\":[]}");
         write(folder.resolve("batchs/" + EngineResources.ENGINE_BATCH + ".batch"), "{\"batchs\":[]}");
