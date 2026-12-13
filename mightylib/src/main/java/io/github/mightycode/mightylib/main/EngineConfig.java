@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
+import io.github.mightycode.mightylib.inputs.text.CommandLineEditor;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
@@ -81,6 +82,7 @@ public final class EngineConfig {
     private String defaultFont = EngineResources.DEFAULT_FONT;
     private String consoleFont = EngineResources.CONSOLE_FONT;
     private int consoleLogCapacity = ConsoleLog.DEFAULT_CAPACITY;
+    private int consoleHistorySize = CommandLineEditor.DEFAULT_HISTORY_SIZE;
     private boolean consoleLogsShown = true;
     private boolean consoleDataShown;
     private ELogLevel logLevel = Logger.DEFAULT_LEVEL;
@@ -413,6 +415,19 @@ public final class EngineConfig {
     }
 
     /**
+     * The most lines the history of the in-game console keeps (1000 by default): the lines typed in the console, recalled
+     * by up and down, kept between the sessions in {@code console-history.txt} of the player folder. 0 keeps no history,
+     * neither in memory nor in the file (an existing file is left as it is).
+     * @throws IllegalArgumentException if the size is negative
+     */
+    public EngineConfig setConsoleHistorySize(int consoleHistorySize) {
+        if (consoleHistorySize < 0)
+            throw new IllegalArgumentException("Negative console history size: " + consoleHistorySize);
+        this.consoleHistorySize = consoleHistorySize;
+        return this;
+    }
+
+    /**
      * The program output (stdout, stderr) shown in the console at the start (true by default; seen in DEV only), the
      * command "console logs on|off" changes it. The option -Dmightylib.console.logs=shown|hidden overrides it.
      */
@@ -672,6 +687,8 @@ public final class EngineConfig {
     public String getDefaultFont() { return defaultFont; }
     public String getConsoleFont() { return consoleFont; }
     public int getConsoleLogCapacity() { return consoleLogCapacity; }
+    /** The most lines kept by the history of the console, 0 for none. */
+    public int getConsoleHistorySize() { return consoleHistorySize; }
 
     // The launch option wins; an unknown value keeps the configuration, with a line in the log
     public boolean isConsoleLogsShown() {

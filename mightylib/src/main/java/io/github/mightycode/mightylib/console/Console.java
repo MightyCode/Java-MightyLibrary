@@ -70,6 +70,8 @@ public final class Console implements IConsoleService {
     private final ICommandSource source;
     private final String fontName;
     private final CommandLineEditor editor;
+    // Where the history is kept between the sessions, null without history or player folder
+    private final ConsoleHistory history;
     private final ConsoleInput input;
     private final ClickCounter clickCounter = new ClickCounter();
 
@@ -103,7 +105,11 @@ public final class Console implements IConsoleService {
         this.commands = commands;
         this.source = ICommandSource.Named("game", commands::getSessionLevel);
         this.fontName = fontName;
-        this.editor = new CommandLineEditor();
+        int historySize = engine.config().getConsoleHistorySize();
+        this.editor = new CommandLineEditor(historySize);
+        this.history = ConsoleHistory.Of(historySize, engine.playerData());
+        if (history != null)
+            history.load(editor);
         this.input = new ConsoleInput(editor, line -> commands.complete(line, source),
                 new CompletionListing(log, this::bell));
     }
@@ -139,7 +145,7 @@ public final class Console implements IConsoleService {
 
     /**
      * State of the console for the developer (command console): mode, logs and data shown, scroll ("end", or the line at the
-     * bottom of the view and its rows hidden below), selection (null, or where it is).
+     * bottom of the view and its rows hidden below), selection (null, or where it is), text of the command line.
      */
     @Override
     public JSONObject stateJson() {
@@ -162,6 +168,7 @@ public final class Console implements IConsoleService {
                     .put("start", editor.selectionStart()).put("end", editor.selectionEnd()));
         else
             json.put("selection", JSONObject.NULL);
+        json.put("input", editor.getText());
 
         return json;
     }
@@ -428,6 +435,8 @@ public final class Console implements IConsoleService {
                 case SUBMIT: {
                     // The answer reaches the log through CommandEcho, not through the returned future
                     CompletableFuture<CommandResult> ignored = commands.submit(request.getLine(), source);
+                    if (history != null)
+                        history.save(editor);
                     break;
                 }
                 case CLOSE:
