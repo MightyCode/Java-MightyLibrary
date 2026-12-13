@@ -1,0 +1,73 @@
+package io.github.mightycode.mightylib.scripting.internal;
+
+import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
+// What the tests of the Lua service share: a service without engine, the log of an action
+final class ScriptTesting {
+    private ScriptTesting() {}
+
+    // The prelude of the engine, read where the source of the engine reads it
+    static byte[] Prelude() {
+        String path = "/assets/mightylib/" + LuaScriptService.PRELUDE_PATH;
+        try (InputStream input = LuaScriptService.class.getResourceAsStream(path)) {
+            assertNotNull(input, path);
+            return input.readAllBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    // A service owned by the calling thread, closed by the test (terminate)
+    static LuaScriptService Open() {
+        return new LuaScriptService(Prelude());
+    }
+
+    static byte[] Bytes(String source) {
+        return source.getBytes(StandardCharsets.UTF_8);
+    }
+
+    static IScriptRef Load(LuaScriptService service, String source) {
+        return service.load("scripts/test.lua", Bytes(source));
+    }
+
+    // The function "run" of the table the source returns
+    static IScriptFunction Run(LuaScriptService service, String source) {
+        IScriptFunction function = Load(service, source).function("run");
+        assertNotNull(function, "the source returns a table with a function run");
+        return function;
+    }
+
+    // What the action logs, nothing of it printed
+    static List<LogEntry> LogOf(Runnable action) {
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        try {
+            OutputCapture.of(() -> OutputCapture.errorsOf(action));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        return entries.stream().filter(entry -> Logger.CATEGORY_SCRIPTS.equals(entry.category()))
+                .collect(Collectors.toList());
+    }
+
+    static List<LogEntry> ErrorsOf(Runnable action) {
+        return LogOf(action).stream().filter(entry -> entry.level() == ELogLevel.ERROR).collect(Collectors.toList());
+    }
+}

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.console.IConsoleService;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.sounds.ISoundService;
 
 /**
@@ -24,6 +25,10 @@ public final class EngineServices {
     // Always registered: OpenAL, silent as fallback
     public static final ServiceKey<ISoundService> SOUND =
             ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "sound"), ISoundService.class);
+
+    // Always registered: Lua, a service that runs no script as fallback
+    public static final ServiceKey<IScriptService> SCRIPTING =
+            ServiceKey.of(Identifier.of(Identifier.ENGINE_NAMESPACE, "scripting"), IScriptService.class);
 
     // Only when the player has access to the commands (EngineConfig.setCommandAccess): test it with hasService
     public static final ServiceKey<IConsoleService> CONSOLE =

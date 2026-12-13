@@ -38,6 +38,7 @@ public final class Logger {
     public static final String CATEGORY_NETWORK = "network";
     public static final String CATEGORY_TWEAKS = "tweaks";
     public static final String CATEGORY_ENTITIES = "entities";
+    public static final String CATEGORY_SCRIPTS = "scripts";
 
     /** Global threshold of a new engine ({@link EngineLog#resetLevels}), and of the messages when no engine runs. */
     public static final ELogLevel DEFAULT_LEVEL = ELogLevel.INFO;

@@ -12,6 +12,10 @@ import io.github.mightycode.mightylib.resources.FakeLoader;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.scripting.NoScriptService;
+import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.sounds.SilentSoundService;
 import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -142,6 +147,47 @@ class HeadlessEngineTest {
         assertNotNull(started.scenes());
         // The console shows itself in a window: none
         assertNull(started.console());
+    }
+
+    @Test
+    void theScriptServiceIsCreatedAndClosedWithTheEngine(@TempDir Path resources) {
+        Engine started = start(resources);
+
+        IScriptService scripts = started.scripting();
+        assertTrue(scripts.available());
+        assertEquals("Lua 5.4", scripts.language());
+        assertEquals("2", scripts.eval("1 + 1"));
+        IScriptRef value = scripts.load("scripts/test.lua", "return {}".getBytes(StandardCharsets.UTF_8));
+        assertFalse(value.isReleased());
+
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        // The state is closed with the engine, its values with it
+        assertTrue(value.isReleased());
+        assertThrows(IllegalStateException.class, () -> scripts.eval("1"));
+    }
+
+    @Test
+    void noScriptRunsWithTheLaunchOptionOff(@TempDir Path resources) {
+        System.setProperty(EngineConfig.SCRIPTING_PROPERTY, "off");
+        try {
+            List<LogEntry> entries = problemsOf(() -> start(resources));
+            assertTrue(entries.stream().anyMatch(entry -> entry.level() == ELogLevel.INFO
+                    && Logger.CATEGORY_SCRIPTS.equals(entry.category())
+                    && entry.message().equals("mightylib.scripting=off: no script runs")), entries.toString());
+
+            IScriptService scripts = engine.scripting();
+            assertInstanceOf(NoScriptService.class, scripts);
+            assertFalse(scripts.available());
+            assertEquals("none", scripts.language());
+            // A script fails like a missing resource, with the reason
+            ScriptException refused = assertThrows(ScriptException.class,
+                    () -> scripts.load("scripts/lever.lua", new byte[0]));
+            assertEquals("scripts/lever.lua: no script runs in this engine (mightylib.scripting=off)",
+                    refused.getMessage());
+            assertThrows(ScriptException.class, () -> scripts.eval("1"));
+        } finally {
+            System.clearProperty(EngineConfig.SCRIPTING_PROPERTY);
+        }
     }
 
     @Test

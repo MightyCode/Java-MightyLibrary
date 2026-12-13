@@ -339,6 +339,8 @@ public final class EngineConfig {
     public static final String LOG_FILE_PROPERTY = "mightylib.logs.file";
     // silent: the silent sound service, whatever plugin provides the sound (see isSoundForcedSilent)
     public static final String SOUND_PROPERTY = "mightylib.sound";
+    // off: no script state, whatever plugin provides the scripts (see isScriptingOff)
+    public static final String SCRIPTING_PROPERTY = "mightylib.scripting";
 
     // Check OpenGL errors after each call (glGetError): helps to locate an error, but slows down rendering
     public EngineConfig setOpenGLErrorCheck(boolean openGLErrorCheck) {
@@ -856,6 +858,19 @@ public final class EngineConfig {
             return true;
 
         Logger.Warn(Logger.CATEGORY_CONFIG, SOUND_PROPERTY + " : unknown value ->" + property + "<-, expected silent");
+        return false;
+    }
+
+    // Launch option -Dmightylib.scripting=off: no script runs; another value is ignored, with a line in the log
+    public boolean isScriptingOff() {
+        String property = System.getProperty(SCRIPTING_PROPERTY);
+        if (property == null)
+            return false;
+
+        if (property.trim().equalsIgnoreCase("off"))
+            return true;
+
+        Logger.Warn(Logger.CATEGORY_CONFIG, SCRIPTING_PROPERTY + " : unknown value ->" + property + "<-, expected off");
         return false;
     }
 

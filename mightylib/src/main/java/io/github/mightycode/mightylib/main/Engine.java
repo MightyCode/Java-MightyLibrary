@@ -42,6 +42,7 @@ import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.RunningService;
@@ -395,6 +396,9 @@ public final class Engine implements IView {
 
     // The sound (service mightylib:sound)
     public ISoundService sound() { return service(EngineServices.SOUND); }
+
+    // The scripts (service mightylib:scripting)
+    public IScriptService scripting() { return service(EngineServices.SCRIPTING); }
 
     // The scenes of the main context
     public ISceneManager sceneManager() { return sceneManager; }
@@ -786,6 +790,10 @@ public final class Engine implements IView {
         } else if (config.isSoundForcedSilent()) {
             Logger.Info(Logger.CATEGORY_SOUND, EngineConfig.SOUND_PROPERTY + "=silent: no sound device");
             services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
+        }
+        if (config.isScriptingOff()) {
+            Logger.Info(Logger.CATEGORY_SCRIPTS, EngineConfig.SCRIPTING_PROPERTY + "=off: no script runs");
+            services.override(EngineServices.SCRIPTING, EnginePlugin.NoScripts(EngineConfig.SCRIPTING_PROPERTY + "=off"));
         }
         if (!services.create(this, registrations.services()))
             return ListError.SERVICE_FAIL;
