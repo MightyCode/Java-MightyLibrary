@@ -33,7 +33,7 @@ public final class SceneGenCom extends BaseCommand {
                 .then(argument("name", suggest(() -> scenes().completions()),
                         "A registered scene: its identifier (demo:scene2d) or its path alone when no other scene has"
                                 + " it (scene2d), case ignored")
-                        .executes("Change the scene", context -> changeScene(context.get("name"), new String[]{""}))
+                        .executes("Change the scene", context -> changeScene(context.get("name"), new String[0]))
                         .then(argument("args", word(), "Arguments given to the scene").variadic()
                                 .executes("Change the scene with arguments", context -> {
                                     List<String> sceneArgs = context.getList("args");

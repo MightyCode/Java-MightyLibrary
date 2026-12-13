@@ -59,6 +59,23 @@ class SceneRunnerTest {
         }
     }
 
+    // Keeps the arguments it was set with
+    public static final class ArgsScene extends Scene {
+        String[] initArgs;
+        String[] launchArgs;
+
+        @Override
+        public void init(String[] args) {
+            initArgs = args;
+        }
+
+        @Override
+        public void launch(String[] args) {
+            super.launch(args);
+            launchArgs = args;
+        }
+    }
+
     static final class Plugin implements IPlugin {
         @Override
         public String namespace() {
@@ -73,6 +90,8 @@ class SceneRunnerTest {
                     "Counts the frames where the right button is down");
             registry.scenes().register(Identifier.of("kitscenes", "context_scene"), ContextScene.class,
                     ContextScene::new, "Opens a second context and never closes it");
+            registry.scenes().register(Identifier.of("kitscenes", "args_scene"), ArgsScene.class, ArgsScene::new,
+                    "Keeps the arguments it was set with");
         }
     }
 
@@ -92,6 +111,24 @@ class SceneRunnerTest {
         DisplaySettings display = engine.engine().contexts().requireMainWindow().getWindow().getDisplay();
         assertEquals(EWindowMode.WINDOWED, display.getMode());
         assertFalse(display.isVsync());
+    }
+
+    @Test
+    void theSceneCommandWithoutArgumentsGivesAnEmptyArray(SceneRunner runner) {
+        assertTrue(runner.execute("scene args_scene").isSuccess());
+        runner.untilLoaded();
+        ArgsScene scene = assertInstanceOf(ArgsScene.class, runner.scene());
+        assertArrayEquals(new String[0], scene.initArgs);
+        assertArrayEquals(new String[0], scene.launchArgs);
+    }
+
+    @Test
+    void theSceneCommandGivesItsWordsAsTyped(SceneRunner runner) {
+        assertTrue(runner.execute("scene args_scene Sanctuary 01").isSuccess());
+        runner.untilLoaded();
+        ArgsScene scene = assertInstanceOf(ArgsScene.class, runner.scene());
+        assertArrayEquals(new String[]{"Sanctuary", "01"}, scene.initArgs);
+        assertArrayEquals(new String[]{"Sanctuary", "01"}, scene.launchArgs);
     }
 
     @Test
