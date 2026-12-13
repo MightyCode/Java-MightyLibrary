@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.main;
 
+import io.github.mightycode.mightylib.integrations.discord.DiscordPlugin;
 import io.github.mightycode.mightylib.main.*;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -21,6 +22,12 @@ public class Main {
     public static void main(String[] args) {
         System.exit(MainLoop.run(createConfig()));
     }
+
+    // The Discord application of the demo (Developer Portal of Discord, public): its name is shown on the profiles,
+    // its images are named by these keys (Rich Presence, Art Assets)
+    public static final String DISCORD_APPLICATION_ID = "1581765744063025174";
+    public static final String DISCORD_LARGE_IMAGE = "logo";
+    public static final String DISCORD_SMALL_IMAGE = "boss";
 
     // Test of the commands of a released game: RELEASE mode (no debug server), player access USER, cheats allowed
     private static final String RELEASE_PROPERTY = "demo.release";
@@ -60,6 +67,9 @@ public class Main {
                 // Set to true to locate an OpenGL error, it slows down rendering
                 .setOpenGLErrorCheck(false)
                 .addPlugin(new DemoPlugin())
+                // The presence on Discord (scene DiscordPresence2D); off under the test kit and with
+                // -Dmightylib.discord=off
+                .addPlugin(new DiscordPlugin(DISCORD_APPLICATION_ID))
                 //.setResourcesLoadingMethod(new Resources.AllResourcesMethod())
                 .setResourcesLoadingMethod(new Resources.BatchResourcesMethod("init"));
     }
