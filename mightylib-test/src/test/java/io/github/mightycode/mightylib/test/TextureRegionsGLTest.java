@@ -128,7 +128,7 @@ class TextureRegionsGLTest {
                     animation.init(animator);
                     animation.setHorizontalFlip(flip == 1).setVerticalFlip(flip == 1);
                     animation.setScale(new Vector2f(SCALE, SCALE));
-                    // The hot point (the top left corner) is mirrored by the flips: the bottom right corner
+                    // The origin (the top left corner) is mirrored by the flips: the bottom right corner
                     animation.setPosition(new Vector2f(left(flip) + flip * FRAME_WIDTH * SCALE,
                             TOP + flip * FRAME_HEIGHT * SCALE));
                     renderers.add(animation);
@@ -176,7 +176,7 @@ class TextureRegionsGLTest {
         return FIRST_X + draw * STEP_X;
     }
 
-    // An animation of the center frame of the sheet, its hot point at its top left corner
+    // An animation of the center frame of the sheet, its origin at its top left corner
     private static AnimationSetData centerFrame(String texture) {
         AnimationClip clip = AnimationClip.builder("frame")
                 .frame(FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT, 1f).build();

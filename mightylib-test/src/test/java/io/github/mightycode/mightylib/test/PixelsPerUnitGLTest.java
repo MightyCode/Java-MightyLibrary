@@ -79,7 +79,7 @@ class PixelsPerUnitGLTest {
         });
     }
 
-    // A sprite, an animation (frame and hot point) and the tiles of a map: the high resolution picture at 32 pixels
+    // A sprite, an animation (frame and origin) and the tiles of a map: the high resolution picture at 32 pixels
     // per unit is the low resolution one under a camera of 16 pixels per unit, in each mode of the batch
     @Test
     void aHighResolutionPictureAt32PixelsPerUnitIsTheLowResolutionOne(SceneRunner runner) {
@@ -162,7 +162,7 @@ class PixelsPerUnitGLTest {
         });
     }
 
-    // At the same places: a sprite of the whole texture, an animation of one frame (the whole texture, a hot point at
+    // At the same places: a sprite of the whole texture, an animation of one frame (the whole texture, an origin at
     // a quarter of it), the 2 x 2 tiles of a map that cut the texture, each scaled by 4
     private static List<Renderer> draws(Scene scene, Camera2D camera, String texture, AnimationSetData frames) {
         List<Renderer> renderers = new ArrayList<>();
@@ -193,9 +193,9 @@ class PixelsPerUnitGLTest {
         return renderers;
     }
 
-    // One frame: the whole texture of the given size, its hot point at hot pixels from its top left corner
-    private static AnimationSetData frames(String texture, int size, int hot) {
-        AnimationClip clip = AnimationClip.builder("frame").frame(0, 0, size, size, 1f).origin(hot, hot).build();
+    // One frame: the whole texture of the given size, its origin at origin pixels from its top left corner
+    private static AnimationSetData frames(String texture, int size, int origin) {
+        AnimationClip clip = AnimationClip.builder("frame").frame(0, 0, size, size, 1f).origin(origin, origin).build();
         AnimationSetData data = new AnimationSetData("units-" + texture, null).setContent(texture, List.of(clip));
         data.setPreloaded();
         return data;

@@ -174,7 +174,7 @@ public class PixelPerfect2D extends Scene {
                 camera.moveX(CAMERA_SPEED * delta);
             mapRenderer.update();
 
-            // The frame of the slime (28 x 30 pixels, its hot point at the bottom center), in units
+            // The frame of the slime (28 x 30 pixels, its origin at the bottom center), in units
             float width = 28 / PIXELS_PER_UNIT, height = 30 / PIXELS_PER_UNIT;
             debugDraw().rect(EDebugSpace.WORLD, slimePosition.x - width / 2, slimePosition.y - height, width, height,
                     ColorList.Red(), 1, DebugLifetimes.oneFrame());

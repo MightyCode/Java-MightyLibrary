@@ -127,7 +127,7 @@ class Animation2DBatchGLTest {
         return data;
     }
 
-    // Animation.setFrame and the frame read without allocation (size, hot point mirrored by the flips)
+    // Animation.setFrame and the frame read without allocation (size, origin mirrored by the flips)
     @Test
     void theFrameIsChosenAndReadInPlace(SceneRunner runner) {
         inScene(runner, scene -> {
@@ -207,7 +207,7 @@ class Animation2DBatchGLTest {
     }
 
     // A frame is in image pixels: under a camera of 16 pixels per unit, at a position in units, the same picture as
-    // under a camera of 1 pixel per unit at the position in pixels (size and hot point divided)
+    // under a camera of 1 pixel per unit at the position in pixels (size and origin divided)
     @Test
     void aFrameUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
         inScene(runner, scene -> {
