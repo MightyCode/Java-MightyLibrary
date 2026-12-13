@@ -70,6 +70,8 @@ class SceneArgumentsTypeTest {
         assertTrue(message.contains("<arrival>"), message);
         assertTrue(message.contains("->12<-"), message);
         assertTrue(message.contains("scene game:room <room> [arrival]"), message);
+        // The usage of the scene alone, not the one of the command after it
+        assertFalse(message.contains("Usage :"), message);
 
         message = refusal("room", "attic");
         assertTrue(message.contains("<room>"), message);
@@ -79,6 +81,7 @@ class SceneArgumentsTypeTest {
     void tooManyWords_AreRefused() {
         String message = refusal("room", "cave", "1", "more");
         assertTrue(message.contains("at most 2 arguments"), message);
+        assertFalse(message.contains("Usage :"), message);
         message = refusal("menu", "anything");
         assertTrue(message.contains("takes no argument"), message);
     }

@@ -45,7 +45,7 @@ public final class SceneArgumentsType implements ArgumentType<String> {
 
         int place = context.getList(argsArgument).size();
         if (place >= arguments.size())
-            throw new CommandSyntaxException((arguments.size() == 0 ? "The scene " + entry + " takes no argument"
+            throw CommandSyntaxException.withUsage((arguments.size() == 0 ? "The scene " + entry + " takes no argument"
                     : "The scene " + entry + " takes at most " + arguments.size() + " argument"
                     + (arguments.size() > 1 ? "s" : "")) + ", got ->" + word + "<-. " + Usage(entry));
 
@@ -55,7 +55,8 @@ public final class SceneArgumentsType implements ArgumentType<String> {
         } catch (CommandSyntaxException e) {
             String refused = e.getExpected() == null ? e.getMessage()
                     : "Expected " + e.getExpected() + " for <" + argument.name() + ">, got ->" + word + "<-";
-            throw new CommandSyntaxException(refused + ". " + Usage(entry));
+            // The usage of the scene, not the one of the command: the parser adds none
+            throw CommandSyntaxException.withUsage(refused + ". " + Usage(entry));
         }
 
         // The scene reads the words as typed
