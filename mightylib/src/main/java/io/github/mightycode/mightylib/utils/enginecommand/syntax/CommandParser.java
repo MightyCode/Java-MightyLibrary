@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.syntax;
 
 import io.github.mightycode.mightylib.utils.enginecommand.CommandException;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandLine;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.json.JSONObject;
@@ -164,6 +165,14 @@ public final class CommandParser {
     // The words of a greedy argument as one value, joined by its type
     private static String JoinRest(ArgumentType<?> type, String[] words, int from, int to) {
         return type.joinRest(Arrays.asList(words).subList(from, to));
+    }
+
+    // The rest of the typed line from the word of this index of the line, null when the line is not known
+    private static String RawRest(String line, int wordIndex) {
+        if (line == null)
+            return null;
+        int start = CommandLine.WordStart(line, wordIndex);
+        return start < 0 ? null : line.substring(start).stripTrailing();
     }
 
     // Reading of a line, word after word
@@ -338,7 +347,7 @@ public final class CommandParser {
 
                 if (child.isGreedy()) {
                     if (!completing)
-                        context.add(child.name(), parseValue(child.type(), JoinRest(child.type(), words, index, words.length), "<" + child.name() + ">"));
+                        context.add(child.name(), parseValue(child.type(), rest(child.type(), words), "<" + child.name() + ">"));
                     enter(child, true);
                     inGreedy = completing;
                     index = words.length;
@@ -363,6 +372,13 @@ public final class CommandParser {
         }
 
         // A word read by its type: "Expected an integer for <count>, got ->abc<-"
+        // The value of a greedy argument that starts at the current word: as typed for a raw type whose line is
+        // known (the words of the parser are those of the line after the name of the command), joined otherwise
+        private String rest(ArgumentType<?> type, String[] words) {
+            String raw = type.isRaw() ? RawRest(context.line(), index + 1) : null;
+            return raw != null ? raw : JoinRest(type, words, index, words.length);
+        }
+
         private Object parseValue(ArgumentType<?> type, String word, String label) {
             try {
                 return type.parse(word, context);

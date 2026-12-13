@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
@@ -40,6 +41,8 @@ import static io.github.mightycode.mightylib.scripting.internal.ScriptTesting.Lo
  * more than one kept in a local.
  * The count of the instructions (the budget) doubles the cost of the code of a script that calls nothing: 10.8 ns
  * per turn of a small loop against 5.4 ns with the budget at 0; it adds 5 to 15 % to a call.
+ * In an engine, a call of a script that starts outside of any script is timed for the counters of the engine
+ * (EngineStats, two readings of the clock): 83 ns against 33 ns for the call without argument.
  */
 @EnabledIfSystemProperty(named = "mightylib.bench", matches = "true")
 @ExtendWith(BareEngineExtension.class)
@@ -89,6 +92,13 @@ class ScriptCallBenchTest {
                     if (call.invoke(2))
                         sum[0] += call.number(0) + call.integer(1);
                 }
+            });
+
+            // As in an engine: each call counted, and timed when it starts outside of any script
+            service.setStats(MainUtilsAccess.stats().create());
+            bench("java to lua: no argument, no result, counted and timed", count -> {
+                for (int index = 0; index < count; ++index)
+                    nothing.invoke();
             });
         } finally {
             service.terminate();

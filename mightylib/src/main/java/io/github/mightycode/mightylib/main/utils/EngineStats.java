@@ -79,6 +79,10 @@ public final class EngineStats {
     private long svgBuilds;
     private long svgNearestDraws;
     private long svgCacheBytes;
+    // Scripts: calls of Java to a script, of a script to a function of Java, time spent in the scripts
+    private long scriptCalls;
+    private long hostCalls;
+    private long scriptNanos;
 
     // Values of the last full second
     private int fps;
@@ -107,6 +111,9 @@ public final class EngineStats {
     private double svgBuildsPerFrame;
     private double svgNearestDrawsPerFrame;
     private long svgCacheBytesRead;
+    private double scriptCallsPerTick;
+    private double hostCallsPerTick;
+    private double scriptMsPerTick;
 
     // Worst frames since the last resetMax, to check that a loading screen stays fluid
     private long lastFrameStart = -1;
@@ -204,6 +211,18 @@ public final class EngineStats {
         svgCacheBytes = cacheBytes;
     }
 
+    /** One call of a script by Java: a function of a script, a file run, a piece of code evaluated. */
+    public void countScriptCall() { ++scriptCalls; }
+
+    /** One call of a function of Java registered for the scripts, by a script. */
+    public void countHostCall() { ++hostCalls; }
+
+    /**
+     * Nanoseconds spent in a call of a script started outside of any script: the functions of Java it calls and the
+     * scripts they call are part of it, counted once.
+     */
+    public void countScriptNanos(long nanos) { scriptNanos += nanos; }
+
     // Called once per second by the main loop
     void endSecond(int frames, int ticks, long frameNanos, long tickNanos) {
         fps = frames;
@@ -236,6 +255,11 @@ public final class EngineStats {
         svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
         svgCacheBytesRead = svgCacheBytes;
         svgBuilds = svgNearestDraws = 0;
+        double tickCount = Math.max(1, ticks);
+        scriptCallsPerTick = scriptCalls / tickCount;
+        hostCallsPerTick = hostCalls / tickCount;
+        scriptMsPerTick = scriptNanos / 1e6 / tickCount;
+        scriptCalls = hostCalls = scriptNanos = 0;
         batchFlushes = batchedDraws = batchBarriers = 0;
         viewCullTested = viewCulled = viewCullNoBounds = batchBytes = tilesCulled = tilesDrawn = 0;
 
@@ -253,6 +277,15 @@ public final class EngineStats {
 
     /** Mean CPU time of a tick of the last full second, in milliseconds. */
     public double getTickMs() { return tickMs; }
+
+    /** Mean calls of a script by Java per tick of the last full second. */
+    public double getScriptCallsPerTick() { return scriptCallsPerTick; }
+
+    /** Mean calls of a function of Java by a script per tick of the last full second. */
+    public double getHostCallsPerTick() { return hostCallsPerTick; }
+
+    /** Mean time spent in the scripts per tick of the last full second, in milliseconds. */
+    public double getScriptMsPerTick() { return scriptMsPerTick; }
 
     /**
      * The values of the last full second (per second, per frame, per draw call), the worst ones since resetMax, and the
@@ -286,6 +319,9 @@ public final class EngineStats {
         json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
         json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
         json.put("svgCacheBytes", svgCacheBytesRead);
+        json.put("scriptCallsPerTick", round(scriptCallsPerTick));
+        json.put("hostCallsPerTick", round(hostCallsPerTick));
+        json.put("scriptMsPerTick", round(scriptMsPerTick));
         json.put("programBindsPerFrame", round(programBindsPerFrame));
         json.put("uniformUploadsPerFrame", round(uniformUploadsPerFrame));
         json.put("textureBindsPerFrame", round(textureBindsPerFrame));

@@ -60,6 +60,31 @@ class EngineStatsTest {
     }
 
     @Test
+    void theScriptsAreCountedPerTick() {
+        for (int i = 0; i < 6; ++i)
+            stats.countScriptCall();
+        for (int i = 0; i < 3; ++i)
+            stats.countHostCall();
+        stats.countScriptNanos(2 * MS);
+        stats.countScriptNanos(4 * MS);
+        MainUtilsAccess.stats().endSecond(stats, 1, 4, 0, 0);
+
+        assertEquals(1.5, stats.getScriptCallsPerTick(), 1e-9);
+        assertEquals(0.75, stats.getHostCallsPerTick(), 1e-9);
+        assertEquals(1.5, stats.getScriptMsPerTick(), 1e-9);
+        JSONObject json = stats.toJson();
+        assertEquals(1.5, json.getDouble("scriptCallsPerTick"));
+        assertEquals(0.75, json.getDouble("hostCallsPerTick"));
+        assertEquals(1.5, json.getDouble("scriptMsPerTick"));
+
+        // The next second starts from zero, a second without tick divides by one
+        stats.countScriptCall();
+        MainUtilsAccess.stats().endSecond(stats, 1, 0, 0, 0);
+        assertEquals(1.0, stats.getScriptCallsPerTick(), 1e-9);
+        assertEquals(0.0, stats.getScriptMsPerTick(), 1e-9);
+    }
+
+    @Test
     void theWorstTimingsAreKeptUntilResetMax() {
         MainUtilsAccess.stats().endFrame(stats, 0, 4 * MS);
         MainUtilsAccess.stats().endFrame(stats, 30 * MS, 2 * MS);
@@ -105,7 +130,8 @@ class EngineStatsTest {
                 "batchFlushesPerFrame", "batchedDrawsPerFrame", "batchBarriersPerFrame", "batchBytesPerFrame",
                 "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
                 "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
-                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset", "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes"})
+                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset", "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes",
+                "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
             assertTrue(keys.contains(key), key);
     }
 }

@@ -403,7 +403,7 @@ public final class Commands {
         BaseCommand command = matching.get(0);
         try {
             // A CommandException of a handler (CommandSyntaxException included) is the answer
-            return command.getOwner().run(() -> command.run(args));
+            return command.getOwner().run(() -> command.run(args, line));
         } catch (CommandException e) {
             return CommandResult.error(e.getMessage());
         } catch (RuntimeException e) {

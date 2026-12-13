@@ -15,6 +15,11 @@ public final class NoScriptService implements IScriptService {
         this.reason = reason;
     }
 
+    /** Why no script runs: the reason given at the creation. */
+    public String reason() {
+        return reason;
+    }
+
     @Override
     public boolean available() {
         return false;

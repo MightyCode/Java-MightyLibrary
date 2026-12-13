@@ -187,6 +187,35 @@ public final class Arguments {
     }
 
     /**
+     * A piece of code: the rest of the line exactly as typed, quotes and spaces included (lua eval print("a b")
+     * gives print("a b")); the last argument of its branch. The quotes of the line still go by pairs. For a command
+     * run from its words, the words joined by a space.
+     */
+    public static ArgumentType<String> code() {
+        return new ArgumentType<>() {
+            @Override
+            public String parse(String word, CommandContext context) {
+                return word;
+            }
+
+            @Override
+            public String describe() {
+                return "code";
+            }
+
+            @Override
+            public boolean isGreedy() {
+                return true;
+            }
+
+            @Override
+            public boolean isRaw() {
+                return true;
+            }
+        };
+    }
+
+    /**
      * A command line: the rest of the line like text, but several words are joined so that splitting the value gives
      * them back (as user screenshot "a b.png" gives screenshot "a b.png"); a single word is given as it is
      * (as user "stats fps" gives stats fps).

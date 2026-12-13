@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -122,6 +123,8 @@ public final class LuaScriptService implements IScriptService {
 
     // Null: no script can be required
     private IRequire require;
+    // The counters of the engine, null for a service without engine: nothing is counted nor timed
+    private EngineStats stats;
 
     private final TweakGroup tweaks;
     private final IntTweak budgetTweak;
@@ -154,6 +157,7 @@ public final class LuaScriptService implements IScriptService {
                 engine.registrations().scriptModules());
         // require("common/effect") is the value of the script resource of this name
         service.setRequire(name -> ScriptData.Require(engine.resources(), name));
+        service.setStats(engine.stats());
         Logger.Info(Logger.CATEGORY_SCRIPTS, LANGUAGE + " state created");
         return service;
     }
@@ -402,6 +406,12 @@ public final class LuaScriptService implements IScriptService {
         return modules;
     }
 
+    // The counters that receive the calls in each direction and the time spent in the scripts, null for none
+    public void setStats(EngineStats stats) {
+        checkThread();
+        this.stats = stats;
+    }
+
     // Who answers the require of the scripts, null for none
     public void setRequire(IRequire require) {
         checkThread();
@@ -520,7 +530,20 @@ public final class LuaScriptService implements IScriptService {
      * closeCall. False: the message is in lastError and the call is closed.
      */
     private boolean protectedCall(int handlerIndex, int arguments, int results) {
-        if (natives.lua_pcall(state, arguments, results, handlerIndex) == 0)
+        int status;
+        if (stats == null) {
+            status = natives.lua_pcall(state, arguments, results, handlerIndex);
+        } else if (hostDepth > 0) {
+            // Inside a script already timed
+            stats.countScriptCall();
+            status = natives.lua_pcall(state, arguments, results, handlerIndex);
+        } else {
+            stats.countScriptCall();
+            long start = System.nanoTime();
+            status = natives.lua_pcall(state, arguments, results, handlerIndex);
+            stats.countScriptNanos(System.nanoTime() - start);
+        }
+        if (status == 0)
             return true;
 
         String message = text(-1);
@@ -600,6 +623,8 @@ public final class LuaScriptService implements IScriptService {
         if (refused >= 0)
             return raise(binding.callerLevel, refusal(binding, refused));
 
+        if (stats != null && binding.registered)
+            stats.countHostCall();
         int outerFloor = floor;
         boolean outerDirty = dirty;
         floor = UNKNOWN_FLOOR;

@@ -24,6 +24,8 @@ public final class CommandContext {
     // Every value given, in order
     private final Map<String, List<Object>> values;
     private final Map<String, Object> defaults;
+    // The line as typed, null when the command is run from its words
+    private String line;
 
     /**
      * @param commandName the name of the command, for the messages
@@ -40,6 +42,20 @@ public final class CommandContext {
 
     public String commandName() {
         return commandName;
+    }
+
+    /**
+     * The whole line as typed, the name of the command included: what an argument that keeps the quotes of the line
+     * reads (Arguments.code). Null when the command is run from its words.
+     */
+    public String line() {
+        return line;
+    }
+
+    // Set by who runs the command from a line
+    public CommandContext typedAs(String line) {
+        this.line = line;
+        return this;
     }
 
     // Level of the source: the answer can be adapted to it (a readable message for the player, details for the dev)
