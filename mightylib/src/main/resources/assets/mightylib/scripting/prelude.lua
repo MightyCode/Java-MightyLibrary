@@ -1,0 +1,243 @@
+-- The sandbox of the scripts. The script service runs this file once in a new Lua state, in the real global table,
+-- before any script: it receives the functions of the engine (host) and returns the ones the engine calls (kernel).
+-- A script never sees a global of this file: it runs in `env`, which only reads `globals`.
+local host = ...
+
+local assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget, rawlen, rawset, select, setmetatable,
+    tonumber, tostring, type, xpcall = assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget,
+    rawlen, rawset, select, setmetatable, tonumber, tostring, type, xpcall
+-- Kept by the engine, never given to a script: compiling code, the garbage collector, the stack of an error, the
+-- count of the instructions
+local compile, collect, traceback, sethook = load, collectgarbage, debug.traceback, debug.sethook
+local math, string, table, utf8 = math, string, table, utf8
+local format, concat = string.format, table.concat
+local host_print, host_intern, host_tick, host_exhausted = host.print, host.intern, host.tick, host.exhausted
+
+-- Nothing stays in the real globals (java, load, dofile, debug...): what a script may use is in `globals`
+local real_globals = _G
+for name in pairs(real_globals) do
+    real_globals[name] = nil
+end
+
+-- Compiled code is never accepted, so never produced
+string.dump = nil
+-- ("x"):rep(3) reads the string library through this metatable: a script cannot read or replace it
+getmetatable("").__metatable = false
+
+-- The tables no script may write, rawset included: the environment and the modules
+local protected = setmetatable({}, { __mode = "k" })
+
+-- A table the scripts read and cannot write: an empty proxy, so every write reaches __newindex
+local function readonly(target, what)
+    local proxy = {}
+    protected[proxy] = true
+    -- The script receives the proxy as the state of the loop, never the table itself
+    local function following(_, key)
+        return next(target, key)
+    end
+    return setmetatable(proxy, {
+        __index = target,
+        __newindex = function(_, key)
+            error(what .. " is read-only: '" .. tostring(key) .. "' cannot be set", 2)
+        end,
+        __pairs = function()
+            return following, proxy, nil
+        end,
+        __len = function()
+            return #target
+        end,
+        __metatable = false,
+    })
+end
+
+-- Everything a script reads without declaring it
+local globals = {
+    assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
+    pcall = pcall, rawequal = rawequal, rawget = rawget, rawlen = rawlen, select = select,
+    setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, xpcall = xpcall,
+    math = readonly(math, "math"), string = readonly(string, "string"), table = readonly(table, "table"),
+    utf8 = readonly(utf8, "utf8"),
+}
+
+-- A script that ran too long is stopped by an error (kernel.budget): no pcall of a script catches that one
+local function checked(ok, ...)
+    if not ok and host_exhausted() then
+        error((...), 0)
+    end
+    return ok, ...
+end
+
+function globals.pcall(called, ...)
+    return checked(pcall(called, ...))
+end
+
+function globals.xpcall(called, handler, ...)
+    return checked(xpcall(called, function(message)
+        if host_exhausted() then
+            return message
+        end
+        return handler(message)
+    end, ...))
+end
+
+-- The value another script file returned, by its name under scripts/
+globals.require = host.require
+
+function globals.rawset(target, key, value)
+    if protected[target] then
+        error("this table is read-only: '" .. tostring(key) .. "' cannot be set", 2)
+    end
+    return rawset(target, key, value)
+end
+
+-- print goes to the log of the engine, as one line
+function globals.print(...)
+    local count = select("#", ...)
+    local parts = {}
+    for index = 1, count do
+        parts[index] = tostring((select(index, ...)))
+    end
+    host_print(concat(parts, "\t"))
+end
+
+-- A name that is neither a local nor in `globals`: a typo (sped = 3), caught where it is read
+setmetatable(globals, {
+    __index = function(_, name)
+        error("undeclared global '" .. tostring(name) .. "'", 2)
+    end,
+})
+
+-- The environment of every script file: empty, so a read falls on `globals` without a function call and a write
+-- always fails
+local env = {}
+protected[env] = true
+setmetatable(env, {
+    __index = globals,
+    __newindex = function(_, name)
+        error("assignment to the global '" .. tostring(name) .. "': a script has no global, declare a local", 2)
+    end,
+    __metatable = false,
+})
+
+-- The environment of the code typed in the console: its globals stay for the session, its reads fall on `globals`,
+-- which it cannot reach to write a global of the scripts
+local console = setmetatable({}, { __index = globals, __metatable = false })
+
+-- The names given to the functions of the engine (a sound, a clip, a signal) and their integers: a name met once is
+-- one read of this table afterwards, and the engine receives an integer
+local symbols = {}
+
+-- A name met for the first time by a function of the engine, or what a script gave in place of a name: refused
+-- with the words the engine uses for the other types, at the line of the script (this function, the function
+-- written from the signature, the script)
+local function symbol(fname, index, pname, expected, value)
+    if type(value) ~= "string" then
+        error(format("%s: argument %d (%s): %s expected, got %s", fname, index, pname, expected, type(value)), 3)
+    end
+    local integer = host_intern(value)
+    symbols[value] = integer
+    return integer
+end
+
+local modules = {}
+
+local kernel = {}
+
+-- The instructions between two calls of host.tick, which counts them and raises the error of a script that ran too
+-- long, at the line that was running; 0: not counted
+function kernel.budget(interval)
+    if interval > 0 then
+        sethook(host_tick, "", interval)
+    else
+        sethook()
+    end
+end
+
+-- A module of functions of the engine: a global of the scripts, read-only
+function kernel.module(name)
+    if rawget(globals, name) ~= nil then
+        error("the module '" .. name .. "' has the name of a global of the scripts", 0)
+    end
+    local functions = {}
+    modules[name] = functions
+    rawset(globals, name, readonly(functions, name))
+end
+
+-- A function of a module: `fn` is the function of the engine. One that takes names comes with `source`, the Lua
+-- function written from its signature, which replaces each name by its integer and calls `fn`
+function kernel.bind(module, name, source, fn)
+    if source then
+        local chunk, message = compile(source, "=" .. module .. "." .. name, "t", {})
+        if not chunk then
+            error(message, 0)
+        end
+        fn = chunk(fn, symbols, symbol)
+    end
+    modules[module][name] = fn
+end
+
+-- The message handler of every call made by the engine: the message of the error, then the stack of the script
+-- (an error raised in here, the one of a script that ran too long, is handled by this function in its turn)
+function kernel.handler(message)
+    if type(message) ~= "string" then
+        local meta = getmetatable(message)
+        if type(message) == "number" or (type(meta) == "table" and meta.__tostring) then
+            message = tostring(message)
+        else
+            message = "(error object is a " .. type(message) .. " value)"
+        end
+    end
+    return traceback(message, 2)
+end
+
+-- A script file compiled as text in the environment of the scripts: the function, or nil and the message
+function kernel.compile(source, name)
+    return compile(source, name, "t", env)
+end
+
+-- The function at a field of a table, or nil: never another value
+function kernel.field(value, name)
+    if type(value) == "table" then
+        local field = value[name]
+        if type(field) == "function" then
+            return field
+        end
+    end
+    return nil
+end
+
+local function describe(...)
+    local count = select("#", ...)
+    local parts = {}
+    for index = 1, count do
+        local value = select(index, ...)
+        parts[index] = type(value) == "string" and format("%q", value) or tostring(value)
+    end
+    return concat(parts, ", ")
+end
+
+-- Code typed in the console, an expression first: true and its values as a text, or false and the message of the
+-- compiler
+function kernel.eval(code)
+    local chunk, message = compile("return " .. code, "=lua eval", "t", console)
+    if not chunk then
+        chunk, message = compile(code, "=lua eval", "t", console)
+    end
+    if not chunk then
+        return false, message
+    end
+    return true, describe(chunk())
+end
+
+function kernel.memory()
+    return collect("count") * 1024
+end
+
+function kernel.collect()
+    -- Twice: the first pass runs the finalizers, the second one frees what they held
+    collect("collect")
+    collect("collect")
+    return collect("count") * 1024
+end
+
+return kernel

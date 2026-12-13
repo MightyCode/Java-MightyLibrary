@@ -208,8 +208,11 @@ class ResourceScheduler {
     // Run the step of the data (work then end) where its type wants it
     void submit(DataType data, boolean preload, Runnable work, Runnable end) {
         boolean urgent = resources.isUrgent(data);
+        DataType.TYPE_SET_UP context = data.getTypeSetUp();
+        if (context == DataType.TYPE_SET_UP.THREAD_THEN_MAIN_CONTEXT)
+            context = preload ? DataType.TYPE_SET_UP.THREAD_CONTEXT : DataType.TYPE_SET_UP.MAIN_CONTEXT;
 
-        switch (data.getTypeSetUp()) {
+        switch (context) {
             case IMMEDIATELY_IN_CURRENT_CONTEXT:
                 work.run();
                 end.run();
@@ -235,6 +238,9 @@ class ResourceScheduler {
                     });
                 }), urgent);
                 startWorkerSteps();
+                break;
+            default:
+                // THREAD_THEN_MAIN_CONTEXT: one of the two above, chosen by the step
                 break;
         }
     }

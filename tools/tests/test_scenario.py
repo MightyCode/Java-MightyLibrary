@@ -100,6 +100,18 @@ class LaunchTest(unittest.TestCase):
                           "--module", scenario.MAIN_MODULE + "/" + scenario.MAIN_CLASS],
                          scenario.launch_target(demo, "cp", True))
 
+    def test_module_path_keeps_the_lua_natives_on_the_class_path(self):
+        demo = scenario.demo_game()
+        natives = os.path.join("repo", "lua54-platform-4.2.0-natives-desktop.jar")
+        loader = os.path.join("repo", "jnigen-loader-3.1.1.jar")
+        commons = os.path.join("repo", "jnigen-commons-3.1.1.jar")
+        classpath = os.pathsep.join(["classes", "luajava-4.2.0.jar", natives, "lua54-4.2.0.jar", loader, commons])
+        self.assertEqual(["--module-path", os.pathsep.join(["classes", "luajava-4.2.0.jar", "lua54-4.2.0.jar"]),
+                          "--add-modules", "ALL-MODULE-PATH",
+                          "-cp", os.pathsep.join([natives, loader, commons]),
+                          "--module", scenario.MAIN_MODULE + "/" + scenario.MAIN_CLASS],
+                         scenario.launch_target(demo, classpath, True))
+
     def test_demo_in_the_engine(self):
         demo = scenario.demo_game()
         self.assertEqual(scenario.ROOT, demo.folder)

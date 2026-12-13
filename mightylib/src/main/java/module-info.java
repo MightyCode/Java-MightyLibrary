@@ -38,9 +38,11 @@
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.map.tiled}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.models}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.script}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.sound.decoder}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.source}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.svg}</li>
+ * <li>{@link io.github.mightycode.mightylib.scripting}</li>
  * <li>{@link io.github.mightycode.mightylib.tweaks}</li>
  * <li>{@link io.github.mightycode.mightylib.utils.valueDebug}</li>
  * </ul>
@@ -78,6 +80,10 @@ module io.github.mightycode.mightylib {
     // Automatic modules, named after their jar (no module name of their own): see docs/later.md
     requires jlayer;
     requires opensimplex;
+    // Lua 5.4 of the script service (scripting.internal); no LuaJava type in the public API. Their jar of natives has
+    // no class: it stays on the class path, where the loader of LuaJava finds its libraries as resources
+    requires party.iroiro.luajava;
+    requires party.iroiro.luajava.lua54;
 
 
     exports io.github.mightycode.mightylib.algorithms;
@@ -132,6 +138,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.resources.map;
     exports io.github.mightycode.mightylib.resources.map.tiled;
     exports io.github.mightycode.mightylib.resources.models;
+    exports io.github.mightycode.mightylib.resources.script;
     exports io.github.mightycode.mightylib.resources.sound;
     exports io.github.mightycode.mightylib.resources.sound.decoder;
     exports io.github.mightycode.mightylib.resources.source;
@@ -140,6 +147,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.scenes;
     exports io.github.mightycode.mightylib.scenes.camera;
     exports io.github.mightycode.mightylib.scenes.camera.cameraComponents;
+    exports io.github.mightycode.mightylib.scripting;
     exports io.github.mightycode.mightylib.services;
     exports io.github.mightycode.mightylib.sounds;
     exports io.github.mightycode.mightylib.tweaks;

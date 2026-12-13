@@ -33,7 +33,7 @@ class ResourceLoadersTest {
 
     private static List<ResourceLoader> mandatory() {
         IShaderService shaders = new NoShaders();
-        return LibraryLoaders.mandatory(() -> shaders, new PlayerData(Path.of("")));
+        return LibraryLoaders.mandatory(() -> shaders, () -> null, new PlayerData(Path.of("")));
     }
 
     // A shader service without shaders
@@ -102,7 +102,8 @@ class ResourceLoadersTest {
         Map<String, DataType> data = new HashMap<>();
         loader.create(data);
         assertTrue(data.isEmpty());
-        assertInstanceOf(ShaderLoader.class, LibraryLoaders.mandatory(() -> service[0], new PlayerData(Path.of(""))).get(0));
+        assertInstanceOf(ShaderLoader.class, LibraryLoaders.mandatory(() -> service[0], () -> null,
+                new PlayerData(Path.of(""))).get(0));
     }
 
     // An invalid define of an entry (rule of the service) makes this shader fail alone, before its files are read

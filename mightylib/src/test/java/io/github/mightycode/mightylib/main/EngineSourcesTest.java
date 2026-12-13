@@ -22,7 +22,7 @@ class EngineSourcesTest {
     }
 
     private static List<IResourceSource> engineSources(EngineConfig config) {
-        Registrations registrations = EngineRegistry.Collect(new EnginePlugin(config, () -> null, new PlayerData(Path.of(config.getPlayerDataFolder())), false), List.of());
+        Registrations registrations = EngineRegistry.Collect(new EnginePlugin(config, () -> null, () -> null, new PlayerData(Path.of(config.getPlayerDataFolder())), false), List.of());
         List<IResourceSource> sources = registrations.sources("mightylib");
         ResourceSources stack = registrations.resourceSources(new FolderSource("resources"));
         // Below the folder of the game

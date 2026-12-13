@@ -107,7 +107,11 @@ public class FakeData extends DataType {
         return this;
     }
 
+    // The thread of the last read (ResourceLoader.initWithFile), null before
+    volatile Thread preloadThread;
+
     void preloadStep() {
+        preloadThread = Thread.currentThread();
         readContent = preloads.incrementAndGet();
         if (settings.preloadThrows != null)
             throw settings.preloadThrows;

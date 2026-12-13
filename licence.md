@@ -1,6 +1,6 @@
 # Licences de la bibliothèque
 
-État au 2026-11-17. Vérifié dans les `pom.xml` des dépendances (dépôt Maven local), les dépôts officiels et les fichiers du projet. **Ce document n'est pas un avis juridique** : les points marqués « à vérifier » le sont réellement.
+État au 2026-12-13. Vérifié dans les `pom.xml` des dépendances (dépôt Maven local), les dépôts officiels et les fichiers du projet. **Ce document n'est pas un avis juridique** : les points marqués « à vérifier » le sont réellement.
 
 ## Contexte : projet gratuit, usage payant éventuel plus tard
 
@@ -22,6 +22,9 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 | org.json | 20260719 | Domaine public (selon le `pom.xml`) | JSON | aucune ; pas la vieille licence « Good, not Evil » de json.org |
 | opensimplex (`com.raylabz`) | 1.0.3 | Apache 2.0 | bruit | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
 | apiguardian (`org.apiguardian:apiguardian-api`) | 1.1.2 | Apache 2.0 | annotation `@API` (statut de stabilité de l'API) | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
+| LuaJava (`party.iroiro.luajava:luajava`, `:lua54`) | 4.2.0 | MIT | scripts : liaison Java de Lua 5.4 | garder l'avis |
+| jnigen-loader, jnigen-commons (`com.badlogicgames.jnigen`, apportés par LuaJava) | 3.1.1 | Apache 2.0 | extraction et chargement des natifs de Lua | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
+| JSpecify (`org.jspecify:jspecify`, apporté par LuaJava) | 1.0.0 | Apache 2.0 | annotations de nullité de LuaJava | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
 | JLayer (`javazoom:jlayer`) | 1.0.1 | **LGPL** | décodage mp3 | avis et texte de la LGPL ; l'utilisateur doit pouvoir remplacer le jar, voir ci-dessous |
 
 Code porté d'un autre projet : le découpage en triangles du remplissage des chemins (`graphics/path/Earcut`, package-private) est un port Java d'earcut 3 (Mapbox, licence **ISC**, permissive). Obligation : garder l'avis de copyright et le texte de la licence. Ils sont recopiés en tête du fichier source et seront à reprendre dans `THIRD-PARTY-LICENSES` ; l'année du copyright est à revérifier dans le `LICENSE` d'earcut avant une distribution.
@@ -48,6 +51,19 @@ Les jars `natives-windows` / `natives-linux` embarquent des bibliothèques C :
 | Assimp | BSD-3-Clause | garder l'avis |
 | stb (stb_image, stb_vorbis…) | domaine public ou MIT | aucune obligation |
 | LWJGL (jemalloc, libffi…) | BSD-2 / MIT | à confirmer sur https://www.lwjgl.org/license |
+
+## Bibliothèque native de Lua
+
+Le jar `lua54-platform` (classifier `natives-desktop`, 1,5 Mo, un seul jar pour Windows, Linux et macOS, x86, x64 et ARM) embarque Lua 5.4.9 compilé avec la liaison de LuaJava :
+
+| Composant | Licence | Remarque |
+|---|---|---|
+| Lua 5.4 (PUC-Rio, Lua.org) | MIT | garder l'avis de copyright (« Copyright © 1994–2026 Lua.org, PUC-Rio ») |
+| Liaison native de LuaJava | MIT | garder l'avis |
+
+- La bibliothèque est extraite à l'exécution dans le dossier temporaire du système (`<java.io.tmpdir>/libgdx<utilisateur>/<crc>/`, par jnigen-loader) puis chargée.
+- Linux : glibc 2.11 au moins en x64, 2.17 en ARM 64 bits (page « glibc » de la documentation de LuaJava) ; musl (Alpine) demande `gcompat` et `libstdc++`.
+- Le répertoire `example/` du dépôt de LuaJava est sous GPL 3 : rien n'en est repris.
 
 ## Outils de test et de build (non distribués)
 

@@ -1,0 +1,9 @@
+{
+    "batchs": [
+        {
+            "type" : "ScriptData",
+            "files" : ["demo/orbits", "demo/faulty"],
+            "regex" : []
+        }
+    ]
+}

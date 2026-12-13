@@ -47,6 +47,35 @@ public final class CommandLine {
         return words.toArray(new String[0]);
     }
 
+    /**
+     * Where the word of this index starts in the line (its opening quote included), the words counted as Split
+     * does; -1 when the line has fewer words.
+     */
+    public static int WordStart(String line, int index) {
+        boolean inQuotes = false;
+        boolean inWord = false;
+        int count = 0;
+
+        for (int i = 0; i < line.length(); ++i) {
+            char c = line.charAt(i);
+            boolean space = !inQuotes && c != '"' && Character.isWhitespace(c);
+            if (space) {
+                if (inWord)
+                    ++count;
+                inWord = false;
+                continue;
+            }
+
+            if (!inWord && count == index)
+                return i;
+            inWord = true;
+            if (c == '"')
+                inQuotes = !inQuotes;
+        }
+
+        return -1;
+    }
+
     /** Words of the beginning of a line being typed: the last one may be unfinished (empty after a space). */
     public static final class Partial {
         private final String[] words;

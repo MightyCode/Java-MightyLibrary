@@ -20,6 +20,7 @@
         <json.version>20260719</json.version>
         <opensimplex.version>1.0.3</opensimplex.version>
         <jlayer.version>1.0.1</jlayer.version>
+        <luajava.version>4.2.0</luajava.version>
         <apiguardian.version>1.1.2</apiguardian.version>
         <junit.version>5.10.2</junit.version>
         <!-- The platform of JUnit 5.10.2 -->
@@ -64,6 +65,24 @@
                 <groupId>javazoom</groupId>
                 <artifactId>jlayer</artifactId>
                 <version>${jlayer.version}</version>
+            </dependency>
+            <!-- Lua 5.4 of the scripts: the Java binding, the Lua 5.4 classes and their natives (one jar, classifier
+                 natives-desktop, for Windows, Linux and macOS) -->
+            <dependency>
+                <groupId>party.iroiro.luajava</groupId>
+                <artifactId>luajava</artifactId>
+                <version>${luajava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>party.iroiro.luajava</groupId>
+                <artifactId>lua54</artifactId>
+                <version>${luajava.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>party.iroiro.luajava</groupId>
+                <artifactId>lua54-platform</artifactId>
+                <version>${luajava.version}</version>
+                <classifier>natives-desktop</classifier>
             </dependency>
             <dependency>
                 <groupId>org.apiguardian</groupId>

@@ -1,0 +1,113 @@
+package io.github.mightycode.mightylib.resources.script;
+
+import io.github.mightycode.mightylib.resources.DataType;
+import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.ResourceLoader;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.source.SourceEntry;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+
+/**
+ * The scripts: every scripts/**.lua of the sources, named after its path in the folder without the extension
+ * ("scripts/mechanisms/lever.lua" is "mechanisms/lever"). The script used in place of one that failed returns an
+ * empty table.
+ */
+public final class ScriptDataLoader extends ResourceLoader {
+    private static final byte[] FALLBACK = "return {}".getBytes(StandardCharsets.UTF_8);
+
+    private final Supplier<IScriptService> scripts;
+
+    /**
+     * @param scripts the script service of the engine, read when a script runs (the services are created after the
+     *                registration of the plugins)
+     */
+    public ScriptDataLoader(Supplier<IScriptService> scripts) {
+        this.scripts = Objects.requireNonNull(scripts, "scripts");
+    }
+
+    @Override
+    public Class<? extends DataType> getType() {
+        return ScriptData.class;
+    }
+
+    @Override
+    public String getResourceNameType() {
+        return "ScriptData";
+    }
+
+    @Override
+    public void create(Map<String, DataType> data) {
+        explore(data, ScriptData.FOLDER);
+    }
+
+    private void explore(Map<String, DataType> data, String folder) {
+        for (SourceEntry entry : resources().sources().list(folder)) {
+            if (entry.isFolder()) {
+                explore(data, entry.path());
+                continue;
+            }
+
+            String path = entry.path();
+            if (!path.endsWith(ScriptData.EXTENSION))
+                continue;
+
+            String name = path.substring(ScriptData.FOLDER.length() + 1,
+                    path.length() - ScriptData.EXTENSION.length());
+            data.putIfAbsent(name, new ScriptData(name, scripts));
+        }
+    }
+
+    @Override
+    public void fileDetected(Map<String, DataType> data, String currentPath, String name) {}
+
+    @Override
+    public String filterFile(String path) {
+        return null;
+    }
+
+    @Override
+    public DataType createFallback() {
+        return new ScriptData(Resources.FALLBACK_NAME, FALLBACK, scripts);
+    }
+
+    // On a worker: the text, and the scripts it requires as dependencies, loaded before it runs
+    @Override
+    public void initWithFile(DataType dataType) {
+        if (!(dataType instanceof ScriptData))
+            return;
+
+        ScriptData script = (ScriptData) dataType;
+        Resources resources = resources();
+        byte[] source;
+        try {
+            source = resources.sources().readBytes(script.path());
+        } catch (IOException e) {
+            throw new ResourceException(script.path() + ": cannot be read", e);
+        }
+
+        List<String> names = new ArrayList<>();
+        for (ScriptRequires.Require require : ScriptRequires.Parse(source)) {
+            String where = script.path() + ":" + require.line + ": " + ScriptData.Quoted(require.name) + ": ";
+            String refusal = ScriptRequires.Refusal(require.name);
+            if (refusal != null)
+                throw new ResourceException(where + refusal);
+            ScriptData required = resources.getResource(ScriptData.class, require.name);
+            if (required == null)
+                throw new ResourceException(where + "no script " + ScriptData.PathOf(require.name));
+            if (names.contains(require.name))
+                continue;
+
+            names.add(require.name);
+            script.addDependency(required);
+        }
+        script.setRead(source, names);
+    }
+}

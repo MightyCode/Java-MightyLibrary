@@ -21,6 +21,16 @@ public final class DataTypeTestAccess {
         data.takeReloadedContent(copy);
     }
 
+    // True while the data reads a new version apart (hot reload)
+    public static boolean isReloading(DataType data) {
+        return data.reloadCopy != null || data.reloadWanted;
+    }
+
+    // What the resource watcher does for the files created since the start, every data accepted
+    public static void discoverNewFiles(Resources resources) {
+        resources.discoverNewFiles((type, data) -> true);
+    }
+
     public static void describeDetails(DataType data, JSONObject details) {
         data.describeDetails(details);
     }

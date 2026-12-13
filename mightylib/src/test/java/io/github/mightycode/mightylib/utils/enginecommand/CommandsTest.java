@@ -91,6 +91,21 @@ class CommandsTest {
     }
 
     @Test
+    void wordStartFindsTheWordsOfSplit() {
+        String line = "  lua eval  \"a b\"c  d\"e f\" ";
+        assertArrayEquals(new String[]{"lua", "eval", "a bc", "de f"}, CommandLine.Split(line));
+        assertEquals(2, CommandLine.WordStart(line, 0));
+        assertEquals(6, CommandLine.WordStart(line, 1));
+        assertEquals(12, CommandLine.WordStart(line, 2));
+        assertEquals("d\"e f\" ", line.substring(CommandLine.WordStart(line, 3)));
+        assertEquals(-1, CommandLine.WordStart(line, 4));
+        // An empty word is a word
+        assertEquals(2, CommandLine.WordStart("a \"\" b", 1));
+        assertEquals(5, CommandLine.WordStart("a \"\" b", 2));
+        assertEquals(-1, CommandLine.WordStart("   ", 0));
+    }
+
+    @Test
     void splitOfBlankLineIsEmpty() {
         assertEquals(0, CommandLine.Split("   ").length);
     }

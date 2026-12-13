@@ -75,6 +75,14 @@
             <classifier>${lwjgl.natives}</classifier>
             <scope>runtime</scope>
         </dependency>
+        <!-- The natives of Lua 5.4 (scripts): one jar for every desktop platform, so the same with all-natives -->
+        <dependency>
+            <groupId>party.iroiro.luajava</groupId>
+            <artifactId>lua54-platform</artifactId>
+            <version>${luajava.version}</version>
+            <classifier>natives-desktop</classifier>
+            <scope>runtime</scope>
+        </dependency>
     </dependencies>
 
     <profiles>

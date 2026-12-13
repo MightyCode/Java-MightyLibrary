@@ -103,6 +103,13 @@ class EngineRegistryTest {
                     registry.commands().register(command(registry.id("menu")));
                 }))));
         assertTrue(commands.getMessage().contains("game:menu"), commands.getMessage());
+
+        // A module of the scripts is a global name of every script: one plugin per name
+        IllegalStateException modules = assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(
+                engine(registry -> registry.scripting().module("sound")),
+                List.of(plugin("game", registry -> registry.scripting().module("sound")))));
+        assertTrue(modules.getMessage().contains("sound") && modules.getMessage().contains("mightylib")
+                && modules.getMessage().contains("game"), modules.getMessage());
     }
 
     // A later plugin replaces an entry of the engine or of another plugin: it owns it, at the same place
@@ -236,6 +243,7 @@ class EngineRegistryTest {
         assertTrue(registrations.isFrozen());
         assertThrows(IllegalStateException.class, () -> kept[0].resources());
         assertThrows(IllegalStateException.class, () -> kept[0].commands());
+        assertThrows(IllegalStateException.class, () -> kept[0].scripting());
         assertThrows(UnsupportedOperationException.class, () -> registrations.loaders().add(new FakeLoader()));
     }
 

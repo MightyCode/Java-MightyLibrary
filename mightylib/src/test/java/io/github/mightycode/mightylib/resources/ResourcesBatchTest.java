@@ -32,6 +32,31 @@ class ResourcesBatchTest extends ResourcesTestBase {
     }
 
     @Test
+    void aDataReadOnAWorkerCanBeLoadedOnTheMainThread() throws Exception {
+        // fake() checks the thread of the load: the one of the test
+        FakeData both = fake(DataType.TYPE_SET_UP.THREAD_THEN_MAIN_CONTEXT, "both");
+        FakeData main = fake(MAIN_CONTEXT, "main");
+        batch("level", "both", "main");
+        start();
+
+        resources.loadBatch("level");
+        pump();
+
+        assertTrue(both.isLoaded());
+        assertEquals(1, both.loads.get());
+        assertNotSame(Thread.currentThread(), both.preloadThread);
+        assertSame(Thread.currentThread(), main.preloadThread);
+        assertConsistent();
+
+        // Read again apart on a worker, exchanged on the main thread
+        int version = both.getVersion();
+        resources.reload(both);
+        pump();
+        assertTrue(both.getVersion() > version);
+        assertConsistent();
+    }
+
+    @Test
     void unloadBatchUnloadsEverything() throws Exception {
         fake(THREAD_CONTEXT, "worker");
         fake(MAIN_CONTEXT, "main");

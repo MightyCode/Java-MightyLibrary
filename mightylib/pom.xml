@@ -56,6 +56,14 @@
             <artifactId>jlayer</artifactId>
         </dependency>
         <dependency>
+            <groupId>party.iroiro.luajava</groupId>
+            <artifactId>luajava</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>party.iroiro.luajava</groupId>
+            <artifactId>lua54</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.apiguardian</groupId>
             <artifactId>apiguardian-api</artifactId>
         </dependency>
@@ -85,6 +93,13 @@
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl-openal</artifactId>
             <classifier>${lwjgl.natives}</classifier>
+            <scope>test</scope>
+        </dependency>
+        <!-- The Lua state of the script service -->
+        <dependency>
+            <groupId>party.iroiro.luajava</groupId>
+            <artifactId>lua54-platform</artifactId>
+            <classifier>natives-desktop</classifier>
             <scope>test</scope>
         </dependency>
         <dependency>

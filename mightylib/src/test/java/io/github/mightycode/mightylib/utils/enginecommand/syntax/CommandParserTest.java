@@ -221,6 +221,29 @@ class CommandParserTest {
         assertTrue(Error(root, "--x").startsWith("Unknown option ->--x<-"));
     }
 
+    // The value of the argument "code" of a line typed after the name of the command
+    private static String Code(CommandNode root, String typed) {
+        CommandContext context = Context().typedAs("cmd " + typed);
+        return new CommandParser(root).parse(CommandLine.Split(typed), context).getContext().get("code");
+    }
+
+    @Test
+    void codeIsTheRestOfTheLineAsTyped() {
+        CommandNode root = Root().then(literal("eval").then(argument("code", code()).executes(Branch("code"))));
+
+        assertEquals("print(\"a  b\", 'c')", Code(root, "eval print(\"a  b\", 'c')"));
+        assertEquals("x  =  \"\"", Code(root, "  EVAL   x  =  \"\"  "));
+        assertEquals("\"quoted first\" .. 1", Code(root, "eval \"quoted first\" .. 1"));
+        // What looks like an option after the first word is code
+        assertEquals("a --b -- c", Code(root, "eval a --b -- c"));
+        // A code starting with "--" is written after "--", as a text
+        assertEquals("--[[ comment ]] 1", Code(root, "eval -- --[[ comment ]] 1"));
+        assertTrue(Error(root, "eval").startsWith("Incomplete command"), Error(root, "eval"));
+
+        // Run from its words, the line unknown: joined as a text
+        assertEquals("print(a  b)", Values(root, "eval print(\"a  b\")").get("code"));
+    }
+
     @Test
     void optionsWithValues() {
         CommandNode root = Root()

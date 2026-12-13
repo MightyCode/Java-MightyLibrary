@@ -98,7 +98,13 @@ public abstract class BaseCommand {
 
     // Main thread, under the owner. Parses the words (args[0] = name typed) and runs the branch, or gives the help
     CommandResult run(String[] args) {
-        CommandParser.Parsed parsed = parser.parse(Arrays.copyOfRange(args, 1, args.length), newContext(args[0]));
+        return run(args, null);
+    }
+
+    // The same, with the line the words come from (CommandLine.Split), for the arguments that read it as typed
+    CommandResult run(String[] args, String line) {
+        CommandParser.Parsed parsed = parser.parse(Arrays.copyOfRange(args, 1, args.length),
+                newContext(args[0]).typedAs(line));
         ICommandHandler handler = parsed.getHandler();
         if (handler == null)
             return helpNow();

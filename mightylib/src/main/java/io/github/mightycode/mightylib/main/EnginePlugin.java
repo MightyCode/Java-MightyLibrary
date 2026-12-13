@@ -18,6 +18,9 @@ import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
 import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.scripting.NoScriptService;
+import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.services.IServiceFactory;
 import io.github.mightycode.mightylib.sounds.ISoundService;
@@ -37,21 +40,25 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_GRAVE_ACCENT;
 
 /**
  * The content of the engine, registered like the one of any plugin, before them: mandatory loaders, general commands,
- * actions of the console with their keys, services (shaders, sound, console).
+ * actions of the console with their keys, services (shaders, sound, scripts, console).
  * A later plugin replaces an entry with replace.
  */
 final class EnginePlugin implements IPlugin {
     private final EngineConfig config;
     // A service, created after the registration: read by the loader of the shaders when it works
     private final Supplier<IShaderService> shaderService;
+    // The same for the loader of the scripts
+    private final Supplier<IScriptService> scriptService;
     // Writes the player's layers of the configurations
     private final PlayerData playerData;
     // The player has access to the commands (EngineConfig.getCommandAccess, resolved once)
     private final boolean console;
 
-    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, PlayerData playerData, boolean console) {
+    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, Supplier<IScriptService> scriptService,
+                 PlayerData playerData, boolean console) {
         this.config = config;
         this.shaderService = shaderService;
+        this.scriptService = scriptService;
         this.playerData = playerData;
         this.console = console;
     }
@@ -63,7 +70,7 @@ final class EnginePlugin implements IPlugin {
 
     @Override
     public void register(EngineRegistry registry) {
-        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, playerData));
+        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, scriptService, playerData));
         // The text formats of the engine for the maps: read once the game registers the optional loaders
         for (IResourceReader<?> reader : LibraryLoaders.readers())
             registry.resources().reader(reader);
@@ -99,6 +106,10 @@ final class EnginePlugin implements IPlugin {
                         engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine)))
                 .fallback(SilentSound());
 
+        // The fallback: the native library of Lua is missing
+        registry.services().register(EngineServices.SCRIPTING, LuaScriptService::Open)
+                .fallback(NoScripts("the native library of " + LuaScriptService.LANGUAGE + " is missing"));
+
         if (console) {
             registry.services().register(EngineServices.CONSOLE, engine -> {
                 Console created = ConsoleAccess.console().create(engine, engine.consoleLog(), engine.commands(),
@@ -113,6 +124,11 @@ final class EnginePlugin implements IPlugin {
     // The silent sound: fallback of the OpenAL one, forced by -Dmightylib.sound=silent
     static IServiceFactory<ISoundService> SilentSound() {
         return engine -> new SilentSoundService(GainTree(engine));
+    }
+
+    // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off
+    static IServiceFactory<IScriptService> NoScripts(String reason) {
+        return engine -> new NoScriptService(reason);
     }
 
     // Null without gain tree; read in the sources of the resources (logical path)
