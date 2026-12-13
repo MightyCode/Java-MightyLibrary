@@ -118,10 +118,9 @@ Les huit étapes, un commit chacune, sur `feature/discord-presence` : plan ; `Di
 - Tests de l'API (`ApiStatusTest`, `ModuleDescriptorTest`, `PublicJavadocTest`, `PublicFieldsTest`, `ExtensionFieldsTest`) verts ; `python tools/analyse.py` : aucun avertissement Discord après l'exclusion déclarée.
 - `python tools/manual.py build` (Javadoc avec doclint, deux langues, strict) et `python -m unittest discover -s tools/tests` (150 tests) : verts.
 - En jeu sous Windows, Discord ouvert : `python tools/scenario.py "scene DiscordPresence2D" wait-loaded "?discord" "input key 2" …` → `connected` par `\\.\pipe\discord-ipc-0`, activité envoyée, 0 erreur ; arrêt sans ERROR ni WARNING.
+- À la main par l'utilisateur, sous Windows : images `logo` et `boss` téléversées sur l'application de la démo ; profil Discord qui suit la scène `DiscordPresence2D` (détails, état, temps écoulé juste en millisecondes, grande et petite image en phase boss). La petite image ne s'affiche que si la grande clé existe (sinon Discord montre l'icône de l'application, sans petite image).
 
 ### À vérifier à la main
-- Téléverser les images de l'application de la démo (portail des développeurs, Rich Presence → Art Assets) sous les clés `logo` et `boss`, puis attendre leur mise en cache par Discord.
-- Discord lancé : scène `DiscordPresence2D`, touches 1 à 3 (niveau), + et − (groupe), C (effacer), E (activer ou couper) : le profil Discord suit, avec les deux images et le temps écoulé (affiché juste : vérifie l'unité des horodatages).
 - Discord fermé puis relancé pendant la scène : présence revenue seule (au plus une minute de backoff).
 - Jeu quitté (Échap puis fermer, ou `exit`) : présence effacée sur le profil.
 - Sous Linux avec un JDK ≥ 16 si possible (socket `$XDG_RUNTIME_DIR/discord-ipc-0`, Flatpak et Snap) ; macOS non essayé.
