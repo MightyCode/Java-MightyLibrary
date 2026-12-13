@@ -18,11 +18,13 @@ import io.github.mightycode.mightylib.resources.map.TextTileSetReader;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.models.ModelLoader;
+import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.sound.SoundLoader;
 import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.resources.texture.IconLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
+import io.github.mightycode.mightylib.scripting.IScriptService;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,14 +73,17 @@ public final class LibraryLoaders {
      * registry.resources().replace).
      * @param shaderService read by the loader of the shaders when it works (the services are created after the
      *                      registration of the plugins)
+     * @param scriptService read by the loader of the scripts when a script runs
      * @param playerData    writes the player's layers of the configurations (Engine.playerData())
      */
-    public static List<ResourceLoader> mandatory(Supplier<IShaderService> shaderService, PlayerData playerData) {
-        return Mandatory(shaderService, new ConfigDataLoader(playerData));
+    public static List<ResourceLoader> mandatory(Supplier<IShaderService> shaderService,
+                                                 Supplier<IScriptService> scriptService, PlayerData playerData) {
+        return Mandatory(shaderService, scriptService, new ConfigDataLoader(playerData));
     }
 
     // configs: the loader of the configurations, null to leave it out
-    private static List<ResourceLoader> Mandatory(Supplier<IShaderService> shaderService, ResourceLoader configs) {
+    private static List<ResourceLoader> Mandatory(Supplier<IShaderService> shaderService,
+                                                  Supplier<IScriptService> scriptService, ResourceLoader configs) {
         List<ResourceLoader> loaders = new ArrayList<>();
         loaders.add(new ShaderLoader(shaderService));
         loaders.add(new IconLoader());
@@ -86,6 +91,7 @@ public final class LibraryLoaders {
         loaders.add(new AnimationSetLoader());
         loaders.add(new FontLoader());
         loaders.add(new JSONLoader());
+        loaders.add(new ScriptDataLoader(scriptService));
         if (configs != null)
             loaders.add(configs);
         loaders.add(new BatchLoader());
@@ -101,7 +107,7 @@ public final class LibraryLoaders {
         // The loader of the configurations needs the data of the player: its type is enough
         if (type.equals(ConfigData.class))
             return ConfigDataLoader.class.getSimpleName();
-        for (ResourceLoader loader : Mandatory(() -> null, null)) {
+        for (ResourceLoader loader : Mandatory(() -> null, () -> null, null)) {
             if (loader.getType().equals(type))
                 return loader.getClass().getSimpleName();
         }

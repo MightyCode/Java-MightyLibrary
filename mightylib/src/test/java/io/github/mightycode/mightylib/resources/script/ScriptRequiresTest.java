@@ -1,0 +1,108 @@
+package io.github.mightycode.mightylib.resources.script;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The require of a script file found without running it, and the names refused
+class ScriptRequiresTest {
+    private static List<String> names(String source) {
+        return ScriptRequires.Parse(source.getBytes(StandardCharsets.UTF_8)).stream().map(require -> require.name)
+                .collect(Collectors.toList());
+    }
+
+    private static List<String> found(String source) {
+        return ScriptRequires.Parse(source.getBytes(StandardCharsets.UTF_8)).stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void everyWayToWriteAPlainName() {
+        assertEquals(List.of("a", "b/c", "d", "e", "f", "g"), names("local a = require(\"a\")\n"
+                + "local b = require('b/c')\n"
+                + "local d = require \"d\"\n"
+                + "local e = require'e'\n"
+                + "local f = require [[f]]\n"
+                + "local g = require( \n \"g\" \n )\n"));
+    }
+
+    @Test
+    void theLineOfEachRequire() {
+        assertEquals(List.of("a:1", "b:4", "a:6"), found("local a = require(\"a\")\n"
+                + "--[[ a comment\n"
+                + "on two lines ]]\n"
+                + "local b = require(\"b\")\n"
+                + "local text = [[\nlong]] local again = require(\"a\")\n"));
+    }
+
+    @Test
+    void commentsAndStringsAreSkipped() {
+        assertEquals(List.of("kept", "last"), names("-- require(\"short\")\n"
+                + "--[[ require(\"long\") ]]\n"
+                + "--[==[ require(\"level\") ]] still inside ]==]\n"
+                + "local a = \"require('double')\"\n"
+                + "local b = 'require(\"single\")'\n"
+                + "local c = [[ require(\"bracket\") ]]\n"
+                + "local d = [=[ ]] require(\"levelled\") ]=]\n"
+                + "local e = \"an escaped \\\" quote require('escaped')\"\n"
+                + "local kept = require(\"kept\") -- require(\"after\")\n"
+                + "local last = require(\"last\")"));
+    }
+
+    @Test
+    void aComputedNameIsIgnored() {
+        assertEquals(List.of("plain"), names("local folder = \"common/\"\n"
+                + "local a = require(folder .. \"effect\")\n"
+                + "local b = require(\"common/\" .. name)\n"
+                + "local c = require(name)\n"
+                + "local d = require(\"plain\")\n"
+                + "local e = require\n"
+                + "local f = require(\"with\\\\escape\")\n"));
+    }
+
+    @Test
+    void onlyTheGlobalRequire() {
+        assertEquals(List.of("global", "joined"), names("local a = loader.require(\"field\")\n"
+                + "local b = loader:require(\"method\")\n"
+                + "local c = required(\"longer\")\n"
+                + "local d = my_require(\"prefixed\")\n"
+                + "local e = require(\"global\")\n"
+                + "local f = \"text\" .. require(\"joined\")\n"));
+    }
+
+    @Test
+    void anUnfinishedTextEndsTheReading() {
+        assertEquals(List.of("a"), names("local a = require(\"a\")\nlocal b = [[ never closed require(\"b\")"));
+        assertEquals(List.of(), names("--[[ never closed require(\"b\")"));
+        assertEquals(List.of(), names("require(\"unfinished"));
+        assertEquals(List.of(), names(""));
+    }
+
+    @Test
+    void aNameThatNamesAScript() {
+        assertNull(ScriptRequires.Refusal("lever"));
+        assertNull(ScriptRequires.Refusal("mechanisms/lever"));
+        assertNull(ScriptRequires.Refusal("a/b/c_d-2"));
+    }
+
+    @Test
+    void aRefusedNameSaysHowToWriteIt() {
+        assertTrue(ScriptRequires.Refusal("common.effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common/effect.lua").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("/common/effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("scripts/common/effect.lua").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common\\effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common//effect/").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("../secret").endsWith("'..' is refused"));
+        assertTrue(ScriptRequires.Refusal("a/../b").endsWith("'..' is refused"));
+        assertNotNull(ScriptRequires.Refusal(""));
+        assertNotNull(ScriptRequires.Refusal("."));
+    }
+}

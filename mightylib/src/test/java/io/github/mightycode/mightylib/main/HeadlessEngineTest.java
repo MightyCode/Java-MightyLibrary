@@ -10,8 +10,10 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FakeLoader;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.services.ServiceKey;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
@@ -166,11 +168,41 @@ class HeadlessEngineTest {
         assertThrows(IllegalStateException.class, () -> scripts.eval("1"));
     }
 
+    private static void writeLeverScripts(Path resources) throws IOException {
+        Files.createDirectories(resources.resolve("scripts/common"));
+        Files.writeString(resources.resolve("scripts/common/effect.lua"), "return {name = \"effect\"}");
+        Files.writeString(resources.resolve("scripts/lever.lua"),
+                "local effect = require(\"common/effect\")\nreturn {name = function() return effect.name end}");
+    }
+
     @Test
-    void noScriptRunsWithTheLaunchOptionOff(@TempDir Path resources) {
+    void theScriptsOfTheResourcesAreRunByTheServiceOfTheEngine(@TempDir Path resources) throws IOException {
+        writeLeverScripts(resources);
+        Engine started = start(resources);
+
+        ScriptData lever = started.resources().getResource(ScriptData.class, "lever");
+        assertTrue(lever.isLoaded());
+        IScriptRef value = lever.value();
+        IScriptCall call = lever.function("name").call();
+        assertTrue(call.invoke(1));
+        // require of the scripts is answered by the resources of the engine
+        assertEquals("effect", call.string(0));
+
+        assertEquals(ListError.NO_ERROR, started.shutdown(ListError.NO_ERROR));
+        assertTrue(value.isReleased());
+    }
+
+    @Test
+    void noScriptRunsWithTheLaunchOptionOff(@TempDir Path resources) throws IOException {
+        writeLeverScripts(resources);
         System.setProperty(EngineConfig.SCRIPTING_PROPERTY, "off");
         try {
             List<LogEntry> entries = problemsOf(() -> start(resources));
+            // A script of the resources fails as a resource, with the reason
+            assertTrue(entries.stream().anyMatch(entry -> entry.level() == ELogLevel.WARNING
+                    && entry.message().contains("ScriptData lever failed: scripts/lever.lua: no script runs in this "
+                    + "engine (mightylib.scripting=off)")), entries.toString());
+            assertTrue(engine.resources().getResource(ScriptData.class, "lever").hasFailed());
             assertTrue(entries.stream().anyMatch(entry -> entry.level() == ELogLevel.INFO
                     && Logger.CATEGORY_SCRIPTS.equals(entry.category())
                     && entry.message().equals("mightylib.scripting=off: no script runs")), entries.toString());

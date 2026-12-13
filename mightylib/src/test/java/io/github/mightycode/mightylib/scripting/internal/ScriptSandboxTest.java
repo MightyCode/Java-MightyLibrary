@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -74,6 +75,36 @@ class ScriptSandboxTest {
         assertEquals(1, log.size());
         assertTrue(log.get(0).message().startsWith("scripts/test.lua:3: assignment to the global 'count'"),
                 log.get(0).message());
+    }
+
+    @Test
+    void requireAsksTheValueOfAnotherScriptToWhoAnswersIt() {
+        // Nobody answers: the service of a test, without resources
+        String none = refusal("local a = 1\nlocal effect = require(\"common/effect\")\nreturn effect");
+        assertTrue(none.startsWith("scripts/test.lua:2: require(\"common/effect\"): no script can be required here"),
+                none);
+
+        IScriptRef effect = Load(service, "return {name = \"effect\"}");
+        service.setRequire(name -> {
+            if (name.equals("nothing"))
+                return null;
+            if (!name.equals("common/effect"))
+                throw new ScriptException("require(\"" + name + "\"): unknown");
+            return effect;
+        });
+        IScriptRef script = Load(service, "local effect = require(\"common/effect\")\n"
+                + "local M = {}\nfunction M.run() return effect.name, require(\"nothing\") == nil end\nreturn M");
+        IScriptCall call = script.function("run").call();
+        assertTrue(call.invoke(2));
+        assertEquals("effect", call.string(0));
+        assertTrue(call.bool(1));
+
+        // The refusal of who answers, and a name that is not a text: errors of the script, at its line
+        String unknown = refusal("return require(\"other\")");
+        assertTrue(unknown.startsWith("scripts/test.lua:1: require(\"other\"): unknown"), unknown);
+        String typed = refusal("\nreturn require(12)");
+        assertTrue(typed.startsWith("scripts/test.lua:2: require: argument 1 (name): string expected, got number"),
+                typed);
     }
 
     @Test

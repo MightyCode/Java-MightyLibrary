@@ -47,14 +47,18 @@ final class EnginePlugin implements IPlugin {
     private final EngineConfig config;
     // A service, created after the registration: read by the loader of the shaders when it works
     private final Supplier<IShaderService> shaderService;
+    // The same for the loader of the scripts
+    private final Supplier<IScriptService> scriptService;
     // Writes the player's layers of the configurations
     private final PlayerData playerData;
     // The player has access to the commands (EngineConfig.getCommandAccess, resolved once)
     private final boolean console;
 
-    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, PlayerData playerData, boolean console) {
+    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, Supplier<IScriptService> scriptService,
+                 PlayerData playerData, boolean console) {
         this.config = config;
         this.shaderService = shaderService;
+        this.scriptService = scriptService;
         this.playerData = playerData;
         this.console = console;
     }
@@ -66,7 +70,7 @@ final class EnginePlugin implements IPlugin {
 
     @Override
     public void register(EngineRegistry registry) {
-        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, playerData));
+        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, scriptService, playerData));
         // The text formats of the engine for the maps: read once the game registers the optional loaders
         for (IResourceReader<?> reader : LibraryLoaders.readers())
             registry.resources().reader(reader);

@@ -76,6 +76,9 @@ function globals.xpcall(called, handler, ...)
     end, ...))
 end
 
+-- The value another script file returned, by its name under scripts/
+globals.require = host.require
+
 function globals.rawset(target, key, value)
     if protected[target] then
         error("this table is read-only: '" .. tostring(key) .. "' cannot be set", 2)

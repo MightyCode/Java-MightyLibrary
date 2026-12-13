@@ -75,12 +75,15 @@ public abstract class DataType extends UUID implements LoadingElement {
     private volatile int version;
 
     /**
-     * Where the loading steps of a data run: right away on the calling thread, on the main thread, or on a worker.
+     * Where the loading steps of a data run: right away on the calling thread, on the main thread, on a worker, or
+     * read on a worker (ResourceLoader.initWithFile) then loaded on the main thread (internLoad: a data computed by
+     * what only the main thread uses).
      */
     public enum TYPE_SET_UP {
         IMMEDIATELY_IN_CURRENT_CONTEXT,
         MAIN_CONTEXT,
-        THREAD_CONTEXT
+        THREAD_CONTEXT,
+        THREAD_THEN_MAIN_CONTEXT
     }
 
     public DataType(TYPE_SET_UP typeSetUp, String dataName){

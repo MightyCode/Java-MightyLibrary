@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scripting.internal;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
@@ -119,6 +120,9 @@ public final class LuaScriptService implements IScriptService {
     // The message of the last call that failed
     private String lastError;
 
+    // Null: no script can be required
+    private IRequire require;
+
     private final TweakGroup tweaks;
     private final IntTweak budgetTweak;
     // Set by the tweak on the thread that changes it: the budget is read again at the next call of the level 0
@@ -127,6 +131,17 @@ public final class LuaScriptService implements IScriptService {
     private long budget;
     private int interval;
     private long used;
+
+    // What require(name) of a script returns
+    public interface IRequire {
+        /**
+         * The value of the script of this name, a handle of this service that stays owned by who gives it; null for
+         * a script that returned nothing.
+         *
+         * @throws ScriptException with the reason, when no value can be given: an error of the script that requires
+         */
+        IScriptRef require(String name);
+    }
 
     /**
      * The service of an engine, its prelude read from the source of the engine alone: a source above (the game, a
@@ -137,6 +152,8 @@ public final class LuaScriptService implements IScriptService {
     public static LuaScriptService Open(Engine engine) {
         LuaScriptService service = new LuaScriptService(ReadPrelude(engine.resources().sources()),
                 engine.registrations().scriptModules());
+        // require("common/effect") is the value of the script resource of this name
+        service.setRequire(name -> ScriptData.Require(engine.resources(), name));
         Logger.Info(Logger.CATEGORY_SCRIPTS, LANGUAGE + " state created");
         return service;
     }
@@ -194,6 +211,12 @@ public final class LuaScriptService implements IScriptService {
             pushHost(created, "exhausted", ScriptSignature.of("True once the budget is used up")
                     .returns("exhausted", EScriptType.BOOLEAN), call -> call.result(isExhausted()), true);
             created.setField(-2, "exhausted");
+            // The global require of the scripts, called by them. Its result is a value of a script, which no
+            // function of a module can return: the type declared for it is not read
+            pushHost(created, "require", ScriptSignature.of("The value of another script")
+                    .argument("name", EScriptType.STRING).returnsOptional("value", EScriptType.STRING),
+                    call -> ((HostFrame) call).resultValue(required(call.string(0))), false);
+            created.setField(-2, "require");
             created.pCall(1, 1);
 
             handler = kernelFunction("handler");
@@ -379,6 +402,24 @@ public final class LuaScriptService implements IScriptService {
         return modules;
     }
 
+    // Who answers the require of the scripts, null for none
+    public void setRequire(IRequire require) {
+        checkThread();
+        this.require = require;
+    }
+
+    private Ref required(String name) {
+        if (require == null)
+            throw new ScriptException("require(\"" + name + "\"): no script can be required here");
+        IScriptRef value = require.require(name);
+        if (value == null)
+            return null;
+        if (!(value instanceof Ref) || ((Ref) value).service != this || ((Ref) value).released)
+            throw new IllegalStateException("The value given for require(\"" + name + "\") is not a live value of "
+                    + "this script service");
+        return (Ref) value;
+    }
+
     // The tweakable value scripting.budget of this service
     public IntTweak budgetTweak() {
         return budgetTweak;
@@ -536,7 +577,8 @@ public final class LuaScriptService implements IScriptService {
 
         Binding(HostFunction function, boolean behindLua, boolean registered) {
             this.registered = registered;
-            name = function.qualifiedName();
+            // A function of the prelude is named as the scripts call it (require, print)
+            name = registered ? function.qualifiedName() : function.name();
             body = function.body();
             arguments = function.signature().arguments();
             results = function.signature().results();
@@ -676,6 +718,7 @@ public final class LuaScriptService implements IScriptService {
     private static final byte RESULT_INTEGER = 2;
     private static final byte RESULT_BOOLEAN = 3;
     private static final byte RESULT_TEXT = 4;
+    private static final byte RESULT_VALUE = 5;
 
     // The call of a function of Java by a script, one per level: the arguments are read on the stack, the results
     // are kept here and pushed once the function returned (it may call scripts in between)
@@ -851,6 +894,14 @@ public final class LuaScriptService implements IScriptService {
             kinds[next(null, null)] = RESULT_NONE;
         }
 
+        // For the functions of the service itself: a value of a script as the next result, declared optional
+        void resultValue(Ref value) {
+            int place = next(null, null);
+            kinds[place] = value == null ? RESULT_NONE : RESULT_VALUE;
+            if (value != null)
+                integers[place] = value.reference;
+        }
+
         @Override
         public IScriptService service() {
             return LuaScriptService.this;
@@ -884,6 +935,9 @@ public final class LuaScriptService implements IScriptService {
                     case RESULT_TEXT:
                         pushString(texts[place]);
                         texts[place] = null;
+                        break;
+                    case RESULT_VALUE:
+                        natives.luaJ_rawgeti(state, registry, (int) integers[place]);
                         break;
                     default:
                         natives.lua_pushnil(state);
