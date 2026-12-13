@@ -205,6 +205,21 @@ class DiscordClientTest {
     }
 
     @Test
+    void warningsStopAtTheLimitOfMessagesRemembered() {
+        connect();
+        int messages = DiscordClient.MAX_WARNED_MESSAGES + 2;
+        for (int i = 0; i < 2 * messages; ++i) {
+            // Each message twice: past the limit, a message already seen must not be warned again
+            discord.refusal = "reason " + (i % messages);
+            client.setActivity(activity("Activity " + i));
+            advance(5000);
+            step();
+        }
+        assertEquals(2 * messages, client.errorCount());
+        assertEquals(DiscordClient.MAX_WARNED_MESSAGES, logs(ELogLevel.WARNING).size());
+    }
+
+    @Test
     void absentDiscordIsOneInfoThenABackoff() {
         discord.quit();
         long next = step();

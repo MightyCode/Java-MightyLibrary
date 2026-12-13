@@ -39,7 +39,8 @@ public final class DiscordClient {
     public static final long POLL_MILLIS = 100;
     // Disabled: woken by setEnabled, otherwise this long
     static final long IDLE_MILLIS = 60_000;
-    private static final int MAX_WARNED_MESSAGES = 32;
+    // Past this many different messages, Discord's refusals are only counted (command discord), not warned
+    static final int MAX_WARNED_MESSAGES = 32;
     private static final long NEVER = Long.MIN_VALUE;
 
     private enum Phase { IDLE, HANDSHAKE, READY, CLOSING, DISABLED, STOPPED }
@@ -493,11 +494,9 @@ public final class DiscordClient {
     }
 
     private boolean warnOnce(String message) {
-        if (warnedMessages.contains(message))
+        if (warnedMessages.size() >= MAX_WARNED_MESSAGES)
             return false;
-        if (warnedMessages.size() < MAX_WARNED_MESSAGES)
-            warnedMessages.add(message);
-        return true;
+        return warnedMessages.add(message);
     }
 
     // The connection is gone: tried again after the backoff (reason null: already reported)
