@@ -6,6 +6,7 @@ tileset.png and slime.png: same licences. Without dependency (PNG read and writt
 
     python tools/generate_stress_atlas.py
 """
+import json
 import os
 import struct
 import zlib
@@ -80,6 +81,29 @@ def write_png(path, width, height, rows):
         file.write(png)
 
 
+def format_animation(animation):
+    """The set of animations as JSON, one frame per line (the layout of the .anim files of the demo)."""
+    head = {key: value for key, value in animation.items() if key != "clips"}
+    lines = ["{"]
+    lines += ["    %s: %s," % (json.dumps(key), json.dumps(value)) for key, value in head.items()]
+    lines.append('    "clips": {')
+    clips = list(animation["clips"].items())
+    for c, (name, clip) in enumerate(clips):
+        lines.append("        %s: {" % json.dumps(name))
+        others = [(key, value) for key, value in clip.items() if key != "frames"]
+        lines += ["            %s: %s," % (json.dumps(key), json.dumps(value)) for key, value in others]
+        lines.append('            "frames": [')
+        frames = clip["frames"]
+        for f, frame in enumerate(frames):
+            fields = ", ".join("%s: %s" % (json.dumps(key), json.dumps(value)) for key, value in frame.items())
+            lines.append("                { %s }%s" % (fields, "," if f + 1 < len(frames) else ""))
+        lines.append("            ]")
+        lines.append("        }" + ("," if c + 1 < len(clips) else ""))
+    lines.append("    }")
+    lines.append("}")
+    return "\n".join(lines) + "\n"
+
+
 def main():
     tile_width, tile_height, tiles = read_png(TILESET)
     slime_width, slime_height, slime = read_png(SLIME)
@@ -88,16 +112,15 @@ def main():
     rows += [row + bytes((width - slime_width) * 4) for row in slime]
     write_png(ATLAS, width, tile_height + slime_height, rows)
 
-    # slime.anim: texture name, frame count, then x,y,width,height,hotPointX,hotPointY,frameTime per frame
+    # slime.anim (JSON): the same clips read in the atlas, every frame moved down by the height of the tileset
     with open(SLIME_ANIMATION, encoding="utf-8") as file:
-        lines = [line.strip() for line in file if line.strip()]
-    frames = []
-    for line in lines[2:]:
-        values = line.split(",")
-        values[1] = str(int(values[1]) + tile_height)
-        frames.append(",".join(values))
+        animation = json.load(file)
+    animation["texture"] = ATLAS_NAME
+    for clip in animation["clips"].values():
+        for frame in clip["frames"]:
+            frame["rect"][1] += tile_height
     with open(ATLAS_ANIMATION, "w", encoding="utf-8", newline="\n") as file:
-        file.write("\n".join([ATLAS_NAME, str(len(frames))] + frames))
+        file.write(format_animation(animation))
 
     print("--Atlas %dx%d (tileset %dx%d, slime at y %d) written in %s, animation in %s"
           % (width, tile_height + slime_height, tile_width, tile_height, tile_height, os.path.normpath(ATLAS),
