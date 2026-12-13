@@ -209,3 +209,58 @@ Scène `LuaScripts2D` (`demo/.../scenes`, inscrite dans `DemoScenes` avec sa des
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-socle`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+Branche `feature/lua-socle`, huit étapes, un commit par étape (`df56474d`, `b3311fac`, `6ad0d474`, `c2212c40`, `a7e8ef71`, `b66c8257`, `6ada8a7d`, puis les documents).
+
+### Fait
+- Étape 1 : LuaJava 4.2.0 (Lua 5.4.9) dans les poms, `module-info`, `licence.md`, sonde `LuaJavaProbeTest`.
+- Étape 2 : contrat `scripting` (`IScriptService`, `IScriptRef`, `IScriptFunction`, `ScriptException`, `NoScriptService`), `LuaScriptService` et son prélude (bac à sable, globales interdites, erreurs avec pile), option `-Dmightylib.scripting=off`.
+- Étape 3 : `registry.scripting()`, `ScriptSignature`, `EScriptType`, appels typés dans les deux sens sans allocation, noms internés, banc `ScriptCallBenchTest`.
+- Étape 4 : budget d'instructions `scripting.budget`.
+- Étape 5 : `ScriptData`, `ScriptDataLoader`, `ScriptRequires`, `require`, repli, rechargement.
+- Étape 6 : compteurs de `EngineStats`, commande `lua`, `ScriptingKitTest`.
+- Étape 7 : scène `LuaScripts2D`, scripts `scripts/demo/`, `demo.bounce`, `LuaScripts2DTest`.
+- Étape 8 : `architecture.md` (section « Scripts »), `debug-tools.md`, `decisions.md`, `later.md`, `current.md`, `CLAUDE.md`, documents d'Historia.
+
+### Écarts au plan, et leur raison
+- **Noms du contrat** : « Host » pour Lua → Java (`IHostFunction`, `IHostCall`, `HostFunction`, `HostModule`), « Script » pour Java → Lua (`IScriptRef`, `IScriptFunction`, `IScriptCall`) ; les poignées sont des interfaces. Le plan nommait `IScriptFunction`/`IScriptCall` pour le sens Lua → Java et des classes `ScriptRef`/`ScriptFunction` : deux sens sous le même mot se confondaient, et un service remplaçable ne rend pas des classes du moteur.
+- **Pas de tremplin écrit en Lua pour les appels Java → Lua** : `lua_pcall` avec un gestionnaire de message posé une fois sur la pile fait la protection et la pile de l'erreur sans appel de plus ; le budget est remis à zéro du côté Java.
+- **Types vérifiés du côté Java** (repli prévu par le plan, décidé par le banc) : la vérification en Lua coûtait 45 ns de plus pour deux nombres. Seule la conversion des `SYMBOL` reste en Lua, dans une enveloppe générée pour les seules fonctions qui en prennent.
+- **Crochet du budget** : `lua_sethook` n'est pas dans l'API de LuaJava ; le prélude garde `debug.sethook` et y pose une fonction Java. Un script qui a épuisé le budget dans un appel imbriqué est aussi arrêté au retour de la fonction Java qui l'a lancé (sinon il continuait jusqu'à son prochain comptage).
+- **État neuf ouvert avec la bibliothèque de base**, puis vidé par le prélude (le plan partait d'un état vide) : le prélude a besoin de `load`, `debug.traceback`, `debug.sethook` et `collectgarbage` pour lui.
+- **Dépendances de plus** : jnigen-loader et jnigen-commons (Apache 2.0) et JSpecify, apportées par LuaJava (`licence.md`). Lancé en module Java, le jeu garde les jars des natifs sur le classpath (décision prise pendant l'étape 1, `scenario.py --modulepath` adapté).
+- **Noms refusés** : les mots de Lua sont refusés pour les fonctions comme pour les modules ; les noms des globales et des bibliothèques ne le sont que pour les modules (`sound.type` est permis).
+- **Nouveau contexte de chargement `THREAD_THEN_MAIN_CONTEXT`** (`DataType`, `ResourceScheduler`) : le plan demandait la lecture sur un worker et `MAIN_CONTEXT`, or `MAIN_CONTEXT` lit aussi le fichier sur le thread principal.
+- **Échec d'un script sur une ligne** : le WARNING de la ressource porte `fichier:ligne: raison` ; la pile Lua part au niveau DEBUG de `scripts` (une `ResourceException` tient sur une ligne).
+- **Cycle de `require`** : le premier script du cycle échoue par le message générique des ressources (« dependency cycle (ScriptData a -> ScriptData b -> … ) »), les autres par celui de `ScriptData` (« cycle of require (b -> c -> a -> b) ») ; tous échouent et listent le cycle.
+- **`lua eval` : nouveau type d'argument `Arguments.code`** (`CommandContext.line()`, `CommandLine.WordStart`), hors du plan : le découpage des commandes retire les guillemets doubles, `lua eval print("a b")` serait devenu `print(a b)`. Reste : un guillemet double isolé est refusé (`later.md`).
+- **`lua info`** compte les scripts (connus, chargés, en échec avec leurs noms) sans lister les scripts chargés : la liste est celle de `resources ScriptData`.
+- **`NoScriptService.reason()`** ajouté pour le message de la commande.
+- **Erreur à l'écran dans la démo** : `invoke()` ne rend pas le message ; `LuaOrbits` l'écoute dans le journal du moteur (`engine.log()`). Noté dans `later.md`.
+- **`manques-moteur.md` d'Historia** : la ligne supprimée était encore citée par `current.md` (test d'acceptation) ; son détail est rangé dans cet objectif avant la suppression.
+
+### Mesures à connaître
+- Frontière (`ScriptCallBenchTest`, machine de développement) : Java → Lua 34 ns sans argument, 74 à 85 ns avec 3 arguments et 2 résultats ; Lua → Java 147 ns sans argument, 190 ns avec 2 nombres et un résultat, 255 ns avec un nom.
+- **Le comptage du budget double le coût du code Lua qui n'appelle rien** (10,8 ns par tour de boucle contre 5,4 ns) ; le plan l'a voulu toujours actif, `scripting.budget = 0` le coupe.
+- **Le chronométrage de `EngineStats` ajoute 50 ns à un appel parti de Java** (83 ns contre 33 ns). Négligeable pour Historia ; options notées dans `later.md`.
+
+### Vérifié, et comment
+- `mvn -o -q test` sur tout le réacteur après chaque étape, vert (dernier passage après l'étape 7) ; `mvn -o -q package` (démo et kit contre les jars) vert après l'étape 7.
+- `python tools/manual.py build` : Javadoc (doclint) et site des deux langues sans avertissement ; `python -m unittest discover -s tools/tests` : 151 tests verts.
+- `python tools/coverage.py` : 88,98 % des lignes en local (`scripting` 95 %, `scripting/internal` 95 %, `resources/script` 96 %) ; plancher relevé de 87 à 88 dans `tools/coverage_floor.json`. **À confirmer par la CI** (sa valeur fait foi : si elle est sous 88, remettre 87).
+- En jeu (`tools/scenario.py`, démo sur le classpath) : `scene LuaScripts2D`, `lua info` (3 scripts chargés dont `demo/shapes` arrivé par `require`, module `demo`), `lua eval` (guillemets gardés, globale de console gardée), `lua gc`, `stats` (6 appels Java → Lua par tick, 0,007 ms en Lua par tick), touche F (une ERROR `scripts/demo/faulty.lua:7`, la scène continue, erreur affichée), caméra (`input key hold D`, `input scroll 3`), `leakcheck LuaScripts2D` sans fuite ; une capture relue (carrés, aide, état).
+- Banc `ScriptCallBenchTest` relancé à l'étape 6 (chiffres ci-dessus).
+
+### Non vérifié
+- Touche L de la démo en jeu (boucle sans fin coupée après environ une seconde avec le budget par défaut) : couverte par `LuaScripts2DTest` avec un petit budget, pas regardée à l'écran.
+- `scenario.py --modulepath` et `python tools/manual.py getting-started` : passés à l'étape 1, pas relancés depuis (les étapes suivantes n'ont pas touché aux poms ni au lancement).
+- `python tools/analyse.py` (Error Prone, SpotBugs) et l'export des inspections d'IntelliJ : non lancés ; le diff a été relu avec la liste du point 14 de `bonnes-pratiques.md`.
+- Linux et macOS : natifs de Lua jamais lancés hors de Windows sur cette branche (la CI Linux le dira).
+- Documents d'Historia (`docs/manques-moteur.md` vidé, note dans `docs/later.md`) : modifiés, **non commités** dans son dépôt (il a d'autres changements en cours).
+
+### À vérifier à la main
+- `python tools/scenario.py --keep-open "scene LuaScripts2D"` (ou le menu de la démo) : six carrés tournent sur des ellipses, le compteur « Turns counted by demo.bounce » monte, F affiche l'erreur du script fautif sans arrêter les carrés, L gèle environ une seconde puis affiche « script ran too long », les carrés repartent.
+- Dans la console (touche à gauche de 1) : `lua eval 1 + 1`, `lua eval x = "a b"` puis `lua eval x`, `lua info`, `lua gc`.
+- Modifier `resources/scripts/demo/shapes.lua` (un rayon), puis `reload ScriptData demo/shapes` : `demo/orbits` est relancé et les carrés changent d'orbite sans quitter la scène ; y écrire une faute de syntaxe puis recharger : WARNING avec la ligne, les carrés gardent leur orbite.
