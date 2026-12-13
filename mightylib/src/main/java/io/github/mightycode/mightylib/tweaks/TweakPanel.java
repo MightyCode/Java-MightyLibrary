@@ -53,6 +53,12 @@ final class TweakPanel {
     static final float BUTTON_WIDTH = 160f;
     static final float SEPARATOR_GRAB = 5f;
     private static final float FIELD_GAP = 8f;
+    private static final float SLIDER_FIELD_WIDTH = 90f;
+
+    // The width of the bar of a slider in a row of this width: the rest is its field and the half knobs
+    static float SliderBarWidth(float rowWidth) {
+        return rowWidth - SLIDER_FIELD_WIDTH - FIELD_GAP - KNOB_WIDTH;
+    }
     private static final float LABEL_SIZE = 16f;
     private static final float INFO_SIZE = 12f;
     // The values and monitors shown are read again this often (ticks), and at once after a change of the window
@@ -597,8 +603,11 @@ final class TweakPanel {
                     front = rectangle(left + 5f, controlTop + 5f, CONTROL_HEIGHT - 10f, CONTROL_HEIGHT - 10f, MARK);
                     break;
                 case SLIDER:
-                    back = rectangle(left, controlTop + CONTROL_HEIGHT / 2f - 3f, rowWidth, 6f, CONTROL);
+                    back = rectangle(left, controlTop + CONTROL_HEIGHT / 2f - 3f, barWidth(), 6f, CONTROL);
                     front = rectangle(left, controlTop, KNOB_WIDTH, CONTROL_HEIGHT, MARK);
+                    // The value can also be typed, next to the bar
+                    fields = new TextField[]{ new TextField(context, left + barWidth() + FIELD_GAP + KNOB_WIDTH,
+                            controlTop, SLIDER_FIELD_WIDTH, CONTROL_HEIGHT, EngineResources.DEFAULT_FONT, LABEL_SIZE) };
                     break;
                 case CHOICE:
                     back = rectangle(left, controlTop, ARROW_WIDTH, CONTROL_HEIGHT, CONTROL);
@@ -619,6 +628,27 @@ final class TweakPanel {
                     }
                     break;
             }
+        }
+
+        // The bar of a slider leaves room for its field and the half knob at each end
+        float barWidth() {
+            return SliderBarWidth(rowWidth);
+        }
+
+        // The fields submitted by Enter: the value they hold as the text of the tweak, written
+        private boolean submitFields() {
+            boolean submitted = false;
+            for (TextField field : fields) {
+                field.update();
+                submitted |= field.isSubmitted();
+            }
+            if (!submitted)
+                return false;
+            String[] texts = new String[fields.length];
+            for (int i = 0; i < fields.length; ++i)
+                texts[i] = fields[i].getText();
+            // Refused: the fields keep what was typed, to be corrected
+            return write(tweak, tweak.type() == ETweakType.STRING ? texts[0] : TweakPanelModel.JoinFields(texts));
         }
 
         float arrowRightX() {
@@ -648,15 +678,16 @@ final class TweakPanel {
                         return write(tweak, Boolean.toString(!((BoolTweak) tweak).get()));
                     return false;
                 case SLIDER:
-                    if (pressed && Inside(cursor, left - KNOB_WIDTH, controlTop, rowWidth + 2 * KNOB_WIDTH,
+                    boolean typed = submitFields();
+                    if (pressed && Inside(cursor, left - KNOB_WIDTH, controlTop, barWidth() + 2 * KNOB_WIDTH,
                             CONTROL_HEIGHT))
                         dragging = true;
                     else if (!held)
                         dragging = false;
                     if (!dragging)
-                        return false;
-                    String value = TweakPanelModel.SliderText(tweak, (cursor.x - left) / rowWidth);
-                    return !value.equals(tweak.text()) && write(tweak, value);
+                        return typed;
+                    String value = TweakPanelModel.SliderText(tweak, (cursor.x - left) / barWidth());
+                    return !value.equals(tweak.text()) && write(tweak, value) || typed;
                 case CHOICE:
                     if (pressed && Inside(cursor, left, controlTop, ARROW_WIDTH, CONTROL_HEIGHT))
                         return write(tweak, TweakPanelModel.NextChoice(tweak, -1));
@@ -665,19 +696,7 @@ final class TweakPanel {
                     return false;
                 case FIELDS:
                 default:
-                    boolean submitted = false;
-                    for (TextField field : fields) {
-                        field.update();
-                        submitted |= field.isSubmitted();
-                    }
-                    if (!submitted)
-                        return false;
-                    String[] texts = new String[fields.length];
-                    for (int i = 0; i < fields.length; ++i)
-                        texts[i] = fields[i].getText();
-                    // Refused: the fields keep what was typed, to be corrected
-                    return write(tweak, tweak.type() == ETweakType.STRING ? texts[0]
-                            : TweakPanelModel.JoinFields(texts));
+                    return submitFields();
             }
         }
 
@@ -713,9 +732,10 @@ final class TweakPanel {
             label.setColor(changed ? CHANGED : row.isSection() ? MARK : LABEL);
 
             if (control == EControl.SLIDER) {
-                float x = left + TweakPanelModel.SliderFraction(tweak) * rowWidth - KNOB_WIDTH / 2f;
+                float x = left + TweakPanelModel.SliderFraction(tweak) * barWidth() - KNOB_WIDTH / 2f;
                 front.setPosition(new Vector2f(x, controlTop));
-            } else if (fields != null && !anyFocused()) {
+            }
+            if (fields != null && !anyFocused()) {
                 String[] texts = TweakPanelModel.FieldTexts(tweak);
                 for (int i = 0; i < fields.length; ++i) {
                     if (!fields[i].getText().equals(texts[i]))
