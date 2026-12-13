@@ -190,6 +190,20 @@ class AnimationStateMachineTest {
         assertThrows(IllegalArgumentException.class, () -> machine.state("idle").playFor(-1f));
     }
 
+    // Two states of the same clip: the one without a speed plays at 1, not at the speed the other left
+    @Test
+    void aStateWithoutSpeedPlaysAtOne() {
+        machine.state("run", WALK_LOOP).speed(3f).to("walk", () -> jumping);
+        machine.state("walk", WALK_LOOP);
+        machine.start("run");
+        assertEquals(3f, animator.getCurrentAnimation().getAnimationSpeed());
+
+        jumping = true;
+        machine.update();
+        assertEquals("walk", machine.current());
+        assertEquals(1f, animator.getCurrentAnimation().getAnimationSpeed());
+    }
+
     @Test
     void theStatesKeepTheirOrderAndTheirClip() {
         walkRunJump();

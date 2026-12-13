@@ -175,7 +175,8 @@ public final class AnimationStateMachine {
                 animation.setTimeScale(1f);
         }
         Animation animation = animator.getCurrentAnimation();
-        if (animation != null && !Float.isNaN(state.speed))
+        // Never the speed another state left on the same clip
+        if (animation != null)
             animation.setAnimationSpeed(state.speed);
         if (state.onEnter != null)
             state.onEnter.run();
@@ -221,7 +222,7 @@ public final class AnimationStateMachine {
         private final String name;
         private final String clip;
         private final List<Transition> transitions = new ArrayList<>();
-        private float speed = Float.NaN;
+        private float speed = 1f;
         private float duration;
         private Runnable onEnter;
         private Runnable onExit;
@@ -254,7 +255,9 @@ public final class AnimationStateMachine {
         }
 
         /**
-         * The speed of its animation when entered (Animation.setAnimationSpeed); by default the speed is left as it is.
+         * The speed of its animation when entered (Animation.setAnimationSpeed); 1 by default, set again at each entry
+         * whatever another state of the same clip left (the game may change it after the entry, in {@link #onEnter}
+         * or at each tick).
          * @throws IllegalArgumentException if negative or not a number
          */
         public State speed(float speed) {
