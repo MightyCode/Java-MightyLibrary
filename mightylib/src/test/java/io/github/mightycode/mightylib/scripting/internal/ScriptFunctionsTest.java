@@ -366,6 +366,24 @@ class ScriptFunctionsTest {
     }
 
     @Test
+    void aCallKeepsMoreResultsThanTheStackHoldsUnasked() {
+        service = ScriptTesting.Open();
+        int kept = 200;
+        IScriptFunction many = Run(service, "return { run = function(first)\n"
+                + "  local values = {}\n  for index = 1, " + kept + " do values[index] = first + index end\n"
+                + "  return table.unpack(values)\nend }");
+
+        IScriptCall call = many.call().arg(10L);
+        assertTrue(call.invoke(kept));
+        assertEquals(11, call.integer(0));
+        assertEquals(10 + kept, call.integer(kept - 1));
+        // The level is clean for the next call
+        IScriptCall next = many.call().arg(0L);
+        assertTrue(next.invoke(1));
+        assertEquals(1, next.integer(0));
+    }
+
+    @Test
     void anErrorInANestedCallIsLoggedOnceAndTheOuterScriptContinues() {
         IScriptFunction[] inner = new IScriptFunction[1];
         boolean[] innerResult = {true};

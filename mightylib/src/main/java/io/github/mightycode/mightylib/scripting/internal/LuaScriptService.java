@@ -1104,6 +1104,9 @@ public final class LuaScriptService implements IScriptService {
                         + "other use of the script service");
 
             phase = CALL_OVER;
+            // Lua asks the room of the results kept to who calls
+            if (kept > UNCHECKED_STACK)
+                growStack(kept);
             if (!protectedCall(handlerIndex, arguments, kept)) {
                 dirty = false;
                 Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
