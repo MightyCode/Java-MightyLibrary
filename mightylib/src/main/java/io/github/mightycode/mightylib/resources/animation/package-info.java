@@ -1,5 +1,6 @@
 /**
- * Animations: frames of a texture read from a file, and the players that step through them.
+ * Animations: sets of named clips of the frames of a texture (the JSON format .anim, or the format of another reader),
+ * and the players that step through them.
  */
 @API(status = STABLE)
 package io.github.mightycode.mightylib.resources.animation;

@@ -8,9 +8,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
-import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -79,14 +79,14 @@ class PixelsPerUnitGLTest {
         });
     }
 
-    // A sprite, an animation (frame and hot point) and the tiles of a map: the high resolution picture at 32 pixels
+    // A sprite, an animation (frame and origin) and the tiles of a map: the high resolution picture at 32 pixels
     // per unit is the low resolution one under a camera of 16 pixels per unit, in each mode of the batch
     @Test
     void aHighResolutionPictureAt32PixelsPerUnitIsTheLowResolutionOne(SceneRunner runner) {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
-            AnimationData lowFrames = frames(LOW, 16, 4);
-            AnimationData highFrames = frames(HIGH, 32, 8);
+            AnimationSetData lowFrames = frames(LOW, 16, 4);
+            AnimationSetData highFrames = frames(HIGH, 32, 8);
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(lowFrames);
                 Views.engine().resources().addPreLoadedResource(highFrames);
@@ -137,7 +137,7 @@ class PixelsPerUnitGLTest {
     void theFirstFrameAfterInitIsSizedByTheTextureOfTheAnimation(SceneRunner runner) {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
-            AnimationData highFrames = frames(HIGH, 32, 8);
+            AnimationSetData highFrames = frames(HIGH, 32, 8);
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(highFrames);
             }
@@ -146,8 +146,7 @@ class PixelsPerUnitGLTest {
             try (Views.Scope ignored = Views.enter(scene)) {
                 Camera2D units = scene.camera2D().copy();
                 units.setPixelsPerUnit(16);
-                Animator animator = new Animator();
-                animator.addAndInitAnimation("frame", highFrames, true);
+                Animator animator = new Animator(highFrames);
                 Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
                 animation.setReferenceCamera(units);
                 try {
@@ -163,9 +162,9 @@ class PixelsPerUnitGLTest {
         });
     }
 
-    // At the same places: a sprite of the whole texture, an animation of one frame (the whole texture, a hot point at
+    // At the same places: a sprite of the whole texture, an animation of one frame (the whole texture, an origin at
     // a quarter of it), the 2 x 2 tiles of a map that cut the texture, each scaled by 4
-    private static List<Renderer> draws(Scene scene, Camera2D camera, String texture, AnimationData frames) {
+    private static List<Renderer> draws(Scene scene, Camera2D camera, String texture, AnimationSetData frames) {
         List<Renderer> renderers = new ArrayList<>();
 
         RectangleRenderer sprite = new RectangleRenderer(EngineResources.TEXTURE_2D);
@@ -176,8 +175,7 @@ class PixelsPerUnitGLTest {
         sprite.setPosition(new Vector2f(1, 1));
         renderers.add(sprite);
 
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("frame", frames, true);
+        Animator animator = new Animator(frames);
         Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
         animation.setReferenceCamera(camera);
         animation.init(animator);
@@ -195,12 +193,10 @@ class PixelsPerUnitGLTest {
         return renderers;
     }
 
-    // One frame: the whole texture of the given size, its hot point at hot pixels from its top left corner
-    private static AnimationData frames(String texture, int size, int hot) {
-        FrameData frame = new FrameData();
-        frame.init("0,0," + size + "," + size + "," + hot + "," + hot + ",1", "test", 1);
-        AnimationData data = new AnimationData("units-" + texture, null).setTexture(texture)
-                .setFramesData(new FrameData[]{frame});
+    // One frame: the whole texture of the given size, its origin at origin pixels from its top left corner
+    private static AnimationSetData frames(String texture, int size, int origin) {
+        AnimationClip clip = AnimationClip.builder("frame").frame(0, 0, size, size, 1f).origin(origin, origin).build();
+        AnimationSetData data = new AnimationSetData("units-" + texture, null).setContent(texture, List.of(clip));
         data.setPreloaded();
         return data;
     }

@@ -7,10 +7,11 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.resources.animation.Animation;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
-import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -61,26 +62,76 @@ class Animation2DBatchGLTest {
         });
     }
 
+    // Tinted animations among white ones: the batch draws them as alone (the tint is the vertex color), in one call;
+    // white draws the texture unchanged
+    @Test
+    void theTintIsTheSameAloneAndInTheBatch(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<Animation2DRenderer> renderers = new ArrayList<>();
+            Pattern pattern;
+            // Exact in 8 bits: the vertex color of the batch is the tint in an int
+            Color4f[] tints = {new Color4f(1f, 1f, 1f, 1f), new Color4f(1f, 128 / 255f, 0f, 1f),
+                    new Color4f(0f, 1f, 1f, 204 / 255f), new Color4f(51 / 255f, 102 / 255f, 1f, 1f)};
+            try (Views.Scope ignored = Views.enter(scene)) {
+                pattern = new Pattern();
+                for (int i = 0; i < 8; ++i) {
+                    Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                    animation.setMainTextureChannel(pattern);
+                    animation.setScale(new Vector3f(90, 70, 1));
+                    animation.setPosition(new Vector2f(100 + i * 120, 200 + (i % 2) * 140));
+                    animation.setTint(tints[i % tints.length]);
+                    renderers.add(animation);
+                }
+            }
+            runner.frames(5);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.assertEveryModeDrawsTheSame(() -> renderers.forEach(Animation2DRenderer::display));
+                assertEquals(1, scene.batch2D().lastFrameDrawCalls(), "the tint does not break the batch");
+
+                Animation2DRenderer one = renderers.get(0);
+                CapturedDrawing white = capture.draw(one::display);
+                one.setTint(tints[1]);
+                CapturedDrawing tinted = capture.draw(one::display);
+                one.setTint(new Color4f(1f, 1f, 1f, 1f));
+                capture.assertSame(white, capture.draw(one::display), SAME, "white again");
+                assertTrue(differs(white.image(), tinted.image()), "tinted");
+
+                renderers.forEach(Animation2DRenderer::unload);
+                pattern.delete();
+            }
+        });
+    }
+
+    private static boolean differs(CapturedImage a, CapturedImage b) {
+        for (int y = 0; y < a.height(); ++y) {
+            for (int x = 0; x < a.width(); ++x) {
+                if (a.rgb(x, y) != b.rgb(x, y))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     private static final int FRAMES = 4;
 
-    // An animation of 4 frames of 8 x 10 pixels side by side (hot point i, 2), created by the code
-    private static AnimationData fourFrames() {
-        FrameData[] frames = new FrameData[FRAMES];
-        for (int i = 0; i < FRAMES; ++i) {
-            frames[i] = new FrameData();
-            frames[i].init(i * 8 + ",0,8,10," + i + ",2,0.05", "test", i + 1);
-        }
-        AnimationData data = new AnimationData("frameChangeTest", null)
-                .setTexture(EngineResources.WHITE_TEXTURE).setFramesData(frames);
+    // A set of a clip of 4 frames of 8 x 10 pixels side by side (origin i, 2), created by the code
+    private static AnimationSetData fourFrames() {
+        AnimationClip.Builder clip = AnimationClip.builder("walk");
+        for (int i = 0; i < FRAMES; ++i)
+            clip.frame(i * 8, 0, 8, 10, 0.05f).origin(i, 2);
+        AnimationSetData data = new AnimationSetData("frameChangeTest", null)
+                .setContent(EngineResources.WHITE_TEXTURE, List.of(clip.build()));
         data.setPreloaded();
         return data;
     }
 
-    // Animation.setFrame and the frame read without allocation (size, hot point mirrored by the flips)
+    // Animation.setFrame and the frame read without allocation (size, origin mirrored by the flips)
     @Test
     void theFrameIsChosenAndReadInPlace(SceneRunner runner) {
         inScene(runner, scene -> {
-            AnimationData data = fourFrames();
+            AnimationSetData data = fourFrames();
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(data);
             }
@@ -97,10 +148,10 @@ class Animation2DBatchGLTest {
         });
     }
 
-    private static void checkFrameOf(AnimationData data) {
+    private static void checkFrameOf(AnimationSetData data) {
         assertTrue(data.isLoaded());
         Animation animation = new Animation();
-        animation.init(data, true);
+        animation.init(data, "walk");
         animation.lateUpdate();
         animation.setFrame(2);
         assertEquals(2, animation.getCurrentFrame());
@@ -111,9 +162,9 @@ class Animation2DBatchGLTest {
         Vector2i out = new Vector2i();
         assertSame(out, animation.getFrameSize(out));
         assertEquals(new Vector2i(8, 10), out);
-        assertEquals(new Vector2i(2, 2), animation.currentHotPoint(false, false, out));
-        assertEquals(new Vector2i(6, 8), animation.currentHotPoint(true, true, out));
-        assertEquals(animation.currentHotPoint(true, false), animation.currentHotPoint(true, false, out));
+        assertEquals(new Vector2i(2, 2), animation.currentOrigin(false, false, out));
+        assertEquals(new Vector2i(6, 8), animation.currentOrigin(true, true, out));
+        assertEquals(animation.currentOrigin(true, false), animation.currentOrigin(true, false, out));
         assertEquals(animation.currentTexturePosition(), animation.currentTexturePosition(new Vector4f()));
     }
 
@@ -122,7 +173,7 @@ class Animation2DBatchGLTest {
     @Test
     void aFrameChangeAllocatesAndSendsNothing(SceneRunner runner) {
         inScene(runner, scene -> {
-            AnimationData data = fourFrames();
+            AnimationSetData data = fourFrames();
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(data);
             }
@@ -130,8 +181,7 @@ class Animation2DBatchGLTest {
 
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
-                Animator animator = new Animator();
-                animator.addAndInitAnimation("walk", data, true);
+                Animator animator = new Animator(data);
                 Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
                 renderer.init(animator);
                 renderer.setPosition(new Vector2f(300, 200));
@@ -157,11 +207,11 @@ class Animation2DBatchGLTest {
     }
 
     // A frame is in image pixels: under a camera of 16 pixels per unit, at a position in units, the same picture as
-    // under a camera of 1 pixel per unit at the position in pixels (size and hot point divided)
+    // under a camera of 1 pixel per unit at the position in pixels (size and origin divided)
     @Test
     void aFrameUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
         inScene(runner, scene -> {
-            AnimationData data = fourFrames();
+            AnimationSetData data = fourFrames();
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(data);
             }
@@ -192,9 +242,8 @@ class Animation2DBatchGLTest {
     }
 
     // An animation of the frames, zoomed twice, drawn by this camera
-    private static Animation2DRenderer animationOf(AnimationData data, Camera2D camera, Vector2f position) {
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("walk", data, true);
+    private static Animation2DRenderer animationOf(AnimationSetData data, Camera2D camera, Vector2f position) {
+        Animator animator = new Animator(data);
         Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
         renderer.setReferenceCamera(camera);
         renderer.init(animator);

@@ -1,7 +1,5 @@
 package io.github.mightycode.mightylib.resources;
 
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
-import io.github.mightycode.mightylib.resources.animation.AnimationDataLoader;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSet;
@@ -81,31 +79,5 @@ class TextFormatLoadersTest {
     void tileMapWithLayerOutOfRangeFails() throws IOException {
         String path = write("range.tilemap", "layerSize 1 1\nlayerNumber 1 0\nlayer 5\n1\n");
         assertFails(() -> loader(new TileMapLoader()).initWithFile(new TileMap("range", path)), "range.tilemap", "3");
-    }
-
-    @Test
-    void animationWithBadFrameFails() throws IOException {
-        String path = write("bad.anim", "tex\n1\n0,0,16,x,0,0,0.1\n");
-        assertFails(() -> loader(new AnimationDataLoader()).initWithFile(new AnimationData("bad", path)), "bad.anim", "3");
-    }
-
-    @Test
-    void animationWithWrongPartCountFails() throws IOException {
-        String path = write("parts.anim", "tex\n1\n0,0,16\n");
-        assertFails(() -> loader(new AnimationDataLoader()).initWithFile(new AnimationData("parts", path)), "parts.anim", "3");
-    }
-
-    @Test
-    void animationWithMissingFramesFails() throws IOException {
-        String path = write("few.anim", "tex\n3\n0,0,16,16,0,0,0.1\n");
-        assertThrows(ResourceException.class,
-                () -> loader(new AnimationDataLoader()).initWithFile(new AnimationData("few", path)));
-    }
-
-    @Test
-    void animationWithoutCountFails() throws IOException {
-        String path = write("empty.anim", "tex\n");
-        assertThrows(ResourceException.class,
-                () -> loader(new AnimationDataLoader()).initWithFile(new AnimationData("empty", path)));
     }
 }

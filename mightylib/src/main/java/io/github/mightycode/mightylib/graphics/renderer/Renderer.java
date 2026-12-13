@@ -27,6 +27,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 import java.util.Collections;
+import java.util.Objects;
 import java.util.Set;
 
 
@@ -86,10 +87,16 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private final ShaderValue linearColors;
     // Size of the viewport of the draw, in pixels: sent with the other values
     private final Vector2f viewportSize = new Vector2f();
+    // Tint of a program of texture (white: unchanged), sent by every renderer so that no draw keeps the tint of
+    // another renderer of the same program; the vertex color of a batched draw
+    private final Color4f tint = new Color4f(1f, 1f, 1f, 1f);
+    private int tintRGBA = 0xFFFFFFFF;
+    private final ShaderValue tintValue = new ShaderValue(ShaderUniforms.TINT, Color4f.class, tint);
 
     // The values a batched draw gives itself: a renderer with others is drawn alone
     static final Set<String> BATCH_HANDLED_VALUES = Set.of(ShaderUniforms.PROJECTION, ShaderUniforms.VIEW,
-            ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE);
+            ShaderUniforms.MODEL, ShaderUniforms.COLOR, ShaderUniforms.LINEAR_COLORS, ShaderUniforms.VIEWPORT_SIZE,
+            ShaderUniforms.TINT);
 
     // Order of the draw in a sorted view (setLayer, setSortDepth)
     private int layer;
@@ -140,6 +147,26 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         putOptionalValue(ShaderUniforms.LINEAR_COLORS, linearColors);
         putOptionalValue(ShaderUniforms.VIEWPORT_SIZE,
                 new ShaderValue(ShaderUniforms.VIEWPORT_SIZE, Vector2f.class, viewportSize));
+        putOptionalValue(ShaderUniforms.TINT, tintValue);
+    }
+
+    /**
+     * The tint multiplied with what a program of texture draws (ShaderUniforms.TINT, sRGB, copied): white draws the
+     * texture unchanged. A program without the uniform ignores it.
+     */
+    protected final void setTintColor(Color4f color) {
+        Objects.requireNonNull(color, "color");
+        tint.setR(color.getR());
+        tint.setG(color.getG());
+        tint.setB(color.getB());
+        tint.setA(color.getA());
+        tintRGBA = tint.toIntRGBA();
+        tintValue.markChanged();
+    }
+
+    /** See {@link #setTintColor}: the tint of this renderer, not to be modified. */
+    protected final Color4f tintColor() {
+        return tint;
     }
 
     protected final Resources resources() {
@@ -336,12 +363,12 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     /**
      * The color of the vertices of the batched draw, RGBA in an int (after batchState): the color of this renderer
-     * (else of its material, else transparent, like the uniform) when its program reads the uniform color, white
-     * otherwise (a program of texture only).
+     * (else of its material, else transparent, like the uniform) when its program reads the uniform color, its tint
+     * otherwise (a program of texture only, white unless setTintColor).
      */
     protected final int batchColor() {
         if (!material.batchReadsColor())
-            return 0xFFFFFFFF;
+            return tintRGBA;
 
         ShaderValue color = colorValue != null ? colorValue : material.getShaderValue(ShaderUniforms.COLOR);
         if (color == null || color.getObject() == null)

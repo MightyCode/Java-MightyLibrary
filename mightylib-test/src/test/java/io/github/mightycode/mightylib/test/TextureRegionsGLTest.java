@@ -11,9 +11,9 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
-import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -113,7 +113,7 @@ class TextureRegionsGLTest {
     private static void check(SceneRunner runner, String name, boolean linear) {
         inScene(runner, scene -> {
             runner.engine().loadUntilDone();
-            AnimationData data = centerFrame(name);
+            AnimationSetData data = centerFrame(name);
             try (Views.Scope ignored = Views.enter(scene)) {
                 Views.engine().resources().addPreLoadedResource(data);
             }
@@ -123,13 +123,12 @@ class TextureRegionsGLTest {
             Material material;
             try (Views.Scope ignored = Views.enter(scene)) {
                 for (int flip = 0; flip < 2; ++flip) {
-                    Animator animator = new Animator();
-                    animator.addAndInitAnimation("frame", data, true);
+                    Animator animator = new Animator(data);
                     Animation2DRenderer animation = new Animation2DRenderer(EngineResources.TEXTURE_2D);
                     animation.init(animator);
                     animation.setHorizontalFlip(flip == 1).setVerticalFlip(flip == 1);
                     animation.setScale(new Vector2f(SCALE, SCALE));
-                    // The hot point (the top left corner) is mirrored by the flips: the bottom right corner
+                    // The origin (the top left corner) is mirrored by the flips: the bottom right corner
                     animation.setPosition(new Vector2f(left(flip) + flip * FRAME_WIDTH * SCALE,
                             TOP + flip * FRAME_HEIGHT * SCALE));
                     renderers.add(animation);
@@ -177,12 +176,12 @@ class TextureRegionsGLTest {
         return FIRST_X + draw * STEP_X;
     }
 
-    // An animation of the center frame of the sheet, its hot point at its top left corner
-    private static AnimationData centerFrame(String texture) {
-        FrameData frame = new FrameData();
-        frame.init(FRAME_WIDTH + "," + FRAME_HEIGHT + "," + FRAME_WIDTH + "," + FRAME_HEIGHT + ",0,0,1", "test", 1);
-        AnimationData data = new AnimationData("regionFrame-" + texture, null).setTexture(texture)
-                .setFramesData(new FrameData[]{frame});
+    // An animation of the center frame of the sheet, its origin at its top left corner
+    private static AnimationSetData centerFrame(String texture) {
+        AnimationClip clip = AnimationClip.builder("frame")
+                .frame(FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT, 1f).build();
+        AnimationSetData data = new AnimationSetData("regionFrame-" + texture, null)
+                .setContent(texture, List.of(clip));
         data.setPreloaded();
         return data;
     }

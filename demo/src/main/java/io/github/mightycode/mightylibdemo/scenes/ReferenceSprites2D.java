@@ -3,7 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -59,8 +59,7 @@ public class ReferenceSprites2D extends Scene {
 
     // An animation of the slime shown on one frame: never updated, it stays there
     private Animation2DRenderer slime(int frame, float x, float y, float scale, boolean horizontal, boolean vertical) {
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("still", resources().getResource(AnimationData.class, "slime"), true);
+        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "slime"));
         animator.getCurrentAnimation().setFrame(frame);
 
         Animation2DRenderer animation = new Animation2DRenderer("texture2D");

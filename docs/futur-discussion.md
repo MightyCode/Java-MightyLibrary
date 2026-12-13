@@ -6,7 +6,6 @@ Déjà dans le moteur (ne pas reproposer) : A*, Dijkstra, tweens, son positionn�
 
 ## Jeu 2D
 - **Sauvegardes et réglages** : `ConfigData` (configs en couches, couche du joueur `data/configs/`, écriture sûre) et `PlayerData` (`Engine.playerData()` : dossier du joueur, chemins limités à ce dossier, écriture atomique sur un worker, dernière version par fichier, attendue à l'arrêt) existent ; reste l'emplacement par système (dossier de données de l'utilisateur), les versions et la migration, les sauvegardes de partie, un menu d'options, et les autres réglages persistants (volumes, touches, langue). Requis par `save.get/set` en Lua.
-- **Animations** : machine à états ; import Aseprite.
 
 ## Réseau
 - **Permissions par joueur** : opérateur, administrateur, triche autorisée par le serveur ; le niveau des commandes (`ECommandLevel`) ne vaut qu'en local, en réseau, c'est le serveur qui décide.

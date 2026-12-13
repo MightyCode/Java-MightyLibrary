@@ -15,7 +15,7 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.DataType;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -133,8 +133,7 @@ public class PixelPerfect2D extends Scene {
             mapRenderer = new LayersTileMapRenderer("texture2D", false);
             mapRenderer.setTileMap(map);
 
-            Animator animator = new Animator();
-            animator.addAndInitAnimation("idle", engine().resources().getResource(AnimationData.class, "slime"), true);
+            Animator animator = new Animator(engine().resources().getResource(AnimationSetData.class, "slime"));
             slime = new Animation2DRenderer("texture2D");
             slime.setMainTextureChannel("slime");
             slime.init(animator);
@@ -175,7 +174,7 @@ public class PixelPerfect2D extends Scene {
                 camera.moveX(CAMERA_SPEED * delta);
             mapRenderer.update();
 
-            // The frame of the slime (28 x 30 pixels, its hot point at the bottom center), in units
+            // The frame of the slime (28 x 30 pixels, its origin at the bottom center), in units
             float width = 28 / PIXELS_PER_UNIT, height = 30 / PIXELS_PER_UNIT;
             debugDraw().rect(EDebugSpace.WORLD, slimePosition.x - width / 2, slimePosition.y - height, width, height,
                     ColorList.Red(), 1, DebugLifetimes.oneFrame());

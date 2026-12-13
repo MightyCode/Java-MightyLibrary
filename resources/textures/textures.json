@@ -44,6 +44,10 @@
 				"file" : "slime.png",
 				"qualityType" : "pixelart"
 			},
+			"knight" : {
+				"file" : "knight.png",
+				"qualityType" : "pixelart"
+			},
 			"tileset" : {
 				"file": "tileset.png",
 				"qualityType" : "pixelart"

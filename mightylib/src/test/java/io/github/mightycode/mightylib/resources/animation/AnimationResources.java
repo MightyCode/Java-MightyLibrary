@@ -19,12 +19,15 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.fail;
 
 /**
- * A Resources of the tests of the animations, without engine: the textures, the animations and their fallbacks.
- * A sheet "hero" of 32 x 16 pixels; "walk": 3 frames of 0.25, 0.5 and 1 s (exact in binary); "run": 2 frames of
- * 0.5 s. Only the fallbacks are loaded at first; load() loads the animations and the sheet.
+ * A Resources of the tests of the animations, without engine: the textures, the sets of animations and their
+ * fallbacks. A sheet "hero" of 32 x 16 pixels and its set "hero": "walk" played once and "walkLoop" looping, 3 frames
+ * of 0.25, 0.5 and 1 s (exact in binary, origins (1, 2), (3, 4), (5, 6)); "run": 2 frames of 0.5 s, looping. Only the
+ * fallbacks are loaded at first; load() loads the set and the sheet.
  */
 final class AnimationResources {
+    static final String SET = "hero";
     static final String WALK = "walk";
+    static final String WALK_LOOP = "walkLoop";
     static final String RUN = "run";
     static final int SHEET_WIDTH = 32;
     static final int SHEET_HEIGHT = 16;
@@ -43,6 +46,11 @@ final class AnimationResources {
     }
 
     static AnimationResources create(Path folder) throws IOException {
+        return create(folder, "");
+    }
+
+    // With more clips in the set: "name": {...} separated by commas, written in the object of the clips
+    static AnimationResources create(Path folder, String moreClips) throws IOException {
         MainThreadTestAccess.setCurrentAsMain();
         WorkersTestAccess.ensureThreads(2);
 
@@ -51,19 +59,25 @@ final class AnimationResources {
                 folder.resolve("textures/hero.png").toFile());
         write(folder.resolve("textures/textures.json"),
                 "{\"textures\": {\"hero\": {\"file\": \"hero.png\", \"qualityType\": \"pixelart\"}}}");
-        write(folder.resolve("animations/" + WALK + ".anim"),
-                "hero\n3\n0,0,8,8,1,2,0.25\n8,0,8,8,3,4,0.5\n16,0,8,16,5,6,1\n");
-        write(folder.resolve("animations/" + RUN + ".anim"), "hero\n2\n0,8,8,8,0,0,0.5\n8,8,8,8,0,0,0.5\n");
+        String walkFrames = "[{\"rect\": [0, 0, 8, 8], \"origin\": [1, 2], \"duration\": 0.25},"
+                + "{\"rect\": [8, 0, 8, 8], \"origin\": [3, 4], \"duration\": 0.5},"
+                + "{\"rect\": [16, 0, 8, 16], \"origin\": [5, 6], \"duration\": 1}]";
+        write(folder.resolve("animations/" + SET + ".anim"), "{\"texture\": \"hero\", \"clips\": {"
+                + "\"" + WALK + "\": {\"repeat\": 1, \"frames\": " + walkFrames + "},"
+                + "\"" + WALK_LOOP + "\": {\"frames\": " + walkFrames + "},"
+                + "\"" + RUN + "\": {\"frames\": [{\"rect\": [0, 8, 8, 8], \"duration\": 0.5},"
+                + "{\"rect\": [8, 8, 8, 8], \"duration\": 0.5}]}"
+                + (moreClips.isEmpty() ? "" : "," + moreClips) + "}}");
         // The first batch and that of the engine are empty: only the fallbacks at first
         write(folder.resolve("batchs/start.batch"), "{\"batchs\":[]}");
         write(folder.resolve("batchs/" + EngineResources.ENGINE_BATCH + ".batch"), "{\"batchs\":[]}");
         write(folder.resolve("batchs/animations.batch"), "{\"batchs\":["
                 + "{\"type\":\"TextureData\",\"files\":[\"hero\"],\"regex\":[]},"
-                + "{\"type\":\"AnimationData\",\"files\":[\"" + WALK + "\",\"" + RUN + "\"],\"regex\":[]}]}");
+                + "{\"type\":\"AnimationSetData\",\"files\":[\"" + SET + "\"],\"regex\":[]}]}");
 
         // The texture loader first: its fallback is the texture of the fallback animation
         Resources resources = new Resources(new Resources.BatchResourcesMethod("start"), 2,
-                LoaderTestAccess.sources(folder), List.of(new TextureDataLoader(), new AnimationDataLoader(),
+                LoaderTestAccess.sources(folder), List.of(new TextureDataLoader(), new AnimationSetLoader(),
                 new BatchLoader()));
         resources.init();
         resources.load();
@@ -79,15 +93,15 @@ final class AnimationResources {
         return resources;
     }
 
-    AnimationData data(String name) {
-        return resources.getResource(AnimationData.class, name);
+    AnimationSetData set() {
+        return resources.getResource(AnimationSetData.class, SET);
     }
 
-    // Loads the animations and their sheet, plays the main loop until done
+    // Loads the set and its sheet, plays the main loop until done
     AnimationResources load() throws InterruptedException {
         resources.loadBatch("animations");
         long end = System.currentTimeMillis() + TIMEOUT_MILLISECONDS;
-        while (!resources.finishedCurrentLoading() || !data(WALK).isLoaded()) {
+        while (!resources.finishedCurrentLoading() || !set().isLoaded()) {
             if (System.currentTimeMillis() > end)
                 fail("Animations still loading after " + TIMEOUT_MILLISECONDS + " ms");
             resources.process(2);
@@ -98,10 +112,10 @@ final class AnimationResources {
         return this;
     }
 
-    // A loaded animation of this name, played once or looping
-    Animation animation(String name, boolean looping) {
+    // A player of this clip of the set
+    Animation animation(String clip) {
         Animation animation = new Animation(resources);
-        animation.init(data(name), looping);
+        animation.init(set(), clip);
         return animation;
     }
 }

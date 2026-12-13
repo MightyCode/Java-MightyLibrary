@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.joml.Vector4i;
@@ -11,24 +13,41 @@ import org.joml.Vector4i;
 import java.util.Objects;
 
 /**
- * Plays an animation: steps through its frames with the time, a speed and looping, and gives the current frame; shows a
- * fallback until its data is loaded.
+ * Plays a clip of a set of animations: steps through its frames in the direction of the clip, for its turns (or in a
+ * loop), with the time, a speed and a time scale ({@link #playFor}), and gives the current frame; the events of the
+ * frames entered and the end go to a listener ({@link IAnimationListener}), during {@link #update}. Shows the
+ * fallback clip until its set is loaded (or when the set has no clip of that name); a hot reload of the set keeps the
+ * clip by name and the current frame (bounded by the new count). No allocation while it plays.
  */
 public final class Animation {
-    private AnimationData animationData;
+    private AnimationSetData set;
+    // Null: the first clip of the set
+    private String clipName;
 
+    // Seconds of the clip spent in the current step
     private float elapsedTime;
     private float speed;
+    private float timeScale;
 
+    // The turn (0 for a clip that loops) and the step in the turn of the frame shown
+    private int turn;
+    private int step;
     private int lastFrame;
     private int currentFrame;
-    private boolean looping;
     private boolean animationFinished;
+    // The current frame is entered but its events are not sent yet: the next update sends them
+    private boolean entryPending;
 
-    // Data given by the last data() call
-    private AnimationData usedData;
+    private IAnimationListener listener;
 
-    // Where the data and its texture are read, and their fallbacks
+    // The set and its version given by the last clip() call, and the clip played
+    private AnimationSetData usedSet;
+    private int usedVersion = -1;
+    private AnimationClip clip;
+    // The set of the clip played: the fallback one for a clip unknown to its set
+    private AnimationSetData playedSet;
+
+    // Where the set and its texture are read, and their fallbacks
     private final Resources resources;
 
     // Reads the resources of the engine of the current view (the usual case)
@@ -39,36 +58,83 @@ public final class Animation {
     // Reads the given resources: an animation outside of an engine (tests, tools)
     public Animation(Resources resources){
         this.resources = Objects.requireNonNull(resources, "resources");
-        this.looping = false;
         this.speed = 1f;
+        this.timeScale = 1f;
 
         restart();
     }
 
-    // Null data (unknown name): the fallback animation
-    public void init(AnimationData animationData, boolean isLooping){
-        this.animationData = animationData;
-        this.looping = isLooping;
-        // The data usable now: the first update does not restart it again (a frame change seen twice)
-        usedData = resources.usable(AnimationData.class, animationData);
+    /**
+     * Plays the clip of this name of the set, from its start.
+     * @param set       null (unknown name): the fallback clip
+     * @param clipName  null: the first clip of the set
+     */
+    public void init(AnimationSetData set, String clipName){
+        this.set = set;
+        this.clipName = clipName;
+        usedSet = null;
+        usedVersion = -1;
+        clip = null;
+        // The clip usable now: the first update does not restart it again (a frame change seen twice)
+        clip();
 
         restart();
     }
 
-    // The animation if loaded, otherwise the fallback one (failed or still loading); restarted when it changes
-    private AnimationData data() {
-        AnimationData usable = resources.usable(AnimationData.class, animationData);
-        if (usable != usedData) {
-            usedData = usable;
+    // The clip if its set is loaded, otherwise the fallback one (failed or still loading); restarted when the set
+    // usable changes, kept by name with its frame when the same set is reloaded
+    private AnimationClip clip() {
+        AnimationSetData usable = resources.usable(AnimationSetData.class, set);
+        if (usable == usedSet && usable.getVersion() == usedVersion)
+            return clip;
+
+        boolean reload = usable == usedSet && clip != null;
+        usedSet = usable;
+        usedVersion = usable.getVersion();
+        AnimationClip found = clipName == null || resources.isFallback(usable) ? usable.clip(0)
+                : usable.clip(clipName);
+        playedSet = usable;
+        if (found == null) {
+            Logger.Error(Logger.CATEGORY_ENGINE, "No clip " + clipName + " in the set of animations "
+                    + usable.getDataName() + ": the fallback is played");
+            playedSet = resources.getFallback(AnimationSetData.class);
+            found = playedSet.clip(0);
+            reload = false;
+        }
+
+        AnimationClip previous = clip;
+        clip = found;
+        if (reload && previous != null && previous.name().equals(found.name())) {
+            // The same place in the new version, bounded by its turns and steps
+            if (step >= found.turnLength())
+                step = found.turnLength() - 1;
+            if (!found.isLooping() && turn >= found.repeat())
+                turn = found.repeat() - 1;
+            if (found.isLooping())
+                turn = 0;
+            currentFrame = found.turnFrame(step);
+            if (elapsedTime >= found.frame(currentFrame).duration())
+                elapsedTime = 0;
+        } else {
             restart();
         }
 
-        return usable;
+        return clip;
     }
 
     private TextureData texture() {
-        TextureData texture = resources.getResourceOrFallback(TextureData.class, data().getTextureName());
+        TextureData texture = resources.getResourceOrFallback(TextureData.class, set().textureName());
         return resources.usable(TextureData.class, texture);
+    }
+
+
+    /** Told of the events and the end of the clips played (null: nobody). */
+    public void setListener(IAnimationListener listener){
+        this.listener = listener;
+    }
+
+    public IAnimationListener getListener(){
+        return listener;
     }
 
 
@@ -78,27 +144,81 @@ public final class Animation {
     }
 
     /**
-     * Moves by this time in seconds (times the speed), over as many frames as it covers. The data that became usable
-     * since the last call (loaded, or failed to the fallback) restarts the animation first.
+     * Moves by this time in seconds (times the speed and the time scale), over as many frames as it covers: the
+     * events of the first frame after a start, then of each frame entered, in order, then the end. The set that
+     * became usable since the last call (loaded, or failed to the fallback) restarts the animation first.
      */
     public void update(float seconds){
-        AnimationData data = data();
+        AnimationClip played = clip();
+        sendPendingEntry(played);
         if (!animationFinished)
-            elapsedTime += seconds * speed;
+            advance(played, seconds * speed * timeScale, true);
+    }
 
-        // The frame times are > 0 (refused at loading otherwise): the loop ends
-        while (elapsedTime >= data.getFrame(currentFrame).getFrameTime()) {
-            elapsedTime -= data.getFrame(currentFrame).getFrameTime();
+    private void sendPendingEntry(AnimationClip played) {
+        if (entryPending) {
+            entryPending = false;
+            sendEvents(played);
+        }
+    }
 
-            if (currentFrame + 1 < data.frameNumber()) {
-                ++currentFrame;
-            } else {
-                // The time past the end goes on in the next loop
-                if (looping)
-                    currentFrame = 0;
-                else
-                    animationFinished = true;
+    // Moves by this time of the clip; the frame times are > 0 (refused at loading otherwise): the loop ends
+    private void advance(AnimationClip played, float clipSeconds, boolean events) {
+        elapsedTime += clipSeconds;
+        int stepCount = played.stepCount();
+        int length = played.turnLength();
+        while (!animationFinished && elapsedTime >= played.frame(currentFrame).duration()) {
+            if (stepCount >= 0 && turn * length + step + 1 >= stepCount) {
+                // The end: kept on the last frame, at its end
+                elapsedTime = played.frame(currentFrame).duration();
+                animationFinished = true;
+                if (events)
+                    sendEnd();
+                return;
             }
+
+            // The time past the end of a frame goes on in the next one
+            elapsedTime -= played.frame(currentFrame).duration();
+            if (++step == length) {
+                step = 0;
+                if (stepCount >= 0)
+                    ++turn;
+            }
+            currentFrame = played.turnFrame(step);
+            if (events)
+                sendEvents(played);
+        }
+    }
+
+    private void sendEvents(AnimationClip played) {
+        FrameData frame = played.frame(currentFrame);
+        if (frame.eventCount() > 0 && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_ENGINE)) {
+            for (int i = 0; i < frame.eventCount(); ++i)
+                Logger.Debug(Logger.CATEGORY_ENGINE, "Animation " + played.name() + " frame " + currentFrame
+                        + ": event " + frame.event(i));
+        }
+        if (listener == null)
+            return;
+
+        for (int i = 0; i < frame.eventCount(); ++i) {
+            try {
+                listener.onAnimationEvent(this, frame.event(i), currentFrame);
+            } catch (RuntimeException e) {
+                Logger.Error(Logger.CATEGORY_ENGINE, "The listener of the animation " + played.name()
+                        + " threw on the event " + frame.event(i) + ": the animation goes on", e);
+            }
+        }
+    }
+
+    private void sendEnd() {
+        if (listener == null)
+            return;
+
+        try {
+            listener.onAnimationEnd(this);
+        } catch (RuntimeException e) {
+            Logger.Error(Logger.CATEGORY_ENGINE, "The listener of the animation " + clip.name()
+                    + " threw at its end: the animation goes on", e);
         }
     }
 
@@ -106,32 +226,167 @@ public final class Animation {
         lastFrame = currentFrame;
     }
 
+    /** Back to the start of the clip: its first frame, entered again (its events sent by the next update). */
     public void restart(){
         elapsedTime = 0;
         animationFinished = false;
-        currentFrame = 0;
+        turn = 0;
+        step = 0;
+        currentFrame = clip == null ? 0 : clip.turnFrame(0);
         lastFrame = -1;
+        entryPending = true;
     }
 
 
     public boolean isCurrentFrameChanged(){ return lastFrame != currentFrame; }
 
 
+    /** True once the last turn of a clip that does not loop is over (never for a clip that loops). */
     public boolean isAnimationFinished(){
         return animationFinished;
     }
 
 
+    /**
+     * Multiplies the time, apart from the time scale of {@link #playFor}; 1 by default.
+     * @throws IllegalArgumentException if negative or not a number (a clip plays backwards by its direction)
+     */
     public void setAnimationSpeed(float newSpeed){
+        if (!(newSpeed >= 0) || Float.isInfinite(newSpeed))
+            throw new IllegalArgumentException("The speed of an animation is 0 or more, got " + newSpeed);
+
         speed = newSpeed;
     }
     public float getAnimationSpeed(){
         return speed;
     }
 
+    /**
+     * Restarts the clip with a time scale that makes its play last this time at speed 1: its turns, or one turn of a
+     * clip that loops ({@link AnimationClip#playDuration()}). The scale stays until the next playFor or
+     * {@link #setTimeScale}.
+     * @throws IllegalArgumentException if the seconds are not &gt; 0
+     */
+    public void playFor(float seconds){
+        if (!(seconds > 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("An animation plays for more than 0 s, got " + seconds);
 
-    // The usable data: the fallback one while the animation is not loaded
-    public AnimationData getData(){ return data(); }
+        restart();
+        timeScale = clip().playDuration() / seconds;
+    }
+
+    /**
+     * Multiplies the time with the speed (set by {@link #playFor}); 1 by default.
+     * @throws IllegalArgumentException if negative or not a number
+     */
+    public void setTimeScale(float scale){
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The time scale of an animation is 0 or more, got " + scale);
+
+        timeScale = scale;
+    }
+
+    public float getTimeScale(){
+        return timeScale;
+    }
+
+
+    /**
+     * Where the play is, from 0 (start) to 1 (end), by the durations of the frames: the turns of a clip that ends,
+     * the current turn of a clip that loops.
+     */
+    public float progress(){
+        AnimationClip played = clip();
+        double time = (double) turn * played.turnDuration() + played.turnStart(step) + elapsedTime;
+        return (float) Math.min(1.0, time / played.playDuration());
+    }
+
+    /** {@link #setProgress(float, boolean)} without events. */
+    public void setProgress(float progress){
+        setProgress(progress, false);
+    }
+
+    /**
+     * Moves to this point of the play (0 to 1, bounded), by the durations of the frames: the turns of a clip that
+     * ends, one turn of a clip that loops. With events, the frames entered from the current point to this one send
+     * theirs (and the end), as by an update; never when going back. Seen as a frame change when the frame changes.
+     */
+    public void setProgress(float progress, boolean events){
+        AnimationClip played = clip();
+        float bounded = Math.max(0f, Math.min(1f, progress));
+        if (events)
+            sendPendingEntry(played);
+        else
+            entryPending = false;
+
+        double target = (double) bounded * played.playDuration();
+        double current = (double) turn * played.turnDuration() + played.turnStart(step) + elapsedTime;
+        if (events && target > current && !animationFinished) {
+            advance(played, (float) (target - current), true);
+            return;
+        }
+
+        moveTo(played, target, bounded >= 1f);
+    }
+
+    // Directly to this time of the play, no event
+    private void moveTo(AnimationClip played, double time, boolean end) {
+        int length = played.turnLength();
+        if (end && !played.isLooping()) {
+            int last = played.stepCount() - 1;
+            turn = last / length;
+            step = last % length;
+            currentFrame = played.turnFrame(step);
+            elapsedTime = played.frame(currentFrame).duration();
+            animationFinished = true;
+            return;
+        }
+
+        double turnDuration = played.turnDuration();
+        int newTurn = (int) Math.floor(time / turnDuration);
+        if (played.isLooping())
+            newTurn = 0;
+        else
+            newTurn = Math.max(0, Math.min(newTurn, (played.stepCount() - 1) / length));
+        double inTurn = time - (played.isLooping() ? Math.floor(time / turnDuration) * turnDuration
+                : newTurn * turnDuration);
+        int newStep = 0;
+        while (newStep + 1 < length && played.turnStart(newStep + 1) <= inTurn)
+            ++newStep;
+
+        turn = newTurn;
+        step = newStep;
+        currentFrame = played.turnFrame(step);
+        elapsedTime = (float) Math.max(0.0, inTurn - played.turnStart(step));
+        animationFinished = false;
+    }
+
+
+    /** The set of the clip played: the fallback one while the set is not loaded or has no clip of the name. */
+    public AnimationSetData set(){
+        clip();
+        return playedSet;
+    }
+
+    /** The clip played: the fallback one while the set is not loaded or has no clip of the name. */
+    public AnimationClip clipPlayed(){
+        return clip();
+    }
+
+    /** The name of the clip asked (null: the first of the set), whatever is played. */
+    public String clipName(){
+        return clipName;
+    }
+
+    /** The turn being played, from 0 (always 0 for a clip that loops). */
+    public int getTurn(){
+        return turn;
+    }
+
+    /** The current frame of the clip played. */
+    public FrameData currentFrameData(){
+        return clip().frame(currentFrame);
+    }
 
 
     public Vector4f currentTexturePosition() {
@@ -140,7 +395,7 @@ public final class Animation {
 
     // Texture coordinates of the current frame (left, right, top, bottom) written in out, without allocation
     public Vector4f currentTexturePosition(Vector4f out) {
-        FrameData data = data().getFrame(currentFrame);
+        FrameData data = currentFrameData();
         TextureData texture = texture();
 
         return FrameTexturePosition(data.getFramePositionReference(), texture.getWidth(), texture.getHeight(), out);
@@ -158,22 +413,22 @@ public final class Animation {
     }
 
 
-    public Vector2i currentHotPoint() {
-        return currentHotPoint(false, false);
+    public Vector2i currentOrigin() {
+        return currentOrigin(false, false);
     }
 
-    public Vector2i currentHotPoint(boolean horizontalFlip, boolean verticalFlip){
-        return currentHotPoint(horizontalFlip, verticalFlip, new Vector2i());
+    public Vector2i currentOrigin(boolean horizontalFlip, boolean verticalFlip){
+        return currentOrigin(horizontalFlip, verticalFlip, new Vector2i());
     }
 
-    // The hot point of the current frame, mirrored inside the frame by the flips, written in out
-    public Vector2i currentHotPoint(boolean horizontalFlip, boolean verticalFlip, Vector2i out){
-        FrameData data = data().getFrame(currentFrame);
-        Vector2i hotPoint = data.getHotPointReference();
-        Vector4i frame = data.getFramePositionReference();
+    // The origin of the current frame (pixels from its top left corner), mirrored inside the frame by the flips,
+    // written in out
+    public Vector2i currentOrigin(boolean horizontalFlip, boolean verticalFlip, Vector2i out){
+        FrameData data = currentFrameData();
+        Vector2i origin = data.getOriginReference();
 
-        return out.set(horizontalFlip ? frame.z - hotPoint.x : hotPoint.x,
-                verticalFlip ? frame.w - hotPoint.y : hotPoint.y);
+        return out.set(horizontalFlip ? data.width() - origin.x : origin.x,
+                verticalFlip ? data.height() - origin.y : origin.y);
     }
 
 
@@ -183,27 +438,45 @@ public final class Animation {
 
     // Width and height in pixels of the current frame, written in out
     public Vector2i getFrameSize(Vector2i out){
-        Vector4i frame = data().getFrame(currentFrame).getFramePositionReference();
-        return out.set(frame.z, frame.w);
+        FrameData data = currentFrameData();
+        return out.set(data.width(), data.height());
     }
 
+    /** The index of the current frame in its clip. */
     public int getCurrentFrame() {
         return currentFrame;
     }
 
-    /**
-     * Makes this frame (from 0) the current one, from its start: seen as a frame change by the next update of the
-     * renderer (isCurrentFrameChanged). The frame of the usable data: while the animation is loading, that of its
-     * fallback, and the animation restarts once loaded.
-     * @throws IndexOutOfBoundsException when the data has no such frame
-     */
+    /** {@link #setFrame(int, boolean)} without events. */
     public void setFrame(int frame) {
-        int count = data().frameNumber();
+        setFrame(frame, false);
+    }
+
+    /**
+     * Makes this frame (from 0) the current one, from its start, at its first step of the current turn: seen as a
+     * frame change by the next update of the renderer (isCurrentFrameChanged). With events, the frame sends its own
+     * (as entered). The frame of the clip played: while the set is loading, that of the fallback, and the animation
+     * restarts once loaded.
+     * @throws IndexOutOfBoundsException when the clip has no such frame
+     */
+    public void setFrame(int frame, boolean events) {
+        AnimationClip played = clip();
+        int count = played.frameCount();
         if (frame < 0 || frame >= count)
             throw new IndexOutOfBoundsException("Frame " + frame + " of an animation of " + count + " frames");
 
+        entryPending = false;
+        int newStep = 0;
+        while (played.turnFrame(newStep) != frame)
+            ++newStep;
+        step = newStep;
+        // Past the turns (the frame back to the start of a ping-pong): in the last turn
+        if (played.stepCount() >= 0 && turn * played.turnLength() + step >= played.stepCount())
+            turn = played.repeat() - 1;
         currentFrame = frame;
         elapsedTime = 0;
         animationFinished = false;
+        if (events)
+            sendEvents(played);
     }
 }

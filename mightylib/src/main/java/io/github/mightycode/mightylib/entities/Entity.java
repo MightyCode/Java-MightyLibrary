@@ -23,6 +23,8 @@ import java.util.Objects;
  * <li>{@link #update}: once per {@link EntityWorld#update} while active (its components first);</li>
  * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
  * <li>{@link #onSignal}: a signal delivered after the update of the world;</li>
+ * <li>{@link #onAnimationEvent}, {@link #onAnimationEnd}: an event or the end of an animation of its
+ * {@link AnimationComponent}, during the update of the component (an exception is an ERROR, the entity stays);</li>
  * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
  * </ul>
  */
@@ -204,6 +206,25 @@ public class Entity {
     public final List<String> linkNames() {
         return linkNamesView == null ? Collections.emptyList() : linkNamesView;
     }
+
+    // Animations
+
+    /**
+     * Called for each event of a frame entered by the animation of one of its {@link AnimationComponent}s, during the
+     * update of the component (before the update of the entity), in the order of the frames: the frames crossed by a
+     * long tick included. Nothing by default; {@link AnimationComponent#setSignalEvents} also sends them as signals.
+     *
+     * @param event     the interned name of the event
+     * @param frame     the index of the frame in its clip
+     * @param component the component whose animation sent it
+     */
+    protected void onAnimationEvent(String event, int frame, AnimationComponent component) {}
+
+    /**
+     * Called when the last turn of a clip that does not loop of one of its {@link AnimationComponent}s is over, during
+     * the update of the component. Nothing by default.
+     */
+    protected void onAnimationEnd(AnimationComponent component) {}
 
     // Signals
 

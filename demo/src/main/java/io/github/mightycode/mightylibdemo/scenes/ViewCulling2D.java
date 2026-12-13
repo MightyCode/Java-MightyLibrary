@@ -16,7 +16,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectang
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -91,8 +91,7 @@ public class ViewCulling2D extends Scene {
         for (int i = 0; i < 60; ++i) {
             Animation2DRenderer animation = new Animation2DRenderer("texture2D");
             animation.setMainTextureChannel("slime");
-            Animator animator = new Animator();
-            animator.addAndInitAnimation("first", resources().getResource(AnimationData.class, "slime"), true);
+            Animator animator = new Animator(resources().getResource(AnimationSetData.class, "slime"));
             animation.init(animator);
             animation.setShiftRotation(EDirection.None);
             animation.setScale(new Vector2f(3 + random.nextInt(5)));

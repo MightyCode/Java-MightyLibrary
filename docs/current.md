@@ -14,10 +14,8 @@ Historia (`C:\Autres\Projet\historia-vision-stone`, `documents/06-besoins-moteur
   - **Rechargement à chaud** des `.lua` en gardant la mémoire des entités ; commandes `lua reload`, `lua eval <code>` (`DEV`) ; **commandes écrites en Lua** (propriétaire = le script, retirées à son rechargement) ; erreur de script → log fichier:ligne, entité désactivée, le jeu continue ; documentation de l'API générée depuis les fonctions enregistrées.
   - **Valeurs réglables des scripts** : un script déclare et lit ses valeurs (`tweaks.float("speed", 15)`, dans le groupe de son entité) avec le même modèle (défaut dans le script, valeur par moteur, `tweaks.txt`, commande, fenêtre et page web `tweak`) ; moniteurs et boutons aussi ; lieu de la déclaration = ligne du script. Même modèle pour les valeurs réglables par entité en Java.
   - À décider : état Lua par scène (environnement isolé par script) ou par entité ; coût Java ↔ Lua mesuré dans `stats`.
-- **Animations : suites** : retournement horizontal, événements sur une frame, points d'attache, boîtes par frame (`resources/animation/Animation`, `Animator`) ; machine à états.
-  - À décider : machine à états dans l'animateur ou à part (composant d'entité).
 - **Combat générique** : boîtes d'attaque et de dégâts, recul, invincibilité ; rien de propre à Historia (dégâts et règles restent au jeu).
-  - À décider : boîtes portées par les frames d'animation ou par les composants ; lien avec les catégories de collision de la physique arcade.
+  - Les frames portent déjà des boîtes nommées (`hit`, `hurt` : `Animation2DRenderer.box`, `AnimationComponent.box`, en unités du monde) : le combat les lit ; à décider : boîtes fixes des composants pour ce qui n'est pas animé, lien avec les catégories de collision de la physique arcade.
 - **Temps** : pause du jeu sans pause des menus, échelle du temps (arrêt sur image) ; `GameTime` par moteur et tick fixe existent.
   - À décider : temps par monde d'entités ou par moteur ; ce que la pause arrête (physique, entités, animations, sons).
 - **Test d'acceptation `LuaPlatformer2D`** : joueur, ennemi scripté, levier et porte, rechargement à chaud ; test sans GL qui rejoue un script de commandes.

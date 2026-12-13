@@ -99,21 +99,37 @@ public final class ResourceReaders {
     }
 
     /**
-     * The reader of this type for the extension of this file (the part from its last dot, without case), null if
-     * none.
+     * The reader of this type for the extension of this file, null if none. The longest extension read wins: a file
+     * {@code player.aseprite.json} goes to a reader of {@code .aseprite.json} before one of {@code .json}. Without case.
      */
-    @SuppressWarnings("unchecked")
     public <T extends DataType> IResourceReader<T> find(Class<T> type, String path) {
+        String extension = extension(type, path);
+        if (extension == null)
+            return null;
+
+        @SuppressWarnings("unchecked")
+        IResourceReader<T> reader = (IResourceReader<T>) byType.get(type).get(extension);
+        return reader;
+    }
+
+    /**
+     * The extension of this file read for this type (lower case, with its dot), the longest one; null if none. The
+     * name of the file is what comes before it.
+     */
+    public String extension(Class<? extends DataType> type, String path) {
         Map<String, IResourceReader<?>> ofType = byType.get(type);
         if (ofType == null)
             return null;
 
         int slash = path.lastIndexOf('/');
-        int dot = path.lastIndexOf('.');
-        if (dot <= slash + 1)
-            return null;
+        // From the first dot of the file name (the longest extension) to the last one; a name never starts with one
+        for (int dot = path.indexOf('.', slash + 2); dot >= 0; dot = path.indexOf('.', dot + 1)) {
+            String extension = path.substring(dot).toLowerCase(Locale.ROOT);
+            if (ofType.containsKey(extension))
+                return extension;
+        }
 
-        return (IResourceReader<T>) ofType.get(path.substring(dot).toLowerCase(Locale.ROOT));
+        return null;
     }
 
     // The extensions read for this type, in registration order

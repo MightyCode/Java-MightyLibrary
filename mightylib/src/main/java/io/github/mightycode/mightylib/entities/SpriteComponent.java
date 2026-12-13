@@ -20,7 +20,7 @@ public final class SpriteComponent extends EntityComponent {
 
     /**
      * @param renderer the renderer drawn, its texture, size, camera and reference direction set by the game
-     * @throws IllegalArgumentException for an {@link Animation2DRenderer} (placed by its hot point: AnimationComponent)
+     * @throws IllegalArgumentException for an {@link Animation2DRenderer} (placed by its origin: AnimationComponent)
      */
     public SpriteComponent(Renderer renderer) {
         this.renderer = Objects.requireNonNull(renderer, "renderer");

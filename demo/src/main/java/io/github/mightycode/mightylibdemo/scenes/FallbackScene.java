@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -67,8 +67,7 @@ public class FallbackScene extends Scene {
         notCompilingShader = colorSquare(NOT_COMPILING_SHADER, 0);
         missingIncludeShader = colorSquare(MISSING_INCLUDE_SHADER, 1);
 
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("unknown", resources().getResource(AnimationData.class, "missingAnimation"), true);
+        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "missingAnimation"));
         unknownAnimation = new Animation2DRenderer("texture2D");
         unknownAnimation.init(animator);
         unknownAnimation.setScale(new Vector2f(12));
