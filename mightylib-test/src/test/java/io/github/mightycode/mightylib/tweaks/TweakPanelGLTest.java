@@ -112,7 +112,7 @@ class TweakPanelGLTest {
         // The x of this place of the slider of the speed (0 to 1)
         float sliderX(float fraction) {
             float left = left("speed");
-            return left + fraction * (panel.inspectorRight() - left);
+            return left + fraction * TweakPanel.SliderBarWidth(panel.inspectorRight() - left);
         }
 
         void clickReset(String name) {
@@ -199,6 +199,26 @@ class TweakPanelGLTest {
             fixture.update();
             fixture.update();
             assertEquals(40f, fixture.speed.get());
+        });
+    }
+
+    @Test
+    void aSliderValueCanBeTypedInItsField(SceneRunner runner) {
+        withPanel(runner, fixture -> {
+            float y = fixture.controlY("speed");
+            // The field is right of the bar
+            float x = fixture.sliderX(1f) + 40f;
+            fixture.click(x, y);
+            for (int i = 0; i < 4; ++i) {
+                fixture.runner.key(GLFW_KEY_BACKSPACE, 1);
+                fixture.update();
+                fixture.update();
+            }
+            fixture.runner.text("7.5");
+            fixture.update();
+            fixture.runner.key(GLFW_KEY_ENTER, 1);
+            fixture.update();
+            assertEquals(7.5f, fixture.speed.get());
         });
     }
 
