@@ -6,13 +6,17 @@ import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.Animation;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.Animator;
+import io.github.mightycode.mightylib.resources.animation.FrameData;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
+import org.joml.Vector4i;
 
 /**
  * Draws the current frame of an animation on a rectangle, the origin of the frame at its position.
@@ -46,6 +50,7 @@ public final class Animation2DRenderer extends MeshRenderer {
     private final Vector2i frameSize = new Vector2i();
     private final Vector2i origin = new Vector2i();
     private final Vector3f workVector = new Vector3f();
+    private final Vector4i frameBox = new Vector4i();
 
     public Animation2DRenderer(String shaderName){
         super(shaderName, true);
@@ -93,8 +98,14 @@ public final class Animation2DRenderer extends MeshRenderer {
     }
 
 
+    /** Advances the animation by the duration of the last tick of the engine of the current thread. */
     public void update(){
-        animator.update();
+        update(GameTime.DeltaTime());
+    }
+
+    /** Advances the animation by this time, seconds, and shows its current frame. */
+    public void update(float seconds){
+        animator.update(seconds);
 
         String previousTexture = currentTextureName;
         updateTextureChannel();
@@ -260,10 +271,13 @@ public final class Animation2DRenderer extends MeshRenderer {
         out[7] = bottom;
     }
 
+    // The origin is mirrored in the frame: the frame moves at once
     public Animation2DRenderer setHorizontalFlip(boolean state){
         horizontalFlip = state;
 
         updateTextures();
+        if (animator != null)
+            updatePosition();
 
         return this;
     }
@@ -272,6 +286,8 @@ public final class Animation2DRenderer extends MeshRenderer {
         verticalFlip = state;
 
         updateTextures();
+        if (animator != null)
+            updatePosition();
 
         return this;
     }
@@ -279,6 +295,83 @@ public final class Animation2DRenderer extends MeshRenderer {
 
     public Vector2f getScale(){
         return animationScale;
+    }
+
+    public boolean isHorizontalFlip() {
+        return horizontalFlip;
+    }
+
+    public boolean isVerticalFlip() {
+        return verticalFlip;
+    }
+
+    // Points and boxes of the frames
+
+    /**
+     * The point of this index of the clip played ({@link AnimationClip#pointIndex}) in the current frame, in units of
+     * the world: from the position of the renderer (the origin of the frame), by the pixels per unit of the texture,
+     * the scale and the flips (the rotation of the renderer is not applied). No allocation.
+     * @return false (out unchanged) when the current frame has not that point
+     */
+    public boolean point(int index, Vector2f out) {
+        Animation animation = animator.getCurrentAnimation();
+        return PointOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
+                animationScale.x, animationScale.y, unit(), horizontalFlip, verticalFlip, out);
+    }
+
+    /**
+     * {@link #point(int, Vector2f)} by its name in the clip played (a search among the names of the clip: keep the
+     * index for a point read at each tick).
+     */
+    public boolean point(String name, Vector2f out) {
+        return point(animator.getCurrentAnimation().clipPlayed().pointIndex(name), out);
+    }
+
+    /**
+     * The box of this index of the clip played ({@link AnimationClip#boxIndex}) in the current frame, in units of the
+     * world: x, y of its top left corner, width, height; a flipped box is the rectangle mirrored around the origin.
+     * Data only: what it means is the game's. No allocation.
+     * @return false (out unchanged) when the current frame has not that box
+     */
+    public boolean box(int index, Vector4f out) {
+        Animation animation = animator.getCurrentAnimation();
+        return BoxOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
+                animationScale.x, animationScale.y, unit(), horizontalFlip, verticalFlip, frameBox, out);
+    }
+
+    /** {@link #box(int, Vector4f)} by its name in the clip played. */
+    public boolean box(String name, Vector4f out) {
+        return box(animator.getCurrentAnimation().clipPlayed().boxIndex(name), out);
+    }
+
+    // Units of the world per pixel of the frames: by the pixels per unit of the texture of the animation, else of the
+    // camera
+    private float unit() {
+        return 1f / imagePixelsPerUnit(getMainTexture());
+    }
+
+    // A point of a frame (pixels from its origin, y downwards) placed at x, y, in units
+    static boolean PointOf(FrameData frame, int index, float x, float y, float scaleX, float scaleY, float unit,
+                           boolean horizontalFlip, boolean verticalFlip, Vector2f out) {
+        if (!frame.hasPoint(index))
+            return false;
+
+        float px = frame.pointX(index), py = frame.pointY(index);
+        out.set(x + (horizontalFlip ? -px : px) * scaleX * unit, y + (verticalFlip ? -py : py) * scaleY * unit);
+        return true;
+    }
+
+    // A box of a frame (pixels from its origin) placed at x, y, in units, mirrored around the origin by the flips
+    static boolean BoxOf(FrameData frame, int index, float x, float y, float scaleX, float scaleY, float unit,
+                         boolean horizontalFlip, boolean verticalFlip, Vector4i work, Vector4f out) {
+        if (!frame.hasBox(index))
+            return false;
+
+        Vector4i box = frame.box(index, work);
+        float left = horizontalFlip ? -(box.x + box.z) : box.x;
+        float top = verticalFlip ? -(box.y + box.w) : box.y;
+        out.set(x + left * scaleX * unit, y + top * scaleY * unit, box.z * scaleX * unit, box.w * scaleY * unit);
+        return true;
     }
 
     public Animator getAnimator() {
