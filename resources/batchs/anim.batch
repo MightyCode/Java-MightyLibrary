@@ -1,7 +1,7 @@
 {
     "batchs" : [
          {
-            "type" : "AnimationData",
+            "type" : "AnimationSetData",
             "files" : [],
             "regex" : [
                 ".*"

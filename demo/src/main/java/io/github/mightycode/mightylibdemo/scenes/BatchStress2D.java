@@ -21,7 +21,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.Animation;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -205,10 +206,9 @@ public class BatchStress2D extends Scene {
     }
 
     private Animation2DRenderer createSlime(int place) {
-        AnimationData data = resources().getResource(AnimationData.class, "stressSlime");
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("slime", data, true);
-        animator.getCurrentAnimation().setFrame(random.nextInt(data.frameNumber()));
+        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "stressSlime"));
+        Animation played = animator.getCurrentAnimation();
+        played.setFrame(random.nextInt(played.clipPlayed().frameCount()));
 
         Animation2DRenderer slime = new Animation2DRenderer("texture2D");
         slime.init(animator);

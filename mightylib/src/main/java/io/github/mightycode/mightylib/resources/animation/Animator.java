@@ -9,12 +9,16 @@ import java.util.HashMap;
 import java.util.Objects;
 
 /**
- * The named animations of an object, and the current one: the animation played is changed by name.
+ * The named animations of an object, and the current one: the animation played is changed by name. Built empty (clips
+ * added one by one, from one set or several, {@link #add}) or from a set: every clip of the set by its name, the first
+ * one played at first.
  */
 public final class Animator {
     private final HashMap<String, Animation> animations;
     // Given to the animations it creates; null: those of the engine of the current view
     private final Resources resources;
+    // The set whose clips are found by their name when asked; null if none
+    private final AnimationSetData set;
     private Animation currentAnimation;
     private String currentAnimationName;
 
@@ -23,6 +27,7 @@ public final class Animator {
     // Its animations read the resources of the engine of the current view (the usual case)
     public Animator(){
         this.resources = null;
+        this.set = null;
         animations = new HashMap<>();
 
         clear();
@@ -31,9 +36,30 @@ public final class Animator {
     // Its animations read the given resources: outside of an engine (tests, tools)
     public Animator(Resources resources){
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.set = null;
         animations = new HashMap<>();
 
         clear();
+    }
+
+    /**
+     * Every clip of this set by its name (found when asked: the set may still be loading), the first clip of the set
+     * played at first. Reads the resources of the engine of the current view.
+     * @param set null (unknown name): the fallback clip
+     */
+    public Animator(AnimationSetData set){
+        this(null, set);
+    }
+
+    /** Every clip of this set by its name, read in the given resources (null: those of the current view). */
+    public Animator(Resources resources, AnimationSetData set){
+        this.resources = resources;
+        this.set = set;
+        animations = new HashMap<>();
+
+        clear();
+        // The first clip of the set, whatever its name: known once the set is loaded
+        currentAnimation = newAnimation(set, null);
     }
 
 
@@ -67,12 +93,20 @@ public final class Animator {
         animationChanged = false;
     }
 
-    public void addAndInitAnimation(String name, AnimationData animationData, boolean isLooping){
-        Animation animation = resources != null ? new Animation(resources) : new Animation();
-        animation.init(animationData, isLooping);
-
-        addAnimation(name, animation);
+    /**
+     * Adds the clip of this name of a set under a name of the animator; the first animation added is the current one.
+     * @param set  null (unknown name): the fallback clip
+     * @param clip the name of the clip in the set (the fallback clip if the set has none of that name)
+     */
+    public void add(String name, AnimationSetData set, String clip){
+        addAnimation(name, newAnimation(set, Objects.requireNonNull(clip, "clip")));
         animationChanged = true;
+    }
+
+    private Animation newAnimation(AnimationSetData set, String clip) {
+        Animation animation = resources != null ? new Animation(resources) : new Animation();
+        animation.init(set, clip);
+        return animation;
     }
 
 
@@ -95,6 +129,11 @@ public final class Animator {
 
     public void setCurrentAnimation(String name, boolean resetOldAnimation){
         Animation animation = animations.get(name);
+        // A clip of the set of the animator, asked for the first time
+        if (animation == null && set != null) {
+            animation = newAnimation(set, name);
+            animations.put(name, animation);
+        }
         if (animation == null) {
             Logger.Error(Logger.CATEGORY_ENGINE, "No animation named " + name);
             return;
@@ -112,7 +151,11 @@ public final class Animator {
     public Animation getCurrentAnimation(){
         return currentAnimation;
     }
+    // The name of the current animation: that of its clip for the first clip of the set of the animator
     public String getCurrentName(){
+        if (currentAnimationName == null && currentAnimation != null)
+            return currentAnimation.clipPlayed().name();
+
         return currentAnimationName;
     }
 
@@ -139,6 +182,9 @@ public final class Animator {
         for (Animation animation : animations.values()){
             animation.setAnimationSpeed(newSpeed);
         }
+        // The first clip of the set of the animator is not among them
+        if (currentAnimation != null)
+            currentAnimation.setAnimationSpeed(newSpeed);
     }
 
 

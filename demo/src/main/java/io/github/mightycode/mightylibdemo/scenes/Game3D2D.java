@@ -5,7 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -87,8 +87,7 @@ public class Game3D2D extends Scene {
         slimeRenderer = new Animation2DRenderer("texture2D");
         slimeRenderer.setReferenceCamera(insideCamera);
         slimeRenderer.setMainTextureChannel("slime");
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("first", resources().getResource(AnimationData.class, "slime"), true);
+        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "slime"));
         slimeRenderer.init(animator);
         slimeRenderer.setShiftRotation(EDirection.None);
 

@@ -28,8 +28,8 @@ class AnimatorTest {
     }
 
     private void addBoth() {
-        animator.addAndInitAnimation(WALK, resources.data(WALK), false);
-        animator.addAndInitAnimation(RUN, resources.data(RUN), true);
+        animator.add(WALK, resources.set(), WALK);
+        animator.add(RUN, resources.set(), RUN);
     }
 
     @Test
@@ -50,19 +50,19 @@ class AnimatorTest {
     void theFirstAnimationIsTheCurrentOne() {
         addBoth();
         assertEquals(WALK, animator.getCurrentName());
-        assertSame(resources.data(WALK), animator.getCurrentAnimation().getData());
+        assertEquals(WALK, animator.getCurrentAnimation().clipPlayed().name());
         assertTrue(animator.animationChanged());
     }
 
     @Test
     void aNameAddedTwiceKeepsTheFirstAnimation() {
-        animator.addAndInitAnimation(WALK, resources.data(WALK), false);
+        animator.add(WALK, resources.set(), WALK);
         Animation first = animator.getCurrentAnimation();
 
-        animator.addAndInitAnimation(WALK, resources.data(RUN), true);
+        animator.add(WALK, resources.set(), RUN);
         animator.setCurrentAnimation(WALK, false);
         assertSame(first, animator.getCurrentAnimation());
-        assertSame(resources.data(WALK), animator.getCurrentAnimation().getData());
+        assertEquals(WALK, animator.getCurrentAnimation().clipPlayed().name());
     }
 
     @Test
@@ -185,5 +185,17 @@ class AnimatorTest {
         assertNull(animator.getCurrentName());
         animator.setCurrentAnimation(WALK, false);
         assertNull(animator.getCurrentAnimation());
+    }
+
+    // Built from a set: its first clip at first, the others found by their name
+    @Test
+    void anAnimatorOfASetPlaysItsClipsByName() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        assertEquals(WALK, ofSet.getCurrentName());
+
+        ofSet.setCurrentAnimation(RUN, false);
+        assertEquals(RUN, ofSet.getCurrentName());
+        assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
+        assertTrue(ofSet.animationChanged());
     }
 }

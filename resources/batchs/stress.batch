@@ -9,7 +9,7 @@
             ]
         },
         {
-            "type" : "AnimationData",
+            "type" : "AnimationSetData",
             "files" : [
                 "stressSlime"
             ],

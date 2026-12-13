@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.animation;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,7 +15,7 @@ import java.nio.file.Path;
 import static io.github.mightycode.mightylib.resources.animation.AnimationResources.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-// The player of an animation without engine: frames, speed, loop, end, setFrame, fallback while loading
+// The player of a clip without engine: frames, speed, loop, end, setFrame, fallback while loading, unknown clip, reload
 @ExtendWith(BareEngineExtension.class)
 class AnimationTest {
     @TempDir
@@ -28,7 +29,7 @@ class AnimationTest {
     }
 
     private Animation walk(boolean looping) throws InterruptedException {
-        return resources.load().animation(WALK, looping);
+        return resources.load().animation(looping ? WALK_LOOP : WALK);
     }
 
     @Test
@@ -172,11 +173,11 @@ class AnimationTest {
     void theFallbackPlaysUntilTheDataIsLoaded() throws InterruptedException {
         // Not loaded yet: the single frame of the fallback (1 s)
         Animation animation = new Animation(resources.resources());
-        AnimationData walk = resources.data(WALK);
-        animation.init(walk, false);
-        assertFalse(walk.isLoaded());
-        assertTrue(resources.resources().isFallback(animation.getData()));
-        assertEquals(1, animation.getData().frameNumber());
+        AnimationSetData hero = resources.set();
+        animation.init(hero, WALK);
+        assertFalse(hero.isLoaded());
+        assertTrue(resources.resources().isFallback(animation.set()));
+        assertEquals(1, animation.clipPlayed().frameCount());
         animation.update(FIRST);
         assertEquals(0, animation.getCurrentFrame());
 
@@ -184,7 +185,8 @@ class AnimationTest {
 
         // The loaded data restarts the animation, then this update moves it
         animation.update(FIRST);
-        assertSame(walk, animation.getData());
+        assertSame(hero, animation.set());
+        assertEquals(WALK, animation.clipPlayed().name());
         assertEquals(1, animation.getCurrentFrame());
     }
 
@@ -192,9 +194,9 @@ class AnimationTest {
     void anUnknownAnimationPlaysTheFallback() throws InterruptedException {
         resources.load();
         Animation animation = new Animation(resources.resources());
-        animation.init(null, true);
+        animation.init(null, WALK);
 
-        assertTrue(resources.resources().isFallback(animation.getData()));
+        assertTrue(resources.resources().isFallback(animation.set()));
         animation.update(10);
         assertEquals(0, animation.getCurrentFrame());
         assertFalse(animation.isAnimationFinished());
@@ -232,7 +234,43 @@ class AnimationTest {
         assertEquals(1f, position.w, 1e-6f);
 
         assertEquals(new Vector2i(8, 16), animation.getFrameSize());
-        assertEquals(new Vector2i(5, 6), animation.currentHotPoint());
-        assertEquals(new Vector2i(3, 10), animation.currentHotPoint(true, true));
+        assertEquals(new Vector2i(5, 6), animation.currentOrigin());
+        assertEquals(new Vector2i(3, 10), animation.currentOrigin(true, true));
+    }
+
+    @Test
+    void aClipUnknownToItsSetPlaysTheFallback() throws InterruptedException {
+        resources.load();
+        Animation animation = resources.animation("jump");
+
+        assertTrue(resources.resources().isFallback(animation.set()));
+        assertEquals(FallbackAnimationSetData.CLIP, animation.clipPlayed().name());
+        assertEquals("jump", animation.clipName());
+    }
+
+    @Test
+    void withoutClipNameTheFirstClipOfTheSetIsPlayed() throws InterruptedException {
+        resources.load();
+        Animation animation = resources.animation(null);
+
+        assertEquals(WALK, animation.clipPlayed().name());
+    }
+
+    // A hot reload of the set: the same clip by name, the frame kept, bounded by the new count
+    @Test
+    void aReloadKeepsTheClipAndItsFrame() throws InterruptedException {
+        resources.load();
+        Animation animation = resources.animation(WALK_LOOP);
+        animation.update(FIRST + SECOND);
+        assertEquals(2, animation.getCurrentFrame());
+
+        AnimationClip shorter = AnimationClip.builder(WALK_LOOP).frame(0, 0, 4, 4, 1f).frame(4, 0, 4, 4, 1f).build();
+        AnimationSetData newer = new AnimationSetData(SET, "animations/hero.anim");
+        newer.setContent("hero", java.util.List.of(shorter));
+        DataTypeTestAccess.takeReloadedContent(resources.set(), newer);
+
+        animation.update(0f);
+        assertSame(shorter, animation.clipPlayed());
+        assertEquals(1, animation.getCurrentFrame());
     }
 }

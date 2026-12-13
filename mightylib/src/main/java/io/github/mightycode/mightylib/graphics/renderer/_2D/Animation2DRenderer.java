@@ -15,7 +15,7 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 
 /**
- * Draws the current frame of an animation on a rectangle.
+ * Draws the current frame of an animation on a rectangle, the origin of the frame at its position.
  */
 public final class Animation2DRenderer extends MeshRenderer {
     private static final int[] INDICES = RectangularFace.IndicesForSquare();
@@ -44,7 +44,7 @@ public final class Animation2DRenderer extends MeshRenderer {
     private final float[] cullBox = new float[4];
     // Reused by each frame change (no allocation)
     private final Vector2i frameSize = new Vector2i();
-    private final Vector2i hotPoint = new Vector2i();
+    private final Vector2i origin = new Vector2i();
     private final Vector3f workVector = new Vector3f();
 
     public Animation2DRenderer(String shaderName){
@@ -85,7 +85,7 @@ public final class Animation2DRenderer extends MeshRenderer {
 
     // The texture of the usable animation: it changes when the animation changes, or is loaded after its fallback
     private void updateTextureChannel() {
-        String textureName = animator.getCurrentAnimation().getData().getTextureName();
+        String textureName = animator.getCurrentAnimation().set().textureName();
         if (!textureName.equals(currentTextureName)) {
             currentTextureName = textureName;
             setMainTextureChannel(textureName);
@@ -127,16 +127,16 @@ public final class Animation2DRenderer extends MeshRenderer {
     private void updatePosition(){
         Vector3f temp = workVector.set(referencePosition.x, referencePosition.y, 0.0f);
 
-        // Take into account hot point of each frame of animation
+        // The origin of each frame is at the position
         if (animator != null) {
             Animation animation = animator.getCurrentAnimation();
-            animation.currentHotPoint(horizontalFlip, verticalFlip, hotPoint);
+            animation.currentOrigin(horizontalFlip, verticalFlip, origin);
             animation.getFrameSize(frameSize);
 
             // Frames in image pixels: divided by the pixels per unit of the texture of the animation, else of the camera
             float unit = 1f / imagePixelsPerUnit(getMainTexture());
-            temp.x -= hotPoint.x * animationScale.x * unit;
-            temp.y -= hotPoint.y * animationScale.y * unit;
+            temp.x -= origin.x * animationScale.x * unit;
+            temp.y -= origin.y * animationScale.y * unit;
 
             temp.x += frameSize.x * animationScale.x * offsetRotation.x * unit;
             temp.y += frameSize.y * animationScale.y * offsetRotation.y * unit;

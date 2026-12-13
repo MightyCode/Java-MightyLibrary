@@ -10,7 +10,7 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.resources.animation.AnimationData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.resources.texture.Texture;
@@ -90,8 +90,7 @@ public class Scene2D extends Scene {
         slimeRenderer.setMainTextureChannel("slime");
         //slimeRenderer.setVerticalFlip(true);
 
-        Animator animator = new Animator();
-        animator.addAndInitAnimation("first", resources().getResource(AnimationData.class, "slime"), true);
+        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "slime"));
 
         slimeRenderer.init(animator);
         slimeRenderer.setShiftRotation(EDirection.None);

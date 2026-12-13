@@ -52,8 +52,8 @@ final class ExtensibleClasses {
             "io.github.mightycode.mightylib.utils.enginecommand.CommandException",
             // The fake mice of the tests (no-window constructor)
             "io.github.mightycode.mightylib.inputs.MouseManager",
-            // FallbackAnimationData, FallbackSoundData, BatchResources
-            "io.github.mightycode.mightylib.resources.animation.AnimationData",
+            // FallbackAnimationSetData, FallbackSoundData, BatchResources
+            "io.github.mightycode.mightylib.resources.animation.AnimationSetData",
             "io.github.mightycode.mightylib.resources.sound.SoundData",
             "io.github.mightycode.mightylib.resources.data.JSONFile",
             // VirtualSceneRenderer

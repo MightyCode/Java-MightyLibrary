@@ -5,7 +5,8 @@ import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.shader.ShaderLoader;
 import io.github.mightycode.mightylib.graphics.text.FontLoader;
 import io.github.mightycode.mightylib.main.PlayerData;
-import io.github.mightycode.mightylib.resources.animation.AnimationDataLoader;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetReader;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -52,12 +53,13 @@ public final class LibraryLoaders {
 
     /**
      * New instances of the readers of the library, registered by the plugin of the engine: the text formats of the
-     * engine for the tile maps (.tilemap) and the tile sets (.tileset).
+     * engine for the tile maps (.tilemap), the tile sets (.tileset) and the sets of animations (.anim).
      */
     public static List<IResourceReader<?>> readers() {
         List<IResourceReader<?>> readers = new ArrayList<>();
         readers.add(new TextTileSetReader());
         readers.add(new TextTileMapReader());
+        readers.add(new AnimationSetReader());
         return readers;
     }
 
@@ -78,7 +80,7 @@ public final class LibraryLoaders {
         loaders.add(new ShaderLoader(shaderService));
         loaders.add(new IconLoader());
         loaders.add(new TextureDataLoader());
-        loaders.add(new AnimationDataLoader());
+        loaders.add(new AnimationSetLoader());
         loaders.add(new FontLoader());
         loaders.add(new JSONLoader());
         if (configs != null)

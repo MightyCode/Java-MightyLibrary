@@ -16,6 +16,11 @@ public final class DataTypeTestAccess {
         return data.createReloadCopy();
     }
 
+    // A hot reload: the copy becomes the content of the data, its version increased
+    public static void takeReloadedContent(DataType data, DataType copy) {
+        data.takeReloadedContent(copy);
+    }
+
     public static void describeDetails(DataType data, JSONObject details) {
         data.describeDetails(details);
     }

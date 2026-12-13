@@ -9,7 +9,7 @@ import java.util.Objects;
 /**
  * Plays and draws an animation at its entity: its {@link Animator} advances at each update of the entity (before the
  * hooks of the entity), and before each draw the renderer is placed at the top left corner of the entity plus an
- * offset (units; the hot point of each frame applies, see {@link Animation2DRenderer}), its layer and sort depth those
+ * offset (units; the origin of each frame is placed there, see {@link Animation2DRenderer}), its layer and sort depth those
  * of the entity. The component owns the renderer: it unloads it when the entity leaves its world, unless told
  * otherwise. Main thread.
  */
