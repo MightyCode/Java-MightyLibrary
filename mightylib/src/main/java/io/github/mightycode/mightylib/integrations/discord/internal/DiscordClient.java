@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.integrations.discord.internal;
 
 import io.github.mightycode.mightylib.integrations.discord.DiscordActivity;
+import io.github.mightycode.mightylib.integrations.discord.DiscordPlugin;
 import io.github.mightycode.mightylib.integrations.discord.EDiscordState;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONException;
@@ -25,7 +26,7 @@ import java.util.function.Supplier;
  * Never logs the account of the player (the log file may leave in a crash report).
  */
 public final class DiscordClient {
-    public static final String CATEGORY = "discord";
+    public static final String CATEGORY = DiscordPlugin.LOG_CATEGORY;
 
     public static final long DEFAULT_MIN_INTERVAL_MILLIS = 4_000;
     public static final long FIRST_RETRY_MILLIS = 2_000;

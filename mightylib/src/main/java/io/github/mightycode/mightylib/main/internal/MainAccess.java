@@ -55,6 +55,13 @@ public final class MainAccess {
         // Started without window nor GL (setupHeadless): no scenes, stopped by its owner; read from any thread
         boolean isHeadless(Engine engine);
 
+        // Run by the test kit (silent sound, no standard input nor debug server, no Discord); any thread
+        boolean isUnderTest(Engine engine);
+
+        // The presence on Discord claimed for the engine until its shutdown; false when another running engine of
+        // the process has it
+        boolean claimDiscord(Engine engine);
+
         // The HTTP debug server of the engine, null while not started (command web); any thread
         DebugHttpServer webServer(Engine engine);
 
