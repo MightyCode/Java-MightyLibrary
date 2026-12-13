@@ -263,6 +263,42 @@ class DiscordClientTest {
     }
 
     @Test
+    void unansweredActivityClosesTheConnectionAndTriesAgain() {
+        connect();
+        client.setActivity(activity("Level"));
+        step();
+        step();
+        // Answered: no deadline, however long nothing is sent
+        advance(3 * DiscordClient.ANSWER_TIMEOUT_MILLIS);
+        assertEquals(EDiscordState.CONNECTED, client.state());
+
+        // A frozen Discord: the connection is given up, never written to again
+        discord.answersActivities = false;
+        client.setActivity(activity("Boss"));
+        step();
+        assertEquals(2, discord.activities().size());
+        advance(DiscordClient.ANSWER_TIMEOUT_MILLIS - 1);
+        assertEquals(EDiscordState.CONNECTED, client.state());
+        advance(1);
+        assertEquals(EDiscordState.UNAVAILABLE, client.state());
+        assertFalse(discord.isConnected());
+        assertEquals(2, logs(ELogLevel.INFO).size(), "connected, then lost");
+        assertTrue(logs(ELogLevel.INFO).get(1).message().contains("did not answer"));
+        assertTrue(logs(ELogLevel.WARNING).isEmpty());
+
+        // Back: the activity wanted sent again
+        discord.answersActivities = true;
+        discord.clearReceived();
+        advance(DiscordClient.FIRST_RETRY_MILLIS);
+        step();
+        step();
+        assertEquals(EDiscordState.CONNECTED, client.state());
+        assertEquals("Boss", ((JSONObject) discord.activities().get(0)).getString("details"));
+        advance(2 * DiscordClient.ANSWER_TIMEOUT_MILLIS);
+        assertEquals(EDiscordState.CONNECTED, client.state());
+    }
+
+    @Test
     void secondPathIsTriedWhenTheFirstIsFree() {
         paths.add(0, "pipe-free");
         connect();
