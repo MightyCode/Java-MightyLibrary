@@ -29,6 +29,7 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.heightMap}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.shape}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D.terrain}</li>
+ * <li>{@link io.github.mightycode.mightylib.integrations.discord}</li>
  * <li>{@link io.github.mightycode.mightylib.network}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
@@ -115,6 +116,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.graphics.surface;
     exports io.github.mightycode.mightylib.graphics.text;
     exports io.github.mightycode.mightylib.graphics.utils;
+    exports io.github.mightycode.mightylib.integrations.discord;
     exports io.github.mightycode.mightylib.inputs;
     exports io.github.mightycode.mightylib.inputs.inputType;
     exports io.github.mightycode.mightylib.inputs.text;

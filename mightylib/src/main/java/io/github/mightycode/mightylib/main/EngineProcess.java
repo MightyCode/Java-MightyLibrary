@@ -38,6 +38,7 @@ final class EngineProcess {
     private static Engine standardInputReader;
     private static Engine standardStreamsCapturer;
     private static Engine problemFileWriter;
+    private static Engine discordPresence;
     // The engines counted, in their order of start (command engines)
     private static final List<Engine> ENGINES = new ArrayList<>();
     // The same, replaced at each start and stop: read without lock nor allocation (the log), never modified
@@ -149,8 +150,19 @@ final class EngineProcess {
         return problemFileWriter;
     }
 
+    // The presence on Discord for the engine (Discord keeps one activity per process id); false when another running
+    // engine has it
+    static synchronized boolean claimDiscord(Engine engine) {
+        if (discordPresence != null && discordPresence != engine)
+            return false;
+        discordPresence = engine;
+        return true;
+    }
+
     // At the shutdown of the engine: everything it claimed
     static synchronized void releaseResources(Engine engine) {
+        if (discordPresence == engine)
+            discordPresence = null;
         PLAYER_DATA_FOLDERS.values().removeIf(owner -> owner == engine);
         DEBUG_PORTS.values().removeIf(owner -> owner == engine);
         if (standardInputReader == engine)

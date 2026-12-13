@@ -25,6 +25,13 @@
         </Or>
         <Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
     </Match>
+    <!-- The fields of the Discord client outside its lock belong to the thread of the client only (step and run, the
+         comment of each group of fields); the values shared with the other threads are under the lock, volatile or
+         atomic. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.integrations.discord.internal.DiscordClient"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
+    </Match>
     <!-- A TestEngine is driven by the thread that started it only (its Javadoc): its fields are not shared. -->
     <Match>
         <Class name="io.github.mightycode.mightylib.test.TestEngine"/>

@@ -111,6 +111,55 @@
 
     <build>
         <plugins>
+            <!-- A multi-release jar: the classes of src/main/java16 (Unix sockets of the Discord presence, Java 16) go to
+                 META-INF/versions/16, chosen by a JVM 16 or later over their Java 11 version of src/main/java (same
+                 public members). The build JDK must be 16 or later. The tests of src/test/java16 load them from there
+                 (a multi-release folder is only read in a jar). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>compile-java16</id>
+                        <phase>compile</phase>
+                        <goals>
+                            <goal>compile</goal>
+                        </goals>
+                        <configuration>
+                            <release>16</release>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.basedir}/src/main/java16</compileSourceRoot>
+                            </compileSourceRoots>
+                            <multiReleaseOutput>true</multiReleaseOutput>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>test-compile-java16</id>
+                        <phase>test-compile</phase>
+                        <goals>
+                            <goal>testCompile</goal>
+                        </goals>
+                        <configuration>
+                            <release>16</release>
+                            <compileSourceRoots>
+                                <compileSourceRoot>${project.basedir}/src/test/java16</compileSourceRoot>
+                            </compileSourceRoots>
+                            <useModulePath>false</useModulePath>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <configuration>
+                    <archive>
+                        <manifestEntries>
+                            <Multi-Release>true</Multi-Release>
+                        </manifestEntries>
+                    </archive>
+                </configuration>
+            </plugin>
             <!-- OpenAL Soft on its null output in the tests: a device opens without a sound card or a sound server (CI),
                  and nothing is heard. An environment variable: it cannot be set from Java -->
             <plugin>

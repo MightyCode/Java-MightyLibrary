@@ -110,9 +110,14 @@ class EngineProcessResourcesTest {
             assertTrue(EngineProcess.claimStandardInput(first));
             assertFalse(EngineProcess.claimStandardInput(second));
 
+            assertTrue(EngineProcess.claimDiscord(first));
+            assertTrue(EngineProcess.claimDiscord(first));
+            assertFalse(EngineProcess.claimDiscord(second));
+
             EngineProcess.releaseResources(first);
             assertTrue(EngineProcess.claimDebugPort(second, 7777));
             assertTrue(EngineProcess.claimStandardInput(second));
+            assertTrue(EngineProcess.claimDiscord(second));
         } finally {
             EngineProcess.releaseResources(first);
             EngineProcess.releaseResources(second);

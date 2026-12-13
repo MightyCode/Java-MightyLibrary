@@ -113,6 +113,10 @@ Tant que le projet reste gratuit et non commercial, ce tableau est informatif. P
 
 Liberation 2.1.4 est sous **SIL Open Font License 1.1** (pas la 1.x, sous GPL v2 avec exception) : usage, intégration à un logiciel ou à un jeu (même payant), modification et redistribution sont libres, aux conditions suivantes. La licence et la mention de copyright (en-tête de `OFL.txt`) accompagnent les polices distribuées, même converties (`OFL.txt` est dans le jar, à côté des atlas). La police ne se vend pas seule. Le nom réservé « Liberation » ne peut pas servir de nom à une **version modifiée** ; la licence compte un changement de format comme une modification (« by changing formats », et la FAQ de l'OFL, question 2.2) : les atlas BMFont (`.ttf` → bitmap) s'appellent donc `engineSans` et `engineMono` (nom des ressources, des fichiers et champ `face` des `.fnt`), pas « Liberation ». Les `.ttf` du dépôt sont les originaux, inchangés. Les atlas gardent la même licence (OFL) : un jeu qui les redistribue joint `OFL.txt`.
 
+## Services externes (sans dépendance)
+
+- **Discord** (`integrations/discord`) : aucune bibliothèque, le moteur parle au client Discord de la machine par son IPC local. Chaque jeu crée sa propre application sur le portail des développeurs de Discord et accepte ses conditions (Discord Developer Terms of Service et Developer Policy) ; les images de la présence sont téléversées par le jeu sur son application. Le nom et le logo de Discord ne s'utilisent que selon les règles de marque de Discord (pas de logo dans le jeu sans les respecter). L'application de la démo appartient à l'auteur du moteur.
+
 ## À faire avant un projet payant (pas avant)
 
 1. **Choisir la licence de la bibliothèque** (GPL v3, LGPL v3, MIT, Apache 2.0) et remplacer `LICENSE` en conséquence.
@@ -120,4 +124,5 @@ Liberation 2.1.4 est sous **SIL Open Font License 1.1** (pas la 1.x, sous GPL v2
 3. **OpenAL Soft** : le mentionner, ne pas fusionner sa DLL.
 4. **Ressources** : écrire l'origine et la licence de chaque fichier de `resources/` (un fichier `resources/CREDITS.md`), supprimer ce qu'on ne peut pas redistribuer. Garder l'attribution du sac à dos.
 5. **Build** : si une licence impose que l'utilisateur puisse remplacer une bibliothèque, ne plus distribuer qu'un jar de bibliothèque sans `jar-with-dependencies` (le jar fusionné reste possible pour la démo).
-6. **Mods** : quand le modèle de modding existera, dire qui possède la licence des mods et des ressources qu'ils apportent.
+6. **Discord** : relire les conditions du portail des développeurs et les règles de marque pour l'application du jeu.
+7. **Mods** : quand le modèle de modding existera, dire qui possède la licence des mods et des ressources qu'ils apportent.

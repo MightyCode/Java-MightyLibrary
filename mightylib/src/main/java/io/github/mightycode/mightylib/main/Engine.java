@@ -461,6 +461,12 @@ public final class Engine implements IView {
         public boolean isHeadless(Engine engine) { return engine.headless; }
 
         @Override
+        public boolean isUnderTest(Engine engine) { return engine.underTest; }
+
+        @Override
+        public boolean claimDiscord(Engine engine) { return EngineProcess.claimDiscord(engine); }
+
+        @Override
         public DebugHttpServer webServer(Engine engine) { return engine.webServer; }
 
         @Override
