@@ -12,8 +12,8 @@ import java.util.Objects;
 /**
  * What the player is doing, as Discord shows it on their profile: immutable, made by a {@link Builder}
  * ({@code DiscordActivity.builder().details("Level 3").state("In a group").startNow().build()}), given to
- * the setActivity of the Discord service. Every field is optional; Discord shows only the ones set. The texts and images
- * are sent as they are: nothing of the player is added.
+ * {@link IDiscordService#setActivity}. Every field is optional; Discord shows only the ones set. The texts and images are
+ * sent as they are: nothing of the player is added.
  */
 public final class DiscordActivity {
     /** Shortest text Discord accepts in details, state and the texts of the images. */
