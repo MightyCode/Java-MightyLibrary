@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer.RectangularFace;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
@@ -11,6 +12,7 @@ import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -342,6 +344,39 @@ public final class Animation2DRenderer extends MeshRenderer {
     /** {@link #box(int, Vector4f)} by its name in the clip played. */
     public boolean box(String name, Vector4f out) {
         return box(animator.getCurrentAnimation().clipPlayed().boxIndex(name), out);
+    }
+
+    // Stable colors of the points and boxes drawn for debug, by name
+    private static final Color4f[] DEBUG_COLORS = {
+            new Color4f(1f, 0.3f, 0.3f, 1f), new Color4f(0.3f, 1f, 0.3f, 1f), new Color4f(0.3f, 0.6f, 1f, 1f),
+            new Color4f(1f, 1f, 0.3f, 1f), new Color4f(1f, 0.4f, 1f, 1f), new Color4f(0.3f, 1f, 1f, 1f),
+            new Color4f(1f, 0.6f, 0.2f, 1f), new Color4f(0.8f, 0.8f, 0.8f, 1f)};
+    private final Vector2f debugPoint = new Vector2f();
+    private final Vector4f debugBox = new Vector4f();
+
+    /**
+     * Draws the points (crosses) and boxes (rectangles) of the current frame where {@link #point}/{@link #box} place
+     * them, a stable color per name, for one frame (call it at each update). Nothing when the drawings are off.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (draw == null || !draw.isEnabled() || animator == null)
+            return;
+
+        AnimationClip clip = animator.getCurrentAnimation().clipPlayed();
+        float crossSize = 2f * unit();
+        for (int i = 0; i < clip.pointCount(); ++i) {
+            if (point(i, debugPoint))
+                draw.cross(debugPoint.x, debugPoint.y, crossSize, DebugColor(clip.pointName(i)));
+        }
+        for (int i = 0; i < clip.boxCount(); ++i) {
+            if (box(i, debugBox))
+                draw.rect(debugBox.x, debugBox.y, debugBox.z, debugBox.w, DebugColor(clip.boxName(i)));
+        }
+    }
+
+    // The same color for a name in every frame and every run
+    static Color4f DebugColor(String name) {
+        return DEBUG_COLORS[(name.hashCode() & 0x7FFFFFFF) % DEBUG_COLORS.length];
     }
 
     // Units of the world per pixel of the frames: by the pixels per unit of the texture of the animation, else of the

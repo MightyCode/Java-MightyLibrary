@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
@@ -134,6 +135,12 @@ public final class AnimationComponent extends EntityComponent {
         if (stateMachine != null)
             stateMachine.update();
         renderer.update(seconds);
+    }
+
+    // The points and boxes of the current frame, at the place of the entity (EntityWorld.debugDraw)
+    void debugDraw(DebugDraw2D draw) {
+        placeRenderer();
+        renderer.debugDraw(draw);
     }
 
     @Override

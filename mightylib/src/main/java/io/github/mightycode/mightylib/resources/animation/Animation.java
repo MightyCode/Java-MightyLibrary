@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
@@ -190,10 +191,15 @@ public final class Animation {
     }
 
     private void sendEvents(AnimationClip played) {
+        FrameData frame = played.frame(currentFrame);
+        if (frame.eventCount() > 0 && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_ENGINE)) {
+            for (int i = 0; i < frame.eventCount(); ++i)
+                Logger.Debug(Logger.CATEGORY_ENGINE, "Animation " + played.name() + " frame " + currentFrame
+                        + ": event " + frame.event(i));
+        }
         if (listener == null)
             return;
 
-        FrameData frame = played.frame(currentFrame);
         for (int i = 0; i < frame.eventCount(); ++i) {
             try {
                 listener.onAnimationEvent(this, frame.event(i), currentFrame);

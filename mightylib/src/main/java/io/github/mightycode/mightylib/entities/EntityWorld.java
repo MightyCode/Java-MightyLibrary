@@ -60,6 +60,7 @@ public final class EntityWorld {
     // The worlds of the command entities listing this one, null when not listed
     private EntityWorlds registry;
     private boolean debugDrawEnabled;
+    private boolean animationDebugDrawEnabled;
 
     private final ArrayList<Entity> entities;
     private final List<Entity> entitiesView;
@@ -167,12 +168,31 @@ public final class EntityWorld {
     }
 
     /**
+     * Whether {@link #debugDraw} draws the points and boxes of the frames of the {@link AnimationComponent}s (off by
+     * default; also switched by the command {@code anim draw}).
+     */
+    public boolean isAnimationDebugDrawEnabled() {
+        return animationDebugDrawEnabled;
+    }
+
+    /** See {@link #isAnimationDebugDrawEnabled()}. */
+    public EntityWorld setAnimationDebugDrawEnabled(boolean enabled) {
+        animationDebugDrawEnabled = enabled;
+        return this;
+    }
+
+    /**
      * Draws the boxes of the entities (green when active, grey when not), an arrow along each link, a line from each
-     * carrier to what it carries and the active area, in units of the game, when {@link #isDebugDrawEnabled}: call it
-     * at each update (the drawings last one frame). The camera of the view shows units of the game.
+     * carrier to what it carries and the active area, in units of the game, when {@link #isDebugDrawEnabled}, and the
+     * points and boxes of the frames of the animations when {@link #isAnimationDebugDrawEnabled}: call it at each
+     * update (the drawings last one frame). The camera of the view shows units of the game.
      */
     public void debugDraw(DebugDraw2D draw) {
-        if (!debugDrawEnabled || draw == null || !draw.isEnabled())
+        if (draw == null || !draw.isEnabled())
+            return;
+        if (animationDebugDrawEnabled)
+            debugDrawAnimations(draw);
+        if (!debugDrawEnabled)
             return;
         if (hasActiveArea)
             draw.rect(activeX, activeY, activeWidth, activeHeight, AREA_COLOR);
@@ -193,6 +213,19 @@ public final class EntityWorld {
             Entity carrier = entity.carrier();
             if (carrier != null)
                 draw.line(carrier.centerX(), carrier.centerY(), entity.centerX(), entity.centerY(), CARRY_COLOR);
+        }
+    }
+
+    private void debugDrawAnimations(DebugDraw2D draw) {
+        for (int i = 0; i < entities.size(); ++i) {
+            Entity entity = entities.get(i);
+            if (entity.place() != Entity.ADDED)
+                continue;
+            List<EntityComponent> components = entity.components();
+            for (int c = 0; c < components.size(); ++c) {
+                if (components.get(c) instanceof AnimationComponent)
+                    ((AnimationComponent) components.get(c)).debugDraw(draw);
+            }
         }
     }
 

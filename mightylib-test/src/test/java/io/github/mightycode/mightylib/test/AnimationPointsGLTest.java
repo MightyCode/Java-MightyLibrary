@@ -11,8 +11,10 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -189,6 +191,59 @@ class AnimationPointsGLTest {
                     // The first frame of the new clip, entered in the same update
                     assertEquals(List.of("hook stand 0"), walker.heard);
                 } finally {
+                    world.clear();
+                    Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
+    @Test
+    void theCommandAnimDescribesAndDrawsTheFramesOfAnEntity(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationSetData data = set();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(data);
+            }
+            runner.engine().loadUntilDone();
+
+            EntityWorld world;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                world = new EntityWorld("animated");
+                Walker walker = new Walker();
+                walker.setName("walker").setBox(10, 20, 1, 1);
+                Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                renderer.init(new Animator(data));
+                walker.add(new AnimationComponent(renderer));
+                world.add(walker);
+                world.add(new Entity("still"));
+            }
+            try {
+                CommandResult described = runner.execute("anim entity walker");
+                assertTrue(described.isSuccess(), described.getMessage());
+                JSONObject animation = described.getData().getJSONArray("animations").getJSONObject(0);
+                assertEquals("walk", animation.getString("clip"));
+                assertEquals("pointsTest", animation.getString("set"));
+                assertEquals(0, animation.getInt("frame"));
+                assertEquals(List.of(16f, 28f), List.of(animation.getJSONObject("points").getJSONArray("corner")
+                        .getFloat(0), animation.getJSONObject("points").getJSONArray("corner").getFloat(1)));
+                assertTrue(animation.getJSONObject("boxes").has("body"));
+                assertFalse(runner.execute("anim entity still").isSuccess(), "no animation");
+                CommandResult sets = runner.execute("anim sets");
+                assertTrue(sets.getMessage().contains("pointsTest: walk (2), still (1)"), sets.getMessage());
+
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    int before = scene.debugDraw().size();
+                    world.debugDraw(scene.debugDraw());
+                    assertEquals(before, scene.debugDraw().size(), "off by default");
+                    assertTrue(runner.execute("anim draw on animated").isSuccess());
+                    world.debugDraw(scene.debugDraw());
+                    assertEquals(before + 2, scene.debugDraw().size(), "a cross and a rectangle");
+                    assertTrue(runner.execute("anim draw off").isSuccess());
+                    assertFalse(world.isAnimationDebugDrawEnabled());
+                }
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
                     world.clear();
                     Views.engine().resources().deleteResource(data);
                 }
