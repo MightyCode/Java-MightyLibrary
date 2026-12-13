@@ -371,7 +371,6 @@ public final class CommandParser {
             throw refused != null ? refused : new CommandSyntaxException("Unknown argument ->" + word + "<-");
         }
 
-        // A word read by its type: "Expected an integer for <count>, got ->abc<-"
         // The value of a greedy argument that starts at the current word: as typed for a raw type whose line is
         // known (the words of the parser are those of the line after the name of the command), joined otherwise
         private String rest(ArgumentType<?> type, String[] words) {
@@ -379,6 +378,7 @@ public final class CommandParser {
             return raw != null ? raw : JoinRest(type, words, index, words.length);
         }
 
+        // A word read by its type: "Expected an integer for <count>, got ->abc<-"
         private Object parseValue(ArgumentType<?> type, String word, String label) {
             try {
                 return type.parse(word, context);
