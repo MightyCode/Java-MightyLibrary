@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -101,17 +103,27 @@ final class TweakPanelModel {
             return Long.toString(value);
         }
 
+        // Decimal arithmetic on the shortest texts of the floats: no 0.99999999 or 0.70000005 from binary rounding
         FloatTweak floats = (FloatTweak) tweak;
         float min = floats.min();
         float max = floats.max();
-        float value;
+        BigDecimal low = new BigDecimal(Float.toString(min));
+        BigDecimal value;
         if (floats.step() > 0) {
-            value = min + Math.round(place * (max - min) / floats.step()) * floats.step();
+            BigDecimal step = new BigDecimal(Float.toString(floats.step()));
+            long steps = Math.round(place * (double) (max - min) / floats.step());
+            value = low.add(step.multiply(BigDecimal.valueOf(steps)));
         } else {
-            double unit = Math.pow(10, Math.floor(Math.log10(max - min)) - SLIDER_DIGITS + 1);
-            value = (float) (Math.round((min + place * (max - min)) / unit) * unit);
+            int scale = SLIDER_DIGITS - 1 - (int) Math.floor(Math.log10((double) max - min));
+            BigDecimal raw = low.add(BigDecimal.valueOf((double) place * ((double) max - min)));
+            value = raw.setScale(scale, RoundingMode.HALF_UP);
         }
-        return TweakFormat.Float(Math.max(min, Math.min(max, value)));
+        float result = value.floatValue();
+        if (result < min)
+            return TweakFormat.Float(min);
+        if (result > max)
+            return TweakFormat.Float(max);
+        return TweakFormat.Float(result);
     }
 
     // The constant after (delta 1) or before (-1) the current one, looping

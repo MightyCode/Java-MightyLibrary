@@ -86,6 +86,21 @@ class TweakPanelModelTest {
     }
 
     @Test
+    void aSliderTextHasNoBinaryRoundingNoise() {
+        FloatTweak unit = group.floatValue("unit", 0f).range(0f, 1f).step(0.1f);
+        for (int i = 1; i <= 9; ++i)
+            assertEquals("0." + i, TweakPanelModel.SliderText(unit, i / 10f));
+        assertEquals("0.7", TweakPanelModel.SliderText(unit, 0.7f));
+        assertEquals("1", TweakPanelModel.SliderText(unit, 0.99999f));
+
+        FloatTweak free = group.floatValue("free", 0f).range(0f, 1f);
+        assertEquals("1", TweakPanelModel.SliderText(free, 0.99999f));
+        assertEquals("0.99", TweakPanelModel.SliderText(free, 0.99f));
+        FloatTweak small = group.floatValue("small", 0.1f).range(0.1f, 0.4f).step(0.01f);
+        assertEquals("0.29", TweakPanelModel.SliderText(small, 0.63333f));
+    }
+
+    @Test
     void aChoiceLoopsOnTheConstants() {
         EnumTweak<EMode> mode = group.enumValue("mode", EMode.WALK);
         assertEquals("RUN", TweakPanelModel.NextChoice(mode, 1));
