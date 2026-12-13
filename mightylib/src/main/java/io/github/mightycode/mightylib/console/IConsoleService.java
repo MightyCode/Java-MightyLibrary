@@ -5,6 +5,8 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import org.json.JSONObject;
 
+import java.util.List;
+
 
 /**
  * The in-game console (service mightylib:console, Engine.console): registered by the engine only when the player has
@@ -63,6 +65,15 @@ public interface IConsoleService extends IEngineService {
     // The same, the lines up to upToId only: a command copies the lines before its own echo (the newest COMMAND line)
     String copyLast(int count, ECommandLevel level, boolean all, long upToId);
 
-    // State for the developer (command console): mode, logs shown, scroll, selection
+    /**
+     * The lines typed in the console that up and down recall, the oldest first, those of the previous sessions included
+     * (EngineConfig.setConsoleHistorySize); empty when the console keeps no history. Main thread.
+     */
+    List<String> getHistory();
+
+    /** Empty the history of the console, in memory and in its file of the player folder. Main thread. */
+    void clearHistory();
+
+    // State for the developer (command console): mode, logs shown, scroll, selection, command line
     JSONObject stateJson();
 }

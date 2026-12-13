@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
@@ -66,6 +67,30 @@ class ConsoleHistoryGLTest {
     }
 
     @Test
+    void theHistoryCommandShowsAndClearsIt(@TempDir Path player) throws IOException {
+        try (TestEngine engine = MightyTest.withWindow(config(player)).start()) {
+            SceneRunner runner = openConsole(engine);
+            CommandResult empty = runner.execute("console history");
+            assertTrue(empty.isSuccess(), empty.getMessage());
+            assertEquals(0, empty.getData().getJSONArray("lines").length());
+
+            typeLine(runner, "help");
+            typeLine(runner, "engines");
+            typeLine(runner, "stats");
+            CommandResult last = runner.execute("console history 2");
+            assertTrue(last.isSuccess(), last.getMessage());
+            assertEquals("engines\nstats", last.getMessage());
+            assertEquals(List.of("help", "engines", "stats"), last.getData().getJSONArray("lines").toList());
+
+            // Typed in the console: the command that clears is not kept either
+            typeLine(runner, "console history clear");
+            assertEquals(0, runner.execute("console history").getData().getJSONArray("lines").length());
+        }
+
+        assertEquals("", Files.readString(player.resolve(FILE), StandardCharsets.UTF_8));
+    }
+
+    @Test
     void noFileForASizeZero(@TempDir Path player) {
         try (TestEngine engine = MightyTest.withWindow(config(player).setConsoleHistorySize(0)).start()) {
             SceneRunner runner = openConsole(engine);
@@ -75,5 +100,17 @@ class ConsoleHistoryGLTest {
         }
 
         assertFalse(Files.exists(player.resolve(FILE)));
+    }
+
+    @Test
+    void theHistoryCommandRefusedForASizeZero(@TempDir Path player) {
+        try (TestEngine engine = MightyTest.withWindow(config(player).setConsoleHistorySize(0)).start()) {
+            SceneRunner runner = engine.scenes();
+            for (String line : new String[]{"console history", "console history clear"}) {
+                CommandResult result = runner.execute(line);
+                assertFalse(result.isSuccess(), line);
+                assertEquals("The console keeps no history", result.getMessage());
+            }
+        }
     }
 }

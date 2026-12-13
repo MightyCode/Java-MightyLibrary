@@ -143,6 +143,18 @@ public final class Console implements IConsoleService {
         return mode == EMode.DETACHED && windowView != null ? windowView.getPanel() : overlay;
     }
 
+    @Override
+    public List<String> getHistory() {
+        return editor.getHistory();
+    }
+
+    @Override
+    public void clearHistory() {
+        editor.clearHistory();
+        if (history != null)
+            history.save(editor);
+    }
+
     /**
      * State of the console for the developer (command console): mode, logs and data shown, scroll ("end", or the line at the
      * bottom of the view and its rows hidden below), selection (null, or where it is), text of the command line.
