@@ -49,7 +49,9 @@
              Each module records its tests (target/jacoco.exec), the library and the kit have their own report; the
              module coverage, last of the reactor, aggregates the three modules. No argLine is declared: Surefire takes
              the one of prepare-agent (write @{argLine} in any argLine added one day). No class is excluded: the tests
-             tagged gl run the code bound to OpenGL, OpenAL and GLFW -->
+             tagged gl run the code bound to OpenGL, OpenAL and GLFW. Only the second version of a class of a
+             multi-release jar (META-INF/versions, see mightylib/pom.xml) is left out of the reports: JaCoCo refuses two
+             classes of the same name, and the report counts the version of src/main/java -->
         <profile>
             <id>coverage</id>
             <modules>
@@ -60,6 +62,11 @@
                     <plugin>
                         <groupId>org.jacoco</groupId>
                         <artifactId>jacoco-maven-plugin</artifactId>
+                        <configuration>
+                            <excludes>
+                                <exclude>META-INF/versions/**</exclude>
+                            </excludes>
+                        </configuration>
                         <executions>
                             <execution>
                                 <id>jacoco-agent</id>
