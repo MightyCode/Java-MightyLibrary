@@ -20,6 +20,8 @@ public final class Animator {
     // The set whose clips are found by their name when asked; null if none
     private final AnimationSetData set;
     private Animation currentAnimation;
+    // The first clip of the set, played from the start before its name is known: the animation of that name once asked
+    private Animation firstAnimation;
     private String currentAnimationName;
 
     private boolean animationChanged;
@@ -61,6 +63,7 @@ public final class Animator {
         clear();
         // The first clip of the set, whatever its name: known once the set is loaded
         currentAnimation = newAnimation(set, null);
+        firstAnimation = currentAnimation;
     }
 
 
@@ -68,6 +71,7 @@ public final class Animator {
         animations.clear();
         currentAnimation = null;
         currentAnimationName = null;
+        firstAnimation = null;
     }
 
 
@@ -171,7 +175,15 @@ public final class Animator {
         // A clip of the set of the animator, asked for the first time
         if (animation == null && set != null && name != null) {
             AnimationSetData usable = usableSet();
-            if (usable == null || usable.clip(name) != null || !usable.isLoaded()) {
+            if (usable != null && firstAnimation != null && usable.clipCount() > 0
+                    && name.equals(usable.clip(0).name())) {
+                // The first clip, played since the start: the same animation, not a new one restarted
+                animation = firstAnimation;
+                firstAnimation = null;
+                animations.put(name, animation);
+                if (animation == currentAnimation)
+                    currentAnimationName = name;
+            } else if (usable == null || usable.clip(name) != null) {
                 animation = newAnimation(set, name);
                 animations.put(name, animation);
             }
@@ -192,8 +204,8 @@ public final class Animator {
         this.listener = listener;
         for (Animation animation : animations.values())
             animation.setListener(listener);
-        if (currentAnimation != null)
-            currentAnimation.setListener(listener);
+        if (firstAnimation != null)
+            firstAnimation.setListener(listener);
     }
 
     public IAnimationListener getListener(){
@@ -235,9 +247,9 @@ public final class Animator {
         for (Animation animation : animations.values()){
             animation.setAnimationSpeed(newSpeed);
         }
-        // The first clip of the set of the animator is not among them
-        if (currentAnimation != null)
-            currentAnimation.setAnimationSpeed(newSpeed);
+        // The first clip of the set of the animator is not among them until asked by its name
+        if (firstAnimation != null)
+            firstAnimation.setAnimationSpeed(newSpeed);
     }
 
 

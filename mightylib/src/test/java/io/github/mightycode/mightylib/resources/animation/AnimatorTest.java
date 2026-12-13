@@ -246,4 +246,24 @@ class AnimatorTest {
         ofSet.play("jump");
         assertEquals(RUN, ofSet.getCurrentName());
     }
+
+    // The first clip played at first is the animation of its name: asking for it neither restarts nor changes it
+    @Test
+    void playingTheFirstClipOfTheSetByNameKeepsItsAnimation() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        Animation first = ofSet.getCurrentAnimation();
+        ofSet.update(FIRST);
+        ofSet.lateUpdate();
+
+        ofSet.play(WALK);
+        assertSame(first, ofSet.getCurrentAnimation());
+        assertEquals(WALK, ofSet.getCurrentName());
+        assertEquals(1, first.getCurrentFrame());
+        assertFalse(ofSet.animationChanged());
+
+        // Still the same after another clip
+        ofSet.play(RUN);
+        ofSet.play(WALK);
+        assertSame(first, ofSet.getCurrentAnimation());
+    }
 }
