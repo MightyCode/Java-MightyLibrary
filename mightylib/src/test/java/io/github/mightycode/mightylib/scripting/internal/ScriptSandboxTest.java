@@ -138,6 +138,26 @@ class ScriptSandboxTest {
     }
 
     @Test
+    void pairsOfALibraryNeverGivesTheTableBehindIt() {
+        // The state of the loop is the table the script already has: nothing to write through
+        assertEquals("true", service.eval("select(2, pairs(math)) == math"));
+        assertEquals("nil", service.eval("rawget(select(2, pairs(math)), 'pi')"));
+        String written = refusal("local _, behind = pairs(string)\nbehind.upper = nil");
+        assertTrue(written.startsWith("scripts/test.lua:2: string is read-only: 'upper' cannot be set"), written);
+        assertEquals("\"AB\"", service.eval("string.upper('ab')"));
+    }
+
+    @Test
+    void theConsoleCannotWriteAGlobalOfTheScripts() {
+        assertEquals("false", service.eval("getmetatable(_ENV)"));
+        // Its own globals stay its own
+        service.eval("speed = 3");
+        assertEquals("4", service.eval("speed + 1"));
+        String read = refusal("return speed");
+        assertTrue(read.startsWith("scripts/test.lua:1: undeclared global 'speed'"), read);
+    }
+
+    @Test
     void theMetatableOfTheStringsIsProtected() {
         assertEquals("false", service.eval("getmetatable('')"));
         String message = refusal("getmetatable('').__index.upper = nil");

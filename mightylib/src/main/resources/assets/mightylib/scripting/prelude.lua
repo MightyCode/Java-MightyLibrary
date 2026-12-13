@@ -31,13 +31,17 @@ local protected = setmetatable({}, { __mode = "k" })
 local function readonly(target, what)
     local proxy = {}
     protected[proxy] = true
+    -- The script receives the proxy as the state of the loop, never the table itself
+    local function following(_, key)
+        return next(target, key)
+    end
     return setmetatable(proxy, {
         __index = target,
         __newindex = function(_, key)
             error(what .. " is read-only: '" .. tostring(key) .. "' cannot be set", 2)
         end,
         __pairs = function()
-            return next, target, nil
+            return following, proxy, nil
         end,
         __len = function()
             return #target
@@ -115,8 +119,9 @@ setmetatable(env, {
     __metatable = false,
 })
 
--- The environment of the code typed in the console: its globals stay for the session, its reads fall on `globals`
-local console = setmetatable({}, { __index = globals })
+-- The environment of the code typed in the console: its globals stay for the session, its reads fall on `globals`,
+-- which it cannot reach to write a global of the scripts
+local console = setmetatable({}, { __index = globals, __metatable = false })
 
 -- The names given to the functions of the engine (a sound, a clip, a signal) and their integers: a name met once is
 -- one read of this table afterwards, and the engine receives an integer
