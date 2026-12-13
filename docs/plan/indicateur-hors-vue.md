@@ -74,3 +74,9 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml claude/indicateur-hors-vue-6c8472`)
 - Le skill `/pr-ml` décrit tout le processus. Aucune vérification manuelle en jeu (pas de scène).
+
+## Bilan
+- Fait : `Camera2D.worldToScreen`/`screenToWorld` (sans allocation, matrice de vue lue sans copie), `OffscreenIndicator2D`, tests `Camera2DTest` (5 nouveaux) et `OffscreenIndicator2DTest` (12), docs (`architecture.md`, `CLAUDE.md`, bug `transformPosition`/`invertView` dans `later.md`).
+- Écarts au plan : étapes 1 et 2 dans un seul commit (petites) ; marges trop grandes = milieu des deux bords rentrés (et non le milieu de l'écran quand elles sont inégales).
+- Vérifié : `mvn -o -q test` (toute la suite).
+- À vérifier à la main : rien en jeu (pas de scène). Après la fusion de `feature/animations` puis de cette branche : `python tools/install.py`, et la ligne dans `todo-jeu.md` d'Historia.
