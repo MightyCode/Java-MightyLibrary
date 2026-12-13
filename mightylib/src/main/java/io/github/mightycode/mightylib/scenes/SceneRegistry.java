@@ -21,20 +21,22 @@ import java.util.function.Supplier;
  */
 public final class SceneRegistry {
     /**
-     * A registered scene: its identifier, its class and its description.
+     * A registered scene: its identifier, its class, its description and the arguments it declares.
      */
     public static final class Entry {
         private final Identifier identifier;
         private final Class<? extends Scene> type;
         private final Supplier<? extends Scene> factory;
         private final String description;
+        private final SceneArguments arguments;
 
         private Entry(Identifier identifier, Class<? extends Scene> type, Supplier<? extends Scene> factory,
-                      String description) {
+                      String description, SceneArguments arguments) {
             this.identifier = identifier;
             this.type = type;
             this.factory = factory;
             this.description = description;
+            this.arguments = arguments;
         }
 
         public Identifier identifier() { return identifier; }
@@ -44,6 +46,11 @@ public final class SceneRegistry {
 
         // What the scene shows, for a menu or the help
         public String description() { return description; }
+
+        /**
+         * The words the command scene checks and completes for this scene, null when it declares none (any words).
+         */
+        public SceneArguments arguments() { return arguments; }
 
         // A new scene: created under the current view, like any scene created by code
         public Scene create() {
@@ -63,6 +70,15 @@ public final class SceneRegistry {
      */
     public SceneRegistry declare(Identifier identifier, Class<? extends Scene> type,
                                  Supplier<? extends Scene> factory, String description) {
+        return declare(identifier, type, factory, description, null);
+    }
+
+    /**
+     * @param arguments the words the command scene checks and completes, null for any words
+     * @throws IllegalArgumentException if the identifier is registered, or the description is empty
+     */
+    public SceneRegistry declare(Identifier identifier, Class<? extends Scene> type,
+                                 Supplier<? extends Scene> factory, String description, SceneArguments arguments) {
         if (frozen)
             throw new IllegalStateException("The scenes are frozen: register " + identifier
                     + " in IPlugin.register (registry.scenes())");
@@ -70,7 +86,7 @@ public final class SceneRegistry {
         if (entries.containsKey(identifier))
             throw new IllegalArgumentException("The scene " + identifier + " is already registered");
 
-        entries.put(identifier, new Entry(identifier, type, factory, description));
+        entries.put(identifier, new Entry(identifier, type, factory, description, arguments));
         return this;
     }
 

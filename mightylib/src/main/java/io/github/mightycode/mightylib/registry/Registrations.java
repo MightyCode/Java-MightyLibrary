@@ -84,7 +84,7 @@ public final class Registrations {
 
         sceneRegistry = new SceneRegistry();
         for (ScenesSection.SceneEntry scene : scenes.values())
-            sceneRegistry.declare(scene.identifier, scene.type, scene.factory, scene.description);
+            sceneRegistry.declare(scene.identifier, scene.type, scene.factory, scene.description, scene.arguments);
         sceneRegistry.freeze();
 
         serviceOrder = ServiceOrder.Sort(services.values());

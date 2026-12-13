@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -9,16 +10,17 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandCondition;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
-import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 
-// The current scene, or a change to a scene registered by a plugin (EngineRegistry.scenes)
+// The current scene, or a change to a scene registered by a plugin (EngineRegistry.scenes). The words after the name
+// go to the scene as typed, checked and completed by the arguments it declares (SceneArguments), if any
 public final class SceneGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "scene";
     public SceneGenCom() {
@@ -34,7 +36,9 @@ public final class SceneGenCom extends BaseCommand {
                         "A registered scene: its identifier (demo:scene2d) or its path alone when no other scene has"
                                 + " it (scene2d), case ignored")
                         .executes("Change the scene", context -> changeScene(context.get("name"), new String[0]))
-                        .then(argument("args", word(), "Arguments given to the scene").variadic()
+                        .then(argument("args", new SceneArgumentsType(SceneGenCom::scenes, "name", "args"),
+                                "Words given to the scene as typed: checked and completed by the arguments it declares,"
+                                        + " any words otherwise").variadic()
                                 .executes("Change the scene with arguments", context -> {
                                     List<String> sceneArgs = context.getList("args");
                                     return changeScene(context.get("name"), sceneArgs.toArray(new String[0]));
@@ -57,6 +61,16 @@ public final class SceneGenCom extends BaseCommand {
 
         SceneRegistry.Entry entry = matches.get(0);
 
+        // The type of each word is checked by the parser: only a missing required word is left
+        SceneArguments arguments = entry.arguments();
+        if (arguments != null && sceneArgs.length < arguments.requiredCount()) {
+            SceneArguments.Argument missing = arguments.list().get(sceneArgs.length);
+            return CommandResult.error("The scene " + entry.identifier() + " needs its argument " + missing.usage()
+                    + ". " + SceneArgumentsType.Usage(entry), new JSONObject()
+                    .put("id", entry.identifier().toString())
+                    .put("arguments", ArgumentsJson(arguments)));
+        }
+
         // A scene belongs to the window of the view creating it: the targeted context, not the engine
         Scene scene;
         try (Views.Scope ignored = Views.enter(Views.engine().targetContext())) {
@@ -70,9 +84,30 @@ public final class SceneGenCom extends BaseCommand {
 
         JSONObject data = new JSONObject()
                 .put("id", entry.identifier().toString())
-                .put("scene", scene.getClass().getName());
+                .put("scene", scene.getClass().getName())
+                .put("args", new JSONArray(sceneArgs))
+                .put("arguments", ArgumentsJson(arguments));
         return CommandResult.ok("Changing scene to " + entry.identifier()
                 + ", use -> scene <- to know when it is loaded", data);
+    }
+
+    // The arguments a scene declares, in their order; null when it declares none (any words)
+    static Object ArgumentsJson(SceneArguments arguments) {
+        if (arguments == null)
+            return JSONObject.NULL;
+
+        JSONArray list = new JSONArray();
+        for (SceneArguments.Argument argument : arguments.list()) {
+            JSONObject json = new JSONObject()
+                    .put("name", argument.name())
+                    .put("type", argument.type().describe())
+                    .put("required", argument.isRequired())
+                    .put("description", argument.description());
+            if (!argument.type().fixedValues().isEmpty())
+                json.put("values", new JSONArray(argument.type().fixedValues()));
+            list.put(json);
+        }
+        return list;
     }
 
     // The identifier of the current scene when it is registered, else its class (created by code)
@@ -84,6 +119,7 @@ public final class SceneGenCom extends BaseCommand {
         data.put("scene", scene == null ? JSONObject.NULL : scene.getClass().getName());
         data.put("id", entry == null ? JSONObject.NULL : entry.identifier().toString());
         data.put("loading", ListGeneralCommand.targetScenes().isCurrentSceneLoading());
+        data.put("arguments", entry == null ? JSONObject.NULL : ArgumentsJson(entry.arguments()));
 
         String name = entry != null ? entry.identifier().toString()
                 : scene != null ? scene.getClass().getName() : "none";
