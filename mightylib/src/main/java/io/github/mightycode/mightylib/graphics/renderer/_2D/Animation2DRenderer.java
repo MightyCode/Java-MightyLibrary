@@ -346,6 +346,20 @@ public final class Animation2DRenderer extends MeshRenderer {
         return box(animator.getCurrentAnimation().clipPlayed().boxIndex(name), out);
     }
 
+    /**
+     * Multiplies the frames by this color (sRGB, copied; white: unchanged), alone and in the batch, where it does not
+     * break the batch: a hit flash, a poisoned character. Read by programs of texture (texture2D); others ignore it.
+     */
+    public Animation2DRenderer setTint(Color4f color) {
+        setTintColor(color);
+        return this;
+    }
+
+    /** See {@link #setTint}: not to be modified. */
+    public Color4f getTint() {
+        return tintColor();
+    }
+
     // Stable colors of the points and boxes drawn for debug, by name
     private static final Color4f[] DEBUG_COLORS = {
             new Color4f(1f, 0.3f, 0.3f, 1f), new Color4f(0.3f, 1f, 0.3f, 1f), new Color4f(0.3f, 0.6f, 1f, 1f),

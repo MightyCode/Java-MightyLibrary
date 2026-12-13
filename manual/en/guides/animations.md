@@ -104,6 +104,12 @@ The events of every frame crossed are sent, even when a long tick crosses severa
 `onAnimationEnd` when a clip that does not loop ends. They are sent during `update`, on the thread of the game: the
 listener can change the clip at once.
 
+## Tint
+
+[[api:Animation2DRenderer#setTint|setTint]] multiplies the frames by a color: a red flash when hit, green when
+poisoned. White draws them unchanged. The tint is the vertex color of the batched draw, so characters of different
+tints are still drawn together.
+
 ## The state machine
 
 [[api:AnimationStateMachine]] keeps the rules out of your update: each state plays a clip (by default the clip of its

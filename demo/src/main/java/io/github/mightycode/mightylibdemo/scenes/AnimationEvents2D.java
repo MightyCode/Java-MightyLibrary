@@ -32,7 +32,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * and boxes "hurt" and "hit" from the slices, events from the layer "events". An entity plays them through an
  * AnimationComponent driven by an AnimationStateMachine: idle, walk while an arrow is held (turned by the flip),
  * attack on Space back to idle when its clip ends. The events reach the entity (hook) and are listed; G switches the
- * drawing of the points and boxes (command anim draw). The arrows move the knight: no free camera.
+ * drawing of the points and boxes (command anim draw), T a tint. The arrows move the knight: no free camera.
  */
 public class AnimationEvents2D extends Scene {
     private static final float SCALE = 8;
@@ -46,6 +46,9 @@ public class AnimationEvents2D extends Scene {
     private Text status;
     private boolean moving;
     private boolean attack;
+    private boolean poisoned;
+    private static final Color4f WHITE = new Color4f(1f, 1f, 1f, 1f);
+    private static final Color4f POISONED = new Color4f(0.55f, 1f, 0.45f, 1f);
 
     // Lists the events of its animation
     private static final class Knight extends Entity {
@@ -100,7 +103,7 @@ public class AnimationEvents2D extends Scene {
         help = new Text();
         help.setFontSize(22).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(20, 20)).setColor(white)
-                .setText("Left / Right: walk   Space: attack   G: points and boxes   ESC: menu\n"
+                .setText("Left / Right: walk   Space: attack   G: points and boxes   T: tint   ESC: menu\n"
                         + "Commands: anim sets, anim entity knight, anim draw on|off");
         status = new Text();
         status.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
@@ -119,6 +122,10 @@ public class AnimationEvents2D extends Scene {
         }
         if (keyboard.keyPressed(GLFW_KEY_G))
             world.setAnimationDebugDrawEnabled(!world.isAnimationDebugDrawEnabled());
+        if (keyboard.keyPressed(GLFW_KEY_T)) {
+            poisoned = !poisoned;
+            knight.component(AnimationComponent.class).renderer().setTint(poisoned ? POISONED : WHITE);
+        }
 
         boolean left = inputs.getState(ActionId.MOVE_LEFT_2D);
         boolean right = inputs.getState(ActionId.MOVE_RIGHT_2D);

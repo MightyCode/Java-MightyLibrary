@@ -1,5 +1,5 @@
 ---
-translation_of: 3c53a3c3f111
+translation_of: 935356c7e133
 ---
 
 # Animations
@@ -113,6 +113,12 @@ boucle pas.
 Les événements de chaque frame franchie sont envoyés, même quand un long tick franchit plusieurs frames, puis
 `onAnimationEnd` quand un clip qui ne boucle pas se termine. Ils sont envoyés pendant `update`, sur le thread du jeu :
 l'écouteur peut changer de clip aussitôt.
+
+## Teinte
+
+[[api:Animation2DRenderer#setTint|setTint]] multiplie les frames par une couleur : un éclair rouge quand le personnage
+est touché, vert quand il est empoisonné. Le blanc les dessine inchangées. La teinte est la couleur des sommets du
+dessin en lot : des personnages de teintes différentes sont toujours dessinés ensemble.
 
 ## La machine à états
 
