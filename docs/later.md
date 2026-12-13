@@ -57,6 +57,7 @@ Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante
 - Image de lumière hors écran (framebuffer) multipliée sur la scène, avant le post-traitement.
 - Ombres portées par une **grille d'occultants modifiable à chaque frame** (des tuiles cessent d'arrêter la lumière sans reconstruire la carte), coût mesuré pour des dizaines de lumières sur une carte de plusieurs écrans.
 - Dessin masqué d'un calque (cercle à bord tramé autour d'un point, pour les murs creux d'Historia ; la règle elle-même reste dans le jeu).
+- Lumières déclarées par les scripts Lua : module `light` (ajout, position relative à l'entité, couleur, taille, allumée ou éteinte, intensité, lumière en image animée) et rappel `drawLight` ; en attendant, un jeu enregistre son propre module `light` par le point d'injection des scripts : la forme du module du moteur part de celui d'Historia ; lumière d'une entité à l'état restauré (levier déjà abaissé : déjà allumée).
 - À concevoir avant d'écrire le rendu : technique d'ombres (polygones de visibilité sur le CPU, champ de distance, rayons dans le shader), résolution de l'image de lumière (pixels du jeu ou de l'écran), lumière en linéaire ou en gamma (`graphics/color`), place dans le lot 2D.
 - Scène de démo (lumières, occultants qui changent), page du manuel.
 
