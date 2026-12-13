@@ -22,6 +22,8 @@ import java.util.function.Supplier;
  * (candidate paths in their order), shakes hands, sends the last activity wanted once it changed and the minimal
  * interval passed (the changes in between are merged), answers PING, reads the answers (an ERROR of Discord is a
  * WARNING per different message) and tries again with a backoff when Discord is absent (one INFO per absence).
+ * An activity left unanswered for {@link #ANSWER_TIMEOUT_MILLIS} closes the connection: a frozen Discord that reads
+ * nothing anymore is never written to until the pipe is full (a write on a named pipe would block the thread).
  * At the stop, the activity shown is cleared then the connection closed, within {@link #CLOSE_TIMEOUT_MILLIS}.
  * Never logs the account of the player (the log file may leave in a crash report).
  */
@@ -35,6 +37,8 @@ public final class DiscordClient {
     public static final long HANDSHAKE_TIMEOUT_MILLIS = 5_000;
     // At the stop or the disable: the wait for the answer to the clear of the activity
     public static final long CLOSE_TIMEOUT_MILLIS = 500;
+    // Discord answers each SET_ACTIVITY at once; still unanswered by then, the connection is given up
+    public static final long ANSWER_TIMEOUT_MILLIS = 10_000;
     // The frames of Discord are read this often while connected (a named pipe can't be waited on)
     public static final long POLL_MILLIS = 100;
     // Disabled: woken by setEnabled, otherwise this long
@@ -74,6 +78,10 @@ public final class DiscordClient {
     private long sentVersion = -1;
     private long lastSendAt = NEVER;
     private long nonceCounter;
+    // The nonce of the last SET_ACTIVITY sent and the time of the oldest one still unanswered (NEVER: all answered);
+    // Discord answers in order, so the answer to the last one answers them all
+    private String lastNonce;
+    private long unansweredSince = NEVER;
     private boolean absenceLogged;
     private boolean transportMissingLogged;
     private final Set<String> warnedMessages = new HashSet<>();
@@ -273,6 +281,10 @@ public final class DiscordClient {
                 sentVersion = -1;
                 return sendIfDue(now, activity, version);
             case READY:
+                if (unansweredSince != NEVER && now >= unansweredSince + ANSWER_TIMEOUT_MILLIS) {
+                    lost(now, "Discord did not answer an activity in " + ANSWER_TIMEOUT_MILLIS + " ms");
+                    return nextAttempt;
+                }
                 return sendIfDue(now, activity, version);
             default:
                 return -1;
@@ -350,6 +362,9 @@ public final class DiscordClient {
         }
         shown = activity;
         lastSendAt = now;
+        lastNonce = nonce;
+        if (unansweredSince == NEVER)
+            unansweredSince = now;
         sendCount.incrementAndGet();
         if (activity == null)
             clearNonce = nonce;
@@ -474,6 +489,8 @@ public final class DiscordClient {
             return;
         if (nonce.equals(clearNonce))
             clearAnswered = true;
+        if (nonce.equals(lastNonce))
+            unansweredSince = NEVER;
         if ("ERROR".equals(evt)) {
             errorCount.incrementAndGet();
             JSONObject data = message.optJSONObject("data");
@@ -524,6 +541,8 @@ public final class DiscordClient {
         connectedPath = null;
         shown = null;
         clearNonce = null;
+        lastNonce = null;
+        unansweredSince = NEVER;
         reader.clear();
     }
 }
