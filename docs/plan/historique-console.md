@@ -82,3 +82,22 @@ Rien de nouveau : la console existe dans toute scène. Pas de scène à ajouter.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/historique-console`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/historique-console`, un commit par étape) :
+1. `CommandLineEditor` : `DEFAULT_HISTORY_SIZE = 1000`, taille 0 acceptée (négative refusée), `setHistory`, `clearHistory`, `getHistorySize` ; `TextFieldModel` inchangé.
+2. `EngineConfig.setConsoleHistorySize`/`getConsoleHistorySize` (négatif refusé dès l'appel), `console/ConsoleHistory` (package-private, sur le modèle de `TweakWindowState`), branché dans `Console` (lecture à la création, écriture après chaque `SUBMIT`).
+3. `console history [n]` et `console history clear` (`USER`), refus « The console keeps no history » pour une taille 0 ; `IConsoleService.getHistory()`/`clearHistory()`.
+4. Docs : `architecture.md` (Console, Données du joueur), `debug-tools.md`, manuel anglais et français (`stamp` fait), `later.md` (secrets et Ctrl+R ; boîte libre arcade et teinte d'un `Animation2DRenderer` rangées), `CLAUDE.md` ; les trois lignes de `historia-vision-stone/documents/manques-moteur.md` supprimées (modification laissée non commitée dans le dépôt du jeu, qui a d'autres changements en cours). `todo-jeu.md` : rien.
+
+**Écarts au plan et raison** :
+- WARNING d'un fichier illisible dans la catégorie `playerData` : le moteur n'a pas de catégorie de la console (en ajouter une = nouvelle constante publique pour un seul message).
+- `stateJson()` de la console (réponse de la commande `console`) donne aussi `input`, le texte de la ligne de saisie : seul moyen pour un test du kit (hors du package) de voir ce que ↑ rappelle.
+- `getHistory`/`clearHistory` ajoutés à `IConsoleService` (public) : la commande ne lit que ce contrat, et un menu d'options du jeu peut effacer l'historique.
+- Question restante : la saisie dans la console d'un moteur de test exige une fenêtre (la console n'existe qu'avec une fenêtre principale) ; le test du kit est donc `ConsoleHistoryGLTest`. Le moteur de test n'a pas la console par défaut : le test règle `setCommandAccess(USER)`.
+- La commande `console history clear` tapée dans la console n'est pas gardée non plus (elle vide l'historique après y être entrée).
+- La commande de vérification du plan était fausse (`input key press`, `input type`) : la bonne est `input key GRAVE_ACCENT`, `input text help`, `input key ENTER`.
+
+**Vérifié** : `mvn -o -q test` complet vert à chaque étape ; `python tools/manual.py build` sans avertissement ; en jeu : `python tools/scenario.py "scene Scene2D" wait-loaded "input key GRAVE_ACCENT" "input text help" "input key ENTER" "?console history"` → `help`, `data/console-history.txt` = `help`, puis relance `"input key GRAVE_ACCENT" "input key UP" "?console"` → `input: "help"`.
+
+**À vérifier à la main** : console ouverte par `²` dans une scène de la démo : taper deux commandes, fermer le jeu, le relancer, ↑ les rappelle dans l'ordre ; `console history clear` puis relance : plus rien ; en release `-Ddemo.release=true` : même chose au niveau joueur (`console history` accessible).
