@@ -113,3 +113,35 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/animations`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles du « Bilan » : scène `AnimationEvents2D`, slimes de `Scene2D` et `BatchStress2D`, teinte.
+
+## Bilan
+### Fait (un commit par étape)
+1. Modèle et format JSON : `AnimationSetData` (texture + clips nommés `AnimationClip`, frames `FrameData` avec origine, points, boîtes, événements), `EAnimationDirection`, lecteur `.anim` JSON (`AnimationSetReader`, erreurs qui nomment l'endroit), `FallbackAnimationSetData`, rechargement (clip retrouvé par son nom, frame gardée), démo et tests migrés.
+2. Lecture : sens, tours, `playFor`, `setProgress`/`progress`, `setFrame`, événements par `IAnimationListener` (chaque frame franchie, puis la fin), `Animator.play`.
+3. Lecteur Aseprite `*.aseprite.json` (`resources/animation/aseprite`, `EXPERIMENTAL`) ; `ResourceReaders` choisit l'extension la plus longue.
+4. Points et boîtes en unités du monde (`Animation2DRenderer.point`/`box`), accroches `Entity.onAnimationEvent`/`onAnimationEnd` et option `AnimationComponent.setSignalEvents` (choix de l'utilisateur : accroche + option signal).
+5. `AnimationStateMachine`, branchée dans `AnimationComponent.setStateMachine`.
+6. Commande `anim` (`sets`, `entity`, `draw on|off [monde]`), `Animation2DRenderer.debugDraw` (croix et rectangles, couleur stable par nom), `EntityWorld.setAnimationDebugDrawEnabled`, événements au journal en `DEBUG`.
+7. Scène `AnimationEvents2D` (chevalier au format de l'export d'Aseprite, `tools/generate_knight.py`), guide du manuel « Animations » en anglais et en français (exemple `KnightAnimations` et son test).
+8. Teinte `Animation2DRenderer.setTint` : uniforme `mlTint` (couleur empaquetée, comme `color`) de `texture2D`, couleur des sommets dans le lot `sprite2D`.
+9. Documents : `architecture.md`, `decisions.md`, `debug-tools.md`, `later.md`, `current.md`, `futur-discussion.md`, `CLAUDE.md`, `licence.md` ; `todo-jeu.md` et `manques-moteur.md` d'Historia.
+
+### Écarts au plan et raisons
+- `Animator.add(nom, jeu, clip)` au lieu d'un objet clip : le rechargement à chaud retrouve le clip par son nom dans le jeu rechargé.
+- Export Aseprite sans tag : un seul clip nommé comme le jeu (le plan ne disait rien de ce cas).
+- Les fichiers Aseprite des tests et le chevalier de la démo sont écrits au format de l'export d'Aseprite 1.3, pas produits par Aseprite (absent de la machine) : à remplacer par un vrai export (`later.md`, « Animations : suites »).
+- Deux défauts existants corrigés dans le périmètre (ils faussaient les points et les événements) : un retournement ne replaçait l'origine qu'au changement de frame suivant ; `AnimationComponent` avançait au temps du moteur au lieu du temps passé à l'update du monde (`Animation2DRenderer.update(secondes)` ajouté).
+- Teinte : tout `Renderer` envoie `mlTint` (blanc par défaut, accroches protégées `setTintColor`/`tintColor`) pour qu'un dessin seul ne garde jamais la teinte d'un autre renderer du même programme ; seule `Animation2DRenderer` l'expose publiquement (`setTint`). La touche T de `AnimationEvents2D` la montre.
+- `AnimationEvents2D` sans caméra libre (les flèches déplacent le chevalier), ajoutée aux exceptions de `CLAUDE.md`.
+- La ligne `leakcheck` d'Historia est rangée dans `later.md`, « Kit de test : suites ».
+- Le jeu Historia ne compile plus contre ce moteur (API changée sans alias, mémoire « pas de changement cassant ») : migration notée dans son `todo-jeu.md`. Ses fichiers `todo-jeu.md` et `manques-moteur.md` sont modifiés mais pas commités (son dépôt a d'autres changements en cours de l'utilisateur).
+
+### Vérifié et comment
+- `mvn -o test` complet après chaque étape : bibliothèque 2380, kit 267, démo 143, manuel 15, aucun échec (dont `ReferenceImagesGLTest`, `DemoScenesSmokeGLTest`, `BatchStress2DGLTest`, `Animation2DBatchGLTest` : teinte seule = en lot au pixel près, un appel).
+- `python tools/manual.py build` (Javadoc avec doclint, deux langues, stricte) et `python -m unittest discover -s tools/tests` : sans erreur.
+- En jeu (`scenario.py`) : `Scene2D` et `BatchStress2D` sans ERROR ni WARNING ; `anim sets` (3 jeux) ; `AnimationEvents2D` : marche à gauche retournée, attaque (boîte `hit` puis `hurt` dessinées, événements `step`, `swing`, `hit` listés), retour au repos, teinte T visible ; 0 erreur, 0 avertissement.
+
+### À vérifier à la main
+- `AnimationEvents2D` : flèches (marche, retournement, origine aux pieds), Espace (attaque sans déplacement, retour au repos à la fin), liste des événements et de la fin du clip, G (points et boîtes ; aussi `anim draw on|off`, `anim entity knight`), T (teinte).
+- `Scene2D` et `BatchStress2D` : slimes inchangés (frames, position, vitesse).
+- Teinte : aucun autre sprite de la démo teinté par erreur (scènes à sprites `texture2D` après `AnimationEvents2D`).
