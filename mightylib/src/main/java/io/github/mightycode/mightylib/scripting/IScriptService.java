@@ -38,6 +38,20 @@ public interface IScriptService extends IEngineService {
      */
     String eval(String code);
 
+    /**
+     * The integer of a name (a clip, a sound, a signal), the same for the same name as long as the service lives,
+     * never 0: what an argument {@link EScriptType#SYMBOL} gives to a function of Java. Kept in a constant by the
+     * code that compares names at each tick.
+     */
+    int symbol(String name);
+
+    /**
+     * The name of an integer given by {@link #symbol}.
+     *
+     * @throws IllegalArgumentException for an integer that names nothing
+     */
+    String symbolName(int symbol);
+
     /** The bytes the state of the script language holds. 0 when no script runs. */
     long memoryBytes();
 

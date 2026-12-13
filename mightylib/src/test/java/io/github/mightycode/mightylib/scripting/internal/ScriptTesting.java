@@ -1,8 +1,12 @@
 package io.github.mightycode.mightylib.scripting.internal;
 
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.scripting.HostFunction;
+import io.github.mightycode.mightylib.scripting.HostModule;
+import io.github.mightycode.mightylib.scripting.IHostFunction;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -34,8 +38,18 @@ final class ScriptTesting {
     }
 
     // A service owned by the calling thread, closed by the test (terminate)
-    static LuaScriptService Open() {
-        return new LuaScriptService(Prelude());
+    static LuaScriptService Open(HostModule... modules) {
+        return new LuaScriptService(Prelude(), List.of(modules));
+    }
+
+    // A function of the module "test", as a module of its own: OpenWith(Function("add", signature, body), ...)
+    static HostFunction Function(String name, ScriptSignature signature, IHostFunction body) {
+        return new HostFunction("test", name, signature, body, "test");
+    }
+
+    // A service whose scripts call test.<name>(...)
+    static LuaScriptService OpenWith(HostFunction... functions) {
+        return Open(new HostModule("test", "test", List.of(functions)));
     }
 
     static byte[] Bytes(String source) {

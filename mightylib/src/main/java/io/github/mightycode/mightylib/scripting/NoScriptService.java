@@ -7,6 +7,8 @@ package io.github.mightycode.mightylib.scripting;
  */
 public final class NoScriptService implements IScriptService {
     private final String reason;
+    // The names keep their integers: the code that reads them at its start runs the same without script
+    private final ScriptSymbols symbols = new ScriptSymbols();
 
     /** @param reason why no script runs, shown in the message of every refusal */
     public NoScriptService(String reason) {
@@ -31,6 +33,16 @@ public final class NoScriptService implements IScriptService {
     @Override
     public String eval(String code) {
         throw new ScriptException(refusal());
+    }
+
+    @Override
+    public int symbol(String name) {
+        return symbols.of(name);
+    }
+
+    @Override
+    public String symbolName(int symbol) {
+        return symbols.name(symbol);
     }
 
     @Override

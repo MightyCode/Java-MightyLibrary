@@ -21,6 +21,7 @@ public final class EngineRegistry {
     private final ShadersSection shaders;
     private final LifecycleSection lifecycle;
     private final EntitiesSection entities;
+    private final ScriptingSection scripting;
 
     private EngineRegistry(Registrations registrations, String namespace, ClassLoader classLoader) {
         this.registrations = registrations;
@@ -33,6 +34,7 @@ public final class EngineRegistry {
         shaders = new ShadersSection(registrations, namespace);
         lifecycle = new LifecycleSection(registrations, namespace);
         entities = new EntitiesSection(registrations, this);
+        scripting = new ScriptingSection(registrations, this);
     }
 
     /**
@@ -128,6 +130,12 @@ public final class EngineRegistry {
     public EntitiesSection entities() {
         registrations.checkOpen();
         return entities;
+    }
+
+    /** The functions of Java given to the scripts, by module. */
+    public ScriptingSection scripting() {
+        registrations.checkOpen();
+        return scripting;
     }
 
     // A plugin registers the identifiers of its namespace only (replace excepted)

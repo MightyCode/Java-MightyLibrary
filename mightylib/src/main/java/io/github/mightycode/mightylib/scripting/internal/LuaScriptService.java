@@ -4,10 +4,18 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.HostFunction;
+import io.github.mightycode.mightylib.scripting.HostModule;
+import io.github.mightycode.mightylib.scripting.IHostCall;
+import io.github.mightycode.mightylib.scripting.IHostFunction;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.scripting.ScriptSymbols;
 import io.github.mightycode.mightylib.utils.Logger;
 import party.iroiro.luajava.JFunction;
 import party.iroiro.luajava.Lua;
@@ -18,6 +26,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -29,8 +40,13 @@ import java.util.Objects;
  *
  * Every call into Lua is a lua_pcall whose message handler is the kernel function "handler" (message and Lua stack):
  * no Lua error ever leaves a call, and no Java exception crosses Lua (the functions given to Lua catch theirs).
- * Outside of any call from Lua, the stack of the state holds that handler at index 1, and nothing else between two
- * operations.
+ * Outside of any call from Lua, the stack of the state holds that handler at index 1, and above it only the call
+ * begun by IScriptFunction.call (its function and arguments, then its results), until the next operation.
+ *
+ * A level is one nesting of Lua and Java: 0 outside of any script, 1 inside a function of Java a script called, 2
+ * inside a function of Java called by a script that a function of Java of the level 1 called... Each level has its
+ * floor on the stack (what its calls never remove), its call frames, and its serial, which tells a frame that its
+ * call is over.
  */
 public final class LuaScriptService implements IScriptService {
     public static final String LANGUAGE = "Lua 5.4";
@@ -40,6 +56,16 @@ public final class LuaScriptService implements IScriptService {
     private static final int UTF8_BOM_LENGTH = 3;
     // First byte of compiled Lua code (LUA_SIGNATURE)
     private static final byte COMPILED_CODE = 0x1B;
+    private static final int LUA_TBOOLEAN = 1;
+    private static final int LUA_TNUMBER = 3;
+    private static final int LUA_TSTRING = 4;
+    private static final int LUA_TFUNCTION = 6;
+    // The floor of a level is read from the stack at its first call
+    private static final int UNKNOWN_FLOOR = -1;
+    // Lua guarantees 20 free slots (LUA_MINSTACK) to a function of Java and to a new state: the handler, the
+    // function and this many values are pushed without asking for more
+    private static final int UNCHECKED_STACK = 12;
+    private static final int STACK_GROWTH = 16;
 
     // The thread of the state: the main thread of the engine, which creates its services
     private final Thread owner;
@@ -57,8 +83,21 @@ public final class LuaScriptService implements IScriptService {
     private final int memory;
     private final int collect;
 
-    // Functions of Java running for Lua (a call from Lua into Java): above 0, the stack is the one of that function
+    private final List<HostModule> modules;
+    private final ScriptSymbols symbols = new ScriptSymbols();
+
+    // The level: the functions of Java running for Lua. Above 0, the stack is the one of the last of them
     private int hostDepth;
+    // What the calls of this level leave on the stack: the handler at the level 0, the arguments of the function of
+    // Java above (UNKNOWN_FLOOR until its first call: most functions of Java call no script)
+    private int floor = 1;
+    // The stack of this level is above its floor: a call being built, or its results kept to be read
+    private boolean dirty;
+    // Per level, changed by each operation: a frame whose serial is not the one of its level is over
+    private int[] serials = new int[8];
+    // Per level, made at its first use
+    private final List<HostFrame> hostFrames = new ArrayList<>();
+    private final List<ScriptFrame> scriptFrames = new ArrayList<>();
     private int liveReferences;
     // The message of the last call that failed
     private String lastError;
@@ -70,7 +109,8 @@ public final class LuaScriptService implements IScriptService {
      * @throws LinkageError when the native library of Lua cannot be loaded (the service falls back)
      */
     public static LuaScriptService Open(Engine engine) {
-        LuaScriptService service = new LuaScriptService(ReadPrelude(engine.resources().sources()));
+        LuaScriptService service = new LuaScriptService(ReadPrelude(engine.resources().sources()),
+                engine.registrations().scriptModules());
         Logger.Info(Logger.CATEGORY_SCRIPTS, LANGUAGE + " state created");
         return service;
     }
@@ -91,8 +131,9 @@ public final class LuaScriptService implements IScriptService {
                 + " is not in the source of the engine");
     }
 
-    // Package-private: the tests give the prelude themselves
-    LuaScriptService(byte[] prelude) {
+    // Package-private: the tests give the prelude and the modules themselves
+    LuaScriptService(byte[] prelude, List<HostModule> modules) {
+        this.modules = List.copyOf(modules);
         owner = Thread.currentThread();
         Lua created;
         try {
@@ -112,8 +153,14 @@ public final class LuaScriptService implements IScriptService {
             // The prelude: a function that receives the host and returns the kernel
             created.load(Direct(prelude, 0, prelude.length), "@mightylib/" + PRELUDE_PATH);
             created.newTable();
-            created.push((JFunction) this::hostPrint);
+            // Both are called by a Lua function of the prelude, itself called by the script
+            pushHost(created, "print", ScriptSignature.of("One line of the log").argument("line", EScriptType.STRING),
+                    call -> Logger.Info(Logger.CATEGORY_SCRIPTS, call.string(0)));
             created.setField(-2, "print");
+            pushHost(created, "intern", ScriptSignature.of("The integer of a name")
+                            .argument("name", EScriptType.STRING).returns("symbol", EScriptType.INTEGER),
+                    call -> call.result((long) symbols.of(call.string(0))));
+            created.setField(-2, "intern");
             created.pCall(1, 1);
 
             handler = kernelFunction("handler");
@@ -122,6 +169,8 @@ public final class LuaScriptService implements IScriptService {
             eval = kernelFunction("eval");
             memory = kernelFunction("memory");
             collect = kernelFunction("collect");
+            for (HostModule module : this.modules)
+                install(created, module);
             created.setTop(0);
             // The message handler of the calls made outside of any function of Java: always at index 1
             natives.luaJ_rawgeti(state, registry, handler);
@@ -139,6 +188,36 @@ public final class LuaScriptService implements IScriptService {
             hint += ": when the game runs as a Java module, the jars lua54-platform, jnigen-loader and jnigen-commons "
                     + "stay on the class path";
         return hint;
+    }
+
+    // A function of the engine for the prelude, pushed on the stack: called by a Lua function of the prelude
+    private void pushHost(Lua created, String name, ScriptSignature signature, IHostFunction body) {
+        push(created, new HostFunction("host", name, signature, body, Identifier.ENGINE_NAMESPACE), true);
+    }
+
+    private void push(Lua created, HostFunction function, boolean behindLua) {
+        Binding binding = new Binding(function, behindLua);
+        created.push((JFunction) caller -> hostCall(binding));
+    }
+
+    // The kernel is on the top of the stack: the module becomes a read-only table of the scripts, each function
+    // that takes names behind the Lua function that replaces them by their integers
+    private void install(Lua created, HostModule module) {
+        created.getField(-1, "module");
+        created.push(module.name());
+        created.pCall(1, 0);
+        for (HostFunction function : module.functions()) {
+            String wrapper = LuaBindings.WrapperSource(function);
+            created.getField(-1, "bind");
+            created.push(module.name());
+            created.push(function.name());
+            if (wrapper == null)
+                created.pushNil();
+            else
+                created.push(wrapper);
+            push(created, function, wrapper != null);
+            created.pCall(4, 0);
+        }
     }
 
     // The kernel is on the top of the stack
@@ -181,7 +260,7 @@ public final class LuaScriptService implements IScriptService {
             throw new ScriptException(lastError);
         if (natives.lua_isfunction(state, -2) == 0) {
             String message = text(-1);
-            closeCall(call);
+            closeCall();
             throw new ScriptException(message == null ? file + ": cannot be compiled" : message);
         }
 
@@ -191,7 +270,7 @@ public final class LuaScriptService implements IScriptService {
             throw new ScriptException(lastError);
         // A file that returns nothing has the reference of nil, read back as nil
         int reference = natives.luaL_ref(state, registry);
-        closeCall(call);
+        closeCall();
         ++liveReferences;
         return new Ref(this, reference);
     }
@@ -208,7 +287,7 @@ public final class LuaScriptService implements IScriptService {
             throw new ScriptException(lastError);
         boolean compiled = natives.lua_toboolean(state, -2) != 0;
         String text = text(-1);
-        closeCall(call);
+        closeCall();
         if (!compiled)
             throw new ScriptException(text == null ? "the code cannot be compiled" : text);
         return text == null ? "" : text;
@@ -234,13 +313,30 @@ public final class LuaScriptService implements IScriptService {
             return 0;
         }
         long value = (long) natives.lua_tonumber(state, -1);
-        closeCall(call);
+        closeCall();
         return value;
     }
 
     @Override
     public int liveReferences() {
         return liveReferences;
+    }
+
+    @Override
+    public int symbol(String name) {
+        checkThread();
+        return symbols.of(name);
+    }
+
+    @Override
+    public String symbolName(int symbol) {
+        checkThread();
+        return symbols.name(symbol);
+    }
+
+    // The modules of the registry, as the scripts see them
+    public List<HostModule> modules() {
+        return modules;
     }
 
     // Closes the state: after the resources, which released their references
@@ -270,22 +366,28 @@ public final class LuaScriptService implements IScriptService {
     }
 
     /**
-     * Before the function and the arguments of a call are pushed: the index of its message handler, given to
-     * protectedCall and closeCall.
+     * Before the function and the arguments of a call are pushed: ends the call of this level that was being built
+     * or read, and returns the index of the message handler, given to protectedCall.
      */
     private int openCall() {
+        ++serials[hostDepth];
+        if (dirty) {
+            natives.lua_settop(state, floor);
+            dirty = false;
+        }
         if (hostDepth == 0)
             return 1;
 
-        // Inside a function of Java called by Lua: the stack is its own, the handler goes above what it holds
-        int top = natives.lua_gettop(state);
+        // Inside a function of Java called by Lua: the stack is its own, the handler goes above its arguments
+        if (floor == UNKNOWN_FLOOR)
+            floor = natives.lua_gettop(state);
         natives.luaJ_rawgeti(state, registry, handler);
-        return top + 1;
+        return floor + 1;
     }
 
     // Removes what the call left on the stack, its handler included when it was pushed for it
-    private void closeCall(int handlerIndex) {
-        natives.lua_settop(state, hostDepth == 0 ? 1 : handlerIndex - 1);
+    private void closeCall() {
+        natives.lua_settop(state, floor);
     }
 
     /**
@@ -298,7 +400,7 @@ public final class LuaScriptService implements IScriptService {
 
         String message = text(-1);
         lastError = message == null ? "unknown error of a script" : message;
-        closeCall(handlerIndex);
+        closeCall();
         return false;
     }
 
@@ -328,26 +430,586 @@ public final class LuaScriptService implements IScriptService {
         return buffer;
     }
 
-    // print of the scripts: one line of the log
-    private int hostPrint(Lua caller) {
-        ++hostDepth;
-        try {
-            String line = text(1);
-            Logger.Info(Logger.CATEGORY_SCRIPTS, line == null ? "" : line);
-            return 0;
-        } catch (RuntimeException e) {
-            return hostFailure("print", e);
-        } finally {
-            --hostDepth;
+    private void growStack(int slots) {
+        if (natives.lua_checkstack(state, slots) == 0)
+            throw new IllegalStateException("The stack of the scripts cannot hold " + slots + " more values");
+    }
+
+    // What a call reads of a function of Java, made once
+    private static final class Binding {
+        final String name;
+        final IHostFunction body;
+        final List<ScriptSignature.Parameter> arguments;
+        final List<ScriptSignature.Parameter> results;
+        final EScriptType[] argumentTypes;
+        final boolean[] optionalArguments;
+        final EScriptType[] resultTypes;
+        final boolean[] optionalResults;
+        // The level of the script that called, seen from the function of Java (0): 1, or 2 behind a Lua function
+        final int callerLevel;
+
+        Binding(HostFunction function, boolean behindLua) {
+            name = function.qualifiedName();
+            body = function.body();
+            arguments = function.signature().arguments();
+            results = function.signature().results();
+            argumentTypes = LuaBindings.Types(arguments);
+            optionalArguments = LuaBindings.Optional(arguments);
+            resultTypes = LuaBindings.Types(results);
+            optionalResults = LuaBindings.Optional(results);
+            callerLevel = behindLua ? 2 : 1;
         }
     }
 
-    // A bug of a function of Java: logged with its Java stack, then an error of the script that called it
-    private int hostFailure(String function, RuntimeException failure) {
-        Logger.Error(Logger.CATEGORY_SCRIPTS, "The function " + function + " of the scripts failed", failure);
-        natives.lua_settop(state, 0);
-        pushString(function + ": internal error of the engine (" + failure + ")");
+    /**
+     * A function of Java called by a script. The arguments are on the stack, as the script gave them (a name already
+     * replaced by its integer): they are checked against the signature before the function runs. Returns the number
+     * of results pushed, or -1 with the message of a Lua error on the stack.
+     */
+    private int hostCall(Binding binding) {
+        int refused = refusedArgument(binding);
+        if (refused >= 0)
+            return raise(binding.callerLevel, refusal(binding, refused));
+
+        int outerFloor = floor;
+        boolean outerDirty = dirty;
+        floor = UNKNOWN_FLOOR;
+        dirty = false;
+        ++hostDepth;
+        if (hostDepth == serials.length)
+            serials = Arrays.copyOf(serials, serials.length * 2);
+        // The frames left by the previous function of Java of this level are over
+        ++serials[hostDepth];
+        while (hostFrames.size() < hostDepth)
+            hostFrames.add(new HostFrame());
+        HostFrame frame = hostFrames.get(hostDepth - 1);
+        frame.binding = binding;
+        frame.given = 0;
+        try {
+            binding.body.call(frame);
+            return frame.pushResults();
+        } catch (ScriptException e) {
+            // The function refuses what the script gave: an error of the script, at the line that called
+            return raise(binding.callerLevel, e.getMessage());
+        } catch (RuntimeException e) {
+            // A bug of the function: logged with its Java stack, then an error of the script that called it
+            Logger.Error(Logger.CATEGORY_SCRIPTS, "The function " + binding.name + " of the scripts failed", e);
+            return raise(binding.callerLevel, binding.name + ": internal error of the engine (" + e + ")");
+        } finally {
+            frame.binding = null;
+            --hostDepth;
+            floor = outerFloor;
+            dirty = outerDirty;
+        }
+    }
+
+    // The index of the first argument the signature refuses, -1 when the script gave what the function declares
+    private int refusedArgument(Binding binding) {
+        EScriptType[] types = binding.argumentTypes;
+        for (int index = 0; index < types.length; ++index) {
+            int stackIndex = index + 1;
+            int type;
+            switch (types[index]) {
+                case NUMBER:
+                    type = natives.lua_type(state, stackIndex);
+                    if (type == LUA_TNUMBER)
+                        continue;
+                    break;
+                case INTEGER:
+                    if (natives.luaJ_isinteger(state, stackIndex) != 0)
+                        continue;
+                    type = natives.lua_type(state, stackIndex);
+                    // A float without fractional part: read as its integer
+                    if (type == LUA_TNUMBER && IsWhole(natives.lua_tonumber(state, stackIndex)))
+                        continue;
+                    if (type == LUA_TNUMBER)
+                        return index;
+                    break;
+                case BOOLEAN:
+                    type = natives.lua_type(state, stackIndex);
+                    if (type == LUA_TBOOLEAN)
+                        continue;
+                    break;
+                case STRING:
+                    type = natives.lua_type(state, stackIndex);
+                    if (type == LUA_TSTRING)
+                        continue;
+                    break;
+                default:
+                    // SYMBOL: the Lua function of the signature checked it and gave its integer
+                    continue;
+            }
+
+            // Not of the type: nothing given is accepted for an optional argument only
+            if (type > 0 || !binding.optionalArguments[index])
+                return index;
+        }
         return -1;
+    }
+
+    private static boolean IsWhole(double value) {
+        return value == Math.rint(value) && value >= -0x1p63 && value < 0x1p63;
+    }
+
+    // The message of an argument the signature refuses: the same words as the prelude for a name
+    private String refusal(Binding binding, int index) {
+        ScriptSignature.Parameter parameter = binding.arguments.get(index);
+        int stackIndex = index + 1;
+        int type = natives.lua_type(state, stackIndex);
+        String got;
+        if (type <= 0) {
+            got = "nil";
+        } else if (type == LUA_TNUMBER && parameter.type() == EScriptType.INTEGER) {
+            double value = natives.lua_tonumber(state, stackIndex);
+            got = Double.isNaN(value) ? "nan" : Double.isInfinite(value) ? (value > 0 ? "inf" : "-inf")
+                    : Double.toString(value);
+        } else {
+            got = natives.luaL_typename(state, stackIndex);
+        }
+        return binding.name + ": argument " + (index + 1) + " (" + parameter.name() + "): "
+                + LuaBindings.Expected(parameter) + " expected, got " + got;
+    }
+
+    // A Lua error raised by the function of Java that returns this: the message after the file:line of the script,
+    // at this level above the function of Java
+    private int raise(int callerLevel, String message) {
+        natives.lua_settop(state, 0);
+        natives.luaL_where(state, callerLevel);
+        pushString(message == null ? "error" : message);
+        natives.lua_concat(state, 2);
+        return -1;
+    }
+
+    private static final byte RESULT_NONE = 0;
+    private static final byte RESULT_NUMBER = 1;
+    private static final byte RESULT_INTEGER = 2;
+    private static final byte RESULT_BOOLEAN = 3;
+    private static final byte RESULT_TEXT = 4;
+
+    // The call of a function of Java by a script, one per level: the arguments are read on the stack, the results
+    // are kept here and pushed once the function returned (it may call scripts in between)
+    private final class HostFrame implements IHostCall {
+        // Null outside of the call
+        Binding binding;
+        int given;
+        byte[] kinds = new byte[4];
+        double[] numbers = new double[4];
+        long[] integers = new long[4];
+        String[] texts = new String[4];
+
+        private Binding active() {
+            if (binding == null)
+                throw new IllegalStateException("The call of the function of Java is over: its arguments and its "
+                        + "results are valid during the call only");
+            return binding;
+        }
+
+        private void checkIndex(Binding called, int index) {
+            if (index < 0 || index >= called.argumentTypes.length)
+                throw new IllegalStateException(called.name + " reads the argument " + index + ": its signature "
+                        + "declares " + called.argumentTypes.length);
+        }
+
+        // The index on the stack of an argument declared with one of these types
+        private int argument(int index, EScriptType type, EScriptType other) {
+            Binding called = active();
+            checkIndex(called, index);
+            EScriptType declared = called.argumentTypes[index];
+            if (declared != type && declared != other)
+                throw new IllegalStateException(called.name + " reads the argument " + index + " ("
+                        + called.arguments.get(index).name() + ") as " + type + ": its signature declares "
+                        + declared);
+            return index + 1;
+        }
+
+        // Nil, or beyond what the script gave
+        private boolean isNil(int stackIndex) {
+            return natives.lua_type(state, stackIndex) <= 0;
+        }
+
+        @Override
+        public boolean has(int index) {
+            checkIndex(active(), index);
+            return !isNil(index + 1);
+        }
+
+        @Override
+        public double number(int index) {
+            // 0 for nil
+            return natives.lua_tonumber(state, argument(index, EScriptType.NUMBER, EScriptType.INTEGER));
+        }
+
+        @Override
+        public double number(int index, double fallback) {
+            int stackIndex = argument(index, EScriptType.NUMBER, EScriptType.INTEGER);
+            return isNil(stackIndex) ? fallback : natives.lua_tonumber(state, stackIndex);
+        }
+
+        @Override
+        public long integer(int index) {
+            return natives.lua_tointeger(state, argument(index, EScriptType.INTEGER, EScriptType.INTEGER));
+        }
+
+        @Override
+        public int intValue(int index) {
+            long value = integer(index);
+            if (value != (int) value)
+                throw new ScriptException(binding.name + ": argument " + (index + 1) + " ("
+                        + binding.arguments.get(index).name() + "): " + value + " is outside of the range of an int");
+            return (int) value;
+        }
+
+        @Override
+        public int intValue(int index, int fallback) {
+            return isNil(argument(index, EScriptType.INTEGER, EScriptType.INTEGER)) ? fallback : intValue(index);
+        }
+
+        @Override
+        public boolean bool(int index) {
+            return natives.lua_toboolean(state, argument(index, EScriptType.BOOLEAN, EScriptType.BOOLEAN)) != 0;
+        }
+
+        @Override
+        public boolean bool(int index, boolean fallback) {
+            int stackIndex = argument(index, EScriptType.BOOLEAN, EScriptType.BOOLEAN);
+            return isNil(stackIndex) ? fallback : natives.lua_toboolean(state, stackIndex) != 0;
+        }
+
+        @Override
+        public String string(int index) {
+            return text(argument(index, EScriptType.STRING, EScriptType.STRING));
+        }
+
+        @Override
+        public int symbol(int index) {
+            // The Lua function replaced the name by its integer; 0 for nil
+            return (int) natives.lua_tointeger(state, argument(index, EScriptType.SYMBOL, EScriptType.SYMBOL));
+        }
+
+        // The place of the next result, declared with one of these types (null: left out, whatever its type)
+        private int next(EScriptType type, EScriptType other) {
+            Binding called = active();
+            if (given >= called.resultTypes.length)
+                throw new IllegalStateException(called.name + " gives more results than the "
+                        + called.resultTypes.length + " of its signature");
+            EScriptType declared = called.resultTypes[given];
+            if (type == null) {
+                if (!called.optionalResults[given])
+                    throw new IllegalStateException(called.name + " leaves out its result " + given + " ("
+                            + called.results.get(given).name() + "), which its signature does not declare optional");
+            } else if (declared != type && declared != other) {
+                throw new IllegalStateException(called.name + " gives its result " + given + " ("
+                        + called.results.get(given).name() + ") as " + type + ": its signature declares " + declared);
+            }
+
+            if (given == kinds.length) {
+                int size = kinds.length * 2;
+                kinds = Arrays.copyOf(kinds, size);
+                numbers = Arrays.copyOf(numbers, size);
+                integers = Arrays.copyOf(integers, size);
+                texts = Arrays.copyOf(texts, size);
+            }
+            return given++;
+        }
+
+        @Override
+        public void result(double value) {
+            int place = next(EScriptType.NUMBER, EScriptType.NUMBER);
+            kinds[place] = RESULT_NUMBER;
+            numbers[place] = value;
+        }
+
+        @Override
+        public void result(long value) {
+            int place = next(EScriptType.INTEGER, EScriptType.NUMBER);
+            kinds[place] = RESULT_INTEGER;
+            integers[place] = value;
+        }
+
+        @Override
+        public void result(boolean value) {
+            int place = next(EScriptType.BOOLEAN, EScriptType.BOOLEAN);
+            kinds[place] = RESULT_BOOLEAN;
+            integers[place] = value ? 1 : 0;
+        }
+
+        @Override
+        public void result(String value) {
+            if (value == null) {
+                resultNone();
+                return;
+            }
+
+            int place = next(EScriptType.STRING, EScriptType.STRING);
+            kinds[place] = RESULT_TEXT;
+            texts[place] = value;
+        }
+
+        @Override
+        public void resultSymbol(int symbol) {
+            // The script reads a name: Lua keeps one string per short text, so nothing is allocated for a name
+            // already met
+            String name = symbols.name(symbol);
+            int place = next(EScriptType.SYMBOL, EScriptType.SYMBOL);
+            kinds[place] = RESULT_TEXT;
+            texts[place] = name;
+        }
+
+        @Override
+        public void resultNone() {
+            kinds[next(null, null)] = RESULT_NONE;
+        }
+
+        @Override
+        public IScriptService service() {
+            return LuaScriptService.this;
+        }
+
+        int pushResults() {
+            Binding called = binding;
+            for (int missing = given; missing < called.resultTypes.length; ++missing) {
+                if (!called.optionalResults[missing])
+                    throw new IllegalStateException(called.name + " gives " + given + " result(s): its signature "
+                            + "declares " + called.resultTypes.length + ", and " + called.results.get(missing).name()
+                            + " is not optional");
+            }
+
+            // Above the arguments, which Lua drops; what the calls of the function left is removed first
+            if (dirty)
+                natives.lua_settop(state, floor);
+            if (given > UNCHECKED_STACK)
+                growStack(given);
+            for (int place = 0; place < given; ++place) {
+                switch (kinds[place]) {
+                    case RESULT_NUMBER:
+                        natives.lua_pushnumber(state, numbers[place]);
+                        break;
+                    case RESULT_INTEGER:
+                        natives.lua_pushinteger(state, integers[place]);
+                        break;
+                    case RESULT_BOOLEAN:
+                        natives.lua_pushboolean(state, (int) integers[place]);
+                        break;
+                    case RESULT_TEXT:
+                        pushString(texts[place]);
+                        texts[place] = null;
+                        break;
+                    default:
+                        natives.lua_pushnil(state);
+                        break;
+                }
+            }
+            return given;
+        }
+    }
+
+    private static final int CALL_BUILDING = 0;
+    // The function was unusable when the call began: the arguments are ignored, invoke logs why
+    private static final int CALL_DEAD = 1;
+    private static final int CALL_RESULTS = 2;
+    private static final int CALL_OVER = 3;
+
+    // The call of a function of a script by Java, one per level: the function and the arguments are pushed as they
+    // are given, the results stay on the stack until the next operation of the level
+    private final class ScriptFrame implements IScriptCall {
+        final int level;
+        int serial;
+        int handlerIndex;
+        int phase = CALL_OVER;
+        int arguments;
+        int results;
+        String unusable;
+
+        ScriptFrame(int level) {
+            this.level = level;
+        }
+
+        void begin(Function function) {
+            if (lua == null || function.released) {
+                unusable = lua == null ? "A script function is called after the script service was closed"
+                        : "A released script function is called";
+                phase = CALL_DEAD;
+                return;
+            }
+
+            handlerIndex = openCall();
+            serial = serials[level];
+            dirty = true;
+            natives.luaJ_rawgeti(state, registry, function.reference);
+            arguments = 0;
+            phase = CALL_BUILDING;
+        }
+
+        private boolean current() {
+            return hostDepth == level && serials[level] == serial;
+        }
+
+        // False: the argument is ignored
+        private boolean pushing() {
+            if (phase == CALL_DEAD)
+                return false;
+            if (phase != CALL_BUILDING || !current())
+                throw new IllegalStateException("No call is being built: an argument is given after call(), before "
+                        + "invoke and before any other use of the script service");
+            if (++arguments > UNCHECKED_STACK && (arguments - UNCHECKED_STACK) % STACK_GROWTH == 1)
+                growStack(STACK_GROWTH + 2);
+            return true;
+        }
+
+        @Override
+        public IScriptCall arg(double value) {
+            if (pushing())
+                natives.lua_pushnumber(state, value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(long value) {
+            if (pushing())
+                natives.lua_pushinteger(state, value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(boolean value) {
+            if (pushing())
+                natives.lua_pushboolean(state, value ? 1 : 0);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(String value) {
+            if (value == null)
+                return argNone();
+            if (pushing())
+                pushString(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall argSymbol(int symbol) {
+            String name = symbols.name(symbol);
+            if (pushing())
+                pushString(name);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(IScriptRef value) {
+            if (!(value instanceof Ref) || ((Ref) value).service != LuaScriptService.this)
+                throw new IllegalArgumentException("The script value given as an argument is not one of this "
+                        + "script service");
+            Ref given = (Ref) value;
+            if (given.released)
+                throw new IllegalArgumentException("The script value given as an argument is released");
+            if (pushing())
+                natives.luaJ_rawgeti(state, registry, given.reference);
+            return this;
+        }
+
+        @Override
+        public IScriptCall argNone() {
+            if (pushing())
+                natives.lua_pushnil(state);
+            return this;
+        }
+
+        @Override
+        public boolean invoke() {
+            return invoke(0);
+        }
+
+        @Override
+        public boolean invoke(int kept) {
+            if (kept < 0)
+                throw new IllegalArgumentException("A call keeps " + kept + " results");
+            checkThread();
+            if (phase == CALL_DEAD) {
+                phase = CALL_OVER;
+                Logger.Error(Logger.CATEGORY_SCRIPTS, unusable);
+                return false;
+            }
+            if (phase != CALL_BUILDING || !current())
+                throw new IllegalStateException("No call is being built: invoke comes once after call(), before any "
+                        + "other use of the script service");
+
+            phase = CALL_OVER;
+            if (!protectedCall(handlerIndex, arguments, kept)) {
+                dirty = false;
+                Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
+                return false;
+            }
+
+            results = kept;
+            phase = CALL_RESULTS;
+            if (kept == 0) {
+                // Nothing to read: the stack of the level 0 is already at its handler
+                if (level != 0)
+                    closeCall();
+                dirty = false;
+            }
+            return true;
+        }
+
+        // The index on the stack of a result
+        private int result(int index) {
+            if (phase != CALL_RESULTS || !current())
+                throw new IllegalStateException("No result to read: the call failed, was not invoked, or the script "
+                        + "service was used since");
+            if (index < 0 || index >= results)
+                throw new IndexOutOfBoundsException("Result " + index + " of a call that keeps " + results);
+            return handlerIndex + 1 + index;
+        }
+
+        @Override
+        public boolean isNone(int index) {
+            return natives.lua_type(state, result(index)) <= 0;
+        }
+
+        @Override
+        public double number(int index) {
+            return natives.lua_tonumber(state, result(index));
+        }
+
+        @Override
+        public long integer(int index) {
+            return natives.lua_tointeger(state, result(index));
+        }
+
+        @Override
+        public boolean bool(int index) {
+            int stackIndex = result(index);
+            return natives.lua_type(state, stackIndex) == LUA_TBOOLEAN
+                    && natives.lua_toboolean(state, stackIndex) != 0;
+        }
+
+        @Override
+        public String string(int index) {
+            return text(result(index));
+        }
+
+        @Override
+        public IScriptRef ref(int index) {
+            int stackIndex = result(index);
+            int type = natives.lua_type(state, stackIndex);
+            if (type <= 0)
+                return null;
+
+            natives.lua_pushvalue(state, stackIndex);
+            int reference = natives.luaL_ref(state, registry);
+            ++liveReferences;
+            return type == LUA_TFUNCTION ? new Function(LuaScriptService.this, reference)
+                    : new Ref(LuaScriptService.this, reference);
+        }
+    }
+
+    private IScriptCall call(Function function) {
+        checkThread();
+        while (scriptFrames.size() <= hostDepth)
+            scriptFrames.add(new ScriptFrame(scriptFrames.size()));
+        ScriptFrame frame = scriptFrames.get(hostDepth);
+        frame.begin(function);
+        return frame;
     }
 
     private IScriptFunction function(Ref value, String name) {
@@ -365,12 +1027,12 @@ public final class LuaScriptService implements IScriptService {
             return null;
         }
         if (natives.lua_isfunction(state, -1) == 0) {
-            closeCall(call);
+            closeCall();
             return null;
         }
 
         int reference = natives.luaL_ref(state, registry);
-        closeCall(call);
+        closeCall();
         ++liveReferences;
         return new Function(this, reference);
     }
@@ -391,7 +1053,7 @@ public final class LuaScriptService implements IScriptService {
         }
         // Without result nor pushed handler, the stack is already clean
         if (hostDepth != 0)
-            closeCall(call);
+            closeCall();
         return true;
     }
 
@@ -438,6 +1100,11 @@ public final class LuaScriptService implements IScriptService {
     private static final class Function extends Ref implements IScriptFunction {
         Function(LuaScriptService service, int reference) {
             super(service, reference);
+        }
+
+        @Override
+        public IScriptCall call() {
+            return service.call(this);
         }
 
         @Override

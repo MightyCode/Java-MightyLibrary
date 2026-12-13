@@ -10,7 +10,7 @@ local assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget,
 local compile, collect, traceback = load, collectgarbage, debug.traceback
 local math, string, table, utf8 = math, string, table, utf8
 local format, concat = string.format, table.concat
-local host_print = host.print
+local host_print, host_intern = host.print, host.intern
 
 -- Nothing stays in the real globals (java, load, dofile, debug...): what a script may use is in `globals`
 local real_globals = _G
@@ -93,7 +93,48 @@ setmetatable(env, {
 -- The environment of the code typed in the console: its globals stay for the session, its reads fall on `globals`
 local console = setmetatable({}, { __index = globals })
 
+-- The names given to the functions of the engine (a sound, a clip, a signal) and their integers: a name met once is
+-- one read of this table afterwards, and the engine receives an integer
+local symbols = {}
+
+-- A name met for the first time by a function of the engine, or what a script gave in place of a name: refused
+-- with the words the engine uses for the other types, at the line of the script (this function, the function
+-- written from the signature, the script)
+local function symbol(fname, index, pname, expected, value)
+    if type(value) ~= "string" then
+        error(format("%s: argument %d (%s): %s expected, got %s", fname, index, pname, expected, type(value)), 3)
+    end
+    local integer = host_intern(value)
+    symbols[value] = integer
+    return integer
+end
+
+local modules = {}
+
 local kernel = {}
+
+-- A module of functions of the engine: a global of the scripts, read-only
+function kernel.module(name)
+    if rawget(globals, name) ~= nil then
+        error("the module '" .. name .. "' has the name of a global of the scripts", 0)
+    end
+    local functions = {}
+    modules[name] = functions
+    rawset(globals, name, readonly(functions, name))
+end
+
+-- A function of a module: `fn` is the function of the engine. One that takes names comes with `source`, the Lua
+-- function written from its signature, which replaces each name by its integer and calls `fn`
+function kernel.bind(module, name, source, fn)
+    if source then
+        local chunk, message = compile(source, "=" .. module .. "." .. name, "t", {})
+        if not chunk then
+            error(message, 0)
+        end
+        fn = chunk(fn, symbols, symbol)
+    end
+    modules[module][name] = fn
+end
 
 -- The message handler of every call made by the engine: the message of the error, then the stack of the script
 function kernel.handler(message)

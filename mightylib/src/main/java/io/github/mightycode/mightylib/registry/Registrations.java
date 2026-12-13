@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
 import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.services.ServiceDeclaration;
 import io.github.mightycode.mightylib.services.ServiceKey;
 import io.github.mightycode.mightylib.services.ServiceOrder;
@@ -44,6 +45,7 @@ public final class Registrations {
     final Replaceable<IInputManagerFactory> inputManagerFactory = new Replaceable<>("Input manager factory");
     final LifecycleHooks lifecycle = new LifecycleHooks();
     final Entries<String, IEntityFactory> entityFactories = new Entries<>("Entity factory of the class", name -> name);
+    final Entries<String, ScriptModuleEntry> scriptModules = new Entries<>("Script module", name -> name);
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
 
@@ -52,6 +54,7 @@ public final class Registrations {
     private InputRegistry inputRegistry;
     private SceneRegistry sceneRegistry;
     private EntityFactories entityFactorySet = EntityFactories.NONE;
+    private List<HostModule> hostModules = Collections.emptyList();
     private List<ServiceDeclaration<?>> serviceOrder = Collections.emptyList();
 
     Registrations() {}
@@ -93,6 +96,11 @@ public final class Registrations {
         for (Map.Entry<String, IEntityFactory> entry : entityFactories.toMap().entrySet())
             factories.add(entry.getKey(), entry.getValue());
         entityFactorySet = factories.build();
+
+        List<HostModule> modules = new ArrayList<>();
+        for (ScriptModuleEntry module : scriptModules.values())
+            modules.add(new HostModule(module.name, module.plugin, module.functions.values()));
+        hostModules = Collections.unmodifiableList(modules);
 
         frozen = true;
     }
@@ -207,6 +215,11 @@ public final class Registrations {
     /** The entity factories of every plugin by class name, frozen; none before the freeze. */
     public EntityFactories entityFactories() {
         return entityFactorySet;
+    }
+
+    /** The functions of Java of every plugin for the scripts, by module, frozen; none before the freeze. */
+    public List<HostModule> scriptModules() {
+        return hostModules;
     }
 
     // The scenes of every plugin by name, frozen; null before the freeze

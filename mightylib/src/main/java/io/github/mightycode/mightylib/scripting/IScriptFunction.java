@@ -7,6 +7,12 @@ package io.github.mightycode.mightylib.scripting;
  */
 public interface IScriptFunction extends IScriptRef {
     /**
+     * Begins a call: the arguments are given to the object returned, then {@link IScriptCall#invoke}.
+     * {@code function.call().arg(dt).invoke()}
+     */
+    IScriptCall call();
+
+    /**
      * Calls the function without argument, its results ignored.
      *
      * @return false when the script failed (logged), the handle is released or the service is closed
