@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.resources.animation.Animation;
+import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.IAnimationListener;
 import org.joml.Vector2f;
@@ -11,13 +12,13 @@ import java.util.Objects;
 
 /**
  * Plays and draws an animation at its entity: its {@link Animator} advances by the time of each update of the entity
- * (before the hooks of the entity), and before each draw the renderer is placed at the top left corner of the entity plus an
- * offset (units; the origin of each frame is placed there, see {@link Animation2DRenderer}), its layer and sort depth
- * those of the entity. The events and ends of its animations go to the entity ({@link Entity#onAnimationEvent},
+ * (before the hooks of the entity), and before each draw the renderer is placed at the top left corner of the entity
+ * plus an offset (units; the origin of each frame is placed there, see {@link Animation2DRenderer}), its layer and sort
+ * depth those of the entity. The events and ends of its animations go to the entity ({@link Entity#onAnimationEvent},
  * {@link Entity#onAnimationEnd}), then to the listener the game set on the animator, if any; as signals to the entity
- * too with {@link #setSignalEvents}. The points and boxes of the frames are read in units of the world
- * ({@link #point}, {@link #box}). The component owns the renderer: it unloads it when the entity leaves its world,
- * unless told otherwise. Main thread.
+ * too with {@link #setSignalEvents}. A state machine chooses its clip if given ({@link #setStateMachine}). The points
+ * and boxes of the frames are read in units of the world ({@link #point}, {@link #box}). The component owns the
+ * renderer: it unloads it when the entity leaves its world, unless told otherwise. Main thread.
  */
 public final class AnimationComponent extends EntityComponent {
     private final Animation2DRenderer renderer;
@@ -28,6 +29,7 @@ public final class AnimationComponent extends EntityComponent {
     private float offsetY;
     private boolean ownsRenderer = true;
     private boolean signalEvents;
+    private AnimationStateMachine stateMachine;
 
     // Installed on the animator of the renderer; what the game had set there is told after the entity
     private final Relay relay = new Relay();
@@ -76,6 +78,20 @@ public final class AnimationComponent extends EntityComponent {
     }
 
     /**
+     * A machine that chooses the clip of the animator, updated at each update of the component before the animator
+     * advances (started by the game); null (default): none.
+     */
+    public AnimationComponent setStateMachine(AnimationStateMachine stateMachine) {
+        this.stateMachine = stateMachine;
+        return this;
+    }
+
+    /** The machine of the clips, null if none. */
+    public AnimationStateMachine stateMachine() {
+        return stateMachine;
+    }
+
+    /**
      * The point of this name of the current frame in units of the world, at the place of the entity now
      * ({@link Animation2DRenderer#point(String, Vector2f)}).
      * @return false (out unchanged) when the frame has not that point
@@ -115,6 +131,8 @@ public final class AnimationComponent extends EntityComponent {
             gameListener = animator.getListener();
             animator.setListener(relay);
         }
+        if (stateMachine != null)
+            stateMachine.update();
         renderer.update(seconds);
     }
 

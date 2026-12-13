@@ -1,0 +1,220 @@
+package io.github.mightycode.mightylib.resources.animation;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static io.github.mightycode.mightylib.resources.animation.AnimationResources.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+// The machine of states of an animator, without GL: transitions in order, one per update, any by priority, end of the
+// clip, force, hooks, speed and duration of a state, no allocation per update
+@ExtendWith(BareEngineExtension.class)
+class AnimationStateMachineTest {
+    @TempDir
+    Path folder;
+
+    private Animator animator;
+    private AnimationStateMachine machine;
+    private boolean moving;
+    private boolean jumping;
+    private boolean hurt;
+    private final List<String> hooks = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() throws IOException, InterruptedException {
+        AnimationResources resources = AnimationResources.create(folder).load();
+        animator = new Animator(resources.resources(), resources.set());
+        machine = new AnimationStateMachine(animator);
+    }
+
+    // idle (walkLoop) <-> run by moving, jump (walk, once) back to idle at its end
+    private void walkRunJump() {
+        machine.state("idle", WALK_LOOP).to("run", () -> moving).to("jump", () -> jumping)
+                .onEnter(() -> hooks.add("enter idle")).onExit(() -> hooks.add("exit idle"));
+        machine.state("run", RUN).to("idle", () -> !moving).onEnter(() -> hooks.add("enter run"))
+                .onExit(() -> hooks.add("exit run"));
+        machine.state("jump", WALK).toWhenFinished("idle");
+    }
+
+    @Test
+    void startEntersTheStateAndPlaysItsClip() {
+        walkRunJump();
+        assertNull(machine.current());
+        assertFalse(machine.update(), "nothing before start");
+
+        machine.start("idle");
+        assertEquals("idle", machine.current());
+        assertEquals(WALK_LOOP, animator.getCurrentName());
+        assertEquals(List.of("enter idle"), hooks);
+    }
+
+    @Test
+    void aTransitionWhoseConditionHoldsChangesTheState() {
+        walkRunJump();
+        machine.start("idle");
+        assertFalse(machine.update());
+
+        moving = true;
+        assertTrue(machine.update());
+        assertEquals("run", machine.current());
+        assertEquals(RUN, animator.getCurrentName());
+        assertEquals(List.of("enter idle", "exit idle", "enter run"), hooks, "left, then entered");
+
+        moving = false;
+        machine.update();
+        assertEquals("idle", machine.current());
+    }
+
+    @Test
+    void theTransitionsAreTriedInTheirOrder() {
+        walkRunJump();
+        machine.start("idle");
+        moving = true;
+        jumping = true;
+
+        machine.update();
+        assertEquals("run", machine.current(), "the first one added");
+    }
+
+    @Test
+    void oneChangePerUpdate() {
+        walkRunJump();
+        machine.state("run").to("jump", () -> true);
+        machine.start("idle");
+        moving = true;
+
+        machine.update();
+        assertEquals("run", machine.current(), "not on to jump in the same update");
+        machine.update();
+        assertEquals("jump", machine.current());
+    }
+
+    @Test
+    void theEndOfTheClip() {
+        walkRunJump();
+        machine.start("idle");
+        jumping = true;
+        machine.update();
+        jumping = false;
+        assertEquals("jump", machine.current());
+        assertEquals(0, animator.getCurrentAnimation().getCurrentFrame(), "from its start");
+
+        animator.update(WALK_TIME - 0.25f);
+        machine.update();
+        assertEquals("jump", machine.current());
+        animator.update(0.25f);
+        machine.update();
+        assertEquals("idle", machine.current());
+    }
+
+    @Test
+    void anyIsTriedFirstByPriority() {
+        walkRunJump();
+        machine.any("jump", () -> hurt, 1);
+        machine.any("run", () -> hurt, 5);
+        machine.start("idle");
+
+        hurt = true;
+        moving = false;
+        machine.update();
+        assertEquals("run", machine.current(), "the highest priority");
+
+        // Never to the current state: the state's own transitions are tried
+        machine.state("run").to("idle", () -> true);
+        machine.update();
+        assertEquals("jump", machine.current(), "the next any whose target is not the current state");
+    }
+
+    @Test
+    void anyBeforeTheTransitionsOfTheState() {
+        walkRunJump();
+        machine.any("jump", () -> hurt, 0);
+        machine.start("idle");
+        moving = true;
+        hurt = true;
+
+        machine.update();
+        assertEquals("jump", machine.current());
+    }
+
+    @Test
+    void forceEntersAtOnceEvenTheSameState() {
+        walkRunJump();
+        machine.start("idle");
+        animator.update(0.5f);
+
+        machine.force("idle");
+        assertEquals("idle", machine.current());
+        assertEquals(0, animator.getCurrentAnimation().getCurrentFrame(), "played again from its start");
+        assertEquals(List.of("enter idle", "exit idle", "enter idle"), hooks);
+
+        machine.force("jump");
+        assertEquals(WALK, animator.getCurrentName());
+    }
+
+    @Test
+    void unknownStatesAreRefused() {
+        walkRunJump();
+        assertThrows(IllegalArgumentException.class, () -> machine.start("swim"));
+        machine.state("idle").to("fly", () -> true);
+        assertThrows(IllegalArgumentException.class, () -> machine.start("idle"), "a transition to no state");
+    }
+
+    @Test
+    void theSpeedAndTheDurationOfAState() {
+        machine.state("idle", WALK_LOOP).speed(2f).to("jump", () -> jumping);
+        machine.state("jump", WALK).playFor(2 * WALK_TIME).toWhenFinished("idle");
+        machine.start("idle");
+        assertEquals(2f, animator.getCurrentAnimation().getAnimationSpeed());
+
+        jumping = true;
+        machine.update();
+        jumping = false;
+        Animation jump = animator.getCurrentAnimation();
+        assertEquals(0.5f, jump.getTimeScale());
+        animator.update(2 * WALK_TIME - 0.25f);
+        assertFalse(jump.isAnimationFinished());
+        animator.update(0.25f);
+        assertTrue(jump.isAnimationFinished());
+
+        assertThrows(IllegalArgumentException.class, () -> machine.state("idle").speed(-1f));
+        assertThrows(IllegalArgumentException.class, () -> machine.state("idle").playFor(-1f));
+    }
+
+    @Test
+    void theStatesKeepTheirOrderAndTheirClip() {
+        walkRunJump();
+        assertEquals(List.of("idle", "run", "jump"), machine.stateNames());
+        assertSame(machine.getState("run"), machine.state("run", WALK), "the existing state");
+        assertEquals(RUN, machine.getState("run").clip());
+        assertEquals(1, machine.getState("run").transitionCount());
+        assertNull(machine.getState("swim"));
+    }
+
+    @Test
+    void anUpdateAllocatesNothing() {
+        walkRunJump();
+        machine.any("jump", () -> hurt, 3);
+        machine.start("idle");
+        java.util.function.IntConsumer ticks = count -> {
+            for (int i = 0; i < count; ++i) {
+                moving = i % 3 == 0;
+                machine.update();
+                animator.update(0.1f);
+                animator.lateUpdate();
+            }
+        };
+        // The animations of the clips made at their first play, the code compiled
+        ticks.accept(50_000);
+        Allocations.assertNoAllocationPerOperation(ticks, 2000);
+    }
+}

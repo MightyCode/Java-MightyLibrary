@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
@@ -22,7 +23,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * The points and boxes of the frames read in units of the world are where the renderer draws them, flipped or not, and
- * the events of the animation of an AnimationComponent reach its entity (hook and signal).
+ * the events of the animation of an AnimationComponent reach its entity (hook and signal), its state machine chooses
+ * the clip before the animator advances.
  */
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class AnimationPointsGLTest {
@@ -33,8 +35,9 @@ class AnimationPointsGLTest {
                 .frame(0, 0, 8, 10, 0.25f).origin(2, 2).box("body", -2, -2, 8, 10).point("corner", 6, 8)
                 .frame(0, 0, 8, 10, 0.25f).origin(2, 2).event("step")
                 .build();
+        AnimationClip still = AnimationClip.builder("still").frame(0, 0, 4, 4, 1f).event("stand").build();
         AnimationSetData data = new AnimationSetData("pointsTest", null)
-                .setContent(EngineResources.WHITE_TEXTURE, List.of(clip));
+                .setContent(EngineResources.WHITE_TEXTURE, List.of(clip, still));
         data.setPreloaded();
         return data;
     }
@@ -149,6 +152,42 @@ class AnimationPointsGLTest {
                     animator.getCurrentAnimation().setFrame(0);
                     assertTrue(component.point("corner", point));
                     assertEquals(new Vector2f(46, 58), point);
+                } finally {
+                    world.clear();
+                    Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
+    @Test
+    void theStateMachineOfTheComponentChoosesTheClipBeforeTheAnimatorAdvances(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationSetData data = set();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(data);
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                EntityWorld world = new EntityWorld();
+                Walker walker = new Walker();
+                Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                Animator animator = new Animator(data);
+                renderer.init(animator);
+                boolean[] stop = new boolean[1];
+                AnimationStateMachine machine = new AnimationStateMachine(animator);
+                machine.state("walk").to("still", () -> stop[0]);
+                machine.state("still");
+                machine.start("walk");
+                walker.add(new AnimationComponent(renderer).setStateMachine(machine));
+                world.add(walker);
+                try {
+                    stop[0] = true;
+                    world.update(0.1f);
+                    assertEquals("still", machine.current());
+                    // The first frame of the new clip, entered in the same update
+                    assertEquals(List.of("hook stand 0"), walker.heard);
                 } finally {
                     world.clear();
                     Views.engine().resources().deleteResource(data);
