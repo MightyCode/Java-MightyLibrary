@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -44,6 +45,17 @@ class ScriptErrorsTest {
         // The compiler has no stack to show
         assertFalse(error.getMessage().contains("stack traceback"), error.getMessage());
         assertEquals(0, service.liveReferences());
+    }
+
+    // Known, not fixed: Lua shortens the name of a file above 59 characters in its messages (LUA_IDSIZE, compiled in
+    // the native library), "...uary/mechanisms/doors/great_door_of_the_vision_stone.lua:2:"
+    @Disabled("Lua shortens a path above 59 characters at its start (LUA_IDSIZE of the native library)")
+    @Test
+    void anErrorNamesTheWholePathOfADeepFile() {
+        String file = "scripts/world/sanctuary/mechanisms/doors/great_door_of_the_vision_stone.lua";
+        ScriptException error = assertThrows(ScriptException.class,
+                () -> service.load(file, Bytes("local door = {}\ndoor.open = = true\n")));
+        assertTrue(error.getMessage().startsWith(file + ":2:"), error.getMessage());
     }
 
     @Test
