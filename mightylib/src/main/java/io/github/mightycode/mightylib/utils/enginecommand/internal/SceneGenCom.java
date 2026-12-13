@@ -14,6 +14,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.List;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
@@ -32,17 +34,26 @@ public final class SceneGenCom extends BaseCommand {
     protected void syntax(CommandNode root) {
         root.requires(CommandCondition.window());
         root.executes("Name of the current scene and whether it is still loading", context -> currentScene())
-                .then(argument("name", suggest(() -> scenes().completions()),
-                        "A registered scene: its identifier (demo:scene2d) or its path alone when no other scene has"
-                                + " it (scene2d), case ignored")
-                        .executes("Change the scene", context -> changeScene(context.get("name"), new String[0]))
-                        .then(argument("args", new SceneArgumentsType(SceneGenCom::scenes, "name", "args"),
-                                "Words given to the scene as typed: checked and completed by the arguments it declares,"
-                                        + " any words otherwise").variadic()
-                                .executes("Change the scene with arguments", context -> {
-                                    List<String> sceneArgs = context.getList("args");
-                                    return changeScene(context.get("name"), sceneArgs.toArray(new String[0]));
-                                })));
+                .then(ChangeBranches(SceneGenCom::scenes, this::changeScene));
+    }
+
+    /**
+     * The branches "scene name [args...]" over these scenes, ending in the change: the command and its test without
+     * engine read the same tree.
+     */
+    static CommandNode ChangeBranches(Supplier<SceneRegistry> scenes,
+                                      BiFunction<String, String[], CommandResult> change) {
+        return argument("name", suggest(() -> scenes.get().completions()),
+                "A registered scene: its identifier (demo:scene2d) or its path alone when no other scene has"
+                        + " it (scene2d), case ignored")
+                .executes("Change the scene", context -> change.apply(context.get("name"), new String[0]))
+                .then(argument("args", new SceneArgumentsType(scenes, "name", "args"),
+                        "Words given to the scene as typed: checked and completed by the arguments it declares,"
+                                + " any words otherwise").variadic()
+                        .executes("Change the scene with arguments", context -> {
+                            List<String> sceneArgs = context.getList("args");
+                            return change.apply(context.get("name"), sceneArgs.toArray(new String[0]));
+                        }));
     }
 
     private static SceneRegistry scenes() {

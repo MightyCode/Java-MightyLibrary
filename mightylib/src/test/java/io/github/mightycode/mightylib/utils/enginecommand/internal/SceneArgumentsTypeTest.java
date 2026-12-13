@@ -15,7 +15,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
-import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -35,11 +34,8 @@ class SceneArgumentsTypeTest {
 
     // The branches of the command scene, the change replaced by the words it would give
     private static final CommandParser PARSER = new CommandParser(CommandNode.root("scene", "Change the scene")
-            .then(argument("name", Arguments.suggest(SCENES::completions), "The scene")
-                    .executes(context -> CommandResult.ok("no words"))
-                    .then(argument("args", new SceneArgumentsType(() -> SCENES, "name", "args"), "The words")
-                            .variadic()
-                            .executes(context -> CommandResult.ok(String.join(",", context.<String>getList("args")))))));
+            .then(SceneGenCom.ChangeBranches(() -> SCENES, (name, words) ->
+                    CommandResult.ok(words.length == 0 ? "no words" : String.join(",", words)))));
 
     private static CommandContext context() {
         return new CommandContext("scene", ECommandLevel.DEV, null);
