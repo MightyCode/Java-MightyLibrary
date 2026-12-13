@@ -363,7 +363,8 @@ public final class Animation2DRenderer extends MeshRenderer {
             return;
 
         AnimationClip clip = animator.getCurrentAnimation().clipPlayed();
-        float crossSize = 2f * unit();
+        // Three pixels of the frame across
+        float crossSize = 3f * unit() * Math.max(Math.abs(animationScale.x), Math.abs(animationScale.y));
         for (int i = 0; i < clip.pointCount(); ++i) {
             if (point(i, debugPoint))
                 draw.cross(debugPoint.x, debugPoint.y, crossSize, DebugColor(clip.pointName(i)));

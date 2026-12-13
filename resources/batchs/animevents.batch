@@ -1,0 +1,14 @@
+{
+    "batchs": [
+        {
+            "type" : "TextureData",
+            "files" : ["knight"],
+            "regex" : []
+        },
+        {
+            "type" : "AnimationSetData",
+            "files" : ["knight"],
+            "regex" : []
+        }
+    ]
+}
