@@ -145,7 +145,7 @@ Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
 Interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.
 
 ## Pages du manuel des systèmes existants
-- Rendu 2D, ressources, scènes, entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont la page `getting-started/test-your-game.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md`, sans traduction).
+- Rendu 2D, ressources, scènes (dont les arguments déclarés `SceneArguments` et la commande `scene`), entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont la page `getting-started/test-your-game.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md`, sans traduction).
 
 ## Kit de test : suites
 - **Statut `STABLE`** du package `io.github.mightycode.mightylib.test` avant la première version publiée (« Distribution et versions »), une fois éprouvé par un vrai jeu.

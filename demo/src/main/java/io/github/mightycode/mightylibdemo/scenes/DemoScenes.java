@@ -3,8 +3,11 @@ package io.github.mightycode.mightylibdemo.scenes;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -20,11 +23,14 @@ public final class DemoScenes {
         private final Class<T> type;
         private final Supplier<T> factory;
         private final String description;
+        // Null: any words
+        private final SceneArguments arguments;
 
-        private Entry(Class<T> type, Supplier<T> factory, String description) {
+        private Entry(Class<T> type, Supplier<T> factory, String description, SceneArguments arguments) {
             this.type = type;
             this.factory = factory;
             this.description = description;
+            this.arguments = arguments;
         }
 
         Class<T> type() { return type; }
@@ -32,12 +38,18 @@ public final class DemoScenes {
         String description() { return description; }
 
         private void register(EngineRegistry registry) {
-            registry.scenes().register(IdOf(type), type, factory, description);
+            registry.scenes().register(IdOf(type), type, factory, description, arguments);
         }
     }
 
     private static <T extends Scene> Entry<T> scene(Class<T> type, Supplier<T> factory, String description) {
-        return new Entry<>(type, factory, description);
+        return new Entry<>(type, factory, description, null);
+    }
+
+    // A scene whose arguments the command scene checks and completes
+    private static <T extends Scene> Entry<T> scene(Class<T> type, Supplier<T> factory, String description,
+                                                    SceneArguments arguments) {
+        return new Entry<>(type, factory, description, arguments);
     }
 
     static final List<Entry<?>> ALL = List.of(
@@ -83,6 +95,7 @@ public final class DemoScenes {
             scene(ResourceSourcesScene2D.class,ResourceSourcesScene2D::new, "The sources of the resources: a texture of the game folder replaced by the jar of the demo (same path), a texture added by the demo through its own textures.json, and the sources that have each file."),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, "A rope simulation driven by the mouse."),
             scene(Scene2D.class, Scene2D::new, "The main 2D test scene: tile map, animations and texts."),
+            scene(SceneArguments2D.class, SceneArguments2D::new, "The arguments a scene declares for the command scene (SceneArguments): try scene SceneArguments2D 3 menuscene in the console, Tab completes the words, a wrong one is refused before the scene changes (scene SceneArguments2D 12). The words received are shown as typed.", SceneArguments2D.ARGUMENTS),
             scene(Scene3D.class, Scene3D::new, "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
             scene(Scene3DBis.class, Scene3DBis::new, "A second 3D test scene with cubes and lights."),
             scene(ScreenshotScene2D.class, ScreenshotScene2D::new, "Screenshot.request: P saves the whole window, O the region of the yellow frame at half its size, in screenshots/ of the folder of the player; the state of each request (waiting, written, failed) and its file are shown."),
@@ -116,6 +129,24 @@ public final class DemoScenes {
     public static String RelativeName(Class<?> type) {
         String prefix = DemoScenes.class.getPackageName() + ".";
         return type.getName().startsWith(prefix) ? type.getName().substring(prefix.length()) : type.getName();
+    }
+
+    // The paths of the scenes (scene2d, sub.myscene), sorted: what the command scene accepts for them
+    static List<String> Names() {
+        List<String> names = new ArrayList<>();
+        for (Entry<?> entry : ALL)
+            names.add(IdOf(entry.type).path());
+        Collections.sort(names);
+        return names;
+    }
+
+    // The description of the scene of this path (case ignored), null if none
+    static String Description(String path) {
+        for (Entry<?> entry : ALL) {
+            if (IdOf(entry.type).path().equalsIgnoreCase(path))
+                return entry.description;
+        }
+        return null;
     }
 
     // demo:<relative name in lower case>

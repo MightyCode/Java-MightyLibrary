@@ -87,7 +87,7 @@ public final class CommandParser {
             // "spawn 500 --help": the help is asked, not the error (unless "--" was read: --help is a word then)
             if (!walk.positionalOnly && HelpAfter(words, walk.index))
                 return new Parsed(null, context);
-            if (!(e instanceof CommandSyntaxException))
+            if (!(e instanceof CommandSyntaxException) || ((CommandSyntaxException) e).hasUsage())
                 throw e;
 
             throw new CommandSyntaxException(e.getMessage() + "\n" + CommandHelp.UsageBlock(commandName,

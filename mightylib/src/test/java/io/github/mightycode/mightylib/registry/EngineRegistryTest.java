@@ -9,9 +9,12 @@ import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.resources.map.MapReadersTestAccess;
 import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
@@ -123,6 +126,28 @@ class EngineRegistryTest {
         assertEquals(List.of(gameHelp), registrations.commands("game"));
         assertSame(gameLoader, registrations.loaders().get(0));
         assertEquals(2, registrations.loaders().size());
+    }
+
+    private abstract static class Room extends Scene {}
+
+    // The arguments of a scene go with it: a later plugin replaces them with the scene, null = any words
+    @Test
+    void replaceOfASceneReplacesItsArguments() {
+        SceneArguments gameArguments = SceneArguments.create().required("room", Arguments.word(), "The room");
+        SceneArguments modArguments = SceneArguments.create().optional("arrival", Arguments.integer(), "The arrival");
+        Identifier room = Identifier.of("game", "room");
+        Identifier free = Identifier.of("game", "free");
+
+        Registrations registrations = EngineRegistry.Collect(EMPTY_ENGINE, List.of(
+                plugin("game", registry -> registry.scenes()
+                        .register(room, Room.class, () -> null, "A room", gameArguments)
+                        .register(free, Room.class, () -> null, "Any words", gameArguments)),
+                plugin("mod", registry -> registry.scenes()
+                        .replace(room, Room.class, () -> null, "The room of the mod", modArguments)
+                        .replace(free, Room.class, () -> null, "Any words again"))));
+
+        assertSame(modArguments, registrations.scenes().find("game:room").arguments());
+        assertNull(registrations.scenes().find("game:free").arguments());
     }
 
     // The formats of the batch programs: by shader name, a collision names both plugins, a later plugin replaces

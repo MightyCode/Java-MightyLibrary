@@ -9,6 +9,9 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.glfw.GLFW;
 
@@ -59,6 +62,26 @@ class SceneRunnerTest {
         }
     }
 
+    // Keeps the arguments it was set with
+    public static class ArgsScene extends Scene {
+        String[] initArgs;
+        String[] launchArgs;
+
+        @Override
+        public void init(String[] args) {
+            initArgs = args;
+        }
+
+        @Override
+        public void launch(String[] args) {
+            super.launch(args);
+            launchArgs = args;
+        }
+    }
+
+    // Its own class: the command scene names it, with its arguments
+    public static final class RoomScene extends ArgsScene {}
+
     static final class Plugin implements IPlugin {
         @Override
         public String namespace() {
@@ -73,6 +96,12 @@ class SceneRunnerTest {
                     "Counts the frames where the right button is down");
             registry.scenes().register(Identifier.of("kitscenes", "context_scene"), ContextScene.class,
                     ContextScene::new, "Opens a second context and never closes it");
+            registry.scenes().register(Identifier.of("kitscenes", "args_scene"), ArgsScene.class, ArgsScene::new,
+                    "Keeps the arguments it was set with");
+            registry.scenes().register(Identifier.of("kitscenes", "room_scene"), RoomScene.class, RoomScene::new,
+                    "Keeps the arguments it was set with, checked by the command", SceneArguments.create()
+                            .required("room", Arguments.choice("sanctuary", "cave"), "The room")
+                            .optional("arrival", Arguments.integer(1, 9), "The arrival point"));
         }
     }
 
@@ -92,6 +121,47 @@ class SceneRunnerTest {
         DisplaySettings display = engine.engine().contexts().requireMainWindow().getWindow().getDisplay();
         assertEquals(EWindowMode.WINDOWED, display.getMode());
         assertFalse(display.isVsync());
+    }
+
+    @Test
+    void theSceneCommandWithoutArgumentsGivesAnEmptyArray(SceneRunner runner) {
+        assertTrue(runner.execute("scene args_scene").isSuccess());
+        runner.untilLoaded();
+        ArgsScene scene = assertInstanceOf(ArgsScene.class, runner.scene());
+        assertArrayEquals(new String[0], scene.initArgs);
+        assertArrayEquals(new String[0], scene.launchArgs);
+    }
+
+    @Test
+    void theSceneCommandGivesItsWordsAsTyped(SceneRunner runner) {
+        assertTrue(runner.execute("scene args_scene Sanctuary 01").isSuccess());
+        runner.untilLoaded();
+        ArgsScene scene = assertInstanceOf(ArgsScene.class, runner.scene());
+        assertArrayEquals(new String[]{"Sanctuary", "01"}, scene.initArgs);
+        assertArrayEquals(new String[]{"Sanctuary", "01"}, scene.launchArgs);
+    }
+
+    // The arguments declared by the scene: checked before the change, words given as typed
+    @Test
+    void theSceneCommandChecksTheArgumentsTheSceneDeclares(SceneRunner runner) {
+        runner.start("key_scene").untilLoaded();
+
+        CommandResult refused = runner.execute("scene room_scene cave 12");
+        assertFalse(refused.isSuccess());
+        assertTrue(refused.getMessage().contains("<arrival>"), refused.getMessage());
+        CommandResult missing = runner.execute("scene room_scene");
+        assertFalse(missing.isSuccess());
+        assertTrue(missing.getMessage().contains("scene kitscenes:room_scene <room> [arrival]"), missing.getMessage());
+        assertEquals("room", missing.getData().getJSONArray("arguments").getJSONObject(0).getString("name"));
+        runner.frames(2);
+        assertInstanceOf(KeyScene.class, runner.scene());
+
+        CommandResult accepted = runner.execute("scene room_scene CAVE 03");
+        assertTrue(accepted.isSuccess(), accepted.getMessage());
+        runner.untilLoaded();
+        RoomScene scene = assertInstanceOf(RoomScene.class, runner.scene());
+        assertArrayEquals(new String[]{"CAVE", "03"}, scene.launchArgs);
+        assertFalse(runner.execute("scene").getData().isNull("arguments"));
     }
 
     @Test

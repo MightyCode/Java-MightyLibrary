@@ -99,6 +99,25 @@ class CommandParserTest {
         assertTrue(Error(longs, "0").startsWith("Expected an integer >= 1 for <ms>"));
     }
 
+    // A type that knows a better usage than the branch: its message is given as it is
+    @Test
+    void aRefusalWithItsOwnUsageGetsNoUsageOfTheBranch() {
+        ArgumentType<String> own = new ArgumentType<String>() {
+            @Override
+            public String parse(String word, CommandContext context) {
+                throw CommandSyntaxException.withUsage("Refused ->" + word + "<-. Usage of the type: cmd <own>");
+            }
+
+            @Override
+            public String describe() {
+                return "own";
+            }
+        };
+        CommandNode root = Root().then(argument("own", own).executes(Branch("own")));
+
+        assertEquals("Refused ->x<-. Usage of the type: cmd <own>", Error(root, "x"));
+    }
+
     @Test
     void decimalsAndTheirBounds() {
         CommandNode root = Root().then(argument("size", decimal(0.5, 4)).executes(Branch("size")));
