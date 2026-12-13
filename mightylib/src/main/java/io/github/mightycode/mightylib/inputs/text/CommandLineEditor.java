@@ -10,7 +10,8 @@ import java.util.List;
  * pasting replaces it, deleting removes its text.
  */
 public final class CommandLineEditor {
-    public static final int DEFAULT_HISTORY_SIZE = 100;
+    /** Lines kept in the history by default. */
+    public static final int DEFAULT_HISTORY_SIZE = 1000;
     private static final int NO_SELECTION = -1;
 
     private final StringBuilder text;
@@ -28,8 +29,15 @@ public final class CommandLineEditor {
         this(DEFAULT_HISTORY_SIZE);
     }
 
+    /**
+     * @param historySize the most lines kept in the history, 0 for no history (up and down recall nothing)
+     * @throws IllegalArgumentException if the size is negative
+     */
     public CommandLineEditor(int historySize) {
-        this.historySize = Math.max(1, historySize);
+        if (historySize < 0)
+            throw new IllegalArgumentException("Negative history size: " + historySize);
+
+        this.historySize = historySize;
         text = new StringBuilder();
         history = new ArrayList<>();
         draft = "";
@@ -329,11 +337,7 @@ public final class CommandLineEditor {
      */
     public String submit() {
         String line = text.toString();
-        if (!line.trim().isEmpty() && (history.isEmpty() || !history.get(history.size() - 1).equals(line))) {
-            history.add(line);
-            if (history.size() > historySize)
-                history.remove(0);
-        }
+        addToHistory(line);
 
         text.setLength(0);
         cursor = 0;
@@ -365,7 +369,46 @@ public final class CommandLineEditor {
         setText(historyIndex == history.size() ? draft : history.get(historyIndex));
     }
 
+    // Blank lines and the repetition of the last line are not kept, the oldest line goes beyond the size
+    private boolean addToHistory(String line) {
+        if (historySize == 0 || line.trim().isEmpty()
+                || (!history.isEmpty() && history.get(history.size() - 1).equals(line)))
+            return false;
+
+        history.add(line);
+        if (history.size() > historySize)
+            history.remove(0);
+        return true;
+    }
+
+    public int getHistorySize() { return historySize; }
+
     public List<String> getHistory() {
         return new ArrayList<>(history);
+    }
+
+    /**
+     * Replace the history by the given lines, the oldest first, with the rules of {@link #submit()}: blank lines
+     * ignored, consecutive repetitions merged, only the last lines that fit the size kept. A line being recalled is
+     * replaced by the draft.
+     */
+    public void setHistory(List<String> lines) {
+        leaveHistory();
+        history.clear();
+        for (String line : lines)
+            addToHistory(line);
+        historyIndex = history.size();
+    }
+
+    /** Empty the history; a line being recalled is replaced by the draft. */
+    public void clearHistory() {
+        setHistory(List.of());
+    }
+
+    // Back to the draft if a line of the history is shown
+    private void leaveHistory() {
+        if (historyIndex < history.size())
+            setText(draft);
+        historyIndex = history.size();
     }
 }
