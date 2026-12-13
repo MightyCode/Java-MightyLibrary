@@ -204,4 +204,65 @@ class CommandLineEditorTest {
         assertEquals(List.of(), editor.paste("x"));
         assertEquals("3 x", editor.getText());
     }
+
+    @Test
+    void historyOfSizeZeroRecallsNothing() {
+        CommandLineEditor editor = new CommandLineEditor(0);
+        editor.insert("stats");
+        assertEquals("stats", editor.submit());
+        assertEquals(List.of(), editor.getHistory());
+
+        editor.insert("dra");
+        editor.previous();
+        assertEquals("dra", editor.getText());
+        editor.setHistory(List.of("a", "b"));
+        assertEquals(List.of(), editor.getHistory());
+        assertThrows(IllegalArgumentException.class, () -> new CommandLineEditor(-1));
+        assertEquals(1000, new CommandLineEditor().getHistorySize());
+    }
+
+    @Test
+    void setHistoryFiltersAndKeepsTheLastLines() {
+        CommandLineEditor editor = new CommandLineEditor(3);
+        editor.setHistory(List.of("a", "", "  ", "b", "b", "c", "d", "d"));
+        assertEquals(List.of("b", "c", "d"), editor.getHistory());
+
+        editor.previous();
+        assertEquals("d", editor.getText());
+    }
+
+    @Test
+    void setHistoryKeepsTheDraft() {
+        CommandLineEditor editor = new CommandLineEditor(10);
+        editor.setHistory(List.of("a", "b"));
+        editor.insert("dra");
+        editor.previous();
+        assertEquals("b", editor.getText());
+
+        // A line being recalled: back to the draft, the index on the draft
+        editor.setHistory(List.of("x", "y", "z"));
+        assertEquals("dra", editor.getText());
+        editor.previous();
+        assertEquals("z", editor.getText());
+        editor.next();
+        assertEquals("dra", editor.getText());
+    }
+
+    @Test
+    void clearHistoryEmptiesIt() {
+        CommandLineEditor editor = new CommandLineEditor(10);
+        editor.setHistory(List.of("a", "b"));
+        editor.insert("dra");
+        editor.previous();
+        editor.clearHistory();
+        assertEquals(List.of(), editor.getHistory());
+        assertEquals("dra", editor.getText());
+        editor.previous();
+        assertEquals("dra", editor.getText());
+
+        editor.submit();
+        editor.insert("c");
+        editor.submit();
+        assertEquals(List.of("dra", "c"), editor.getHistory());
+    }
 }

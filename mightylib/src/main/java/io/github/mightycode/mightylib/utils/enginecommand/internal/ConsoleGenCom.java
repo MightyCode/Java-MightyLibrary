@@ -32,6 +32,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 public final class ConsoleGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "console";
     private static final int DEFAULT_LOG_LINES = 20;
+    private static final int DEFAULT_HISTORY_LINES = 20;
 
 
     public ConsoleGenCom() {
@@ -56,6 +57,19 @@ public final class ConsoleGenCom extends BaseCommand {
                     log.clear(context.currentLevel());
                     return CommandResult.ok("");
                 }))
+                // The player may see and empty their own history, in release too
+                .then(literal("history", "The last commands typed in the console, kept between the sessions")
+                        .executes(context -> history(DEFAULT_HISTORY_LINES))
+                        .then(literal("clear", "Forget the commands typed in the console").executes(context -> {
+                            IConsoleService console = Views.engine().console();
+                            if (console == null || Views.engine().config().getConsoleHistorySize() == 0)
+                                return noHistory(console);
+                            console.clearHistory();
+                            return CommandResult.ok("History of the console cleared");
+                        }))
+                        .then(argument("count", integer(1, Integer.MAX_VALUE),
+                                "Number of lines shown (" + DEFAULT_HISTORY_LINES + " by default)")
+                                .executes(context -> history(context.get("count")))))
                 // The whole log (program output included) is for the developer
                 .then(literal("log", "The last lines of the log, with their id").level(ECommandLevel.DEV)
                         .executes(context -> log(consoleLog(), DEFAULT_LOG_LINES, null))
@@ -129,6 +143,29 @@ public final class ConsoleGenCom extends BaseCommand {
         int lines = text.split("\n", -1).length;
         return CommandResult.ok(lines + (lines == 1 ? " line copied" : " lines copied"),
                 new JSONObject().put("lines", lines).put("chars", text.length()));
+    }
+
+    // The last count lines in the message, every line in the data
+    private static CommandResult history(int count) {
+        IConsoleService console = Views.engine().console();
+        if (console == null || Views.engine().config().getConsoleHistorySize() == 0)
+            return noHistory(console);
+
+        List<String> lines = console.getHistory();
+        if (lines.isEmpty())
+            return CommandResult.ok("No command in the history", new JSONObject().put("lines", new JSONArray()));
+
+        StringBuilder message = new StringBuilder();
+        for (int i = Math.max(0, lines.size() - count); i < lines.size(); ++i) {
+            if (message.length() > 0)
+                message.append('\n');
+            message.append(lines.get(i));
+        }
+        return CommandResult.ok(message.toString(), new JSONObject().put("lines", new JSONArray(lines)));
+    }
+
+    private static CommandResult noHistory(IConsoleService console) {
+        return console == null ? status(null) : CommandResult.error("The console keeps no history");
     }
 
     // null: switch

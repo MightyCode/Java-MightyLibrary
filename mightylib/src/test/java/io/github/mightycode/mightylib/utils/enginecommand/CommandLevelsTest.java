@@ -206,6 +206,9 @@ class CommandLevelsTest {
         assertFalse(run(commands, "screenshot --rect 0 0 1 1 --corners 0 0 1 1", DEVELOPER).isSuccess());
         assertFalse(commands.complete("console ", PLAYER).getCandidates().contains("log"));
         assertTrue(commands.complete("console ", DEVELOPER).getCandidates().contains("log"));
+        // The player sees and empties their own history
+        assertEquals(List.of("history"), commands.complete("console hi", PLAYER).getCandidates());
+        assertEquals(List.of("clear"), commands.complete("console history ", PLAYER).getCandidates());
 
         // The program output is for the developer: so is the command that shows or hides it
         assertTrue(run(commands, "console logs off", PLAYER).getMessage().startsWith("Unknown argument ->logs<-"));
