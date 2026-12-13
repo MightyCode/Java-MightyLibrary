@@ -1,0 +1,29 @@
+{
+ "frames": [
+  {
+   "filename": "blob 0.ase",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "width": 16,
+    "height": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "width": 16,
+    "height": 16
+   },
+   "sourceSize": {
+    "width": 16,
+    "height": 16
+   },
+   "duration": 250
+  }
+ ],
+ "meta": {
+  "image": "../textures/missing.png"
+ }
+}

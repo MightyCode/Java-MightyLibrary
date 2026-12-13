@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.text.FontLoader;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetReader;
+import io.github.mightycode.mightylib.resources.animation.aseprite.AsepriteAnimationReader;
 import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
 import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
@@ -53,13 +54,15 @@ public final class LibraryLoaders {
 
     /**
      * New instances of the readers of the library, registered by the plugin of the engine: the text formats of the
-     * engine for the tile maps (.tilemap), the tile sets (.tileset) and the sets of animations (.anim).
+     * engine for the tile maps (.tilemap), the tile sets (.tileset), the sets of animations (.anim), and the exports of
+     * Aseprite (.aseprite.json).
      */
     public static List<IResourceReader<?>> readers() {
         List<IResourceReader<?>> readers = new ArrayList<>();
         readers.add(new TextTileSetReader());
         readers.add(new TextTileMapReader());
         readers.add(new AnimationSetReader());
+        readers.add(new AsepriteAnimationReader());
         return readers;
     }
 

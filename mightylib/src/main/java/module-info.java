@@ -32,6 +32,7 @@
  * <li>{@link io.github.mightycode.mightylib.network}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
+ * <li>{@link io.github.mightycode.mightylib.resources.animation.aseprite}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.map.tiled}</li>
@@ -122,6 +123,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.registry;
     exports io.github.mightycode.mightylib.resources;
     exports io.github.mightycode.mightylib.resources.animation;
+    exports io.github.mightycode.mightylib.resources.animation.aseprite;
     exports io.github.mightycode.mightylib.resources.cubemap;
     exports io.github.mightycode.mightylib.resources.config;
     exports io.github.mightycode.mightylib.resources.data;

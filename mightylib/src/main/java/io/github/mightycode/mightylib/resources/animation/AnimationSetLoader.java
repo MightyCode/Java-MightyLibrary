@@ -9,8 +9,8 @@ import java.util.Map;
 
 /**
  * Loads the sets of animations of the resources (AnimationSetData): every file of the sources whose extension has a
- * reader of sets (Resources.readers(): the JSON format of the engine .anim, those the plugins register), named by its
- * file name without extension.
+ * reader of sets (Resources.readers(): the JSON format of the engine .anim, the exports of Aseprite .aseprite.json,
+ * those the plugins register), named by its file name without the extension of its reader.
  */
 public final class AnimationSetLoader extends ResourceLoader {
     @Override
@@ -33,12 +33,14 @@ public final class AnimationSetLoader extends ResourceLoader {
         data.put(name, new AnimationSetData(name, currentPath));
     }
 
+    // The name: the file name without the extension of its reader (player.aseprite.json: player)
     @Override
     public String filterFile(String path) {
-        if (resources().readers().find(AnimationSetData.class, path) == null)
+        String extension = resources().readers().extension(AnimationSetData.class, path);
+        if (extension == null)
             return null;
 
-        return getFileName(path);
+        return path.substring(path.lastIndexOf('/') + 1, path.length() - extension.length());
     }
 
     // Needs the TextureData loader registered first (its fallback is the texture of this one)
