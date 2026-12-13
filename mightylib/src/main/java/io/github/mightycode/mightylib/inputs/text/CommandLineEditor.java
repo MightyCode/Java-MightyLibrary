@@ -370,17 +370,17 @@ public final class CommandLineEditor {
     }
 
     // Blank lines and the repetition of the last line are not kept, the oldest line goes beyond the size
-    private boolean addToHistory(String line) {
+    private void addToHistory(String line) {
         if (historySize == 0 || line.trim().isEmpty()
                 || (!history.isEmpty() && history.get(history.size() - 1).equals(line)))
-            return false;
+            return;
 
         history.add(line);
         if (history.size() > historySize)
             history.remove(0);
-        return true;
     }
 
+    /** The most lines kept in the history, 0 for no history. */
     public int getHistorySize() { return historySize; }
 
     public List<String> getHistory() {
