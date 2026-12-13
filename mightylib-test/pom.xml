@@ -70,6 +70,13 @@
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
+        <!-- The Lua state of the script service -->
+        <dependency>
+            <groupId>party.iroiro.luajava</groupId>
+            <artifactId>lua54-platform</artifactId>
+            <classifier>natives-desktop</classifier>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

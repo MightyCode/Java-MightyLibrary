@@ -77,6 +77,10 @@ module io.github.mightycode.mightylib {
     // Automatic modules, named after their jar (no module name of their own): see docs/later.md
     requires jlayer;
     requires opensimplex;
+    // Lua 5.4 of the script service (scripting.internal); no LuaJava type in the public API. Their jar of natives has
+    // no class: it stays on the class path, where the loader of LuaJava finds its libraries as resources
+    requires party.iroiro.luajava;
+    requires party.iroiro.luajava.lua54;
 
 
     exports io.github.mightycode.mightylib.algorithms;

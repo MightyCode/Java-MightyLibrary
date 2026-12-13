@@ -168,13 +168,24 @@ def game_classpath(game, classpath_text):
     return game.classes + os.pathsep + classpath_text.strip()
 
 
+# Jars that stay on the class path when the game runs as a module: the natives of Lua and the loader that extracts
+# them. LuaJava reads the library as a resource through the class of that loader, which only sees its own module once
+# it is a named one (docs/architecture.md, "Scripts").
+CLASS_PATH_ONLY = ("lua54-platform-", "jnigen-loader-", "jnigen-commons-")
+
+
 def launch_target(game, classpath, module_path):
     """The arguments of java that start the game, after its options: on the classpath, or as a module."""
     if module_path:
-        # The same entries as a module path. ALL-MODULE-PATH: the natives of LWJGL are modules that nothing requires
-        # (org.lwjgl.natives...), they must be resolved to be found
-        return ["--module-path", classpath, "--add-modules", "ALL-MODULE-PATH",
-                "--module", game.main_module + "/" + game.main_class]
+        # The same entries as a module path, but CLASS_PATH_ONLY. ALL-MODULE-PATH: the natives of LWJGL are modules
+        # that nothing requires (org.lwjgl.natives...), they must be resolved to be found
+        modules, classes = [], []
+        for entry in classpath.split(os.pathsep):
+            (classes if os.path.basename(entry).startswith(CLASS_PATH_ONLY) else modules).append(entry)
+        target = ["--module-path", os.pathsep.join(modules), "--add-modules", "ALL-MODULE-PATH"]
+        if classes:
+            target += ["-cp", os.pathsep.join(classes)]
+        return target + ["--module", game.main_module + "/" + game.main_class]
     return ["-cp", classpath, game.main_class]
 
 
