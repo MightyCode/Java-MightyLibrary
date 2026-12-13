@@ -69,6 +69,7 @@ D'après LearnOpenGL « 2D Game » (Breakout).
 - **Programme commun des formes généré** depuis des types de formes enregistrés (identifiant → numéro, fonction GLSL de distance), pour que les formes des projets et des mods rejoignent la série de `shape2DBatch` au lieu d'avoir chacune leur programme de lot (aujourd'hui une forme de projet entre deux formes du moteur coûte deux appels de plus).
 - **Post-traitement** sur framebuffer (base `VirtualSceneRenderer`) : tremblement, flou, inversion, fondus, vignette ; enchaînables, par scène. La passe finale réglable existe (`IColorService`, `VirtualSceneRenderer`) : la chaîne s'y branche. Pistes liées au gamma : HDR et tone mapping (framebuffer `RGBA16F`), `EXT_texture_sRGB_decode` (lire une texture sRGB sans décodage pour un dessin gamma, au lieu de la réencoder dans le shader).
 - **Ce qu'Historia demande** : étalonnage par table de couleurs (LUT), vignette, fondu entre deux réglages (deux ambiances, ~0,5 s), flash, fondu au noir ; particules (poussière, braises, impacts).
+- **Teinte d'un `Animation2DRenderer`** (demandé par Historia : clignotement rouge d'un coup reçu, aussi gel, éclair) : le shader `texture2D` ne lit pas la couleur du renderer (`setColorMode(couleur, false)` garde la texture sans la multiplier) et le lot `sprite2D` multiplie par la couleur du sommet, pas par un dessin seul ; cible : une teinte par dessin, multipliée dans les deux chemins et groupée en lot. Contournement du jeu : shader `textureTint2D` (texture × `color`), hors lot.
 - `ParticlesScene` : plusieurs émetteurs, compteur et temps dans `stats`.
 
 ## Options et menus du jeu
@@ -123,7 +124,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - vitesse du porteur donnée à l'acteur qui le quitte (*lift speed* : un saut depuis une plateforme mobile garde son élan ; aujourd'hui l'acteur ne garde que sa propre vitesse) ;
 - ticks depuis le sol d'un corps (demandé par Historia, *coyote time*) : `ArcadeBody.isOnGround()` ne dit que l'état de la tick ; dire depuis combien de ticks un acteur a quitté le sol, et si c'est par une chute ou par sa propre vitesse vers le haut (saut). Brique seulement : la règle et sa durée restent au jeu ; urgence basse ;
 - friction (la démo l'écrit elle-même), masses (poussée sans masse aujourd'hui : le jeu ralentit son joueur), pentes (option) ;
-- zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ;
+- zones de déclenchement, requêtes (boîte, rayon), événements de chevauchement ; dont « une boîte libre ? » (demandé par Historia : poser la Pierre aux pieds du joueur sans la mettre dans un mur ; `ArcadeWorld2D.fits(x, y, l, h)` ou `IArcadeGrid.overlapsSolid(…)` : cases `SOLID` et leurs boîtes, `ONE_WAY` ignorées ; contournement du jeu `StoneState.blocked` ; servira à toute chose posée ou téléportée) ;
 - exposition en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du projet C++) ;
 - rendu entre deux ticks (interpolation) : pas maintenant, caméra et objets sont affichés à l'état du dernier tick (aucun renderer n'interpole) ; à reprendre si un jeu vise un affichage fluide au-delà de 60 Hz (touche tous les renderers et la caméra qui suit).
 
@@ -233,6 +234,7 @@ Le moteur lit les SVG et les dessine en vectoriel dans le lot 2D (`architecture.
   - traduction des messages et aides des commandes du joueur (système de langues) : les descriptions de la syntaxe deviendront des clés de langue.
 - **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : la console relit le fichier du journal (`logs/latest.log`, `LogFile`) au-delà de son anneau ; filtres par type, source et catégorie.
 - **Lier un thread du jeu à un moteur** : un thread créé par le jeu n'a pas de moteur ; ses entrées du journal sont données à chaque moteur en cours, marquées « sans moteur », et il n'a ni vue ni contexte OpenAL. Cible : une API publique (`engine.bind(Runnable)` ou équivalent) qui pose l'activation du moteur (moteur du thread, vue, contexte OpenAL) pendant le code donné, pour que ses messages soient attribués à ce moteur ; à trancher avec `/planification-ml` (portée, imbrication, threads longs).
+- **Historique de la console, suite** : commande déclarée « non gardée dans l'historique » (secret : mot de passe, jeton ; l'écueil de `q3history` d'ioquake3), à faire avec la première commande qui en prend un (réseau, rcon) ; recherche dans l'historique (Ctrl+R) si voulue.
 
 ## Fenêtres
 - **Sous-fenêtres natives hors Windows** : propriétaire de fenêtre sous Linux (X11 `XSetTransientForHint`, Wayland `xdg_toplevel.set_parent`) et macOS (`addChildWindow`) à la place du simple `GLFW_FLOATING` de `NativeWindowOwner`.
