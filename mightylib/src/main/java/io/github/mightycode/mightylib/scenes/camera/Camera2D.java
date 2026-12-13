@@ -364,6 +364,45 @@ public class Camera2D extends Camera {
         return new Vector2f(computedPosition.x, computedPosition.y);
     }
 
+    /**
+     * Writes where this point of the world (units) is on the screen into out and returns it: virtual pixels of the
+     * window, origin at the top left, y downwards (the mouse), with or without invertView. Through the view as it is
+     * drawn (rounding, zoom and rotation included); allocates nothing.
+     */
+    public Vector2f worldToScreen(float x, float y, Vector2f out) {
+        Matrix4f view = writtenView();
+        float screenX = (view.m00() * x + view.m10() * y + view.m30()) * pixelsPerUnit;
+        float screenY = (view.m01() * x + view.m11() * y + view.m31()) * pixelsPerUnit;
+        if (invertView)
+            screenY = windowInfo.getVirtualSizeRef().y - screenY;
+
+        return out.set(screenX, screenY);
+    }
+
+    /**
+     * The inverse of worldToScreen: writes the point of the world (units) under this point of the screen (virtual
+     * pixels, origin at the top left, y downwards) into out and returns it; allocates nothing. NaN for a flat view.
+     */
+    public Vector2f screenToWorld(float x, float y, Vector2f out) {
+        Matrix4f view = writtenView();
+        float viewX = x / pixelsPerUnit - view.m30();
+        float viewY = (invertView ? windowInfo.getVirtualSizeRef().y - y : y) / pixelsPerUnit - view.m31();
+
+        // The linear part of the view in the plane, [a c; b d], inverted
+        float a = view.m00(), b = view.m01(), c = view.m10(), d = view.m11();
+        float determinant = a * d - b * c;
+        if (determinant == 0f)
+            return out.set(Float.NaN, Float.NaN);
+
+        return out.set((d * viewX - c * viewY) / determinant, (a * viewY - b * viewX) / determinant);
+    }
+
+    // The matrix of the view itself, the AUTO rounding refreshed: read it, don't change it (getViewMatrix copies it)
+    private Matrix4f writtenView() {
+        getView();
+        return view;
+    }
+
     // The same view: the zoom is copied as it is (setZoomLevel would zoom from 1 and move the copy around its reference)
     public Camera2D copy(){
         Camera2D copy = new Camera2D(windowInfo, camPos, invertView);
