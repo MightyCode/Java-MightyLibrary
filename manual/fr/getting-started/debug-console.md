@@ -1,5 +1,5 @@
 ---
-translation_of: 9a6b96fffd76
+translation_of: dea2ddfeb612
 ---
 
 # Utiliser la console de debug
@@ -38,7 +38,7 @@ Tapez une commande et appuyez sur Entrée. Sa réponse s'écrit dans le panneau.
 
 Tab complète le nom d'une commande ou d'un argument ; appuyez deux fois pour voir les choix. Les flèches haut et bas
 parcourent les commandes que vous avez tapées, y compris celles de vos sessions précédentes : la console les garde
-dans le fichier `console-history.txt` du dossier `data/`. `console history` liste les dernières,
+dans le fichier `console-history.txt` du dossier du joueur (`data/` par défaut). `console history` liste les dernières,
 `console history clear` les oublie. [[api:EngineConfig#setConsoleHistorySize]] règle combien sont gardées (1000 par
 défaut, 0 pour aucune).
 

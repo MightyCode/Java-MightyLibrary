@@ -33,7 +33,7 @@ Type a command and press Enter. Its answer is written in the panel.
 
 Tab completes the name of a command or of an argument; press it twice to see the choices. The up and down arrows go
 through the commands you typed, those of your previous sessions too: the console keeps them in the file
-`console-history.txt` of the folder `data/`. `console history` lists the last ones, `console history clear` forgets
+`console-history.txt` of the player folder (`data/` by default). `console history` lists the last ones, `console history clear` forgets
 them. [[api:EngineConfig#setConsoleHistorySize]] sets how many are kept (1000 by default, 0 for none).
 
 The page [Commands](../reference/commands.md) lists every command of the engine, with its arguments.
