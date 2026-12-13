@@ -99,3 +99,30 @@ Chaque étape = un commit ; 2 et 3 peuvent être fusionnées seules (rien de vis
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/discord-presence`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+Les huit étapes, un commit chacune, sur `feature/discord-presence` : plan ; `DiscordActivity` et trames ; `DiscordClient` sur un transport injecté ; tube nommé Windows, socket Unix Java 16 et jar multi-release ; `IDiscordService`, `DiscordPlugin`, service réel et repli inerte, réservation `EngineProcess.claimDiscord`, commande `discord` ; scène `DiscordPresence2D` et application de la démo ; guide du manuel (anglais, français) avec son exemple et son test ; docs (`architecture.md`, `debug-tools.md`, `decisions.md`, `later.md`, `licence.md`, `CLAUDE.md`).
+
+### Écarts au plan et raison
+- **Page du manuel** : `manual/*/guides/discord-presence.md` (section Guides, comme les cartes Tiled et les animations) plutôt qu'un `discord.md` ailleurs ; test de l'exemple nommé `DiscordPresenceTest` (règle du module : `<Exemple>Test`), pas `DiscordPresenceExampleTest`.
+- **Socket Unix testée** par `mightylib/src/test/java16` (réponse à la question restante) : `UnixSocketTransportTest` charge la classe de `target/classes/META-INF/versions/16` par son propre chargeur, sur une vraie socket Unix (Windows 10+ en a aussi).
+- **Arrêt** dans la phase `unload` du service (la décision 7 laissait le choix) : le thread est attendu 1 s au plus (`CLOSE_TIMEOUT` 500 ms + 500 ms).
+- **Accès de test** : `DiscordPlugin.withTransport` (package-private) donne un faux transport et ses chemins ; `HeadlessEngineTestAccess` (tests de `main`) démarre un moteur sans GL `underTest` pour `DiscordServiceTest`.
+- **SpotBugs** : `AT_STALE_THREAD_WRITE_OF_PRIMITIVE` et `AT_NONATOMIC_64BIT_PRIMITIVE` sur `DiscordClient` exclus avec leur raison (`tools/spotbugs-exclude.xml` : champs lus et écrits par le seul thread du client).
+- **Images de la démo** : clés `logo` (grande) et `boss` (petite), choisies faute de réponse ; à téléverser sous ces clés.
+- **Horodatages** en millisecondes : la documentation de Discord est ambiguë ; Discord les a acceptés sans erreur au vrai essai.
+
+### Vérifié et comment
+- `mvn -o -q test` complet (tous les modules, GL compris) et `mvn -o -q package` (démo contre les jars) : verts. Jar : manifeste `Multi-Release: true`, `META-INF/versions/16/…/UnixSocketTransport.class` ; `java -cp` du jar sur un JDK 21 : socket Unix disponible, et indisponible avec `-Djdk.util.jar.enableMultiRelease=false`.
+- Tests de l'API (`ApiStatusTest`, `ModuleDescriptorTest`, `PublicJavadocTest`, `PublicFieldsTest`, `ExtensionFieldsTest`) verts ; `python tools/analyse.py` : aucun avertissement Discord après l'exclusion déclarée.
+- `python tools/manual.py build` (Javadoc avec doclint, deux langues, strict) et `python -m unittest discover -s tools/tests` (150 tests) : verts.
+- En jeu sous Windows, Discord ouvert : `python tools/scenario.py "scene DiscordPresence2D" wait-loaded "?discord" "input key 2" …` → `connected` par `\\.\pipe\discord-ipc-0`, activité envoyée, 0 erreur ; arrêt sans ERROR ni WARNING.
+
+### À vérifier à la main
+- Téléverser les images de l'application de la démo (portail des développeurs, Rich Presence → Art Assets) sous les clés `logo` et `boss`, puis attendre leur mise en cache par Discord.
+- Discord lancé : scène `DiscordPresence2D`, touches 1 à 3 (niveau), + et − (groupe), C (effacer), E (activer ou couper) : le profil Discord suit, avec les deux images et le temps écoulé (affiché juste : vérifie l'unité des horodatages).
+- Discord fermé puis relancé pendant la scène : présence revenue seule (au plus une minute de backoff).
+- Jeu quitté (Échap puis fermer, ou `exit`) : présence effacée sur le profil.
+- Sous Linux avec un JDK ≥ 16 si possible (socket `$XDG_RUNTIME_DIR/discord-ipc-0`, Flatpak et Snap) ; macOS non essayé.
+- IntelliJ : vérifier qu'il importe `src/main/java16` et `src/test/java16` depuis le pom (sinon marquer ces dossiers comme sources, niveau de langage 16).

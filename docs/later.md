@@ -294,6 +294,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Publication** : JitPack ou GitHub Packages ; versions sémantiques par release ; à partir de la première version publiée, japicmp compare l'API de chaque version à la précédente (les statuts `@API` disent ce qui peut changer). À décider : dépôt de publication, numéro de la première version, contrôle japicmp dans la CI ou en local.
 - **Modules automatiques** : le moteur requiert deux modules nommés d'après leur jar (`jlayer`, `opensimplex`), que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication.
 - **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
+- **Jar multi-release** : garder `Multi-Release: true` et `META-INF/versions/16` dans le jar publié, et dans tout jar fusionné ou image `jlink` d'un jeu (un outil qui réécrit le manifeste perd la présence Discord sous Linux et macOS) ; un jeu livré sous Linux ou macOS doit tourner sur un JDK ≥ 16 pour l'avoir.
 - **Jar `-javadoc`** publié avec le jar (exigé par Maven Central) : `javadoc:jar` sur les deux modules, mêmes options que le site (`tools/manual.py`) ; et, si voulu, liens vers la Javadoc de JOML et org.json (aujourd'hui nommés sans lien : seule Java SE est liée, sans rien télécharger).
 - **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
 - **Écritures du joueur entre moteurs** : deux moteurs du processus qui ont le même dossier du joueur ont chacun leur file d'écritures (`PlayerData`) : leurs écritures d'un même fichier ne sont pas ordonnées entre elles (WARNING au démarrage du second). Cible si un vrai cas l'exige (éditeur et jeu lancé par lui) : une file par dossier du processus, partagée par ses moteurs.
@@ -318,5 +319,5 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Maven 4** : ses mixins pourraient simplifier la chaîne de parents.
 
 ## Intégrations plateformes
-- **Discord** : présence enrichie (SDK Discord, bindings Java à évaluer).
+- **Discord** (présence enrichie : `integrations/discord`) : rejoindre une partie, la regarder et les invitations (secrets `join`/`spectate`, événements `ACTIVITY_JOIN` à écouter par `SUBSCRIBE`), avec le réseau ; Social SDK seulement si un jeu veut comptes liés, salons ou voix (natif, derrière `IDiscordService`) ; consoles et mobile hors de l'IPC local. Interface commune « présence » avec Steam quand il existera.
 - **Steam** : Steamworks (succès, branchés sur le service de succès (« Succès »), overlay, statistiques), bindings Java à évaluer.
