@@ -131,6 +131,7 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
   - Retour de force des volants (`SDL_Haptic`).
   - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
   - Mobiles et web : hors SDL de LWJGL pour ordinateur.
+  - Moteur sans fenêtre : il n'a pas de manettes réelles en temps normal, mais la commande `gamepad` (ou tout appel à `contexts().getGamepadManager()`) y crée le gestionnaire, qui initialise SDL. Cible : source `none` pour un moteur sans fenêtre (`GamepadManager.CreateSource`), virtuelles gardées.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
