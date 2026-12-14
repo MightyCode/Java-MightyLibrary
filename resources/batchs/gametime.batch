@@ -1,0 +1,20 @@
+{
+    "batchs": [
+        {
+            "type": "ScriptData",
+            "files": [
+                "demo/timejumper",
+                "demo/timeswing"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "chime",
+                "selectogg"
+            ],
+            "regex": []
+        }
+    ]
+}
