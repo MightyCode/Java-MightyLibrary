@@ -1122,6 +1122,15 @@ public final class LuaScriptService implements IScriptService {
         }
 
         @Override
+        public String where() {
+            Binding called = active();
+            natives.luaL_where(state, called.callerLevel);
+            String where = text(-1);
+            natives.lua_settop(state, -2);
+            return where == null ? "" : where;
+        }
+
+        @Override
         public IScriptService service() {
             return LuaScriptService.this;
         }

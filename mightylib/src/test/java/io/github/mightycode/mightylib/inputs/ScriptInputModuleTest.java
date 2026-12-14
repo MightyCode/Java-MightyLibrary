@@ -1,0 +1,120 @@
+package io.github.mightycode.mightylib.inputs;
+
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scripting.HostModule;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
+import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The module input of the engine: an action of the project by its full identifier, held after a simulated press,
+// an unknown action refused at the line of the script
+class ScriptInputModuleTest {
+    private static final InputAction JUMP = InputAction.of("game:jump");
+
+    private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
+    private final ILogListener listener = logs::add;
+    private InputManager manager;
+    private LuaScriptService service;
+    private IScriptRef helpers;
+
+    @BeforeEach
+    void setUp() {
+        Logger.AddListener(listener);
+        manager = new InputManager(null, null, null, TestInputs.Registry(JUMP));
+        manager.init(new ActionInput[]{new ActionInput(JUMP, new IAction() {
+            @Override
+            public boolean getState(IInputManager inputManager) {
+                return false;
+            }
+
+            @Override
+            public boolean actionPressed(IInputManager inputManager) {
+                return false;
+            }
+
+            @Override
+            public boolean actionReleased(IInputManager inputManager) {
+                return false;
+            }
+        })});
+        IPlugin engine = new IPlugin() {
+            @Override
+            public String namespace() {
+                return Identifier.ENGINE_NAMESPACE;
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                EngineScriptModules.Register(registry.scripting(), () -> manager);
+            }
+        };
+        service = ScriptTestAccess.open(EngineRegistry.Collect(engine, List.of()).scriptModules()
+                .toArray(new HostModule[0]));
+        helpers = service.load("scripts/input.lua", String.join("\n",
+                "return {",
+                "  held = function() return input.held('game:jump') end,",
+                "  pressed = function() return input.pressed('game:jump') end,",
+                "  unknown = function() local held = input.held('game:fly') return held end,",
+                "  bad = function() local held = input.held('jump') return held end,",
+                "}").getBytes(StandardCharsets.UTF_8));
+    }
+
+    @AfterEach
+    void tearDown() {
+        service.terminate();
+        Logger.RemoveListener(listener);
+    }
+
+    private boolean bool(String helper) {
+        IScriptCall call = helpers.function(helper).call();
+        assertTrue(call.invoke(1), logs.toString());
+        return call.bool(0);
+    }
+
+    private String failure(String helper) {
+        logs.clear();
+        IScriptFunction function = helpers.function(helper);
+        assertFalse(function.invoke());
+        List<String> errors = logs.stream().filter(entry -> entry.level() == ELogLevel.ERROR)
+                .map(LogEntry::message).collect(Collectors.toList());
+        assertEquals(1, errors.size(), errors.toString());
+        return errors.get(0);
+    }
+
+    @Test
+    void anActionIsReadByItsFullIdentifier() {
+        assertFalse(bool("held"));
+        manager.simulatePress(JUMP, 2);
+        manager.updateActionSimulation();
+        assertTrue(bool("held"));
+    }
+
+    @Test
+    void anUnknownActionIsRefusedAtTheLineOfTheScript() {
+        String unknown = failure("unknown");
+        assertTrue(unknown.contains("scripts/input.lua:4: input: unknown action game:fly"), unknown);
+        String bad = failure("bad");
+        assertTrue(bad.contains("scripts/input.lua:5: input:"), bad);
+    }
+}

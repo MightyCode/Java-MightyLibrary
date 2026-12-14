@@ -92,6 +92,12 @@ public interface IHostCall {
     /** The next result left out ({@code nil}): an optional result only. */
     void resultNone();
 
+    /**
+     * Where the script calls from, for a message: {@code scripts/lever.lua:12: } (with the colon and the space),
+     * empty when the line is unknown. A new string at each call.
+     */
+    String where();
+
     /** The service the script runs in: to call a function of a script from this one, to read the name of a symbol. */
     IScriptService service();
 }
