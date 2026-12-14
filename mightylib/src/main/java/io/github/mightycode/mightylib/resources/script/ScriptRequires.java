@@ -17,6 +17,7 @@ final class ScriptRequires {
     private static final String SPAWN = "spawn";
     private static final String EFFECT = "effect";
     private static final String SET = "set";
+    private static final String FUNCTION = "function";
 
     private ScriptRequires() {}
 
@@ -161,7 +162,8 @@ final class ScriptRequires {
                     } else if (componentsLine == 0 && index - start == COMPONENTS.length()
                             && matches(start, COMPONENTS) && assigned()) {
                         componentsLine = line;
-                        componentsDepth = depth;
+                        // components = Base.components: no table here, the next one is not the declaration
+                        componentsDepth = assignedTableOrFunction() ? depth : -1;
                         componentsOpened = false;
                     } else if (index - start == SPAWN.length() && matches(start, SPAWN)) {
                         // entities.spawn(...) and self:spawn(...) alike
@@ -214,6 +216,24 @@ final class ScriptRequires {
             while (at(position) == ' ' || at(position) == '\t')
                 ++position;
             return at(position) == '=' && at(position + 1) != '=';
+        }
+
+        // A table or a function is assigned to the name just read; the reading goes on right after the name
+        private boolean assignedTableOrFunction() {
+            int savedIndex = index;
+            int savedLine = line;
+            try {
+                skipSpaces();
+                ++index;
+                skipSpaces();
+                if (at(index) == '{')
+                    return true;
+                return index + FUNCTION.length() <= source.length && matches(index, FUNCTION)
+                        && !IsNamePart(at(index + FUNCTION.length()));
+            } finally {
+                index = savedIndex;
+                line = savedLine;
+            }
         }
 
         // The plain string assigned to the name just read (set = "lever"), null for anything else; the reading goes on

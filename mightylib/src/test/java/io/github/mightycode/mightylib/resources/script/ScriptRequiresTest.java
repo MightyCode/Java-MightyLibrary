@@ -166,5 +166,10 @@ class ScriptRequiresTest {
                 + "end\n"
                 + "local later = { set = \"after/the/components\" }\n"));
         assertEquals(List.of(), sets("Door.components = { animation = { set = \"door_\" .. kind } }\n"));
+        // Components taken from another table: the next table is not the declaration
+        assertEquals(List.of(), sets("Door.components = Base.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+        assertEquals(List.of(), sets("Door.components = functionsOfDoors.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
     }
 }
