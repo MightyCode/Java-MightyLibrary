@@ -148,7 +148,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
      */
     public IScriptFunction function(String name) {
         Objects.requireNonNull(name, "name");
-        current();
+        newestVersion();
         if (disabled || self == null)
             return null;
         if (type.function(name) == null)
@@ -179,7 +179,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             throw new IllegalArgumentException(name + " is not a declared callback (registry.scripting().callback); "
                     + "declared: " + scripts.callbackNames() + ". Another function of the script is called by "
                     + "function(name)");
-        current();
+        newestVersion();
         if (disabled || self == null || !type.defines(callback))
             return null;
         IScriptFunction function = function(name);
@@ -432,7 +432,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void update(float seconds) {
-        current();
+        current(true);
         if (disabled)
             return;
         ++ticks;
@@ -454,7 +454,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void draw() {
-        current();
+        newestVersion();
         if (disabled || type.draw == null)
             return;
         service.setErrorContext(failureContext);
@@ -470,7 +470,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onSignal(String signal, Object value, Entity sender) {
-        current();
+        newestVersion();
         if (disabled || type.onSignal == null)
             return;
         if (!EntityScripts.IsScriptValue(value) && type.unreadableSignals.add(signal))
@@ -490,7 +490,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
-        current();
+        newestVersion();
         if (disabled || type.onAnimationEvent == null)
             return;
         service.setErrorContext(failureContext);
@@ -506,7 +506,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEnd(AnimationComponent component) {
-        current();
+        newestVersion();
         if (disabled || type.onAnimationEnd == null)
             return;
         String clip = component.animator().getCurrentName();
@@ -537,7 +537,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Objects.requireNonNull(method, "method");
         if (!(seconds >= 0) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("0 seconds or more, got " + seconds);
-        current();
+        newestVersion();
         if (disabled || self == null)
             return;
         if (type.function(method) == null)
@@ -765,7 +765,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         // The function of the current version of the script
         private IScriptFunction inner() {
-            current();
+            newestVersion();
             IScriptFunction inner = type.function(name);
             if (inner == null)
                 throw new IllegalStateException(context + ": the script no longer defines the function '" + name
@@ -809,11 +809,15 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The type brought to the version of its script before the entity runs it (EntityScripts.current): once the
-    // script is reloaded, the entity runs the new version with its table kept, after its reload step
-    private void current() {
-        current(true);
+    // script is reloaded, the entity runs the new version with its table kept. Its reload step waits for its next
+    // update (or awakening), out of the passes of the other callbacks
+    private void newestVersion() {
+        if (type != null)
+            scripts.current(type);
     }
 
+    // The same, then the reload step of the entity when its script took a new version since its last step (none
+    // when step is false: the entity leaves)
     private void current(boolean step) {
         if (type == null)
             return;

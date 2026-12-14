@@ -346,6 +346,18 @@ class ScriptReloadTest {
     }
 
     @Test
+    void aCallOfTheGameBeforeTheUpdateLeavesTheReloadStepToTheUpdate() throws Exception {
+        Entity mover = start();
+
+        reload(Second(TRACED));
+
+        assertFalse(has(mover, "trace"), "no onReload out of the update");
+        fixture.world.update(TICK);
+        assertEquals("ru", get(mover, "trace"));
+        assertRunning(mover);
+    }
+
+    @Test
     void aRestartOfAVersionRefusedDoesNotWaitForTheNextOne() throws Exception {
         Entity mover = start();
         fixture.scripts.restart(type().data);
