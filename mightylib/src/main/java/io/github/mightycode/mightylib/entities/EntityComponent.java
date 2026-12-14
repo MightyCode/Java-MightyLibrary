@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.combat.Hit;
+
 import java.util.regex.Pattern;
 
 /**
@@ -78,6 +80,22 @@ public abstract class EntityComponent {
      * entity (ERROR).
      */
     protected void onAnimationEnd(AnimationComponent component) {}
+
+    /**
+     * Called when a hitbox hits a hurtbox of its entity, before the {@link Entity#onHit} of the entity, in the order
+     * the components were added. An exception removes the entity (ERROR).
+     *
+     * @param hit the hit, reused: valid during the call only
+     */
+    protected void onHit(Hit hit) {}
+
+    /**
+     * Called when a hitbox of its entity hit another entity, before the {@link Entity#onHitLanded} of the entity, in
+     * the order the components were added. An exception removes the entity (ERROR).
+     *
+     * @param hit the hit, reused: valid during the call only
+     */
+    protected void onHitLanded(Hit hit) {}
 
     /**
      * Called once per {@link EntityWorld#update} while its entity is active, before the {@link Entity#update} of its

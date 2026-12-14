@@ -35,7 +35,9 @@ final class ExtensibleClasses {
             // Open to the projects, EXPERIMENTAL
             "io.github.mightycode.mightylib.physics.tweenings.Tweening",
             "io.github.mightycode.mightylib.entities.Entity",
-            "io.github.mightycode.mightylib.entities.EntityComponent"
+            "io.github.mightycode.mightylib.entities.EntityComponent",
+            "io.github.mightycode.mightylib.entities.combat.Hitbox",
+            "io.github.mightycode.mightylib.entities.combat.Hurtbox"
     );
 
     /*

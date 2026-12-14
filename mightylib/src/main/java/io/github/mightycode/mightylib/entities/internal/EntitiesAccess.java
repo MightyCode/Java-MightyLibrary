@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.entities.internal;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
@@ -49,8 +51,26 @@ public final class EntitiesAccess {
         void restart(Entity entity);
     }
 
+    /** What the combat of a world (entities.combat) asks of its world. */
+    public interface IWorldHits {
+        /**
+         * The onHit (landed false: the target) or onHitLanded (landed true: the attacker) of each attached component
+         * of the entity, in their order, then of the entity, while it stays in its world; a hook that throws removes
+         * the entity (ERROR). Called by the resolution of the world, during its pass.
+         */
+        void deliverHit(Entity entity, Hit hit, boolean landed);
+
+        /** The rank of the entity in its world: the order of its addition. */
+        long order(Entity entity);
+    }
+
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);
     private static final AccessSlot<IScriptReloads> SCRIPT_RELOADS = new AccessSlot<>(ScriptComponent.class);
+    private static final AccessSlot<IWorldHits> WORLD_HITS = new AccessSlot<>(EntityWorld.class);
+
+    public static IWorldHits worldHits() { return WORLD_HITS.get(); }
+
+    public static void setWorldHits(IWorldHits access) { WORLD_HITS.set(access); }
 
     public static IScriptSpawns scriptSpawns() { return SCRIPT_SPAWNS.get(); }
 

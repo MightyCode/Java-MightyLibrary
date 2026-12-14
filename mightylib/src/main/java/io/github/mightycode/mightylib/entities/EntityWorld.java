@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.combat.EntityCombat;
+import io.github.mightycode.mightylib.entities.combat.Hit;
+import io.github.mightycode.mightylib.entities.combat.internal.CombatAccess;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
@@ -83,6 +87,8 @@ public final class EntityWorld {
     private final OrderedIndex<EntityId> byId;
     private EntityFactories factories;
     private final EntitySignals signals;
+    // Made by combat(), null until then: no work for a world without boxes
+    private EntityCombat combat;
     private EntityStates states;
     private ArcadeWorld2D physics;
     // The types asked to the type queries, each with its entities in their order (subtypes included)
@@ -734,10 +740,38 @@ public final class EntityWorld {
         return signals;
     }
 
+    /**
+     * The combat of the world: the hitboxes and hurtboxes of its entities, whose hits it resolves at each
+     * {@link #update}; made at the first call (a hitbox or a hurtbox entering the world makes it).
+     */
+    public EntityCombat combat() {
+        if (combat == null)
+            combat = CombatAccess.combat().create(this);
+        return combat;
+    }
+
     // The hooks deliverHook calls
     private static final int HOOK_SIGNAL = 0;
     private static final int HOOK_ANIMATION_EVENT = 1;
     private static final int HOOK_ANIMATION_END = 2;
+    private static final int HOOK_HIT = 3;
+    private static final int HOOK_HIT_LANDED = 4;
+
+    static {
+        EntitiesAccess.setWorldHits(new EntitiesAccess.IWorldHits() {
+            @Override
+            public void deliverHit(Entity entity, Hit hit, boolean landed) {
+                EntityWorld world = entity.world();
+                if (world != null)
+                    world.deliverHook(entity, landed ? HOOK_HIT_LANDED : HOOK_HIT, null, hit, null, 0, null);
+            }
+
+            @Override
+            public long order(Entity entity) {
+                return entity.order();
+            }
+        });
+    }
 
     // A signal of the queue reaches its target (EntitySignals.deliver, during a pass)
     void deliver(Entity target, String signal, Object value, Entity sender) {
@@ -770,8 +804,12 @@ public final class EntityWorld {
                             component.onSignal(name, value, sender);
                         else if (hook == HOOK_ANIMATION_EVENT)
                             component.onAnimationEvent(name, frame, source);
-                        else
+                        else if (hook == HOOK_ANIMATION_END)
                             component.onAnimationEnd(source);
+                        else if (hook == HOOK_HIT)
+                            component.onHit((Hit) value);
+                        else
+                            component.onHitLanded((Hit) value);
                     } catch (RuntimeException e) {
                         fail(target, component + "." + HookName(hook, name), e);
                     }
@@ -787,8 +825,12 @@ public final class EntityWorld {
                 target.onSignal(name, value, sender);
             else if (hook == HOOK_ANIMATION_EVENT)
                 target.onAnimationEvent(name, frame, source);
-            else
+            else if (hook == HOOK_ANIMATION_END)
                 target.onAnimationEnd(source);
+            else if (hook == HOOK_HIT)
+                target.onHit((Hit) value);
+            else
+                target.onHitLanded((Hit) value);
         } catch (RuntimeException e) {
             fail(target, HookName(hook, name), e);
         }
@@ -800,8 +842,12 @@ public final class EntityWorld {
                 return "onSignal(" + name + ")";
             case HOOK_ANIMATION_EVENT:
                 return "onAnimationEvent(" + name + ")";
-            default:
+            case HOOK_ANIMATION_END:
                 return "onAnimationEnd";
+            case HOOK_HIT:
+                return "onHit";
+            default:
+                return "onHitLanded";
         }
     }
 
@@ -846,8 +892,8 @@ public final class EntityWorld {
 
     /**
      * Updates the active entities in the order they were added (each one: its components then
-     * {@link Entity#update}), applies the additions and removals asked meanwhile, then delivers the signals queued
-     * ({@link #signals()}) and applies the changes they asked. Always runs, whatever the clock: for a world moved by
+     * {@link Entity#update}), applies the additions and removals asked meanwhile, then resolves the hits of its combat
+     * ({@link #combat()}), delivers the signals queued ({@link #signals()}) and applies the changes they asked. Always runs, whatever the clock: for a world moved by
      * hand (tests, a fixed step of the game), {@link #update()} otherwise.
      *
      * @param seconds the duration of the tick
@@ -882,6 +928,8 @@ public final class EntityWorld {
 
         passing = true;
         try {
+            if (combat != null)
+                CombatAccess.combat().resolve(combat, seconds);
             signals.deliver();
         } finally {
             passing = false;

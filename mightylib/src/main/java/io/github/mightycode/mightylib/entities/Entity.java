@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
 
 import java.util.ArrayList;
@@ -25,6 +26,8 @@ import java.util.Objects;
  * <li>{@link #onSignal}: a signal delivered after the update of the world (its components first);</li>
  * <li>{@link #onAnimationEvent}, {@link #onAnimationEnd}: an event or the end of an animation of its
  * {@link AnimationComponent}, during the update of the component (its components first);</li>
+ * <li>{@link #onHit}, {@link #onHitLanded}: a hit received or given (the combat of its world, its components
+ * first);</li>
  * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
  * </ul>
  */
@@ -233,6 +236,28 @@ public class Entity {
      * default.
      */
     protected void onAnimationEnd(AnimationComponent component) {}
+
+    // Combat
+
+    /**
+     * Called when a {@link io.github.mightycode.mightylib.entities.combat.Hitbox} hits a
+     * {@link io.github.mightycode.mightylib.entities.combat.Hurtbox} of this entity (the combat of its world, after
+     * the update of the entities, before the signals), after the {@link EntityComponent#onHit} of its components; its
+     * knockback is already set and its invincibility started. It may emit signals, remove entities, freeze the time
+     * of the game. Nothing by default. Not the {@code onHit} of {@code IArcadeListener} (a body against an obstacle).
+     *
+     * @param hit the hit, reused: valid during the call only
+     */
+    protected void onHit(Hit hit) {}
+
+    /**
+     * Called when a {@link io.github.mightycode.mightylib.entities.combat.Hitbox} of this entity hit another
+     * entity, right after the {@link #onHit} of the target, after the {@link EntityComponent#onHitLanded} of its
+     * components. Nothing by default.
+     *
+     * @param hit the hit, reused: valid during the call only
+     */
+    protected void onHitLanded(Hit hit) {}
 
     // Signals
 
