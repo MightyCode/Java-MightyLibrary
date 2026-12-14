@@ -250,6 +250,8 @@ public final class LuaGenCom extends BaseCommand {
     }
 
     private CommandResult api(CommandContext context) {
+        if (context.has(LUALS) && context.has(JSON))
+            return CommandResult.error("lua api: --json or --luals, not both");
         ScriptApi api = new ScriptApi(modules.get(), entityApi.get());
         JSONObject data = api.toJson();
         int functions = 0;

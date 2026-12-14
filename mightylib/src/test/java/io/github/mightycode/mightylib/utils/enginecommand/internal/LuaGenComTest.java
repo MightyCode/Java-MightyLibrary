@@ -191,6 +191,14 @@ class LuaGenComTest {
     }
 
     @Test
+    void jsonAndLuaLsTogetherAreRefused() {
+        CommandResult result = apiCommands().execute("lua api --json --luals");
+        assertFalse(result.isSuccess());
+        assertTrue(result.getMessage().contains("not both"), result.getMessage());
+        assertFalse(Files.exists(folder.resolve(LuaGenCom.LUALS_FILE)));
+    }
+
+    @Test
     void anExpressionAnswersItsValues() {
         CommandResult result = run("lua eval 1 + 1");
         assertTrue(result.isSuccess(), result.getMessage());
