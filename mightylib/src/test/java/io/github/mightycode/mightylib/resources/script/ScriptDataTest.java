@@ -485,6 +485,26 @@ class ScriptDataTest {
 
     // ---- Unload, reload ----
 
+    @Test
+    void theSourceChangedIsTheTextOfTheFileAgainstItsReading() throws Exception {
+        script("lever", "return {}");
+        startAndLoad("lever");
+        assertFalse(data("lever").sourceChanged(), "just read");
+
+        script("lever", "return {}");
+        assertFalse(data("lever").sourceChanged(), "written again, the same text");
+
+        script("lever", "return {on = true}");
+        assertTrue(data("lever").sourceChanged());
+
+        resources.reload(data("lever"));
+        pumpUntil(() -> true);
+        assertFalse(data("lever").sourceChanged(), "read again");
+
+        Files.delete(folder.resolve("scripts/lever.lua"));
+        assertFalse(data("lever").sourceChanged(), "a file that cannot be read");
+    }
+
     // A script creates entities of another one, which creates entities of the first, and of itself: no script waits
     // for another, all are loaded without being listed, and unloaded once nothing else wants one of them
     @Test

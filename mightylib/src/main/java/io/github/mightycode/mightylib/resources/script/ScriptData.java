@@ -103,6 +103,8 @@ public final class ScriptData extends SingleSourceDataType {
         try {
             return Digest(resources().sources().readBytes(path())) != read;
         } catch (IOException e) {
+            Logger.Debug(Logger.CATEGORY_SCRIPTS, path() + ": cannot be read to compare with its version ("
+                    + e.getMessage() + ")");
             return false;
         }
     }
