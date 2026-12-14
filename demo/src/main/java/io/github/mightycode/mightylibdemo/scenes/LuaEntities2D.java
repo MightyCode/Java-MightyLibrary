@@ -25,6 +25,8 @@ import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
+import java.util.concurrent.CompletableFuture;
+
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
@@ -163,8 +165,10 @@ public class LuaEntities2D extends Scene {
 
     private void save() {
         PlayerData data = engine().playerData();
-        if (data != null)
-            states.save(data, SAVE_PATH);
+        if (data == null)
+            return;
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = states.save(data, SAVE_PATH);
     }
 
     private String describe() {

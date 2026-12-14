@@ -7,6 +7,7 @@ import org.json.JSONException;
 
 import java.io.IOException;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 // The state of the debug window of the tweaks (node chosen, folds, search, separator) in tweaks-window.json of the
 // player folder: read when the window opens, written at each change of that state (rare). Debug mode only: never read
@@ -53,6 +54,7 @@ final class TweakWindowState {
         if (text.equals(written))
             return;
         written = text;
-        playerData.write(PATH, text);
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = playerData.write(PATH, text);
     }
 }

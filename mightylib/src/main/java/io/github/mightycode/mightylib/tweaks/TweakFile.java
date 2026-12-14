@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Pattern;
 
 // The values changed by one engine in debug mode, kept in tweaks.txt of its player folder so that they can be reported
@@ -289,10 +290,8 @@ final class TweakFile {
 
     private void write() {
         String text = text();
-        if (text.isEmpty())
-            playerData.delete(PATH);
-        else
-            playerData.write(PATH, text);
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = text.isEmpty() ? playerData.delete(PATH) : playerData.write(PATH, text);
     }
 
     Engine engine() {
