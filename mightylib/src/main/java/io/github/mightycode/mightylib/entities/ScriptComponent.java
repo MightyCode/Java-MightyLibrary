@@ -15,7 +15,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,7 +73,9 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
     private GameCall gameCall;
-    private final Map<IScriptFunction, GameFunction> gameFunctions = new IdentityHashMap<>();
+    private final Map<String, GameFunction> gameFunctions = new HashMap<>();
+    // The version of the script (ScriptType.generation) the entity ran last
+    private int generation;
 
     // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
     static {
@@ -136,15 +138,15 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
      */
     public IScriptFunction function(String name) {
         Objects.requireNonNull(name, "name");
+        current();
         if (disabled || self == null)
             return null;
-        IScriptFunction function = type.data.function(name);
-        if (function == null)
+        if (type.function(name) == null)
             return null;
-        GameFunction made = gameFunctions.get(function);
+        GameFunction made = gameFunctions.get(name);
         if (made == null) {
-            made = new GameFunction(function);
-            gameFunctions.put(function, made);
+            made = new GameFunction(name);
+            gameFunctions.put(name, made);
         }
         return made;
     }
@@ -167,6 +169,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             throw new IllegalArgumentException(name + " is not a declared callback (registry.scripting().callback); "
                     + "declared: " + scripts.callbackNames() + ". Another function of the script is called by "
                     + "function(name)");
+        current();
         if (disabled || self == null || !type.defines(callback))
             return null;
         IScriptFunction function = function(name);
@@ -324,6 +327,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                     + "load the others before)";
 
         type = scripts.typeOf(data);
+        generation = type.generation;
         gameFunctions.clear();
         ++type.entities;
         counted = true;
@@ -375,6 +379,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAwake() {
+        current();
         if (disabled || type.init == null)
             return;
         initializing = true;
@@ -392,6 +397,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void update(float seconds) {
+        current();
         if (disabled)
             return;
         ++ticks;
@@ -413,6 +419,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void draw() {
+        current();
         if (disabled || type.draw == null)
             return;
         service.setErrorContext(failureContext);
@@ -428,6 +435,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onSignal(String signal, Object value, Entity sender) {
+        current();
         if (disabled || type.onSignal == null)
             return;
         if (!EntityScripts.IsScriptValue(value) && type.unreadableSignals.add(signal))
@@ -447,6 +455,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
+        current();
         if (disabled || type.onAnimationEvent == null)
             return;
         service.setErrorContext(failureContext);
@@ -462,6 +471,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEnd(AnimationComponent component) {
+        current();
         if (disabled || type.onAnimationEnd == null)
             return;
         String clip = component.animator().getCurrentName();
@@ -492,9 +502,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Objects.requireNonNull(method, "method");
         if (!(seconds >= 0) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("0 seconds or more, got " + seconds);
+        current();
         if (disabled || self == null)
             return;
-        if (type.data.function(method) == null)
+        if (type.function(method) == null)
             throw new IllegalArgumentException("the script defines no function '" + method + "'");
         int index = waitIndex(method);
         if (index < 0) {
@@ -554,7 +565,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             }
             String method = waitNames[index];
             removeWait(index);
-            IScriptFunction function = type.data.function(method);
+            IScriptFunction function = type.function(method);
             if (function == null)
                 continue;
             service.setErrorContext(failureContext);
@@ -577,6 +588,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onRemoved() {
+        current();
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
             scripts.enter(entity());
@@ -705,44 +717,66 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         }
     }
 
+    // Read by its name at each call: the function of the version of the script the entity runs
     private final class GameFunction implements IScriptFunction {
-        private final IScriptFunction inner;
+        private final String name;
 
-        GameFunction(IScriptFunction inner) {
-            this.inner = inner;
+        GameFunction(String name) {
+            this.name = name;
+        }
+
+        // The function of the current version of the script
+        private IScriptFunction inner() {
+            current();
+            IScriptFunction inner = type.function(name);
+            if (inner == null)
+                throw new IllegalStateException(context + ": the script no longer defines the function '" + name
+                        + "' (reloaded)");
+            return inner;
         }
 
         @Override
         public IScriptCall call() {
             if (gameCall == null)
                 gameCall = new GameCall();
-            return gameCall.begin(inner.call());
+            return gameCall.begin(inner().call());
         }
 
         @Override
         public boolean invoke() {
             scripts.enter(entity());
             try {
-                return inner.invoke();
+                return inner().invoke();
             } finally {
                 scripts.leave();
             }
         }
 
+        // Owned by the type of the script
         @Override
         public void release() {
-            inner.release();
+            // Nothing to release: the type releases its functions
         }
 
         @Override
         public boolean isReleased() {
-            return inner.isReleased();
+            IScriptFunction inner = type.function(name);
+            return inner == null || inner.isReleased();
         }
 
         @Override
         public IScriptFunction function(String name) {
-            return inner.function(name);
+            return inner().function(name);
         }
+    }
+
+    // The type brought to the version of its script before the entity runs it (EntityScripts.current): once the
+    // script is reloaded, the entity runs the new version with its table kept
+    private void current() {
+        if (type == null)
+            return;
+        scripts.current(type);
+        generation = type.generation;
     }
 
     // A callback failed: logged by the script service with the context, the script is disabled

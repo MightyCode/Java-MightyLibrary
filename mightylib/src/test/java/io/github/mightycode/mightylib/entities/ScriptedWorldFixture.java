@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
@@ -22,8 +23,10 @@ import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -45,6 +48,11 @@ final class ScriptedWorldFixture implements AutoCloseable {
     final EntityWorld world;
 
     ScriptedWorldFixture(String folder, Consumer<EngineRegistry> test) throws InterruptedException {
+        this(TestFiles.path(folder), test);
+    }
+
+    // The scripts of a folder written by the test (scripts/**), which it may change and reload (reload)
+    ScriptedWorldFixture(Path folder, Consumer<EngineRegistry> test) throws InterruptedException {
         Logger.AddListener(listener);
         MainThreadTestAccess.setCurrentAsMain();
         IPlugin engine = Plugin(Identifier.ENGINE_NAMESPACE,
@@ -53,12 +61,19 @@ final class ScriptedWorldFixture implements AutoCloseable {
         service = ScriptTestAccess.open(registrations.scriptModules().toArray(new HostModule[0]));
         scripts = new EntityScripts(service, EntityScriptsTest.Glue(), registrations.entityScripting());
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
-                .add(ResourceSources.GAME_OWNER, new FolderSource(TestFiles.path(folder))).build(),
+                .add(ResourceSources.GAME_OWNER, new FolderSource(folder)).build(),
                 List.of(new ScriptDataLoader(() -> service)), ResourceReaders.of(List.of()));
         resources.init();
         resources.load();
+        pumpUntil(() -> true);
+        world = new EntityWorld();
+        world.setScriptSource(new ScriptSource(resources, scripts));
+    }
+
+    // The resources processed until their loading ends and done is true
+    void pumpUntil(BooleanSupplier done) throws InterruptedException {
         long end = System.currentTimeMillis() + TIMEOUT_MILLISECONDS;
-        while (!resources.finishedCurrentLoading()) {
+        while (!resources.finishedCurrentLoading() || !done.getAsBoolean()) {
             if (System.currentTimeMillis() > end)
                 fail("Scripts still loading after " + TIMEOUT_MILLISECONDS + " ms");
             resources.process(2);
@@ -66,8 +81,17 @@ final class ScriptedWorldFixture implements AutoCloseable {
             Thread.sleep(1);
         }
         MainThreadTestAccess.processAll();
-        world = new EntityWorld();
-        world.setScriptSource(new ScriptSource(resources, scripts));
+    }
+
+    /**
+     * Reloads the script of this name (its file changed by the test before), until the reload ends: a new version,
+     * or the previous one kept (a file that cannot be read or run).
+     */
+    void reload(String script) throws InterruptedException {
+        ScriptData data = resources.getResource(ScriptData.class, script);
+        assertNotNull(data, script);
+        resources.reload(data);
+        pumpUntil(() -> true);
     }
 
     private static IPlugin Plugin(String namespace, Consumer<EngineRegistry> register) {

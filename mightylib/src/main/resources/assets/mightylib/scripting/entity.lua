@@ -20,8 +20,8 @@
 -- their types), given to Java field by field (declareValue) then made by its reader (declareComponent).
 local host = ...
 
-local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
-    setmetatable, type, tostring
+local error, pairs, next, rawget, rawset, setmetatable, getmetatable, type, tostring = error, pairs, next, rawget,
+    rawset, setmetatable, getmetatable, type, tostring
 local format, math_type, getinfo, intern, protect, guard = format, math_type, getinfo, intern, protect, guard
 local entity_handles, bridge_entities = entity_handles, bridge_entities
 local component_handles, bridge_components = component_handles, bridge_components
@@ -436,32 +436,56 @@ local function undeclared_callbacks(script)
     return found
 end
 
--- The type of the entities of a script (the table its file returns): what makes their metatables, the bits of its
--- callbacks, nothing and the warnings of the functions that look like callbacks; or nil, 0 and the message of a
--- field that has the name of a method or a field of the entities
-function glue.type(script, file)
+-- What a script (the table its file returns) gives its entities: the bits of its callbacks, nil and the warnings of
+-- the functions that look like callbacks, whether it declares components; or 0 and the message of a field that has
+-- the name of a method or a field of the entities
+local function check(script, file)
     if type(script) ~= "table" then
-        return nil, 0, format("%s: the script of an entity returns a table, not a %s", file, type(script)), nil
+        return 0, format("%s: the script of an entity returns a table, not a %s", file, type(script))
     end
     local mask = 0
     for key, value in pairs(script) do
         if RESERVED[key] ~= nil then
             if type(value) == "function" then
                 local info = getinfo(value, "S")
-                return nil, 0, format("%s:%d: the function '%s' has the name of %s", info.short_src,
-                    info.linedefined, key, reserved_name(key)), nil
+                return 0, format("%s:%d: the function '%s' has the name of %s", info.short_src,
+                    info.linedefined, key, reserved_name(key))
             end
-            return nil, 0, format("%s: the field '%s' has the name of %s", file, tostring(key), reserved_name(key)),
-                nil
+            return 0, format("%s: the field '%s' has the name of %s", file, tostring(key), reserved_name(key))
         end
         local bit = CALLBACKS[key]
         if bit ~= nil and type(value) == "function" then
             mask = mask | bit
         end
     end
-    -- The metatables of the entities of the script, by class id
-    return { script = script, metas = {} }, mask, nil, undeclared_callbacks(script),
-        rawget(script, "components") ~= nil
+    return mask, nil, undeclared_callbacks(script), rawget(script, "components") ~= nil
+end
+
+-- The type of the entities of a script (the table its file returns): what makes their metatables, the bits of its
+-- callbacks, nothing, the warnings of the functions that look like callbacks, whether it declares components and the
+-- script; or nil, 0 and the message of a field that has the name of a method or a field of the entities
+function glue.type(script, file)
+    local mask, failure, warnings, declares = check(script, file)
+    if failure ~= nil then
+        return nil, 0, failure, nil, false, nil
+    end
+    -- The metatables of the entities of the script and their prototypes, by class id
+    return { script = script, metas = {}, prototypes = {} }, mask, nil, warnings, declares, script
+end
+
+-- A new version of the script of a type: its entities find their methods in it from now on (the metatables stay,
+-- the fields of the entities too). The bits of its callbacks, nil, the warnings, whether it declares components and
+-- the script; or 0 and why the version is refused (the type keeps the previous one)
+function glue.rebind(script_type, script, file)
+    local mask, failure, warnings, declares = check(script, file)
+    if failure ~= nil then
+        return 0, failure, nil, false
+    end
+    script_type.script = script
+    for _, prototype in pairs(script_type.prototypes) do
+        getmetatable(prototype).__index = script
+    end
+    return mask, nil, warnings, declares, script
 end
 
 -- The metatable of the entities of a type of this class: the methods first (no field of the script has their
@@ -475,7 +499,9 @@ local function meta_of(script_type, class)
     for name, method in pairs(methods_of(class)) do
         prototype[name] = method
     end
+    -- Pointed to the next version of the script by glue.rebind
     setmetatable(prototype, { __index = script_type.script })
+    script_type.prototypes[class] = prototype
     local function index(self, key)
         if key == "props" then
             return props_by[self]

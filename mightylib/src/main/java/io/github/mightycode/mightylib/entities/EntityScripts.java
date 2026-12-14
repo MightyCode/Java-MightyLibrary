@@ -55,6 +55,7 @@ final class EntityScripts {
     private final ScriptHandles<EntityComponent> componentHandles = ScriptHandles.Components();
     private final IScriptRef glue;
     private final IScriptFunction typeFunction;
+    private final IScriptFunction rebindFunction;
     private final IScriptFunction propsFunction;
     private final IScriptFunction propFunction;
     private final IScriptFunction nestedFunction;
@@ -143,6 +144,7 @@ final class EntityScripts {
         service.attach(EntityScripts.class, this);
         try {
             typeFunction = required("type");
+            rebindFunction = required("rebind");
             propsFunction = required("props");
             propFunction = required("prop");
             nestedFunction = required("nested");
@@ -498,50 +500,73 @@ final class EntityScripts {
         // The script declares components for its entities
         final boolean declares;
 
+        // The table the script returned, a handle of the type (its functions are read from it); null when refused
+        final IScriptRef script;
+
         Type(IScriptRef meta, long callbacks, String failure, String warnings) {
-            this(meta, callbacks, failure, warnings, false);
+            this(meta, callbacks, failure, warnings, false, null);
         }
 
-        Type(IScriptRef meta, long callbacks, String failure, String warnings, boolean declares) {
+        Type(IScriptRef meta, long callbacks, String failure, String warnings, boolean declares, IScriptRef script) {
             this.meta = meta;
             this.callbacks = callbacks;
             this.failure = failure;
             this.warnings = warnings;
             this.declares = declares;
+            this.script = script;
         }
     }
 
     /**
      * The entities of one script: its type (metatable and callbacks, or why it is refused), made at its first entity
-     * and made again once its script is reloaded; the entities that use it, for the commands.
+     * and kept for the script, whatever its version: a new version of the script is rebound to it ({@link #current}),
+     * so that the entities keep their tables and find the new code. The entities that use it, for the commands.
      */
     final class ScriptType {
         final ScriptData data;
-        final int version;
-        final IScriptRef meta;
-        final long callbacks;
-        final String failure;
+        // The version of the data last read (taken or refused): -1 before the first
+        int version = -1;
+        // Increased at each new version taken after the first: an entity that saw another one has its reload step
+        int generation;
+        IScriptRef meta;
+        // The table of the version taken, a handle of the type: its functions are read from it, so that a version
+        // refused keeps the previous one alive
+        private IScriptRef script;
+        long callbacks;
+        String failure;
         // The script declares components for its entities (components)
-        final boolean declares;
-        final IScriptFunction init;
-        final IScriptFunction update;
-        final IScriptFunction draw;
-        final IScriptFunction onSignal;
-        final IScriptFunction onRemoved;
-        final IScriptFunction onAnimationEvent;
-        final IScriptFunction onAnimationEnd;
+        boolean declares;
+        IScriptFunction init;
+        IScriptFunction update;
+        IScriptFunction draw;
+        IScriptFunction onSignal;
+        IScriptFunction onRemoved;
+        IScriptFunction onAnimationEvent;
+        IScriptFunction onAnimationEnd;
+        // The functions of the version taken asked so far, null for one it does not define
+        private final Map<String, IScriptFunction> functions = new HashMap<>();
         // The names of the signals whose value a script could not receive (one WARNING each)
         final Set<String> unreadableSignals = new HashSet<>();
         int entities;
         int disabled;
 
-        ScriptType(ScriptData data, Type type) {
+        ScriptType(ScriptData data) {
             this.data = data;
-            version = data.getVersion();
-            meta = type.meta;
-            callbacks = type.callbacks;
-            failure = type.failure;
-            declares = type.declares;
+        }
+
+        // Takes a version read (or why it is refused): the functions of the previous one are released after
+        private void take(Type read) {
+            IScriptRef previous = script;
+            List<IScriptFunction> previousFunctions = new ArrayList<>(functions.values());
+            if (previous != null)
+                ++generation;
+            if (read.meta != null)
+                meta = read.meta;
+            script = read.script;
+            callbacks = read.callbacks;
+            failure = read.failure;
+            declares = read.declares;
+            functions.clear();
             init = callback("init");
             update = callback("update");
             draw = callback("draw");
@@ -549,11 +574,31 @@ final class EntityScripts {
             onRemoved = callback("onRemoved");
             onAnimationEvent = callback("onAnimationEvent");
             onAnimationEnd = callback("onAnimationEnd");
+            for (IScriptFunction function : previousFunctions) {
+                if (function != null)
+                    function.release();
+            }
+            if (previous != null)
+                previous.release();
+        }
+
+        /**
+         * A function of the version of the script the entities run, owned by the type (the same handle until the
+         * next version); null when it does not define it.
+         */
+        IScriptFunction function(String name) {
+            if (script == null)
+                return null;
+            if (functions.containsKey(name))
+                return functions.get(name);
+            IScriptFunction function = script.function(name);
+            functions.put(name, function);
+            return function;
         }
 
         // A callback of the engine the script defines; null for one it does not define, or that is not declared
         private IScriptFunction callback(String name) {
-            return defines(callbackIndex(name)) ? data.function(name) : null;
+            return defines(callbackIndex(name)) ? function(name) : null;
         }
 
         /** True when the script defines the callback of this index ({@link #callbackIndex}); false for -1. */
@@ -569,27 +614,52 @@ final class EntityScripts {
     // The types by script, in their order of creation
     private final Map<ScriptData, ScriptType> types = new LinkedHashMap<>();
 
-    /** The type of the entities of a script loaded, made at the first call and again after a reload of the script. */
+    /**
+     * The type of the entities of a script loaded, made at the first call and the same for the script afterwards,
+     * brought to its current version ({@link #current}).
+     */
     ScriptType typeOf(ScriptData data) {
         ScriptType type = types.get(data);
-        if (type != null && type.version == data.getVersion())
-            return type;
-        if (type != null && type.meta != null && !type.meta.isReleased())
-            type.meta.release();
-        IScriptRef value = data.value();
-        Type read = value == null ? new Type(null, 0, data.path() + ": the script has no value (no script runs)",
-                null) : type(value, data.path());
+        if (type == null) {
+            type = new ScriptType(data);
+            types.put(data, type);
+        }
+        current(type);
+        return type;
+    }
+
+    /**
+     * Brings a type to the version of its script, once the script was reloaded: its metatables find their methods in
+     * the new table, its callbacks are those of the new version. A version refused (a field with the name of a method
+     * of the entities) leaves the previous one in place, with a WARNING. Main thread.
+     *
+     * @return true when a new version was taken
+     */
+    boolean current(ScriptType type) {
+        int version = type.data.getVersion();
+        if (type.version == version)
+            return false;
+        type.version = version;
+        IScriptRef value = type.data.value();
+        String path = type.data.path();
+        Type read;
+        if (value == null)
+            read = new Type(null, 0, path + ": the script has no value (no script runs)", null);
+        else if (type.meta == null)
+            read = type(value, path);
+        else
+            read = rebind(type.meta, value, path);
         if (read.warnings != null) {
             for (String warning : read.warnings.split("\n"))
                 Logger.Warn(Logger.CATEGORY_SCRIPTS, warning);
         }
-        ScriptType made = new ScriptType(data, read);
-        if (type != null) {
-            made.entities = type.entities;
-            made.disabled = type.disabled;
+        if (read.failure != null && type.script != null && value != null) {
+            Logger.Warn(Logger.CATEGORY_SCRIPTS, read.failure + " (the new version is refused: the entities keep the "
+                    + "previous one)");
+            return false;
         }
-        types.put(data, made);
-        return made;
+        type.take(read);
+        return true;
     }
 
     /** The types made so far, in their order. */
@@ -600,7 +670,7 @@ final class EntityScripts {
     /** The type of the entities of the value a script file returns. */
     Type type(IScriptRef script, String file) {
         IScriptCall call = typeFunction.call().arg(script).arg(file);
-        if (!call.invoke(5))
+        if (!call.invoke(6))
             return new Type(null, 0, service.lastError(), null);
         if (call.isNone(0)) {
             String failure = call.string(2);
@@ -609,7 +679,19 @@ final class EntityScripts {
         long callbacks = call.integer(1);
         String warnings = call.isNone(3) ? null : call.string(3);
         boolean declares = call.bool(4);
-        return new Type(call.ref(0), callbacks, null, warnings, declares);
+        return new Type(call.ref(0), callbacks, null, warnings, declares, call.ref(5));
+    }
+
+    // A new version of the script of a type (glue.rebind): the type keeps its metatable (meta of the answer null)
+    private Type rebind(IScriptRef meta, IScriptRef script, String file) {
+        IScriptCall call = rebindFunction.call().arg(meta).arg(script).arg(file);
+        if (!call.invoke(5))
+            return new Type(null, 0, service.lastError(), null);
+        if (!call.isNone(1))
+            return new Type(null, 0, call.string(1), null);
+        long callbacks = call.integer(0);
+        String warnings = call.isNone(2) ? null : call.string(2);
+        return new Type(null, callbacks, null, warnings, call.bool(3), call.ref(4));
     }
 
     /** A new table of the values of self.props, filled by {@link #prop} and {@link #nested}; released by the caller. */
