@@ -1161,6 +1161,8 @@ public final class LuaScriptService implements IScriptService {
             checkThread();
             if (phase == CALL_DEAD) {
                 phase = CALL_OVER;
+                // The reason of the failure for the caller (a script of an entity disabled with it)
+                lastError = unusable;
                 Logger.Error(Logger.CATEGORY_SCRIPTS, unusable);
                 return false;
             }
@@ -1278,8 +1280,9 @@ public final class LuaScriptService implements IScriptService {
     private boolean invoke(Function function) {
         checkThread();
         if (lua == null || function.released) {
-            Logger.Error(Logger.CATEGORY_SCRIPTS, lua == null ? "A script function is called after the script service "
-                    + "was closed" : "A released script function is called");
+            lastError = lua == null ? "A script function is called after the script service was closed"
+                    : "A released script function is called";
+            Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
             return false;
         }
 

@@ -456,6 +456,7 @@ class ScriptFunctionsTest {
         List<LogEntry> errors = ErrorsOf(() -> assertFalse(fine.call().arg(1.0).arg("x").invoke(1)));
         assertEquals(1, errors.size());
         assertEquals("A released script function is called", errors.get(0).message());
+        assertEquals("A released script function is called", service.lastError(), "the reason for the caller");
 
         IScriptRef other = Load(service, "return {}");
         other.release();
