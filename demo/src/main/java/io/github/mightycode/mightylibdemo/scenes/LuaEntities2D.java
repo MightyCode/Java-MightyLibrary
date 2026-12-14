@@ -44,6 +44,7 @@ public class LuaEntities2D extends Scene {
     static final String SAVE_PATH = "luaEntities.json";
     // The objects of the levers in the map, pulled by the keys 1, 2, 3
     private static final int[] LEVERS = {1, 2, 5};
+    private static final int[] KEYS = {GLFW_KEY_1, GLFW_KEY_2, GLFW_KEY_3};
 
     private static final Color4f LEVER_OFF = new Color4f(0.45f, 0.5f, 0.65f, 1f);
     private static final Color4f LEVER_ON = new Color4f(1f, 0.85f, 0.25f, 1f);
@@ -119,9 +120,8 @@ public class LuaEntities2D extends Scene {
             sceneManager().setNewScene(new MenuScene(), new String[]{});
             return;
         }
-        int[] keys = {GLFW_KEY_1, GLFW_KEY_2, GLFW_KEY_3};
-        for (int i = 0; i < keys.length; ++i) {
-            if (keyboard.keyPressed(keys[i]))
+        for (int i = 0; i < KEYS.length; ++i) {
+            if (keyboard.keyPressed(KEYS[i]))
                 pull(LEVERS[i]);
         }
         if (keyboard.keyPressed(GLFW_KEY_R))
