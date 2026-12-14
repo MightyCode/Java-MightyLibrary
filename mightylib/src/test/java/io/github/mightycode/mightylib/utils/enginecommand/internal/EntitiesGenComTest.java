@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
@@ -191,5 +192,22 @@ class EntitiesGenComTest {
         assertEquals(1.5f, EntitiesGenCom.ParseValue("1.5"));
         assertEquals("NaN", EntitiesGenCom.ParseValue("NaN"));
         assertEquals("ana", EntitiesGenCom.ParseValue("ana"));
+    }
+
+    @Test
+    void theScriptOfAnEntityAndWhyItIsDisabled() {
+        Entity scripted = new Entity("scripted");
+        scripted.add(new ScriptComponent("mechanisms/lever"));
+        world.add(scripted);
+
+        CommandResult listed = run("entities list --name scripted");
+        assertTrue(listed.getMessage().contains(", script mechanisms/lever (disabled: "), listed.getMessage());
+        JSONObject script = listed.getData().getJSONArray("entities").getJSONObject(0).getJSONObject("script");
+        assertEquals("mechanisms/lever", script.getString("name"));
+        assertTrue(script.getBoolean("disabled"));
+        assertFalse(script.getString("failure").isEmpty());
+        assertTrue(run("entities list --name door").getData().getJSONArray("entities").getJSONObject(0)
+                .isNull("script"), "no script");
+        assertTrue(run("entities info scripted").getMessage().contains("ScriptComponent"));
     }
 }

@@ -22,6 +22,7 @@ public final class EngineRegistry {
     private final LifecycleSection lifecycle;
     private final EntitiesSection entities;
     private final ScriptingSection scripting;
+    private final MapResourcesSection mapResources;
 
     private EngineRegistry(Registrations registrations, String namespace, ClassLoader classLoader) {
         this.registrations = registrations;
@@ -35,6 +36,7 @@ public final class EngineRegistry {
         lifecycle = new LifecycleSection(registrations, namespace);
         entities = new EntitiesSection(registrations, this);
         scripting = new ScriptingSection(registrations, this);
+        mapResources = new MapResourcesSection(registrations, this);
     }
 
     /**
@@ -130,6 +132,12 @@ public final class EngineRegistry {
     public EntitiesSection entities() {
         registrations.checkOpen();
         return entities;
+    }
+
+    /** The properties of the map objects whose text names a resource, dependencies of their map. */
+    public MapResourcesSection mapResources() {
+        registrations.checkOpen();
+        return mapResources;
     }
 
     /** The functions of Java given to the scripts, by module. */

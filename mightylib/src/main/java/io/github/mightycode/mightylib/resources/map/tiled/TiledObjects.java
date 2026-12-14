@@ -4,8 +4,10 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -136,6 +138,25 @@ final class TiledObjects {
         }
     }
 
+    // The text of each property that names a resource (Resources.mapResourceProperties), class and template included:
+    // its resource is a dependency of the map; an empty text or an unknown name is left out (the game reports it)
+    private static void addResourceDependencies(MapProperties properties, Context context) {
+        MapResourceProperties named = context.resources.mapResourceProperties();
+        if (named.isEmpty())
+            return;
+        for (String property : named.properties()) {
+            if (properties.type(property) != EPropertyType.STRING)
+                continue;
+            String name = properties.getString(property, "");
+            if (name.isEmpty())
+                continue;
+            Class<? extends DataType> type = named.type(property);
+            if (!context.resources.isExistingResource(type, name))
+                continue;
+            context.reader.addDependency(context.resources.getResource(type, name));
+        }
+    }
+
     /**
      * The object of a file: its template first when it has one (the object writes only what it changes), its
      * properties completed by its class; null for a text object (not read, counted in the context).
@@ -163,13 +184,15 @@ final class TiledObjects {
         if (template != null)
             putProperties(properties, template.object, template.file, context.classes);
         putProperties(properties, json, context.file, context.classes);
+        MapProperties built = properties.build();
+        addResourceDependencies(built, context);
 
         MapObject.Builder object = MapObject.builder(id)
                 .name(merged.optString("name", ""))
                 .className(className)
                 .visible(merged.optBoolean("visible", true))
                 .rotation(TiledFormat.decimal(merged, "rotation", 0, context.file, what))
-                .properties(properties.build());
+                .properties(built);
 
         float x = TiledFormat.decimal(merged, "x", 0, context.file, what);
         float y = TiledFormat.decimal(merged, "y", 0, context.file, what);

@@ -382,4 +382,144 @@ class EntityWorldTest {
                 world.update(TICK);
         }, 2000);
     }
+    // A component that also writes its awake phase and its signals (the entity of a Recorder writes its own after)
+    static class AwakeComponent extends RecordingComponent {
+        Runnable onAwakeAction = () -> {};
+
+        AwakeComponent(String name, List<String> journal) {
+            super(name, journal);
+        }
+
+        @Override
+        protected void onAwake() {
+            journal.add(name + ".onAwake");
+            onAwakeAction.run();
+        }
+
+        @Override
+        protected void onSignal(String signal, Object value, Entity sender) {
+            journal.add(name + ".onSignal(" + signal + "," + value + ")");
+        }
+    }
+
+    static class SignalRecorder extends Recorder {
+        SignalRecorder(String name, List<String> journal) {
+            super(name, journal);
+        }
+
+        @Override
+        protected void onSignal(String signal, Object value, Entity sender) {
+            journal.add(name() + ".onSignal(" + signal + "," + value + ")");
+        }
+    }
+
+    @Test
+    void theComponentsAwakeBeforeTheirEntity() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        Recorder a = new Recorder("a", journal);
+        a.add(new AwakeComponent("a1", journal));
+        a.add(new AwakeComponent("a2", journal));
+        world.add(a);
+        assertEquals(List.of("a1.onAdded", "a2.onAdded", "a.onAdded", "a1.onAwake", "a2.onAwake", "a.onAwake"),
+                journal);
+    }
+
+    @Test
+    void aComponentAddedDuringTheAwakePhaseOrLaterIsAwokenOnce() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        Recorder a = new Recorder("a", journal);
+        AwakeComponent first = a.add(new AwakeComponent("a1", journal));
+        first.onAwakeAction = () -> a.add(new AwakeComponent("a2", journal));
+        world.add(a);
+        assertEquals(List.of("a1.onAdded", "a.onAdded", "a1.onAwake", "a2.onAdded", "a2.onAwake", "a.onAwake"),
+                journal);
+
+        journal.clear();
+        a.add(new AwakeComponent("a3", journal));
+        assertEquals(List.of("a3.onAdded", "a3.onAwake"), journal);
+
+        // Leaving and entering again: awoken again
+        journal.clear();
+        world.remove(a);
+        first.onAwakeAction = () -> {};
+        world.add(a);
+        assertEquals(List.of("a1.onAdded", "a2.onAdded", "a3.onAdded", "a.onAdded",
+                "a1.onAwake", "a2.onAwake", "a3.onAwake", "a.onAwake"), journal.subList(4, journal.size()));
+    }
+
+    @Test
+    void aComponentAddedDuringTheAdditionsAwakesWithTheOthers() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        Recorder a = new Recorder("a", journal) {
+            @Override
+            protected void onAdded(EntityWorld world) {
+                super.onAdded(world);
+                add(new AwakeComponent("late", journal));
+            }
+        };
+        a.add(new AwakeComponent("a1", journal));
+        world.add(a);
+        assertEquals(List.of("a1.onAdded", "a.onAdded", "late.onAdded", "a1.onAwake", "late.onAwake", "a.onAwake"),
+                journal);
+    }
+
+    @Test
+    void aComponentThatThrowsInOnAwakeRemovesItsEntity() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        Recorder a = new Recorder("a", journal);
+        a.add(new AwakeComponent("a1", journal)).onAwakeAction = () -> {
+            throw new IllegalStateException("broken");
+        };
+        a.add(new AwakeComponent("a2", journal));
+        world.add(a);
+        assertFalse(a.isInWorld());
+        assertFalse(journal.contains("a2.onAwake"));
+        assertFalse(journal.contains("a.onAwake"));
+        assertEquals(1, errors().size());
+        assertTrue(errors().get(0).contains("AwakeComponent.onAwake"), errors().get(0));
+    }
+
+    @Test
+    void theComponentsReceiveTheSignalsBeforeTheirEntity() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        SignalRecorder a = new SignalRecorder("a", journal);
+        a.add(new AwakeComponent("a1", journal));
+        a.add(new AwakeComponent("a2", journal));
+        world.add(a);
+        world.signals().subscribe("bell", a);
+        journal.clear();
+
+        world.signals().send(a, "ping", 3, null);
+        world.signals().publish("bell", true);
+        world.update(TICK);
+        assertEquals(List.of("a1.update", "a2.update", "a.update",
+                "a1.onSignal(ping,3)", "a2.onSignal(ping,3)", "a.onSignal(ping,3)",
+                "a1.onSignal(bell,true)", "a2.onSignal(bell,true)", "a.onSignal(bell,true)"), journal);
+    }
+
+    @Test
+    void aComponentThatThrowsInOnSignalRemovesItsEntity() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        SignalRecorder a = new SignalRecorder("a", journal);
+        a.add(new EntityComponent() {
+            @Override
+            protected void onSignal(String signal, Object value, Entity sender) {
+                throw new IllegalStateException("broken");
+            }
+        });
+        world.add(a);
+        journal.clear();
+        world.signals().send(a, "ping", null, null);
+        world.update(TICK);
+        assertFalse(a.isInWorld());
+        assertFalse(journal.contains("a.onSignal(ping,null)"));
+        assertEquals(1, errors().size());
+        assertTrue(errors().get(0).contains(".onSignal(ping)"), errors().get(0));
+    }
 }

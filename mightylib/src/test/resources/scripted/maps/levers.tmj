@@ -1,0 +1,254 @@
+{
+ "compressionlevel": -1,
+ "height": 4,
+ "width": 10,
+ "infinite": false,
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "tiledversion": "1.11.0",
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "map",
+ "version": "1.10",
+ "nextlayerid": 2,
+ "nextobjectid": 11,
+ "tilesets": [],
+ "layers": [
+  {
+   "id": 1,
+   "name": "Logic",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 1,
+     "name": "toggle",
+     "type": "Lever",
+     "x": 16,
+     "y": 16,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "mechanisms/lever"
+      },
+      {
+       "name": "Kind",
+       "type": "string",
+       "value": "toggle"
+      },
+      {
+       "name": "target",
+       "type": "object",
+       "value": 3
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "once",
+     "type": "Lever",
+     "x": 48,
+     "y": 16,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "mechanisms/lever"
+      },
+      {
+       "name": "Kind",
+       "type": "string",
+       "value": "once"
+      },
+      {
+       "name": "target",
+       "type": "object",
+       "value": 4
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "doorA",
+     "type": "Door",
+     "x": 80,
+     "y": 16,
+     "width": 16,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "mechanisms/door"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "doorB",
+     "type": "Door",
+     "x": 112,
+     "y": 16,
+     "width": 16,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "mechanisms/door"
+      }
+     ]
+    },
+    {
+     "id": 5,
+     "name": "syntax",
+     "type": "",
+     "x": 0,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "broken/syntax"
+      }
+     ]
+    },
+    {
+     "id": 6,
+     "name": "absent",
+     "type": "",
+     "x": 16,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "broken/absent"
+      }
+     ]
+    },
+    {
+     "id": 7,
+     "name": "crash",
+     "type": "",
+     "x": 32,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "broken/update"
+      }
+     ]
+    },
+    {
+     "id": 8,
+     "name": "clash",
+     "type": "",
+     "x": 48,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "broken/clash"
+      }
+     ]
+    },
+    {
+     "id": 9,
+     "name": "light",
+     "type": "Light",
+     "x": 64,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    },
+    {
+     "id": 10,
+     "name": "values",
+     "type": "",
+     "x": 80,
+     "y": 48,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "LuaScript",
+       "type": "string",
+       "value": "test/values"
+      },
+      {
+       "name": "Power",
+       "type": "int",
+       "value": 3
+      },
+      {
+       "name": "Speed",
+       "type": "float",
+       "value": 1.5
+      },
+      {
+       "name": "Lit",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "Tint",
+       "type": "color",
+       "value": "#ff102030"
+      },
+      {
+       "name": "light",
+       "type": "object",
+       "value": 9
+      },
+      {
+       "name": "door",
+       "type": "object",
+       "value": 3
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

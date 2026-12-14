@@ -101,6 +101,7 @@ public final class LuaScriptService implements IScriptService {
     private final int memory;
     private final int collect;
     private final int applyBudget;
+    private final int glue;
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
@@ -120,6 +121,8 @@ public final class LuaScriptService implements IScriptService {
     private int liveReferences;
     // The message of the last call that failed
     private String lastError;
+    // Written before the message of a call that fails (the entity of a script), null for none
+    private String errorContext;
 
     // Null: no script can be required
     private IRequire require;
@@ -163,19 +166,28 @@ public final class LuaScriptService implements IScriptService {
     }
 
     private static byte[] ReadPrelude(ResourceSources sources) {
+        return ReadEngineFile(sources, PRELUDE_PATH, "The prelude of the scripts");
+    }
+
+    /**
+     * A file of the source of the engine alone (a prelude, a glue): a source above (the game, a mod) cannot replace it.
+     *
+     * @param what the words that name the file in the message of the exception
+     * @throws IllegalStateException when the file is not in the source of the engine or cannot be read
+     */
+    public static byte[] ReadEngineFile(ResourceSources sources, String path, String what) {
         for (IResourceSource source : sources.sources()) {
-            if (!Identifier.ENGINE_NAMESPACE.equals(sources.owner(source)) || !source.exists(PRELUDE_PATH))
+            if (!Identifier.ENGINE_NAMESPACE.equals(sources.owner(source)) || !source.exists(path))
                 continue;
 
-            try (InputStream input = source.open(PRELUDE_PATH)) {
+            try (InputStream input = source.open(path)) {
                 return input.readAllBytes();
             } catch (IOException e) {
-                throw new IllegalStateException("The prelude of the scripts " + PRELUDE_PATH + " cannot be read", e);
+                throw new IllegalStateException(what + " " + path + " cannot be read", e);
             }
         }
 
-        throw new IllegalStateException("The prelude of the scripts " + PRELUDE_PATH
-                + " is not in the source of the engine");
+        throw new IllegalStateException(what + " " + path + " is not in the source of the engine");
     }
 
     // Package-private: the tests give the prelude and the modules themselves
@@ -230,6 +242,7 @@ public final class LuaScriptService implements IScriptService {
             memory = kernelFunction("memory");
             collect = kernelFunction("collect");
             applyBudget = kernelFunction("budget");
+            glue = kernelFunction("glue");
             for (HostModule module : this.modules)
                 install(created, module);
             created.setTop(0);
@@ -340,6 +353,58 @@ public final class LuaScriptService implements IScriptService {
         closeCall();
         ++liveReferences;
         return new Ref(this, reference);
+    }
+
+    /**
+     * Runs a glue of the engine (kernel.glue of the prelude): a Lua file that builds what the scripts see of a system
+     * of the engine, called with a table of these functions of Java (each at its name; never seen by a script, which
+     * calls them through the glue: their errors are at the line of the script that called the glue). Returns what the
+     * file returns, released by the caller.
+     *
+     * @param file the name of the file in the messages ({@code mightylib/scripting/entity.lua})
+     * @throws ScriptException when the file does not compile or fails
+     */
+    public IScriptRef loadGlue(String file, byte[] source, List<HostFunction> functions) {
+        Objects.requireNonNull(file, "file");
+        Objects.requireNonNull(source, "source");
+        checkUsable();
+
+        int call = openCall();
+        natives.luaJ_rawgeti(state, registry, glue);
+        lua.push(Direct(source, 0, source.length));
+        pushString("@" + file);
+        natives.lua_createtable(state, 0, functions.size());
+        for (HostFunction function : functions) {
+            Binding binding = new Binding(function, true, true);
+            lua.push((JFunction) caller -> hostCall(binding));
+            lua.setField(-2, function.name());
+        }
+        if (!protectedCall(call, 3, 1))
+            throw new ScriptException(lastError);
+        int reference = natives.luaL_ref(state, registry);
+        closeCall();
+        ++liveReferences;
+        return new Ref(this, reference);
+    }
+
+    /** The message of the last call of a script that failed, {@code null} before any. */
+    public String lastError() {
+        return lastError;
+    }
+
+    /**
+     * Written before the message of each call that fails from now on (an entity and its script), {@code null} for
+     * none; the caller sets it back afterwards.
+     */
+    public void setErrorContext(String context) {
+        errorContext = context;
+    }
+
+    private void logFailure() {
+        if (errorContext == null)
+            Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
+        else
+            Logger.Error(Logger.CATEGORY_SCRIPTS, errorContext + ": " + lastError);
     }
 
     @Override
@@ -1096,6 +1161,8 @@ public final class LuaScriptService implements IScriptService {
             checkThread();
             if (phase == CALL_DEAD) {
                 phase = CALL_OVER;
+                // The reason of the failure for the caller (a script of an entity disabled with it)
+                lastError = unusable;
                 Logger.Error(Logger.CATEGORY_SCRIPTS, unusable);
                 return false;
             }
@@ -1109,7 +1176,7 @@ public final class LuaScriptService implements IScriptService {
                 growStack(kept);
             if (!protectedCall(handlerIndex, arguments, kept)) {
                 dirty = false;
-                Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
+                logFailure();
                 return false;
             }
 
@@ -1196,7 +1263,7 @@ public final class LuaScriptService implements IScriptService {
         natives.luaJ_rawgeti(state, registry, value.reference);
         pushString(name);
         if (!protectedCall(call, 2, 1)) {
-            Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
+            logFailure();
             return null;
         }
         if (natives.lua_isfunction(state, -1) == 0) {
@@ -1213,15 +1280,16 @@ public final class LuaScriptService implements IScriptService {
     private boolean invoke(Function function) {
         checkThread();
         if (lua == null || function.released) {
-            Logger.Error(Logger.CATEGORY_SCRIPTS, lua == null ? "A script function is called after the script service "
-                    + "was closed" : "A released script function is called");
+            lastError = lua == null ? "A script function is called after the script service was closed"
+                    : "A released script function is called";
+            Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
             return false;
         }
 
         int call = openCall();
         natives.luaJ_rawgeti(state, registry, function.reference);
         if (!protectedCall(call, 0, 0)) {
-            Logger.Error(Logger.CATEGORY_SCRIPTS, lastError);
+            logFailure();
             return false;
         }
         // Without result nor pushed handler, the stack is already clean

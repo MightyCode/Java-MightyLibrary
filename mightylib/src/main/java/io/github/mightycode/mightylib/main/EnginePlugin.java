@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.color.ColorService;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -17,6 +18,7 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.LibraryLoaders;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scenes.SceneManager;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
@@ -74,6 +76,8 @@ final class EnginePlugin implements IPlugin {
         // The text formats of the engine for the maps: read once the game registers the optional loaders
         for (IResourceReader<?> reader : LibraryLoaders.readers())
             registry.resources().reader(reader);
+        // The script of a map object (ScriptComponent), loaded before its map
+        registry.mapResources().resource(ScriptComponent.PROPERTY, ScriptData.class);
         // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
         String engineFolder = config.getEngineResourcesFolder();
         if (engineFolder != null)

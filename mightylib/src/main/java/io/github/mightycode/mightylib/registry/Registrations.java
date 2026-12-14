@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
+import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scenes.ISceneManagerFactory;
@@ -45,6 +46,8 @@ public final class Registrations {
     final Replaceable<IInputManagerFactory> inputManagerFactory = new Replaceable<>("Input manager factory");
     final LifecycleHooks lifecycle = new LifecycleHooks();
     final Entries<String, IEntityFactory> entityFactories = new Entries<>("Entity factory of the class", name -> name);
+    final Entries<String, Class<? extends DataType>> mapResources =
+            new Entries<>("Resource of the map property", name -> name);
     final Entries<String, ScriptModuleEntry> scriptModules = new Entries<>("Script module", name -> name);
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
@@ -54,6 +57,7 @@ public final class Registrations {
     private InputRegistry inputRegistry;
     private SceneRegistry sceneRegistry;
     private EntityFactories entityFactorySet = EntityFactories.NONE;
+    private MapResourceProperties mapResourceSet = MapResourceProperties.NONE;
     private List<HostModule> hostModules = Collections.emptyList();
     private List<ServiceDeclaration<?>> serviceOrder = Collections.emptyList();
 
@@ -96,6 +100,11 @@ public final class Registrations {
         for (Map.Entry<String, IEntityFactory> entry : entityFactories.toMap().entrySet())
             factories.add(entry.getKey(), entry.getValue());
         entityFactorySet = factories.build();
+
+        MapResourceProperties.Builder resourceProperties = MapResourceProperties.builder();
+        for (Map.Entry<String, Class<? extends DataType>> entry : mapResources.toMap().entrySet())
+            resourceProperties.add(entry.getKey(), entry.getValue());
+        mapResourceSet = resourceProperties.build();
 
         List<HostModule> modules = new ArrayList<>();
         for (ScriptModuleEntry module : scriptModules.values())
@@ -215,6 +224,11 @@ public final class Registrations {
     /** The entity factories of every plugin by class name, frozen; none before the freeze. */
     public EntityFactories entityFactories() {
         return entityFactorySet;
+    }
+
+    /** The properties of the map objects that name a resource, of every plugin, frozen; none before the freeze. */
+    public MapResourceProperties mapResources() {
+        return mapResourceSet;
     }
 
     /** The functions of Java of every plugin for the scripts, by module, frozen; none before the freeze. */

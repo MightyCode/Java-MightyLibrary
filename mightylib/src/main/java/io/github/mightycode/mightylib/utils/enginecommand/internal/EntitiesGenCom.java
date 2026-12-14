@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityState;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -357,7 +358,15 @@ public final class EntitiesGenCom extends BaseCommand {
     private static String Line(Entity entity) {
         return entity + " at " + Box(entity.x(), entity.y(), entity.width(), entity.height()) + ", layer "
                 + entity.layer() + (entity.depth() != 0 ? ", depth " + entity.depth() : "")
-                + (entity.isActive() ? "" : ", inactive");
+                + (entity.isActive() ? "" : ", inactive") + ScriptLine(entity);
+    }
+
+    // ", script <name>", with the reason when it is disabled; empty without script
+    private static String ScriptLine(Entity entity) {
+        ScriptComponent script = entity.component(ScriptComponent.class);
+        if (script == null)
+            return "";
+        return ", script " + script.script() + (script.isDisabled() ? " (disabled: " + script.failure() + ")" : "");
     }
 
     private static String Box(float x, float y, float width, float height) {
@@ -374,7 +383,16 @@ public final class EntitiesGenCom extends BaseCommand {
                 .put("group", entity.group() == null ? JSONObject.NULL : entity.group().name())
                 .put("x", entity.x()).put("y", entity.y()).put("width", entity.width()).put("height", entity.height())
                 .put("layer", entity.layer()).put("depth", entity.depth()).put("active", entity.isActive())
-                .put("alwaysActive", entity.isAlwaysActive());
+                .put("alwaysActive", entity.isAlwaysActive()).put("script", ScriptJson(entity));
+    }
+
+    // The script of the entity: its name, disabled and why; null without script
+    private static Object ScriptJson(Entity entity) {
+        ScriptComponent script = entity.component(ScriptComponent.class);
+        if (script == null)
+            return JSONObject.NULL;
+        return new JSONObject().put("name", script.script()).put("disabled", script.isDisabled())
+                .put("failure", script.failure() == null ? JSONObject.NULL : script.failure());
     }
 
     private static JSONObject StateJson(EntityState state) {

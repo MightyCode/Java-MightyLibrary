@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.resources;
 import io.github.mightycode.mightylib.resources.internal.BatchResources;
 import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
+import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.sounds.ISoundBuffers;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -186,6 +187,19 @@ public final class Resources {
 
     IGLElementSink glElementSink() {
         return glElementSink;
+    }
+
+    // The properties of the map objects that name a resource (EngineRegistry.mapResources), given by the engine
+    private volatile MapResourceProperties mapResourceProperties = MapResourceProperties.NONE;
+
+    /** The properties of the map objects whose text names a resource: the readers of the maps declare them. */
+    public void setMapResourceProperties(MapResourceProperties properties) {
+        mapResourceProperties = Objects.requireNonNull(properties, "properties");
+    }
+
+    /** The properties of the map objects whose text names a resource; none by default. Any thread. */
+    public MapResourceProperties mapResourceProperties() {
+        return mapResourceProperties;
     }
 
     // Where the sounds keep their samples: the sound service, given by the engine; none in tests

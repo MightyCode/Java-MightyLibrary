@@ -352,6 +352,10 @@ public final class EntityWorld {
         }
         entity.dropCarrying();
         signals.left(entity);
+        entity.setAwake(false);
+        // Its table in the scripts is no longer its (a script that kept it reads "entity removed")
+        if (entity.scripts() != null)
+            entity.scripts().release(entity);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
     }
@@ -374,11 +378,7 @@ public final class EntityWorld {
                 Entity entity = batch.get(i);
                 if (entity.place() != Entity.ADDED)
                     continue;
-                try {
-                    entity.onAwake();
-                } catch (RuntimeException e) {
-                    fail(entity, "onAwake", e);
-                }
+                awake(entity);
             }
         } finally {
             passing = false;
@@ -408,14 +408,50 @@ public final class EntityWorld {
         }
     }
 
-    // A component starts to live in the world (Entity.add on an entity in it, or its entity entering it)
+    // The awake phase of an entity: its components not awoken yet (added meanwhile included), then the entity
+    private void awake(Entity entity) {
+        entity.setAwake(true);
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            for (int i = 0; i < components.size() && entity.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (component.isAttached() && !component.isAwoken())
+                    awake(entity, component);
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        if (entity.place() != Entity.ADDED)
+            return;
+        try {
+            entity.onAwake();
+        } catch (RuntimeException e) {
+            fail(entity, "onAwake", e);
+        }
+    }
+
+    private void awake(Entity entity, EntityComponent component) {
+        component.setAwoken(true);
+        try {
+            component.onAwake();
+        } catch (RuntimeException e) {
+            fail(entity, component + ".onAwake", e);
+        }
+    }
+
+    // A component starts to live in the world (Entity.add on an entity in it, or its entity entering it); awoken at
+    // once when its entity already is
     void attach(Entity entity, EntityComponent component) {
         component.setAttached(true);
         try {
             component.onAdded(entity);
         } catch (RuntimeException e) {
             fail(entity, component + ".onAdded", e);
+            return;
         }
+        if (entity.isAwake() && entity.place() == Entity.ADDED && component.isAttached() && !component.isAwoken())
+            awake(entity, component);
     }
 
     // A component taken out of an entity in the world
@@ -425,6 +461,7 @@ public final class EntityWorld {
 
     private static void detachComponent(Entity entity, EntityComponent component) {
         component.setAttached(false);
+        component.setAwoken(false);
         try {
             component.onRemoved();
         } catch (RuntimeException e) {
@@ -474,7 +511,10 @@ public final class EntityWorld {
     /**
      * Makes the entities of a map, at an offset in the world: for each object of each object layer (in the order of
      * the layers, then of the objects) whose class has a factory ({@link #factories()}), the entity of the factory,
-     * with the identifier {@code name#objectId} and the layer of the index of its object layer. The links of each
+     * with the identifier {@code name#objectId} and the layer of the index of its object layer. An object whose
+     * property {@link ScriptComponent#PROPERTY} names a script gets its {@link ScriptComponent}: added after its
+     * factory unless the factory added one, on an entity named after the object when its class has no factory.
+     * The links of each
      * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
      * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. An object whose entity
      * was removed for good ({@link EntityState#isRemovedForGood()} in {@link #states()}) is skipped. A factory that
@@ -500,11 +540,15 @@ public final class EntityWorld {
             ObjectLayer layer = (ObjectLayer) layers.get(layerIndex);
             for (MapObject object : layer.objects()) {
                 IEntityFactory factory = factories.get(object.className());
-                if (factory == null || states.isRemovedForGood(new EntityId(name, object.id())))
+                String script = ScriptComponent.ScriptOf(object.properties());
+                if ((factory == null && script.isEmpty()) || states.isRemovedForGood(new EntityId(name, object.id())))
                     continue;
-                Entity entity = create(factory, object, layer, layerIndex, context);
+                Entity entity = create(factory != null ? factory : SCRIPTED, object, layer, layerIndex, context);
                 if (entity == null)
                     continue;
+                // The script of the object, after its factory unless the factory added one
+                if (!script.isEmpty() && entity.component(ScriptComponent.class) == null)
+                    entity.add(new ScriptComponent(script, object.properties()));
                 entity.setId(new EntityId(name, object.id()));
                 entity.setLayer(layerIndex);
                 entity.setGroup(group);
@@ -539,6 +583,21 @@ public final class EntityWorld {
         if (!passing)
             applyChanges();
         return group;
+    }
+
+    // The factory of an object of a class without factory that names a script: an entity named after its object
+    private static final IEntityFactory SCRIPTED = (object, context) ->
+            context.place(object.name().isEmpty() ? new Entity() : new Entity(object.name()));
+
+    // Where the scripts of the entities come from: the engine of the thread when null (a test sets its own)
+    private ScriptSource scriptSource;
+
+    final ScriptSource scriptSource() {
+        return scriptSource;
+    }
+
+    final void setScriptSource(ScriptSource source) {
+        scriptSource = source;
     }
 
     private static Entity create(IEntityFactory factory, MapObject object, ObjectLayer layer, int layerIndex,
@@ -593,6 +652,26 @@ public final class EntityWorld {
     void deliver(Entity target, String signal, Object value, Entity sender) {
         if (target.world() != this || target.place() != Entity.ADDED)
             return;
+        List<EntityComponent> components = target.componentList();
+        if (!components.isEmpty()) {
+            target.beginComponentPass();
+            try {
+                for (int i = 0; i < components.size() && target.place() == Entity.ADDED; ++i) {
+                    EntityComponent component = components.get(i);
+                    if (!component.isAttached())
+                        continue;
+                    try {
+                        component.onSignal(signal, value, sender);
+                    } catch (RuntimeException e) {
+                        fail(target, component + ".onSignal(" + signal + ")", e);
+                    }
+                }
+            } finally {
+                target.endComponentPass();
+            }
+            if (target.place() != Entity.ADDED)
+                return;
+        }
         try {
             target.onSignal(signal, value, sender);
         } catch (RuntimeException e) {
