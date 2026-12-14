@@ -42,6 +42,19 @@ public final class MainAccess {
         // (none when null), until the returned Runnable is run. One GLFW callback serves every engine of the process
         Runnable subscribeGamepadConnections(Engine engine, IGamepadConnectionListener listener);
 
+        // SDL of the process for the gamepads of the engine (initialized by the first one, quit after the last), its
+        // events given to the listener with the engine activated until the returned Runnable is run; null when SDL
+        // cannot start (natives missing, SDL_Init failed: the reason is logged). GLFW thread only
+        // throws IllegalStateException on another thread than the one of SDL
+        Runnable subscribeSdlGamepads(Engine engine, ISdlGamepadListener listener);
+
+        // A window of the engine has the focus, or its real devices are ignored (test kit): the gamepads rumble
+        boolean hasFocusedWindow(Engine engine);
+
+        // Reads the gamepad events of SDL and gives them to every listener (each engine reading its gamepads asks);
+        // nothing when SDL is not started
+        void pumpSdlGamepads();
+
         // The engines of the process from the start of their setup to the end of their shutdown, in their order of start
         List<Engine> engines();
 
@@ -86,6 +99,21 @@ public final class MainAccess {
     // A gamepad connected or disconnected (GLFW joystick id)
     public interface IGamepadConnectionListener {
         void changed(int joystickId, boolean connected);
+    }
+
+    // The gamepad events of SDL, by SDL instance id (SDL_JoystickID)
+    public interface ISdlGamepadListener {
+        // A device with a gamepad mapping (SDL_EVENT_GAMEPAD_ADDED), or one added since as a joystick
+        void gamepadAdded(int instanceId);
+
+        // A joystick, with or without gamepad mapping (SDL_EVENT_JOYSTICK_ADDED, before the gamepad event)
+        void joystickAdded(int instanceId);
+
+        void removed(int instanceId);
+
+        // A sample of a sensor (SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL), time of the sample in nanoseconds; given without
+        // activating the engine (hundreds per second): only stored by the listener
+        void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z);
     }
 
     public interface IWindowAccess {

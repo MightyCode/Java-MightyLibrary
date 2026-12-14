@@ -30,12 +30,12 @@ class InputFocusTest {
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[]{
-                new ActionInput(GAME, new InputGamepadButton(GLFW_GAMEPAD_BUTTON_A)),
-                new ActionInput(ENGINE, new InputGamepadButton(GLFW_GAMEPAD_BUTTON_A)),
+                new ActionInput(GAME, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
+                new ActionInput(ENGINE, new InputGamepadButton(Gamepad.BUTTON_SOUTH)),
         });
         focus = inputManager.focus();
 
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = true;
         gamepads.updateInputs();
     }
 
@@ -154,9 +154,9 @@ class InputFocusTest {
     void newPressAfterTheChangeIsSeen() {
         focus.request("owner");
         focus.release("owner");
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = false;
         nextTick();
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = true;
         nextTick();
 
         assertTrue(inputManager.inputPressed(GAME));
@@ -164,7 +164,7 @@ class InputFocusTest {
 
     @Test
     void releaseOfTheTickIsDroppedToo() {
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = false;
         nextTick();
         assertTrue(inputManager.inputReleased(GAME));
 
@@ -175,7 +175,7 @@ class InputFocusTest {
 
     @Test
     void simulatedGameActionsAreHiddenWhileTheFocusIsHeld() {
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = false;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = false;
         gamepads.updateInputs();
         inputManager.simulatePress(GAME, 2);
         inputManager.updateActionSimulation();

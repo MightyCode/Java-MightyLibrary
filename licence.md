@@ -17,7 +17,7 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 
 | Composant | Version | Licence | Rôle | Obligation |
 |---|---|---|---|---|
-| LWJGL (core, glfw, opengl, openal, stb, assimp) | 3.3.6 | BSD-3-Clause | fenêtre, GL, son, décodage ogg, modèles | garder l'avis de copyright et la licence |
+| LWJGL (core, glfw, opengl, openal, stb, assimp, sdl) | 3.4.3 | BSD-3-Clause | fenêtre, GL, son, décodage ogg, modèles, manettes | garder l'avis de copyright et la licence |
 | JOML | 1.10.3 | MIT | mathématiques 3D | garder l'avis |
 | org.json | 20260719 | Domaine public (selon le `pom.xml`) | JSON | aucune ; pas la vieille licence « Good, not Evil » de json.org |
 | opensimplex (`com.raylabz`) | 1.0.3 | Apache 2.0 | bruit | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
@@ -38,7 +38,7 @@ JavaMP3 (MIT) avait été essayé à sa place : il plante sur un mp3 dont la der
 Le plus simple : ne pas utiliser `jar-with-dependencies` pour un jeu payant, ou remplacer le décodeur mp3 (il suffit d'écrire un autre `SoundDecoder`).
 
 ### Remarque sur les versions
-Les `pom.xml` présents dans le dépôt Maven local pour LWJGL sont en 3.3.2 alors que le projet utilise la 3.3.6 : la licence (BSD-3-Clause) est la même d'une version à l'autre.
+La licence de LWJGL (BSD-3-Clause) est la même d'une version à l'autre (le dépôt Maven local garde aussi des `pom.xml` de la 3.3.2 et de la 3.3.6).
 
 ## Bibliothèques natives livrées par LWJGL
 
@@ -47,7 +47,8 @@ Les jars `natives-windows` / `natives-linux` embarquent des bibliothèques C :
 | Composant | Licence | Remarque |
 |---|---|---|
 | OpenAL Soft (`OpenAL.dll`) | **LGPL 2** | Seule composante copyleft. Chargée dynamiquement (DLL séparée dans le jar, extraite à l'exécution) : l'utilisateur peut la remplacer, ce que la LGPL demande. Il faut mentionner OpenAL Soft et sa licence et ne pas empêcher le remplacement de la DLL (ne pas la fusionner dans l'exécutable). |
-| GLFW | zlib | avis non obligatoire dans un binaire, souhaitable |
+| GLFW (3.5) | zlib | avis non obligatoire dans un binaire, souhaitable |
+| SDL3 (`SDL3.dll`, jar `lwjgl-sdl` `natives-windows` : 1,2 Mo, DLL extraite 3 Mo) | zlib | manettes seulement ; avis non obligatoire dans un binaire, souhaitable |
 | Assimp | BSD-3-Clause | garder l'avis |
 | stb (stb_image, stb_vorbis…) | domaine public ou MIT | aucune obligation |
 | LWJGL (jemalloc, libffi…) | BSD-2 / MIT | à confirmer sur https://www.lwjgl.org/license |

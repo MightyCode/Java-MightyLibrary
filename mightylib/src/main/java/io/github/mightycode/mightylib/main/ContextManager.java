@@ -19,6 +19,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
+import static org.lwjgl.glfw.GLFW.GLFW_FOCUSED;
+import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
+import static org.lwjgl.glfw.GLFW.glfwGetWindowAttrib;
+
 /**
  * The contexts of the engine, the gamepads they share and the hidden OpenGL context that all their windows share
  * their objects with.
@@ -226,6 +230,18 @@ public final class ContextManager {
     }
 
     // ---- Run by the engine ----
+
+    // A window of the engine has the focus of the system (the gamepads stop rumbling without it)
+    boolean hasFocusedWindow() {
+        for (Context context : contexts) {
+            for (WindowContext window : context.getWindows()) {
+                long id = window.getWindow().getInfo().getWindowId();
+                if (id != 0 && glfwGetWindowAttrib(id, GLFW_FOCUSED) == GLFW_TRUE)
+                    return true;
+            }
+        }
+        return false;
+    }
 
     // At the start of a tick: gamepads, then the inputs of all the windows, the "pressed" states of the tick renewed
     void updateInputs() {

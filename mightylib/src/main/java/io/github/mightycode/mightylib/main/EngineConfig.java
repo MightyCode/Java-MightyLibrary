@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.inputs.EGamepadBackend;
 import io.github.mightycode.mightylib.inputs.text.CommandLineEditor;
 import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
@@ -68,6 +69,7 @@ public final class EngineConfig {
     private ResourceWatcher.Mode watchResources;
     private long watchResourcesInterval = ResourceWatcher.DEFAULT_INTERVAL_MS;
     private boolean openGLErrorCheck;
+    private EGamepadBackend gamepadBackend = EGamepadBackend.SDL;
     private ERenderColorSpace colorSpace = ERenderColorSpace.GAMMA;
     private EBatch2DMode batch2DMode = EBatch2DMode.ORPHAN;
     private boolean debugDraw = true;
@@ -355,6 +357,8 @@ public final class EngineConfig {
     public static final String SOUND_PROPERTY = "mightylib.sound";
     // off: no script state, whatever plugin provides the scripts (see isScriptingOff)
     public static final String SCRIPTING_PROPERTY = "mightylib.scripting";
+    // sdl, glfw or none: what reads the real gamepads, over setGamepadBackend (see getGamepadBackend)
+    public static final String GAMEPADS_PROPERTY = "mightylib.gamepads";
 
     // Check OpenGL errors after each call (glGetError): helps to locate an error, but slows down rendering
     public EngineConfig setOpenGLErrorCheck(boolean openGLErrorCheck) {
@@ -876,6 +880,32 @@ public final class EngineConfig {
 
         Logger.Warn(Logger.CATEGORY_CONFIG, SOUND_PROPERTY + " : unknown value ->" + property + "<-, expected silent");
         return false;
+    }
+
+    /**
+     * What reads the real gamepads: SDL by default (rumble, sensors, LEDs, labels), GLFW (buttons and axes only), or
+     * none. The launch option {@code -Dmightylib.gamepads=sdl|glfw|none} wins over it.
+     */
+    public EngineConfig setGamepadBackend(EGamepadBackend backend) {
+        this.gamepadBackend = Objects.requireNonNull(backend, "backend");
+        return this;
+    }
+
+    // The launch option -Dmightylib.gamepads when valid, else setGamepadBackend; another value is ignored, with a line
+    // in the log
+    public EGamepadBackend getGamepadBackend() {
+        String property = System.getProperty(GAMEPADS_PROPERTY);
+        if (property == null)
+            return gamepadBackend;
+
+        for (EGamepadBackend backend : EGamepadBackend.values()) {
+            if (backend.name().equalsIgnoreCase(property.trim()))
+                return backend;
+        }
+
+        Logger.Warn(Logger.CATEGORY_CONFIG, GAMEPADS_PROPERTY + " : unknown value ->" + property
+                + "<-, expected sdl, glfw or none");
+        return gamepadBackend;
     }
 
     // Launch option -Dmightylib.scripting=off: no script runs; another value is ignored, with a line in the log

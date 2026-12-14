@@ -77,6 +77,7 @@ module io.github.mightycode.mightylib {
     requires org.lwjgl.assimp;
     requires org.lwjgl.openal;
     requires org.lwjgl.opengl;
+    requires org.lwjgl.sdl;
     requires org.lwjgl.stb;
     // Automatic modules, named after their jar (no module name of their own): see docs/later.md
     requires jlayer;

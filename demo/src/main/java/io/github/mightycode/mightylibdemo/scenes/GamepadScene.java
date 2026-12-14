@@ -13,7 +13,6 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
-import static org.lwjgl.glfw.GLFW.*;
 
 /**
  * One square per player (up to 4) : left stick moves it, right stick moves it faster, right trigger makes it
@@ -80,13 +79,13 @@ public class GamepadScene extends Scene {
             positions[player].x = Math.max(0, Math.min(size.x, positions[player].x));
             positions[player].y = Math.max(0, Math.min(size.y, positions[player].y));
 
-            float scale = 1 + 2 * gamepad.getAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            float scale = 1 + 2 * gamepad.getAxis(Gamepad.AXIS_RIGHT_TRIGGER);
             squares[player].setSizePix(SIZE * scale, SIZE * scale);
             squares[player].setPosition(new Vector2f(positions[player]).sub(SIZE * scale / 2, SIZE * scale / 2));
 
-            if (gamepad.buttonPressed(GLFW_GAMEPAD_BUTTON_A))
+            if (gamepad.buttonPressed(Gamepad.BUTTON_SOUTH))
                 squares[player].setColorMode(ColorList.White());
-            else if (gamepad.buttonReleased(GLFW_GAMEPAD_BUTTON_A))
+            else if (gamepad.buttonReleased(Gamepad.BUTTON_SOUTH))
                 squares[player].setColorMode(colors[player]);
         }
 

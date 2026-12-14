@@ -494,6 +494,21 @@ public final class Engine implements IView {
         }
 
         @Override
+        public Runnable subscribeSdlGamepads(Engine engine, MainAccess.ISdlGamepadListener listener) {
+            return SdlProcess.PROCESS.subscribe(engine, listener);
+        }
+
+        @Override
+        public boolean hasFocusedWindow(Engine engine) {
+            return engine.realDevicesIgnored || engine.contexts.hasFocusedWindow();
+        }
+
+        @Override
+        public void pumpSdlGamepads() {
+            SdlProcess.PROCESS.pump();
+        }
+
+        @Override
         public void runBound(Engine engine, Runnable task) {
             try (ThreadBinding ignored = bind(engine)) {
                 task.run();

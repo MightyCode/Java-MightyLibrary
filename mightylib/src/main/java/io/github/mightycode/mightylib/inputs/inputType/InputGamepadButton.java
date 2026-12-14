@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 
 /**
- * A gamepad button (GLFW_GAMEPAD_BUTTON_...) of a player, or of any gamepad (GamepadManager.ANY_PLAYER).
+ * A gamepad button ({@code Gamepad.BUTTON_...}) of a player, or of any gamepad (GamepadManager.ANY_PLAYER).
  */
 public final class InputGamepadButton implements IAction {
     private final int button;

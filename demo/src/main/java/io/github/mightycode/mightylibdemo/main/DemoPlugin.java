@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.main;
 import static org.lwjgl.glfw.GLFW.*;
 
 import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRulesLoader;
+import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.inputType.AxisBinding;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
@@ -151,43 +152,43 @@ public class DemoPlugin implements IPlugin {
         registry.inputs()
                 .action(ActionId.ESCAPE, new InputOr(
                         new InputSimple(GLFW_KEY_ESCAPE, EInputType.Keyboard),
-                        new InputGamepadButton(GLFW_GAMEPAD_BUTTON_BACK)))
+                        new InputGamepadButton(Gamepad.BUTTON_BACK)))
 
                 // 3D moves : left stick, triggers to go up and down, left stick click to go faster
                 .action(ActionId.MOVE_LEFT, new InputOr(
                         new InputSimple(GLFW_KEY_A, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
                 .action(ActionId.MOVE_RIGHT, new InputOr(
                         new InputSimple(GLFW_KEY_D, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
                 .action(ActionId.MOVE_FORWARD, new InputOr(
                         new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
                 .action(ActionId.MOVE_BACKWARD, new InputOr(
                         new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
                 .action(ActionId.MOVE_UP, new InputOr(
                         new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)))
                 .action(ActionId.MOVE_DOWN, new InputOr(
                         new InputSimple(GLFW_KEY_LEFT_CONTROL, EInputType.Keyboard),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_TRIGGER, InputGamepadAxis.POSITIVE)))
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_TRIGGER, InputGamepadAxis.POSITIVE)))
                 .action(ActionId.SHIFT, new InputOr(
                         new InputSimple(GLFW_KEY_LEFT_SHIFT, EInputType.Keyboard),
-                        new InputGamepadButton(GLFW_GAMEPAD_BUTTON_LEFT_THUMB)))
+                        new InputGamepadButton(Gamepad.BUTTON_LEFT_STICK)))
 
                 .action(ActionId.MOVE_LEFT_2D, new InputOr(
                         keys(GLFW_KEY_A, GLFW_KEY_LEFT),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_LEFT, GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_LEFT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
                 .action(ActionId.MOVE_RIGHT_2D, new InputOr(
                         keys(GLFW_KEY_D, GLFW_KEY_RIGHT),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_RIGHT, GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_RIGHT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
                 .action(ActionId.MOVE_UP_2D, new InputOr(
                         keys(GLFW_KEY_W, GLFW_KEY_UP),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_UP, GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
                 .action(ActionId.MOVE_DOWN_2D, new InputOr(
                         keys(GLFW_KEY_S, GLFW_KEY_DOWN),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_DOWN, GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
 
                 .action(ActionId.ACTOR_LEFT, new InputSimple(GLFW_KEY_J, EInputType.Keyboard))
                 .action(ActionId.ACTOR_RIGHT, new InputSimple(GLFW_KEY_L, EInputType.Keyboard))
@@ -198,14 +199,14 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))
                 .action(ActionId.ENTER, new InputOr(
                         new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard),
-                        new InputGamepadButton(GLFW_GAMEPAD_BUTTON_A)))
+                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
 
                 .action(ActionId.SELECT_UP, new InputOr(
                         new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_UP, GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
                 .action(ActionId.SELECT_DOWN, new InputOr(
                         new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
-                        gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_DOWN, GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
 
                 .action(ActionId.LEFT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse))
                 .action(ActionId.RIGHT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_2, EInputType.Mouse))
@@ -220,10 +221,10 @@ public class DemoPlugin implements IPlugin {
                 // added, then multiplied by the same sensitivity. Up is positive : the y of both are inverted.
                 .axis(AxisId.LOOK_RIGHT, new AxisSum(
                         new AxisMouse(AxisMouse.X),
-                        lookStick(GLFW_GAMEPAD_AXIS_RIGHT_X)).scale(LOOK_SENSITIVITY))
+                        lookStick(Gamepad.AXIS_RIGHT_X)).scale(LOOK_SENSITIVITY))
                 .axis(AxisId.LOOK_UP, new AxisSum(
                         new AxisMouse(AxisMouse.Y),
-                        lookStick(GLFW_GAMEPAD_AXIS_RIGHT_Y)).scale(-LOOK_SENSITIVITY));
+                        lookStick(Gamepad.AXIS_RIGHT_Y)).scale(-LOOK_SENSITIVITY));
     }
 
     // Degrees per mouse pixel, not adjustable yet
