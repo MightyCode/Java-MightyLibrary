@@ -20,5 +20,7 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   found.
 - [Units of the world](world-units.md): count the world in tiles, size images, texts and SVG drawings in pixels, give an
   HD image its own pixels per unit.
+- [Gamepads](gamepads.md): read the pads of your players, show the right button, make them rumble, aim with the
+  gyroscope.
 - [Show the game on Discord](discord-presence.md): what the player is doing, on their Discord profile, and their
   choice to turn it off.

@@ -153,7 +153,7 @@ NAV = (
                                       "guides/entities.md", "guides/entity-scripts.md",
                                       "guides/animations.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
-                                      "guides/discord-presence.md")),
+                                      "guides/discord-presence.md", "guides/gamepads.md")),
     "extending/index.md",
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
