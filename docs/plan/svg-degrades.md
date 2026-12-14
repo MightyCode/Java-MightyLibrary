@@ -84,3 +84,34 @@ Pas de nouvelle scène : `SVGScene` est le test d'acceptation de « Rendu SVG : 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-gradients`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : le plan était déjà commité sur `dev` (aucun commit de plan sur la branche).
+- Étape 2 : `SVGGradientMath` (rampe sRGB prémultipliée, paramètres, `t` linéaire et radial à deux cercles, spread, échantillonnage), `SVGGradientMathTest`.
+- Étape 3 : la géométrie garde les dégradés (`ESVGPaintType.GRADIENT`, `Element.gradient(kind)`, `gradientRamps()`/`gradientParams()`/`gradientCount()`), tests dans `SVGGeometryTest`.
+- Étape 4 : `SVGGradientRows` (sans GL, tenu par `SVGGeometryCache`, `SVGGradientRowsTest`, compléments de `SVGGeometryCacheTest`), `SVGGradientTable` (GL), `stats` `svgGradients.rows/.capacity/.bytes`.
+- Étape 5 : `aGradient` (88 octets), `svg2DF.glsl`, `utils/strokeCoverage.glsl` (inclus par `stroke2DF.glsl`), renderer (lot et `Mesh` seul), `SVGGradientsGLTest`.
+- Étape 6 : `gradients.svg` (démo, écrit pour le projet), rangée dans `SVGScene` et dans `ReferenceSVG2D` (références régénérées), `svg.batch` complété.
+- Étape 7 : `architecture.md`, `decisions.md`, `debug-tools.md`, `later.md`, `tests.md` ; couverture 89,2 % des lignes (`tools/coverage.py`), plancher de 89 inchangé.
+
+### Écarts au plan et raison
+- **`AverageColor` changée** : elle n'interpolait pas en prémultiplié (couleur interpolée en droit pondérée par l'alpha), contrairement à ce que supposait le plan ; alignée sur la rampe (prémultipliée) pour la cohérence demandée. La moyenne d'un dégradé vers un arrêt transparent change (test mis à jour).
+- **`"samplers"` dans `shaders.json`** (décision de l'utilisateur en cours d'étape 5) : des valeurs de sampler dans le matériau auraient fait de chaque `SVGRenderer` une part du lot (série coupée, contre la décision 6). Ajout générique : unité de chaque sampler fixée à l'édition des liens (`ShaderData.getSamplers()`, `ShaderLoader.entrySamplers`, `Shader`), commit à part.
+- **Table liée par tous les renderers SVG**, avec ou sans dégradé : sinon les fichiers sans dégradé (matériau sans textures aux unités 1 et 2) coupaient la série des autres (`eachFileIsDrawnAsAloneInOneDrawCall`).
+- **Textures de la table créées au démarrage du moteur** (`Engine`, après le lot 2D) : créées au premier dessin, le kit de test les comptait comme une fuite du test.
+- **Pas de `version()` des textures** : leur identifiant GL ne change pas quand elles grandissent (`glTexImage2D` sur le même objet) ; `SVGGradientRows.version()` dit seulement quand renvoyer les textures entières.
+- **Pas d'interpolation manuelle pour `repeat`** : avec `fract`, la position reste dans [0, 1[ et le filtrage ne passe jamais du dernier au premier texel ; la couture nette est celle de SVG.
+- **Lignes rendues** : libres à la frame suivante (`beginFrame`), pas au début de la frame où le cache les lâche (même garantie : une ligne dessinée ne change pas avant la fin de sa frame).
+
+### Vérifié et comment
+- `mvn -o -q test` : tout passe sauf `ReferenceImagesGLTest.svgFiles` avant la régénération (attendu : pièce et cœur en vrais dégradés) ; références régénérées (`tools/references.py --update --module demo --test ReferenceImagesGLTest`), seules les 3 images de `ReferenceSVG2D` changent (formes géométriques identiques), vérifiées à l'œil.
+- `SVGGradientsGLTest` : pixels = `SVGGradientMath` (±4/255) en linéaire et gamma, seul et en lot ; seul = lot ; fichiers avec et sans dégradés en un appel. `SVGRendererGLTest` : un appel pour tous les fichiers, aucune allocation par dessin en lot.
+- En jeu : `scenario.py "scene SVGScene" … "?stats svgGradients"` : 17 lignes, 0 problème ; `leakcheck SVGScene` sans fuite ; capture de la rangée de dégradés vérifiée.
+- Banc `python tools/stress.py --case svg` : `dev` 61,0 ms (1 000 visibles) et 9,3 ms (10 %) ; branche 66,8 puis 64,6 ms et 9,2/10,1 ms (≈ +6 à 9 % tout visible, sous le seuil de 67 ms) ; noté dans `architecture.md`.
+
+### À vérifier à la main
+- `SVGScene` : rangée des dégradés en bas à droite (pad, reflect, repeat, radial à foyer, dégradé tourné continu sur deux rectangles, halo transparent sans gris, contour en dégradé, ellipse du groupe estompé), pièce et cœurs ; zoom molette et déplacement `D` sans bande ni couture nouvelle.
+- `ReferenceSVG2D` (rangée réduite en bas à droite).
+- Modes de couleur linéaire et gamma : **F7** dans `SVGScene`, mêmes couleurs des dégradés opaques.
+- Rechargement à chaud : modifier `demo/src/main/resources/assets/demo/svg/gradients.svg` (couleur d'un arrêt, `spreadMethod`) pendant `SVGScene`.
