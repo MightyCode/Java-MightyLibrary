@@ -23,4 +23,24 @@ function Spawner:makeOne()
     self.pending = self:spawn("spawn/shot", 0, 0)
 end
 
+function Spawner:badDepth()
+    self:spawn("spawn/shot", 0, 0, { depth = 0 / 0 })
+end
+
+function Spawner:badLayer()
+    self:spawn("spawn/shot", 0, 0, { layer = 1.5 })
+end
+
+function Spawner:farLayer()
+    self:spawn("spawn/shot", 0, 0, { layer = 1 << 40 })
+end
+
+function Spawner:badWidth()
+    self:spawn("spawn/shot", 0, 0, { width = -1 })
+end
+
+function Spawner:badPosition()
+    entities.spawn("spawn/shot", 0 / 0, 0)
+end
+
 return Spawner

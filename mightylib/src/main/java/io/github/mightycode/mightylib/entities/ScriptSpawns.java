@@ -39,11 +39,14 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             throw new ScriptException("spawn: the script '" + script + "' is not loaded: write its name in the "
                     + "text of the script (spawn(\"" + script + "\", ...)) or load it in a batch");
 
+        if (!Float.isFinite(x) || !Float.isFinite(y))
+            throw new ScriptException("spawn: a finite position expected, got " + x + ", " + y);
+
         MapProperties values = props == null ? MapProperties.EMPTY : props.values();
         Entity entity = new Entity();
         entity.setBox(x, y, Size(values, "width"), Size(values, "height"));
         entity.setLayer(values.has("layer") ? Integer(values, "layer") : caller.layer());
-        entity.setDepth(values.has("depth") ? Number(values, "depth") : caller.depth());
+        entity.setDepth(values.has("depth") ? Depth(values) : caller.depth());
 
         MapProperties properties = values;
         if (props != null && props.entityCount() > 0) {
@@ -85,6 +88,8 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         if (!data.isLoaded())
             throw new ScriptException("effect: the set of animations '" + set + "' is not loaded: write its name in "
                     + "the text of the script (effect(\"" + set + "\", ...)) or load it in a batch");
+        if (!Float.isFinite(x) || !Float.isFinite(y))
+            throw new ScriptException("effect: a finite position expected, got " + x + ", " + y);
         AnimationClip played = data.clip(clip);
         if (played == null)
             throw new ScriptException("effect: no clip '" + clip + "' in the set " + set);
@@ -122,6 +127,13 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         if (!(size >= 0) || Float.isInfinite(size))
             throw new ScriptException("spawn: props." + name + ": 0 or more, got " + size);
         return size;
+    }
+
+    private static float Depth(MapProperties values) {
+        float depth = Number(values, "depth");
+        if (!Float.isFinite(depth))
+            throw new ScriptException("spawn: props.depth: a finite number expected, got " + depth);
+        return depth;
     }
 
     private static float Number(MapProperties values, String name) {

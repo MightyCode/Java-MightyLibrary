@@ -188,6 +188,22 @@ class ScriptSpawnTest {
     }
 
     @Test
+    void theValuesOfPropsAndPositionsRefused() {
+        Entity spawner = spawner(null);
+        for (String refused : new String[]{"badDepth", "badLayer", "farLayer", "badWidth", "badPosition"})
+            assertFalse(fixture.call(spawner, refused).invoke(), refused);
+        String errors = fixture.errors();
+        assertTrue(errors.contains("spawn: props.depth: a finite number expected, got NaN"), errors);
+        assertTrue(errors.contains("spawn: props.layer: an integer expected"), errors);
+        assertTrue(errors.contains("spawn: props.layer: 1099511627776 is outside of the range of an int"), errors);
+        assertTrue(errors.contains("spawn: props.width: 0 or more, got -1.0"), errors);
+        assertTrue(errors.contains("spawn: a finite position expected, got NaN, 0.0"), errors);
+        assertEquals(1, world.size(), "nothing made, nothing waiting");
+        world.update(1 / 60f);
+        assertEquals(3, world.size(), "only the two of the update of the spawner");
+    }
+
+    @Test
     void anEffectOfAnUnknownSetIsRefusedBeforeAnythingIsMade() {
         Entity effecter = fixture.scripted("spawn/effecter", 0, 0, 8, 8, MapProperties.EMPTY);
         int size = world.size();
