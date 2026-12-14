@@ -105,6 +105,20 @@ class EntityScriptsTest {
         Engine.current().log().removeListener(listener);
     }
 
+    @Test
+    void aGlueThatDoesNotStartLeavesTheServiceToTheNextOne() {
+        LuaScriptService other = ScriptTestAccess.open();
+        try {
+            IllegalStateException failed = assertThrows(IllegalStateException.class, () -> new EntityScripts(other,
+                    "return {}".getBytes(StandardCharsets.UTF_8), EngineApi()));
+            assertTrue(failed.getMessage().contains("returns no function type"), failed.getMessage());
+            assertNull(other.attachment(EntityScripts.class));
+            assertDoesNotThrow(() -> new EntityScripts(other, Glue(), EngineApi()));
+        } finally {
+            other.terminate();
+        }
+    }
+
     private List<String> errors() {
         return logs.stream().filter(entry -> entry.level() == ELogLevel.ERROR).map(LogEntry::message)
                 .collect(Collectors.toList());

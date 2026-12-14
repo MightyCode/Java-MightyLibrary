@@ -133,46 +133,52 @@ final class EntityScripts {
             throw new IllegalStateException("The script service already has the scripts of its entities");
         glue = service.loadGlue(GLUE_FILE, glueSource, hostFunctions());
         service.attach(EntityScripts.class, this);
-        typeFunction = required("type");
-        propsFunction = required("props");
-        propFunction = required("prop");
-        nestedFunction = required("nested");
-        instanceFunction = required("instance");
-        entityFunction = required("entity");
-        releaseFunction = required("release");
-        signalFunction = required("signal");
-        countFunction = required("count");
-        classMethodFunction = required("classMethod");
-        componentNameFunction = required("componentName");
-        componentFunctionFunction = required("componentFunction");
-        releaseComponentFunction = required("releaseComponent");
+        try {
+            typeFunction = required("type");
+            propsFunction = required("props");
+            propFunction = required("prop");
+            nestedFunction = required("nested");
+            instanceFunction = required("instance");
+            entityFunction = required("entity");
+            releaseFunction = required("release");
+            signalFunction = required("signal");
+            countFunction = required("count");
+            classMethodFunction = required("classMethod");
+            componentNameFunction = required("componentName");
+            componentFunctionFunction = required("componentFunction");
+            releaseComponentFunction = required("releaseComponent");
 
-        IScriptFunction reserve = required("reserve");
-        for (EntityMethod method : api.methods()) {
-            reserve.call().arg(method.name()).arg(method.isField() ? "field" : "method").invoke();
-            if (method.isDocOnly())
-                continue;
-            boundMethods.add(method);
-            boundFunctions.add(service.bindMethod(HostFunction.Method(method.name(), method.signature(),
-                    call -> invoke(method, call), method.plugin())));
-        }
-        List<ScriptedComponent> components = api.components();
-        for (int index = 0; index < components.size(); ++index) {
-            ScriptedComponent component = components.get(index);
-            declarations.put(component.type(), index);
-            componentNameFunction.call().arg(component.name()).arg(true).invoke();
-            List<IScriptRef> bound = new ArrayList<>();
-            for (ScriptedComponent.Function function : component.functions()) {
-                bound.add(service.bindMethod(HostFunction.ComponentMethod(component.name(), function.name(),
-                        function.signature(), call -> invoke(component, function, call), function.plugin())));
+            IScriptFunction reserve = required("reserve");
+            for (EntityMethod method : api.methods()) {
+                reserve.call().arg(method.name()).arg(method.isField() ? "field" : "method").invoke();
+                if (method.isDocOnly())
+                    continue;
+                boundMethods.add(method);
+                boundFunctions.add(service.bindMethod(HostFunction.Method(method.name(), method.signature(),
+                        call -> invoke(method, call), method.plugin())));
             }
-            componentFunctions.add(bound);
-        }
-        IScriptFunction callback = required("callback");
-        List<EntityCallback> callbacks = api.callbacks();
-        for (int index = 0; index < callbacks.size(); ++index) {
-            callbackIndices.put(callbacks.get(index).name(), index);
-            callback.call().arg(callbacks.get(index).name()).invoke();
+            List<ScriptedComponent> components = api.components();
+            for (int index = 0; index < components.size(); ++index) {
+                ScriptedComponent component = components.get(index);
+                declarations.put(component.type(), index);
+                componentNameFunction.call().arg(component.name()).arg(true).invoke();
+                List<IScriptRef> bound = new ArrayList<>();
+                for (ScriptedComponent.Function function : component.functions()) {
+                    bound.add(service.bindMethod(HostFunction.ComponentMethod(component.name(), function.name(),
+                            function.signature(), call -> invoke(component, function, call), function.plugin())));
+                }
+                componentFunctions.add(bound);
+            }
+            IScriptFunction callback = required("callback");
+            List<EntityCallback> callbacks = api.callbacks();
+            for (int index = 0; index < callbacks.size(); ++index) {
+                callbackIndices.put(callbacks.get(index).name(), index);
+                callback.call().arg(callbacks.get(index).name()).invoke();
+            }
+        } catch (RuntimeException e) {
+            // A glue that does not start: the next try reports its own error, not "already has the scripts"
+            service.detach(EntityScripts.class, this);
+            throw e;
         }
     }
 

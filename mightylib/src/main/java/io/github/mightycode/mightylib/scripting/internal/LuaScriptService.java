@@ -418,6 +418,12 @@ public final class LuaScriptService implements IScriptService {
             throw new IllegalStateException("The script service already keeps a " + type.getSimpleName());
     }
 
+    /** No longer keeps this value (one that failed to start): nothing when the class keeps another one. */
+    public <T> void detach(Class<T> type, T value) {
+        checkThread();
+        attachments.remove(type, value);
+    }
+
     /**
      * The Lua function of a method of the entities ({@link HostFunction#Method}): it converts {@code self} and the
      * arguments as the signature says (an error at the line of the script for what does not fit) and calls the body.
