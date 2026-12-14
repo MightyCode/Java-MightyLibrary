@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +58,15 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private String failureContext;
     // How loud the last refusal of resolve is
     private int resolveLog;
+
+    // The time of the world seen by the updates (seconds) and their count; the waits (after) by the name of their
+    // function, in their order: when due, the update count when armed (due at a later update only)
+    private double clock;
+    private long ticks;
+    private String[] waitNames = new String[0];
+    private double[] waitDeadlines = new double[0];
+    private long[] waitArmed = new long[0];
+    private int waitCount;
 
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
     private GameCall gameCall;
@@ -379,6 +389,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void update(float seconds) {
+        if (disabled)
+            return;
+        ++ticks;
+        clock += seconds;
+        if (waitCount > 0)
+            runWaits();
         if (disabled || type.update == null)
             return;
         service.setErrorContext(failureContext);
@@ -459,8 +475,105 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         }
     }
 
+    // Waits
+
+    /**
+     * Calls the function of this name of the script (with {@code self}, no other argument) once this time has passed
+     * in the world of the entity (the sum of its updates, at least one update), before its update: what
+     * {@code self:after(seconds, "method")} does. One wait per function: a new one replaces the old. Lost when the
+     * entity leaves its world, never saved. Nothing when the script does not run.
+     *
+     * @throws IllegalArgumentException for seconds that are not 0 or more, or a function the script does not define
+     */
+    public void after(double seconds, String method) {
+        Objects.requireNonNull(method, "method");
+        if (!(seconds >= 0) || Double.isInfinite(seconds))
+            throw new IllegalArgumentException("0 seconds or more, got " + seconds);
+        if (disabled || self == null)
+            return;
+        if (type.data.function(method) == null)
+            throw new IllegalArgumentException("the script defines no function '" + method + "'");
+        int index = waitIndex(method);
+        if (index < 0) {
+            if (waitCount == waitNames.length) {
+                int size = Math.max(4, waitCount * 2);
+                waitNames = Arrays.copyOf(waitNames, size);
+                waitDeadlines = Arrays.copyOf(waitDeadlines, size);
+                waitArmed = Arrays.copyOf(waitArmed, size);
+            }
+            index = waitCount++;
+            waitNames[index] = method;
+        }
+        waitDeadlines[index] = clock + seconds;
+        waitArmed[index] = ticks;
+    }
+
+    /**
+     * Stops the wait of the function of this name ({@link #after}).
+     *
+     * @return false when it was not waiting
+     */
+    public boolean cancel(String method) {
+        Objects.requireNonNull(method, "method");
+        int index = waitIndex(method);
+        if (index < 0)
+            return false;
+        removeWait(index);
+        return true;
+    }
+
+    // The interned names of the scripts compare by identity first
+    private int waitIndex(String method) {
+        for (int index = 0; index < waitCount; ++index) {
+            String name = waitNames[index];
+            if (name == method || name.equals(method))
+                return index;
+        }
+        return -1;
+    }
+
+    private void removeWait(int index) {
+        --waitCount;
+        System.arraycopy(waitNames, index + 1, waitNames, index, waitCount - index);
+        System.arraycopy(waitDeadlines, index + 1, waitDeadlines, index, waitCount - index);
+        System.arraycopy(waitArmed, index + 1, waitArmed, index, waitCount - index);
+        waitNames[waitCount] = null;
+    }
+
+    // The waits due, in their order: each one leaves the table before its function runs (which may wait again, for
+    // the next update at the soonest)
+    private void runWaits() {
+        int index = 0;
+        while (index < waitCount && !disabled) {
+            if (waitArmed[index] >= ticks || waitDeadlines[index] > clock) {
+                ++index;
+                continue;
+            }
+            String method = waitNames[index];
+            removeWait(index);
+            IScriptFunction function = type.data.function(method);
+            if (function == null)
+                continue;
+            service.setErrorContext(failureContext);
+            scripts.enter(entity());
+            try {
+                if (!function.call().arg(self).invoke())
+                    failed();
+            } finally {
+                scripts.leave();
+                service.setErrorContext(null);
+            }
+        }
+    }
+
+    private void clearWaits() {
+        Arrays.fill(waitNames, 0, waitCount, null);
+        waitCount = 0;
+    }
+
     @Override
     protected void onRemoved() {
+        clearWaits();
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
             scripts.enter(entity());

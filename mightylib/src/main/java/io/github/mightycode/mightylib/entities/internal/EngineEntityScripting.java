@@ -97,6 +97,21 @@ public final class EngineEntityScripting {
                         (entity, call) -> EntitiesAccess.scriptSpawns().spawn(call, entity,
                                 Name(call, 0), entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
                                 call.table(3)))
+                .entityMethod(Entity.class, "after", ScriptSignature.of("Calls a method of the script of the entity "
+                                + "(self only) once this time has passed in its world (at least one update), before "
+                                + "its update; one wait per method, a new one replaces the old; lost when the entity "
+                                + "leaves its world, never saved").argument("seconds", EScriptType.NUMBER)
+                                .argument("method", EScriptType.SYMBOL),
+                        (entity, call) -> {
+                            try {
+                                Script(entity, "after").after(call.number(0), Name(call, 1));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("self:after: " + e.getMessage());
+                            }
+                        })
+                .entityMethod(Entity.class, "cancel", ScriptSignature.of("Stops the wait of a method (after)")
+                                .argument("method", EScriptType.SYMBOL).returns("waiting", EScriptType.BOOLEAN),
+                        (entity, call) -> call.result(Script(entity, "cancel").cancel(Name(call, 0))))
                 .entityMethod(Entity.class, "effect", ScriptSignature.of("Plays a clip of a set of animations once, "
                                 + "the origin of its frames at this offset from the top left corner of this entity "
                                 + "(units), in its world, its group, its layer and its depth: an entity without "
@@ -420,6 +435,14 @@ public final class EngineEntityScripting {
             for (int i = 0; i < 4; ++i)
                 call.resultNone();
         }
+    }
+
+    // The script of the entity, or an error of the script
+    private static ScriptComponent Script(Entity entity, String method) {
+        ScriptComponent script = entity.component(ScriptComponent.class);
+        if (script == null)
+            throw new ScriptException("self:" + method + ": the entity has no script");
+        return script;
     }
 
     private static EntityWorld InWorld(Entity entity) {
