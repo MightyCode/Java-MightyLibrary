@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.IHostCall;
@@ -17,8 +18,13 @@ import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The entities as the scripts of one engine see them: the glue (GLUE_PATH, a Lua file of the source of the engine)
@@ -181,6 +187,75 @@ final class EntityScripts {
     static final int DRAW = 4;
     static final int ON_SIGNAL = 8;
     static final int ON_REMOVED = 16;
+
+    /**
+     * The entities of one script: its type (metatable and callbacks, or why it is refused), made at its first entity
+     * and made again once its script is reloaded; the entities that use it, for the commands.
+     */
+    static final class ScriptType {
+        final ScriptData data;
+        final int version;
+        final IScriptRef meta;
+        final int callbacks;
+        final String failure;
+        final IScriptFunction init;
+        final IScriptFunction update;
+        final IScriptFunction draw;
+        final IScriptFunction onSignal;
+        final IScriptFunction onRemoved;
+        // The names of the signals whose value a script could not receive (one WARNING each)
+        final Set<String> unreadableSignals = new HashSet<>();
+        int entities;
+        int disabled;
+
+        ScriptType(ScriptData data, Type type) {
+            this.data = data;
+            version = data.getVersion();
+            meta = type.meta;
+            callbacks = type.callbacks;
+            failure = type.failure;
+            init = callback(INIT, "init");
+            update = callback(UPDATE, "update");
+            draw = callback(DRAW, "draw");
+            onSignal = callback(ON_SIGNAL, "onSignal");
+            onRemoved = callback(ON_REMOVED, "onRemoved");
+        }
+
+        private IScriptFunction callback(int bit, String name) {
+            return (callbacks & bit) != 0 ? data.function(name) : null;
+        }
+
+        String name() {
+            return data.getDataName();
+        }
+    }
+
+    // The types by script, in their order of creation
+    private final Map<ScriptData, ScriptType> types = new LinkedHashMap<>();
+
+    /** The type of the entities of a script loaded, made at the first call and again after a reload of the script. */
+    ScriptType typeOf(ScriptData data) {
+        ScriptType type = types.get(data);
+        if (type != null && type.version == data.getVersion())
+            return type;
+        if (type != null && type.meta != null && !type.meta.isReleased())
+            type.meta.release();
+        IScriptRef value = data.value();
+        ScriptType made = new ScriptType(data, value == null
+                ? new Type(null, 0, data.path() + ": the script has no value (no script runs)")
+                : type(value, data.path()));
+        if (type != null) {
+            made.entities = type.entities;
+            made.disabled = type.disabled;
+        }
+        types.put(data, made);
+        return made;
+    }
+
+    /** The types made so far, in their order. */
+    Collection<ScriptType> types() {
+        return types.values();
+    }
 
     /** The type of the entities of the value a script file returns. */
     Type type(IScriptRef script, String file) {

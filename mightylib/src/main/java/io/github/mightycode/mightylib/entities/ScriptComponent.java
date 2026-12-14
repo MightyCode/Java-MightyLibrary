@@ -1,0 +1,324 @@
+package io.github.mightycode.mightylib.entities;
+
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
+import io.github.mightycode.mightylib.utils.Logger;
+
+import java.util.Objects;
+
+/**
+ * Drives its entity with a Lua script ({@code scripts/<name>.lua}): the table the file returns is the type of the
+ * entities of the script, each entity has its own table ({@code self}) whose fields are free and whose methods are
+ * those of the engine ({@code self:x()}, {@code self:send(...)}...). The callbacks the script defines are called:
+ * {@code init(self)} once every entity of the map is in the world, {@code update(self, dt)} (seconds),
+ * {@code draw(self)}, {@code onSignal(self, name, value, sender)}, {@code onRemoved(self)}.
+ * <p>
+ * {@code self.props} holds the properties of the map object, read-only (a property of type object is the entity it
+ * links, read at each access); {@code self.saved} reads and writes the persistent state of the entity at once.
+ * <p>
+ * A map object whose property {@link #PROPERTY} names a script gets this component: an entity of its own when its
+ * class has no factory, else added after its factory (unless the factory added one). A script that is absent, fails,
+ * or names a function after a method of the engine leaves the entity in the world with its script disabled
+ * ({@link #failure()}). Main thread.
+ */
+public final class ScriptComponent extends EntityComponent implements EntityScripts.ISignalGuard {
+    /** The property of a map object that names its script ({@code mechanisms/lever}). */
+    public static final String PROPERTY = "LuaScript";
+
+    private final String script;
+    private final MapProperties properties;
+
+    private EntityScripts scripts;
+    private LuaScriptService service;
+    private EntityScripts.ScriptType type;
+    // The table of the entity, null outside of a world or when disabled at its addition
+    private IScriptRef self;
+    private boolean counted;
+    private boolean disabled;
+    private String failure;
+    private boolean initializing;
+    // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
+    private String context;
+    private String failureContext;
+
+    private static final int LOG_NONE = 0;
+    private static final int LOG_WARN = 1;
+    private static final int LOG_ERROR = 2;
+
+    /** The component of the script of this name, without properties ({@code self.props} empty). */
+    public ScriptComponent(String script) {
+        this(script, MapProperties.EMPTY);
+    }
+
+    /**
+     * @param script     the name of the script ({@code mechanisms/lever} for {@code scripts/mechanisms/lever.lua})
+     * @param properties what {@code self.props} holds, those of its map object
+     */
+    public ScriptComponent(String script, MapProperties properties) {
+        Objects.requireNonNull(script, "script");
+        if (script.isEmpty())
+            throw new IllegalArgumentException("A script component names its script");
+        this.script = script;
+        this.properties = Objects.requireNonNull(properties, "properties");
+    }
+
+    /** The text of the property {@link #PROPERTY} of these properties, empty when they name no script. */
+    public static String ScriptOf(MapProperties properties) {
+        return properties.getString(PROPERTY, "");
+    }
+
+    /** The name of the script. */
+    public String script() {
+        return script;
+    }
+
+    /** True when no callback of the script is called any more ({@link #failure()} says why). */
+    public boolean isDisabled() {
+        return disabled;
+    }
+
+    /** Why the script is disabled (its file and line for an error of the script), {@code null} when it is not. */
+    public String failure() {
+        return failure;
+    }
+
+    /**
+     * The table of the entity ({@code self}) for a call of the game, owned by the component: {@code null} outside of
+     * a world, or when the script is disabled.
+     */
+    public IScriptRef self() {
+        return disabled ? null : self;
+    }
+
+    /**
+     * A function the script defines, owned by its script (never released by the caller): a callback of the game
+     * ({@code onInteract}), called with {@code self} first ({@link #call}). {@code null} when the script does not
+     * define it or is disabled.
+     */
+    public IScriptFunction function(String name) {
+        Objects.requireNonNull(name, "name");
+        if (disabled || self == null)
+            return null;
+        return type.data.function(name);
+    }
+
+    /**
+     * Begins the call of a function the script defines, {@code self} given as its first argument: the game adds its
+     * arguments, then invokes it ({@code script.call("onInteract").arg(player).invoke()}). An error of the script
+     * is logged without disabling it. {@code null} when the script does not define it or is disabled.
+     */
+    public IScriptCall call(String name) {
+        IScriptFunction function = function(name);
+        return function == null ? null : function.call().arg(self);
+    }
+
+    @Override
+    public boolean refusesSignals() {
+        return initializing;
+    }
+
+    // Hooks
+
+    @Override
+    protected void onAdded(Entity entity) {
+        disabled = false;
+        failure = null;
+        context = "Entity " + entity + ", script " + script;
+        failureContext = context + " (disabled)";
+
+        EntityWorld world = entity.world();
+        ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
+        scripts = source.scripts();
+        if (scripts == null) {
+            disable(source.unavailable(), LOG_WARN);
+            return;
+        }
+        service = scripts.service();
+        ScriptData data = source.data(script);
+        if (data == null) {
+            disable("no script " + ScriptData.PathOf(script), LOG_WARN);
+            return;
+        }
+        if (data.hasFailed()) {
+            disable(data.path() + ": the script failed to load (see the warning of the resources)", LOG_WARN);
+            return;
+        }
+        if (!data.isLoaded()) {
+            disable(data.path() + ": the script is not loaded (a script of a map object is loaded with its map; "
+                    + "load the others before)", LOG_WARN);
+            return;
+        }
+
+        type = scripts.typeOf(data);
+        ++type.entities;
+        counted = true;
+        if (type.failure != null) {
+            disable(type.failure, LOG_ERROR);
+            return;
+        }
+
+        IScriptRef values = scripts.props();
+        try {
+            Fill(scripts, values, properties, true);
+            self = scripts.instance(type.meta, entity, values, entity.id() != null);
+        } finally {
+            values.release();
+        }
+        if (self == null)
+            disable(FirstLine(service.lastError()), LOG_NONE);
+    }
+
+    @Override
+    protected void onAwake() {
+        if (disabled || type.init == null)
+            return;
+        initializing = true;
+        service.setErrorContext(failureContext);
+        try {
+            if (!type.init.call().arg(self).invoke())
+                failed();
+        } finally {
+            service.setErrorContext(null);
+            initializing = false;
+        }
+    }
+
+    @Override
+    protected void update(float seconds) {
+        if (disabled || type.update == null)
+            return;
+        service.setErrorContext(failureContext);
+        try {
+            if (!type.update.call().arg(self).arg((double) seconds).invoke())
+                failed();
+        } finally {
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void draw() {
+        if (disabled || type.draw == null)
+            return;
+        service.setErrorContext(failureContext);
+        try {
+            if (!type.draw.call().arg(self).invoke())
+                failed();
+        } finally {
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void onSignal(String signal, Object value, Entity sender) {
+        if (disabled || type.onSignal == null)
+            return;
+        if (!EntityScripts.IsScriptValue(value) && type.unreadableSignals.add(signal))
+            Logger.Warn(Logger.CATEGORY_SCRIPTS, context + ": the value of the signal " + signal + " ("
+                    + value.getClass().getSimpleName() + ") is not one a script receives (nil, boolean, number, "
+                    + "string, entity): nil given");
+        service.setErrorContext(failureContext);
+        try {
+            if (!scripts.signal(type.onSignal, self, service.symbol(signal), value, sender))
+                failed();
+        } finally {
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void onRemoved() {
+        if (!disabled && self != null && type.onRemoved != null) {
+            service.setErrorContext(failureContext);
+            try {
+                if (!type.onRemoved.call().arg(self).invoke())
+                    failed();
+            } finally {
+                service.setErrorContext(null);
+            }
+        }
+        if (self != null) {
+            self.release();
+            self = null;
+        }
+        if (counted) {
+            --type.entities;
+            if (disabled)
+                --type.disabled;
+            counted = false;
+        }
+    }
+
+    // A callback failed: logged by the script service with the context, the script is disabled
+    private void failed() {
+        disable(FirstLine(service.lastError()), LOG_NONE);
+    }
+
+    private void disable(String message, int log) {
+        disabled = true;
+        failure = message;
+        if (counted)
+            ++type.disabled;
+        if (log == LOG_ERROR)
+            Logger.Error(Logger.CATEGORY_SCRIPTS, context + " disabled: " + message);
+        else if (log == LOG_WARN)
+            Logger.Warn(Logger.CATEGORY_SCRIPTS, context + " disabled: " + message);
+    }
+
+    private static String FirstLine(String message) {
+        if (message == null)
+            return "unknown error of the script";
+        int end = message.indexOf('\n');
+        return end < 0 ? message : message.substring(0, end).trim();
+    }
+
+    // The values of self.props: those of the object; a link only at the top (Entity.link)
+    private static void Fill(EntityScripts scripts, IScriptRef values, MapProperties properties, boolean top) {
+        for (String name : properties.names()) {
+            switch (properties.type(name)) {
+                case BOOL:
+                    scripts.prop(values, name, properties.getBool(name, false) ? EntityScripts.TRUE
+                            : EntityScripts.FALSE, 0, 0, null);
+                    break;
+                case INT:
+                    scripts.prop(values, name, EntityScripts.INTEGER, properties.getLong(name, 0), 0, null);
+                    break;
+                case FLOAT:
+                    scripts.prop(values, name, EntityScripts.FLOAT, 0, properties.getDouble(name, 0), null);
+                    break;
+                case STRING:
+                    scripts.prop(values, name, EntityScripts.TEXT, 0, 0, properties.getString(name, ""));
+                    break;
+                case COLOR:
+                    // 0xAARRGGBB, positive
+                    scripts.prop(values, name, EntityScripts.INTEGER,
+                            properties.getColorArgb(name, 0) & 0xFFFFFFFFL, 0, null);
+                    break;
+                case FILE:
+                    scripts.prop(values, name, EntityScripts.TEXT, 0, 0, properties.getFile(name, ""));
+                    break;
+                case OBJECT:
+                    if (top)
+                        scripts.prop(values, name, EntityScripts.LINK, 0, 0, null);
+                    else
+                        scripts.prop(values, name, EntityScripts.INTEGER, properties.getObject(name, 0), 0, null);
+                    break;
+                case CLASS: {
+                    IScriptRef nested = scripts.nested(values, name);
+                    try {
+                        Fill(scripts, nested, properties.getNested(name), false);
+                    } finally {
+                        nested.release();
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+}

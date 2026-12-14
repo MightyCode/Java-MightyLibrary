@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -17,7 +18,7 @@ class EnginePluginMapResourcesTest {
         EngineConfig config = new EngineConfig();
         Registrations registrations = EngineRegistry.Collect(new EnginePlugin(config, () -> null, () -> null,
                 new PlayerData(Path.of(config.getPlayerDataFolder())), false), List.of());
-        assertSame(ScriptData.class, registrations.mapResources().type(EnginePlugin.LUA_SCRIPT_PROPERTY));
+        assertSame(ScriptData.class, registrations.mapResources().type(ScriptComponent.PROPERTY));
         assertSame(ScriptData.class, registrations.mapResources().type("LuaScript"));
     }
 }

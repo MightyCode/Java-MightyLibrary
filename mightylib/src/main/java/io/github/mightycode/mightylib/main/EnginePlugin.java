@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.color.ColorService;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -45,8 +46,6 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_GRAVE_ACCENT;
  * A later plugin replaces an entry with replace.
  */
 final class EnginePlugin implements IPlugin {
-    // The property of a map object that names its script
-    static final String LUA_SCRIPT_PROPERTY = "LuaScript";
     private final EngineConfig config;
     // A service, created after the registration: read by the loader of the shaders when it works
     private final Supplier<IShaderService> shaderService;
@@ -78,7 +77,7 @@ final class EnginePlugin implements IPlugin {
         for (IResourceReader<?> reader : LibraryLoaders.readers())
             registry.resources().reader(reader);
         // The script of a map object (ScriptComponent), loaded before its map
-        registry.mapResources().resource(LUA_SCRIPT_PROPERTY, ScriptData.class);
+        registry.mapResources().resource(ScriptComponent.PROPERTY, ScriptData.class);
         // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
         String engineFolder = config.getEngineResourcesFolder();
         if (engineFolder != null)

@@ -511,7 +511,10 @@ public final class EntityWorld {
     /**
      * Makes the entities of a map, at an offset in the world: for each object of each object layer (in the order of
      * the layers, then of the objects) whose class has a factory ({@link #factories()}), the entity of the factory,
-     * with the identifier {@code name#objectId} and the layer of the index of its object layer. The links of each
+     * with the identifier {@code name#objectId} and the layer of the index of its object layer. An object whose
+     * property {@link ScriptComponent#PROPERTY} names a script gets its {@link ScriptComponent}: added after its
+     * factory unless the factory added one, on an entity named after the object when its class has no factory.
+     * The links of each
      * entity (properties of type object of its object, {@link Entity#link}) are resolved among the entities of the
      * group, then they are added together: every {@code onAdded}, then every {@code onAwake}. An object whose entity
      * was removed for good ({@link EntityState#isRemovedForGood()} in {@link #states()}) is skipped. A factory that
@@ -537,11 +540,15 @@ public final class EntityWorld {
             ObjectLayer layer = (ObjectLayer) layers.get(layerIndex);
             for (MapObject object : layer.objects()) {
                 IEntityFactory factory = factories.get(object.className());
-                if (factory == null || states.isRemovedForGood(new EntityId(name, object.id())))
+                String script = ScriptComponent.ScriptOf(object.properties());
+                if ((factory == null && script.isEmpty()) || states.isRemovedForGood(new EntityId(name, object.id())))
                     continue;
-                Entity entity = create(factory, object, layer, layerIndex, context);
+                Entity entity = create(factory != null ? factory : SCRIPTED, object, layer, layerIndex, context);
                 if (entity == null)
                     continue;
+                // The script of the object, after its factory unless the factory added one
+                if (!script.isEmpty() && entity.component(ScriptComponent.class) == null)
+                    entity.add(new ScriptComponent(script, object.properties()));
                 entity.setId(new EntityId(name, object.id()));
                 entity.setLayer(layerIndex);
                 entity.setGroup(group);
@@ -576,6 +583,21 @@ public final class EntityWorld {
         if (!passing)
             applyChanges();
         return group;
+    }
+
+    // The factory of an object of a class without factory that names a script: an entity named after its object
+    private static final IEntityFactory SCRIPTED = (object, context) ->
+            context.place(object.name().isEmpty() ? new Entity() : new Entity(object.name()));
+
+    // Where the scripts of the entities come from: the engine of the thread when null (a test sets its own)
+    private ScriptSource scriptSource;
+
+    final ScriptSource scriptSource() {
+        return scriptSource;
+    }
+
+    final void setScriptSource(ScriptSource source) {
+        scriptSource = source;
     }
 
     private static Entity create(IEntityFactory factory, MapObject object, ObjectLayer layer, int layerIndex,
