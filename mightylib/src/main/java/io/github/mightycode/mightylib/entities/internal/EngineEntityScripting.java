@@ -154,7 +154,9 @@ public final class EngineEntityScripting {
                         .argument("frame", EScriptType.INTEGER))
                 .callback("onAnimationEnd", ScriptSignature.of("A clip that does not loop is over")
                         .argument("clip", EScriptType.STRING))
-                .callback("onRemoved", ScriptSignature.of("The entity leaves its world"));
+                .callback("onRemoved", ScriptSignature.of("The entity leaves its world"))
+                .callback("onReload", ScriptSignature.of("The script was reloaded: the entity keeps its fields and "
+                        + "runs the new version from now on, before its next update (init is not run again)"));
 
         scripting.component(AnimationComponent.class, "animation")
                 .function("play", ScriptSignature.of("Plays a clip: from its start unless it is the current one "

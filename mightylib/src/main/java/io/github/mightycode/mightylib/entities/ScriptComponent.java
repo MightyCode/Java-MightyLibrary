@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -15,7 +16,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.IdentityHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -73,11 +74,22 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
     private GameCall gameCall;
-    private final Map<IScriptFunction, GameFunction> gameFunctions = new IdentityHashMap<>();
+    private final Map<String, GameFunction> gameFunctions = new HashMap<>();
+    // The version of the script (ScriptType.generation) the entity ran last
+    private int generation;
+    // onAwake reached in the world, and init ended without error (or not defined): a reload runs init again
+    // for an entity whose init did not end
+    private boolean awoken;
+    private boolean initDone;
 
     // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
     static {
         EntitiesAccess.setScriptSpawns(new ScriptSpawns());
+        EntitiesAccess.setScriptReloads(entity -> {
+            ScriptComponent script = entity.component(ScriptComponent.class);
+            if (script != null && script.type != null)
+                script.scripts.restart(script.type.data);
+        });
     }
 
     private static final int LOG_NONE = 0;
@@ -136,15 +148,15 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
      */
     public IScriptFunction function(String name) {
         Objects.requireNonNull(name, "name");
+        newestVersion();
         if (disabled || self == null)
             return null;
-        IScriptFunction function = type.data.function(name);
-        if (function == null)
+        if (type.function(name) == null)
             return null;
-        GameFunction made = gameFunctions.get(function);
+        GameFunction made = gameFunctions.get(name);
         if (made == null) {
-            made = new GameFunction(function);
-            gameFunctions.put(function, made);
+            made = new GameFunction(name);
+            gameFunctions.put(name, made);
         }
         return made;
     }
@@ -167,6 +179,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             throw new IllegalArgumentException(name + " is not a declared callback (registry.scripting().callback); "
                     + "declared: " + scripts.callbackNames() + ". Another function of the script is called by "
                     + "function(name)");
+        newestVersion();
         if (disabled || self == null || !type.defines(callback))
             return null;
         IScriptFunction function = function(name);
@@ -324,6 +337,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                     + "load the others before)";
 
         type = scripts.typeOf(data);
+        generation = type.generation;
         gameFunctions.clear();
         ++type.entities;
         counted = true;
@@ -331,6 +345,13 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (type.failure != null)
             return type.failure;
 
+        String refused = makeTable(entity);
+        resolveLog = LOG_NONE;
+        return refused;
+    }
+
+    // The table of the entity, its props filled: null, or why it could not be made
+    private String makeTable(Entity entity) {
         IScriptRef values = scripts.props();
         try {
             Fill(scripts, values, properties, true);
@@ -338,7 +359,6 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         } finally {
             values.release();
         }
-        resolveLog = LOG_NONE;
         return self == null ? FirstLine(service.lastError()) : null;
     }
 
@@ -346,6 +366,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     protected void onAdded(Entity entity) {
         disabled = false;
         failure = null;
+        awoken = false;
+        initDone = false;
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
@@ -359,29 +381,47 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             }
         }
         // The components the script declares, made at each entry
-        if (type.declares && !declared) {
-            service.setErrorContext(failureContext);
-            scripts.enter(entity);
-            try {
-                declared = scripts.declare(type, self, entity, declaredComponents);
-                if (!declared)
-                    failed();
-            } finally {
-                scripts.leave();
-                service.setErrorContext(null);
-            }
+        if (type.declares && !declared)
+            declareComponents(entity);
+    }
+
+    // The components the script declares made and added to the entity; false when the declaration failed (disabled)
+    private boolean declareComponents(Entity entity) {
+        service.setErrorContext(failureContext);
+        scripts.enter(entity);
+        try {
+            declared = scripts.declare(type, self, entity, declaredComponents);
+            if (!declared)
+                failed();
+            return declared;
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
         }
     }
 
     @Override
     protected void onAwake() {
-        if (disabled || type.init == null)
+        current(true);
+        awoken = true;
+        runInit();
+    }
+
+    // init, when the script defines it and runs: initDone once it ends without error
+    private void runInit() {
+        if (disabled)
             return;
+        if (type.init == null) {
+            initDone = true;
+            return;
+        }
         initializing = true;
         service.setErrorContext(failureContext);
         scripts.enter(entity());
         try {
-            if (!type.init.call().arg(self).invoke())
+            if (type.init.call().arg(self).invoke())
+                initDone = true;
+            else
                 failed();
         } finally {
             scripts.leave();
@@ -392,6 +432,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void update(float seconds) {
+        current(true);
         if (disabled)
             return;
         ++ticks;
@@ -413,6 +454,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void draw() {
+        newestVersion();
         if (disabled || type.draw == null)
             return;
         service.setErrorContext(failureContext);
@@ -428,6 +470,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onSignal(String signal, Object value, Entity sender) {
+        newestVersion();
         if (disabled || type.onSignal == null)
             return;
         if (!EntityScripts.IsScriptValue(value) && type.unreadableSignals.add(signal))
@@ -447,6 +490,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
+        newestVersion();
         if (disabled || type.onAnimationEvent == null)
             return;
         service.setErrorContext(failureContext);
@@ -462,6 +506,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onAnimationEnd(AnimationComponent component) {
+        newestVersion();
         if (disabled || type.onAnimationEnd == null)
             return;
         String clip = component.animator().getCurrentName();
@@ -492,9 +537,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Objects.requireNonNull(method, "method");
         if (!(seconds >= 0) || Double.isInfinite(seconds))
             throw new IllegalArgumentException("0 seconds or more, got " + seconds);
+        newestVersion();
         if (disabled || self == null)
             return;
-        if (type.data.function(method) == null)
+        if (type.function(method) == null)
             throw new IllegalArgumentException("the script defines no function '" + method + "'");
         int index = waitIndex(method);
         if (index < 0) {
@@ -554,7 +600,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             }
             String method = waitNames[index];
             removeWait(index);
-            IScriptFunction function = type.data.function(method);
+            IScriptFunction function = type.function(method);
             if (function == null)
                 continue;
             service.setErrorContext(failureContext);
@@ -577,6 +623,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onRemoved() {
+        // The entity leaves: no reload step, the callback of the new version
+        current(false);
+        awoken = false;
+        initDone = false;
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
             scripts.enter(entity());
@@ -610,52 +660,62 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // A call of the game: the entity is the calling one while the function runs
 
     private final class GameCall implements IScriptCall {
+        // Null when the script no longer defines the function: the call fails with this message
         private IScriptCall inner;
+        private String missing;
 
-        GameCall begin(IScriptCall call) {
+        GameCall begin(IScriptCall call, String missing) {
             inner = call;
+            this.missing = missing;
             return this;
         }
 
         @Override
         public IScriptCall arg(double value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(long value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(boolean value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(String value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall argSymbol(int symbol) {
-            inner.argSymbol(symbol);
+            if (inner != null)
+                inner.argSymbol(symbol);
             return this;
         }
 
         @Override
         public IScriptCall arg(IScriptRef value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall argNone() {
-            inner.argNone();
+            if (inner != null)
+                inner.argNone();
             return this;
         }
 
@@ -668,6 +728,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         public boolean invoke(int results) {
             scripts.enter(entity());
             try {
+                if (inner == null) {
+                    Logger.Error(Logger.CATEGORY_SCRIPTS, missing);
+                    return false;
+                }
                 return inner.invoke(results);
             } finally {
                 scripts.leave();
@@ -676,51 +740,68 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public boolean isNone(int index) {
-            return inner.isNone(index);
+            return inner == null ? true : inner.isNone(index);
         }
 
         @Override
         public double number(int index) {
-            return inner.number(index);
+            return inner == null ? 0 : inner.number(index);
         }
 
         @Override
         public long integer(int index) {
-            return inner.integer(index);
+            return inner == null ? 0 : inner.integer(index);
         }
 
         @Override
         public boolean bool(int index) {
-            return inner.bool(index);
+            return inner == null ? false : inner.bool(index);
         }
 
         @Override
         public String string(int index) {
-            return inner.string(index);
+            return inner == null ? null : inner.string(index);
         }
 
         @Override
         public IScriptRef ref(int index) {
-            return inner.ref(index);
+            return inner == null ? null : inner.ref(index);
         }
     }
 
+    // Read by its name at each call: the function of the version of the script the entity runs
     private final class GameFunction implements IScriptFunction {
-        private final IScriptFunction inner;
+        private final String name;
 
-        GameFunction(IScriptFunction inner) {
-            this.inner = inner;
+        GameFunction(String name) {
+            this.name = name;
+        }
+
+        // The function of the current version of the script, null when it no longer defines it (reloaded)
+        private IScriptFunction inner() {
+            newestVersion();
+            return type.function(name);
+        }
+
+        private String missing() {
+            return context + ": the script no longer defines the function '" + name + "' (reloaded)";
         }
 
         @Override
         public IScriptCall call() {
             if (gameCall == null)
                 gameCall = new GameCall();
-            return gameCall.begin(inner.call());
+            IScriptFunction inner = inner();
+            return inner == null ? gameCall.begin(null, missing()) : gameCall.begin(inner.call(), null);
         }
 
         @Override
         public boolean invoke() {
+            IScriptFunction inner = inner();
+            if (inner == null) {
+                Logger.Error(Logger.CATEGORY_SCRIPTS, missing());
+                return false;
+            }
             scripts.enter(entity());
             try {
                 return inner.invoke();
@@ -729,20 +810,115 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             }
         }
 
+        // Owned by the type of the script
         @Override
         public void release() {
-            inner.release();
+            // Nothing to release: the type releases its functions
         }
 
         @Override
         public boolean isReleased() {
-            return inner.isReleased();
+            IScriptFunction inner = inner();
+            return inner == null || inner.isReleased();
         }
 
         @Override
         public IScriptFunction function(String name) {
-            return inner.function(name);
+            IScriptFunction inner = inner();
+            return inner == null ? null : inner.function(name);
         }
+    }
+
+    // The type brought to the version of its script before the entity runs it (EntityScripts.current): once the
+    // script is reloaded, the entity runs the new version with its table kept. Its reload step waits for its next
+    // update (or awakening), out of the passes of the other callbacks
+    private void newestVersion() {
+        if (type != null)
+            scripts.current(type);
+    }
+
+    // The same, then the reload step of the entity when its script took a new version since its last step (none
+    // when step is false: the entity leaves)
+    private void current(boolean step) {
+        if (type == null)
+            return;
+        scripts.current(type);
+        if (generation == type.generation)
+            return;
+        generation = type.generation;
+        if (step)
+            reloaded();
+    }
+
+    // The script of the entity was reloaded (a new version taken), on the main thread before the entity runs it: the
+    // entity runs it from now on, even when it was disabled. Its table is kept, or made when it had none (refused at
+    // its addition); the components it declares are made again when they changed (the velocity of a body kept);
+    // then init when it had not ended (all of them for a restart), else onReload
+    private void reloaded() {
+        Entity entity = entity();
+        if (entity == null || entity.world() == null || type.failure != null)
+            return;
+        boolean restart = type.restartGeneration == generation;
+        if (disabled) {
+            disabled = false;
+            failure = null;
+            if (counted)
+                --type.disabled;
+        }
+        if (self == null) {
+            String refused = makeTable(entity);
+            if (refused != null) {
+                disable(refused, LOG_ERROR);
+                return;
+            }
+        }
+        if ((declared ? scripts.componentsChanged(type, self) : type.declares) && !redeclare(entity))
+            return;
+        // init comes with the awakening of the entity
+        if (!awoken)
+            return;
+        if (restart || !initDone) {
+            runInit();
+            return;
+        }
+        if (type.onReload == null)
+            return;
+        service.setErrorContext(failureContext);
+        scripts.enter(entity);
+        try {
+            if (!type.onReload.call().arg(self).invoke())
+                failed();
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
+        }
+    }
+
+    // The components declared by the previous version removed, those of the new one made: false when they could not
+    // be made (disabled). A body keeps its velocity
+    private boolean redeclare(Entity entity) {
+        ArcadeBody previousBody = null;
+        for (int i = 0; i < declaredComponents.size(); ++i) {
+            EntityComponent component = declaredComponents.get(i);
+            if (component instanceof ArcadeBodyComponent)
+                previousBody = ((ArcadeBodyComponent) component).body();
+            entity.remove(component);
+        }
+        declaredComponents.clear();
+        declared = false;
+        if (!type.declares)
+            return true;
+        if (!declareComponents(entity))
+            return false;
+        if (previousBody != null) {
+            for (int i = 0; i < declaredComponents.size(); ++i) {
+                EntityComponent component = declaredComponents.get(i);
+                if (component instanceof ArcadeBodyComponent)
+                    ((ArcadeBodyComponent) component).body().setVelocity(previousBody.velocityX(),
+                            previousBody.velocityY());
+            }
+        }
+        return true;
     }
 
     // A callback failed: logged by the script service with the context, the script is disabled

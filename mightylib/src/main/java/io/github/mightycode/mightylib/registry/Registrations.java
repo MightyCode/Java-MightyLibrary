@@ -121,7 +121,7 @@ public final class Registrations {
 
         List<HostModule> modules = new ArrayList<>();
         for (ScriptModuleEntry module : scriptModules.values())
-            modules.add(new HostModule(module.name, module.plugin, module.functions.values()));
+            modules.add(new HostModule(module.name, module.plugin, module.functions.values(), module.glue));
         hostModules = Collections.unmodifiableList(modules);
         List<ScriptedComponent> components = new ArrayList<>();
         for (ScriptComponentEntry component : scriptComponents.values())

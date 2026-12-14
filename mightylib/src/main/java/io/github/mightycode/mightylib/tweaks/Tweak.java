@@ -368,6 +368,7 @@ public abstract class Tweak<S extends Tweak<S>> implements ITweakEntry {
         TweakFile file = listing != null ? EngineTweaks.of(listing).file() : null;
         if (file != null)
             file.recheck(this);
+        group.recheckCarried(this);
     }
 
     // engine: the engine whose values changed, null for a group not listed

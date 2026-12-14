@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
@@ -163,13 +164,15 @@ class LuaGenComTest {
                 + "number)", "self:takeStone() -> taken: boolean [Player]", "self.props", "self.sprite:setVisible(",
                 "self.lamp:light(strength?: number) [Lamp]", "onSignal(name: string, value?: any, sender?: entity)",
                 "onInteract(who: entity)", "camera.shake(", "sound.play(", "components.lamp  -- A lamp of the game",
-                "  colors?: string[]  -- Its colors"})
+                "  colors?: string[]  -- Its colors", "tweaks.declare(values: table) -> values: table",
+                "tweaks.watch(name: string, read: function)"})
             assertTrue(text.getMessage().contains(line), line + " in " + text.getMessage());
 
         CommandResult json = api.execute("lua api --json");
         assertTrue(json.isSuccess(), json.getMessage());
         JSONObject data = json.getData();
-        assertEquals(5, data.getJSONArray("modules").length(), "log, input, entities, sound, camera");
+        assertEquals(7, data.getJSONArray("modules").length(),
+                "tweaks, commands, log, input, entities, sound, camera");
         JSONObject takeStone = data.getJSONArray("methods").getJSONObject(data.getJSONArray("methods").length() - 2);
         assertEquals("takeStone", takeStone.getString("name"));
         assertEquals(Player.class.getName(), takeStone.getString("class"));
@@ -295,6 +298,113 @@ class LuaGenComTest {
         assertTrue(answer("lua info").endsWith("Budget: no limit (tweak scripting.budget)"));
     }
 
+    // lua reload
+
+    // The scripts door and lever loaded from the folder of the test
+    private void loadDoorAndLever() throws IOException {
+        WorkersTestAccess.ensureThreads(2);
+        Files.createDirectories(folder.resolve("scripts"));
+        Files.writeString(folder.resolve("scripts/door.lua"), "return {name = \"door\"}");
+        Files.writeString(folder.resolve("scripts/lever.lua"), "return {name = \"lever\"}");
+        resources = new Resources(new Resources.AllResourcesMethod(), 2,
+                ResourceSources.builder().add(ResourceSources.GAME_OWNER, new FolderSource(folder)).build(),
+                List.of(new ScriptDataLoader(() -> service), new BatchLoader()));
+        resources.init();
+        resources.load();
+    }
+
+    private int version(String script) {
+        return resources.getResource(ScriptData.class, script).getVersion();
+    }
+
+    // The reloads asked done
+    private void pump() throws InterruptedException {
+        long end = System.currentTimeMillis() + 10_000;
+        do {
+            if (System.currentTimeMillis() > end)
+                throw new AssertionError("still reloading after 10 s");
+            resources.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        } while (!resources.finishedCurrentLoading());
+        resources.process(2);
+        MainThreadTestAccess.processAll();
+    }
+
+    @Test
+    void reloadWithoutScriptRunsTheFilesChangedOnly() throws Exception {
+        loadDoorAndLever();
+        int door = version("door");
+        int lever = version("lever");
+        assertTrue(answer("lua reload").startsWith("No script changed since it was read"));
+
+        Files.writeString(folder.resolve("scripts/door.lua"), "return {name = \"door 2\"}");
+        CommandResult result = run("lua reload");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertEquals("Reloading 1 script (door): 0 entities run the new version from its next update",
+                result.getMessage());
+        assertEquals("door", result.getData().getJSONArray("scripts").getJSONObject(0).getString("script"));
+        pump();
+
+        assertEquals(door + 1, version("door"));
+        assertEquals(lever, version("lever"));
+        assertTrue(answer("lua reload").startsWith("No script changed since it was read"), "read again: unchanged");
+    }
+
+    @Test
+    void reloadOfAScriptOrOfAllRunsThemUnchanged() throws Exception {
+        loadDoorAndLever();
+        int door = version("door");
+        int lever = version("lever");
+
+        assertTrue(answer("lua reload lever").startsWith("Reloading 1 script (lever)"));
+        pump();
+        assertEquals(lever + 1, version("lever"));
+        assertEquals(door, version("door"));
+
+        CommandResult all = run("lua reload --all --restart");
+        assertTrue(all.isSuccess(), all.getMessage());
+        assertTrue(all.getMessage().startsWith("Reloading 2 scripts (door, lever)"), all.getMessage());
+        assertTrue(all.getMessage().endsWith(", init run again"), all.getMessage());
+        assertTrue(all.getData().getBoolean("restart"));
+        pump();
+        assertEquals(door + 1, version("door"));
+        assertEquals(lever + 2, version("lever"));
+    }
+
+    @Test
+    void reloadCountsTheEntitiesOfTheScripts() throws Exception {
+        loadDoorAndLever();
+        EntityWorld world = new EntityWorld("level");
+        worlds.add(world);
+        for (int i = 0; i < 2; ++i) {
+            Entity door = new Entity("door");
+            door.add(new ScriptComponent("door"));
+            world.add(door);
+        }
+
+        CommandResult result = run("lua reload door --restart");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertEquals(2, result.getData().getInt("entities"));
+        assertTrue(result.getMessage().contains("2 entities run the new version"), result.getMessage());
+        pump();
+        world.clear();
+    }
+
+    @Test
+    void reloadRefusesAnUnknownScript() throws Exception {
+        loadDoorAndLever();
+        assertEquals("No script loaded named window (scripts/window.lua); lua info lists the scripts",
+                refusal("lua reload window"));
+        assertEquals("A script or --all, not both", refusal("lua reload door --all"));
+        List<String> names = new ArrayList<>(commands.complete("lua reload ", ICommandSource.API).getCandidates());
+        assertTrue(names.containsAll(List.of("door", "lever")), names.toString());
+
+        resources.unload();
+        resources = null;
+        assertEquals("No resources: no script to reload", refusal("lua reload"));
+    }
+
     @Test
     void infoCountsTheScriptsLoadedAndFailed() throws IOException {
         WorkersTestAccess.ensureThreads(2);
@@ -346,7 +456,7 @@ class LuaGenComTest {
         assertTrue(commands.complete("lu", user).isEmpty());
         List<String> branches = new ArrayList<>(commands.complete("lua ", ICommandSource.API).getCandidates());
         branches.sort(null);
-        assertEquals(List.of("api", "eval", "gc", "info"), branches);
+        assertEquals(List.of("api", "eval", "gc", "info", "reload"), branches);
     }
 
     @Test

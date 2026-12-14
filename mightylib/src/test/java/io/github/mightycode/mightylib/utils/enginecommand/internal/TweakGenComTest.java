@@ -54,6 +54,20 @@ class TweakGenComTest {
     }
 
     @Test
+    void listsThePlaceGivenByTheGroup() {
+        TweakGroup group = Tweaks.group("listed.script").declaringAt("scripts/mover.lua:3");
+        group.floatValue("speed", 9f);
+        try {
+            CommandResult result = run("tweak list listed.script");
+            assertEquals("1 value\n  listed.script.speed = 9  [float]  scripts/mover.lua:3", result.getMessage());
+            assertEquals("scripts/mover.lua:3",
+                    result.getData().getJSONArray("tweaks").getJSONObject(0).getString("site"));
+        } finally {
+            group.close();
+        }
+    }
+
+    @Test
     void listsTheValuesOfTheFilter() {
         CommandResult result = run("tweak list tweakcom:player");
         assertEquals("2 values\n  tweakcom:player.speed = 15  [float 0..40]  " + SPEED.site()

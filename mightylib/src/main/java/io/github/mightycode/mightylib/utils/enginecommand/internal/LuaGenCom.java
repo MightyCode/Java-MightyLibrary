@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityScriptApi;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -17,6 +18,7 @@ import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.ArgumentType;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
@@ -29,11 +31,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.code;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
@@ -60,6 +64,9 @@ public final class LuaGenCom extends BaseCommand {
     static final String LUALS_FILE = ".luals/mightylib.lua";
     private static final String JSON = "json";
     private static final String LUALS = "luals";
+    private static final String SCRIPT = "script";
+    private static final String RESTART = "restart";
+    private static final String ALL = "all";
 
     public LuaGenCom() {
         this(() -> Views.engine().scripting(), () -> Views.engine().registrations().scriptModules(),
@@ -106,7 +113,114 @@ public final class LuaGenCom extends BaseCommand {
                                 + LUALS_FILE + " of the working folder of the game"))
                         .executes("The API, one line per function", this::api))
                 .then(literal("gc", "Free the memory no script reaches any more")
-                        .executes("A full collection: the memory of the state before and after", context -> gc()));
+                        .executes("A full collection: the memory of the state before and after", context -> gc()))
+                .then(literal("reload", "Run scripts again: their entities keep their fields and run the new "
+                        + "version (onReload) from their next update")
+                        .option(Option.of(RESTART, "Run init again for the entities, in place of onReload"))
+                        .option(Option.of(ALL, "Every script loaded, changed or not"))
+                        .then(argument(SCRIPT, scriptNames(), "A script loaded, run again even when its file did not "
+                                + "change; without it, the scripts whose file changed since it was read")
+                                .optional()
+                                .executes("Reload the scripts, answer how many and their entities", this::reload)));
+    }
+
+    // The names of the scripts loaded, proposed
+    private ArgumentType<String> scriptNames() {
+        return new ArgumentType<>() {
+            @Override
+            public String parse(String word, CommandContext context) {
+                return word;
+            }
+
+            @Override
+            public Collection<String> complete(String start, CommandContext context) {
+                return loadedScripts().stream().map(ScriptData::getDataName).collect(Collectors.toList());
+            }
+
+            @Override
+            public String describe() {
+                return "script";
+            }
+        };
+    }
+
+    // The scripts of the game loaded, in the order of their names
+    private List<ScriptData> loadedScripts() {
+        Resources read = resources.get();
+        List<ScriptData> loaded = new ArrayList<>();
+        if (read == null)
+            return loaded;
+        List<String> names = new ArrayList<>(read.getResourceNames(ScriptData.class));
+        names.remove(Resources.FALLBACK_NAME);
+        names.sort(null);
+        for (String name : names) {
+            ScriptData script = read.getResource(ScriptData.class, name);
+            if (script != null && script.isLoaded())
+                loaded.add(script);
+        }
+        return loaded;
+    }
+
+    private CommandResult reload(CommandContext context) {
+        Resources read = resources.get();
+        if (read == null)
+            return CommandResult.error("No resources: no script to reload");
+        String named = context.getOr(SCRIPT, null);
+        boolean all = context.has(ALL);
+        boolean restart = context.has(RESTART);
+        if (named != null && all)
+            return CommandResult.error("A script or --all, not both");
+
+        List<ScriptData> chosen = new ArrayList<>();
+        if (named != null) {
+            ScriptData script = read.isExistingResource(ScriptData.class, named)
+                    ? read.getResource(ScriptData.class, named) : null;
+            if (script == null || !script.isLoaded() || named.equals(Resources.FALLBACK_NAME))
+                return CommandResult.error("No script loaded named " + named + " (" + ScriptData.PathOf(named)
+                        + "); lua info lists the scripts");
+            chosen.add(script);
+        } else {
+            for (ScriptData script : loadedScripts()) {
+                if (all || script.sourceChanged())
+                    chosen.add(script);
+            }
+        }
+
+        // The entities of each script, in the worlds: rebound at their next update
+        Map<String, Integer> entities = new TreeMap<>();
+        for (ScriptData script : chosen)
+            entities.put(script.getDataName(), 0);
+        for (EntityWorld world : worlds.get()) {
+            for (Entity entity : world.entities()) {
+                ScriptComponent script = entity.component(ScriptComponent.class);
+                if (script == null || !entities.containsKey(script.script()))
+                    continue;
+                entities.merge(script.script(), 1, Integer::sum);
+                if (restart)
+                    EntitiesAccess.scriptReloads().restart(entity);
+            }
+        }
+        for (ScriptData script : chosen)
+            read.reload(script);
+
+        JSONArray list = new JSONArray();
+        int total = 0;
+        for (Map.Entry<String, Integer> entry : entities.entrySet()) {
+            list.put(new JSONObject().put("script", entry.getKey()).put("entities", entry.getValue()));
+            total += entry.getValue();
+        }
+        JSONObject data = new JSONObject().put("scripts", list).put("entities", total).put("restart", restart);
+        if (chosen.isEmpty())
+            return CommandResult.ok("No script changed since it was read (lua reload <script> or --all to run them "
+                    + "again anyway)", data);
+        StringBuilder message = new StringBuilder("Reloading ").append(chosen.size())
+                .append(chosen.size() == 1 ? " script" : " scripts").append(" (")
+                .append(String.join(", ", entities.keySet().stream().limit(SHOWN_FAILED)
+                        .collect(Collectors.toList()))).append(chosen.size() > SHOWN_FAILED ? ", ..." : "")
+                .append("): ").append(total).append(total == 1 ? " entity runs" : " entities run")
+                .append(" the new version from its next update")
+                .append(restart ? ", init run again" : "");
+        return CommandResult.ok(message.toString(), data);
     }
 
     // Why no script runs, for the answer of a command

@@ -12,7 +12,8 @@ public final class HostFunction {
     private final ScriptSignature signature;
     private final IHostFunction body;
     private final String plugin;
-    // 0: a function of a module; 1: a method of the entities; 2: a function of a sub-object of a component
+    // 0: a function of a module; 1: a method of the entities; 2: a function of a sub-object of a component; 3: a
+    // function of a module written by its glue
     private final int receiver;
 
     /** @param plugin the namespace of the plugin that registered the function */
@@ -53,9 +54,26 @@ public final class HostFunction {
         return new HostFunction(component, name, signature, body, plugin, 2);
     }
 
+    /**
+     * A function of a module written in Lua by the glue of its module ({@link ModuleGlue}): its signature documents
+     * it (it may take tables and functions of the script, return a table); Java never runs it.
+     *
+     * @param plugin the namespace of the plugin that registered the function
+     */
+    public static HostFunction Scripted(String module, String name, ScriptSignature signature, String plugin) {
+        return new HostFunction(module, name, signature, call -> {
+            throw new IllegalStateException(module + "." + name + " is written by the glue of its module");
+        }, plugin, 3);
+    }
+
     /** A method of the entities ({@link #Method}) or of a component ({@link #ComponentMethod}): self first. */
     public boolean isMethod() {
-        return receiver != 0;
+        return receiver == 1 || receiver == 2;
+    }
+
+    /** A function written in Lua by the glue of its module ({@link #Scripted}). */
+    public boolean isScripted() {
+        return receiver == 3;
     }
 
     /** A function of the sub-object of a component ({@link #ComponentMethod}). */

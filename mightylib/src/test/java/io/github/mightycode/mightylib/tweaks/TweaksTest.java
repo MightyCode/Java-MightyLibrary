@@ -214,6 +214,23 @@ class TweaksTest {
     }
 
     @Test
+    void aTextAmongChoices() {
+        StringTweak mode = Tweaks.stringValue("test:tweaks.choices.mode", "once").oneOf("once", "toggle");
+
+        mode.setText("toggle");
+        assertEquals("toggle", mode.get());
+        assertThrows(IllegalArgumentException.class, () -> mode.setText("twice"));
+        assertEquals("toggle", mode.get(), "a text refused changes nothing");
+        assertEquals(List.of("once", "toggle"), mode.valueSuggestions());
+        assertEquals("once|toggle", mode.constraintsText());
+
+        assertThrows(IllegalArgumentException.class,
+                () -> Tweaks.stringValue("test:tweaks.choices.outside", "never").oneOf("once", "toggle"));
+        assertThrows(IllegalArgumentException.class,
+                () -> Tweaks.stringValue("test:tweaks.choices.none", "once").oneOf());
+    }
+
+    @Test
     void readsAllocateNothing() {
         FloatTweak speed = Tweaks.floatValue("test:tweaks.alloc.speed", 15f);
         EnumTweak<EMode> mode = Tweaks.enumValue("test:tweaks.alloc.mode", EMode.WALK);

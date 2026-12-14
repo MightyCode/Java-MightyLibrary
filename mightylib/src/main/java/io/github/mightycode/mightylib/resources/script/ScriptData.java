@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONObject;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.zip.CRC32;
 
 /**
  * A script file of the resources ({@code scripts/mechanisms/lever.lua} is the script {@code mechanisms/lever}): read
@@ -47,6 +49,9 @@ public final class ScriptData extends SingleSourceDataType {
     private volatile byte[] source;
     private volatile List<String> requires = List.of();
     private volatile int componentsLine;
+    // The sum of the text read last (sourceChanged), NO_DIGEST before the first read
+    private static final long NO_DIGEST = -1;
+    private volatile long sourceDigest = NO_DIGEST;
 
     // Main thread: what the file returned, and its functions asked so far (null for one it does not define)
     private IScriptRef value;
@@ -75,6 +80,33 @@ public final class ScriptData extends SingleSourceDataType {
         this.source = source;
         this.requires = List.copyOf(requires);
         this.componentsLine = componentsLine;
+        sourceDigest = Digest(source);
+    }
+
+    private static long Digest(byte[] text) {
+        CRC32 crc = new CRC32();
+        crc.update(text);
+        // The length too: a text of another length is another text whatever its sum
+        return crc.getValue() ^ ((long) text.length << 32);
+    }
+
+    /**
+     * True when the file of the script no longer holds the text read last: a reload would run another version. Reads
+     * the file (a worker or a command, not each frame); false for a script made by the code or never read, and for a
+     * file that cannot be read.
+     */
+    public boolean sourceChanged() {
+        long read = sourceDigest;
+        // Read: registered in its resources
+        if (builtIn != null || read == NO_DIGEST)
+            return false;
+        try {
+            return Digest(resources().sources().readBytes(path())) != read;
+        } catch (IOException e) {
+            Logger.Debug(Logger.CATEGORY_SCRIPTS, path() + ": cannot be read to compare with its version ("
+                    + e.getMessage() + ")");
+            return false;
+        }
     }
 
     /**
@@ -175,6 +207,13 @@ public final class ScriptData extends SingleSourceDataType {
 
     @Override
     protected void internUnload() {
+        // Unloaded for good (not the previous version of a reload, given back by its copy): the service forgets what
+        // the file declared
+        IScriptService service = scripts.get();
+        if (value != null && service != null && builtIn == null
+                && resources().isExistingResource(ScriptData.class, getDataName())
+                && resources().getResource(ScriptData.class, getDataName()) == this)
+            service.unloaded(path());
         for (IScriptFunction function : functions.values()) {
             if (function != null)
                 function.release();
@@ -207,6 +246,9 @@ public final class ScriptData extends SingleSourceDataType {
         int otherComponentsLine = other.componentsLine;
         other.componentsLine = componentsLine;
         componentsLine = otherComponentsLine;
+        long otherDigest = other.sourceDigest;
+        other.sourceDigest = sourceDigest;
+        sourceDigest = otherDigest;
         IScriptRef otherValue = other.value;
         other.value = value;
         value = otherValue;

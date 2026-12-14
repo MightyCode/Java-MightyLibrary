@@ -67,6 +67,8 @@ public final class EngineConfig {
     private EEngineMode mode = EEngineMode.RELEASE;
     private boolean strictResources;
     private ResourceWatcher.Mode watchResources;
+    // setWatchResources called: its value wins over the default of the mode
+    private boolean watchResourcesSet;
     private long watchResourcesInterval = ResourceWatcher.DEFAULT_INTERVAL_MS;
     private boolean openGLErrorCheck;
     private EGamepadBackend gamepadBackend = EGamepadBackend.SDL;
@@ -327,12 +329,14 @@ public final class EngineConfig {
     public static final String ENGINE_RESOURCES_PROPERTY = "mightylib.resources.engine";
 
     /**
-     * Hot reload of all the resources when their files change, from the start (null = off, the default; it can
-     * still be started later by the code or the command watch). The system property WATCH_RESOURCES_PROPERTY
-     * (-Dmightylib.resources.watch=poll|service) overrides it, WATCH_INTERVAL_PROPERTY the interval in ms.
+     * Hot reload of all the resources when their files change, from the start (null = off; it can still be started
+     * later by the code or the command watch). Not set, it is on (polling) in debug mode and off in release. The
+     * system property WATCH_RESOURCES_PROPERTY (-Dmightylib.resources.watch=poll|service|off) overrides it,
+     * WATCH_INTERVAL_PROPERTY the interval in ms.
      */
     public EngineConfig setWatchResources(ResourceWatcher.Mode watchMode) {
         this.watchResources = watchMode;
+        watchResourcesSet = true;
         return this;
     }
 
@@ -635,18 +639,26 @@ public final class EngineConfig {
         String property = System.getProperty(STRICT_RESOURCES_PROPERTY);
         return property != null ? Boolean.parseBoolean(property) : strictResources;
     }
-    // Null when the hot reload is not started with the engine
+    // Null when the hot reload is not started with the engine: the property, else the configuration, else on
+    // (polling) in debug mode only
     public ResourceWatcher.Mode getWatchResources() {
         String property = System.getProperty(WATCH_RESOURCES_PROPERTY);
-        if (property == null)
-            return watchResources;
+        if (property == null) {
+            if (watchResourcesSet)
+                return watchResources;
+            return mode == EEngineMode.DEBUG ? ResourceWatcher.Mode.POLLING : null;
+        }
 
         switch (property.trim().toLowerCase(Locale.ROOT)) {
             case "poll": case "polling": case "true":
                 return ResourceWatcher.Mode.POLLING;
             case "service":
                 return ResourceWatcher.Mode.SERVICE;
+            case "off": case "false": case "none":
+                return null;
             default:
+                Logger.Warn(Logger.CATEGORY_CONFIG, WATCH_RESOURCES_PROPERTY + " : unknown value ->" + property
+                        + "<- (poll, service or off), the hot reload is off");
                 return null;
         }
     }

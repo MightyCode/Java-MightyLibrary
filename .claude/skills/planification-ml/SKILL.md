@@ -44,7 +44,7 @@ Le plan **se lit seul** : une discussion neuve, sans cet historique, doit pouvoi
 - Lire ce plan en entier, puis « Pour démarrer ». Poser les questions restantes et attendre les réponses.
 - Ce plan n'est pas commité : il n'existe que dans le dossier du dépôt principal. Dans un worktree, le copier depuis ce dossier.
 - Branche de sujet depuis `dev` : `<branche>`. Premier commit : ce plan tel quel.
-- Un commit par étape, dans l'ordre. Compiler, tester et vérifier en jeu (`scenario.py`, prévenir l'utilisateur) à chaque étape.
+- Un commit par étape, dans l'ordre. À chaque étape : compiler, puis lancer en arrière-plan les seuls tests du système touché (`-pl <module> -Dtest=…`, règle de `CLAUDE.md`) pendant l'écriture de l'étape suivante. À la dernière étape seulement : suite complète (`mvn -o -q test`), vérification en jeu (`scenario.py`, prévenir l'utilisateur) et `manual.py build`.
 - Un problème de conception : s'arrêter et demander, ne pas dévier du plan.
 - La dernière étape met à jour les documents listés plus haut mais **ne supprime pas ce plan**.
 - Ajouter ici une section « Bilan » : fait, écarts au plan et raison, vérifié et comment, à vérifier à la main par l'utilisateur (<scènes, touches, configs>). La commiter.

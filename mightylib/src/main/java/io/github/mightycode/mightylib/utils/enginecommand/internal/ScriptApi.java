@@ -166,6 +166,8 @@ public final class ScriptApi {
             case TABLE:
                 // A flat table of names to values
                 return "table<string, number|string|boolean|" + ENTITY_CLASS + ">";
+            case FUNCTION:
+                return "function";
             default:
                 return "any";
         }

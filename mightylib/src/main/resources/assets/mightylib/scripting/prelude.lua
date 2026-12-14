@@ -309,6 +309,22 @@ function kernel.bind(module, name, source, fn)
     modules[module][name] = fn
 end
 
+-- The functions of the modules written in Lua by the glue of their module, not given yet: module -> name -> true
+local scripted = {}
+
+-- A function of a module written in Lua by its glue (implement): fails until the glue gives it
+function kernel.scripted(module, name)
+    local names = scripted[module]
+    if names == nil then
+        names = {}
+        scripted[module] = names
+    end
+    names[name] = true
+    modules[module][name] = function()
+        error(format("%s.%s is not available: the glue of its module did not run", module, name), 2)
+    end
+end
+
 -- A function of the engine that is not in a module (a method of the entities): the Lua function written from its
 -- signature, around `fn`
 function kernel.wrap(name, source, fn)
@@ -336,8 +352,9 @@ end
 -- A glue of the engine (a Lua file of the source of the engine that builds what the scripts see of a system, such
 -- as the tables of the entities): run once with the functions of Java it receives (`host`, never seen by a script),
 -- in an environment of its own that holds the primitives it needs, the raw ones included; returns what it returns
--- (the functions the engine calls)
-function kernel.glue(source, name, host)
+-- (the functions the engine calls). The glue of a module (module given) writes the functions the module declares
+-- written in Lua with implement(name, function)
+function kernel.glue(source, name, host, module)
     local glue_env = {
         assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
         rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select,
@@ -375,7 +392,22 @@ function kernel.glue(source, name, host)
         bridge_components = function(removed)
             component_bridge.removed = removed
         end,
+        sort = table.sort, concat = concat,
     }
+    if module ~= nil then
+        glue_env.implement = function(fname, fn)
+            local names = scripted[module]
+            if names == nil or not names[fname] then
+                error(format("%s.%s is not a function of the module written in Lua (scriptFunction)", module,
+                    tostring(fname)), 2)
+            end
+            if type(fn) ~= "function" then
+                error(format("%s.%s: a function expected, got %s", module, fname, type(fn)), 2)
+            end
+            names[fname] = nil
+            modules[module][fname] = fn
+        end
+    end
     local chunk, message = compile(source, name, "t", glue_env)
     if not chunk then
         error(message, 0)

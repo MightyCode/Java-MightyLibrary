@@ -6,8 +6,10 @@ import org.joml.Vector4fc;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -33,8 +35,25 @@ public final class TweakGroup {
     private static final Pattern NAME = Pattern.compile("[a-z0-9_-]+(\\.[a-z0-9_-]+)*");
 
     private final String name;
+    // The name asked (name without its #2...): the group that replaces this one asks it again
+    private final String asked;
     // The engine listing the group, null when not listed
     private volatile Engine engine;
+    // The place of the next declarations given by the caller (declaringAt), null for the line of the Java code
+    private volatile String site;
+    // The values changed on the group this one replaces (replace), by name: taken by the value of the same name and
+    // type declared here
+    private Map<String, Carried> carried = Map.of();
+
+    private static final class Carried {
+        final ETweakType type;
+        final String text;
+
+        Carried(ETweakType type, String text) {
+            this.type = type;
+            this.text = text;
+        }
+    }
     private final List<Tweak<?>> tweaks = new ArrayList<>();
     // The values, monitors and buttons, in their order of declaration
     private final List<ITweakEntry> entries = new ArrayList<>();
@@ -44,6 +63,7 @@ public final class TweakGroup {
             throw new IllegalArgumentException("Invalid name of a group of tweaks ->" + name
                     + "<- (allowed: a-z 0-9 _ -, parts separated by dots)");
 
+        asked = name;
         Engine current = Engine.currentOrNull();
         if (current != null && current.mainThread().isCurrent()) {
             this.name = EngineTweaks.of(current).register(this, name);
@@ -72,6 +92,69 @@ public final class TweakGroup {
         if (listing != null) {
             EngineTweaks.of(listing).unregister(this);
             engine = null;
+        }
+    }
+
+    /**
+     * Closes this group and makes the one that takes its place, under the same name: a new version of the object
+     * (a script reloaded) declares its values again on it. A value changed on this group (by hand, by the file of the
+     * changes) is kept by the value of the same name and type declared on the new one, the new default given by its
+     * declaration; a name not declared again is gone, a value whose type changed starts from its default. Created on
+     * the main thread of the engine, as {@link Tweaks#group}.
+     */
+    public TweakGroup replace() {
+        Map<String, Carried> values = new HashMap<>();
+        synchronized (this) {
+            for (Tweak<?> tweak : tweaks) {
+                if (tweak.isChanged())
+                    values.put(tweak.name(), new Carried(tweak.type(), tweak.format(tweak.current())));
+            }
+        }
+        close();
+        TweakGroup next = new TweakGroup(asked);
+        next.site = site;
+        next.carried = values;
+        return next;
+    }
+
+    /**
+     * Gives the place shown for the values, monitors and buttons declared on this group from now on, in place of the
+     * line of the Java code that declares them: the file and line of a script ({@code scripts/player.lua:3}), for
+     * the debug tools and the file of the changes. Null to go back to the line of the code.
+     *
+     * @return this group
+     */
+    public TweakGroup declaringAt(String site) {
+        this.site = site;
+        return this;
+    }
+
+    // The place of a declaration: the one given, else the line of the code
+    private String siteOfDeclaration() {
+        String given = site;
+        return given != null ? given : TweakKey.CaptureSite();
+    }
+
+    // A value carried from the group replaced, for the value declared: applied when its type is the same and its
+    // text is accepted (the default stays otherwise)
+    private void applyCarried(Tweak<?> tweak) {
+        Carried kept = carried.get(tweak.name());
+        if (kept == null || kept.type != tweak.type())
+            return;
+        try {
+            tweak.applyFor(engine, tweak.parse(kept.text));
+        } catch (IllegalArgumentException e) {
+            tweak.applyFor(engine, tweak.defaultValue);
+        }
+    }
+
+    // New bounds of a value (range, after its declaration): its value carried is checked again, while it is still
+    // the one carried (not a value set since)
+    void recheckCarried(Tweak<?> tweak) {
+        synchronized (this) {
+            Carried kept = carried.get(tweak.name());
+            if (kept != null && tweak.isChanged() && kept.text.equals(tweak.format(tweak.current())))
+                applyCarried(tweak);
         }
     }
 
@@ -162,7 +245,8 @@ public final class TweakGroup {
      */
     public TweakButton button(String name, Runnable action) {
         Objects.requireNonNull(action, "action");
-        return declareEntry(name, id -> new TweakButton(id, this, TweakKey.CaptureSite(), action));
+        String declaredAt = siteOfDeclaration();
+        return declareEntry(name, id -> new TweakButton(id, this, declaredAt, action));
     }
 
     /** The values of the group, in their order of declaration. */
@@ -200,10 +284,10 @@ public final class TweakGroup {
 
     private <T extends Tweak<?>> T declare(String name, Function<TweakKey, T> create) {
         checkName(name);
-        String site = TweakKey.CaptureSite();
+        String declaredAt = siteOfDeclaration();
         synchronized (this) {
             checkFree(name);
-            T tweak = create.apply(new TweakKey(this.name + "." + name, this, site));
+            T tweak = create.apply(new TweakKey(this.name + "." + name, this, declaredAt));
             tweaks.add(tweak);
             added(tweak);
             // The value kept by the file of the changes of the engine (a previous object of the same name, a run before)
@@ -211,12 +295,15 @@ public final class TweakGroup {
             TweakFile file = listing != null ? EngineTweaks.of(listing).file() : null;
             if (file != null)
                 file.apply(tweak, true);
+            // The value changed on the group this one replaces
+            applyCarried(tweak);
             return tweak;
         }
     }
 
     private TweakMonitor declareMonitor(String name, ETweakType type, TweakMonitor.Reader reader) {
-        return declareEntry(name, id -> new TweakMonitor(id, this, TweakKey.CaptureSite(), type, reader));
+        String declaredAt = siteOfDeclaration();
+        return declareEntry(name, id -> new TweakMonitor(id, this, declaredAt, type, reader));
     }
 
     // A monitor or a button: made by create from its identifier

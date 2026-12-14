@@ -48,6 +48,7 @@ added a [[api:ScriptComponent]] itself.
 | `draw(self)` | each draw of the world |
 | `onSignal(self, name, value, sender)` | a signal sent to the entity, through a link or the bus |
 | `onRemoved(self)` | the entity leaves its world |
+| `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
 Sending a signal from `init` is an error: the other entities of the map may not have run their own `init` yet.
@@ -77,7 +78,8 @@ Every script also reads the modules of the engine: `log.info(message)` (and `deb
 the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
 by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
-forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` and `camera.position()`. The page [Lua API](../reference/lua-api.md)
+forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` and `camera.position()`, and at the top of the file
+`tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 
 The values of the signals are simple: `nil`, booleans, integers, numbers, strings and entities. An entity reaches a
@@ -236,6 +238,14 @@ goes as its table, [[api:ScriptComponent#tableOf|tableOf(entity)]]:
 `call(name)` is `null` when the script does not define the callback: no call of Lua at all. A name that is not a
 declared callback is refused (use `function(name)`).
 
+A module of your game can also have functions written in Lua, those that take a table or a function of the script
+(`tweaks.declare` and `commands.declare` are made this way):
+[[api:ScriptingSection.Module#scriptFunction|scriptFunction(name, signature)]] declares one (its signature may take
+an `EScriptType.FUNCTION` and give a `TABLE`), and [[api:ScriptingSection.Module#glue|glue]] gives the Lua file that
+writes them, a [[api:ModuleGlue]]. The glue runs once in each state of the scripts, before any script: it receives
+`host`, the Java functions you give it, writes each function with `implement(name, fn)`, and what it returns goes to
+your listener.
+
 ## Completion in the editor
 
 `lua api --luals` in the console writes the definitions of everything above, your game included, into
@@ -255,6 +265,92 @@ the line of the script, the entity and its identifier, and the game goes on with
 [[api:ScriptComponent#isDisabled|isDisabled()]] and [[api:ScriptComponent#failure|failure()]] give the state and the
 message, also shown by the commands.
 
+## Change a script while the game runs
+
+Edit a script and save it: the game runs the new version without a restart, and its entities stay where they are.
+You tune a jump or fix a door in the state where you found the problem, instead of playing up to it again.
+
+[[example:sprinkler.lua]]
+
+In debug mode the engine watches the files of the resources: a script whose file changes runs again. The option
+`mightylib.resources.watch` (`off`, `poll` or `service`) and the command `watch` choose how; a released game watches
+nothing. The command `lua reload` does it by hand:
+
+| Command | What runs again |
+|---|---|
+| `lua reload` | the scripts whose file changed since it was read |
+| `lua reload garden/sprinkler` | this script, even unchanged |
+| `lua reload --all` | every script loaded |
+| `--restart` | with one of the above: `init` runs again for every entity, in place of `onReload` |
+
+Each entity of the script keeps its table, so its fields (`self.dir`, `self.start`) stay, and `init` does not run
+again. Before its next `update`, on the main thread, the entity takes the new version (its other callbacks, and
+the calls of the game, already run the new code):
+
+- a disabled entity runs again, and one whose `init` failed runs `init` again;
+- the `components` it declares are made again only when the declaration changed (a body keeps its velocity);
+- then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
+
+The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
+(`self:after(seconds, "method")`) keeps its name and calls the new code. A version refused (it does not compile, or
+it names a field after a method of the entities) leaves the previous one running, with a warning at its line: fix the
+file and save it again.
+
+## Tweaks of a script
+
+A script declares its own [tweaks](tweak-values.md), the values you change while the game runs, at the top of its
+file, once:
+
+```lua
+local T = tweaks.declare {
+    speed = 9,                                  -- a number
+    lives = { 3, int = true, min = 1, max = 5, description = "Lives at the start" },
+    jump = { 2.5, min = 0, max = 10, step = 0.5 },
+    fly = false,                                -- a boolean
+    title = "hi",                               -- a string
+    mode = { "once", choices = { "once", "toggle" } },
+}
+```
+
+A value is its default, or a table with the default first then its options: `int`, `min`, `max`, `step`,
+`description`, and `choices` for a string. `T` is read-only and the engine keeps it up to date: `T.speed` is a plain
+read of a table, no call to Java, so read it where you use it, each update. Writing into `T` is an error.
+
+The group of tweaks is named after the file: `scripts/garden/sprinkler.lua` gives `script.garden.sprinkler`, shown
+by `tweak list`, the tweak window and the web page, and its place is the line of `tweaks.declare`. So
+`tweak set script.garden.sprinkler.speed 4` changes the speed of every sprinkler at once. `tweaks.watch(name,
+function)` adds a monitor the debug tools show, `tweaks.button(name, function)` an action they run on the main thread.
+
+A value you changed by hand (command, window, page, `tweaks.txt`) survives a new version of the script, while its
+name and its type stay; the default follows the file. A name removed disappears, a type changed starts from its new
+default. The group closes when the script is unloaded, or when a new version declares nothing. A released game
+reads the defaults. A mistake (a second `declare`, a `declare` inside a function, an unknown option, a wrong type or
+bound) is an error at its line of the script.
+
+## Commands of a script
+
+A script declares [console commands](../getting-started/debug-console.md) at the top of its file, with the help, the
+completion and the errors of the commands written in Java. Here the command `garden:plant` asks the gardener for
+sprinklers:
+
+[[example:gardener.lua]]
+
+| Field | What it gives |
+|---|---|
+| `name` | the name of the command; its namespace is the first folder of the script (`scripts/garden/gardener.lua` gives `garden:plant`; `scripts:` for a script at the root, or a folder that is no namespace) |
+| `level` | `"user"`, `"cheat"` or `"dev"` (the default) |
+| `description` | the line of the help |
+| `args` | the arguments in order: `{ name, type, optional = true, description = ..., choices = {...} }`; types `int`, `number`, `bool`, `word`, `text` (the rest of the line), `choice` |
+| `sub` | the sub-commands by name, each with its `description`, `args` and `run` |
+| `run` | `function(args, out)`: `args` by name (`nil` when an optional one is absent), `out.message` the answer, `out.data` its data; a string returned is the message |
+
+The script owns its commands: they are removed and declared again at each version of the file, and removed when the
+script is unloaded. A command whose identifier another owner has is refused, with an error at the line of the
+script. An error in `run` fails the command with the file and the line, and leaves the script running.
+
+A command runs outside of any entity, so it has no `self`: it changes the state of the file (a counter, here
+`asked`), and an entity reads it in its `update`, as the gardener plants with `self:spawn`.
+
 ## Look at it while it runs
 
 | Command | Effect |
@@ -264,9 +360,11 @@ message, also shown by the commands.
 | `lua info` | the scripted entities and the disabled ones, by script |
 | `lua eval <code>` | runs a piece of Lua in the state of the scripts |
 | `lua api` | what the scripts can call, your game included (`--luals`: the definitions for an editor) |
+| `lua reload [script] [--all] [--restart]` | runs scripts again ([above](#change-a-script-while-the-game-runs)) |
 
 ## See also
 
 - [Entities](entities.md): the world, the signals, what a room remembers.
+- [Tweak values in game](tweak-values.md): the window, the web page, `tweaks.txt`.
 - [Animations](animations.md): the sets, their clips, events, points and boxes.
 - [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.

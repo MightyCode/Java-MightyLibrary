@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
+import io.github.mightycode.mightylib.scripting.ModuleGlue;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -126,6 +128,25 @@ class ScriptingSectionTest {
 
         assertEquals("mod", modules.get(1).plugin());
         assertEquals(List.of("sound.beep"), names(modules.get(1).functions()));
+    }
+
+    @Test
+    void aFunctionWrittenInLuaTakesFunctionsAndGivesTables() {
+        ModuleGlue glue = new ModuleGlue("game/stone.lua", () -> new byte[0], List.of(), (service, ref) -> { });
+        Registrations registrations = EngineRegistry.Collect(ENGINE, List.of(plugin("game", registry -> registry
+                .scripting().module("stone").scriptFunction("each", ScriptSignature.of("Calls for each stone")
+                        .argument("visit", EScriptType.FUNCTION).returns("stones", EScriptType.TABLE)).glue(glue))));
+        HostModule stone = registrations.scriptModules().get(registrations.scriptModules().size() - 1);
+        assertSame(glue, stone.glue());
+        assertTrue(stone.functions().get(0).isScripted());
+        assertFalse(stone.functions().get(0).isMethod());
+
+        // A function of Java neither takes nor returns a function; one glue per module
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(ENGINE, List.of(plugin("game",
+                registry -> registry.scripting().module("stone").function("each", ScriptSignature.of("")
+                        .argument("visit", EScriptType.FUNCTION), call -> { })))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(ENGINE, List.of(plugin("game",
+                registry -> registry.scripting().module("stone").glue(glue).glue(glue)))));
     }
 
     @Test

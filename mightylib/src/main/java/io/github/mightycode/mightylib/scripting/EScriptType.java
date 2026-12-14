@@ -45,7 +45,13 @@ public enum EScriptType {
      * of a callback and by what a glue of the engine makes itself, for the documentation; a function of Java does
      * not take it (refused at its registration).
      */
-    VALUE("any");
+    VALUE("any"),
+    /**
+     * A function of the script ({@code tweaks.watch("speed", function() ... end)}): declared by the functions of a
+     * module written in Lua ({@link ModuleGlue}), for the documentation; a function of Java neither takes nor returns
+     * it (refused at its registration).
+     */
+    FUNCTION("function");
 
     private final String label;
 

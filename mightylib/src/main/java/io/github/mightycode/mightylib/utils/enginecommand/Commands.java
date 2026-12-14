@@ -584,7 +584,7 @@ public final class Commands {
     public void register(BaseCommand command, CommandOwner owner) {
         if (owner == null)
             throw new IllegalArgumentException("A command needs an owner");
-        if (pluginCommandsFrozen && owner.view() == null)
+        if (pluginCommandsFrozen && owner.view() == null && owner.script() == null)
             throw new IllegalStateException("The command " + command.getId() + " of " + owner + " comes too late: the"
                     + " commands of the plugins are registered in IPlugin.register, those of the views stay dynamic");
         for (BaseCommand existing : commands) {

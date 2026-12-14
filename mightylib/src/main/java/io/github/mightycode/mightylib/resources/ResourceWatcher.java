@@ -24,8 +24,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Hot reload on file change: when a source file of a selected, loaded data changes, the data is read again
- * (Resources.reload). Off until the code or a command asks for it (Resources.watcher(), command "watch",
- * system property mightylib.resources.watch): watching costs a thread and a stat per file (polling).
+ * (Resources.reload). Started with the engine in debug mode, off in release until the code or a command asks for it
+ * (EngineConfig.setWatchResources, Resources.watcher(), command "watch", system property
+ * mightylib.resources.watch): watching costs a thread and a stat per file (polling).
  * <p>
  * Selections add up: a data is watched when any selection matches. Only data with a source file are watched
  * (not placeholders nor data created by the code). Modifications and creations reload; a deleted file is ignored.
