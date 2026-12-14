@@ -3,11 +3,17 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
+import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
@@ -95,6 +101,93 @@ class LuaGenComTest {
         CommandResult result = run(line);
         assertFalse(result.isSuccess(), result.getMessage());
         return result.getMessage();
+    }
+
+    static class Player extends Entity {}
+
+    static class Hero extends Player {}
+
+    static class Lamp extends EntityComponent {}
+
+    // The API of the engine, and of a game: a method of a class and its subclass, a component, a callback
+    private Commands apiCommands() {
+        IPlugin engine = new IPlugin() {
+            @Override
+            public String namespace() {
+                return Identifier.ENGINE_NAMESPACE;
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                EngineEntityScripting.Register(registry.scripting());
+                EngineScriptModules.Register(registry.scripting());
+            }
+        };
+        IPlugin game = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "game";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.scripting()
+                        .entityMethod(Player.class, "takeStone", ScriptSignature.of("Takes the stone")
+                                .returns("taken", EScriptType.BOOLEAN), (player, call) -> call.result(true))
+                        .entityMethod(Hero.class, "fly", ScriptSignature.of("Flies"), (hero, call) -> {})
+                        .callback("onInteract", ScriptSignature.of("Someone interacts")
+                                .argument("who", EScriptType.ENTITY));
+                registry.scripting().component(Lamp.class, "lamp").function("light", ScriptSignature.of("Lights")
+                        .optional("strength", EScriptType.NUMBER), (lamp, call) -> {});
+            }
+        };
+        Registrations registrations = EngineRegistry.Collect(engine, List.of(game));
+        Commands api = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
+        api.register(new LuaGenCom(() -> current, registrations::scriptModules, () -> null, () -> worlds,
+                registrations::entityScripting, () -> folder), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+        return api;
+    }
+
+    @Test
+    void theApiListsWhatThePluginsDeclare() {
+        Commands api = apiCommands();
+        CommandResult text = api.execute("lua api");
+        assertTrue(text.isSuccess(), text.getMessage());
+        for (String line : new String[]{"log.info(message: string)", "entities.byScript(script: string, out?: "
+                + "entities) -> entities: entities", "self:attachTo(carrier: entity, offsetX?: number, offsetY?: "
+                + "number)", "self:takeStone() -> taken: boolean [Player]", "self.props", "self.sprite:setVisible(",
+                "self.lamp:light(strength?: number) [Lamp]", "onSignal(name: string, value?: any, sender?: entity)",
+                "onInteract(who: entity)", "camera.shake(", "sound.play("})
+            assertTrue(text.getMessage().contains(line), line + " in " + text.getMessage());
+
+        CommandResult json = api.execute("lua api --json");
+        assertTrue(json.isSuccess(), json.getMessage());
+        JSONObject data = json.getData();
+        assertEquals(5, data.getJSONArray("modules").length(), "log, input, entities, sound, camera");
+        JSONObject takeStone = data.getJSONArray("methods").getJSONObject(data.getJSONArray("methods").length() - 2);
+        assertEquals("takeStone", takeStone.getString("name"));
+        assertEquals(Player.class.getName(), takeStone.getString("class"));
+        assertEquals("game", takeStone.getString("plugin"));
+        assertEquals("boolean", takeStone.getJSONArray("results").getJSONObject(0).getString("type"));
+    }
+
+    @Test
+    void theDefinitionsOfLuaLsAreWrittenIntoTheWorkingFolder() throws IOException {
+        CommandResult result = apiCommands().execute("lua api --luals");
+        assertTrue(result.isSuccess(), result.getMessage());
+        Path file = folder.resolve(LuaGenCom.LUALS_FILE);
+        assertEquals(file.toString(), result.getData().getString("file"));
+        String lua = Files.readString(file);
+        for (String line : new String[]{"---@meta", "---@class mightylib.Entity", "---@field sprite? mightylib.sprite",
+                "---@field lamp? game.lamp", "---@param carrier mightylib.Entity", "---@param offsetX? number",
+                "function Entity:attachTo(carrier, offsetX, offsetY) end", "---@return mightylib.Entity[] entities",
+                "---@return mightylib.Entity? entity", "---@class game.Player : mightylib.Entity",
+                "---@class game.Hero : game.Player", "function Player:takeStone() end",
+                "---@field onInteract? fun(self: mightylib.Entity, who: mightylib.Entity)",
+                "---@field onSignal? fun(self: mightylib.Entity, name: string, value: any?, sender: mightylib.Entity?)",
+                "---@class mightylib.module.log", "log = {}", "function log.info(message) end",
+                "function Component_lamp:light(strength) end"})
+            assertTrue(lua.contains(line), line + " in\n" + lua);
     }
 
     @Test
@@ -232,7 +325,7 @@ class LuaGenComTest {
         assertTrue(commands.complete("lu", user).isEmpty());
         List<String> branches = new ArrayList<>(commands.complete("lua ", ICommandSource.API).getCandidates());
         branches.sort(null);
-        assertEquals(List.of("eval", "gc", "info"), branches);
+        assertEquals(List.of("api", "eval", "gc", "info"), branches);
     }
 
     @Test
