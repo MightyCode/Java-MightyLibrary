@@ -236,6 +236,20 @@ class ScriptReloadTest {
         assertRunning(mover);
     }
 
+    @Test
+    void theTypeOfAScriptUnloadedReleasesItsHandles() throws Exception {
+        Entity mover = start();
+        assertRunning(mover);
+        fixture.world.clear();
+        int alive = fixture.service.liveReferences();
+
+        fixture.resources.unload();
+
+        assertTrue(fixture.scripts.types().isEmpty(), "type forgotten");
+        assertTrue(fixture.service.liveReferences() < alive, "handles of the type released");
+        assertEquals("[]", fixture.errors());
+    }
+
     // The reload step
 
     private static final String TRACED = "function Mover:onReload() self.trace = (self.trace or \"\") .. \"r\" end\n"

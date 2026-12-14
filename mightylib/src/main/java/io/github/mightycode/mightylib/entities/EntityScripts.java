@@ -198,6 +198,22 @@ final class EntityScripts {
                 callbackIndices.put(callbacks.get(index).name(), index);
                 callback.call().arg(callbacks.get(index).name()).invoke();
             }
+            service.addFileListener(new LuaScriptService.IFileListener() {
+                @Override
+                public void running(String file) {
+                    // The type takes the new version at its next use (current)
+                }
+
+                @Override
+                public void ran(String file, boolean ok) {
+                    // Same
+                }
+
+                @Override
+                public void unloaded(String file) {
+                    releaseTypes(file);
+                }
+            });
         } catch (RuntimeException e) {
             // A glue that does not start: the next try reports its own error, not "already has the scripts"
             service.detach(EntityScripts.class, this);
@@ -597,6 +613,30 @@ final class EntityScripts {
                 previous.release();
         }
 
+        // The script is unloaded for good: its handles released, no callback left
+        void release() {
+            for (IScriptFunction function : functions.values()) {
+                if (function != null)
+                    function.release();
+            }
+            functions.clear();
+            if (script != null)
+                script.release();
+            script = null;
+            if (meta != null)
+                meta.release();
+            meta = null;
+            callbacks = 0;
+            init = null;
+            update = null;
+            draw = null;
+            onSignal = null;
+            onRemoved = null;
+            onAnimationEvent = null;
+            onAnimationEnd = null;
+            onReload = null;
+        }
+
         /**
          * A function of the version of the script the entities run, owned by the type (the same handle until the
          * next version); null when it does not define it.
@@ -692,6 +732,17 @@ final class EntityScripts {
         IScriptCall call = componentsChangedFunction.call().arg(type.meta).arg(self);
         // A failure of the glue: made again, the declaration says why
         return !call.invoke(1) || call.bool(0);
+    }
+
+    // A script unloaded for good: the handles of its type are released and the type forgotten (a new one is made if
+    // the script is loaded again)
+    private void releaseTypes(String file) {
+        types.values().removeIf(type -> {
+            if (!type.data.path().equals(file))
+                return false;
+            type.release();
+            return true;
+        });
     }
 
     /** The types made so far, in their order. */
