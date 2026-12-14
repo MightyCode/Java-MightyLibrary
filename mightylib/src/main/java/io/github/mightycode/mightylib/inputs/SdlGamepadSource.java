@@ -57,7 +57,12 @@ final class SdlGamepadSource implements IGamepadSource {
     // The source of the current engine, null when SDL cannot start (the reason is logged); GLFW thread
     static SdlGamepadSource TryCreate() {
         SdlGamepadSource source = new SdlGamepadSource();
-        source.unsubscribe = MainAccess.engine().subscribeSdlGamepads(source.engine, source.new Listener());
+        try {
+            source.unsubscribe = MainAccess.engine().subscribeSdlGamepads(source.engine, source.new Listener());
+        } catch (RuntimeException e) {
+            source.freeMemory();
+            throw e;
+        }
         if (source.unsubscribe == null) {
             source.freeMemory();
             return null;
