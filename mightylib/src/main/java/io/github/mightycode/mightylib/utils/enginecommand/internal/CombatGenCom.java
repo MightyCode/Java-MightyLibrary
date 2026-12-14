@@ -179,6 +179,9 @@ public final class CombatGenCom extends BaseCommand {
         }
         if (hurtbox == null)
             throw new CommandException(Label(entity) + " has no enabled hurtbox");
+        if (!Float.isFinite(damage) || !Float.isFinite(dx) || !Float.isFinite(dy))
+            throw new CommandException("The damage and the direction are numbers of a float: " + damage + ", " + dx
+                    + ", " + dy);
         EntityCombat combat = entity.world().combat();
         combat.simulateHit(entity, damage, dx, dy);
         return CommandResult.ok("Hit of " + Number(damage) + " queued on " + Label(entity)

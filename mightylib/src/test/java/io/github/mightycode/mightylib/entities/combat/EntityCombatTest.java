@@ -101,6 +101,24 @@ class EntityCombatTest {
     }
 
     @Test
+    void anEntityThatLeftAndCameBackIsANewOne() {
+        Fighter attacker = attacker("attacker", 0);
+        Fighter target = target("target", 10);
+        world.add(attacker);
+        world.add(target);
+        update(1);
+        assertEquals(1, target.received);
+
+        // Out of the world and back between two passes, the box still active: hit as a new entity
+        world.remove(target);
+        world.add(target);
+        update(1);
+        assertEquals(2, target.received);
+        update(1);
+        assertEquals(2, target.received, "then once per activation again");
+    }
+
+    @Test
     void theMaskOfTheHitboxMeetsTheCategoriesOfTheHurtbox() {
         Fighter attacker = attacker("attacker", 0);
         attacker.component(Hitbox.class).setMask(ENEMY);

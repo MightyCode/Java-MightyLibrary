@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities.combat;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import org.joml.Vector4f;
 
 import java.util.Arrays;
@@ -38,8 +39,10 @@ public class Hitbox extends EntityComponent {
     // Its box was present at the last resolution: one that appears starts a new activation
     private boolean present;
 
-    // The entities hit during this activation, in their order (array reused)
+    // The entities hit during this activation, in their order, with their rank in their world then (arrays reused):
+    // an entity that left and came back has another rank
     private Entity[] touched = new Entity[4];
+    private long[] touchedOrders = new long[4];
     private int touchedCount;
     // The combat it is listed in while its entity is in a world, and its rank there
     private EntityCombat combat;
@@ -325,19 +328,24 @@ public class Hitbox extends EntityComponent {
         return source.flipX(entity()) ? -directionX : directionX;
     }
 
-    final void touch(Entity entity) {
-        if (touchedCount == touched.length)
+    final void touch(Entity entity, long order) {
+        if (touchedCount == touched.length) {
             touched = Arrays.copyOf(touched, touchedCount * 2);
+            touchedOrders = Arrays.copyOf(touchedOrders, touchedCount * 2);
+        }
+        touchedOrders[touchedCount] = order;
         touched[touchedCount++] = entity;
     }
 
-    // Forgets the entities that left their world: they come back as new ones
+    // Forgets the entities that left their world, even those back since (another rank): they come back as new ones
     final void dropGone() {
         int kept = 0;
         for (int i = 0; i < touchedCount; ++i) {
             Entity entity = touched[i];
-            if (entity.world() != null)
+            if (entity.world() != null && EntitiesAccess.worldHits().order(entity) == touchedOrders[i]) {
+                touchedOrders[kept] = touchedOrders[i];
                 touched[kept++] = entity;
+            }
         }
         Arrays.fill(touched, kept, touchedCount, null);
         touchedCount = kept;

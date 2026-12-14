@@ -116,6 +116,7 @@ class CombatGenComTest {
     void aHitNeedsAnEnabledHurtbox() {
         assertFalse(commands.execute("combat hit spikes").isSuccess());
         assertFalse(commands.execute("combat hit nobody").isSuccess());
+        assertFalse(commands.execute("combat hit dummy 1e39").isSuccess(), "beyond a float");
         dummy.component(Hurtbox.class).setEnabled(false);
         assertFalse(commands.execute("combat hit dummy").isSuccess());
     }

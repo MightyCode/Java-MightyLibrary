@@ -429,7 +429,7 @@ public final class EntityCombat {
             if (!filter.canHit(hitbox, hurtbox))
                 continue;
             if (!hitbox.isRepeat())
-                hitbox.touch(target);
+                hitbox.touch(target, Order(target));
 
             float directionX;
             float directionY;
