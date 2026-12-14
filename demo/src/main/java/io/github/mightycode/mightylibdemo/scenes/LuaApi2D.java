@@ -9,6 +9,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -21,6 +23,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiActor;
+import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -33,7 +36,10 @@ import java.util.List;
  * the actor as who), which plays a sound (sound.play), writes a line of the log (log.info) and toggles the door found
  * by its name (entities.find): the door open leaves the physics (self.body:setSolid), fades (self.sprite:setColor)
  * and shakes the camera (camera.shake). The zone on the right counts the entities in it (entities.findIn) into a
- * component of the demo seen as self.counter.
+ * component of the demo seen as self.counter. Declared entirely in Lua (components.body, no body made in Java): an
+ * enemy of the category enemy that patrols by self.body:move and turns back when blocked (the actor sees the enemies,
+ * the enemy walks through the actor), a crate pushed by the actor and the enemy, a ghost whose mask sees nothing (through the door
+ * closed).
  */
 public class LuaApi2D extends Scene {
     // The room, in units (tiles of 16 pixels)
@@ -68,6 +74,8 @@ public class LuaApi2D extends Scene {
 
         physics = new ArcadeWorld2D("luaapi").setPixelsPerUnit(PIXELS_PER_UNIT).setGravity(0, GRAVITY);
         world = new EntityWorld("luaapi");
+        // The bodies the scripts declare go to this physics world
+        world.setPhysics(physics);
 
         // The floor and the walls: bodies without script
         solid("floor", 0, FLOOR, WIDTH, HEIGHT - FLOOR, new Color4f(0.3f, 0.32f, 0.4f, 1f));
@@ -80,6 +88,9 @@ public class LuaApi2D extends Scene {
         actor.add(sprite(1, 2, new Color4f(0.3f, 0.8f, 0.45f, 1f)));
         actor.add(new ScriptComponent("demo/apiactor"));
         world.add(actor);
+        // The actor is stopped by the solids and by the enemies
+        ArcadeBody actorBody = actor.component(ArcadeBodyComponent.class).body();
+        actorBody.setMask(physics.collisionCategories().mask(CollisionCategories.SOLID, LuaApiScripting.ENEMY));
 
         Entity lever = new Entity("lever").setBox(8, FLOOR - 1, 0.5f, 1);
         lever.add(sprite(0.5f, 1, new Color4f(0.45f, 0.5f, 0.65f, 1f)));
@@ -91,6 +102,11 @@ public class LuaApi2D extends Scene {
         door.add(sprite(1, 4, new Color4f(0.6f, 0.38f, 0.2f, 1f)));
         door.add(new ScriptComponent("demo/apidoor"));
         world.add(door);
+
+        // Their bodies declared by their scripts: a sprite and a script only
+        scripted("enemy", 6, FLOOR - 1, 1, 1, new Color4f(0.85f, 0.25f, 0.3f, 1f), "demo/apienemy");
+        scripted("crate", 11, FLOOR - 1, 1, 1, new Color4f(0.75f, 0.6f, 0.3f, 1f), "demo/apicrate");
+        scripted("ghost", 6, FLOOR - 4, 0.75f, 0.75f, new Color4f(0.85f, 0.85f, 1f, 0.6f), "demo/apighost");
 
         Entity zone = new Entity("zone").setBox(18, FLOOR - 5, 10, 5);
         zone.add(sprite(10, 5, new Color4f(0.35f, 0.55f, 0.9f, 0.15f)));
@@ -105,13 +121,15 @@ public class LuaApi2D extends Scene {
                 .setPosition(new Vector2f(20, 20))
                 .setText("The API of the scripts (scripts/demo/api*.lua): sub-objects body and sprite, modules input, "
                         + "sound, log, entities, camera,\nthe callback onInteract, the component counter and the "
-                        + "method speed of the demo\nJ L: run   I: jump   K: the lever (opens the door)   ZQSD / "
-                        + "arrows, right drag, wheel: camera   ESC: menu\nCommands: lua api, lua api --luals, "
-                        + "entities list, lua info");
+                        + "method speed of the demo; declared in Lua (components.body):\nthe red enemy (patrols, "
+                        + "blocks the actor, pushes the crate), the crate, the ghost (sees nothing: through the door)\n"
+                        + "J L: run   I: jump   K: the lever (opens the door)   ZQSD / arrows, right drag, wheel: "
+                        + "camera   ESC: menu\nCommands: lua api, lua api --luals, entities list, lua info, physics "
+                        + "bodies");
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
         status.setFontSize(18).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left).setColor(white)
-                .setPosition(new Vector2f(20, 125));
+                .setPosition(new Vector2f(20, 150));
     }
 
     // A rectangle of the size of its entity, units; its color changed in place by the scripts
@@ -121,6 +139,14 @@ public class LuaApi2D extends Scene {
         renderer.setColorMode(color);
         renderer.setSizePix(width * PIXELS_PER_UNIT, height * PIXELS_PER_UNIT);
         return new SpriteComponent(renderer);
+    }
+
+    private void scripted(String name, float x, float y, float width, float height, Color4f color,
+                          String script) {
+        Entity entity = new Entity(name).setBox(x, y, width, height);
+        entity.add(sprite(width, height, color));
+        entity.add(new ScriptComponent(script));
+        world.add(entity);
     }
 
     private void solid(String name, float x, float y, float width, float height, Color4f color) {

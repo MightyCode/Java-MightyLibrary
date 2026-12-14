@@ -6,7 +6,10 @@
                 "demo/apiactor",
                 "demo/apilever",
                 "demo/apidoor",
-                "demo/apizone"
+                "demo/apizone",
+                "demo/apienemy",
+                "demo/apicrate",
+                "demo/apighost"
             ],
             "regex": []
         },
