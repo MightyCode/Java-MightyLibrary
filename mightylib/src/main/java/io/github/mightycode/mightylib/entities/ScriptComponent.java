@@ -148,6 +148,18 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         return function == null ? null : function.call().arg(self);
     }
 
+    /**
+     * The table the scripts see for another entity (its own for an entity of a script, a bare one else), to give it
+     * to a call of this script ({@code call("onInteract").arg(who)}); a new handle, released by the caller.
+     * {@code null} when this script does not run or the entity is in no world.
+     */
+    public IScriptRef tableOf(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        if (scripts == null || entity.world() == null)
+            return null;
+        return scripts.table(entity);
+    }
+
     // The values ENTITY and ENTITIES of the functions of Java the scripts call (registry.scripting())
 
     /**

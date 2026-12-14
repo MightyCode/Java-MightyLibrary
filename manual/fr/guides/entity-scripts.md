@@ -1,5 +1,5 @@
 ---
-translation_of: 9272ac1aca43
+translation_of: c459dfa69cad
 ---
 
 # Scripts d'entité
@@ -61,19 +61,29 @@ propre `init`.
 Sur `self` :
 
 - **ses propres champs**, libres : `self.on = true` ;
-- **les méthodes du moteur** : `self:x()`, `self:y()`, `self:width()`, `self:height()`, `self:setPosition(x, y)`,
-  `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
+- **les méthodes des entités**, appelées avec `:` : `self:x()`, `self:y()`, `self:width()`, `self:height()`,
+  `self:setPosition(x, y)`, `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
-  `self:isAlive()`. Un script ne peut pas définir de champ portant l'un de ces noms, ni `props` ou `saved` : il est
-  refusé au chargement du script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire,
-  `rawset` compris ;
+  `self:isAlive()`, et celles que votre jeu donne à ses classes d'entités (plus bas). Un script ne peut pas définir
+  de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
+  script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
+- **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`) quand l'entité a un
+  [[api:SpriteComponent]] ou un [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
   vaut `nil` dès que cette entité a quitté le monde ;
 - **`self.saved`** : l'état persistant de l'entité ([Entités](entities.md#what-the-world-remembers)). Une lecture rend
   la valeur ou `nil`, une écriture l'enregistre aussitôt (booléens, entiers, nombres et chaînes ; `nil` la retire).
   Seule une entité de carte en a un.
+
+Tout script lit aussi les modules du moteur : `log.info(message)` (et `debug`, `warn`, `error` : une ligne avec le
+fichier, la ligne et l'entité), `input.held("game:jump")` (et `pressed`, `released` : une action du projet par son
+identifiant complet), `entities.find(name)`, `entities.byScript(script)` et `entities.findIn(x, y, width, height)`
+dans le monde de l'entité qui appelle, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié),
+`camera.shake(seconds, amplitude)` et `camera.position()`. La page [Lua API](../reference/lua-api.md) (en anglais)
+les liste tous avec leurs arguments ; `lua api` liste aussi ceux de votre jeu.
 
 Les valeurs des signaux sont simples : `nil`, booléens, entiers, nombres, chaînes et entités. Une entité arrive dans
 un script comme sa table, toujours la même, même pour une entité Java sans script : la comparaison
@@ -92,19 +102,55 @@ Un fichier s'exécute une fois, quel que soit le nombre de ses entités : ses va
 
 ## Appeler le script depuis le jeu
 
-Le jeu appelle ses propres fonctions d'un script, comme une interaction du joueur, avec `self` en premier :
+Le jeu appelle toute fonction d'un script avec [[api:ScriptComponent#function|function(name)]], `self` en premier :
 
 [[example:LuaLevers#call]]
 
-[[api:ScriptComponent#function|function(name)]] vaut `null` quand le script ne définit pas la fonction : votre jeu
-peut donc interroger n'importe quelle entité. Une erreur dans une fonction appelée ainsi est journalisée et laisse le
-script tourner. Un rappel que le jeu déclare dans le registre (`registry.scripting().callback("onInteract", ...)`)
-s'appelle par [[api:ScriptComponent#call|call(name)]], qui donne `self` lui-même et ne fait aucun appel de Lua quand
-le script ne le définit pas.
+`function(name)` vaut `null` quand le script ne définit pas la fonction : votre jeu peut donc interroger n'importe
+quelle entité. Une erreur dans une fonction appelée ainsi est journalisée et laisse le script tourner.
+
+## Donner votre jeu aux scripts
+
+Un jeu donne à ses scripts ce que le moteur leur donne, dans le registre de son plugin : ses composants en
+sous-objets, des méthodes sur ses classes d'entités, et les rappels qu'il appelle. Ses classes :
+
+[[example:StoneScripts#classes]]
+
+Ce que les scripts en voient :
+
+[[example:StoneScripts#plugin]]
+
+- `component(HealthComponent.class, "health")` fait `self.health` de toute entité qui a un `HealthComponent` (ou une
+  sous-classe) ; `nil` sur les autres. Un second composant de la même classe sur une entité est vu par un nom à lui,
+  donné par [[api:EntityComponent#setScriptName|setScriptName]] avant de l'ajouter.
+- `entityMethod(Player.class, ...)` met la méthode sur les tables des joueurs seulement (et des sous-classes de
+  `Player`) : un nom est une méthode, quelle que soit la classe.
+- `callback("onInteract", ...)` déclare une fonction que les scripts peuvent définir. Une fonction nommée `on` et une
+  majuscule qui n'est pas un rappel est signalée à sa ligne : une faute de frappe, le plus souvent.
+
+Le script d'un socle se sert des trois :
+
+[[example:pedestal.lua]]
+
+Le jeu appelle le rappel par [[api:ScriptComponent#call|call(name)]], qui donne `self` lui-même ; une autre entité
+passe comme sa table, [[api:ScriptComponent#tableOf|tableOf(entity)]] :
+
+[[example:StoneScripts#call]]
+
+`call(name)` vaut `null` quand le script ne définit pas le rappel : aucun appel de Lua. Un nom qui n'est pas un rappel
+déclaré est refusé (passer par `function(name)`).
+
+## Complétion dans l'éditeur
+
+`lua api --luals` dans la console écrit les définitions de tout ce qui précède, votre jeu compris, dans
+`.luals/mightylib.lua` du dossier de travail du jeu. Avec l'extension Lua de Visual Studio Code, ajoutez le dossier à
+la bibliothèque de l'espace de travail (`.luarc.json` : `{"workspace.library": [".luals"]}`) : `self.sprite:`
+complète alors les fonctions du sprite, avec leurs arguments et leur description. Annotez un script avec
+`---@type mightylib.EntityScript` et le type de `self` avec `---@param self mightylib.Entity`.
 
 ## Quand un script échoue
 
-Un script absent, qui ne compile pas ou qui nomme une fonction comme une méthode du moteur laisse son entité dans le
+Un script absent, qui ne compile pas ou qui nomme une fonction comme une méthode des entités laisse son entité dans le
 monde, script désactivé. Il en va de même d'un rappel qui échoue : l'erreur est journalisée une fois, avec le fichier
 et la ligne du script, l'entité et son identifiant, et le jeu continue sans plus appeler ce script.
 
@@ -121,6 +167,7 @@ message, que montrent aussi les commandes.
 | `entities info <entité>` | la même chose pour une entité, avec ses liens et son état |
 | `lua info` | les entités scriptées et les désactivées, par script |
 | `lua eval <code>` | exécute un morceau de Lua dans l'état des scripts |
+| `lua api` | ce que les scripts peuvent appeler, votre jeu compris (`--luals` : les définitions pour un éditeur) |
 
 ## Voir aussi
 
