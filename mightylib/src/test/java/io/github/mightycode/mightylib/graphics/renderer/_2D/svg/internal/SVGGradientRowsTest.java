@@ -39,8 +39,9 @@ class SVGGradientRowsTest {
         assertEquals(3, rows.rowCount());
         assertEquals(16, rows.capacity());
         assertEquals(16 * SVGGradientRows.ROW_BYTES, rows.bytes());
-        assertEquals(0, rows.dirtyFrom());
-        assertEquals(2, rows.dirtyTo());
+        assertEquals(0, rows.dirtyRunStart(0));
+        assertEquals(3, rows.dirtyRunEnd(0));
+        assertEquals(-1, rows.dirtyRunStart(3));
         for (int i = 0; i < SVGGradientMath.PARAM_FLOATS; ++i)
             assertEquals(geometry.gradientParams()[2 * SVGGradientMath.PARAM_FLOATS + i],
                     rows.params()[2 * SVGGradientMath.PARAM_FLOATS + i]);
@@ -48,10 +49,31 @@ class SVGGradientRowsTest {
                 rows.ramps()[SVGGradientMath.RAMP_BYTES + 5]);
 
         rows.clearDirty();
-        assertEquals(-1, rows.dirtyFrom());
+        assertEquals(-1, rows.dirtyRunStart(0));
         assertArrayEquals(new int[]{3, 4}, rows.allocate(geometry(2), "test"));
-        assertEquals(3, rows.dirtyFrom());
-        assertEquals(4, rows.dirtyTo());
+        assertEquals(3, rows.dirtyRunStart(0));
+        assertEquals(5, rows.dirtyRunEnd(3));
+    }
+
+    // Two rows far apart changed in one frame: two runs of one row, never the rows between them
+    @Test
+    void rowsFarApartAreSentAsSeparateRuns() {
+        SVGGradientRows rows = new SVGGradientRows();
+        int[] low = rows.allocate(geometry(1), "test");
+        rows.allocate(geometry(40), "test");
+        int[] high = rows.allocate(geometry(1), "test");
+        rows.release(low);
+        rows.release(high);
+        rows.beginFrame();
+        rows.clearDirty();
+
+        rows.allocate(geometry(1), "test");
+        rows.allocate(geometry(1), "test");
+        assertEquals(0, rows.dirtyRunStart(0));
+        assertEquals(1, rows.dirtyRunEnd(0));
+        assertEquals(41, rows.dirtyRunStart(1));
+        assertEquals(42, rows.dirtyRunEnd(41));
+        assertEquals(-1, rows.dirtyRunStart(42));
     }
 
     @Test

@@ -90,8 +90,12 @@ public final class SVGGradientTable implements IGLSharedState {
             send(rows, 0, capacity, true);
             sentCapacity = capacity;
             sentVersion = rows.version();
-        } else if (rows.dirtyFrom() >= 0) {
-            send(rows, rows.dirtyFrom(), rows.dirtyTo() - rows.dirtyFrom() + 1, false);
+        } else {
+            for (int start = rows.dirtyRunStart(0); start >= 0; ) {
+                int end = rows.dirtyRunEnd(start);
+                send(rows, start, end - start, false);
+                start = rows.dirtyRunStart(end);
+            }
         }
         rows.clearDirty();
     }

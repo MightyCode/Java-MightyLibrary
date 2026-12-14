@@ -30,8 +30,10 @@ public final class SVGGradientRows {
     private int[] pending = new int[16];
     private int pendingCount;
     private int used;
-    // Rows changed since the last send (from, to included), -1 when none; the version changes with the capacity
-    private int dirtyFrom = -1, dirtyTo = -1;
+    // Rows changed since the last send (sent by runs of contiguous rows, never the rows between two of them); the
+    // version changes with the capacity
+    private boolean[] dirty = new boolean[0];
+    private boolean anyDirty;
     private int version;
     private boolean warned;
 
@@ -63,10 +65,10 @@ public final class SVGGradientRows {
                     row * SVGGradientMath.RAMP_BYTES, SVGGradientMath.RAMP_BYTES);
             System.arraycopy(geometry.gradientParams(), i * SVGGradientMath.PARAM_FLOATS, params,
                     row * SVGGradientMath.PARAM_FLOATS, SVGGradientMath.PARAM_FLOATS);
-            dirtyFrom = dirtyFrom < 0 ? row : Math.min(dirtyFrom, row);
-            dirtyTo = Math.max(dirtyTo, row);
+            dirty[row] = true;
         }
         used += count;
+        anyDirty = true;
         return rows;
     }
 
@@ -101,6 +103,7 @@ public final class SVGGradientRows {
         grown = Math.min(grown, maxRows);
         ramps = Arrays.copyOf(ramps, grown * SVGGradientMath.RAMP_BYTES);
         params = Arrays.copyOf(params, grown * SVGGradientMath.PARAM_FLOATS);
+        dirty = Arrays.copyOf(dirty, grown);
         capacity = grown;
         ++version;
         return true;
@@ -145,16 +148,28 @@ public final class SVGGradientRows {
         return params;
     }
 
-    // The first and last rows changed since clearDirty, -1 when none
-    public int dirtyFrom() {
-        return dirtyFrom;
+    // The first row changed since clearDirty from row from on, -1 when none
+    public int dirtyRunStart(int from) {
+        if (!anyDirty)
+            return -1;
+        for (int row = Math.max(from, 0); row < capacity; ++row) {
+            if (dirty[row])
+                return row;
+        }
+        return -1;
     }
 
-    public int dirtyTo() {
-        return dirtyTo;
+    // The row just after the run of changed rows that starts at start
+    public int dirtyRunEnd(int start) {
+        int row = start;
+        while (row < capacity && dirty[row])
+            ++row;
+        return row;
     }
 
     public void clearDirty() {
-        dirtyFrom = dirtyTo = -1;
+        if (anyDirty)
+            Arrays.fill(dirty, false);
+        anyDirty = false;
     }
 }
