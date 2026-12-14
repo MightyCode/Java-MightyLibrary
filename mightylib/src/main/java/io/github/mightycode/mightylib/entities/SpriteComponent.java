@@ -99,7 +99,8 @@ public final class SpriteComponent extends EntityComponent {
 
     /**
      * The color of the renderer, components from 0 to 1, its texture kept: changed in place once set (nothing
-     * allocated).
+     * allocated). The {@code Color4f} the renderer holds is the one given to its {@code setColorMode}: give each
+     * renderer its own (a copy), or every renderer that shares it changes too.
      */
     public SpriteComponent setColor(float red, float green, float blue, float alpha) {
         ShaderValue value = renderer.getShaderValue(ShaderUniforms.COLOR);

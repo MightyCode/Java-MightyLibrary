@@ -76,7 +76,7 @@ Every script also reads the modules of the engine: `log.info(message)` (and `deb
 the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
 by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
-forgotten), `camera.shake(seconds, amplitude)` and `camera.position()`. The page [Lua API](../reference/lua-api.md)
+forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` and `camera.position()`. The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 
 The values of the signals are simple: `nil`, booleans, integers, numbers, strings and entities. An entity reaches a

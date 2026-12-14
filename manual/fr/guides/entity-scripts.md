@@ -1,5 +1,5 @@
 ---
-translation_of: c459dfa69cad
+translation_of: bb9190ddc640
 ---
 
 # Scripts d'entité
@@ -82,7 +82,7 @@ Tout script lit aussi les modules du moteur : `log.info(message)` (et `debug`, `
 fichier, la ligne et l'entité), `input.held("game:jump")` (et `pressed`, `released` : une action du projet par son
 identifiant complet), `entities.find(name)`, `entities.byScript(script)` et `entities.findIn(x, y, width, height)`
 dans le monde de l'entité qui appelle, `sound.play(name)` (un son chargé avec la scène, joué une fois et oublié),
-`camera.shake(seconds, amplitude)` et `camera.position()`. La page [Lua API](../reference/lua-api.md) (en anglais)
+`camera.shake(seconds, amplitudeX[, amplitudeY])` et `camera.position()`. La page [Lua API](../reference/lua-api.md) (en anglais)
 les liste tous avec leurs arguments ; `lua api` liste aussi ceux de votre jeu.
 
 Les valeurs des signaux sont simples : `nil`, booléens, entiers, nombres, chaînes et entités. Une entité arrive dans

@@ -221,7 +221,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     /**
      * The shake of the camera, added to the view after the bounds, in units of the world, without smoothing nor
      * rounding of the gap: this component advances it by its own time at each tick
-     * ({@code follow().shake().shake(0.3f, 2, 2)}). It never moves the camera itself.
+     * ({@code shake().shake(0.3f, 2, 2)} on this component). It never moves the camera itself.
      */
     public ShakeCamera2DComponent shake() {
         return shake;
