@@ -69,6 +69,11 @@
 				"qualityType" : "pixelart",
 				"pixelsPerUnit" : 16
 			},
+			"luaanim" : {
+				"file": "luaanim.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 16
+			},
 			"painting" : {
 				"file": "painting.png",
 				"qualityType" : "pixelart"

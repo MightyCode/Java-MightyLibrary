@@ -1,0 +1,12 @@
+{
+    "texture": "luaanim",
+    "clips": {
+        "idle": { "frames": [ { "rect": [32, 64, 16, 16], "duration": 1, "points": {"muzzle": [16, 8]} } ] },
+        "fly": {
+            "frames": [
+                { "rect": [0, 64, 16, 16], "duration": 0.08 },
+                { "rect": [16, 64, 16, 16], "duration": 0.08 }
+            ]
+        }
+    }
+}
