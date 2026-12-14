@@ -146,7 +146,7 @@ public class TiledMapScene2D extends Scene {
             world.setDebugDrawEnabled(debug);
         }
 
-        world.step(GameTime.DeltaTime());
+        world.step();
         // A reloaded map (saved again in Tiled) is drawn again
         slices.update();
         for (int i = 0; i < crates.size(); ++i)

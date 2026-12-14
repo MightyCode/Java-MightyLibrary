@@ -2,7 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
-import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import org.junit.jupiter.api.AfterEach;
@@ -21,43 +21,6 @@ import static org.junit.jupiter.api.Assertions.*;
 class EntityWorldClockTest {
     // Exact in binary: the sums of the ticks are exact
     private static final float TICK = 0.25f;
-
-    // A clock moved by the test, as a game could give one (replay, network)
-    private static final class ManualClock implements IClock {
-        float delta;
-        double now;
-        boolean paused;
-
-        void tick(float seconds) {
-            delta = paused ? 0 : seconds;
-            now += delta;
-        }
-
-        @Override
-        public float delta() {
-            return delta;
-        }
-
-        @Override
-        public double now() {
-            return now;
-        }
-
-        @Override
-        public float scale() {
-            return 1;
-        }
-
-        @Override
-        public boolean isPaused() {
-            return paused;
-        }
-
-        @Override
-        public boolean isFrozen() {
-            return false;
-        }
-    }
 
     private static final class Counted extends Entity {
         int updates;
@@ -120,14 +83,14 @@ class EntityWorldClockTest {
         assertEquals(1, counted.updates);
         assertEquals(1, read(scripted, "updateCount"));
 
-        clock.paused = true;
+        clock.setPaused(true);
         tick(TICK);
         tick(TICK);
         assertEquals(1, counted.updates);
         assertEquals(1, read(scripted, "updateCount"));
         assertEquals(TICK, read(scripted, "dtTotal"));
 
-        clock.paused = false;
+        clock.setPaused(false);
         tick(TICK);
         assertEquals(2, counted.updates);
         assertEquals(2 * TICK, read(scripted, "dtTotal"));
@@ -142,12 +105,12 @@ class EntityWorldClockTest {
         IScriptCall wait = fixture.call(scripted, "wait").arg(0.5);
         assertTrue(wait.invoke(), fixture.errors());
 
-        clock.paused = true;
+        clock.setPaused(true);
         for (int i = 0; i < 10; i++)
             tick(TICK);
         assertEquals(0, read(scripted, "ringCount"));
 
-        clock.paused = false;
+        clock.setPaused(false);
         tick(TICK);
         assertEquals(0, read(scripted, "ringCount"));
         tick(TICK);
@@ -170,13 +133,13 @@ class EntityWorldClockTest {
         Entity scripted = clocked();
         tick(TICK);
 
-        clock.paused = true;
+        clock.setPaused(true);
         world.signals().send(scripted, "hello", null, null);
         tick(TICK);
         assertEquals(0, read(scripted, "signalCount"));
         assertEquals(1, world.signals().pending());
 
-        clock.paused = false;
+        clock.setPaused(false);
         tick(TICK);
         assertEquals(1, read(scripted, "signalCount"));
     }
@@ -187,7 +150,7 @@ class EntityWorldClockTest {
         world.setClock(clock);
         Counted counted = new Counted();
         world.add(counted);
-        clock.paused = true;
+        clock.setPaused(true);
         world.update(TICK);
         assertEquals(1, counted.updates);
     }

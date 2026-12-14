@@ -10,19 +10,11 @@ public final class PhysicsAccess {
     private PhysicsAccess() {}
 
     public interface IArcadeWorldAccess {
-        // Name, settings, grid, bodies, pause and drawing of the world
+        // Name, settings, grid, bodies, clock and drawing of the world
         JSONObject describe(ArcadeWorld2D world);
 
         // Each body: index, name, role, position in pixels and units, remainder, size, velocity, contacts, settings
         JSONArray describeBodies(ArcadeWorld2D world);
-
-        // Paused: step does nothing, except the steps allowed by allowSteps
-        void setPaused(ArcadeWorld2D world, boolean paused);
-
-        boolean isPaused(ArcadeWorld2D world);
-
-        // While paused, the next count calls to step run, then the pause goes on
-        void allowSteps(ArcadeWorld2D world, int count);
     }
 
     private static final AccessSlot<IArcadeWorldAccess> ARCADE_WORLD = new AccessSlot<>(ArcadeWorld2D.class);

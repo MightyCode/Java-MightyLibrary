@@ -2,7 +2,9 @@ package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
@@ -21,8 +23,9 @@ import java.util.Objects;
 
 /**
  * A world of arcade 2D physics: bodies ({@link ArcadeBody}) moved pixel by pixel against a grid
- * ({@link IArcadeGrid}), stepped by the game ({@link #step()} in the update of its scene, once per tick: the result
- * depends only on the steps, never on the frame rate).
+ * ({@link IArcadeGrid}), stepped by the game ({@link #step()} in the update of its scene, once per tick: the time of
+ * its clock is cut into steps of a fixed duration, so the result depends only on the steps, never on the frame rate
+ * nor on the scale of the time).
  * <p>
  * Every value of the API is in units of the game, converted to integer physics pixels by
  * {@link #setPixelsPerUnit} (1 by default: one unit is one pixel). Coordinates are those of the screen: y grows
@@ -33,7 +36,7 @@ import java.util.Objects;
  * thread-safe: created, changed and stepped on one thread.
  * <p>
  * Created on the main thread of an engine, the world is listed by the command {@code physics} of that engine, which
- * shows its bodies, draws them and pauses or steps it: weakly (nothing to free), until {@link #unregister} (in the
+ * shows its bodies and its clock and draws them: weakly (nothing to free), until {@link #unregister} (in the
  * {@code unload} of its scene) or its last reference. A world created on another thread is not listed.
  * <p>
  * Its settings tuned while the game runs are tweakable values of a group named like the world ({@link TweakGroup},
@@ -44,6 +47,8 @@ public final class ArcadeWorld2D {
     /** Name of a world created without a name. */
     public static final String DEFAULT_NAME = "world";
 
+    // Part of a step that may be missing when it is taken (it is taken from the next tick's time)
+    private static final float STEP_TOLERANCE = 0.25f;
     private static final Color4f ACTOR_COLOR = new Color4f(0.3f, 0.7f, 1f, 1f);
     private static final Color4f BLOCKING_COLOR = new Color4f(0.2f, 0.4f, 1f, 1f);
     private static final Color4f PUSHABLE_COLOR = new Color4f(0.85f, 0.5f, 1f, 1f);
@@ -74,9 +79,15 @@ public final class ArcadeWorld2D {
     private IArcadeListener listener;
     private final ArcadeEvents events;
     private boolean stepping;
-    private boolean paused;
-    private int stepsAllowed;
     private long stepCount;
+
+    // The clock cut into fixed steps by step(): the time of the game of the engine of its creation by default
+    private IClock clock;
+    // Time of the clock not stepped yet, in seconds (slightly negative: a step taken a bit early)
+    private double accumulated;
+    // The time of the clock when its last tick was cut into steps, and the steps of that tick not run yet
+    private double cutAt = Double.NaN;
+    private int due;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
@@ -101,6 +112,7 @@ public final class ArcadeWorld2D {
 
         // Listed once complete, only on the main thread of its engine, where the command physics reads it
         Engine engine = Engine.currentOrNull();
+        clock = engine != null ? engine.time().game() : null;
         // The unit of the project (EngineConfig.setPixelsPerUnit), 1 without engine
         pixelsPerUnit = engine != null ? engine.config().getPixelsPerUnit() : 1;
         // The categories the plugins declared once the registrations are frozen, the reserved ones without engine
@@ -320,10 +332,76 @@ public final class ArcadeWorld2D {
     // ---- Step ----
 
     /**
-     * Steps the world by the fixed duration of a tick of the engine of the thread ({@link GameTime#FixedDeltaTime()}).
+     * The clock this world follows in {@link #step()}: the time of the game of the engine of the thread of its
+     * creation by default ({@code null} without engine).
+     */
+    public IClock clock() {
+        return clock;
+    }
+
+    /**
+     * Gives this world its own clock: a child of the time of the game to pause or slow it down alone
+     * ({@code Clock.child()}), or a clock of the game (replay, network). The time not stepped yet is forgotten.
+     * @return this world
+     */
+    public ArcadeWorld2D setClock(IClock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        accumulated = 0;
+        cutAt = Double.NaN;
+        due = 0;
+        return this;
+    }
+
+    /**
+     * Runs the steps its clock grants at this tick ({@link #stepsDue()}), each of the fixed duration of a tick of the
+     * engine of the thread ({@link GameTime#FixedDeltaTime()}): one at the normal speed, none in a pause or a freeze,
+     * one tick out of two at half speed, two per tick at double speed. Called once per tick; a second call in the same
+     * tick does nothing.
+     * @throws IllegalStateException without a clock (a world created without engine) or outside the thread of an
+     *                               engine
      */
     public void step() {
-        step(GameTime.FixedDeltaTime());
+        int count = stepsDue();
+        due = 0;
+        float seconds = GameTime.FixedDeltaTime();
+        for (int i = 0; i < count; ++i)
+            step(seconds);
+    }
+
+    /**
+     * The fixed steps its clock grants at this tick, not run yet by {@link #step()}: the time the clock moved since its
+     * last tick is added to the time not stepped yet and cut into steps of {@link GameTime#FixedDeltaTime()}, at most
+     * as many as {@link GameTime#maxGameDelta()} holds. A game whose own rules run once per step (commands of the
+     * player, paths) calls them and {@link #step(float)} this many times instead of {@link #step()}.
+     * @throws IllegalStateException without a clock (a world created without engine) or outside the thread of an
+     *                               engine
+     */
+    public int stepsDue() {
+        if (clock == null)
+            throw new IllegalStateException("The world " + name + " has no clock (created without engine): setClock");
+        if (!clock.advanced())
+            return 0;
+        double now = clock.now();
+        if (now == cutAt)
+            return due;
+
+        // A new tick of the clock: its time is cut into steps
+        cutAt = now;
+        GameTime time = Engine.current().time();
+        float fixed = time.fixedDeltaTime();
+        int max = Math.max(1, (int) Math.ceil(time.maxGameDelta() / fixed - 1e-3));
+        accumulated += clock.delta();
+        // A step is taken a quarter early: the jitter of the real ticks does not give 0 then 2 steps
+        int count = (int) Math.floor((accumulated + fixed * STEP_TOLERANCE) / fixed);
+        if (count > max) {
+            // More than the cap allows (a high scale): the rest is dropped, the game slows down instead of jumping
+            count = max;
+            accumulated = 0;
+        } else {
+            accumulated -= count * (double) fixed;
+        }
+        due = Math.max(0, count);
+        return due;
     }
 
     // Whether the step runs, its listener included: the bodies are not moved at once then
@@ -332,7 +410,8 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Moves every body by this duration: call it with the same duration at each tick for a deterministic result.
+     * Moves every body by this duration, whatever its clock: call it with the same duration at each step for a
+     * deterministic result (tests, a game that steps the world itself, {@link #stepsDue()}).
      * @param seconds duration of the step (0 or more)
      */
     public void step(float seconds) {
@@ -340,11 +419,6 @@ public final class ArcadeWorld2D {
             throw new IllegalArgumentException("A step lasts 0 seconds or more, got " + seconds);
         if (stepping)
             throw new IllegalStateException("Step of the world asked during its step (by its listener)");
-        if (paused) {
-            if (stepsAllowed == 0)
-                return;
-            --stepsAllowed;
-        }
 
         stepping = true;
         try {
@@ -358,21 +432,20 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * The steps run since the creation of the world; a step skipped by the pause of the command {@code physics} does
-     * not count. A path given by the game ({@link ArcadeBody#moveTo} at each tick) computed from it stops with the
-     * physics.
+     * The steps run since the creation of the world. A path given by the game ({@link ArcadeBody#moveTo} at each
+     * step) computed from it stops with the physics.
      */
     public long stepCount() {
         return stepCount;
     }
 
     /**
-     * Whether the next {@link #step} moves the bodies: false while the command {@code physics pause} holds it (until
-     * {@code physics step} or {@code physics resume}). A game whose commands only make sense with a step (a press of a
-     * key, a timer in ticks) skips them when false, so that they are not applied again at each frame of the pause.
+     * Whether its clock grants at least one step at this tick ({@link #stepsDue()} above 0): false in a pause, a freeze,
+     * or a tick of a slowed time without a step. A game whose commands only make sense with a step (a press of a key,
+     * a timer in ticks) skips them when false, so that they are not applied again at each frame of the pause.
      */
     public boolean willStep() {
-        return !paused || stepsAllowed > 0;
+        return stepsDue() > 0;
     }
 
     // Called by ArcadeBody
@@ -486,14 +559,26 @@ public final class ArcadeWorld2D {
         }
     }
 
+    // The clock for the command physics: the time of the game, a child of a clock, one of the game, or none
+    private String clockKind() {
+        if (clock == null)
+            return "none";
+        Engine engine = Engine.currentOrNull();
+        if (engine != null && clock == engine.time().game())
+            return "game";
+        return clock instanceof Clock ? "child" : "custom";
+    }
+
     private JSONObject describe() {
         JSONObject data = new JSONObject()
                 .put("name", name)
                 .put("pixelsPerUnit", pixelsPerUnit)
                 .put("gravity", new JSONArray().put(gravityX()).put(gravityY()))
                 .put("bodies", bodies.size())
-                .put("paused", paused)
-                .put("stepsAllowed", stepsAllowed)
+                .put("clock", clockKind())
+                .put("paused", clock != null && clock.isPaused())
+                .put("frozen", clock != null && clock.isFrozen())
+                .put("scale", clock != null ? clock.scale() : 1)
                 .put("stepCount", stepCount)
                 .put("draw", debugDrawEnabled);
         if (grid != null) {
@@ -556,20 +641,5 @@ public final class ArcadeWorld2D {
         @Override
         public JSONArray describeBodies(ArcadeWorld2D world) { return world.describeBodies(); }
 
-        @Override
-        public void setPaused(ArcadeWorld2D world, boolean paused) {
-            world.paused = paused;
-            world.stepsAllowed = 0;
-        }
-
-        @Override
-        public boolean isPaused(ArcadeWorld2D world) { return world.paused; }
-
-        @Override
-        public void allowSteps(ArcadeWorld2D world, int count) {
-            if (count < 0)
-                throw new IllegalArgumentException("Negative count of steps: " + count);
-            world.stepsAllowed += count;
-        }
     }
 }

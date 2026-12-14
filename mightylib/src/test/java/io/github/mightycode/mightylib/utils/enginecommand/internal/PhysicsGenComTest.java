@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.main.utils.ManualClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
@@ -23,7 +25,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The command physics: worlds, bodies, drawing, pause and steps
+// The command physics: worlds and their clock, bodies, drawing
 @ExtendWith(BareEngineExtension.class)
 class PhysicsGenComTest {
     private static final float TICK = 1 / 60f;
@@ -57,7 +59,7 @@ class PhysicsGenComTest {
     @Test
     void listsTheWorlds() {
         CommandResult result = run("physics");
-        assertEquals("2 worlds\nworld: 2 bodies\nlevel: 0 bodies", result.getMessage());
+        assertEquals("2 worlds\nworld: 2 bodies, clock game\nlevel: 0 bodies, clock game", result.getMessage());
         JSONArray worlds = result.getData().getJSONArray("worlds");
         assertEquals("world", worlds.getJSONObject(0).getString("name"));
         assertEquals(16, worlds.getJSONObject(0).getDouble("pixelsPerUnit"));
@@ -96,7 +98,8 @@ class PhysicsGenComTest {
         run("physics draw on level");
         assertTrue(level.isDebugDrawEnabled());
         assertFalse(world.isDebugDrawEnabled());
-        assertEquals("2 worlds\nworld: 2 bodies\nlevel: 0 bodies, drawn", run("physics").getMessage());
+        assertEquals("2 worlds\nworld: 2 bodies, clock game\nlevel: 0 bodies, clock game, drawn",
+                run("physics").getMessage());
 
         run("physics draw on");
         assertTrue(world.isDebugDrawEnabled());
@@ -105,29 +108,24 @@ class PhysicsGenComTest {
         assertTrue(level.isDebugDrawEnabled());
     }
 
+    // A world pauses with its clock: the command says it, and has no pause of its own any more
     @Test
-    void pauseStepsThenResume() {
-        ArcadeBody falling = world.bodies().get(1);
-        run("physics pause world");
-        world.step(TICK);
-        world.step(TICK);
-        assertEquals(0, falling.velocityY(), "paused: step does nothing");
-        assertTrue(run("physics").getMessage().contains("world: 2 bodies, paused"));
+    void listsTheClockOfEachWorld() {
+        Clock clock = Engine.current().time().game().child();
+        level.setClock(clock);
+        clock.pause();
+        clock.setScale(0.5f);
+        assertEquals("2 worlds\nworld: 2 bodies, clock game\nlevel: 0 bodies, clock child paused x0.5",
+                run("physics").getMessage());
+        JSONObject data = run("physics").getData().getJSONArray("worlds").getJSONObject(1);
+        assertEquals("child", data.getString("clock"));
+        assertTrue(data.getBoolean("paused"));
+        assertEquals(0.5, data.getDouble("scale"), 1e-6);
 
-        assertEquals("1 step allowed: world", run("physics step").getMessage());
-        world.step(TICK);
-        world.step(TICK);
-        assertEquals(1, falling.velocityY(), 1e-5, "one step only");
-
-        run("physics step 3 world");
-        for (int i = 0; i < 5; ++i)
-            world.step(TICK);
-        assertEquals(4, falling.velocityY(), 1e-5, "three more steps");
-
-        run("physics resume");
-        world.step(TICK);
-        assertEquals(5, falling.velocityY(), 1e-5);
-        assertFalse(commands.execute("physics step").isSuccess(), "no world paused");
+        level.setClock(new ManualClock());
+        assertTrue(run("physics").getMessage().endsWith("level: 0 bodies, clock custom"));
+        assertFalse(commands.execute("physics pause").isSuccess(), "no pause of its own");
+        assertFalse(commands.execute("physics step").isSuccess());
         assertNotNull(player);
     }
 
