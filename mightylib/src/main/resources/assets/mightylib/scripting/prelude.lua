@@ -8,7 +8,8 @@ local assert, error, getmetatable, ipairs, next, pairs, pcall, rawequal, rawget,
     rawlen, rawset, select, setmetatable, tonumber, tostring, type, xpcall
 -- Kept by the engine, never given to a script: compiling code, the garbage collector, the stack of an error, the
 -- count of the instructions
-local compile, collect, traceback, sethook = load, collectgarbage, debug.traceback, debug.sethook
+local compile, collect, traceback, sethook, getinfo = load, collectgarbage, debug.traceback, debug.sethook,
+    debug.getinfo
 local math, string, table, utf8 = math, string, table, utf8
 local format, concat = string.format, table.concat
 local host_print, host_intern, host_tick, host_exhausted = host.print, host.intern, host.tick, host.exhausted
@@ -188,6 +189,38 @@ function kernel.handler(message)
         end
     end
     return traceback(message, 2)
+end
+
+-- A glue of the engine (a Lua file of the source of the engine that builds what the scripts see of a system, such
+-- as the tables of the entities): run once with the functions of Java it receives (`host`, never seen by a script),
+-- in an environment of its own that holds the primitives it needs, the raw ones included; returns what it returns
+-- (the functions the engine calls)
+function kernel.glue(source, name, host)
+    local glue_env = {
+        assert = assert, error = error, getmetatable = getmetatable, ipairs = ipairs, next = next, pairs = pairs,
+        rawequal = rawequal, rawget = rawget, rawlen = rawlen, rawset = rawset, select = select,
+        setmetatable = setmetatable, tonumber = tonumber, tostring = tostring, type = type, format = format,
+        math_type = math.type, tointeger = math.tointeger, getinfo = getinfo, readonly = readonly,
+        -- The integer of a name, as the functions of the engine that take a name receive it
+        intern = function(value)
+            local integer = symbols[value]
+            if integer == nil then
+                integer = host_intern(value)
+                symbols[value] = integer
+            end
+            return integer
+        end,
+        -- A table no script may write, rawset included
+        protect = function(target)
+            protected[target] = true
+            return target
+        end,
+    }
+    local chunk, message = compile(source, name, "t", glue_env)
+    if not chunk then
+        error(message, 0)
+    end
+    return chunk(host)
 end
 
 -- A script file compiled as text in the environment of the scripts: the function, or nil and the message

@@ -1,0 +1,385 @@
+-- The glue of the entities: builds the table each script sees as `self`, and the methods of the engine on it. The
+-- script service runs this file once in its state (kernel.glue of the prelude), with the functions of Java it calls
+-- (`host`, never seen by a script); it returns the functions the engine calls (`glue`).
+--
+-- An entity of a script is a table found by its handle: an integer of Java, its index in the low 32 bits and its
+-- generation above (never 0). The handle of a table is in `handles` until the entity leaves its world: every method
+-- of the engine then fails with "entity removed", self:isAlive() is false. No method ever makes a table nor a
+-- closure: the handle is read in `handles`, the names are integers (intern), the values go to Java as numbers.
+local host = ...
+
+local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
+    setmetatable, type, tostring
+local format, math_type, getinfo, intern, protect = format, math_type, getinfo, intern, protect
+
+local h_x, h_y, h_width, h_height = host.x, host.y, host.width, host.height
+local h_set_position, h_move_by = host.setPosition, host.moveBy
+local h_name, h_id = host.name, host.id
+local h_send, h_emit, h_publish = host.send, host.emit, host.publish
+local h_subscribe, h_unsubscribe = host.subscribe, host.unsubscribe
+local h_destroy, h_remove_for_good = host.destroy, host.removeForGood
+local h_attach_to, h_detach = host.attachTo, host.detach
+local h_link, h_saved_get, h_saved_set = host.link, host.savedGet, host.savedSet
+
+local INDEX_MASK = 0xFFFFFFFF
+
+-- The kinds of the values that cross to Java, with an integer, a number and a text
+local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK = 0, 1, 2, 3, 4, 5, 6, 7
+
+-- Table -> handle, while the entity is in its world
+local handles = setmetatable({}, { __mode = "k" })
+-- Index of the handle -> table: the one table of each entity met
+local tables = {}
+
+-- The handle of the entity of a method, or an error at the line of the script that called the method
+local function handle_of(self)
+    local handle = handles[self]
+    if handle == nil then
+        if type(self) ~= "table" then
+            error("a method of an entity is called with ':' (self:x()), got " .. type(self), 3)
+        end
+        error("entity removed", 3)
+    end
+    return handle
+end
+
+-- The table of an entity by its handle (0: nil); made the first time an entity is met, the same afterwards
+local bare_meta
+local function entity_of(handle)
+    if handle == 0 then
+        return nil
+    end
+    local index = handle & INDEX_MASK
+    local found = tables[index]
+    if found ~= nil and handles[found] == handle then
+        return found
+    end
+    found = setmetatable({}, bare_meta)
+    handles[found] = handle
+    tables[index] = found
+    return found
+end
+
+-- A value of a script as it crosses to Java: kind, integer, number, text; `level` is where an error points
+local function encode(value, what, level)
+    local kind = type(value)
+    if kind == "nil" then
+        return NIL, 0, 0, nil
+    elseif kind == "boolean" then
+        return value and TRUE or FALSE, 0, 0, nil
+    elseif kind == "number" then
+        if math_type(value) == "integer" then
+            return INTEGER, value, 0, nil
+        end
+        return FLOAT, 0, value, nil
+    elseif kind == "string" then
+        return TEXT, 0, 0, value
+    elseif kind == "table" then
+        local handle = handles[value]
+        if handle ~= nil then
+            return ENTITY, handle, 0, nil
+        end
+    end
+    error(format("%s: a %s cannot be given (nil, boolean, number, string or entity)", what, kind), level + 1)
+end
+
+-- A value of Java for a script
+local function decode(kind, integer, number, text)
+    if kind == INTEGER then
+        return integer
+    elseif kind == FLOAT then
+        return number
+    elseif kind == TEXT then
+        return text
+    elseif kind == TRUE then
+        return true
+    elseif kind == FALSE then
+        return false
+    elseif kind == ENTITY then
+        return entity_of(integer)
+    end
+    return nil
+end
+
+local function name_of(value, what)
+    if type(value) ~= "string" then
+        error(format("%s: a name (string) expected, got %s", what, type(value)), 3)
+    end
+    return intern(value)
+end
+
+-- The methods of the engine: never a tail call to Java, so that an error of Java points to the line of the script
+local methods = {}
+
+function methods.isAlive(self)
+    return handles[self] ~= nil
+end
+
+function methods.x(self)
+    return (h_x(handle_of(self)))
+end
+
+function methods.y(self)
+    return (h_y(handle_of(self)))
+end
+
+function methods.width(self)
+    return (h_width(handle_of(self)))
+end
+
+function methods.height(self)
+    return (h_height(handle_of(self)))
+end
+
+function methods.setPosition(self, x, y)
+    h_set_position(handle_of(self), x, y)
+end
+
+function methods.moveBy(self, dx, dy)
+    h_move_by(handle_of(self), dx, dy)
+end
+
+function methods.name(self)
+    return (h_name(handle_of(self)))
+end
+
+function methods.id(self)
+    return (h_id(handle_of(self)))
+end
+
+function methods.send(self, property, signal, value)
+    local handle = handle_of(self)
+    local kind, integer, number, text = encode(value, "send", 2)
+    return (h_send(handle, name_of(property, "send"), name_of(signal, "send"), kind, integer, number, text))
+end
+
+function methods.emit(self, signal, value)
+    local handle = handle_of(self)
+    local kind, integer, number, text = encode(value, "emit", 2)
+    return (h_emit(handle, name_of(signal, "emit"), kind, integer, number, text))
+end
+
+function methods.publish(self, topic, value)
+    local handle = handle_of(self)
+    local kind, integer, number, text = encode(value, "publish", 2)
+    h_publish(handle, name_of(topic, "publish"), kind, integer, number, text)
+end
+
+function methods.subscribe(self, topic)
+    h_subscribe(handle_of(self), name_of(topic, "subscribe"))
+end
+
+function methods.unsubscribe(self, topic)
+    return (h_unsubscribe(handle_of(self), name_of(topic, "unsubscribe")))
+end
+
+function methods.destroy(self)
+    return (h_destroy(handle_of(self)))
+end
+
+function methods.removeForGood(self)
+    h_remove_for_good(handle_of(self))
+end
+
+function methods.attachTo(self, carrier, offset_x, offset_y)
+    local handle = handle_of(self)
+    local carried_by = handles[carrier]
+    if carried_by == nil then
+        error("attachTo: an entity expected as the carrier, got " .. type(carrier), 2)
+    end
+    h_attach_to(handle, carried_by, offset_x or 0, offset_y or 0)
+end
+
+function methods.detach(self)
+    h_detach(handle_of(self))
+end
+
+protect(methods)
+
+-- A write of a new field of an entity: never the name of a method of the engine
+local function new_field(self, key, value)
+    if methods[key] ~= nil then
+        error(format("'%s' is a method of the engine (self:%s()): it cannot be set", tostring(key), tostring(key)), 2)
+    end
+    rawset(self, key, value)
+end
+
+bare_meta = { __index = methods, __newindex = new_field, __metatable = false }
+
+-- self.props: what the object of the map gives, read-only; a link (property of type object) read at each access
+local LINK_VALUE = {}
+
+local function props_of(owner, values)
+    local proxy = {}
+    protect(proxy)
+    local function read(key, value)
+        if value == LINK_VALUE then
+            local handle = handles[owner]
+            if handle == nil then
+                return nil
+            end
+            return entity_of(h_link(handle, intern(key)))
+        end
+        return value
+    end
+    local function following(_, key)
+        local next_key, value = next(values, key)
+        if next_key == nil then
+            return nil
+        end
+        return next_key, read(next_key, value)
+    end
+    return setmetatable(proxy, {
+        __index = function(_, key)
+            return read(key, values[key])
+        end,
+        __newindex = function(_, key)
+            error("self.props is read-only: '" .. tostring(key) .. "' cannot be set", 2)
+        end,
+        __pairs = function()
+            return following, proxy, nil
+        end,
+        __metatable = false,
+    })
+end
+
+-- self.saved: the state of the entity kept by the engine (Entity.state), written at once
+local function saved_of(owner, has_map_id)
+    local proxy = {}
+    protect(proxy)
+    local function handle(level)
+        if not has_map_id then
+            error("self.saved: the entity has no map id (only an entity of a map has a saved state)", level + 1)
+        end
+        local found = handles[owner]
+        if found == nil then
+            error("self.saved: entity removed", level + 1)
+        end
+        return found
+    end
+    return setmetatable(proxy, {
+        __index = function(_, key)
+            local owner_handle = handle(2)
+            if type(key) ~= "string" then
+                error("self.saved: a name (string) expected, got " .. type(key), 2)
+            end
+            local kind, integer, number, text = h_saved_get(owner_handle, intern(key))
+            return decode(kind, integer, number, text)
+        end,
+        __newindex = function(_, key, value)
+            local owner_handle = handle(2)
+            if type(key) ~= "string" then
+                error("self.saved: a name (string) expected, got " .. type(key), 2)
+            end
+            local kind = type(value)
+            if kind == "table" or kind == "function" or kind == "userdata" or kind == "thread" then
+                error(format("self.saved.%s: a %s cannot be saved (nil, boolean, number or string)", key, kind), 2)
+            end
+            local value_kind, integer, number, text = encode(value, "self.saved", 2)
+            h_saved_set(owner_handle, intern(key), value_kind, integer, number, text)
+        end,
+        __metatable = false,
+    })
+end
+
+local glue = {}
+
+-- The bits of the callbacks a script defines
+local CALLBACKS = { init = 1, update = 2, draw = 4, onSignal = 8, onRemoved = 16 }
+
+-- The type of the entities of a script (the table its file returns): their metatable, the bits of its callbacks;
+-- or nil, 0 and the message of a field that has the name of a method of the engine
+function glue.type(script, file)
+    if type(script) ~= "table" then
+        return nil, 0, format("%s: the script of an entity returns a table, not a %s", file, type(script))
+    end
+    local mask = 0
+    for key, value in pairs(script) do
+        if methods[key] ~= nil then
+            if type(value) == "function" then
+                local info = getinfo(value, "S")
+                return nil, 0, format("%s:%d: the function '%s' has the name of a method of the engine (self:%s())",
+                    info.short_src, info.linedefined, key, key)
+            end
+            return nil, 0, format("%s: the field '%s' has the name of a method of the engine (self:%s())", file,
+                tostring(key), tostring(key))
+        end
+        local bit = CALLBACKS[key]
+        if bit ~= nil and type(value) == "function" then
+            mask = mask | bit
+        end
+    end
+    -- The methods first (no field of the script has their names), then the script
+    local prototype = {}
+    for name, method in pairs(methods) do
+        prototype[name] = method
+    end
+    setmetatable(prototype, { __index = script })
+    return { __index = prototype, __newindex = new_field, __metatable = false }, mask, nil
+end
+
+-- The values of self.props, filled by Java (glue.prop) before glue.instance
+function glue.props()
+    return {}
+end
+
+-- A value of self.props; a link (LINK) is read at each access
+function glue.prop(values, name, kind, integer, number, text)
+    if kind == LINK then
+        rawset(values, name, LINK_VALUE)
+    else
+        rawset(values, name, decode(kind, integer, number, text))
+    end
+end
+
+-- A nested class of self.props: its values, filled by Java, seen read-only
+function glue.nested(values, name)
+    local nested = {}
+    rawset(values, name, readonly(nested, "self.props." .. name))
+    return nested
+end
+
+-- The table of an entity of a script: its props, its saved state, the type of its script
+function glue.instance(meta, handle, values, has_map_id)
+    local self = {}
+    rawset(self, "props", props_of(self, values))
+    rawset(self, "saved", saved_of(self, has_map_id))
+    setmetatable(self, meta)
+    local index = handle & INDEX_MASK
+    local previous = tables[index]
+    if previous ~= nil then
+        handles[previous] = nil
+    end
+    handles[self] = handle
+    tables[index] = self
+    return self
+end
+
+-- The table of an entity by its handle, made bare the first time
+glue.entity = entity_of
+
+-- The entity left its world: its table is no longer its, every method of the engine on it fails
+function glue.release(handle)
+    local index = handle & INDEX_MASK
+    local found = tables[index]
+    if found ~= nil and handles[found] == handle then
+        handles[found] = nil
+        tables[index] = nil
+    end
+end
+
+-- A signal for the callback onSignal of a script: the value and the sender as the script sees them
+function glue.signal(callback, self, name, kind, integer, number, text, sender)
+    callback(self, name, decode(kind, integer, number, text), entity_of(sender))
+end
+
+-- The tables of entities this glue holds (tests, commands)
+function glue.count()
+    local count = 0
+    for _ in pairs(tables) do
+        count = count + 1
+    end
+    return count
+end
+
+return glue

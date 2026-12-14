@@ -76,6 +76,9 @@ public class Entity {
     private boolean addedHookCalled;
     // Its awake phase began in its world: a component added from now on is awoken at once
     private boolean awake;
+    // Its handle for the scripts of its engine (EntityHandles), 0 for none; the scripts that gave it, null for none
+    private long scriptHandle;
+    private EntityScripts scripts;
     // Order of the addition in its world: the order of the update and of the draws of equal layer and depth
     private long order;
 
@@ -670,6 +673,22 @@ public class Entity {
 
     final void setAddedHookCalled(boolean called) {
         addedHookCalled = called;
+    }
+
+    final long scriptHandle() {
+        return scriptHandle;
+    }
+
+    final void setScriptHandle(long handle) {
+        scriptHandle = handle;
+    }
+
+    final EntityScripts scripts() {
+        return scripts;
+    }
+
+    final void setScripts(EntityScripts scripts) {
+        this.scripts = scripts;
     }
 
     final boolean isAwake() {

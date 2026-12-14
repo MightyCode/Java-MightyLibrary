@@ -353,6 +353,9 @@ public final class EntityWorld {
         entity.dropCarrying();
         signals.left(entity);
         entity.setAwake(false);
+        // Its table in the scripts is no longer its (a script that kept it reads "entity removed")
+        if (entity.scripts() != null)
+            entity.scripts().release(entity);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
     }
