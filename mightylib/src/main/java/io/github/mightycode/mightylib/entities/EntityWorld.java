@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
@@ -76,6 +77,7 @@ public final class EntityWorld {
     private EntityFactories factories;
     private final EntitySignals signals;
     private EntityStates states;
+    private ArcadeWorld2D physics;
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -491,6 +493,20 @@ public final class EntityWorld {
     /** Uses this persistent state from now on (the store of the game loaded, one store per game played). */
     public EntityWorld setStates(EntityStates states) {
         this.states = Objects.requireNonNull(states, "states");
+        return this;
+    }
+
+    /**
+     * The physics world of the bodies the entities declare themselves (the scripts' {@code components}), set by the
+     * scene; {@code null} until then: a body declared without one is an error of its script.
+     */
+    public ArcadeWorld2D physics() {
+        return physics;
+    }
+
+    /** Gives the physics world of the scene to the bodies declared from now on; {@code null}: none. */
+    public EntityWorld setPhysics(ArcadeWorld2D physics) {
+        this.physics = physics;
         return this;
     }
 

@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -91,6 +92,17 @@ class EntityWorldTest {
 
         @Override
         protected void onRemoved() { journal.add(name + ".onRemoved"); }
+    }
+
+    @Test
+    void thePhysicsWorldGivenByTheScene() {
+        EntityWorld world = new EntityWorld();
+        assertNull(world.physics(), "none until the scene gives it");
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        assertSame(world, world.setPhysics(physics));
+        assertSame(physics, world.physics());
+        world.setPhysics(null);
+        assertNull(world.physics());
     }
 
     @Test
