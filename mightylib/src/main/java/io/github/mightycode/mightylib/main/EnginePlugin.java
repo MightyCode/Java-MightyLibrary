@@ -113,7 +113,8 @@ final class EnginePlugin implements IPlugin {
         registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace(), engine.resources()));
 
         registry.services().register(EngineServices.SOUND,
-                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine)))
+                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine))
+                                .setOneShotVoices(engine.config().getOneShotSoundVoices()))
                 .fallback(SilentSound());
 
         // The fallback: the native library of Lua is missing

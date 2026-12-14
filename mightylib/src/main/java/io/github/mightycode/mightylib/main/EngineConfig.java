@@ -60,6 +60,7 @@ public final class EngineConfig {
 
     // Null: no gain tree, every sound keeps a gain of 1
     private String gainTreePath;
+    private int oneShotSoundVoices = 16;
 
     private EEngineMode mode = EEngineMode.RELEASE;
     private boolean strictResources;
@@ -209,6 +210,17 @@ public final class EngineConfig {
 
     public EngineConfig setGainTreePath(String gainTreePath) {
         this.gainTreePath = gainTreePath;
+        return this;
+    }
+
+    /**
+     * The voices of the sounds played once and forgotten ({@code ISoundService.playOnce}, {@code sound.play} of the
+     * scripts): as many play together, the oldest is cut beyond. 16 by default.
+     */
+    public EngineConfig setOneShotSoundVoices(int voices) {
+        if (voices < 1)
+            throw new IllegalArgumentException("One voice at least, not " + voices);
+        oneShotSoundVoices = voices;
         return this;
     }
 
@@ -593,6 +605,8 @@ public final class EngineConfig {
     public String getIconName() { return iconName; }
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
     public String getGainTreePath() { return gainTreePath; }
+
+    public int getOneShotSoundVoices() { return oneShotSoundVoices; }
     public EEngineMode getMode() { return mode; }
 
     public ETextureUpload getTextureUpload() {

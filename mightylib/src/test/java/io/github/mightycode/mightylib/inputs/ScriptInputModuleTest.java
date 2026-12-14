@@ -66,7 +66,7 @@ class ScriptInputModuleTest {
 
             @Override
             public void register(EngineRegistry registry) {
-                EngineScriptModules.Register(registry.scripting(), () -> manager);
+                EngineScriptModules.Register(registry.scripting(), () -> manager, null);
             }
         };
         service = ScriptTestAccess.open(EngineRegistry.Collect(engine, List.of()).scriptModules()

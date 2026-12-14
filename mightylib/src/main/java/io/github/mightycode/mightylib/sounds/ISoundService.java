@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.services.IEngineService;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 
@@ -17,6 +18,17 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
      * stops; owned: deleted once released.
      */
     ISoundSource createSoundSource(SoundSourceCreationInfo creationInfo);
+
+    /**
+     * Plays a sound once and forgets it: no source to keep, nothing allocated; a voice of a pool made once
+     * ({@link io.github.mightycode.mightylib.main.EngineConfig#setOneShotSoundVoices}, 16 by default), given back
+     * when the sound ends; every voice busy, the oldest sound is cut. Not positional. A sound not loaded is not played
+     * (a DEBUG line). Main thread.
+     *
+     * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
+     * @param volume   from 0 to 1
+     */
+    void playOnce(SoundData sound, String gainNode, float volume);
 
     ISoundListener getListener();
 

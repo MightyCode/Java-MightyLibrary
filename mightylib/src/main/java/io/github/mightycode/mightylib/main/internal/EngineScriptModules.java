@@ -6,15 +6,20 @@ import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,27 +29,59 @@ import java.util.function.Supplier;
 
 /**
  * The modules of the engine for the scripts (its plugin registers them as a game registers its own): log, input,
- * entities. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * entities, sound. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
+    // The node of the gain tree of the sounds of the scripts, when the project has one
+    private static final String EFFECTS = "sfx";
+
+    /** What the module sound plays, and with: the sound service and the sounds of the resources. */
+    public interface ISounds {
+        /** Null when there is none here. */
+        ISoundService service();
+
+        /** The sound of this name, {@code null} for none registered. */
+        SoundData find(String name);
+    }
+
+    // The sounds of the engine of the thread
+    private static final ISounds ENGINE_SOUNDS = new ISounds() {
+        @Override
+        public ISoundService service() {
+            Engine engine = Engine.currentOrNull();
+            return engine == null || !engine.hasService(EngineServices.SOUND) ? null : engine.sound();
+        }
+
+        @Override
+        public SoundData find(String name) {
+            Engine engine = Engine.currentOrNull();
+            return engine == null ? null : engine.resources().getResource(SoundData.class, name);
+        }
+    };
+
     // The actions of the scripts by the integer of their identifier
     private final Map<Integer, InputAction> actions = new HashMap<>();
     // The entities of the last result of a query (cleared at each query)
     private final List<Entity> found = new ArrayList<>();
     // The inputs the module input reads: those of the current view, unless a test gives its own
     private final Supplier<IInputManager> inputs;
+    private final ISounds sounds;
 
-    private EngineScriptModules(Supplier<IInputManager> inputs) {
+    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds) {
         this.inputs = inputs;
+        this.sounds = sounds;
     }
 
     public static void Register(ScriptingSection scripting) {
-        Register(scripting, EngineScriptModules::ViewInputs);
+        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS);
     }
 
-    /** @param inputs what the module input reads, null when there is none here */
-    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs) {
-        new EngineScriptModules(inputs).register(scripting);
+    /**
+     * @param inputs what the module input reads, null when there is none here
+     * @param sounds what the module sound plays
+     */
+    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds) {
+        new EngineScriptModules(inputs, sounds).register(scripting);
     }
 
     private void register(ScriptingSection scripting) {
@@ -89,6 +126,44 @@ public final class EngineScriptModules {
                             ScriptComponent.results(call, found);
                             found.clear();
                         });
+
+        registerSound(scripting);
+    }
+
+    private void registerSound(ScriptingSection scripting) {
+        scripting.module("sound")
+                .function("play", ScriptSignature.of("Plays a sound once and forgets it (a voice of a pool, the "
+                                + "oldest cut when all are busy): a sound loaded with the scene (a batch, a dependency)")
+                                .argument("name", EScriptType.SYMBOL).optional("node", EScriptType.SYMBOL)
+                                .optional("volume", EScriptType.NUMBER),
+                        this::play);
+    }
+
+    private void play(IHostCall call) {
+        String name = call.service().symbolName(call.symbol(0));
+        SoundData sound = sounds.find(name);
+        if (sound == null || !sound.isLoaded())
+            throw new ScriptException("sound.play: the sound " + name + " is " + (sound == null ? "unknown" : "not "
+                    + "loaded") + ": load it with the scene (a batch, or a dependency of a resource)");
+        ISoundService service = sounds.service();
+        if (service == null)
+            throw new ScriptException("sound.play: no sound here");
+        String node = call.has(1) ? call.service().symbolName(call.symbol(1)) : DefaultNode(service);
+        service.playOnce(sound, node, (float) call.number(2, 1));
+    }
+
+    // sfx when the project has it, else the root of the gain tree, else none
+    private static String DefaultNode(ISoundService service) {
+        String root = null;
+        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
+        for (int index = 0; index < nodes.size(); ++index) {
+            KeyTreeNode<String, Float> node = nodes.get(index);
+            if (EFFECTS.equals(node.getKey()))
+                return EFFECTS;
+            if (root == null && node.parent() == null)
+                root = node.getKey();
+        }
+        return root;
     }
 
     // The same arguments, another description
