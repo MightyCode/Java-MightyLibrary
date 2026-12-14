@@ -200,6 +200,20 @@ public final class Gamepad {
     final float[] gyro = new float[3];
     final float[] gyroDelta = new float[3];
     final float[] accel = new float[3];
+    // Color of the light, NaN in red while none is set; sent again at each connection
+    final float[] light = {Float.NaN, 0, 0};
+    boolean lightToSend;
+
+    // Touchpads: their number and finger places for this connection, and each finger of the tick
+    // {down, x, y, pressure}, at most MAX_TOUCHPADS x MAX_FINGERS
+    static final int MAX_TOUCHPADS = 2;
+    static final int MAX_FINGERS = 4;
+    int touchpads;
+    final int[] touchpadFingers = new int[MAX_TOUCHPADS];
+    final float[][][] fingers = new float[MAX_TOUCHPADS][MAX_FINGERS][4];
+    private final float[][][] simulatedFingers = new float[MAX_TOUCHPADS][MAX_FINGERS][3];
+    private final int[][] simulatedFingerTicks = new int[MAX_TOUCHPADS][MAX_FINGERS];
+
     // Simulated sensors: values and ticks left (0 when not simulated)
     private final float[] simulatedGyro = new float[3];
     private final float[] simulatedAccel = new float[3];
@@ -311,6 +325,9 @@ public final class Gamepad {
         rumble.clear();
         sensorsApplied = false;
         clearSensors();
+        clearFingers();
+        // Given again to the pad when it comes back
+        lightToSend = !Float.isNaN(light[0]);
         Arrays.fill(rumbleOutput, 0);
         Arrays.fill(rumbleSent, 0);
     }
@@ -609,6 +626,106 @@ public final class Gamepad {
         Arrays.fill(gyro, 0);
         Arrays.fill(gyroDelta, 0);
         Arrays.fill(accel, 0);
+    }
+
+    // ---- Light ----
+
+    /** True when the pad has a color light (DualShock 4, DualSense; always for a virtual gamepad). */
+    public boolean hasLight() {
+        return connected && hasCapability(IGamepadSource.CAP_RGB_LED);
+    }
+
+    /**
+     * Color of the light of the pad from the next tick, each channel 0 to 1: kept and given again when the pad
+     * reconnects. Nothing happens on a pad without light.
+     * @throws IllegalArgumentException for a channel outside 0 to 1
+     */
+    public void setLightColor(float red, float green, float blue) {
+        if (!(red >= 0 && red <= 1) || !(green >= 0 && green <= 1) || !(blue >= 0 && blue <= 1))
+            throw new IllegalArgumentException("Light channels must be between 0 and 1 : " + red + ", " + green
+                    + ", " + blue);
+        light[0] = red;
+        light[1] = green;
+        light[2] = blue;
+        lightToSend = true;
+    }
+
+    /** The color given by {@link #setLightColor}, in x, y, z; false (result unchanged) while none was given. */
+    public boolean getLightColor(Vector3f result) {
+        if (Float.isNaN(light[0]))
+            return false;
+        result.set(light[0], light[1], light[2]);
+        return true;
+    }
+
+    // ---- Touchpad ----
+
+    /** Number of touchpads (PlayStation pads: 1; a virtual gamepad: 1; 0 without). Its click is BUTTON_TOUCHPAD. */
+    public int touchpads() {
+        return connected ? touchpads : 0;
+    }
+
+    /** Number of fingers a touchpad follows at once (2 on a DualSense), 0 for a touchpad out of range. */
+    public int touchpadFingers(int touchpad) {
+        return touchpad >= 0 && touchpad < touchpads() ? touchpadFingers[touchpad] : 0;
+    }
+
+    /**
+     * A finger on a touchpad during this tick: x and y from 0 to 1 from the top left corner of the touchpad, pressure in
+     * z (1 when the pad does not measure it).
+     * @return true when the finger is down (result set), false otherwise (result unchanged)
+     */
+    public boolean getTouchpadFinger(int touchpad, int finger, Vector3f result) {
+        if (finger < 0 || finger >= touchpadFingers(touchpad))
+            return false;
+        float[] state = fingers[touchpad][finger];
+        if (state[0] == 0)
+            return false;
+        result.set(state[1], state[2], state[3]);
+        return true;
+    }
+
+    /**
+     * Puts a finger down on a touchpad at x, y (0 to 1 from the top left) during a number of ticks from the next one.
+     * @throws IllegalArgumentException for a touchpad or finger the pad does not have, or a place outside 0 to 1
+     */
+    public void simulateTouch(int touchpad, int finger, float x, float y, int ticks) {
+        checkTicks(ticks);
+        if (finger < 0 || finger >= touchpadFingers(touchpad))
+            throw new IllegalArgumentException("No finger " + finger + " on the touchpad " + touchpad + " of " + this);
+        if (!(x >= 0 && x <= 1) || !(y >= 0 && y <= 1))
+            throw new IllegalArgumentException("A touch is between 0 and 1 : " + x + ", " + y);
+        simulatedFingers[touchpad][finger][0] = x;
+        simulatedFingers[touchpad][finger][1] = y;
+        simulatedFingers[touchpad][finger][2] = 1;
+        simulatedFingerTicks[touchpad][finger] = ticks;
+    }
+
+    // The touchpads of this connection (a virtual gamepad has one of two fingers)
+    void setTouchpads(int count, int[] fingersOfEach) {
+        touchpads = Math.min(MAX_TOUCHPADS, count);
+        for (int pad = 0; pad < MAX_TOUCHPADS; ++pad)
+            touchpadFingers[pad] = pad < touchpads ? Math.min(MAX_FINGERS, fingersOfEach[pad]) : 0;
+    }
+
+    void applyTouchSimulation() {
+        for (int pad = 0; pad < touchpads; ++pad) {
+            for (int finger = 0; finger < touchpadFingers[pad]; ++finger) {
+                if (simulatedFingerTicks[pad][finger] <= 0)
+                    continue;
+                --simulatedFingerTicks[pad][finger];
+                float[] state = fingers[pad][finger];
+                state[0] = 1;
+                System.arraycopy(simulatedFingers[pad][finger], 0, state, 1, 3);
+            }
+        }
+    }
+
+    void clearFingers() {
+        for (float[][] pad : fingers) {
+            for (float[] finger : pad)
+                Arrays.fill(finger, 0);
+        }
     }
 
     // Press a button during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick

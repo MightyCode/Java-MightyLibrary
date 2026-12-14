@@ -52,6 +52,16 @@ interface IGamepadSource {
     // (m/s²), 3 values each; false when the pad sends none
     default boolean readSensors(int slot, float[] gyro, float[] gyroAngle, float[] accel) { return false; }
 
+    // The color of the light bar (DualShock 4, DualSense), 0 to 1
+    default void setLight(int slot, float red, float green, float blue) {}
+
+    // Touchpads of the pad, and the finger places of one
+    default int touchpads(int slot) { return 0; }
+    default int touchpadFingers(int slot, int touchpad) { return 0; }
+
+    // One finger: {1 down or 0, x 0 to 1 from the left, y 0 to 1 from the top, pressure 0 to 1}; false when unknown
+    default boolean readFinger(int slot, int touchpad, int finger, float[] result) { return false; }
+
     // The player of the gamepad, Gamepad.NO_PLAYER for none: the player LED of the pad shows it when it has one
     default void setPlayerIndex(int slot, int player) {}
 

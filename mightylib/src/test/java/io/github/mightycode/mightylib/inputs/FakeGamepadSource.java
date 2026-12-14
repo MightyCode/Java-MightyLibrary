@@ -60,6 +60,24 @@ class FakeGamepadSource implements IGamepadSource {
         System.arraycopy(values, 6, accel, 0, 3);
         return true;
     }
+    // Lights sent "slot r g b"; touchpads: fingers of each pad of a slot, fingers down "slot pad finger" -> {x, y}
+    final java.util.List<String> lights = new java.util.ArrayList<>();
+    final Map<Integer, int[]> touchpads = new HashMap<>();
+    final Map<String, float[]> fingersDown = new HashMap<>();
+
+    @Override public void setLight(int id, float red, float green, float blue) {
+        lights.add(id + " " + red + " " + green + " " + blue);
+    }
+    @Override public int touchpads(int id) { return touchpads.containsKey(id) ? touchpads.get(id).length : 0; }
+    @Override public int touchpadFingers(int id, int pad) { return touchpads.get(id)[pad]; }
+    @Override public boolean readFinger(int id, int pad, int finger, float[] result) {
+        float[] place = fingersDown.get(id + " " + pad + " " + finger);
+        result[0] = place == null ? 0 : 1;
+        result[1] = place == null ? 0 : place[0];
+        result[2] = place == null ? 0 : place[1];
+        result[3] = place == null ? 0 : 0.5f;
+        return true;
+    }
     @Override public EGamepadType getType(int id) { return types.getOrDefault(id, EGamepadType.UNKNOWN); }
     @Override public void setPlayerIndex(int id, int player) { playerIndices.add(id + ":" + player); }
     @Override public void setConnectionCallback(IConnectionCallback callback) { this.callback = callback; }

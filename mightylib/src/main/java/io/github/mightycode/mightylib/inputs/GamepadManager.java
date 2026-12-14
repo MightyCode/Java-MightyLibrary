@@ -46,6 +46,8 @@ public final class GamepadManager {
     private static final FloatTweak RUMBLE_SCALE_TWEAK = Tweaks.floatValue("mightylib:gamepads.rumble_scale", 1f)
             .range(0f, 1f)
             .describe("Scale of every rumble of the gamepads (GamepadManager.setRumbleScale)");
+    // A virtual gamepad has one touchpad of two fingers
+    private static final int[] VIRTUAL_TOUCHPAD = {2, 0};
     // Seconds between two sendings of an unchanged rumble: the pad stops by itself a little after (frozen loop)
     static final float RUMBLE_RESEND = 0.5f;
 
@@ -197,6 +199,30 @@ public final class GamepadManager {
 
         updateRumble(deltaSeconds, focused);
         updateSensors(deltaSeconds);
+        updateLightsAndTouchpads();
+    }
+
+    // The colors asked sent, the fingers read, then the simulated ones over them
+    private void updateLightsAndTouchpads() {
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
+            int id = gamepad.getId();
+            boolean real = !gamepad.isVirtual();
+            if (gamepad.lightToSend) {
+                gamepad.lightToSend = false;
+                if (real && gamepad.hasLight())
+                    source.setLight(id, gamepad.light[0], gamepad.light[1], gamepad.light[2]);
+            }
+
+            gamepad.clearFingers();
+            if (real) {
+                for (int pad = 0; pad < gamepad.touchpads; ++pad) {
+                    for (int finger = 0; finger < gamepad.touchpadFingers[pad]; ++finger)
+                        source.readFinger(id, pad, finger, gamepad.fingers[pad][finger]);
+                }
+            }
+            gamepad.applyTouchSimulation();
+        }
     }
 
     // Sensors turned on or off at the source as asked, read when on, then the simulated values over them
@@ -413,9 +439,15 @@ public final class GamepadManager {
         int id = gamepad.getId();
         if (gamepad.isVirtual()) {
             gamepad.connect("Virtual gamepad " + (id - REAL_SLOTS), "virtual", true, virtualType);
+            gamepad.setTouchpads(1, VIRTUAL_TOUCHPAD);
         } else {
             gamepad.connect(source.getName(id), source.getGuid(id), source.isGamepad(id), source.getType(id));
             gamepad.setCapabilities(source.capabilities(id));
+            int touchpads = Math.min(Gamepad.MAX_TOUCHPADS, source.touchpads(id));
+            int[] fingers = new int[Gamepad.MAX_TOUCHPADS];
+            for (int pad = 0; pad < touchpads; ++pad)
+                fingers[pad] = source.touchpadFingers(id, pad);
+            gamepad.setTouchpads(touchpads, fingers);
             // Turned on at the source at the next update when asked (sensorsRequested kept from the last connection)
             gamepad.sensorsApplied = false;
             if (sensorsForAll)

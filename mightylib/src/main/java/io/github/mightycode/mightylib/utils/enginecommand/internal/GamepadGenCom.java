@@ -175,6 +175,27 @@ public final class GamepadGenCom extends BaseCommand {
                                     gamepad.setSensorsEnabled(context.get("state").equals("on"));
                                     return CommandResult.ok("Sensors " + context.get("state") + " from the next tick");
                                 }))))
+                        .then(literal("led", "Color of the light of the gamepad (DualShock 4, DualSense), 0 to 1")
+                                .then(argument("red", decimal(0, 1), "Red")
+                                        .then(argument("green", decimal(0, 1), "Green")
+                                                .then(argument("blue", decimal(0, 1), "Blue").executes(guarded(context -> {
+                                                    Gamepad gamepad = gamepad(manager(), context.get("id"), true);
+                                                    if (!gamepad.hasLight())
+                                                        return CommandResult.error(gamepad + " has no color light");
+                                                    gamepad.setLightColor(context.<Double>get("red").floatValue(),
+                                                            context.<Double>get("green").floatValue(),
+                                                            context.<Double>get("blue").floatValue());
+                                                    return CommandResult.ok("Light color set from the next tick");
+                                                }))))))
+                        .then(literal("touch", "Put a finger on a touchpad, x and y from 0 to 1 from the top left")
+                                .then(argument("touchpad", integer(0, 7), "Touchpad")
+                                        .then(argument("finger", integer(0, 15), "Finger")
+                                                .then(argument("x", decimal(0, 1), "x")
+                                                        .then(argument("y", decimal(0, 1), "y")
+                                                                .executes(guarded(context -> touch(context, 1)))
+                                                                .then(argument("ticks", integer(1, Integer.MAX_VALUE),
+                                                                        "Number of ticks").executes(guarded(context ->
+                                                                        touch(context, context.get("ticks"))))))))))
                         .then(sensorSimulation("gyro", "Simulate the gyroscope, radians per second around x (pitch), y (yaw), z (roll)"))
                         .then(sensorSimulation("accel", "Simulate the accelerometer, meters per second squared"))
                         .then(literal("triggers", "Rumble the motors of the triggers from the next tick")
@@ -217,6 +238,16 @@ public final class GamepadGenCom extends BaseCommand {
                                                 .executes(guarded(context -> moveAxis(context, 1)))
                                                 .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
                                                         .executes(guarded(context -> moveAxis(context, context.get("ticks")))))))));
+    }
+
+    private static CommandResult touch(CommandContext context, int ticks) {
+        Gamepad gamepad = gamepad(manager(), context.get("id"), true);
+        int touchpad = context.get("touchpad");
+        int finger = context.get("finger");
+        gamepad.simulateTouch(touchpad, finger, context.<Double>get("x").floatValue(),
+                context.<Double>get("y").floatValue(), ticks);
+        return CommandResult.ok("Finger " + finger + " on the touchpad " + touchpad + " from the next tick during "
+                + ticks + " tick(s)");
     }
 
     // gamepad ID gyro|accel X Y Z [TICKS]
@@ -345,6 +376,23 @@ public final class GamepadGenCom extends BaseCommand {
             data.put("gyroSpeed", vector(gamepad.getGyro(vector)))
                     .put("gyroDelta", vector(gamepad.getGyroDelta(vector)))
                     .put("acceleration", vector(gamepad.getAccel(vector)));
+        }
+
+        data.put("light", gamepad.hasLight());
+        Vector3f color = new Vector3f();
+        if (gamepad.getLightColor(color))
+            data.put("lightColor", vector(color));
+        if (gamepad.touchpads() > 0) {
+            JSONArray touchpads = new JSONArray();
+            for (int pad = 0; pad < gamepad.touchpads(); ++pad) {
+                JSONArray down = new JSONArray();
+                for (int finger = 0; finger < gamepad.touchpadFingers(pad); ++finger) {
+                    if (gamepad.getTouchpadFinger(pad, finger, color))
+                        down.put(new JSONObject().put("finger", finger).put("place", vector(color)));
+                }
+                touchpads.put(new JSONObject().put("fingers", gamepad.touchpadFingers(pad)).put("down", down));
+            }
+            data.put("touchpads", touchpads);
         }
 
         // Output of the tick, after the scale, the pause and the focus

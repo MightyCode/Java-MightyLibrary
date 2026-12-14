@@ -41,6 +41,8 @@ final class SdlGamepadSource implements IGamepadSource {
     private final Engine engine = Engine.currentOrNull();
     private final SDL_GUID guid = SDL_GUID.malloc();
     private final ByteBuffer guidText = MemoryUtil.memAlloc(GUID_TEXT);
+    // The finger read by readFinger: down (1 byte), then x, y, pressure (floats)
+    private final ByteBuffer finger = MemoryUtil.memAlloc(16);
     private IConnectionCallback callback;
     // Stops the events of SDL to this source and quits SDL after the last one; null once freed
     private Runnable unsubscribe;
@@ -293,6 +295,45 @@ final class SdlGamepadSource implements IGamepadSource {
     }
 
     @Override
+    public void setLight(int slot, float red, float green, float blue) {
+        if (handles[slot] != MemoryUtil.NULL)
+            SDL_SetGamepadLED(handles[slot], color(red), color(green), color(blue));
+    }
+
+    // 0 to 1 as an Uint8, in a byte
+    private static byte color(float value) {
+        return (byte) Math.round(Math.max(0, Math.min(1, value)) * 255);
+    }
+
+    @Override
+    public int touchpads(int slot) {
+        return handles[slot] == MemoryUtil.NULL ? 0 : Math.max(0, SDL_GetNumGamepadTouchpads(handles[slot]));
+    }
+
+    @Override
+    public int touchpadFingers(int slot, int touchpad) {
+        return handles[slot] == MemoryUtil.NULL ? 0
+                : Math.max(0, SDL_GetNumGamepadTouchpadFingers(handles[slot], touchpad));
+    }
+
+    @Override
+    public boolean readFinger(int slot, int touchpad, int fingerIndex, float[] result) {
+        long handle = handles[slot];
+        if (handle == MemoryUtil.NULL || RealDevices.isIgnored())
+            return false;
+        long address = MemoryUtil.memAddress(finger);
+        // Through the addresses: nothing allocated per finger
+        if (!nSDL_GetGamepadTouchpadFinger(handle, touchpad, fingerIndex, address, address + 4, address + 8,
+                address + 12))
+            return false;
+        result[0] = finger.get(0) != 0 ? 1 : 0;
+        result[1] = finger.getFloat(4);
+        result[2] = finger.getFloat(8);
+        result[3] = finger.getFloat(12);
+        return true;
+    }
+
+    @Override
     public void setPlayerIndex(int slot, int player) {
         // -1 turns the player LED off
         if (handles[slot] != MemoryUtil.NULL)
@@ -345,5 +386,6 @@ final class SdlGamepadSource implements IGamepadSource {
     private void freeMemory() {
         guid.free();
         MemoryUtil.memFree(guidText);
+        MemoryUtil.memFree(finger);
     }
 }
