@@ -142,6 +142,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module 
 
 ### Physique arcade : suites, selon les besoins
 La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles et boîtes des tuiles partielles, traversables, solides cinématiques, passagers, poussables, attaches, écrasement, écouteur, commande `physics`). Restent, quand un jeu les demande :
+- corps hors monde sans passer par `createActor` puis `remove` (`EngineEntityScripting.ReadBody` : le corps lu d'une déclaration compte dans `createdBodies` et bloque `setPixelsPerUnit`) : fabrique de corps hors monde dans `physics.arcade.internal` ;
 - interface `IPhysicsWorld2D` et injection d'un autre monde (à concevoir avec une seconde implémentation : corps rigides) ;
 - vitesse du porteur donnée à l'acteur qui le quitte (*lift speed* : un saut depuis une plateforme mobile garde son élan ; aujourd'hui l'acteur ne garde que sa propre vitesse) ;
 - ticks depuis le sol d'un corps (demandé par Historia, *coyote time*) : `ArcadeBody.isOnGround()` ne dit que l'état de la tick ; dire depuis combien de ticks un acteur a quitté le sol, et si c'est par une chute ou par sa propre vitesse vers le haut (saut). Brique seulement : la règle et sa durée restent au jeu ; urgence basse ;
