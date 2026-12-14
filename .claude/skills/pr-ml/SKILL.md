@@ -18,7 +18,8 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
 - Un plan existe-t-il (`docs/plan/`, sa section « Bilan ») ? Le lire en entier : il décrit ce que la branche devait faire et ce qui est à vérifier à la main.
 
 ## 2. Analyser le diff (rien n'est modifié ici)
-- Lire `git diff dev...<branche>` par extraits (fichier par fichier) ; ne relire en entier que ce qui le demande.
+- Petit diff (quelques fichiers, `--stat`) : lire `git diff dev...<branche>` ici, par extraits (fichier par fichier) ; ne relire en entier que ce qui le demande.
+- Gros diff : confier la relecture à un sous-agent (`cavecrew-reviewer`, ou `general-purpose`), qui garde les fichiers hors du contexte. Son brief : la branche, le plan `docs/plan/…` s'il existe, la liste « Chercher » ci-dessous, et la demande de constats `fichier:ligne` avec leur raison ; ne pas lui donner ses propres hypothèses. Vérifier soi-même chaque constat retenu (lecture de l'extrait cité) avant de le présenter.
 - Chercher : bugs (états, cas limites, threads : tout GL sur le thread principal), ressources GL non libérées (`unload`/`release`), fuites, écarts au plan, règles de `CLAUDE.md` non respectées (conventions, commandes déclarées avec syntaxe/niveau, imports de `mightylibdemo` depuis `mightylib`), code mort ou doublon avec un modèle existant, tests manquants (logique sans GL non couverte ; pour un bug corrigé, un test qui le reproduit).
 - Compiler, puis `mvn -o -q test` (commandes de `CLAUDE.md` selon l'OS).
 - Manuel : `python tools/manual.py affected --base dev` liste les pages de `manual/en/` touchées par le diff (liens vers un type changé, exemple inclus changé, type changé nommé en code) ; relire chacune contre le nouveau comportement, et relever comme erreur ce qui est devenu faux. Si `manual/` ou `tools/manual.py` changent : `python tools/manual.py build` et `python -m unittest discover -s tools/tests`.
