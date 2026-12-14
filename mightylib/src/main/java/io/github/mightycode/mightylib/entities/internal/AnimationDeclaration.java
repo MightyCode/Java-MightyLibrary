@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
-import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
@@ -74,17 +73,17 @@ public final class AnimationDeclaration {
     }
 
     /**
-     * The reader of the declarable: a renderer of the set (the resources of the engine of the current view) and its
-     * component. Main thread.
+     * The reader of the declarable: a renderer of the set (the resources the scripts of the world of the entity are
+     * read in) and its component. Main thread.
      * @throws ScriptException for a value refused, a set or a clip unknown
      */
     public static EntityComponent Make(Entity entity, DeclaredFields fields) {
         AnimationDeclaration declaration = Read(fields);
-        Resources resources = Views.engine().resources();
-        if (!resources.isExistingResource(AnimationSetData.class, declaration.set))
+        Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
+        if (resources == null || !resources.isExistingResource(AnimationSetData.class, declaration.set))
             throw new ScriptException("set: no set of animations '" + declaration.set + "'");
         AnimationSetData data = resources.getResource(AnimationSetData.class, declaration.set);
-        Animator animator = new Animator(data);
+        Animator animator = new Animator(resources, data);
         if (declaration.clip != null && !animator.has(declaration.clip))
             throw new ScriptException("clip: no clip '" + declaration.clip + "' in the set " + declaration.set);
 

@@ -78,8 +78,7 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             throw new ScriptException("effect: the calling entity is in no world");
         if (!world.takesCreatedBy(caller))
             return;
-        ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
-        Resources resources = source.resources();
+        Resources resources = resourcesOf(caller);
         if (resources == null || !resources.isExistingResource(AnimationSetData.class, set))
             throw new ScriptException("effect: no set of animations '" + set + "'");
         AnimationSetData data = resources.getResource(AnimationSetData.class, set);
@@ -108,6 +107,14 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         entity.add(new AnimationComponent(renderer).setRemoveEntityWhenFinished(true));
         JoinGroup(entity, caller);
         world.add(entity);
+    }
+
+    @Override
+    public Resources resourcesOf(Entity entity) {
+        EntityWorld world = entity.world();
+        ScriptSource source = world != null && world.scriptSource() != null ? world.scriptSource()
+                : ScriptSource.OfEngine();
+        return source.resources();
     }
 
     // In the group of the caller: removed with its room

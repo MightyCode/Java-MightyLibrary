@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities.internal;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
@@ -14,7 +15,8 @@ public final class EntitiesAccess {
     public interface IScriptSpawns {
         /**
          * An entity of a script at this top left corner (units): its table given as the result of the call at once,
-         * the entity entering at the end of the pass.
+         * the entity entering at the end of the pass; nil and nothing made while the room of the caller is removed or
+         * its world cleared.
          *
          * @param props null for none
          * @throws io.github.mightycode.mightylib.scripting.ScriptException for a script not loaded: an error of the
@@ -30,6 +32,12 @@ public final class EntitiesAccess {
          *                                                                  one that loops
          */
         void effect(Entity caller, String set, String clip, float x, float y);
+
+        /**
+         * The resources the scripts of the world of the entity are read in (its script source, else the engine of
+         * the thread), the sets of animations they name included; null for none.
+         */
+        Resources resourcesOf(Entity entity);
     }
 
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);
