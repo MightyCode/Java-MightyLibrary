@@ -181,7 +181,7 @@ public final class ArcadeWorld2D {
 
     /**
      * Sets the gravity, in units per second squared (y positive downward); none by default. It is the default of the
-     * tweakable value "gravity" of the world: a value tweaked by the command {@code tweak} wins until reset.
+     * tweakable value {@code gravity} of the world: a value tweaked by the command {@code tweak} wins until reset.
      */
     public ArcadeWorld2D setGravity(float gravityX, float gravityY) {
         gravity.setDefault(gravityX, gravityY);
