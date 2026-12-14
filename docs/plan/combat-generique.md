@@ -97,3 +97,33 @@ Nouvelle scène `Combat2D` inscrite dans `DemoScenes` (description), `DemoCamera
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/combat`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (scène `Combat2D`).
+
+## Bilan
+### Fait
+- Étapes 1 à 7 dans l'ordre, un commit chacune (plus un commit de nettoyage de `CombatLevelTest`) : noyau Java (`entities/combat` : `Hitbox`, `Hurtbox`, `Hit`, `IHitFilter`, `HitFilters`, `EntityCombat`, `CombatAccess`), boîtes de frame, dessin de debug et commande `combat`/`combat hit`, liaison Lua, démo `Combat2D`, manuel (`guides/combat.md`, section de `guides/entity-scripts.md`), documents.
+
+### Écarts au plan, et pourquoi
+- **Champ Lua `repeats`** au lieu de `repeat` : `repeat` est un mot réservé de Lua (`{ repeat = true }` ne se compile pas) ; Java garde `setRepeat`/`isRepeat`.
+- **Comptes à rebours de la hurtbox décomptés par la résolution** (au début de chaque résolution, avec la durée de la passe, seulement si l'entité est active), pas dans `Hurtbox.update` : même temps (arrêtés en pause, en gel, hors de la zone active), et une sous-classe qui redéfinit `update` ne les casse pas.
+- **Index spatial propre aux hurtbox** dans `EntityCombat` (et non celui des entités) : une hurtbox fixe ou de frame peut dépasser la boîte de son entité ; résultats triés par l'ordre du monde puis d'ajout, comme prévu.
+- **Coup simulé** : livré au début de la résolution suivante, sans filtre, sans invincibilité bloquante et sans recul (rien ne donne de force) ; API publique `EntityCombat.simulateHit` (commande et tests).
+- **Recul sans corps** : `Hit.knockbackX/Y` donne la vitesse même quand la cible n'a pas d'`ArcadeBodyComponent` (le joueur d'Historia peut l'appliquer lui-même) ; `knockbackRemaining` est posé dès que l'échelle est positive.
+- **`activate()` d'une boîte déjà active ne fait rien** (texte du plan) : pour frapper de nouveau sans pause, `deactivate().activate()` (ce que fait le joueur de la démo).
+- **Démo** : touches de frappe T F G H (actions `demo:strike_*`), déplacement J L I (celles de `LuaApi2D`), Tab pour le dessin des boîtes ; catégorie `prop` de la démo (levier, mannequin) que l'ennemi ne frappe pas ; le mannequin (animation : GL) n'est pas dans `CombatLevelTest`, seulement dans le test de fumée.
+
+### Vérifié, et comment
+- Suite complète (`mvn -o -q test`) verte ; couverture 89,54 % (plancher 89, inchangé) ; `python -m unittest discover -s tools/tests` vert (152 tests).
+- En jeu (`scenario.py "scene Combat2D" wait-loaded "?combat" "combat hit enemy 1 1 0" "?combat" … "?problems" "leakcheck Combat2D"`) : boîtes listées, coup simulé qui rend l'ennemi invincible puis l'invincibilité qui s'écoule, ennemi frappé par la visite repoussé vers la droite, boîte `hit` du mannequin présente seulement pendant son coup et retournée à sa gauche, aucune ERROR ni WARNING, aucune fuite.
+- Relecture indépendante du code : deux défauts corrigés (entité sortie puis revenue restée « déjà touchée » ; `combat hit` avec une valeur hors des flottants), une limite déjà dans `later.md` (même clip d'une seule frame relancé).
+- - Tests du système à chaque étape (`EntityCombatTest`, `HurtboxTest`, `FrameBoxTest`, `CombatDebugDrawTest`, `CombatGenComTest`, `ScriptCombatTest`, `CombatLevelTest`, `ApiStatusTest`, `PublicJavadocTest`, `ExtensionFieldsTest`, tests des scripts et des entités voisins) ; test de fumée GL de la démo (`Combat2D` chargée deux fois sans ERROR).
+
+### Pas fait
+- **`python tools/manual.py build`** échoue sur un seul avertissement : `guides/combat.md` n'est pas dans la navigation (`NAV` de `tools/manual.py`, après `guides/entity-scripts.md`) ; la modification de ce fichier a été refusée au sous-agent du manuel, elle attend l'accord de l'utilisateur. Les contrôles qui précèdent mkdocs (exemples, régions, liens d'API) passent.
+- Pages françaises du manuel : `fr/guides/combat.md` absente, `fr/guides/entity-scripts.md` et `fr/guides/index.md` non mises à jour (traduites par lot avant une version, `docs/manuel.md` ; `python tools/manual.py translations` les liste).
+- Notes d'Historia écrites dans son `docs/current.md` (point « Coups reçus ») sans commit dans son dépôt ; sa boîte `manques-moteur.md` est vide.
+
+### À vérifier à la main (scène `Combat2D`)
+- Au lancement, la visite rejouée : le levier frappé passe au vert et la porte disparaît ; l'ennemi frappé recule et clignote ; son contact blesse le joueur (repoussé, une seconde d'invincibilité) ; le joueur passe la porte et le mannequin le frappe de sa boîte de frame.
+- À la main (une touche du joueur prend la main) : J L courir, I sauter, T F G H frapper en haut, à gauche, en bas, à droite : un coup par activation (rester collé à l'ennemi ne le refrappe pas sans nouvelle frappe).
+- Boîtes dessinées (Tab) : hitbox rouges, épaisses quand actives ; hurtbox jaunes, atténuées pendant l'invincibilité ; flèche du recul.
+- Console : `combat`, puis `combat hit enemy 1 1 0` (l'ennemi recule ? non : le coup simulé n'a pas de recul ; il clignote et la commande `combat` le montre invincible).
