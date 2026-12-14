@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.AnimationDeclaration;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
@@ -36,6 +37,15 @@ class ScriptDeclarationsTest {
 
     static final class Other extends EntityComponent {}
 
+    // What the maker of the test makes for a declared animation (the engine's needs GL)
+    static final class DeclaredAnimation extends EntityComponent {
+        final AnimationDeclaration declaration;
+
+        DeclaredAnimation(AnimationDeclaration declaration) {
+            this.declaration = declaration;
+        }
+    }
+
     private ScriptedWorldFixture fixture;
     private EntityWorld world;
 
@@ -61,6 +71,9 @@ class ScriptDeclarationsTest {
                                 throw new ScriptException("refused");
                             return new Other();
                         })
+                // The animation of the engine read by its fields, made without GL
+                .replaceDeclarable("animation", AnimationDeclaration.FIELDS,
+                        (entity, fields) -> new DeclaredAnimation(AnimationDeclaration.Read(fields)))
                 .component(Marker.class, "marker")
                 .function("count", ScriptSignature.of("The count").returns("count", EScriptType.INTEGER),
                         (marker, call) -> call.result(marker.fields.integer("count", -1))));
@@ -89,6 +102,7 @@ class ScriptDeclarationsTest {
         fixture.assertDisabled(entity, failure);
         assertNull(entity.component(Marker.class), "no component added");
         assertNull(entity.component(Other.class), "no component added");
+        assertNull(entity.component(DeclaredAnimation.class), "no component added");
     }
 
     @Test
@@ -136,6 +150,39 @@ class ScriptDeclarationsTest {
     }
 
     @Test
+    void theFieldsOfAnAnimation() {
+        Entity entity = scripted("animation");
+        DeclaredAnimation made = entity.component(DeclaredAnimation.class);
+        assertNotNull(made, messages(ELogLevel.ERROR).toString());
+        AnimationDeclaration declaration = made.declaration;
+        assertEquals("lever", declaration.set);
+        assertEquals("on", declaration.clip);
+        assertEquals(-2f, declaration.offsetX);
+        assertEquals(1.5f, declaration.offsetY);
+        assertTrue(declaration.flipX);
+        assertEquals(0.5f, declaration.speed);
+        assertTrue(declaration.signalEvents);
+
+        AnimationDeclaration plain = scripted("animationplain").component(DeclaredAnimation.class).declaration;
+        assertNull(plain.clip, "the first clip of the set");
+        assertEquals(0f, plain.offsetX);
+        assertEquals(0f, plain.offsetY);
+        assertFalse(plain.flipX);
+        assertEquals(1f, plain.speed);
+        assertFalse(plain.signalEvents);
+    }
+
+    @Test
+    void theFieldsOfAnAnimationRefusedAtTheLineOfComponents() {
+        assertRefused(scripted("animationnoset"), "scripts/declare/animationnoset.lua:2: components.animation: set: "
+                + "the name of a set of animations is required");
+        assertRefused(scripted("animationoffset"), "scripts/declare/animationoffset.lua:2: components.animation: "
+                + "offset: 2 numbers {x, y}, got 3");
+        assertRefused(scripted("animationspeed"), "scripts/declare/animationspeed.lua:2: components.animation: "
+                + "speed: 0 or more, got -1.0");
+    }
+
+    @Test
     void anErrorInTheFunctionAtItsLine() {
         assertRefused(scripted("failing"), "scripts/declare/failing.lua:4: boom");
     }
@@ -143,7 +190,7 @@ class ScriptDeclarationsTest {
     @Test
     void keysFieldsAndValuesRefusedAtTheLineOfComponents() {
         assertRefused(scripted("unknownkey"), "scripts/declare/unknownkey.lua:2: components.markr: no component of "
-                + "this name can be declared (declarable: body, marker, other)");
+                + "this name can be declared (declarable: body, animation, marker, other)");
         assertRefused(scripted("unknownfield"), "scripts/declare/unknownfield.lua:3: components.marker.cuont: "
                 + "unknown field (fields: count, scale, on, label, tags, box)");
         assertRefused(scripted("wrongtype"), "scripts/declare/wrongtype.lua:2: components.marker.count: an integer "

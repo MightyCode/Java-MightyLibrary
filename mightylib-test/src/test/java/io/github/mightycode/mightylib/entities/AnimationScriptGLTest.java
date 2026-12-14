@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 
 import java.nio.file.Paths;
 import java.util.List;
@@ -24,6 +25,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * The sub-object animation of a script (a renderer needs GL) and the callbacks of the animation: play, show without
  * events, the clip and its end, the points and boxes, the refusals at the line of the script (scripts/animated.lua).
  */
+// Isolated: the command gamepad of a headless engine running alongside calls GLFW out of the main thread, which kills
+// the JVM now and then while a windowed engine starts or stops (a known bug, to fix in the engine)
+@Isolated
 @MightySceneTest(config = AnimationScriptGLTest.Config.class)
 class AnimationScriptGLTest {
     static final class Config implements Supplier<EngineConfig> {
@@ -63,6 +67,8 @@ class AnimationScriptGLTest {
 
     @Test
     void theAnimationOfAScript(SceneRunner runner) {
+        // The engine started and still (its first loading done): the scripts run on this thread only
+        runner.frames(1);
         AnimationSetData data = set();
         try (Views.Scope ignored = Views.enter(runner.scene())) {
             Views.engine().resources().addPreLoadedResource(data);
@@ -112,6 +118,45 @@ class AnimationScriptGLTest {
                 assertFalse(script.function("showTooFar").call().arg(script.self()).invoke(), "frame past the end");
                 assertEquals(0, animation.animator().getCurrentAnimation().getCurrentFrame(), "nothing changed");
                 assertTrue(entity.isInWorld());
+            } finally {
+                world.clear();
+                Views.engine().resources().deleteResource(data);
+            }
+        }
+    }
+
+    @Test
+    void anAnimationDeclaredByAScript(SceneRunner runner) {
+        // The engine started and still (its first loading done): the scripts run on this thread only
+        runner.frames(1);
+        AnimationSetData data = set();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().addPreLoadedResource(data);
+        }
+        runner.engine().loadUntilDone();
+
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            EntityWorld world = new EntityWorld();
+            Entity entity = new Entity("declared").setBox(10, 20, 1, 1);
+            ScriptComponent script = entity.add(new ScriptComponent("declared"));
+            world.add(entity);
+            runner.engine().expectProblem(ELogLevel.ERROR, "components.animation: set: no set of animations 'nope'");
+            Entity unknown = new Entity("unknown");
+            ScriptComponent refused = unknown.add(new ScriptComponent("unknownset"));
+            world.add(unknown);
+            try {
+                assertFalse(script.isDisabled(), script.failure());
+                AnimationComponent animation = entity.component(AnimationComponent.class);
+                assertNotNull(animation);
+                assertEquals("once", invoke(script, "seenClip", 1).string(0), "a sub-object in init");
+                assertTrue(animation.renderer().isHorizontalFlip());
+                assertEquals(2f, animation.animator().getCurrentAnimationSpeed());
+                world.update(0.15f);
+                assertEquals(1, animation.animator().getCurrentAnimation().getCurrentFrame(), "at twice the speed");
+
+                assertTrue(refused.isDisabled());
+                assertTrue(refused.failure().contains("no set of animations 'nope'"), refused.failure());
+                assertNull(unknown.component(AnimationComponent.class));
             } finally {
                 world.clear();
                 Views.engine().resources().deleteResource(data);

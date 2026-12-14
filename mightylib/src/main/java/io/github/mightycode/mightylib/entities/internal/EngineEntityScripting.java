@@ -263,6 +263,9 @@ public final class EngineEntityScripting {
                         .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
                                 + "the map"),
                 EngineEntityScripting::ReadBody);
+
+        // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
+        scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
     }
 
     // The body a script declares (components.body): created at once, kept out of the physics world until the

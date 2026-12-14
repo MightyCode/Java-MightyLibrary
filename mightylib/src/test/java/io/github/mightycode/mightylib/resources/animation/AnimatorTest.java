@@ -196,6 +196,13 @@ class AnimatorTest {
         assertEquals(3f, animator.getCurrentAnimationSpeed());
         animator.play(RUN);
         assertEquals(3f, animator.getCurrentAnimationSpeed());
+
+        // The clips of a set found later too
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        ofSet.setAllAnimationSpeed(0.5f);
+        ofSet.play(RUN);
+        assertEquals(0.5f, ofSet.getCurrentAnimationSpeed());
+        assertThrows(IllegalArgumentException.class, () -> ofSet.setAllAnimationSpeed(-1));
     }
 
     @Test

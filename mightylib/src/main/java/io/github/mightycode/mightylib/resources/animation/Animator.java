@@ -26,6 +26,8 @@ public final class Animator {
 
     private boolean animationChanged;
     private IAnimationListener listener;
+    // The speed given to every animation, those made later included (setAllAnimationSpeed)
+    private float allSpeed = 1f;
 
     // Its animations read the resources of the engine of the current view (the usual case)
     public Animator(){
@@ -112,6 +114,8 @@ public final class Animator {
         Animation animation = resources != null ? new Animation(resources) : new Animation();
         animation.init(set, clip);
         animation.setListener(listener);
+        if (allSpeed != 1f)
+            animation.setAnimationSpeed(allSpeed);
         return animation;
     }
 
@@ -278,7 +282,14 @@ public final class Animator {
 
         return currentAnimation.getAnimationSpeed();
     }
+    /**
+     * The speed of every animation, those added or found in the set later included.
+     * @throws IllegalArgumentException if negative or not a number
+     */
     public void setAllAnimationSpeed(float newSpeed){
+        if (!(newSpeed >= 0) || Float.isInfinite(newSpeed))
+            throw new IllegalArgumentException("The speed of an animation is 0 or more, got " + newSpeed);
+        allSpeed = newSpeed;
         for (Animation animation : animations.values()){
             animation.setAnimationSpeed(newSpeed);
         }
