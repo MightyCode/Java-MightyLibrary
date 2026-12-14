@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,12 +26,12 @@ import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The module sound of the engine: a sound unknown or not loaded refused at the line of the script; the silent
-// service plays nothing
+// The module sound of the engine: a sound unknown or not loaded, a gain node unknown, a negative volume refused at
+// the line of the script; the silent service plays nothing
 class ScriptSoundModuleTest {
     private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
     private final ILogListener listener = logs::add;
-    private final SilentSoundService silent = new SilentSoundService(null);
+    private final SilentSoundService silent = new SilentSoundService(new JSONObject("{\"sfx\": {\"value\": 1}}"));
     private LuaScriptService service;
     private IScriptRef helpers;
 
@@ -66,6 +67,8 @@ class ScriptSoundModuleTest {
                 "return {",
                 "  unknown = function() sound.play('boom') end,",
                 "  click = function() sound.play('click', 'sfx', 0.5) end,",
+                "  node = function() sound.play('click', 'sfxx') end,",
+                "  volume = function() sound.play('click', 'sfx', -1) end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -92,6 +95,15 @@ class ScriptSoundModuleTest {
         String notLoaded = failure("click");
         assertTrue(notLoaded.contains("scripts/sound.lua:3: sound.play: the sound click is not loaded: load it "
                 + "with the scene"), notLoaded);
+    }
+
+    @Test
+    void anUnknownNodeOrANegativeVolumeIsRefusedAtTheLineOfTheScript() {
+        String node = failure("node");
+        assertTrue(node.contains("scripts/sound.lua:4: sound.play: unknown gain node sfxx"), node);
+        String volume = failure("volume");
+        assertTrue(volume.contains("scripts/sound.lua:5: sound.play: the volume -1.0 is not a number from 0"),
+                volume);
     }
 
     @Test

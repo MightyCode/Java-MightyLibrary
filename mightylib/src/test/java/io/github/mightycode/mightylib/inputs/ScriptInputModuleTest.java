@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.IAction;
 import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
@@ -28,7 +29,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The module input of the engine: an action of the project by its full identifier, held after a simulated press,
-// an unknown action refused at the line of the script
+// an unknown action refused at the line of the script, nothing allocated by a read
 class ScriptInputModuleTest {
     private static final InputAction JUMP = InputAction.of("game:jump");
 
@@ -71,12 +72,17 @@ class ScriptInputModuleTest {
         };
         service = ScriptTestAccess.open(EngineRegistry.Collect(engine, List.of()).scriptModules()
                 .toArray(new HostModule[0]));
+        // The symbol of the action above 127: an Integer boxed by a read would not come from its cache
+        for (int index = 0; index < 200; ++index)
+            service.symbol("filler" + index);
         helpers = service.load("scripts/input.lua", String.join("\n",
                 "return {",
                 "  held = function() return input.held('game:jump') end,",
                 "  pressed = function() return input.pressed('game:jump') end,",
                 "  unknown = function() local held = input.held('game:fly') return held end,",
                 "  bad = function() local held = input.held('jump') return held end,",
+                "  loop = function(count) local held = 0 for _ = 1, count do if input.held('game:jump') then "
+                        + "held = held + 1 end end return held end,",
                 "}").getBytes(StandardCharsets.UTF_8));
     }
 
@@ -116,5 +122,22 @@ class ScriptInputModuleTest {
         assertTrue(unknown.contains("scripts/input.lua:4: input: unknown action game:fly"), unknown);
         String bad = failure("bad");
         assertTrue(bad.contains("scripts/input.lua:5: input:"), bad);
+    }
+
+    @Test
+    void aReadOfAnActionAllocatesNothing() {
+        manager.simulatePress(JUMP, 2);
+        manager.updateActionSimulation();
+        assertTrue(service.symbol("game:jump") > 127);
+        IScriptFunction loop = helpers.function("loop");
+        long[] held = new long[2];
+        Allocations.assertNoAllocationPerOperation(count -> {
+            IScriptCall call = loop.call().arg((long) count);
+            if (!call.invoke(1))
+                throw new IllegalStateException("the call failed: " + logs);
+            held[0] = call.integer(0);
+            held[1] = count;
+        }, 4000);
+        assertEquals(held[1], held[0], "every read held");
     }
 }

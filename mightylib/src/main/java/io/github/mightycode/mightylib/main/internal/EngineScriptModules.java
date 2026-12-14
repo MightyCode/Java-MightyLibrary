@@ -28,7 +28,7 @@ import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -66,8 +66,8 @@ public final class EngineScriptModules {
         }
     };
 
-    // The actions of the scripts by the integer of their identifier
-    private final Map<Integer, InputAction> actions = new HashMap<>();
+    // The actions of the scripts by the integer of their identifier (an array: no boxing at each read)
+    private InputAction[] actions = new InputAction[64];
     // The entities of the last result of a query (cleared at each query)
     private final List<Entity> found = new ArrayList<>();
     // The inputs the module input reads: those of the current view, unless a test gives its own
@@ -135,12 +135,7 @@ public final class EngineScriptModules {
                                 .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
                                 .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER)
                                 .returns("entities", EScriptType.ENTITIES),
-                        call -> {
-                            world(call).findIn((float) call.number(0), (float) call.number(1),
-                                    (float) call.number(2), (float) call.number(3), found);
-                            ScriptComponent.results(call, found);
-                            found.clear();
-                        });
+                        this::findIn);
 
         registerSound(scripting);
 
@@ -214,14 +209,37 @@ public final class EngineScriptModules {
     private void play(IHostCall call) {
         String name = call.service().symbolName(call.symbol(0));
         SoundData sound = sounds.find(name);
-        if (sound == null || !sound.isLoaded())
-            throw new ScriptException("sound.play: the sound " + name + " is " + (sound == null ? "unknown" : "not "
-                    + "loaded") + ": load it with the scene (a batch, or a dependency of a resource)");
+        if (sound == null)
+            throw new ScriptException("sound.play: the sound " + name + " is unknown");
         ISoundService service = sounds.service();
         if (service == null)
             throw new ScriptException("sound.play: no sound here");
-        String node = call.has(1) ? call.service().symbolName(call.symbol(1)) : DefaultNode(service);
-        service.playOnce(sound, node, (float) call.number(2, 1));
+        String node;
+        if (call.has(1)) {
+            node = call.service().symbolName(call.symbol(1));
+            if (!HasNode(service, node))
+                throw new ScriptException("sound.play: unknown gain node " + node + " (a node of the gain tree of "
+                        + "the project)");
+        } else {
+            node = DefaultNode(service);
+        }
+        double volume = call.number(2, 1);
+        if (!(volume >= 0))
+            throw new ScriptException("sound.play: the volume " + volume + " is not a number from 0 (1: as "
+                    + "loud as its node)");
+        if (!sound.isLoaded())
+            throw new ScriptException("sound.play: the sound " + name + " is not loaded: load it with the scene "
+                    + "(a batch, or a dependency of a resource)");
+        service.playOnce(sound, node, (float) volume);
+    }
+
+    private static boolean HasNode(ISoundService service, String name) {
+        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
+        for (int index = 0; index < nodes.size(); ++index) {
+            if (name.equals(nodes.get(index).getKey()))
+                return true;
+        }
+        return false;
     }
 
     // sfx when the project has it, else the root of the gain tree, else none
@@ -286,9 +304,8 @@ public final class EngineScriptModules {
     // The action of the identifier, known by the inputs of the project: refused at the line of the script else
     private InputAction action(IHostCall call) {
         int symbol = call.symbol(0);
-        InputAction known = actions.get(symbol);
-        if (known != null)
-            return known;
+        if (symbol >= 0 && symbol < actions.length && actions[symbol] != null)
+            return actions[symbol];
         String name = call.service().symbolName(symbol);
         InputAction made;
         try {
@@ -300,7 +317,11 @@ public final class EngineScriptModules {
         if (declared != null && !declared.isDeclared(made))
             throw new ScriptException("input: unknown action " + name + " (an action of the project, its full "
                     + "identifier)");
-        actions.put(symbol, made);
+        if (symbol >= 0) {
+            if (symbol >= actions.length)
+                actions = Arrays.copyOf(actions, Math.max(symbol + 1, actions.length * 2));
+            actions[symbol] = made;
+        }
         return made;
     }
 
@@ -319,12 +340,28 @@ public final class EngineScriptModules {
         EntityWorld world = world(call);
         String script = call.service().symbolName(call.symbol(0));
         List<Entity> entities = world.entities();
-        for (int index = 0; index < entities.size(); ++index) {
-            ScriptComponent component = entities.get(index).component(ScriptComponent.class);
-            if (component != null && component.script().equals(script))
-                found.add(entities.get(index));
-        }
-        ScriptComponent.results(call, found);
         found.clear();
+        try {
+            for (int index = 0; index < entities.size(); ++index) {
+                ScriptComponent component = entities.get(index).component(ScriptComponent.class);
+                if (component != null && component.script().equals(script))
+                    found.add(entities.get(index));
+            }
+            ScriptComponent.results(call, found);
+        } finally {
+            found.clear();
+        }
+    }
+
+    private void findIn(IHostCall call) {
+        EntityWorld world = world(call);
+        found.clear();
+        try {
+            world.findIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
+                    (float) call.number(3), found);
+            ScriptComponent.results(call, found);
+        } finally {
+            found.clear();
+        }
     }
 }
