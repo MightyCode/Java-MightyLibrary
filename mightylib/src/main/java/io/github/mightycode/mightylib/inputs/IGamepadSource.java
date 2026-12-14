@@ -45,6 +45,13 @@ interface IGamepadSource {
     default void rumble(int slot, float low, float high, int milliseconds) {}
     default void rumbleTriggers(int slot, float left, float right, int milliseconds) {}
 
+    // Turns the gyroscope and the accelerometer of the pad on or off (off when it connects)
+    default void setSensorsEnabled(int slot, boolean enabled) {}
+
+    // The samples since the last call: last speed of the gyroscope (rad/s), angle turned (rad), last acceleration
+    // (m/s²), 3 values each; false when the pad sends none
+    default boolean readSensors(int slot, float[] gyro, float[] gyroAngle, float[] accel) { return false; }
+
     // The player of the gamepad, Gamepad.NO_PLAYER for none: the player LED of the pad shows it when it has one
     default void setPlayerIndex(int slot, int player) {}
 

@@ -44,6 +44,22 @@ class FakeGamepadSource implements IGamepadSource {
     @Override public void rumbleTriggers(int id, float left, float right, int milliseconds) {
         rumbles.add(id + " triggers " + left + " " + right + " " + milliseconds);
     }
+    // Sensors: what the pad sends at the next read (gyro speed, angle, acceleration), the reads and the switches
+    final Map<Integer, float[]> sensorValues = new HashMap<>();
+    int sensorReads;
+    final java.util.List<String> sensorSwitches = new java.util.ArrayList<>();
+
+    @Override public void setSensorsEnabled(int id, boolean enabled) { sensorSwitches.add(id + " " + enabled); }
+    @Override public boolean readSensors(int id, float[] gyro, float[] gyroAngle, float[] accel) {
+        ++sensorReads;
+        float[] values = sensorValues.get(id);
+        if (values == null)
+            return false;
+        System.arraycopy(values, 0, gyro, 0, 3);
+        System.arraycopy(values, 3, gyroAngle, 0, 3);
+        System.arraycopy(values, 6, accel, 0, 3);
+        return true;
+    }
     @Override public EGamepadType getType(int id) { return types.getOrDefault(id, EGamepadType.UNKNOWN); }
     @Override public void setPlayerIndex(int id, int player) { playerIndices.add(id + ":" + player); }
     @Override public void setConnectionCallback(IConnectionCallback callback) { this.callback = callback; }

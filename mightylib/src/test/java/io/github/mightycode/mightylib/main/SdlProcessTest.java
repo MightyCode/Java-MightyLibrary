@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +18,8 @@ class SdlProcessTest {
         int inits;
         int quits;
         int pumps;
+        // The dispatcher of the last pump
+        MainAccess.ISdlGamepadListener dispatcher;
         // Events given at the next pump
         final List<java.util.function.Consumer<MainAccess.ISdlGamepadListener>> queued = new ArrayList<>();
 
@@ -34,6 +37,7 @@ class SdlProcessTest {
         @Override
         public void pump(MainAccess.ISdlGamepadListener dispatcher) {
             ++pumps;
+            this.dispatcher = dispatcher;
             for (java.util.function.Consumer<MainAccess.ISdlGamepadListener> event : queued)
                 event.accept(dispatcher);
             queued.clear();
@@ -60,8 +64,9 @@ class SdlProcessTest {
         @Override public void gamepadAdded(int instanceId) { add("gamepad " + instanceId); }
         @Override public void joystickAdded(int instanceId) { add("joystick " + instanceId); }
         @Override public void removed(int instanceId) { add("removed " + instanceId); }
+        // Without activation: only stored
         @Override public void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z) {
-            add("sensor " + instanceId + " " + sensor + " " + timestampNs + " " + x);
+            told.add(name + " sensor " + instanceId + " " + sensor + " " + timestampNs + " " + x);
         }
     }
 
@@ -98,6 +103,27 @@ class SdlProcessTest {
         library.queued.add(listener -> listener.removed(1));
         process.pump();
         assertEquals(List.of("second removed 1"), told);
+    }
+
+    @Test
+    void aSensorSampleAllocatesNothing() {
+        float[] sum = new float[1];
+        MainAccess.ISdlGamepadListener storing = new Recorder("storing", null, new ArrayList<>()) {
+            @Override public void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z) {
+                sum[0] += x;
+            }
+        };
+        process.subscribe(new Engine(new EngineConfig()), storing);
+        process.subscribe(null, storing);
+        process.pump();
+        MainAccess.ISdlGamepadListener dispatcher = library.dispatcher;
+
+        // Hundreds of samples per second, given to every listener
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                dispatcher.sensor(1, 2, i, 0.5f, 0, 0);
+        }, 4000);
+        assertTrue(sum[0] > 0);
     }
 
     @Test

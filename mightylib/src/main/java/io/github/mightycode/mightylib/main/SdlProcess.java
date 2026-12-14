@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.lwjgl.sdl.SDL_Event;
+import org.lwjgl.sdl.SDL_GamepadDeviceEvent;
 import org.lwjgl.sdl.SDL_GamepadSensorEvent;
+import org.lwjgl.sdl.SDL_JoyDeviceEvent;
 import org.lwjgl.sdl.SDL_LogOutputFunction;
 import org.lwjgl.system.MemoryUtil;
 
@@ -140,11 +142,11 @@ final class SdlProcess {
 
         @Override
         public void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z) {
-            // No message built per sample: a sensor sends hundreds of them per second
-            for (Listener listener : listeners) {
+            // Hundreds of samples per second: given without activating the engine nor allocating (the listener only
+            // stores them), by index (no iterator)
+            for (int i = 0; i < listeners.size(); ++i) {
                 try {
-                    Engine.RunActivated(listener.engine,
-                            () -> listener.listener.sensor(instanceId, sensor, timestampNs, x, y, z));
+                    listeners.get(i).listener.sensor(instanceId, sensor, timestampNs, x, y, z);
                 } catch (RuntimeException e) {
                     Logger.Error(Logger.CATEGORY_INPUT, "A listener of the SDL gamepads failed (sensor sample)", e);
                 }
@@ -221,30 +223,31 @@ final class SdlProcess {
         public void pump(MainAccess.ISdlGamepadListener dispatcher) {
             SDL_PumpEvents();
             int count;
-            while ((count = SDL_PeepEvents(events, SDL_GETEVENT, SDL_EVENT_JOYSTICK_AXIS_MOTION,
-                    SDL_EVENT_JOYSTICK_AXIS_MOTION + 0xFF)) > 0) {
+            // Read through the addresses: no struct view allocated per event (the samples of the sensors)
+            while ((count = nSDL_PeepEvents(events.address(), events.capacity(), SDL_GETEVENT,
+                    SDL_EVENT_JOYSTICK_AXIS_MOTION, SDL_EVENT_JOYSTICK_AXIS_MOTION + 0xFF)) > 0) {
                 for (int i = 0; i < count; ++i)
-                    dispatch(events.get(i), dispatcher);
+                    dispatch(events.address() + (long) i * SDL_Event.SIZEOF, dispatcher);
             }
             // Nothing else is read: the other events do not pile up
             SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
         }
 
-        private static void dispatch(SDL_Event event, MainAccess.ISdlGamepadListener dispatcher) {
-            switch (event.type()) {
+        private static void dispatch(long event, MainAccess.ISdlGamepadListener dispatcher) {
+            switch (SDL_Event.ntype(event)) {
                 case SDL_EVENT_GAMEPAD_ADDED:
-                    dispatcher.gamepadAdded(event.gdevice().which());
+                    dispatcher.gamepadAdded(SDL_GamepadDeviceEvent.nwhich(event));
                     break;
                 case SDL_EVENT_JOYSTICK_ADDED:
-                    dispatcher.joystickAdded(event.jdevice().which());
+                    dispatcher.joystickAdded(SDL_JoyDeviceEvent.nwhich(event));
                     break;
                 case SDL_EVENT_JOYSTICK_REMOVED:
-                    dispatcher.removed(event.jdevice().which());
+                    dispatcher.removed(SDL_JoyDeviceEvent.nwhich(event));
                     break;
                 case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:
-                    SDL_GamepadSensorEvent sample = event.gsensor();
-                    dispatcher.sensor(sample.which(), sample.sensor(), sample.sensor_timestamp(),
-                            sample.data(0), sample.data(1), sample.data(2));
+                    dispatcher.sensor(SDL_GamepadSensorEvent.nwhich(event), SDL_GamepadSensorEvent.nsensor(event),
+                            SDL_GamepadSensorEvent.nsensor_timestamp(event), SDL_GamepadSensorEvent.ndata(event, 0),
+                            SDL_GamepadSensorEvent.ndata(event, 1), SDL_GamepadSensorEvent.ndata(event, 2));
                     break;
                 default:
                     // Buttons and axes are read as a state, each tick

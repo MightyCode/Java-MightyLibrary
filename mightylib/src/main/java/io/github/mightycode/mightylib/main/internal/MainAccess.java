@@ -111,7 +111,8 @@ public final class MainAccess {
 
         void removed(int instanceId);
 
-        // A sample of a sensor (SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL), time of the sample in nanoseconds
+        // A sample of a sensor (SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL), time of the sample in nanoseconds; given without
+        // activating the engine (hundreds per second): only stored by the listener
         void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z);
     }
 

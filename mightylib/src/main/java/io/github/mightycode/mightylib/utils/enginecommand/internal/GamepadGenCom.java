@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Views;
 
+import io.github.mightycode.mightylib.inputs.EGamepadSensor;
 import io.github.mightycode.mightylib.inputs.EGamepadType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
@@ -17,6 +18,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.ICommandHandler
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -167,6 +169,14 @@ public final class GamepadGenCom extends BaseCommand {
                                         .then(argument("high", decimal(0, 1), "High frequency motor, 0 to 1")
                                                 .then(argument("seconds", decimal(0.001, 3600), "Duration")
                                                         .executes(guarded(context -> rumble(context, false)))))))
+                        .then(literal("sensors", "Turn the gyroscope and the accelerometer of the gamepad on or off")
+                                .then(argument("state", choice("on", "off"), "On or off").executes(guarded(context -> {
+                                    Gamepad gamepad = gamepad(manager(), context.get("id"), true);
+                                    gamepad.setSensorsEnabled(context.get("state").equals("on"));
+                                    return CommandResult.ok("Sensors " + context.get("state") + " from the next tick");
+                                }))))
+                        .then(sensorSimulation("gyro", "Simulate the gyroscope, radians per second around x (pitch), y (yaw), z (roll)"))
+                        .then(sensorSimulation("accel", "Simulate the accelerometer, meters per second squared"))
                         .then(literal("triggers", "Rumble the motors of the triggers from the next tick")
                                 .option(fade())
                                 .then(argument("left", decimal(0, 1), "Left trigger, 0 to 1")
@@ -207,6 +217,31 @@ public final class GamepadGenCom extends BaseCommand {
                                                 .executes(guarded(context -> moveAxis(context, 1)))
                                                 .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
                                                         .executes(guarded(context -> moveAxis(context, context.get("ticks")))))))));
+    }
+
+    // gamepad ID gyro|accel X Y Z [TICKS]
+    private static CommandNode sensorSimulation(String name, String description) {
+        return literal(name, description)
+                .then(argument("x", decimal(-1000, 1000), "x")
+                        .then(argument("y", decimal(-1000, 1000), "y")
+                                .then(argument("z", decimal(-1000, 1000), "z")
+                                        .executes(guarded(context -> simulateSensor(context, name, 1)))
+                                        .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
+                                                .executes(guarded(context -> simulateSensor(context, name,
+                                                        context.get("ticks"))))))));
+    }
+
+    private static CommandResult simulateSensor(CommandContext context, String sensor, int ticks) {
+        Gamepad gamepad = gamepad(manager(), context.get("id"), true);
+        float x = context.<Double>get("x").floatValue();
+        float y = context.<Double>get("y").floatValue();
+        float z = context.<Double>get("z").floatValue();
+        if (sensor.equals("gyro"))
+            gamepad.simulateGyro(x, y, z, ticks);
+        else
+            gamepad.simulateAccel(x, y, z, ticks);
+        return CommandResult.ok(sensor + " (" + x + ", " + y + ", " + z + ") from the next tick during " + ticks
+                + " tick(s)");
     }
 
     private static Option fade() {
@@ -282,6 +317,10 @@ public final class GamepadGenCom extends BaseCommand {
         return manager.getBackend().name().toLowerCase(Locale.ROOT);
     }
 
+    private static JSONArray vector(Vector3f vector) {
+        return new JSONArray().put(round(vector.x)).put(round(vector.y)).put(round(vector.z));
+    }
+
     private static double round(float value) {
         return Math.round(value * 1000) / 1000.0;
     }
@@ -297,6 +336,16 @@ public final class GamepadGenCom extends BaseCommand {
                 .put("type", gamepad.getType().name())
                 .put("rumble", gamepad.canRumble())
                 .put("triggerRumble", gamepad.canRumbleTriggers());
+
+        data.put("gyro", gamepad.hasSensor(EGamepadSensor.GYRO))
+                .put("accel", gamepad.hasSensor(EGamepadSensor.ACCEL))
+                .put("sensors", gamepad.isSensorsEnabled());
+        if (gamepad.hasSensor(EGamepadSensor.GYRO) || gamepad.hasSensor(EGamepadSensor.ACCEL)) {
+            Vector3f vector = new Vector3f();
+            data.put("gyroSpeed", vector(gamepad.getGyro(vector)))
+                    .put("gyroDelta", vector(gamepad.getGyroDelta(vector)))
+                    .put("acceleration", vector(gamepad.getAccel(vector)));
+        }
 
         // Output of the tick, after the scale, the pause and the focus
         if (gamepad.canRumble() || gamepad.canRumbleTriggers()) {

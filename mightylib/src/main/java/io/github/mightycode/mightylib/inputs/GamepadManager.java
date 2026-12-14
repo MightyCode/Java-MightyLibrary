@@ -85,6 +85,8 @@ public final class GamepadManager {
     // Last value of the tweak seen: the scale follows it only when it moves
     private float rumbleScaleTweak;
     private boolean rumblePaused;
+    // The sensors of every pad, present and future
+    private boolean sensorsForAll;
 
     // The real gamepads read as the configuration of the current engine says (SDL by default, GLFW when SDL cannot
     // start); none for an engine of the test kit
@@ -194,6 +196,58 @@ public final class GamepadManager {
         }
 
         updateRumble(deltaSeconds, focused);
+        updateSensors(deltaSeconds);
+    }
+
+    // Sensors turned on or off at the source as asked, read when on, then the simulated values over them
+    void updateSensors(float deltaSeconds) {
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
+            if (!gamepad.isVirtual()) {
+                int id = gamepad.getId();
+                boolean wanted = gamepad.sensorsRequested && (gamepad.hasSensor(EGamepadSensor.GYRO)
+                        || gamepad.hasSensor(EGamepadSensor.ACCEL));
+                if (wanted != gamepad.sensorsApplied) {
+                    source.setSensorsEnabled(id, wanted);
+                    gamepad.sensorsApplied = wanted;
+                }
+                if (!wanted || !source.readSensors(id, gamepad.gyro, gamepad.gyroDelta, gamepad.accel))
+                    gamepad.clearSensors();
+            } else {
+                gamepad.clearSensors();
+            }
+            gamepad.applySensorSimulation(deltaSeconds);
+        }
+    }
+
+    /**
+     * Turns the gyroscope and accelerometer of every pad on or off, the ones connected later included (off by default).
+     * A pad can be set alone afterwards ({@link Gamepad#setSensorsEnabled}).
+     */
+    public void setSensorsEnabled(boolean enabled) {
+        sensorsForAll = enabled;
+        for (Gamepad gamepad : gamepads)
+            gamepad.setSensorsEnabled(enabled);
+    }
+
+    public boolean isSensorsEnabled() { return sensorsForAll; }
+
+    /**
+     * The angle the pad of a player turned during the last tick around an axis, in radians
+     * ({@link Gamepad#getGyroDelta(EGyroAxis)}); for {@link #ANY_PLAYER} the one farthest from 0. 0 without pad.
+     */
+    public float getGyroDelta(EGyroAxis axis, int player) {
+        if (player != ANY_PLAYER) {
+            Gamepad gamepad = getPlayerGamepad(player);
+            return gamepad == null ? 0 : gamepad.getGyroDelta(axis);
+        }
+        float result = 0;
+        for (int i = 0; i < connected.size(); ++i) {
+            float value = connected.get(i).getGyroDelta(axis);
+            if (Math.abs(value) > Math.abs(result))
+                result = value;
+        }
+        return result;
     }
 
     // The effects moved on, each output the strongest one scaled (0 without focus or while paused), sent when it
@@ -362,6 +416,10 @@ public final class GamepadManager {
         } else {
             gamepad.connect(source.getName(id), source.getGuid(id), source.isGamepad(id), source.getType(id));
             gamepad.setCapabilities(source.capabilities(id));
+            // Turned on at the source at the next update when asked (sensorsRequested kept from the last connection)
+            gamepad.sensorsApplied = false;
+            if (sensorsForAll)
+                gamepad.setSensorsEnabled(true);
             for (int button = 0; button < Gamepad.BUTTONS; ++button)
                 gamepad.setButtonLabel(button, source.getButtonLabel(id, button));
         }

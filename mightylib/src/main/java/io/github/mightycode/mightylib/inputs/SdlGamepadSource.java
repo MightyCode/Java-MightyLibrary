@@ -35,6 +35,9 @@ final class SdlGamepadSource implements IGamepadSource {
     private final long[] handles = new long[SLOTS];
     private final String[] names = new String[SLOTS];
     private final String[] guids = new String[SLOTS];
+    // The samples of the sensors of each slot, and whether they are on
+    private final GamepadSensorSamples[] samples = new GamepadSensorSamples[SLOTS];
+    private final boolean[] sensorsOn = new boolean[SLOTS];
     private final Engine engine = Engine.currentOrNull();
     private final SDL_GUID guid = SDL_GUID.malloc();
     private final ByteBuffer guidText = MemoryUtil.memAlloc(GUID_TEXT);
@@ -45,6 +48,8 @@ final class SdlGamepadSource implements IGamepadSource {
     private SdlGamepadSource() {
         Arrays.fill(names, "");
         Arrays.fill(guids, "");
+        for (int slot = 0; slot < SLOTS; ++slot)
+            samples[slot] = new GamepadSensorSamples();
     }
 
     // The source of the current engine, null when SDL cannot start (the reason is logged); GLFW thread
@@ -118,7 +123,13 @@ final class SdlGamepadSource implements IGamepadSource {
 
         @Override
         public void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z) {
-            // Sensors are read from the step of the sensors
+            int slot = slots.slotOf(instanceId);
+            if (slot == GamepadSlots.NONE || !sensorsOn[slot])
+                return;
+            if (sensor == SDL_SENSOR_GYRO)
+                samples[slot].addGyro(timestampNs, x, y, z);
+            else if (sensor == SDL_SENSOR_ACCEL)
+                samples[slot].addAccel(x, y, z);
         }
     }
 
@@ -172,6 +183,8 @@ final class SdlGamepadSource implements IGamepadSource {
         if (handles[slot] != MemoryUtil.NULL)
             SDL_CloseGamepad(handles[slot]);
         handles[slot] = MemoryUtil.NULL;
+        sensorsOn[slot] = false;
+        samples[slot].reset(0);
     }
 
     @Override
@@ -256,6 +269,27 @@ final class SdlGamepadSource implements IGamepadSource {
     // 0 to 1 as the Uint16 of SDL (0 to 65535), in a short
     private static short intensity(float value) {
         return (short) Math.round(Math.max(0, Math.min(1, value)) * 0xFFFF);
+    }
+
+    @Override
+    public void setSensorsEnabled(int slot, boolean enabled) {
+        long handle = handles[slot];
+        if (handle == MemoryUtil.NULL)
+            return;
+        if (SDL_GamepadHasSensor(handle, SDL_SENSOR_GYRO))
+            SDL_SetGamepadSensorEnabled(handle, SDL_SENSOR_GYRO, enabled);
+        if (SDL_GamepadHasSensor(handle, SDL_SENSOR_ACCEL))
+            SDL_SetGamepadSensorEnabled(handle, SDL_SENSOR_ACCEL, enabled);
+        sensorsOn[slot] = enabled;
+        samples[slot].reset(enabled ? SDL_GetGamepadSensorDataRate(handle, SDL_SENSOR_GYRO) : 0);
+    }
+
+    @Override
+    public boolean readSensors(int slot, float[] gyro, float[] gyroAngle, float[] accel) {
+        if (!sensorsOn[slot] || RealDevices.isIgnored())
+            return false;
+        samples[slot].take(gyro, gyroAngle, accel);
+        return true;
     }
 
     @Override

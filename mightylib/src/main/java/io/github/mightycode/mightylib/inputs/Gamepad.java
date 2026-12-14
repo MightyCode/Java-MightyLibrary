@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -193,6 +194,18 @@ public final class Gamepad {
     float motorsSentAgo;
     float triggersSentAgo;
 
+    // Sensors asked on, and on at the source; values of the tick (x, y, z)
+    boolean sensorsRequested;
+    boolean sensorsApplied;
+    final float[] gyro = new float[3];
+    final float[] gyroDelta = new float[3];
+    final float[] accel = new float[3];
+    // Simulated sensors: values and ticks left (0 when not simulated)
+    private final float[] simulatedGyro = new float[3];
+    private final float[] simulatedAccel = new float[3];
+    private int simulatedGyroTicks;
+    private int simulatedAccelTicks;
+
     int player;
 
     private final boolean[] buttons = new boolean[BUTTONS];
@@ -296,6 +309,8 @@ public final class Gamepad {
         disconnectedThisTick = true;
         // The effects of a pad that left end with it: none plays when it comes back
         rumble.clear();
+        sensorsApplied = false;
+        clearSensors();
         Arrays.fill(rumbleOutput, 0);
         Arrays.fill(rumbleSent, 0);
     }
@@ -504,6 +519,97 @@ public final class Gamepad {
 
     /** Intensity sent this tick to the motor of the right trigger, 0 to 1. */
     public float getRumbleRightTrigger() { return rumbleOutput[GamepadRumble.RIGHT_TRIGGER]; }
+
+    // ---- Motion sensors ----
+
+    /** True when the pad has this sensor (SDL tells it; never through GLFW; always for a virtual gamepad). */
+    public boolean hasSensor(EGamepadSensor sensor) {
+        int capability = sensor == EGamepadSensor.GYRO ? IGamepadSource.CAP_GYRO : IGamepadSource.CAP_ACCEL;
+        return connected && hasCapability(capability);
+    }
+
+    /**
+     * Turns the gyroscope and the accelerometer of this pad on or off from the next tick (off by default: they cost
+     * battery and samples). Kept when the pad reconnects.
+     */
+    public void setSensorsEnabled(boolean enabled) {
+        sensorsRequested = enabled;
+    }
+
+    public boolean isSensorsEnabled() { return sensorsRequested; }
+
+    /**
+     * Rotation speed of the last sample of the gyroscope, radians per second around x (pitch), y (yaw) and z (roll):
+     * the frame of {@link EGyroAxis}. 0 when off.
+     */
+    public Vector3f getGyro(Vector3f result) {
+        return result.set(gyro[0], gyro[1], gyro[2]);
+    }
+
+    /**
+     * Angle the pad turned during the last tick, in radians around x, y, z: the sum of every sample received (speed
+     * times the interval to the previous sample), so that no rotation is lost. What aiming with the gyroscope uses.
+     */
+    public Vector3f getGyroDelta(Vector3f result) {
+        return result.set(gyroDelta[0], gyroDelta[1], gyroDelta[2]);
+    }
+
+    /** The angle of the last tick around one axis, in radians ({@link #getGyroDelta}). */
+    public float getGyroDelta(EGyroAxis axis) {
+        return gyroDelta[axis.ordinal()];
+    }
+
+    /** Acceleration of the last sample, meters per second squared on x, y, z (gravity included: about 9.8 down). */
+    public Vector3f getAccel(Vector3f result) {
+        return result.set(accel[0], accel[1], accel[2]);
+    }
+
+    /**
+     * Simulates the gyroscope at a rotation speed (radians per second) during a number of ticks from the next one,
+     * whether the sensors are on or not: the angle of each tick is the speed times its duration.
+     */
+    public void simulateGyro(float x, float y, float z, int ticks) {
+        checkTicks(ticks);
+        simulatedGyro[0] = x;
+        simulatedGyro[1] = y;
+        simulatedGyro[2] = z;
+        simulatedGyroTicks = ticks;
+    }
+
+    /** Simulates the accelerometer (meters per second squared) during a number of ticks from the next one. */
+    public void simulateAccel(float x, float y, float z, int ticks) {
+        checkTicks(ticks);
+        simulatedAccel[0] = x;
+        simulatedAccel[1] = y;
+        simulatedAccel[2] = z;
+        simulatedAccelTicks = ticks;
+    }
+
+    private static void checkTicks(int ticks) {
+        if (ticks < 1)
+            throw new IllegalArgumentException("Number of ticks must be at least 1 : " + ticks);
+    }
+
+    // The simulated values over the read ones, for the tick that starts (deltaSeconds: its duration)
+    void applySensorSimulation(float deltaSeconds) {
+        if (simulatedGyroTicks > 0) {
+            --simulatedGyroTicks;
+            for (int i = 0; i < 3; ++i) {
+                gyro[i] = simulatedGyro[i];
+                gyroDelta[i] = simulatedGyro[i] * deltaSeconds;
+            }
+        }
+        if (simulatedAccelTicks > 0) {
+            --simulatedAccelTicks;
+            System.arraycopy(simulatedAccel, 0, accel, 0, 3);
+        }
+    }
+
+    void clearSensors() {
+        Arrays.fill(gyro, 0);
+        Arrays.fill(gyroDelta, 0);
+        Arrays.fill(accel, 0);
+    }
 
     // Press a button during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     public void simulateButton(int button, int ticks) {
