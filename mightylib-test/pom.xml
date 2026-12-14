@@ -70,6 +70,13 @@
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
+        <!-- The gamepads of an engine with a window: without it, the engine warns and falls back on GLFW -->
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-sdl</artifactId>
+            <classifier>${lwjgl.natives}</classifier>
+            <scope>test</scope>
+        </dependency>
         <!-- The Lua state of the script service -->
         <dependency>
             <groupId>party.iroiro.luajava</groupId>
