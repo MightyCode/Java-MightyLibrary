@@ -42,6 +42,33 @@ class ArcadeCategoriesTest {
     }
 
     @Test
+    void theCategoriesAreSetBeforeTheFirstBody() {
+        ArcadeWorld2D world = new ArcadeWorld2D();
+        world.createActor(0, 0, 1, 1);
+        assertThrows(IllegalStateException.class, () -> world.setCollisionCategories(CATEGORIES));
+    }
+
+    @Test
+    void moveIsRefusedDuringTheStepOfTheWorld() {
+        Throwable[] refused = new Throwable[1];
+        ArcadeBody[] actor = new ArcadeBody[1];
+        ArcadeWorld2D world = world().setListener(new IArcadeListener() {
+            @Override
+            public void onLand(ArcadeBody body) {
+                try {
+                    actor[0].move(1, 0);
+                } catch (IllegalStateException e) {
+                    refused[0] = e;
+                }
+            }
+        });
+        actor[0] = world.createActor(50, 100, 8, 12);
+        steps(world, 60, TICK);
+        assertNotNull(refused[0], "the actor landed, its listener asked a move");
+        assertDoesNotThrow(() -> actor[0].move(1, 0), "allowed between the steps");
+    }
+
+    @Test
     void actorsCrossOneAnotherByDefault() {
         ArcadeWorld2D world = world();
         ArcadeBody runner = walker(world, 40, 240);

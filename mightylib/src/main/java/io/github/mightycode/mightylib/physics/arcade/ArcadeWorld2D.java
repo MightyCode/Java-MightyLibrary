@@ -103,7 +103,8 @@ public final class ArcadeWorld2D {
         Engine engine = Engine.currentOrNull();
         // The unit of the project (EngineConfig.setPixelsPerUnit), 1 without engine
         pixelsPerUnit = engine != null ? engine.config().getPixelsPerUnit() : 1;
-        // The categories the plugins declared, the reserved ones without engine
+        // The categories the plugins declared once the registrations are frozen, the reserved ones without engine
+        // or while the plugins register (a world made then only knows the reserved ones)
         collisionCategories = engine != null && engine.registrations() != null
                 ? engine.registrations().collisionCategories() : CollisionCategories.DEFAULT;
         if (engine != null && engine.mainThread().isCurrent()) {
@@ -182,8 +183,13 @@ public final class ArcadeWorld2D {
         return collisionCategories;
     }
 
-    /** Sets the named categories of collision (a world made without engine); the bits of the bodies stay. */
+    /**
+     * Sets the named categories of collision (a world made without engine).
+     * @throws IllegalStateException once a body was created (its bits would change their names)
+     */
     public ArcadeWorld2D setCollisionCategories(CollisionCategories collisionCategories) {
+        if (createdBodies > 0)
+            throw new IllegalStateException("Collision categories set after the creation of a body");
         this.collisionCategories = Objects.requireNonNull(collisionCategories, "collisionCategories");
         return this;
     }
@@ -318,6 +324,11 @@ public final class ArcadeWorld2D {
      */
     public void step() {
         step(GameTime.FixedDeltaTime());
+    }
+
+    // Whether the step runs, its listener included: the bodies are not moved at once then
+    boolean isStepping() {
+        return stepping;
     }
 
     /**

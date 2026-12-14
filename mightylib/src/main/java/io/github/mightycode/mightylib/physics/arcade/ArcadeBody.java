@@ -249,6 +249,8 @@ public final class ArcadeBody {
             throw new IllegalStateException("move moves an actor, not a kinematic solid (moveBy): " + this);
         if (!inWorld)
             throw new IllegalStateException("move of a body out of its world: " + this);
+        if (world.isStepping())
+            throw new IllegalStateException("move during the step of its world (by its listener): " + this);
         if (!Float.isFinite(dx) || !Float.isFinite(dy))
             throw new IllegalArgumentException("Move not finite: " + dx + ", " + dy);
         return world.solver().move(this, dx, dy);
@@ -427,6 +429,7 @@ public final class ArcadeBody {
         return passesOneWayCells;
     }
 
+    /** Sets whether the body always goes through the one-way cells of the grid; see {@link #passesOneWayCells()}. */
     public ArcadeBody setPassesOneWayCells(boolean passes) {
         this.passesOneWayCells = passes;
         return this;

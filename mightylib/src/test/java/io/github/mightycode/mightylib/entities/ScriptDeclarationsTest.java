@@ -116,6 +116,15 @@ class ScriptDeclarationsTest {
     }
 
     @Test
+    void aFloatWithAWholeValueIsAnIntegerAndAHalfOneIsRefused() {
+        Marker marker = scripted("wholefloat").component(Marker.class);
+        assertNotNull(marker, messages(ELogLevel.ERROR).toString());
+        assertEquals(3, marker.fields.integer("count", 0));
+        assertRefused(scripted("halffloat"), "scripts/declare/halffloat.lua:2: components.marker.count: an integer "
+                + "expected");
+    }
+
+    @Test
     void aFunctionOfTheProperties() {
         Entity entity = scripted("function", MapProperties.builder().integer("Count", 41).build());
         Marker marker = entity.component(Marker.class);

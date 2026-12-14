@@ -68,6 +68,7 @@ public final class ArcadeBodyComponent extends EntityComponent {
         return offsetX;
     }
 
+    /** The vertical offset of the body from the entity, units; see {@link #offsetX()}. */
     public float offsetY() {
         return offsetY;
     }

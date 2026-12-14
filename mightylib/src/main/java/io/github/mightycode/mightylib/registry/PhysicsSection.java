@@ -27,10 +27,11 @@ public final class PhysicsSection {
     public PhysicsSection category(String name) {
         registrations.checkOpen();
         CollisionCategories.CheckName(name);
-        registrations.collisionCategoryNames.register(registry.namespace(), name, name);
-        if (registrations.collisionCategoryNames.values().size() + 2 > CollisionCategories.MAX)
+        // The new name counts, with solid and actor, before it is kept
+        if (registrations.collisionCategoryNames.values().size() + 3 > CollisionCategories.MAX)
             throw new IllegalStateException("The collision category " + name + " of " + registry.namespace()
                     + " is one too many: " + CollisionCategories.MAX + " at most, solid and actor included");
+        registrations.collisionCategoryNames.register(registry.namespace(), name, name);
         return this;
     }
 }

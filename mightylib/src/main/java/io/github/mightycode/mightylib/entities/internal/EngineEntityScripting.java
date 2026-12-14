@@ -159,7 +159,7 @@ public final class EngineEntityScripting {
                         (body, call) -> body.setSolid(call.bool(0)))
                 .function("move", ScriptSignature.of("Moves now an actor, units, stopped by what it collides with "
                                 + "(a kinematic solid moves at the next step, never blocked): the place of the entity "
-                                + "after it, and whether something stopped it")
+                                + "after it (before the next step for a kinematic solid), and whether something stopped it")
                                 .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
                                 .returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER)
                                 .returns("blocked", EScriptType.BOOLEAN),

@@ -95,6 +95,20 @@ class CollisionCategoriesTest {
     }
 
     @Test
+    void aCategoryRefusedForNumberIsNotKept() {
+        Registrations registrations = EngineRegistry.Collect(ENGINE, List.of(plugin("game", registry -> {
+            for (int i = 0; i < CollisionCategories.MAX; ++i) {
+                try {
+                    registry.physics().category("c" + i);
+                } catch (IllegalStateException e) {
+                    // The plugin goes on without it
+                }
+            }
+        })));
+        assertEquals(CollisionCategories.MAX, registrations.collisionCategories().names().size());
+    }
+
+    @Test
     void frozenAfterTheLastPlugin() {
         EngineRegistry[] kept = new EngineRegistry[1];
         EngineRegistry.Collect(ENGINE, List.of(plugin("game", registry -> kept[0] = registry)));
