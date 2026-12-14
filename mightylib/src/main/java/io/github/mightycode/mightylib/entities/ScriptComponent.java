@@ -818,7 +818,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public boolean isReleased() {
-            IScriptFunction inner = type.function(name);
+            IScriptFunction inner = inner();
             return inner == null || inner.isReleased();
         }
 
