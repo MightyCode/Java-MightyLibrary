@@ -204,7 +204,8 @@ public final class EntityWorld {
 
     /**
      * Draws the boxes of the entities (green when active, grey when not), an arrow along each link, a line from each
-     * carrier to what it carries and the active area, in units of the game, when {@link #isDebugDrawEnabled}, and the
+     * carrier to what it carries, the active area and the boxes of its combat ({@link EntityCombat#debugDraw}), in
+     * units of the game, when {@link #isDebugDrawEnabled}, and the
      * points and boxes of the frames of the animations when {@link #isAnimationDebugDrawEnabled}: call it at each
      * update (the drawings last one frame). The camera of the view shows units of the game.
      */
@@ -235,6 +236,8 @@ public final class EntityWorld {
             if (carrier != null)
                 draw.line(carrier.centerX(), carrier.centerY(), entity.centerX(), entity.centerY(), CARRY_COLOR);
         }
+        if (combat != null)
+            combat.debugDraw(draw);
     }
 
     private void debugDrawAnimations(DebugDraw2D draw) {

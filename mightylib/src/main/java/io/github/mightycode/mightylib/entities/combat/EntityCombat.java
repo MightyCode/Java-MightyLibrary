@@ -7,7 +7,15 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.combat.internal.CombatAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.graphics.debug.DebugLifetimes;
+import io.github.mightycode.mightylib.graphics.debug.EDebugSpace;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -34,7 +42,16 @@ import java.util.Objects;
  * arrays grew.
  */
 public final class EntityCombat {
+    private static final Color4f HITBOX_COLOR = new Color4f(1f, 0.25f, 0.2f, 1f);
+    private static final Color4f HURTBOX_COLOR = new Color4f(1f, 0.95f, 0.3f, 1f);
+    private static final Color4f HURTBOX_DIM_COLOR = new Color4f(1f, 0.95f, 0.3f, 0.3f);
+    private static final Color4f KNOCKBACK_COLOR = new Color4f(1f, 0.55f, 0.1f, 1f);
+    // Width of the outline of an active hitbox, pixels of the screen (an inactive one: 1)
+    private static final float ACTIVE_WIDTH = 3f;
+
     private final EntityWorld world;
+    // The categories of the engine of its creation, the reserved ones without engine
+    private final CollisionCategories engineCategories;
     private final ArrayList<Hitbox> hitboxes = new ArrayList<>();
     private final List<Hitbox> hitboxesView = Collections.unmodifiableList(hitboxes);
     private final ArrayList<Hurtbox> hurtboxes = new ArrayList<>();
@@ -54,6 +71,10 @@ public final class EntityCombat {
     private final Vector4f hurtBox = new Vector4f();
     private final Hit hit = new Hit();
     private boolean resolving;
+    // Hits without attacker queued by simulateHit, delivered at the next resolution
+    private final ArrayList<Entity> simulatedTargets = new ArrayList<>();
+    private float[] simulatedValues = new float[6];
+    private final Vector4f debugBox = new Vector4f();
 
     static {
         CombatAccess.setCombat(new CombatAccess.ICombat() {
@@ -72,11 +93,23 @@ public final class EntityCombat {
     private EntityCombat(EntityWorld world) {
         this.world = world;
         spatial = new EntitySpatialHash<>(world.cellSize());
+        Engine engine = Engine.currentOrNull();
+        Registrations registrations = engine != null ? engine.registrations() : null;
+        engineCategories = registrations != null ? registrations.collisionCategories() : CollisionCategories.DEFAULT;
     }
 
     /** The world of the combat. */
     public EntityWorld world() {
         return world;
+    }
+
+    /**
+     * The categories of collision whose names the scripts and the commands give to the boxes: those of the physics of
+     * the world ({@link EntityWorld#physics()}), else those of the engine of its creation, else the reserved ones.
+     */
+    public CollisionCategories categories() {
+        ArcadeWorld2D physics = world.physics();
+        return physics != null ? physics.collisionCategories() : engineCategories;
     }
 
     /** The hitboxes of the entities of the world, in the order of the world, read-only. */
@@ -102,6 +135,69 @@ public final class EntityCombat {
     public EntityCombat setFilter(IHitFilter filter) {
         this.filter = Objects.requireNonNull(filter, "filter");
         return this;
+    }
+
+    /**
+     * Queues a hit without attacker on the first enabled hurtbox of the entity, delivered at the next resolution (the
+     * next update of the world that runs), whatever the filter and the invincibility: {@code onHit} of the target
+     * with a {@link Hit} whose attacker and hitbox are {@code null}, no knockback, its invincibility started. For the
+     * commands and the tests; nothing when the entity has no enabled hurtbox then.
+     *
+     * @param damage     the damage of the hit
+     * @param directionX the direction of the hit (made of length 1; 0, 0: none)
+     * @param directionY see directionX
+     * @throws IllegalArgumentException for an entity of another world, or values that are not finite
+     */
+    public void simulateHit(Entity target, float damage, float directionX, float directionY) {
+        Objects.requireNonNull(target, "target");
+        if (target.world() != world)
+            throw new IllegalArgumentException(target + " is not in the world " + world.name());
+        if (!Float.isFinite(damage) || !Float.isFinite(directionX) || !Float.isFinite(directionY))
+            throw new IllegalArgumentException("Finite values are expected: " + damage + ", " + directionX + ", "
+                    + directionY);
+        float length = (float) Math.sqrt(directionX * directionX + directionY * directionY);
+        int index = simulatedTargets.size();
+        if (simulatedValues.length < (index + 1) * 3)
+            simulatedValues = Arrays.copyOf(simulatedValues, simulatedValues.length * 2);
+        simulatedTargets.add(target);
+        simulatedValues[index * 3] = damage;
+        simulatedValues[index * 3 + 1] = length == 0 ? 0 : directionX / length;
+        simulatedValues[index * 3 + 2] = length == 0 ? 0 : directionY / length;
+    }
+
+    /** The number of hits queued by {@link #simulateHit} not delivered yet. */
+    public int simulatedHits() {
+        return simulatedTargets.size();
+    }
+
+    /**
+     * Draws the boxes for debug ({@link EntityWorld#debugDraw} calls it when its drawing is on): the hitboxes in red
+     * (a thick outline while active), the hurtboxes in yellow (dim while invincible or disabled), an arrow along the
+     * last hit while the knockback lasts. One frame; nothing when the drawings are off. Main thread.
+     */
+    public void debugDraw(DebugDraw2D draw) {
+        if (draw == null || !draw.isEnabled())
+            return;
+        for (int i = 0; i < hurtboxes.size(); ++i) {
+            Hurtbox hurtbox = hurtboxes.get(i);
+            if (!hurtbox.box(debugBox))
+                continue;
+            boolean dim = hurtbox.isInvincible() || !hurtbox.isEnabled();
+            draw.rect(debugBox.x, debugBox.y, debugBox.z, debugBox.w, dim ? HURTBOX_DIM_COLOR : HURTBOX_COLOR);
+            if (hurtbox.knockbackRemaining() > 0) {
+                float centerX = debugBox.x + debugBox.z * 0.5f;
+                float centerY = debugBox.y + debugBox.w * 0.5f;
+                float length = Math.max(debugBox.z, debugBox.w);
+                draw.arrow(centerX, centerY, centerX + hurtbox.lastHitDirectionX() * length,
+                        centerY + hurtbox.lastHitDirectionY() * length, KNOCKBACK_COLOR);
+            }
+        }
+        for (int i = 0; i < hitboxes.size(); ++i) {
+            Hitbox hitbox = hitboxes.get(i);
+            if (hitbox.box(debugBox))
+                draw.rect(EDebugSpace.WORLD, debugBox.x, debugBox.y, debugBox.z, debugBox.w, HITBOX_COLOR,
+                        hitbox.isActive() ? ACTIVE_WIDTH : DebugDraw2D.DEFAULT_WIDTH, DebugLifetimes.oneFrame());
+        }
     }
 
     @Override
@@ -161,13 +257,16 @@ public final class EntityCombat {
     // Resolution
 
     private void resolve(float seconds) {
-        if (hitboxes.isEmpty() && hurtboxes.isEmpty())
+        if (hitboxes.isEmpty() && hurtboxes.isEmpty()) {
+            simulatedTargets.clear();
             return;
+        }
         if (resolving)
             throw new IllegalStateException("The combat of " + world.name() + " is already resolving");
         resolving = true;
         try {
             placeHurtboxes(seconds);
+            deliverSimulated();
             if (!hitboxes.isEmpty()) {
                 collect();
                 deliver();
@@ -270,6 +369,48 @@ public final class EntityCombat {
         collectedContacts[collected * 2] = (left + right) * 0.5f;
         collectedContacts[collected * 2 + 1] = (top + bottom) * 0.5f;
         ++collected;
+    }
+
+    // The hits queued by simulateHit, in their order, each on the first enabled hurtbox of its target
+    private void deliverSimulated() {
+        if (simulatedTargets.isEmpty())
+            return;
+        EntitiesAccess.IWorldHits hooks = EntitiesAccess.worldHits();
+        try {
+            for (int i = 0; i < simulatedTargets.size(); ++i) {
+                Entity target = simulatedTargets.get(i);
+                Hurtbox hurtbox = FirstEnabled(target);
+                if (hurtbox == null || !target.isInWorld() || hurtbox.combat() != this)
+                    continue;
+                float directionX = simulatedValues[i * 3 + 1];
+                float directionY = simulatedValues[i * 3 + 2];
+                hit.set(null, target, null, hurtbox, simulatedValues[i * 3], "", directionX, directionY);
+                if (hurtbox.box(hurtBox))
+                    hit.setContact(hurtBox.x + hurtBox.z * 0.5f, hurtBox.y + hurtBox.w * 0.5f);
+                else
+                    hit.setContact(target.centerX(), target.centerY());
+                hit.setKnockback(0, 0);
+                hurtbox.received(directionX, directionY, 0);
+                try {
+                    hooks.deliverHit(target, hit, false);
+                } finally {
+                    hit.clear();
+                }
+            }
+        } finally {
+            simulatedTargets.clear();
+        }
+    }
+
+    private static Hurtbox FirstEnabled(Entity entity) {
+        for (int i = 0; i < entity.components().size(); ++i) {
+            if (entity.components().get(i) instanceof Hurtbox) {
+                Hurtbox hurtbox = (Hurtbox) entity.components().get(i);
+                if (hurtbox.isEnabled())
+                    return hurtbox;
+            }
+        }
+        return null;
     }
 
     private void deliver() {
