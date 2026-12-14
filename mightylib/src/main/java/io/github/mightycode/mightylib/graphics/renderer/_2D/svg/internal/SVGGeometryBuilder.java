@@ -331,7 +331,8 @@ public final class SVGGeometryBuilder {
 
     /*
      * The average color of a gradient over its offsets 0 to 1 (0xRRGGBBAA): the first and last stops extended to the
-     * ends, colors and opacities interpolated linearly between the stops, the colors weighted by their opacity
+     * ends, colors premultiplied by their opacity interpolated linearly between the stops (as its ramp,
+     * SVGGradientMath.Ramp)
      */
     public static int AverageColor(SVGGradient gradient) {
         int count = gradient.stopCount();
@@ -350,9 +351,9 @@ public final class SVGGeometryBuilder {
             int c0 = gradient.stopColor(from), c1 = gradient.stopColor(to);
             double a0 = Channel(c0, 0) * gradient.stopOpacity(from), a1 = Channel(c1, 0) * gradient.stopOpacity(to);
             alpha += length * (a0 + a1) / 2;
-            red += length * WeightedAverage(Channel(c0, 24), a0, Channel(c1, 24), a1);
-            green += length * WeightedAverage(Channel(c0, 16), a0, Channel(c1, 16), a1);
-            blue += length * WeightedAverage(Channel(c0, 8), a0, Channel(c1, 8), a1);
+            red += length * (Channel(c0, 24) * a0 + Channel(c1, 24) * a1) / 2;
+            green += length * (Channel(c0, 16) * a0 + Channel(c1, 16) * a1) / 2;
+            blue += length * (Channel(c0, 8) * a0 + Channel(c1, 8) * a1) / 2;
             plainRed += length * (Channel(c0, 24) + Channel(c1, 24)) / 2;
             plainGreen += length * (Channel(c0, 16) + Channel(c1, 16)) / 2;
             plainBlue += length * (Channel(c0, 8) + Channel(c1, 8)) / 2;
@@ -367,11 +368,6 @@ public final class SVGGeometryBuilder {
             blue = plainBlue;
         }
         return Pack(red, green, blue, alpha);
-    }
-
-    // The integral over [0, 1] of the color times the alpha, both linear from (c0, a0) to (c1, a1)
-    private static double WeightedAverage(double c0, double a0, double c1, double a1) {
-        return (2 * c0 * a0 + c0 * a1 + c1 * a0 + 2 * c1 * a1) / 6;
     }
 
     private static double Channel(int rgba, int shift) {

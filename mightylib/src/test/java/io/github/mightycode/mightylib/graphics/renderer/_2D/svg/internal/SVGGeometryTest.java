@@ -151,8 +151,8 @@ class SVGGeometryTest {
                 + "<stop offset='0.75' stop-color='#000000'/></radialGradient></defs>"
                 + "<rect width='10' height='10' fill='url(#g)' stroke='url(#fading)'/>");
         assertEquals(0x800080FF, SVGGeometryBuilder.AverageColor(document.gradient("g")));
-        // Alpha from 1 to 0: half on average, the red weighted twice as much as the blue
-        assertEquals(0xAA005580, SVGGeometryBuilder.AverageColor(document.gradient("fading")));
+        // Alpha from 1 to 0: half on average; premultiplied, the transparent blue adds nothing
+        assertEquals(0xFF000080, SVGGeometryBuilder.AverageColor(document.gradient("fading")));
         assertEquals(0x00FF00FF, SVGGeometryBuilder.AverageColor(document.gradient("one")));
         // The first and the last stops extended to the ends
         assertEquals(0x808080FF, SVGGeometryBuilder.AverageColor(document.gradient("inside")));
@@ -160,7 +160,7 @@ class SVGGeometryTest {
         SVGGeometry geometry = builder.build(document, 0, "test");
         assertEquals(ESVGPaintType.COLOR, geometry.element(0).fillType());
         assertEquals(0x800080FF, geometry.element(0).fillColor());
-        assertEquals(0xAA005580, geometry.element(0).strokeColor());
+        assertEquals(0xFF000080, geometry.element(0).strokeColor());
     }
 
     @Test
