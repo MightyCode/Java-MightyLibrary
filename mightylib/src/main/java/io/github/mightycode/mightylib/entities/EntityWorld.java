@@ -352,6 +352,7 @@ public final class EntityWorld {
         }
         entity.dropCarrying();
         signals.left(entity);
+        entity.setAwake(false);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
     }
@@ -374,11 +375,7 @@ public final class EntityWorld {
                 Entity entity = batch.get(i);
                 if (entity.place() != Entity.ADDED)
                     continue;
-                try {
-                    entity.onAwake();
-                } catch (RuntimeException e) {
-                    fail(entity, "onAwake", e);
-                }
+                awake(entity);
             }
         } finally {
             passing = false;
@@ -408,14 +405,50 @@ public final class EntityWorld {
         }
     }
 
-    // A component starts to live in the world (Entity.add on an entity in it, or its entity entering it)
+    // The awake phase of an entity: its components not awoken yet (added meanwhile included), then the entity
+    private void awake(Entity entity) {
+        entity.setAwake(true);
+        List<EntityComponent> components = entity.componentList();
+        entity.beginComponentPass();
+        try {
+            for (int i = 0; i < components.size() && entity.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (component.isAttached() && !component.isAwoken())
+                    awake(entity, component);
+            }
+        } finally {
+            entity.endComponentPass();
+        }
+        if (entity.place() != Entity.ADDED)
+            return;
+        try {
+            entity.onAwake();
+        } catch (RuntimeException e) {
+            fail(entity, "onAwake", e);
+        }
+    }
+
+    private void awake(Entity entity, EntityComponent component) {
+        component.setAwoken(true);
+        try {
+            component.onAwake();
+        } catch (RuntimeException e) {
+            fail(entity, component + ".onAwake", e);
+        }
+    }
+
+    // A component starts to live in the world (Entity.add on an entity in it, or its entity entering it); awoken at
+    // once when its entity already is
     void attach(Entity entity, EntityComponent component) {
         component.setAttached(true);
         try {
             component.onAdded(entity);
         } catch (RuntimeException e) {
             fail(entity, component + ".onAdded", e);
+            return;
         }
+        if (entity.isAwake() && entity.place() == Entity.ADDED && component.isAttached() && !component.isAwoken())
+            awake(entity, component);
     }
 
     // A component taken out of an entity in the world
@@ -425,6 +458,7 @@ public final class EntityWorld {
 
     private static void detachComponent(Entity entity, EntityComponent component) {
         component.setAttached(false);
+        component.setAwoken(false);
         try {
             component.onRemoved();
         } catch (RuntimeException e) {
@@ -593,6 +627,26 @@ public final class EntityWorld {
     void deliver(Entity target, String signal, Object value, Entity sender) {
         if (target.world() != this || target.place() != Entity.ADDED)
             return;
+        List<EntityComponent> components = target.componentList();
+        if (!components.isEmpty()) {
+            target.beginComponentPass();
+            try {
+                for (int i = 0; i < components.size() && target.place() == Entity.ADDED; ++i) {
+                    EntityComponent component = components.get(i);
+                    if (!component.isAttached())
+                        continue;
+                    try {
+                        component.onSignal(signal, value, sender);
+                    } catch (RuntimeException e) {
+                        fail(target, component + ".onSignal(" + signal + ")", e);
+                    }
+                }
+            } finally {
+                target.endComponentPass();
+            }
+            if (target.place() != Entity.ADDED)
+                return;
+        }
         try {
             target.onSignal(signal, value, sender);
         } catch (RuntimeException e) {

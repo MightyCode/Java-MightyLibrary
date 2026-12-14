@@ -19,10 +19,10 @@ import java.util.Objects;
  * logged (ERROR, naming the entity) and removes the entity, the game goes on:
  * <ul>
  * <li>{@link #onAdded}: the entity enters a world (its components first);</li>
- * <li>{@link #onAwake}: every entity added with it is in the world;</li>
+ * <li>{@link #onAwake}: every entity added with it is in the world (its components first);</li>
  * <li>{@link #update}: once per {@link EntityWorld#update} while active (its components first);</li>
  * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
- * <li>{@link #onSignal}: a signal delivered after the update of the world;</li>
+ * <li>{@link #onSignal}: a signal delivered after the update of the world (its components first);</li>
  * <li>{@link #onAnimationEvent}, {@link #onAnimationEnd}: an event or the end of an animation of its
  * {@link AnimationComponent}, during the update of the component (an exception is an ERROR, the entity stays);</li>
  * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
@@ -74,6 +74,8 @@ public class Entity {
     private boolean active = true;
     // onAdded called (so onRemoved is due)
     private boolean addedHookCalled;
+    // Its awake phase began in its world: a component added from now on is awoken at once
+    private boolean awake;
     // Order of the addition in its world: the order of the update and of the draws of equal layer and depth
     private long order;
 
@@ -103,7 +105,8 @@ public class Entity {
 
     /**
      * Called once after {@link #onAdded}, when every entity added with this one (the objects of a map, one
-     * {@link EntityWorld#add} otherwise) is in the world: the place to find the others.
+     * {@link EntityWorld#add} otherwise) is in the world, after the {@code onAwake} of its components: the place to
+     * find the others.
      */
     protected void onAwake() {}
 
@@ -667,6 +670,14 @@ public class Entity {
 
     final void setAddedHookCalled(boolean called) {
         addedHookCalled = called;
+    }
+
+    final boolean isAwake() {
+        return awake;
+    }
+
+    final void setAwake(boolean awake) {
+        this.awake = awake;
     }
 
     final int spatialHandle() {

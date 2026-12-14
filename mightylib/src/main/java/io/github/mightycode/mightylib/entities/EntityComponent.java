@@ -5,14 +5,16 @@ package io.github.mightycode.mightylib.entities;
  * a script. A project extends it and overrides its hooks, all called on the thread of the world, never during a
  * change of the lists they read.
  * <p>
- * Order: the components of an entity are added, updated, drawn and removed in the order they were added to it,
- * before the hooks of the entity itself ({@link Entity#update}, {@link Entity#draw}). A component belongs to one
- * entity for its whole life.
+ * Order: the components of an entity are added, awoken, updated, drawn, given the signals and removed in the order
+ * they were added to it, before the hooks of the entity itself ({@link Entity#onAwake}, {@link Entity#update},
+ * {@link Entity#draw}, {@link Entity#onSignal}). A component belongs to one entity for its whole life.
  */
 public abstract class EntityComponent {
     private Entity entity;
     // onAdded called, onRemoved not yet: the component is in a world through its entity
     private boolean attached;
+    // onAwake called since onAdded
+    private boolean awoken;
     // Taken out of its entity while the entity went through its components, dropped at the end of that pass
     private boolean detached;
 
@@ -30,6 +32,23 @@ public abstract class EntityComponent {
      * other entities. An exception removes the entity (ERROR).
      */
     protected void onAdded(Entity entity) {}
+
+    /**
+     * Called once the entities added with its entity are all in the world, before the {@link Entity#onAwake} of its
+     * entity (its links resolved, for an entity of a map); for a component added to an entity already awake, right
+     * after its {@link #onAdded}. An exception removes the entity (ERROR).
+     */
+    protected void onAwake() {}
+
+    /**
+     * Called for each signal delivered to its entity, before the {@link Entity#onSignal} of the entity, in the order
+     * the components were added. An exception removes the entity (ERROR).
+     *
+     * @param signal the name of the signal (or the topic)
+     * @param value  its value, maybe {@code null}
+     * @param sender the entity that sent it, {@code null} for none
+     */
+    protected void onSignal(String signal, Object value, Entity sender) {}
 
     /**
      * Called once per {@link EntityWorld#update} while its entity is active, before the {@link Entity#update} of its
@@ -66,6 +85,14 @@ public abstract class EntityComponent {
 
     final void setAttached(boolean attached) {
         this.attached = attached;
+    }
+
+    final boolean isAwoken() {
+        return awoken;
+    }
+
+    final void setAwoken(boolean awoken) {
+        this.awoken = awoken;
     }
 
     final boolean isDetached() {
