@@ -85,6 +85,11 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
     static {
         EntitiesAccess.setScriptSpawns(new ScriptSpawns());
+        EntitiesAccess.setScriptReloads(entity -> {
+            ScriptComponent script = entity.component(ScriptComponent.class);
+            if (script != null && script.type != null)
+                script.scripts.restart(script.type.data);
+        });
     }
 
     private static final int LOG_NONE = 0;

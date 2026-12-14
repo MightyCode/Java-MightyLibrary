@@ -40,9 +40,23 @@ public final class EntitiesAccess {
         Resources resourcesOf(Entity entity);
     }
 
+    /** What the commands ask of the scripts of the entities. */
+    public interface IScriptReloads {
+        /**
+         * The next version taken of the script of the entity runs {@code init} again for every entity of the script,
+         * in place of {@code onReload}; nothing for an entity whose script does not run. Main thread.
+         */
+        void restart(Entity entity);
+    }
+
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);
+    private static final AccessSlot<IScriptReloads> SCRIPT_RELOADS = new AccessSlot<>(ScriptComponent.class);
 
     public static IScriptSpawns scriptSpawns() { return SCRIPT_SPAWNS.get(); }
 
     public static void setScriptSpawns(IScriptSpawns access) { SCRIPT_SPAWNS.set(access); }
+
+    public static IScriptReloads scriptReloads() { return SCRIPT_RELOADS.get(); }
+
+    public static void setScriptReloads(IScriptReloads access) { SCRIPT_RELOADS.set(access); }
 }
