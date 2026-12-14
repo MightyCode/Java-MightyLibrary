@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.IHostCall;
@@ -13,6 +14,7 @@ import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
@@ -65,8 +67,14 @@ final class EntityScripts {
     private final IScriptFunction componentNameFunction;
     private final IScriptFunction componentFunctionFunction;
     private final IScriptFunction releaseComponentFunction;
+    private final IScriptFunction declareFunction;
 
     private final EntityScriptApi api;
+    // The declaration the glue fills (declareValue), null between two; the components made by the declarations of
+    // the current call of glue.declare, added to the entity once all are made
+    private DeclaredFields declaring;
+    private int declaringIndex = -1;
+    private final List<EntityComponent> declared = new ArrayList<>();
     // The methods of the registry that have a body, each with its Lua function
     private final List<EntityMethod> boundMethods = new ArrayList<>();
     private final List<IScriptRef> boundFunctions = new ArrayList<>();
@@ -147,6 +155,7 @@ final class EntityScripts {
             componentNameFunction = required("componentName");
             componentFunctionFunction = required("componentFunction");
             releaseComponentFunction = required("releaseComponent");
+            declareFunction = required("declare");
 
             IScriptFunction reserve = required("reserve");
             for (EntityMethod method : api.methods()) {
@@ -168,6 +177,16 @@ final class EntityScripts {
                             function.signature(), call -> invoke(component, function, call), function.plugin())));
                 }
                 componentFunctions.add(bound);
+            }
+            IScriptFunction declarable = required("declarable");
+            IScriptFunction declarableField = required("declarableField");
+            List<ScriptDeclarable> declarables = api.declarables();
+            for (int index = 0; index < declarables.size(); ++index) {
+                ScriptDeclarable entry = declarables.get(index);
+                declarable.call().arg(entry.name()).arg((long) index).invoke();
+                for (ScriptFields.Field field : entry.fields().fields())
+                    declarableField.call().arg(entry.name()).arg(field.name()).arg((long) field.type().ordinal())
+                            .invoke();
             }
             IScriptFunction callback = required("callback");
             List<EntityCallback> callbacks = api.callbacks();
@@ -466,12 +485,19 @@ final class EntityScripts {
         final long callbacks;
         final String failure;
         final String warnings;
+        // The script declares components for its entities
+        final boolean declares;
 
         Type(IScriptRef meta, long callbacks, String failure, String warnings) {
+            this(meta, callbacks, failure, warnings, false);
+        }
+
+        Type(IScriptRef meta, long callbacks, String failure, String warnings, boolean declares) {
             this.meta = meta;
             this.callbacks = callbacks;
             this.failure = failure;
             this.warnings = warnings;
+            this.declares = declares;
         }
     }
 
@@ -485,6 +511,8 @@ final class EntityScripts {
         final IScriptRef meta;
         final long callbacks;
         final String failure;
+        // The script declares components for its entities (components)
+        final boolean declares;
         final IScriptFunction init;
         final IScriptFunction update;
         final IScriptFunction draw;
@@ -501,6 +529,7 @@ final class EntityScripts {
             meta = type.meta;
             callbacks = type.callbacks;
             failure = type.failure;
+            declares = type.declares;
             init = callback("init");
             update = callback("update");
             draw = callback("draw");
@@ -557,7 +586,7 @@ final class EntityScripts {
     /** The type of the entities of the value a script file returns. */
     Type type(IScriptRef script, String file) {
         IScriptCall call = typeFunction.call().arg(script).arg(file);
-        if (!call.invoke(4))
+        if (!call.invoke(5))
             return new Type(null, 0, service.lastError(), null);
         if (call.isNone(0)) {
             String failure = call.string(2);
@@ -565,7 +594,8 @@ final class EntityScripts {
         }
         long callbacks = call.integer(1);
         String warnings = call.isNone(3) ? null : call.string(3);
-        return new Type(call.ref(0), callbacks, null, warnings);
+        boolean declares = call.bool(4);
+        return new Type(call.ref(0), callbacks, null, warnings, declares);
     }
 
     /** A new table of the values of self.props, filled by {@link #prop} and {@link #nested}; released by the caller. */
@@ -600,6 +630,79 @@ final class EntityScripts {
         if (!call.invoke(1))
             return null;
         return call.ref(0);
+    }
+
+    /**
+     * Makes the components the script of the entity declares ({@code components}) and adds them to the entity, all
+     * or none: a key, a field or a value refused is an error of the script (logged by the service with its context).
+     *
+     * @return false when the declaration failed
+     */
+    boolean declare(ScriptType type, IScriptRef self, Entity entity) {
+        declared.clear();
+        declaring = null;
+        declaringIndex = -1;
+        boolean made = declareFunction.call().arg(type.meta).arg(self).arg(type.data.path())
+                .arg((long) type.data.componentsLine()).invoke();
+        declaring = null;
+        declaringIndex = -1;
+        if (made) {
+            for (int i = 0; i < declared.size(); ++i)
+                entity.add(declared.get(i));
+        }
+        declared.clear();
+        return made;
+    }
+
+    // A value of a field of the declaration being read: its start, or an item of a list
+    private void declareValue(IHostCall call) {
+        int index = call.intValue(0);
+        ScriptDeclarable declarable = api.declarables().get(index);
+        if (declaring == null || declaringIndex != index) {
+            declaring = new DeclaredFields(declarable.name(), declarable.fields());
+            declaringIndex = index;
+        }
+        ScriptFields.Field field = declarable.fields().fields().get(call.intValue(1));
+        int item = call.intValue(2);
+        Object value = valueOf(call, 3);
+        if (field.type() == EScriptFieldType.STRINGS || field.type() == EScriptFieldType.NUMBERS) {
+            if (item == 0)
+                declaring.startList(field.name());
+            else
+                declaring.addItem(field.name(), value);
+        } else {
+            declaring.set(field.name(), value);
+        }
+    }
+
+    // The component of the declaration read: made by its reader, kept until all are made; nil or why it is refused
+    private void declareComponent(IHostCall call) {
+        Entity entity = entityOf(call);
+        int index = call.intValue(1);
+        ScriptDeclarable declarable = api.declarables().get(index);
+        DeclaredFields fields = declaring != null && declaringIndex == index ? declaring
+                : new DeclaredFields(declarable.name(), declarable.fields());
+        declaring = null;
+        declaringIndex = -1;
+        for (EntityComponent component : entity.components()) {
+            if (!component.isDetached() && declarable.name().equals(scriptNameOf(component))) {
+                call.result("the entity already has the component " + component + " under this name (declared "
+                        + "twice: by the script and by Java)");
+                return;
+            }
+        }
+        EntityComponent component;
+        try {
+            component = declarable.reader().read(entity, fields);
+        } catch (ScriptException e) {
+            call.result(e.getMessage());
+            return;
+        }
+        if (component == null)
+            throw new IllegalStateException("The reader of the declarable " + declarable.name() + " of "
+                    + declarable.plugin() + " made no component");
+        declared.add(component);
+        call.result((String) null);
     }
 
     /**
@@ -701,6 +804,14 @@ final class EntityScripts {
         add(functions, "fillComponent", ScriptSignature.of("Gives the functions of a declaration to the glue")
                         .argument("declaration", EScriptType.INTEGER),
                 call -> fillComponent(call.intValue(0)));
+        add(functions, "declareValue", withValue(ScriptSignature.of("A value of a field of a declaration of "
+                        + "components").argument("declarable", EScriptType.INTEGER)
+                        .argument("field", EScriptType.INTEGER).argument("item", EScriptType.INTEGER)),
+                this::declareValue);
+        add(functions, "declareComponent", withHandle("Makes the component of a declaration: nil, or why it is "
+                        + "refused").argument("declarable", EScriptType.INTEGER)
+                        .returnsOptional("refused", EScriptType.STRING),
+                this::declareComponent);
         add(functions, "fillClass", ScriptSignature.of("Gives the methods of a class to the glue")
                         .argument("class", EScriptType.INTEGER),
                 call -> fillClass(call.intValue(0)));

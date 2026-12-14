@@ -143,7 +143,7 @@ public final class CratesLevel {
         pressCrate = crate(57, 9).setName("pressed");
 
         // A grating that does not block: grab it from the one-way platform
-        grating = world.createKinematic(20, 3, 4, 3).setBlocksActors(false).setName("grating");
+        grating = world.createKinematic(20, 3, 4, 3).setCategories(0).setName("grating");
         mover(grating, 8, 0, 6);
 
         stone = world.createActor(STONE_X, STONE_Y, 0.75f, 0.75f).setName("stone").setRestitution(0.6f, 4);

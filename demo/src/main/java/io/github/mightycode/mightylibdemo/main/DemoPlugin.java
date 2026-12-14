@@ -111,6 +111,8 @@ public class DemoPlugin implements IPlugin {
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
         // What the scripts of LuaApi2D see of the demo: a callback, a component, a method of its actor
         LuaApiScripting.Register(registry.scripting());
+        // The category of collision of the enemy of LuaApi2D, declared by its script
+        registry.physics().category(LuaApiScripting.ENEMY);
         registerLifecycle(registry);
     }
 

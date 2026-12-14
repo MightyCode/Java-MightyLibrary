@@ -15,7 +15,7 @@ class ArcadeAttachAndOneWayTest {
 
     // A grating of 64 x 64 that blocks no actor
     private static ArcadeBody grating(ArcadeWorld2D world, float velocityX, float velocityY) {
-        return world.createKinematic(40, 40, 64, 64).setBlocksActors(false).setVelocity(velocityX, velocityY);
+        return world.createKinematic(40, 40, 64, 64).setCategories(0).setVelocity(velocityX, velocityY);
     }
 
     // ---- Attachments ----
@@ -24,7 +24,7 @@ class ArcadeAttachAndOneWayTest {
     void gratingCrossedByTheActorsNotAttached() {
         ArcadeWorld2D world = world();
         ArcadeBody grating = grating(world, 120, 0);
-        assertFalse(grating.blocksActors());
+        assertEquals(0, grating.categories());
         ArcadeBody walker = world.createActor(20, 80, 8, 12).setGravityScale(0).setVelocityX(240);
         ArcadeBody inside = world.createActor(60, 60, 8, 12).setGravityScale(0);
         ArcadeBody ahead = world.createActor(110, 60, 8, 12).setGravityScale(0);

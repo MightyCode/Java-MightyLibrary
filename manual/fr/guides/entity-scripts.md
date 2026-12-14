@@ -1,5 +1,5 @@
 ---
-translation_of: bb9190ddc640
+translation_of: 9c238f0b1132
 ---
 
 # Scripts d'entité
@@ -69,8 +69,9 @@ Sur `self` :
   de champ portant l'un de ces noms, ni `props`, `saved` ou le nom d'un composant : il est refusé au chargement du
   script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire, `rawset` compris ;
 - **ses composants**, en sous-objets : `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`) quand l'entité a un
-  [[api:SpriteComponent]] ou un [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
+  `setOffset`) et `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`, `move`,
+  `setCategory`, `setMask`, `inCategory`, `collidesWith`) quand l'entité a un [[api:SpriteComponent]] ou un
+  [[api:ArcadeBodyComponent]], `nil` sinon : `self.body:setVelocity(4, 0)` ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
   vaut `nil` dès que cette entité a quitté le monde ;
@@ -93,6 +94,45 @@ valeur Java d'un autre type arrive au script comme `nil`, avec un avertissement 
 Une entité retirée de son monde garde sa table, mais la table est morte : `self:isAlive()` vaut `false`, et toute autre
 méthode échoue avec `entity removed`. Un script qui a gardé une autre entité dans un champ la voit ainsi, et ne peut
 pas l'envoyer comme valeur. Un signal envoyé par une entité retirée avant sa livraison a un émetteur `nil`.
+
+## Déclarer un corps
+
+Un script peut donner lui-même à ses entités un corps de la [physique arcade](arcade-physics.md), sans une ligne de
+Java : `components` liste les composants à faire, chacun avec ses champs.
+
+[[example:thief.lua]]
+
+Le corps est fait quand l'entité entre dans son monde, avant `init`, à la boîte de l'entité (la taille de l'objet de la
+carte), dans le monde de physique que votre scène donne au monde des entités :
+
+[[example:ThiefScripts#room]]
+
+Ses champs, tous facultatifs :
+
+| Champ | Ce qu'il règle |
+|---|---|
+| `role` | `"actor"` (déplacé par la physique, par défaut) ou `"kinematic"` (déplacé par le code, bloque les acteurs) |
+| `box` | `{x, y, largeur, hauteur}` : le décalage depuis le coin haut gauche de l'entité et la taille ; l'entité garde sa propre taille |
+| `gravity` | l'échelle de la gravité d'un acteur, 1 par défaut |
+| `categories` | les catégories de collision du corps, par nom |
+| `collidesWith` | les catégories qui le bloquent, le portent et le poussent, par nom : `{"solid"}` par défaut |
+| `pushable` | les acteurs le poussent (une caisse) |
+| `oneWay` | il ne bloque que par le dessus |
+| `dropThrough` | il traverse toujours les tuiles traversables |
+
+Les noms des catégories sont ceux de votre jeu, déclarés par son plugin (`registry.physics().category("enemy")`, voir
+la page de la physique arcade). `components` peut aussi être une fonction de `self.props` qui rend la table, pour lire
+les propriétés de l'objet de la carte : `Thief.components = function(props) return { body = { gravity = props.Gravity
+} } end`.
+
+`self.body:move(dx, dy)` déplace un acteur tout de suite, arrêté par ce avec quoi il entre en collision, et rend la
+place de l'entité et si quelque chose l'a arrêté : le voleur fait demi-tour contre un mur. Un corps cinématique se
+déplace au pas suivant. `setMask(nom, actif)` et `setCategory(nom, actif)` changent ce que le corps voit et ce qu'il est
+pendant le jeu.
+
+Une erreur dans `components` (un champ ou une catégorie inconnus, une valeur du mauvais type, pas de monde de physique,
+un corps que votre code Java a déjà donné à l'entité) désactive le script, avec une erreur à la ligne de `components`.
+Votre jeu peut déclarer ses propres composants de la même façon, avec `registry.scripting().declarable(...)`.
 
 ## Valeurs partagées par les entités d'un script
 

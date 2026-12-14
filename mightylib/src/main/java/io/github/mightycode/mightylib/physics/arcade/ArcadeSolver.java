@@ -34,6 +34,8 @@ final class ArcadeSolver {
     private int moveMark;
     private int checkMark;
     private int searchMark;
+    // Mark of the current step: the bodies an actor chose as its carrier in it (riddenMark)
+    private int stepMark;
     private boolean stuckIncompressible;
 
     // What refused the last move of an actor: a body, or the cell (blockingColumn, blockingRow) when null
@@ -81,6 +83,7 @@ final class ArcadeSolver {
         pixelsPerUnit = world.pixelsPerUnit();
         syncHash();
 
+        ++stepMark;
         for (int i = 0; i < bodies.size(); ++i)
             chooseCarrier(bodies.get(i));
 
@@ -119,7 +122,7 @@ final class ArcadeSolver {
         int start = searchEntering(body, Y, 1);
         for (int i = start; i < foundCount; ++i) {
             ArcadeBody other = found[i];
-            if (!carries(other) || body.ignores(other))
+            if (!carries(other, body) || body.ignores(other))
                 continue;
 
             if (body.carrier == null)
@@ -130,11 +133,13 @@ final class ArcadeSolver {
             }
         }
         truncate(start);
+        if (body.carrier != null)
+            body.carrier.riddenMark = stepMark;
     }
 
-    // Whether actors stand on this body (and ride it)
-    private static boolean carries(ArcadeBody body) {
-        return body.blocksActors || body.oneWay;
+    // Whether this actor stands on that body (and rides it)
+    private static boolean carries(ArcadeBody body, ArcadeBody rider) {
+        return rider.sees(body);
     }
 
     // ---- Kinematic solids ----
@@ -207,8 +212,8 @@ final class ArcadeSolver {
     // Whether a kinematic solid pushes this actor it enters
     private static boolean pushes(ArcadeBody solid, ArcadeBody actor, int axis, int sign) {
         if (solid.oneWay)
-            return axis == Y && sign < 0 && !actor.ignores(solid);
-        return solid.blocksActors;
+            return axis == Y && sign < 0 && !actor.ignores(solid) && actor.sees(solid);
+        return actor.sees(solid);
     }
 
     // ---- Actors ----
@@ -237,6 +242,40 @@ final class ArcadeSolver {
             if (isBlocked(body, Y, sign))
                 block(body, Y, sign);
         }
+    }
+
+    // A move of an actor asked by the game between the steps (ArcadeBody.move): x then y, pixel by pixel with the
+    // rules of a step (pushes, riders); its velocity stays, no hit event. Returns whether an axis was blocked.
+    boolean move(ArcadeBody body, float dx, float dy) {
+        grid = world.grid();
+        pixelsPerUnit = world.pixelsPerUnit();
+        syncHash();
+        body.remainderX += dx * pixelsPerUnit;
+        int moveX = Math.round(body.remainderX);
+        body.remainderX -= moveX;
+        boolean blocked = false;
+        if (moveNow(body, X, moveX)) {
+            body.remainderX = 0;
+            blocked = true;
+        }
+        body.remainderY += dy * pixelsPerUnit;
+        int moveY = Math.round(body.remainderY);
+        body.remainderY -= moveY;
+        if (moveNow(body, Y, moveY)) {
+            body.remainderY = 0;
+            blocked = true;
+        }
+        return blocked;
+    }
+
+    private boolean moveNow(ArcadeBody body, int axis, int pixels) {
+        int sign = Integer.signum(pixels);
+        for (int left = pixels; left != 0; left -= sign) {
+            ++moveMark;
+            if (!movePixel(body, axis, sign))
+                return true;
+        }
+        return false;
     }
 
     // Moves the actor pixel by pixel; returns whether it was blocked (hit, speed of the axis stopped or bounced)
@@ -352,8 +391,8 @@ final class ArcadeSolver {
     // Whether this body blocks an actor that enters it by one pixel
     private static boolean blocksActor(ArcadeBody other, ArcadeBody actor, int axis, int sign) {
         if (other.oneWay)
-            return axis == Y && sign > 0 && !actor.ignores(other);
-        return other.blocksActors;
+            return axis == Y && sign > 0 && !actor.ignores(other) && actor.sees(other);
+        return actor.sees(other);
     }
 
     // The group checked can move: the mover (a kinematic solid, or null) and the group move by one pixel, then the
@@ -404,7 +443,7 @@ final class ArcadeSolver {
     private void findRiders(ArcadeBody carrier) {
         for (int i = 0; i < carrier.attachedCount; ++i)
             addRider(carrier, carrier.attached[i]);
-        if (!carries(carrier))
+        if (carrier.riddenMark != stepMark)
             return;
 
         int start = searchEntering(carrier, Y, -1);
@@ -670,7 +709,8 @@ final class ArcadeSolver {
         int local = Math.floorMod(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
-        boolean oneWayBlocks = sign > 0 && !(body.dropGrid && body.y + body.height == body.dropLine);
+        boolean oneWayBlocks = sign > 0 && !body.passesOneWayCells
+                && !(body.dropGrid && body.y + body.height == body.dropLine);
         for (int column = firstColumn; column <= lastColumn; ++column) {
             EArcadeCell kind = cells.cell(column, row);
             if ((kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))

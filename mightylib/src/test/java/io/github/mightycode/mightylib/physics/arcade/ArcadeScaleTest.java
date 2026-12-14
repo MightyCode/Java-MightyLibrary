@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
+import static io.github.mightycode.mightylib.physics.CollisionCategories.ACTOR_BIT;
+import static io.github.mightycode.mightylib.physics.CollisionCategories.SOLID_BIT;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -69,7 +71,7 @@ class ArcadeScaleTest {
                     if (kind == 0)
                         solid.setOneWay(true);
                     else if (kind == 1)
-                        solid.setBlocksActors(false);
+                        solid.setCategories(0);
                     solids.add(solid);
                 } else {
                     ArcadeBody actor = world.createActor(x, y, 4 + random.nextInt(12), 4 + random.nextInt(16))
@@ -78,7 +80,7 @@ class ArcadeScaleTest {
                     if (kind == 0)
                         actor.setPushable(true);
                     else if (kind == 1)
-                        actor.setBlocksActors(true);
+                        actor.setCategories(ACTOR_BIT | SOLID_BIT);
                     else if (kind == 2)
                         actor.setIncompressible(true);
                     else if (kind == 3)

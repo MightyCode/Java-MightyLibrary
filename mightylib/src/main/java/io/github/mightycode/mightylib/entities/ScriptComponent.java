@@ -47,6 +47,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private boolean disabled;
     private String failure;
     private boolean initializing;
+    // The components of the declaration of the script are made and on the entity
+    private boolean declared;
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -278,8 +280,23 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         } finally {
             values.release();
         }
-        if (self == null)
+        if (self == null) {
             disable(FirstLine(service.lastError()), LOG_NONE);
+            return;
+        }
+        // The components the script declares, once made: kept on the entity when it leaves its world and comes back
+        if (type.declares && !declared) {
+            service.setErrorContext(failureContext);
+            scripts.enter(entity);
+            try {
+                declared = scripts.declare(type, self, entity);
+                if (!declared)
+                    failed();
+            } finally {
+                scripts.leave();
+                service.setErrorContext(null);
+            }
+        }
     }
 
     @Override

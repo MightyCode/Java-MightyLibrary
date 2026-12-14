@@ -6,9 +6,13 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 
 /**
  * What the demo gives to the scripts (LuaApi2D), as a game does: the callback onInteract, the component
- * CounterComponent as self.counter, the method speed of its actor.
+ * CounterComponent as self.counter, the method speed of its actor; the category of collision {@link #ENEMY}
+ * (declared by DemoPlugin).
  */
 public final class LuaApiScripting {
+    /** The category of collision of the enemies (its script declares its body in it). */
+    public static final String ENEMY = "enemy";
+
     private LuaApiScripting() {}
 
     public static void Register(ScriptingSection scripting) {

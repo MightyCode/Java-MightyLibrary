@@ -5,11 +5,15 @@ import io.github.mightycode.mightylib.entities.EntityCallback;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityMethod;
 import io.github.mightycode.mightylib.entities.EntityScriptApi;
+import io.github.mightycode.mightylib.entities.IDeclarationReader;
+import io.github.mightycode.mightylib.entities.ScriptDeclarable;
 import io.github.mightycode.mightylib.entities.ScriptedComponent;
+import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import org.junit.jupiter.api.Test;
 
@@ -333,5 +337,34 @@ class ScriptingSectionTest {
         assertThrows(IllegalArgumentException.class, () -> NOTHING.optional("out", EScriptType.NUMBER)
                 .returns("found", EScriptType.ENTITIES));
         assertEquals(EScriptType.NUMBER, found.returns("count", EScriptType.NUMBER).results().get(1).type());
+    }
+
+    @Test
+    void declarablesOfEveryPluginReplacedAndCollisionsNamed() {
+        ScriptFields fields = ScriptFields.of("A lamp").field("strength", EScriptFieldType.NUMBER, "Strength");
+        IDeclarationReader first = (entity, read) -> null;
+        IDeclarationReader second = (entity, read) -> null;
+        EntityScriptApi api = EngineRegistry.Collect(ENGINE, List.of(
+                plugin("game", registry -> registry.scripting().declarable("lamp", fields, first)
+                        .declarable("torch", fields, first)),
+                plugin("mod", registry -> registry.scripting().replaceDeclarable("lamp", fields, second))))
+                .entityScripting();
+        assertEquals(List.of("lamp", "torch"), api.declarables().stream().map(ScriptDeclarable::name)
+                .collect(Collectors.toList()), "a replaced one keeps its place");
+        assertSame(second, api.declarables().get(0).reader());
+        assertEquals("mod", api.declarables().get(0).plugin());
+        assertEquals("number", api.declarables().get(0).fields().fields().get(0).type().label());
+
+        IllegalStateException collision = assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(
+                ENGINE, List.of(plugin("game", registry -> registry.scripting().declarable("lamp", fields, first)),
+                        plugin("mod", registry -> registry.scripting().declarable("lamp", fields, second)))));
+        assertTrue(collision.getMessage().contains("game") && collision.getMessage().contains("mod"),
+                collision.getMessage());
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(ENGINE, List.of(plugin("mod",
+                registry -> registry.scripting().replaceDeclarable("lamp", fields, second)))));
+        refused(scripting -> scripting.declarable("Lamp", fields, first));
+        refused(scripting -> scripting.declarable("end", fields, first));
+        assertThrows(IllegalArgumentException.class, () -> fields.field("strength", EScriptFieldType.NUMBER, "Twice"));
+        assertThrows(IllegalArgumentException.class, () -> fields.field("Big", EScriptFieldType.NUMBER, "Refused"));
     }
 }

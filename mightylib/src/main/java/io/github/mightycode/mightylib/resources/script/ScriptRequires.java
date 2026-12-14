@@ -11,6 +11,7 @@ import java.util.List;
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
+    private static final String COMPONENTS = "components";
 
     private ScriptRequires() {}
 
@@ -31,9 +32,27 @@ final class ScriptRequires {
         }
     }
 
+    /** What the text of a script says before it runs: its requires, the line of its components. */
+    static final class Parsed {
+        final List<Require> requires;
+        // The line of the first "components =" (Thief.components = {...}), 0 for none
+        final int componentsLine;
+
+        Parsed(List<Require> requires, int componentsLine) {
+            this.requires = requires;
+            this.componentsLine = componentsLine;
+        }
+    }
+
     // The requires of the text of a script, in their order, a name asked twice given twice
     static List<Require> Parse(byte[] source) {
-        return new Reading(source).parse();
+        return Read(source).requires;
+    }
+
+    static Parsed Read(byte[] source) {
+        Reading reading = new Reading(source);
+        List<Require> requires = reading.parse();
+        return new Parsed(requires, reading.componentsLine);
     }
 
     /**
@@ -72,6 +91,7 @@ final class ScriptRequires {
         private final byte[] source;
         private int index;
         private int line = 1;
+        private int componentsLine;
         // The start and the end of the text of the last string read
         private int textStart;
         private int textEnd;
@@ -116,10 +136,13 @@ final class ScriptRequires {
                         ++index;
                     // table.require(...) and object:require(...) are other functions; "a" .. require(...) is not
                     boolean field = previous == ':' || (previous == '.' && beforePrevious != '.');
-                    if (!field && index - start == REQUIRE.length() && matches(start)) {
+                    if (!field && index - start == REQUIRE.length() && matches(start, REQUIRE)) {
                         String name = argument();
                         if (name != null)
                             requires.add(new Require(name, line));
+                    } else if (componentsLine == 0 && index - start == COMPONENTS.length()
+                            && matches(start, COMPONENTS) && assigned()) {
+                        componentsLine = line;
                     }
                     beforePrevious = previous;
                     previous = 'a';
@@ -132,12 +155,20 @@ final class ScriptRequires {
             return requires;
         }
 
-        private boolean matches(int start) {
-            for (int offset = 0; offset < REQUIRE.length(); ++offset) {
-                if (source[start + offset] != REQUIRE.charAt(offset))
+        private boolean matches(int start, String word) {
+            for (int offset = 0; offset < word.length(); ++offset) {
+                if (source[start + offset] != word.charAt(offset))
                     return false;
             }
             return true;
+        }
+
+        // Whether the name just read is assigned (=, not ==), on its line: the index stays after the name
+        private boolean assigned() {
+            int position = index;
+            while (at(position) == ' ' || at(position) == '\t')
+                ++position;
+            return at(position) == '=' && at(position + 1) != '=';
         }
 
         // The name after "require", when it is one plain string; the reading goes on right after "require"

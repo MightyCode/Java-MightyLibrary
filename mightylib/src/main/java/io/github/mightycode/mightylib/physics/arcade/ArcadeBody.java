@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
+import io.github.mightycode.mightylib.physics.CollisionCategories;
+
 import java.util.Arrays;
 import java.util.Objects;
 
@@ -12,6 +14,11 @@ import java.util.Objects;
  * of the game ({@code float}), converted by the pixels per unit of the world; {@link #pixelX()} and the other
  * {@code pixel} readers give the integer pixels, for a drawing at the pixel. Read and changed on the thread that steps
  * its world.
+ * <p>
+ * What blocks an actor is seen from the actor that moves or is pushed: another body B blocks it, carries it and
+ * pushes it when its {@link #mask()} has one of the {@link #categories()} of B. A kinematic solid is {@code solid},
+ * an actor is {@code actor} and sees {@code solid}: the actors cross one another, the solids stop them. The cells of
+ * the grid always block.
  */
 public final class ArcadeBody {
     private static final ArcadeBody[] NO_BODIES = new ArcadeBody[0];
@@ -39,15 +46,20 @@ public final class ArcadeBody {
     private Object userData;
     private String name;
 
-    // Settings of the collisions between bodies
-    boolean blocksActors;
+    // Settings of the collisions between bodies: bits of CollisionCategories this body is, and sees as blocking
+    int categories;
+    int mask;
     boolean pushable;
     boolean incompressible;
     boolean oneWay;
+    boolean passesOneWayCells;
 
     // Kinematic: displacement asked by moveBy or moveTo for the next step, in physics pixels
     float pendingX;
     float pendingY;
+
+    // Mark of the solver: an actor chose this body as its carrier in the step of this mark
+    int riddenMark;
 
     // Place in the list of the bodies of the world (order of the steps and of the searches)
     int index;
@@ -90,7 +102,9 @@ public final class ArcadeBody {
         this.world = world;
         this.role = role;
         this.gravityScale = role == EArcadeRole.ACTOR ? 1 : 0;
-        this.blocksActors = role == EArcadeRole.KINEMATIC;
+        this.categories = role == EArcadeRole.KINEMATIC ? CollisionCategories.SOLID_BIT
+                : CollisionCategories.ACTOR_BIT;
+        this.mask = CollisionCategories.SOLID_BIT;
         setSize(width, height);
         setPosition(x, y);
     }
@@ -221,6 +235,27 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Actor: moves now by this displacement, in units, x then y, pixel by pixel as in a step: what its mask sees
+     * stops it, the pushable bodies in front are pushed, its riders carried, the cells of the grid block. Its velocity
+     * stays and no hit is reported; its contacts are those of the last step until the next one. For the moves the
+     * code gives (a patrol) rather than a velocity.
+     *
+     * @return whether something stopped it on an axis
+     * @throws IllegalStateException for a kinematic solid ({@link #moveBy}), or a body out of its world
+     */
+    public boolean move(float dx, float dy) {
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("move moves an actor, not a kinematic solid (moveBy): " + this);
+        if (!inWorld)
+            throw new IllegalStateException("move of a body out of its world: " + this);
+        if (world.isStepping())
+            throw new IllegalStateException("move during the step of its world (by its listener): " + this);
+        if (!Float.isFinite(dx) || !Float.isFinite(dy))
+            throw new IllegalArgumentException("Move not finite: " + dx + ", " + dy);
+        return world.solver().move(this, dx, dy);
+    }
+
     private void requireKinematic(String method) {
         if (role != EArcadeRole.KINEMATIC)
             throw new IllegalStateException(method + " moves a kinematic solid, not an actor: " + this);
@@ -311,16 +346,42 @@ public final class ArcadeBody {
     }
 
     /**
-     * Whether the actors are blocked by this body and stand on it (carried when it moves): true by default for a
-     * kinematic solid, false for an actor (a crate, a block that the player stands on, sets it).
+     * The bits of the categories of collision of this body ({@link CollisionCategories}): an actor whose mask has
+     * one of them is blocked by it, stands on it and is pushed by it. {@code solid} by default for a kinematic
+     * solid, {@code actor} for an actor (a crate the player stands on adds {@code solid}).
      */
-    public boolean blocksActors() {
-        return blocksActors;
+    public int categories() {
+        return categories;
     }
 
-    public ArcadeBody setBlocksActors(boolean blocksActors) {
-        this.blocksActors = blocksActors;
+    /** Sets the bits of the categories of this body; 0: it blocks no actor (a grating). */
+    public ArcadeBody setCategories(int categories) {
+        this.categories = categories;
         return this;
+    }
+
+    /** Whether this body is in all the categories of these bits. */
+    public boolean inCategories(int bits) {
+        return (categories & bits) == bits;
+    }
+
+    /**
+     * The bits of the categories that block this actor, carry it and push it: {@code solid} by default. The mask of
+     * a kinematic solid has no effect: nothing blocks it.
+     */
+    public int mask() {
+        return mask;
+    }
+
+    /** Sets the bits of the categories this actor sees; 0: only the cells of the grid block it (a ghost). */
+    public ArcadeBody setMask(int mask) {
+        this.mask = mask;
+        return this;
+    }
+
+    // Whether this actor sees that body (blocked, carried, pushed by it)
+    boolean sees(ArcadeBody other) {
+        return (mask & other.categories) != 0;
     }
 
     /**
@@ -332,24 +393,45 @@ public final class ArcadeBody {
         return pushable;
     }
 
-    /** Sets whether the actors push this body; true also makes it block the actors ({@link #setBlocksActors}). */
+    /**
+     * Sets whether the actors push this body; true also adds {@code solid} to its categories, so that the actors
+     * see it.
+     */
     public ArcadeBody setPushable(boolean pushable) {
         this.pushable = pushable;
         if (pushable)
-            blocksActors = true;
+            categories |= CollisionCategories.SOLID_BIT;
         return this;
     }
 
     /**
      * Whether the body blocks the actors only from above: they go up through it, stand on it (carried when it moves)
-     * and {@link #dropThrough} it, like a one-way cell; whatever {@link #blocksActors}. False by default.
+     * and {@link #dropThrough} it, like a one-way cell; only the actors whose mask has one of its categories. False
+     * by default.
      */
     public boolean isOneWay() {
         return oneWay;
     }
 
+    /** Sets whether the body blocks from above only; true also adds {@code solid} to its categories. */
     public ArcadeBody setOneWay(boolean oneWay) {
         this.oneWay = oneWay;
+        if (oneWay)
+            categories |= CollisionCategories.SOLID_BIT;
+        return this;
+    }
+
+    /**
+     * Whether the body always goes through the one-way cells of the grid (a ghost, an enemy that ignores the
+     * platforms), as if it dropped through them at each step. False by default.
+     */
+    public boolean passesOneWayCells() {
+        return passesOneWayCells;
+    }
+
+    /** Sets whether the body always goes through the one-way cells of the grid; see {@link #passesOneWayCells()}. */
+    public ArcadeBody setPassesOneWayCells(boolean passes) {
+        this.passesOneWayCells = passes;
         return this;
     }
 
