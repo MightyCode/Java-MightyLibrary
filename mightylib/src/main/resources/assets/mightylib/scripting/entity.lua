@@ -11,6 +11,7 @@ local host = ...
 local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
     setmetatable, type, tostring
 local format, math_type, getinfo, intern, protect, guard = format, math_type, getinfo, intern, protect, guard
+local entity_handles, bridge_entities = entity_handles, bridge_entities
 
 local h_x, h_y, h_width, h_height = host.x, host.y, host.width, host.height
 local h_set_position, h_move_by = host.setPosition, host.moveBy
@@ -26,8 +27,9 @@ local INDEX_MASK = 0xFFFFFFFF
 -- The kinds of the values that cross to Java, with an integer, a number and a text
 local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK = 0, 1, 2, 3, 4, 5, 6, 7
 
--- Table -> handle, while the entity is in its world
-local handles = setmetatable({}, { __mode = "k" })
+-- Table -> handle, while the entity is in its world: the table of the prelude, read by the functions of the engine
+-- that take entities
+local handles = entity_handles
 -- Index of the handle -> table: the one table of each entity met
 local tables = {}
 -- The tables of the entities that left their world (an error names them when a script gives one)
@@ -63,6 +65,11 @@ local function entity_of(handle)
     tables[index] = found
     return found
 end
+
+-- The functions of the engine that take or return entities convert them with these
+bridge_entities(entity_of, function(value)
+    return retired[value] == true
+end)
 
 -- A value of a script as it crosses to Java: kind, integer, number, text; `level` is where an error points
 local function encode(value, what, level)

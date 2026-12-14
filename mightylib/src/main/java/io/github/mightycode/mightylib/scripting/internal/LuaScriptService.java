@@ -33,7 +33,9 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -105,6 +107,8 @@ public final class LuaScriptService implements IScriptService {
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
+    // What the other systems of the engine keep with this state (the scripts of the entities), by their class
+    private final Map<Class<?>, Object> attachments = new HashMap<>();
 
     // The level: the functions of Java running for Lua. Above 0, the stack is the one of the last of them
     private int hostDepth;
@@ -387,6 +391,26 @@ public final class LuaScriptService implements IScriptService {
         return new Ref(this, reference);
     }
 
+    /**
+     * What another system of the engine keeps with this state (the scripts of the entities, which convert the
+     * values {@link EScriptType#ENTITY}), {@code null} for none. Main thread.
+     */
+    public <T> T attachment(Class<T> type) {
+        return type.cast(attachments.get(type));
+    }
+
+    /**
+     * Keeps this value with the state, for {@link #attachment}: one per class.
+     *
+     * @throws IllegalStateException when the class already has one
+     */
+    public <T> void attach(Class<T> type, T value) {
+        checkThread();
+        Objects.requireNonNull(value, "value");
+        if (attachments.putIfAbsent(type, value) != null)
+            throw new IllegalStateException("The script service already keeps a " + type.getSimpleName());
+    }
+
     /** The message of the last call of a script that failed, {@code null} before any. */
     public String lastError() {
         return lastError;
@@ -662,6 +686,8 @@ public final class LuaScriptService implements IScriptService {
         final int callerLevel;
         // A function of a module of the registry, not one of the service for its prelude
         final boolean registered;
+        // The stack index of the argument out of a result ENTITIES, 0 for none
+        final int outIndex;
 
         Binding(HostFunction function, boolean behindLua, boolean registered) {
             this.registered = registered;
@@ -675,6 +701,12 @@ public final class LuaScriptService implements IScriptService {
             resultTypes = LuaBindings.Types(results);
             optionalResults = LuaBindings.Optional(results);
             callerLevel = behindLua ? 2 : 1;
+            int out = 0;
+            for (int index = 0; index < argumentTypes.length; ++index) {
+                if (argumentTypes[index] == EScriptType.ENTITIES)
+                    out = index + 1;
+            }
+            outIndex = out;
         }
     }
 
@@ -704,6 +736,7 @@ public final class LuaScriptService implements IScriptService {
         HostFrame frame = hostFrames.get(hostDepth - 1);
         frame.binding = binding;
         frame.given = 0;
+        frame.handlesPlace = -1;
         try {
             binding.body.call(frame);
             // A script the function called used up the budget: the one that called the function stops here, not at
@@ -759,7 +792,8 @@ public final class LuaScriptService implements IScriptService {
                         continue;
                     break;
                 default:
-                    // SYMBOL: the Lua function of the signature checked it and gave its integer
+                    // SYMBOL, ENTITY, ENTITIES: the Lua function of the signature (or the glue) checked it and gave
+                    // its integer, or the table out
                     continue;
             }
 
@@ -809,6 +843,7 @@ public final class LuaScriptService implements IScriptService {
     private static final byte RESULT_BOOLEAN = 3;
     private static final byte RESULT_TEXT = 4;
     private static final byte RESULT_VALUE = 5;
+    private static final byte RESULT_HANDLES = 6;
 
     // The call of a function of Java by a script, one per level: the arguments are read on the stack, the results
     // are kept here and pushed once the function returned (it may call scripts in between)
@@ -820,6 +855,11 @@ public final class LuaScriptService implements IScriptService {
         double[] numbers = new double[4];
         long[] integers = new long[4];
         String[] texts = new String[4];
+        // The handles of the result ENTITIES, written into the table out once the function returned
+        long[] handles = new long[16];
+        int handleCount;
+        // The place of the result ENTITIES being filled, -1 for none
+        int handlesPlace = -1;
 
         private Binding active() {
             if (binding == null)
@@ -905,6 +945,12 @@ public final class LuaScriptService implements IScriptService {
         }
 
         @Override
+        public long handle(int index) {
+            // The Lua function (or the glue) gave the handle of the entity; 0 for nil
+            return natives.lua_tointeger(state, argument(index, EScriptType.ENTITY, EScriptType.ENTITY));
+        }
+
+        @Override
         public int symbol(int index) {
             // The Lua function replaced the name by its integer; 0 for nil
             return (int) natives.lua_tointeger(state, argument(index, EScriptType.SYMBOL, EScriptType.SYMBOL));
@@ -980,6 +1026,39 @@ public final class LuaScriptService implements IScriptService {
         }
 
         @Override
+        public void resultHandle(long handle) {
+            if (handle == 0) {
+                resultNone();
+                return;
+            }
+
+            int place = next(EScriptType.ENTITY, EScriptType.ENTITY);
+            kinds[place] = RESULT_INTEGER;
+            integers[place] = handle;
+        }
+
+        @Override
+        public void resultHandles() {
+            int place = next(EScriptType.ENTITIES, EScriptType.ENTITIES);
+            kinds[place] = RESULT_HANDLES;
+            handleCount = 0;
+            handlesPlace = place;
+        }
+
+        @Override
+        public void addHandle(long handle) {
+            Binding called = active();
+            if (handlesPlace < 0 || handlesPlace != given - 1)
+                throw new IllegalStateException(called.name + " adds an entity without a result ENTITIES begun "
+                        + "just before (resultHandles)");
+            if (handle == 0)
+                throw new IllegalArgumentException(called.name + " adds the handle 0 to its result ENTITIES");
+            if (handleCount == handles.length)
+                handles = Arrays.copyOf(handles, handles.length * 2);
+            handles[handleCount++] = handle;
+        }
+
+        @Override
         public void resultNone() {
             kinds[next(null, null)] = RESULT_NONE;
         }
@@ -1028,6 +1107,15 @@ public final class LuaScriptService implements IScriptService {
                         break;
                     case RESULT_VALUE:
                         natives.luaJ_rawgeti(state, registry, (int) integers[place]);
+                        break;
+                    case RESULT_HANDLES:
+                        // The handles into the table out (the Lua function of the signature empties what follows
+                        // and makes the tables), then their count
+                        for (int handle = 0; handle < handleCount; ++handle) {
+                            natives.lua_pushinteger(state, handles[handle]);
+                            natives.lua_rawseti(state, called.outIndex, handle + 1);
+                        }
+                        natives.lua_pushinteger(state, handleCount);
                         break;
                     default:
                         natives.lua_pushnil(state);

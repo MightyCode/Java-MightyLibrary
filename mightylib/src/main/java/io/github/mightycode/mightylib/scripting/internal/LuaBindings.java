@@ -7,13 +7,14 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import java.util.List;
 
 /**
- * The Lua side of a function of Java that takes names (SYMBOL): a Lua function written from the signature, that
- * replaces each name by its integer before it calls the function of Java.
+ * The Lua side of a function of Java that takes names (SYMBOL) or entities (ENTITY, ENTITIES): a Lua function
+ * written from the signature, that replaces each name by its integer and each entity by its handle before it calls
+ * the function of Java, and each handle the function returns by the table of its entity.
  *
- * Only the names are handled in Lua: the integer of a name already met is one read of a Lua table, where Java would
- * read the string through JNI (a new String) and look it up. The other types are checked in Java, one JNI call per
- * argument: measured cheaper than a call of math.type or type from Lua (ScriptCallBenchTest). A function without
- * name has no Lua function at all: the scripts call the function of Java directly.
+ * Only these are handled in Lua: the integer of a name already met (the handle of an entity) is one read of a Lua
+ * table, where Java would read the string through JNI (a new String) and look it up. The other types are checked in
+ * Java, one JNI call per argument: measured cheaper than a call of math.type or type from Lua (ScriptCallBenchTest).
+ * A function without them has no Lua function at all: the scripts call the function of Java directly.
  */
 final class LuaBindings {
     private LuaBindings() {}
@@ -21,45 +22,102 @@ final class LuaBindings {
     /**
      * The source of a chunk that receives the function of Java and the helpers of the prelude (kernel.bind) and
      * returns the function the scripts call, which gives the function of Java one value per declared argument (nil
-     * for an optional one left out). Null for a function that takes no name.
+     * for an optional one left out). Null for a function that converts nothing.
      */
     static String WrapperSource(HostFunction function) {
         List<ScriptSignature.Parameter> arguments = function.signature().arguments();
-        boolean names = false;
+        List<ScriptSignature.Parameter> results = function.signature().results();
+        boolean convertsArguments = false;
         for (ScriptSignature.Parameter parameter : arguments)
-            names |= parameter.type() == EScriptType.SYMBOL;
-        if (!names)
+            convertsArguments |= Converted(parameter.type());
+        boolean convertsResults = false;
+        for (ScriptSignature.Parameter parameter : results)
+            convertsResults |= Converted(parameter.type());
+        if (!convertsArguments && !convertsResults)
             return null;
 
-        StringBuilder source = new StringBuilder(256);
-        source.append("local fn, symbols, symbol = ...\n");
+        String quoted = "\"" + function.qualifiedName() + "\"";
+        StringBuilder source = new StringBuilder(512);
+        source.append("local fn, symbols, symbol, kit = ...\n");
+        source.append("local handles, entity, entity_result, out_table, entity_results = kit.handles, kit.entity, ")
+                .append("kit.entity_result, kit.out_table, kit.entity_results\n");
         source.append("return function(");
         for (int index = 1; index <= arguments.size(); ++index)
             source.append(index > 1 ? ", a" : "a").append(index);
-        source.append(")\nreturn fn(");
+        source.append(")\n");
+
+        // The table out of a result ENTITIES: the one the script gives, else a new one
+        for (int index = 1; index <= arguments.size(); ++index) {
+            if (arguments.get(index - 1).type() == EScriptType.ENTITIES)
+                source.append("local out = out_table(").append(quoted).append(", ").append(index).append(", a")
+                        .append(index).append(")\n");
+        }
+
+        if (convertsResults) {
+            source.append("local ");
+            for (int index = 1; index <= results.size(); ++index)
+                source.append(index > 1 ? ", r" : "r").append(index);
+            source.append(" = fn(");
+        } else {
+            source.append("return fn(");
+        }
 
         for (int index = 1; index <= arguments.size(); ++index) {
             ScriptSignature.Parameter parameter = arguments.get(index - 1);
             String value = "a" + index;
             if (index > 1)
                 source.append(", ");
-            if (parameter.type() != EScriptType.SYMBOL) {
-                source.append(value);
-                continue;
+            String known;
+            switch (parameter.type()) {
+                case SYMBOL:
+                    // The integer of a name already met is one read of a table; the first meet asks Java, and what
+                    // is not a string is refused there
+                    known = "symbols[" + value + "] or symbol(" + quoted + ", " + index + ", \"" + parameter.name()
+                            + "\", \"" + Expected(parameter) + "\", " + value + ")";
+                    break;
+                case ENTITY:
+                    // The handle of an entity is one read of a table; what is not the table of an entity in its
+                    // world is refused by the helper
+                    known = "handles[" + value + "] or entity(" + quoted + ", " + index + ", \"" + parameter.name()
+                            + "\", \"" + Expected(parameter) + "\", " + value + ")";
+                    break;
+                case ENTITIES:
+                    source.append("out");
+                    continue;
+                default:
+                    source.append(value);
+                    continue;
             }
-
-            // The integer of a name already met is one read of a table; the first meet asks Java, and what is not
-            // a string is refused there
-            String known = "symbols[" + value + "] or symbol(\"" + function.qualifiedName() + "\", " + index + ", \""
-                    + parameter.name() + "\", \"" + Expected(parameter) + "\", " + value + ")";
             if (parameter.optional())
                 source.append(value).append(" ~= nil and (").append(known).append(") or nil");
             else
                 source.append(known);
         }
+        source.append(")\n");
 
-        source.append(")\nend\n");
+        if (convertsResults) {
+            source.append("return ");
+            for (int index = 1; index <= results.size(); ++index) {
+                String value = "r" + index;
+                if (index > 1)
+                    source.append(", ");
+                EScriptType type = results.get(index - 1).type();
+                if (type == EScriptType.ENTITY)
+                    source.append("entity_result(").append(value).append(')');
+                else if (type == EScriptType.ENTITIES)
+                    source.append("entity_results(out, ").append(value).append(')');
+                else
+                    source.append(value);
+            }
+            source.append('\n');
+        }
+        source.append("end\n");
         return source.toString();
+    }
+
+    // A type converted by the Lua function of the signature
+    private static boolean Converted(EScriptType type) {
+        return type == EScriptType.SYMBOL || type == EScriptType.ENTITY || type == EScriptType.ENTITIES;
     }
 
     // What the message of a refused argument says it should be

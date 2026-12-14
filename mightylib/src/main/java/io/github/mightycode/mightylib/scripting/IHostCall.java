@@ -43,6 +43,12 @@ public interface IHostCall {
     /** An argument {@link EScriptType#SYMBOL}, as the integer of its name ({@link IScriptService#symbol}); 0 when left out. */
     int symbol(int index);
 
+    /**
+     * An argument {@link EScriptType#ENTITY}, as the handle of its entity (the system of the entities reads the
+     * entity of a handle); 0 when left out.
+     */
+    long handle(int index);
+
     /** The next result, {@link EScriptType#NUMBER}. The results are given in the order of the signature. */
     void result(double value);
 
@@ -57,6 +63,24 @@ public interface IHostCall {
 
     /** The next result, {@link EScriptType#SYMBOL}: the script receives the name of this integer. */
     void resultSymbol(int symbol);
+
+    /**
+     * The next result, {@link EScriptType#ENTITY}: the script receives the table of the entity of this handle; 0
+     * gives {@code nil}, for an optional result only.
+     */
+    void resultHandle(long handle);
+
+    /**
+     * Begins the next result, {@link EScriptType#ENTITIES}, empty: each {@link #addHandle} adds one entity to it, in
+     * order. The script receives its table {@code out}, or a new one.
+     */
+    void resultHandles();
+
+    /**
+     * Adds the entity of this handle (never 0) to the result {@link EScriptType#ENTITIES} begun by
+     * {@link #resultHandles}, before the next result is given. Allocates nothing once the buffer of the call grew.
+     */
+    void addHandle(long handle);
 
     /** The next result left out ({@code nil}): an optional result only. */
     void resultNone();

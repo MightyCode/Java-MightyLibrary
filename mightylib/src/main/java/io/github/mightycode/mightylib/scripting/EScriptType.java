@@ -21,7 +21,19 @@ public enum EScriptType {
      * A name among a small set (a clip, a sound, a signal): a string in the script, an {@code int} in Java
      * ({@link IScriptService#symbol}), the same for the same name. Passing it allocates nothing.
      */
-    SYMBOL("string");
+    SYMBOL("string"),
+    /**
+     * An entity of a world: its table in the script, an integer handle in Java ({@link IHostCall#handle},
+     * {@link IHostCall#resultHandle}), the same for the same entity while it is in its world. The system of the
+     * entities converts it and reads the entity of a handle; {@code nil} is accepted for an optional argument only.
+     */
+    ENTITY("entity"),
+    /**
+     * Entities, a result only: a sequence of tables of entities in the script, in the order Java gives them
+     * ({@link IHostCall#resultHandles}). A function that returns them takes one more argument, optional and last,
+     * {@code out}: a table the script keeps, emptied then filled, so that a call at each tick makes no table.
+     */
+    ENTITIES("entities");
 
     private final String label;
 

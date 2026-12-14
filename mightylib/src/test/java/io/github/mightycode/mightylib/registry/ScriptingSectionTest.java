@@ -201,4 +201,26 @@ class ScriptingSectionTest {
         assertTrue(PLAY.results().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> signature.arguments().clear());
     }
+
+    @Test
+    void aResultEntitiesAddsItsTableOutLast() {
+        ScriptSignature found = NOTHING.argument("script", EScriptType.SYMBOL)
+                .returns("found", EScriptType.ENTITIES);
+        assertEquals("(script: string, out?: entities) -> found: entities", found.toString());
+        assertEquals(ScriptSignature.OUT, found.arguments().get(1).name());
+        assertEquals("(carrier: entity, other?: entity) -> was?: entity", NOTHING
+                .argument("carrier", EScriptType.ENTITY).optional("other", EScriptType.ENTITY)
+                .returnsOptional("was", EScriptType.ENTITY).toString());
+
+        // A result only, one at most, always given; the arguments before it
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.argument("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.optional("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> found.returns("more", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.returnsOptional("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> found.optional("x", EScriptType.NUMBER));
+        // out is taken by the result
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.optional("out", EScriptType.NUMBER)
+                .returns("found", EScriptType.ENTITIES));
+        assertEquals(EScriptType.NUMBER, found.returns("count", EScriptType.NUMBER).results().get(1).type());
+    }
 }

@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -100,7 +101,11 @@ final class EntityScripts {
      */
     EntityScripts(LuaScriptService service, byte[] glueSource) {
         this.service = Objects.requireNonNull(service, "service");
+        // One per state: the glue fills the table of the handles the functions of the registry read
+        if (service.attachment(EntityScripts.class) != null)
+            throw new IllegalStateException("The script service already has the scripts of its entities");
         glue = service.loadGlue(GLUE_FILE, glueSource, hostFunctions());
+        service.attach(EntityScripts.class, this);
         typeFunction = required("type");
         propsFunction = required("props");
         propFunction = required("prop");
@@ -121,6 +126,44 @@ final class EntityScripts {
 
     LuaScriptService service() {
         return service;
+    }
+
+    /**
+     * The scripts of the entities of the service of this call, made for the engine of the thread when it is the
+     * engine of this service; {@code null} when no entity can be met there.
+     */
+    static EntityScripts Of(IHostCall call) {
+        IScriptService service = call.service();
+        if (!(service instanceof LuaScriptService))
+            return null;
+        EntityScripts scripts = ((LuaScriptService) service).attachment(EntityScripts.class);
+        if (scripts != null)
+            return scripts;
+        Engine engine = Engine.currentOrNull();
+        if (engine == null || !engine.hasService(EngineServices.SCRIPTING) || engine.scripting() != service)
+            return null;
+        return of(engine);
+    }
+
+    // The entities whose scripts run, the innermost last: a callback, or a call of the game
+
+    private Entity[] callers = new Entity[8];
+    private int callerCount;
+
+    /** A callback or a call of the game of a script of this entity begins: {@link #leave()} in a finally. */
+    void enter(Entity entity) {
+        if (callerCount == callers.length)
+            callers = Arrays.copyOf(callers, callerCount * 2);
+        callers[callerCount++] = entity;
+    }
+
+    void leave() {
+        callers[--callerCount] = null;
+    }
+
+    /** The entity whose script runs the innermost, {@code null} outside of a call of an entity. */
+    Entity caller() {
+        return callerCount == 0 ? null : callers[callerCount - 1];
     }
 
     // Handles
@@ -462,11 +505,11 @@ final class EntityScripts {
                         throw new ScriptException("removeForGood: the entity has no map id");
                     entity.removeForGood();
                 });
-        add(functions, "attachTo", withHandle("Carried by another entity").argument("carrier", EScriptType.INTEGER)
+        add(functions, "attachTo", withHandle("Carried by another entity").argument("carrier", EScriptType.ENTITY)
                         .argument("offsetX", EScriptType.NUMBER).argument("offsetY", EScriptType.NUMBER),
                 call -> {
                     Entity entity = entityOf(call);
-                    Entity carrier = handles.get(call.integer(1));
+                    Entity carrier = handles.get(call.handle(1));
                     if (carrier == null)
                         throw new ScriptException("attachTo: the carrier is removed");
                     try {
