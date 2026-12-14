@@ -265,6 +265,9 @@ public final class EntityWorld {
             case Entity.PENDING_ADD:
                 pendingAdds.remove(entity);
                 signals.left(entity);
+                // A table a script made for it before it entered dies (EntityScripts.release)
+                if (entity.scripts() != null)
+                    entity.scripts().release(entity);
                 entity.setWorld(null);
                 entity.setPlace(Entity.FREE);
                 return true;

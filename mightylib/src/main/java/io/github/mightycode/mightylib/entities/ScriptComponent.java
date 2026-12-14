@@ -54,6 +54,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
+    // How loud the last refusal of resolve is
+    private int resolveLog;
 
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
     private GameCall gameCall;
@@ -249,45 +251,66 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     // Hooks
 
-    @Override
-    protected void onAdded(Entity entity) {
-        disabled = false;
-        failure = null;
-        // Entity "lever" map#3 (the type of the entity first)
+    /**
+     * Before its entity enters its world (an entity a script creates, added during a pass): the table of the entity
+     * made now, so that the script that creates it writes its fields before its init. Its methods that need the world
+     * are refused until it enters ({@link EntityScripts}); removed before it enters, the table dies.
+     *
+     * @return null, or why the script cannot run (nothing made, nothing logged)
+     */
+    String reserve() {
+        Entity entity = entity();
+        if (entity == null || entity.world() == null || entity.place() != Entity.PENDING_ADD || self != null)
+            throw new IllegalStateException("The table of an entity is made between its addition and its entry, "
+                    + "once");
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
+        String refused = resolve(entity);
+        if (refused != null) {
+            forget();
+            return refused;
+        }
+        return null;
+    }
 
+    // The entity left before it entered its world: its table made by reserve dies with it (EntityScripts.release)
+    void forget() {
+        if (self != null) {
+            self.release();
+            self = null;
+        }
+        if (counted) {
+            --type.entities;
+            counted = false;
+        }
+    }
+
+    // The scripts, the script, its type and the table of the entity: null, or why the script cannot run
+    // (resolveLog: how loud)
+    private String resolve(Entity entity) {
         EntityWorld world = entity.world();
         ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
         scripts = source.scripts();
-        if (scripts == null) {
-            disable(source.unavailable(), LOG_WARN);
-            return;
-        }
+        resolveLog = LOG_WARN;
+        if (scripts == null)
+            return source.unavailable();
         service = scripts.service();
         ScriptData data = source.data(script);
-        if (data == null) {
-            disable("no script " + ScriptData.PathOf(script), LOG_WARN);
-            return;
-        }
-        if (data.hasFailed()) {
-            disable(data.path() + ": the script failed to load (see the warning of the resources)", LOG_WARN);
-            return;
-        }
-        if (!data.isLoaded()) {
-            disable(data.path() + ": the script is not loaded (a script of a map object is loaded with its map; "
-                    + "load the others before)", LOG_WARN);
-            return;
-        }
+        if (data == null)
+            return "no script " + ScriptData.PathOf(script);
+        if (data.hasFailed())
+            return data.path() + ": the script failed to load (see the warning of the resources)";
+        if (!data.isLoaded())
+            return data.path() + ": the script is not loaded (a script of a map object is loaded with its map; "
+                    + "load the others before)";
 
         type = scripts.typeOf(data);
         gameFunctions.clear();
         ++type.entities;
         counted = true;
-        if (type.failure != null) {
-            disable(type.failure, LOG_ERROR);
-            return;
-        }
+        resolveLog = LOG_ERROR;
+        if (type.failure != null)
+            return type.failure;
 
         IScriptRef values = scripts.props();
         try {
@@ -296,9 +319,25 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         } finally {
             values.release();
         }
+        resolveLog = LOG_NONE;
+        return self == null ? FirstLine(service.lastError()) : null;
+    }
+
+    @Override
+    protected void onAdded(Entity entity) {
+        disabled = false;
+        failure = null;
+        // Entity "lever" map#3 (the type of the entity first)
+        context = entity + ", script " + script;
+        failureContext = context + " (disabled)";
+
+        // Made before by reserve: the fields the creator wrote are kept
         if (self == null) {
-            disable(FirstLine(service.lastError()), LOG_NONE);
-            return;
+            String refused = resolve(entity);
+            if (refused != null) {
+                disable(refused, resolveLog);
+                return;
+            }
         }
         // The components the script declares, once made: kept on the entity when it leaves its world and comes back
         if (type.declares && !declared) {
