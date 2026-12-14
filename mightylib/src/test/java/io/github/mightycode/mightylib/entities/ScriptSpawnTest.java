@@ -203,6 +203,19 @@ class ScriptSpawnTest {
         assertEquals(3, world.size(), "only the two of the update of the spawner");
     }
 
+    // The scripts of the folder scripted, one of them broken
+    @Test
+    void aScriptThatFailedToLoadIsRefused() throws InterruptedException {
+        try (ScriptedWorldFixture scripted = new ScriptedWorldFixture("scripted",
+                registry -> EngineScriptModules.Register(registry.scripting(), () -> null, null, () -> null))) {
+            Entity caller = scripted.scripted("test/spawnsbroken", 0, 0, 8, 8, MapProperties.EMPTY);
+            assertFalse(scripted.call(caller, "run").invoke());
+            assertTrue(scripted.errors().contains("spawnsbroken.lua:5: spawn: the script 'broken/syntax' failed to "
+                    + "load"), scripted.errors());
+            assertEquals(1, scripted.world.size());
+        }
+    }
+
     @Test
     void anEffectOfAnUnknownSetIsRefusedBeforeAnythingIsMade() {
         Entity effecter = fixture.scripted("spawn/effecter", 0, 0, 8, 8, MapProperties.EMPTY);
