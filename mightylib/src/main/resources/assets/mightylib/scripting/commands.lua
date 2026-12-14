@@ -12,6 +12,8 @@ local TYPES = { int = true, number = true, bool = true, word = true, text = true
 local LEVELS = { user = true, cheat = true, dev = true }
 local FIELDS = { name = "string", level = "string", description = "string", args = "table", sub = "table",
     run = "function" }
+-- A sub-command takes the name of its key and the level of its command
+local SUB_FIELDS = { description = "string", args = "table", sub = "table", run = "function" }
 local ARGUMENT_FIELDS = { optional = "boolean", description = "string", choices = "table" }
 
 -- The functions run of the commands: command -> node -> function
@@ -40,8 +42,8 @@ local function check_fields(what, declaration, fields)
 end
 
 -- The arguments and the sub-commands of a level of the declaration, under the node of Java given
-local function build(command, node, declaration, what)
-    check_fields(what, declaration, FIELDS)
+local function build(command, node, declaration, what, fields)
+    check_fields(what, declaration, fields)
     local current = node
     local seen_optional = false
     for index, argument in ipairs(declaration.args or {}) do
@@ -86,7 +88,7 @@ local function build(command, node, declaration, what)
             fail(format("%s.sub.%s: a table expected, got %s", what, name, type(sub)))
         end
         local child = h_literal(command, node, name, sub.description or name)
-        build(command, child, sub, what .. ".sub." .. name)
+        build(command, child, sub, what .. ".sub." .. name, SUB_FIELDS)
     end
     if declaration.run == nil and #names == 0 then
         fail(format("%s: a function run or sub-commands expected", what))
@@ -118,7 +120,7 @@ implement("declare", function(declaration)
     local command, root = h_command(info.short_src, info.currentline, declaration.name, level,
         declaration.description)
     runs[command] = {}
-    build(command, root, declaration, declaration.name)
+    build(command, root, declaration, declaration.name, FIELDS)
     h_register(command)
 end)
 

@@ -235,11 +235,16 @@ class ScriptCommandsTest {
                 + "run = function() end }\nreturn {}");
         write("demo/bad", "commands.declare { name = \"bad\", description = \"Bad\", args = { { \"n\", \"float\" } }, "
                 + "run = function() end }\nreturn {}");
+        write("demo/leveled", "commands.declare { name = \"leveled\", description = \"Leveled\", sub = { "
+                + "on = { level = \"cheat\", run = function() end } } }\nreturn {}");
         start();
 
         String all = warnings();
         assertTrue(all.contains(".lua:1: commands.declare: demo:take: A command ->demo:take<- already exists"), all);
         assertTrue(all.contains("scripts/demo/bad.lua:1: commands.declare: bad.args[1]: unknown type 'float'"), all);
+        assertTrue(all.contains("scripts/demo/leveled.lua:1: commands.declare: leveled.sub.on.level: unknown field"),
+                all);
+        assertNull(commands.findCommand("leveled"), "a sub-command takes the level of its command");
         assertNotNull(commands.findCommand("take"), "the first one stays");
     }
 
