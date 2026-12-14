@@ -100,7 +100,7 @@ public final class KnightAnimations {
     // of the frames to its entity
     static final class Knight extends Entity {
         private final Vector4f sword = new Vector4f();
-        private final List<Entity> struck = new ArrayList<>();
+        private final List<IHurtable> struck = new ArrayList<>();
 
         @Override
         protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
@@ -109,13 +109,16 @@ public final class KnightAnimations {
                 hurtEnemiesIn(sword.x, sword.y, sword.z, sword.w);
         }
 
-        private void hurtEnemiesIn(float x, float y, float width, float height) {
-            // The entities in the box, in a list kept (nothing allocated); the game hurts those that are enemies
-            for (Entity entity : world().findIn(x, y, width, height, struck)) {
-                if (entity != this)
-                    entity.state().setBool("hurt", true);
-            }
+        void hurtEnemiesIn(float x, float y, float width, float height) {
+            // The entities of the game that can be hurt in the box, in a list kept (nothing allocated)
+            for (IHurtable target : world().findIn(IHurtable.class, x, y, width, height, struck))
+                target.hurt();
         }
+    }
+
+    // What the sword hurts: an interface of the game, implemented by its enemies
+    interface IHurtable {
+        void hurt();
     }
     // @end
 }

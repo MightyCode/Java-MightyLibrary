@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibmanual;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.test.MightyTest;
@@ -51,6 +53,36 @@ class KnightAnimationsTest {
                 int end = heard.indexOf("attack end");
                 assertTrue(0 <= swing && swing < hit && hit < end, heard.toString());
             });
+        }
+    }
+
+    // The sword hurts the entities of the box that can be hurt, code-made ones (no identifier) included, and only them
+    @Test
+    void theSwordHurtsWhatCanBeHurtInItsBox() {
+        EntityWorld world = new EntityWorld();
+        KnightAnimations.Knight knight = new KnightAnimations.Knight();
+        knight.setBox(0, 0, 2, 2);
+        Enemy near = new Enemy();
+        near.setBox(3, 0, 1, 1);
+        Enemy far = new Enemy();
+        far.setBox(10, 0, 1, 1);
+        Entity crate = new Entity().setBox(3, 0, 1, 1);
+        world.add(knight);
+        world.add(near);
+        world.add(far);
+        world.add(crate);
+
+        knight.hurtEnemiesIn(2, 0, 2, 2);
+        assertEquals(1, near.hurts);
+        assertEquals(0, far.hurts);
+    }
+
+    private static final class Enemy extends Entity implements KnightAnimations.IHurtable {
+        int hurts;
+
+        @Override
+        public void hurt() {
+            ++hurts;
         }
     }
 }
