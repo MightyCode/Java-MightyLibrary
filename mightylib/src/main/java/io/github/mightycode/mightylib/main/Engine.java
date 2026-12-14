@@ -758,6 +758,7 @@ public final class Engine implements IView {
         resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),
                 resourceSources, registrations.loaders(), registrations.readers());
         resources.setStrict(isStrictResources());
+        resources.setMapResourceProperties(registrations.mapResources());
         if (isStrictResources())
             Logger.Info(Logger.CATEGORY_RESOURCES, "Strict resources: a resource that fails stops the program");
 
