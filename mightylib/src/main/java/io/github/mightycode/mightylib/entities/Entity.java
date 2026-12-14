@@ -76,7 +76,7 @@ public class Entity {
     private boolean addedHookCalled;
     // Its awake phase began in its world: a component added from now on is awoken at once
     private boolean awake;
-    // Its handle for the scripts of its engine (EntityHandles), 0 for none; the scripts that gave it, null for none
+    // Its handle for the scripts of its engine (ScriptHandles), 0 for none; the scripts that gave it, null for none
     private long scriptHandle;
     private EntityScripts scripts;
     // Order of the addition in its world: the order of the update and of the draws of equal layer and depth

@@ -2,8 +2,10 @@ package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityCallback;
+import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityMethod;
 import io.github.mightycode.mightylib.entities.EntityScriptApi;
+import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
@@ -259,6 +261,44 @@ class ScriptingSectionTest {
                         ScriptSignature.of("Gives").argument("what", EScriptType.VALUE), call -> {})))));
         assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
                 registry -> registry.scripting().entityMethod(Player.class, "end", NOTHING, (player, call) -> {})))));
+    }
+
+    static class Counter extends EntityComponent {}
+
+    @Test
+    void componentsOfEveryPluginWithTheirFunctions() {
+        Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> registry
+                        .scripting().component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {})
+                        .function("add", NOTHING, (c, call) -> {})),
+                List.of(plugin("game", registry -> registry.scripting()
+                        .replaceComponentFunction("counter", "add", NOTHING, (c, call) -> {}))));
+        ScriptedComponent counter = registrations.entityScripting().components().get(0);
+        assertEquals("counter", counter.name());
+        assertEquals(Counter.class, counter.type());
+        assertEquals(List.of("get", "add"), counter.functions().stream().map(ScriptedComponent.Function::name)
+                .collect(Collectors.toList()));
+        assertEquals("game", counter.functions().get(1).plugin());
+
+        IPlugin engine = plugin(Identifier.ENGINE_NAMESPACE, registry -> registry.scripting()
+                .component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {}));
+        // One name, one class; no method nor callback of the name
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(Counter.class, "tally")))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(EntityComponent.class, "counter")))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Entity.class, "counter", NOTHING, (e, call) -> {})))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("counter", NOTHING)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(Counter.class, "counter")
+                        .function("get", NOTHING, (c, call) -> {})))));
+        // The same plugin adds to its component in another call
+        ScriptedComponent twice = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> {
+            registry.scripting().component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {});
+            registry.scripting().component(Counter.class, "counter").function("add", NOTHING, (c, call) -> {});
+        }), List.of()).entityScripting().components().get(0);
+        assertEquals(2, twice.functions().size());
     }
 
     @Test

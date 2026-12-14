@@ -3,14 +3,47 @@ package io.github.mightycode.mightylib.entities;
 import java.util.Arrays;
 
 /**
- * The handles of the entities the scripts of one engine reach: an index in the low 32 bits and a generation above
- * (never 0), so that a handle kept by a script after its entity left is refused. Finding the entity of a handle reads
- * two arrays; an index is reused once released, with the next generation. Main thread of the engine.
+ * The handles of the entities (or of the components) the scripts of one engine reach: an index in the low 32 bits
+ * and a generation above (never 0), so that a handle kept by a script after its entity left is refused. Finding the
+ * entity of a handle reads two arrays; an index is reused once released, with the next generation. The handle of an
+ * object is kept by the object itself. Main thread of the engine.
  */
-final class EntityHandles {
+final class ScriptHandles<T> {
     private static final long INDEX_MASK = 0xFFFFFFFFL;
 
-    private Entity[] entities = new Entity[64];
+    // Where an object keeps its handle
+    interface IKeeper<T> {
+        long handleOf(T value);
+
+        void setHandle(T value, long handle);
+    }
+
+    private static final IKeeper<Entity> ENTITIES = new IKeeper<>() {
+        @Override
+        public long handleOf(Entity value) {
+            return value.scriptHandle();
+        }
+
+        @Override
+        public void setHandle(Entity value, long handle) {
+            value.setScriptHandle(handle);
+        }
+    };
+
+    private static final IKeeper<EntityComponent> COMPONENTS = new IKeeper<>() {
+        @Override
+        public long handleOf(EntityComponent value) {
+            return value.scriptHandle();
+        }
+
+        @Override
+        public void setHandle(EntityComponent value, long handle) {
+            value.setScriptHandle(handle);
+        }
+    };
+
+    private final IKeeper<T> keeper;
+    private Object[] entities = new Object[64];
     private int[] generations = new int[64];
     private int[] free = new int[64];
     private int freeCount;
@@ -18,9 +51,21 @@ final class EntityHandles {
     private int used;
     private int live;
 
+    private ScriptHandles(IKeeper<T> keeper) {
+        this.keeper = keeper;
+    }
+
+    static ScriptHandles<Entity> Entities() {
+        return new ScriptHandles<>(ENTITIES);
+    }
+
+    static ScriptHandles<EntityComponent> Components() {
+        return new ScriptHandles<>(COMPONENTS);
+    }
+
     /** The handle of the entity, given at its first call (until {@link #release}). */
-    long handle(Entity entity) {
-        long handle = entity.scriptHandle();
+    long handle(T entity) {
+        long handle = keeper.handleOf(entity);
         if (handle != 0 && get(handle) == entity)
             return handle;
 
@@ -38,19 +83,20 @@ final class EntityHandles {
         entities[index] = entity;
         ++live;
         handle = ((long) generations[index] << 32) | index;
-        entity.setScriptHandle(handle);
+        keeper.setHandle(entity, handle);
         return handle;
     }
 
     /** The entity of a handle, {@code null} for one released (or never given). */
-    Entity get(long handle) {
+    @SuppressWarnings("unchecked")
+    T get(long handle) {
         long index = handle & INDEX_MASK;
         if (index >= used)
             return null;
         int at = (int) index;
         if (generations[at] != (int) (handle >>> 32))
             return null;
-        return entities[at];
+        return (T) entities[at];
     }
 
     /**
@@ -58,8 +104,8 @@ final class EntityHandles {
      *
      * @return the handle released, 0 when the entity had none
      */
-    long release(Entity entity) {
-        long handle = entity.scriptHandle();
+    long release(T entity) {
+        long handle = keeper.handleOf(entity);
         if (handle == 0 || get(handle) != entity)
             return 0;
         int index = (int) (handle & INDEX_MASK);
@@ -71,7 +117,7 @@ final class EntityHandles {
             free = Arrays.copyOf(free, freeCount * 2);
         free[freeCount++] = index;
         --live;
-        entity.setScriptHandle(0);
+        keeper.setHandle(entity, 0);
         return handle;
     }
 

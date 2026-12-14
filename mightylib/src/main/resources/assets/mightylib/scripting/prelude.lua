@@ -151,6 +151,9 @@ end
 -- is one read of this table
 local entity_handles = setmetatable({}, { __mode = "k" })
 local entity_bridge = {}
+-- The same for the sub-objects of the components (self.sprite): sub-table -> handle of its component
+local component_handles = setmetatable({}, { __mode = "k" })
+local component_bridge = {}
 
 -- What a script gave in place of an entity, refused at its line (this function, the function written from the
 -- signature, the script)
@@ -173,6 +176,18 @@ local function receiver(fname, value)
         error("entity removed", 3)
     end
     error(format("%s: self is not the table of an entity", fname), 3)
+end
+
+-- What a function of a component received as its sub-object, refused at the line of the script
+local function component_receiver(fname, value)
+    local removed = component_bridge.removed
+    if type(value) ~= "table" then
+        error(format("a function of a component is called with ':' (%s()), got %s", fname, type(value)), 3)
+    end
+    if removed ~= nil and removed(value) then
+        error("component removed", 3)
+    end
+    error(format("%s: self is not the sub-object of a component", fname), 3)
 end
 
 -- The table of the entity of a handle a function of the engine returns (nil: nil)
@@ -211,7 +226,8 @@ end
 -- What the functions written from the signatures receive besides the names
 local kit = {
     handles = entity_handles, entity = entity_arg, entity_result = entity_result, out_table = out_table,
-    entity_results = entity_results, receiver = receiver,
+    entity_results = entity_results, receiver = receiver, component_handles = component_handles,
+    component_receiver = component_receiver,
 }
 
 local modules = {}
@@ -312,6 +328,11 @@ function kernel.glue(source, name, host)
         bridge_entities = function(table_of, removed)
             entity_bridge.table = table_of
             entity_bridge.removed = removed
+        end,
+        -- The same for the sub-objects of the components: sub-table -> handle, and those whose component left
+        component_handles = component_handles,
+        bridge_components = function(removed)
+            component_bridge.removed = removed
         end,
     }
     local chunk, message = compile(source, name, "t", glue_env)

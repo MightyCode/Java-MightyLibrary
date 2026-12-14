@@ -10,16 +10,22 @@
 -- The methods of the registry (moveBy, a method of a game) are Lua functions of the script service, given by Java
 -- for each class of entity (fill_class): the methods of a table are those of the class of its entity. This file
 -- makes the methods that take any value (send, emit, publish), isAlive, props and saved.
+--
+-- A component of a class declared in the registry is a sub-object of the table (self.sprite): a small table made at
+-- the first read, kept for its entity, whose functions are given by Java for each declaration (fill_component);
+-- dead once its component leaves ("component removed").
 local host = ...
 
 local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
     setmetatable, type, tostring
 local format, math_type, getinfo, intern, protect, guard = format, math_type, getinfo, intern, protect, guard
 local entity_handles, bridge_entities = entity_handles, bridge_entities
+local component_handles, bridge_components = component_handles, bridge_components
 
 local h_send, h_emit, h_publish = host.send, host.emit, host.publish
 local h_link, h_saved_get, h_saved_set = host.link, host.savedGet, host.savedSet
 local h_class, h_fill_class = host.class, host.fillClass
+local h_component, h_fill_component = host.component, host.fillComponent
 
 local INDEX_MASK = 0xFFFFFFFF
 
@@ -67,6 +73,69 @@ local function methods_of(class)
     return found
 end
 
+-- The sub-objects of the components. The names a sub-object may have: those of the declared classes and those
+-- Java gives (EntityComponent.setScriptName)
+local COMPONENTS = {}
+-- Declaration id -> its functions, given by Java; and the metatable of its sub-objects
+local component_functions = {}
+local component_metas = {}
+-- Table of an entity -> name -> its sub-object; sub-object -> its entity and its name
+local components_by = setmetatable({}, { __mode = "k" })
+local owner_of = setmetatable({}, { __mode = "k" })
+local name_of_component = setmetatable({}, { __mode = "k" })
+-- Index of the handle of a component -> its sub-object
+local component_tables = {}
+local retired_components = setmetatable({}, { __mode = "k" })
+
+bridge_components(function(value)
+    return retired_components[value] == true
+end)
+
+local function read_only(_, key)
+    error(format("a sub-object of a component is read-only: '%s' cannot be set", tostring(key)), 2)
+end
+
+local function component_meta(declaration)
+    local meta = component_metas[declaration]
+    if meta == nil then
+        local functions = {}
+        component_functions[declaration] = functions
+        h_fill_component(declaration)
+        protect(functions)
+        meta = { __index = functions, __newindex = read_only, __metatable = false }
+        component_metas[declaration] = meta
+    end
+    return meta
+end
+
+-- The sub-object of the component of this name of an entity, made at the first read; nil for none
+local function component_of(self, key)
+    local kept = components_by[self]
+    local found = kept ~= nil and kept[key] or nil
+    if found ~= nil then
+        return found
+    end
+    local handle = handles[self]
+    if handle == nil then
+        return nil
+    end
+    local component, declaration = h_component(handle, intern(key))
+    if component == 0 then
+        return nil
+    end
+    found = protect(setmetatable({}, component_meta(declaration)))
+    component_handles[found] = component
+    component_tables[component & INDEX_MASK] = found
+    owner_of[found] = self
+    name_of_component[found] = key
+    if kept == nil then
+        kept = {}
+        components_by[self] = kept
+    end
+    kept[key] = found
+    return found
+end
+
 -- The metatable of a table of an entity without script, by class id
 local new_field
 local bare_metas = {}
@@ -74,7 +143,21 @@ local function bare_meta(handle)
     local class = h_class(handle)
     local meta = bare_metas[class]
     if meta == nil then
-        meta = { __index = methods_of(class), __newindex = new_field, __metatable = false }
+        local class_table = methods_of(class)
+        meta = {
+            __index = function(self, key)
+                local method = class_table[key]
+                if method ~= nil then
+                    return method
+                end
+                if COMPONENTS[key] ~= nil then
+                    return component_of(self, key)
+                end
+                return nil
+            end,
+            __newindex = new_field,
+            __metatable = false,
+        }
         bare_metas[class] = meta
     end
     return meta
@@ -189,6 +272,8 @@ protect(RESERVED)
 local function reserved_name(key)
     if RESERVED[key] == "method" then
         return format("a method of the entities (self:%s())", tostring(key))
+    elseif RESERVED[key] == "component" then
+        return format("a component (self.%s)", tostring(key))
     end
     return format("a field of the entities (self.%s)", tostring(key))
 end
@@ -288,6 +373,36 @@ function glue.reserve(name, kind)
     RESERVED[name] = kind
 end
 
+-- A name of a sub-object: declared (a key no script writes) or given by EntityComponent.setScriptName
+function glue.componentName(name, declared)
+    COMPONENTS[name] = true
+    if declared then
+        RESERVED[name] = "component"
+    end
+end
+
+-- One function of the sub-objects of a declaration, while Java fills it (component_meta)
+function glue.componentFunction(declaration, name, fn)
+    rawset(component_functions[declaration], name, fn)
+end
+
+-- The component left its entity or its world: its sub-object is dead, the next read of its name looks again
+function glue.releaseComponent(handle)
+    local index = handle & INDEX_MASK
+    local found = component_tables[index]
+    if found ~= nil and component_handles[found] == handle then
+        component_handles[found] = nil
+        component_tables[index] = nil
+        retired_components[found] = true
+        local owner = owner_of[found]
+        local kept = owner ~= nil and components_by[owner] or nil
+        local name = name_of_component[found]
+        if kept ~= nil and kept[name] == found then
+            kept[name] = nil
+        end
+    end
+end
+
 -- One method of the entities of a class, while Java fills it (methods_of)
 function glue.classMethod(class, name, method)
     rawset(class_methods[class], name, method)
@@ -361,7 +476,14 @@ local function meta_of(script_type, class)
         elseif key == "saved" then
             return saved_by[self]
         end
-        return prototype[key]
+        local value = prototype[key]
+        if value ~= nil then
+            return value
+        end
+        if COMPONENTS[key] ~= nil then
+            return component_of(self, key)
+        end
+        return nil
     end
     meta = { __index = index, __newindex = new_field, __metatable = false }
     script_type.metas[class] = meta

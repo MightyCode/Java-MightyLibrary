@@ -444,6 +444,9 @@ public final class EntityWorld {
     // once when its entity already is
     void attach(Entity entity, EntityComponent component) {
         component.setAttached(true);
+        // A name of its own: the scripts that already met the entity read it as a sub-object
+        if (component.scriptName() != null && entity.scripts() != null)
+            entity.scripts().knowComponentName(component.scriptName());
         try {
             component.onAdded(entity);
         } catch (RuntimeException e) {
@@ -460,6 +463,9 @@ public final class EntityWorld {
     }
 
     private static void detachComponent(Entity entity, EntityComponent component) {
+        // Its sub-object of the scripts is dead
+        if (component.scriptHandle() != 0 && entity.scripts() != null)
+            entity.scripts().releaseComponent(component);
         component.setAttached(false);
         component.setAwoken(false);
         try {

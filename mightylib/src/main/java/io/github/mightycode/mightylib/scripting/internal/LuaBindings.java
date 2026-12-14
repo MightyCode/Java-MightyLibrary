@@ -43,6 +43,9 @@ final class LuaBindings {
         source.append("local fn, symbols, symbol, kit = ...\n");
         source.append("local handles, entity, entity_result, out_table, entity_results, receiver = kit.handles, ")
                 .append("kit.entity, kit.entity_result, kit.out_table, kit.entity_results, kit.receiver\n");
+        if (function.isComponentMethod())
+            source.append("local component_handles, component_receiver = kit.component_handles, ")
+                    .append("kit.component_receiver\n");
         source.append("return function(");
         if (method)
             source.append(arguments.isEmpty() ? "self" : "self, ");
@@ -67,7 +70,10 @@ final class LuaBindings {
         }
 
         // The handle of self is one read of a table; a call with '.' or a table that is not an entity is refused
-        if (method)
+        if (function.isComponentMethod())
+            source.append("component_handles[self] or component_receiver(").append(quoted).append(", self)")
+                    .append(arguments.isEmpty() ? "" : ", ");
+        else if (method)
             source.append("handles[self] or receiver(").append(quoted).append(", self)")
                     .append(arguments.isEmpty() ? "" : ", ");
         for (int index = 1; index <= arguments.size(); ++index) {

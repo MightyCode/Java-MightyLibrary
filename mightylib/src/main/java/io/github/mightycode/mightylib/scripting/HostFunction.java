@@ -12,21 +12,22 @@ public final class HostFunction {
     private final ScriptSignature signature;
     private final IHostFunction body;
     private final String plugin;
-    private final boolean method;
+    // 0: a function of a module; 1: a method of the entities; 2: a function of a sub-object of a component
+    private final int receiver;
 
     /** @param plugin the namespace of the plugin that registered the function */
     public HostFunction(String module, String name, ScriptSignature signature, IHostFunction body, String plugin) {
-        this(module, name, signature, body, plugin, false);
+        this(module, name, signature, body, plugin, 0);
     }
 
     private HostFunction(String module, String name, ScriptSignature signature, IHostFunction body, String plugin,
-                         boolean method) {
+                         int receiver) {
         this.module = Objects.requireNonNull(module, "module");
         this.name = Objects.requireNonNull(name, "name");
         this.signature = Objects.requireNonNull(signature, "signature");
         this.body = Objects.requireNonNull(body, "body");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
-        this.method = method;
+        this.receiver = receiver;
     }
 
     /**
@@ -36,12 +37,30 @@ public final class HostFunction {
      * @param plugin the namespace of the plugin that registered the method
      */
     public static HostFunction Method(String name, ScriptSignature signature, IHostFunction body, String plugin) {
-        return new HostFunction("self", name, signature, body, plugin, true);
+        return new HostFunction("self", name, signature, body, plugin, 1);
     }
 
-    /** A method of the entities ({@link #Method}), not a function of a module. */
+    /**
+     * A function of the sub-object of a component ({@code self.sprite:setVisible(false)}): the script gives the
+     * sub-object first, a component the body reads by {@link IHostCall#receiver()}; the arguments of the signature
+     * come after it, read from 0.
+     *
+     * @param component the name of the sub-object ({@code sprite})
+     * @param plugin    the namespace of the plugin that registered the function
+     */
+    public static HostFunction ComponentMethod(String component, String name, ScriptSignature signature,
+                                               IHostFunction body, String plugin) {
+        return new HostFunction(component, name, signature, body, plugin, 2);
+    }
+
+    /** A method of the entities ({@link #Method}) or of a component ({@link #ComponentMethod}): self first. */
     public boolean isMethod() {
-        return method;
+        return receiver != 0;
+    }
+
+    /** A function of the sub-object of a component ({@link #ComponentMethod}). */
+    public boolean isComponentMethod() {
+        return receiver == 2;
     }
 
     public String module() {
@@ -52,9 +71,16 @@ public final class HostFunction {
         return name;
     }
 
-    /** {@code module.name}, or {@code self:name} for a method, as a script writes it. */
+    /**
+     * {@code module.name}, {@code self:name} for a method, {@code self.sprite:name} for a function of a component,
+     * as a script writes it.
+     */
     public String qualifiedName() {
-        return method ? "self:" + name : module + "." + name;
+        if (receiver == 1)
+            return "self:" + name;
+        if (receiver == 2)
+            return "self." + module + ":" + name;
+        return module + "." + name;
     }
 
     public ScriptSignature signature() {

@@ -128,7 +128,7 @@ class EntityScriptsTest {
 
     @Test
     void aHandleIsRefusedOnceReleasedAndItsIndexReused() {
-        EntityHandles handles = new EntityHandles();
+        ScriptHandles<Entity> handles = ScriptHandles.Entities();
         Entity a = new Entity("a");
         long handle = handles.handle(a);
         assertNotEquals(0, handle);
@@ -153,7 +153,7 @@ class EntityScriptsTest {
 
     @Test
     void manyHandlesGrowTheArrays() {
-        EntityHandles handles = new EntityHandles();
+        ScriptHandles<Entity> handles = ScriptHandles.Entities();
         Entity[] entities = new Entity[500];
         long[] given = new long[entities.length];
         for (int i = 0; i < entities.length; ++i) {

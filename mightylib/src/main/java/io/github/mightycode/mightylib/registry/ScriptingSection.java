@@ -2,8 +2,11 @@ package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityCallback;
+import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityMethod;
+import io.github.mightycode.mightylib.entities.IComponentFunction;
 import io.github.mightycode.mightylib.entities.IEntityMethod;
+import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
@@ -16,7 +19,8 @@ import java.util.regex.Pattern;
 /**
  * What a plugin gives to the scripts (EngineRegistry.scripting), as the engine does for its own: the functions of
  * Java by module ({@code sound.play(...)}), the methods of the entities by class ({@code self:takeStone()}) and the
- * callbacks a script of an entity may define ({@code onInteract}). A name is a name of the scripts, so no namespace:
+ * callbacks a script of an entity may define ({@code onInteract}), the components seen as sub-objects of {@code self}
+ * ({@code self.sprite:setVisible(false)}). A name is a name of the scripts, so no namespace:
  * two plugins cannot share one. Read once when the scripts start: nothing is registered afterwards.
  *
  * <pre>{@code
@@ -194,6 +198,7 @@ public final class ScriptingSection {
         if (callback != null)
             throw new IllegalStateException("The method " + method.name() + " of the entities of "
                     + registry.namespace() + " has the name of a callback of " + callback.plugin());
+        checkNoComponent(method.name(), "method");
         registrations.entityMethods.register(registry.namespace(), method.name(), method);
         return this;
     }
@@ -221,6 +226,7 @@ public final class ScriptingSection {
         if (method != null)
             throw new IllegalStateException("The callback " + name + " of " + registry.namespace()
                     + " has the name of a method of the entities of " + method.plugin());
+        checkNoComponent(name, "callback");
         if (registrations.entityCallbacks.get(name) == null
                 && registrations.entityCallbacks.values().size() >= MAX_CALLBACKS)
             throw new IllegalStateException("The callback " + name + " of " + registry.namespace() + " is one too "
@@ -239,6 +245,116 @@ public final class ScriptingSection {
         registrations.entityCallbacks.replace(registry.namespace(), name,
                 new EntityCallback(name, signature, registry.namespace()));
         return this;
+    }
+
+    private void checkNoComponent(String name, String kind) {
+        ScriptComponentEntry component = registrations.scriptComponents.get(name);
+        if (component != null)
+            throw new IllegalStateException("The " + kind + " " + name + " of " + registry.namespace() + " has the "
+                    + "name of the component " + name + " of " + component.plugin);
+    }
+
+    // Components
+
+    /** The functions of the sub-object of a class of component, as the plugin that declared it registers them. */
+    public final class Component<C extends EntityComponent> {
+        private final ScriptComponentEntry entry;
+
+        private Component(ScriptComponentEntry entry) {
+            this.entry = entry;
+        }
+
+        /**
+         * A function of the sub-object ({@code self.sprite:setVisible(false)}): its body receives the component,
+         * already of this class, and the call (the arguments after the sub-object).
+         *
+         * @param name a lower case letter, then letters, digits and '_'
+         * @throws IllegalArgumentException for a name that is refused, or a signature that takes {@code VALUE}
+         * @throws IllegalStateException    if the sub-object already has a function of this name
+         */
+        public Component<C> function(String name, ScriptSignature signature, IComponentFunction<? super C> body) {
+            registrations.checkOpen();
+            Objects.requireNonNull(body, "body");
+            CheckTypes(signature, "The function " + entry.name + ":" + name);
+            entry.functions.register(registry.namespace(), CheckName(name, "function"),
+                    new ScriptedComponent.Function(name, signature, body, registry.namespace()));
+            return this;
+        }
+    }
+
+    /**
+     * The components of this class and of its subclasses, seen by the scripts as the sub-object {@code self.<name>}
+     * ({@code nil} on an entity without one); created at the first call, the same plugin may call it again to add
+     * functions. A second component of the same name on an entity is not seen, unless it has its own
+     * ({@link EntityComponent#setScriptName}). No field of a script can have the name.
+     *
+     * @param name a lower case letter, then letters, digits and '_'
+     * @throws IllegalArgumentException for a name that is refused
+     * @throws IllegalStateException    if another plugin declared this name, or this class under another name, or a
+     *                                  method or a callback of the entities has it
+     */
+    public <C extends EntityComponent> Component<C> component(Class<C> type, String name) {
+        registrations.checkOpen();
+        Objects.requireNonNull(type, "type");
+        CheckName(name, "component");
+        ScriptComponentEntry existing = registrations.scriptComponents.get(name);
+        if (existing != null && existing.plugin.equals(registry.namespace()) && existing.type == type)
+            return new Component<>(existing);
+        for (ScriptComponentEntry other : registrations.scriptComponents.values()) {
+            if (other.type == type && !other.name.equals(name))
+                throw new IllegalStateException("The component " + type.getSimpleName() + " of "
+                        + registry.namespace() + " is already seen as " + other.name + " (" + other.plugin + ")");
+        }
+        checkNoMember(name);
+        ScriptComponentEntry entry = new ScriptComponentEntry(type, name, registry.namespace());
+        registrations.scriptComponents.register(registry.namespace(), name, entry);
+        return new Component<>(entry);
+    }
+
+    /**
+     * Replaces the sub-object of a previous plugin (the engine included) by a new one, empty, maybe of another
+     * class.
+     *
+     * @throws IllegalStateException if no component has this name
+     */
+    public <C extends EntityComponent> Component<C> replaceComponent(Class<C> type, String name) {
+        registrations.checkOpen();
+        Objects.requireNonNull(type, "type");
+        Objects.requireNonNull(name, "name");
+        ScriptComponentEntry entry = new ScriptComponentEntry(type, name, registry.namespace());
+        registrations.scriptComponents.replace(registry.namespace(), name, entry);
+        return new Component<>(entry);
+    }
+
+    /**
+     * Replaces one function of the sub-object of a previous plugin (the engine included); its body receives the
+     * component as the class of the sub-object.
+     *
+     * @throws IllegalStateException if no component or no function has this name
+     */
+    public ScriptingSection replaceComponentFunction(String component, String name, ScriptSignature signature,
+                                                     IComponentFunction<EntityComponent> body) {
+        registrations.checkOpen();
+        Objects.requireNonNull(body, "body");
+        ScriptComponentEntry entry = registrations.scriptComponents.get(component);
+        if (entry == null)
+            throw new IllegalStateException("The function " + component + ":" + name + " can't be replaced by "
+                    + registry.namespace() + ": no component " + component);
+        CheckTypes(signature, "The function " + component + ":" + name);
+        entry.functions.replace(registry.namespace(), name,
+                new ScriptedComponent.Function(name, signature, body, registry.namespace()));
+        return this;
+    }
+
+    private void checkNoMember(String name) {
+        EntityMethod method = registrations.entityMethods.get(name);
+        if (method != null)
+            throw new IllegalStateException("The component " + name + " of " + registry.namespace() + " has the "
+                    + "name of a method of the entities of " + method.plugin());
+        EntityCallback callback = registrations.entityCallbacks.get(name);
+        if (callback != null)
+            throw new IllegalStateException("The component " + name + " of " + registry.namespace() + " has the "
+                    + "name of a callback of " + callback.plugin());
     }
 
     // VALUE is declared by the callbacks and the glue of the engine only: a function of Java does not take it yet
