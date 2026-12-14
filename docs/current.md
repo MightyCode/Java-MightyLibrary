@@ -14,13 +14,13 @@ local T = tweaks.declare { cooldown = 0.3 }       -- once per script, read live 
 
 function Lever:init()                             -- links resolved, no signal sent from here
     self.on = self.props.Saved and self.saved.on or false   -- fields straight on self
-    self.sprite:show(self.on and "on" or "off")
+    self.animation:show(self.on and "on" or "off")
 end
 
 function Lever:toggle()
     if self.props.Kind == "once" and self.on then return end
     self.on = not self.on
-    self.sprite:play(self.on and "switch_on" or "switch_off")
+    self.animation:play(self.on and "switch_on" or "switch_off")
     sound.play("lever_click")
     self:send("Door", self.on and 1 or 0)
     if self.props.Saved then self.saved.on = self.on end
@@ -33,14 +33,11 @@ return Lever
 ```
 
 - **(U) Lua : API du moteur** : ce que les scripts peuvent faire agir, par l'API explicite.
-  - Base en place (`architecture.md`, « Scripts », tables d'entité) : les méthodes du moteur sur `self` viennent de la colle `entity.lua` (fonctions Java d'`EntityScripts`, poignée et noms internés) ; un sous-objet par composant (`self.sprite`, `self.body`) s'y ajoute comme `self.props` (mandataire construit à la création de la table) ; les rappels du jeu (`onInteract`) s'appellent déjà par `ScriptComponent.call(nom)` ; une entité passée à une fonction Java est une poignée (`EntityScripts.entity`) : le type d'argument « entité » des fonctions du registre s'appuie dessus.
-  - Règle de forme : ce qui agit sur l'entité est une méthode ou un sous-objet de `self`, par composant comme en Java (`self.sprite:play("run")`, `self.sprite:show`, `self.body:moveToward(x, y, d)` qui rend la position corrigée, `self.body:setSolid(false)` pour une porte ouverte) ; ce qui n'est pas l'entité est un module (`sound.play(name)`, `camera.shake`, `input`, `time`, `log`, `debug`, `entities.find`, `entities.spawn`). À décider : sous-objets par composant ou méthodes à plat (`self:playAnimation`).
-  - Animations : clips, fin d'un clip et événements d'une frame par un rappel (`onAnimationEvent(name)`), points et boîtes nommés de la frame.
-  - Création d'entités depuis un script (`entities.spawn`, position relative) et effet ponctuel : petite entité qui joue un clip une fois puis se retire seule (fumée de la porte, étincelle du levier).
-  - Collisions par nom (`"player"`, `"enemy"`, `"environment"`) : dépend des catégories de collision nommées de la physique arcade (`later.md`), à faire ici ou avant.
+  - Base en place (`architecture.md`, « Scripts ») : sous-objets des composants déclarés (`self.sprite`, `self.body`), méthodes d'entité par classe, rappels déclarés, types `ENTITY`/`ENTITIES`, modules `log`, `input`, `entities`, `sound`, `camera`, API générée (`lua api`, page du manuel, LuaLS). Ce qui reste suit la même forme : un sous-objet par composant, un module pour ce qui n'est pas l'entité.
+  - Animations : `self.animation` (`AnimationComponent` : `play`, `show`), fin d'un clip et événements d'une frame par un rappel (`onAnimationEvent(name)`), points et boîtes nommés de la frame.
+  - Création d'entités depuis un script (`entities.spawn`, position relative, avec le type d'argument `TABLE`/`VALUE` des fonctions Java) et effet ponctuel : petite entité qui joue un clip une fois puis se retire seule (fumée de la porte, étincelle du levier).
+  - Collisions par nom (`"player"`, `"enemy"`, `"environment"`) et `self.body:moveToward(x, y, d)` qui rend la position corrigée : dépend des catégories de collision nommées de la physique arcade (`later.md`), à faire ici ou avant.
   - Attentes : `self:after(seconds, "method")` par nom de méthode (retiré avec l'entité, compté en ticks). À décider : coroutines (`wait(1.0)`) pour les événements de salle ; la bibliothèque `coroutine` n'est pas ouverte aux scripts par le bac à sable, à ouvrir ici si elles sont retenues (budget d'instructions par reprise à décider).
-  - **Point d'injection du jeu** : les modules du jeu (`stone`, `room`, `player`, `secret` d'Historia) s'enregistrent par `registry.scripting()` ; restent, dans la même section, les méthodes d'entité (`self:takeStone()`) et les rappels du jeu (collision de noms refusée, `replace`, gel), et les types d'arguments qui manquent (poignée d'entité, table).
-  - Documentation de l'API **générée** depuis les fonctions enregistrées (nom, arguments typés, retours, description) : commande `lua api` et page du manuel.
   - Lumière déclarée par un script (`drawLight`, `light.add`) : avec l'éclairage 2D (`later.md`), pas ici.
 - **Lua : rechargement à chaud, valeurs réglables et commandes** : itérer sur un script sans relancer.
   - Unité à remplacer : le type d'un script (`EntityScripts.ScriptType`, métatable et rappels, déjà refait quand la version de `ScriptData` change, mais seulement pour les entités créées après) ; reste à rebrancher la métatable des tables vivantes. Aujourd'hui, `reload ScriptData` d'un script d'entité libère les fonctions de l'ancien type : les entités vivantes se désactivent à leur rappel suivant (« A released script function is called »), et les compteurs de `lua info` restent sur l'ancien type.
