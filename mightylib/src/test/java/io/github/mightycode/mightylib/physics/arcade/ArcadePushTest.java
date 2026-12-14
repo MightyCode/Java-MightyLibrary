@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static io.github.mightycode.mightylib.physics.CollisionCategories.ACTOR_BIT;
+import static io.github.mightycode.mightylib.physics.CollisionCategories.SOLID_BIT;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,14 +29,14 @@ class ArcadePushTest {
     }
 
     @Test
-    void pushableBlocksActors() {
+    void pushableIsSolid() {
         ArcadeBody body = new ArcadeWorld2D().createActor(0, 0, 1, 1);
         assertFalse(body.isPushable());
         body.setPushable(true);
         assertTrue(body.isPushable());
-        assertTrue(body.blocksActors(), "a pushable body blocks the actors");
+        assertTrue(body.inCategories(SOLID_BIT), "a pushable body is solid");
         body.setPushable(false);
-        assertTrue(body.blocksActors(), "still blocking");
+        assertTrue(body.inCategories(SOLID_BIT | ACTOR_BIT), "still solid and an actor");
     }
 
     @Test
@@ -116,7 +118,7 @@ class ArcadePushTest {
     void crateNotPushedByANonPushableBlocker() {
         ArcadeWorld2D world = world();
         ArcadeBody crate = crate(world, 100);
-        ArcadeBody statue = world.createActor(116, 144, 16, 16).setBlocksActors(true);
+        ArcadeBody statue = world.createActor(116, 144, 16, 16).setCategories(ACTOR_BIT | SOLID_BIT);
         ArcadeBody player = player(world, 92, 240);
         steps(world, 10, TICK);
         assertEquals(100, crate.pixelX(), "the statue blocks the crate");

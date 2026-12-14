@@ -312,7 +312,7 @@ public class PhysicsCratesScene extends Scene {
             if (body == level.stone())
                 return STONE;
             if (body.role() == EArcadeRole.KINEMATIC)
-                return body.blocksActors() ? PLATFORM : GRATING;
+                return body.categories() != 0 ? PLATFORM : GRATING;
             return CRATE;
         }
 

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static io.github.mightycode.mightylib.physics.CollisionCategories.ACTOR_BIT;
+import static io.github.mightycode.mightylib.physics.CollisionCategories.SOLID_BIT;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,8 +53,10 @@ class ArcadeKinematicTest {
         ArcadeBody platform = world.createKinematic(40, 100, 48, 8);
         assertEquals(EArcadeRole.KINEMATIC, platform.role());
         assertEquals(0, platform.gravityScale());
-        assertTrue(platform.blocksActors());
-        assertFalse(world.createActor(0, 0, 1, 1).blocksActors());
+        assertEquals(SOLID_BIT, platform.categories());
+        assertEquals(SOLID_BIT, platform.mask());
+        assertEquals(ACTOR_BIT, world.createActor(0, 0, 1, 1).categories());
+        assertEquals(SOLID_BIT, world.createActor(0, 0, 1, 1).mask());
 
         steps(world, 30, TICK);
         assertEquals(100, platform.pixelY(), "no gravity");
@@ -182,8 +186,8 @@ class ArcadeKinematicTest {
     void stackOfThreeOnAPlatform() {
         ArcadeWorld2D world = world();
         ArcadeBody platform = world.createKinematic(40, 120, 48, 8).setVelocity(180, 0);
-        ArcadeBody bottom = riderOn(world, platform).setBlocksActors(true);
-        ArcadeBody middle = riderOn(world, bottom, 0).setBlocksActors(true);
+        ArcadeBody bottom = riderOn(world, platform).setCategories(ACTOR_BIT | SOLID_BIT);
+        ArcadeBody middle = riderOn(world, bottom, 0).setCategories(ACTOR_BIT | SOLID_BIT);
         ArcadeBody top = riderOn(world, middle, 0);
         for (int i = 0; i < 20; ++i) {
             world.step(TICK);
@@ -211,7 +215,7 @@ class ArcadeKinematicTest {
         ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid).setListener(recorder);
         // Ceiling bottom at y = 64: the top of the stack reaches it 32 pixels higher
         ArcadeBody platform = world.createKinematic(40, 120, 48, 8).setVelocity(0, -120).setName("platform");
-        ArcadeBody bottom = riderOn(world, platform).setBlocksActors(true).setName("bottom");
+        ArcadeBody bottom = riderOn(world, platform).setCategories(ACTOR_BIT | SOLID_BIT).setName("bottom");
         ArcadeBody top = riderOn(world, bottom, 0).setName("top");
         int ticks = 0;
         while (!recorder.events.contains("crush bottom platform") && ticks < 30) {
@@ -264,7 +268,7 @@ class ArcadeKinematicTest {
         ArcadeWorld2D world = world();
         ArcadeBody wall = world.createKinematic(20, 112, 16, 48).setVelocity(240, 0);
         ArcadeBody first = world.createActor(40, 148, 8, 12);
-        ArcadeBody second = world.createActor(48, 148, 8, 12).setBlocksActors(true);
+        ArcadeBody second = world.createActor(48, 148, 8, 12).setCategories(ACTOR_BIT | SOLID_BIT);
         ArcadeBody ghost = world.createActor(80, 148, 8, 12);
         steps(world, 10, TICK);
         assertEquals(wall.pixelX() + 16, first.pixelX());

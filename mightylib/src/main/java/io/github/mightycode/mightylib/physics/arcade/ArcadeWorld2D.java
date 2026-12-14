@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.physics.arcade;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
@@ -64,6 +65,7 @@ public final class ArcadeWorld2D {
     private final List<ArcadeBody> bodiesView;
 
     private float pixelsPerUnit;
+    private CollisionCategories collisionCategories;
     // The tweakable settings of the world (command tweak), listed with it
     private final TweakGroup tweaks;
     private final Vector2Tweak gravity;
@@ -101,6 +103,9 @@ public final class ArcadeWorld2D {
         Engine engine = Engine.currentOrNull();
         // The unit of the project (EngineConfig.setPixelsPerUnit), 1 without engine
         pixelsPerUnit = engine != null ? engine.config().getPixelsPerUnit() : 1;
+        // The categories the plugins declared, the reserved ones without engine
+        collisionCategories = engine != null && engine.registrations() != null
+                ? engine.registrations().collisionCategories() : CollisionCategories.DEFAULT;
         if (engine != null && engine.mainThread().isCurrent()) {
             registry = ArcadeWorlds.of(engine);
             this.name = registry.register(this, name);
@@ -166,6 +171,20 @@ public final class ArcadeWorld2D {
             throw new IllegalStateException("Pixels per unit set after the creation of a body");
 
         this.pixelsPerUnit = pixelsPerUnit;
+        return this;
+    }
+
+    /**
+     * The named categories of collision of the bodies, to turn names into bits: those the plugins of the engine of
+     * the thread declared, the reserved ones without engine.
+     */
+    public CollisionCategories collisionCategories() {
+        return collisionCategories;
+    }
+
+    /** Sets the named categories of collision (a world made without engine); the bits of the bodies stay. */
+    public ArcadeWorld2D setCollisionCategories(CollisionCategories collisionCategories) {
+        this.collisionCategories = Objects.requireNonNull(collisionCategories, "collisionCategories");
         return this;
     }
 
@@ -403,13 +422,13 @@ public final class ArcadeWorld2D {
         }
     }
 
-    // Box of a body by role and settings
+    // Box of a body by role and settings: a body of no category is a grating, an actor that is solid blocks
     private static Color4f debugColor(ArcadeBody body) {
         if (body.role() == EArcadeRole.KINEMATIC)
-            return body.blocksActors || body.oneWay ? KINEMATIC_COLOR : GRATING_COLOR;
+            return body.categories != 0 ? KINEMATIC_COLOR : GRATING_COLOR;
         if (body.pushable)
             return PUSHABLE_COLOR;
-        return body.blocksActors ? BLOCKING_COLOR : ACTOR_COLOR;
+        return (body.categories & CollisionCategories.SOLID_BIT) != 0 ? BLOCKING_COLOR : ACTOR_COLOR;
     }
 
     private static void setWholeCell(int[] box, int size) {
@@ -498,7 +517,8 @@ public final class ArcadeWorld2D {
                     .put("velocity", new JSONArray().put(body.velocityX).put(body.velocityY))
                     .put("contacts", contacts)
                     .put("dropping", body.isDroppingThrough())
-                    .put("blocksActors", body.blocksActors)
+                    .put("categories", new JSONArray(collisionCategories.names(body.categories)))
+                    .put("mask", new JSONArray(collisionCategories.names(body.mask)))
                     .put("pushable", body.pushable)
                     .put("oneWay", body.oneWay)
                     .put("incompressible", body.incompressible)

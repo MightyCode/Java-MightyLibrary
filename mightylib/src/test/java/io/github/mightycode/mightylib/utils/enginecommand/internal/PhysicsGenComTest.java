@@ -81,6 +81,9 @@ class PhysicsGenComTest {
         assertEquals(1, body.getJSONArray("position").getDouble(0), 1e-6);
         assertEquals(8, body.getJSONArray("pixelSize").getInt(0));
         assertEquals("BOTTOM", body.getJSONArray("contacts").getString(0));
+        assertEquals("actor", body.getJSONArray("categories").getString(0), "the categories by name");
+        assertEquals(1, body.getJSONArray("categories").length());
+        assertEquals("solid", body.getJSONArray("mask").getString(0));
         assertFalse(result.getData().getJSONArray("worlds").getJSONObject(0).getJSONArray("bodies")
                 .getJSONObject(1).has("name"));
 
