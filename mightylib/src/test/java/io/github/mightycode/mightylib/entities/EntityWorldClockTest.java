@@ -96,6 +96,27 @@ class EntityWorldClockTest {
         assertEquals(2 * TICK, read(scripted, "dtTotal"));
     }
 
+    // A second update() in the same tick (a scene that calls it twice) does not run the tick again
+    @Test
+    void aWorldUpdatesOncePerTickOfItsClock() {
+        world.setClock(clock);
+        Counted counted = new Counted();
+        world.add(counted);
+        tick(TICK);
+        world.update();
+        assertEquals(1, counted.updates);
+
+        // Another clock: its tick counts
+        ManualClock other = new ManualClock().tick(TICK);
+        world.setClock(other);
+        world.update();
+        assertEquals(2, counted.updates);
+        tick(TICK);
+        world.setClock(clock);
+        world.update();
+        assertEquals(3, counted.updates);
+    }
+
     // The time of the script stops with the world: a wait is due after its time of play, not of the pause
     @Test
     void theWaitsOfAScriptStopInAPause() {

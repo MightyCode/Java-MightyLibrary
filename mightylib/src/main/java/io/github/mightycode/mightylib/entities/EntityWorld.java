@@ -108,6 +108,8 @@ public final class EntityWorld {
 
     // Read by update(): the time of the game of the engine of its creation by default, null without engine
     private IClock clock;
+    // The time of the clock at the last update(): a second call in the same tick does nothing
+    private double updatedAt = Double.NaN;
 
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
@@ -818,13 +820,14 @@ public final class EntityWorld {
      */
     public EntityWorld setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
+        updatedAt = Double.NaN;
         return this;
     }
 
     /**
      * Updates the world by the delta of its clock ({@link #clock()}) when it moved at the last tick: in a pause or a
      * freeze, nothing is called (no update, no hook, no wait of a script) and the signals sent meanwhile wait for the
-     * next update. Called once per tick.
+     * next update. Called once per tick; a second call in the same tick does nothing.
      *
      * @throws IllegalStateException without a clock (a world created without engine), or when called during a pass
      *                               of this world (by a hook)
@@ -832,8 +835,13 @@ public final class EntityWorld {
     public void update() {
         if (clock == null)
             throw new IllegalStateException("The world " + name + " has no clock (created without engine): setClock");
-        if (clock.advanced())
-            update(clock.delta());
+        if (!clock.advanced())
+            return;
+        double now = clock.now();
+        if (now == updatedAt)
+            return;
+        updatedAt = now;
+        update(clock.delta());
     }
 
     /**
