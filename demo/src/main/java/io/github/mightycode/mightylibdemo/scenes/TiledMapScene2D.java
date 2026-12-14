@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;

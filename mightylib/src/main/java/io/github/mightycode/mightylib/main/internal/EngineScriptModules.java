@@ -273,14 +273,14 @@ public final class EngineScriptModules {
 
     private static void setScale(IHostCall call) {
         double scale = call.number(0);
-        if (!(scale >= 0) || Double.isInfinite(scale))
+        if (!(scale >= 0) || scale > Float.MAX_VALUE)
             throw new ScriptException("time.setScale: the scale " + scale + " is not a number from 0 (1: normal)");
         time().game().setScale((float) scale);
     }
 
     private static void freeze(IHostCall call) {
         double seconds = call.number(0);
-        if (!(seconds >= 0) || Double.isInfinite(seconds))
+        if (!(seconds >= 0) || seconds > Float.MAX_VALUE)
             throw new ScriptException("time.freeze: the duration " + seconds + " is not a number of seconds from 0");
         time().game().freeze((float) seconds);
     }

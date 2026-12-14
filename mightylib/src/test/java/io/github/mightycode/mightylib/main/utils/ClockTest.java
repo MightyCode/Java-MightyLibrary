@@ -232,4 +232,15 @@ class ClockTest {
         game.resume();
         assertEquals(0, game.stepsLeft());
     }
+
+    // A manual source that goes back, a huge freeze: the clock never goes back nor overflows
+    @Test
+    void aSourceThatGoesBackOrAHugeFreezeAreHarmless() {
+        tick();
+        game.advance(-TICK, CAP, TICK_SECONDS);
+        assertEquals(0f, game.delta());
+        assertEquals(0.02, game.now(), 1e-6);
+        game.freeze(Float.MAX_VALUE);
+        assertTrue(game.freezeLeft() > 0);
+    }
 }

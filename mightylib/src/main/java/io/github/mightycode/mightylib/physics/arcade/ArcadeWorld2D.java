@@ -440,7 +440,8 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Whether its clock grants at least one step at this tick ({@link #stepsDue()} above 0): false in a pause, a freeze,
+     * Whether its clock grants at least one step at this tick not run yet ({@link #stepsDue()} above 0; read it
+     * before {@link #step()}): false in a pause, a freeze,
      * or a tick of a slowed time without a step. A game whose commands only make sense with a step (a press of a key,
      * a timer in ticks) skips them when false, so that they are not applied again at each frame of the pause.
      */

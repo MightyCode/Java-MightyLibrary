@@ -12,6 +12,7 @@ import java.util.List;
  */
 public final class Clock implements IClock {
     private static final double NANO_TO_SEC = 1_000_000_000.0;
+    private static final double MAX_FREEZE_SECONDS = 24 * 3600;
 
     // Null for the time of the game of an engine
     private final Clock parent;
@@ -118,7 +119,8 @@ public final class Clock implements IClock {
             throw new IllegalArgumentException("The duration of a freeze must be positive or zero: " + realSeconds);
         // Rounded to the microsecond: 0.06f is not a whole number of nanoseconds, and a remainder of one nanosecond
         // would move the clock by almost nothing at the end of the freeze
-        long nanos = Math.round(realSeconds * 1_000_000.0) * 1000;
+        // (a day at most: a longer freeze is a pause)
+        long nanos = Math.round(Math.min(realSeconds, MAX_FREEZE_SECONDS) * 1_000_000.0) * 1000;
         freezeLeft = Math.max(freezeLeft, nanos);
     }
 
@@ -142,6 +144,8 @@ public final class Clock implements IClock {
     // One tick: realNanos passed in real time, the delta of the game capped to maxSeconds and a tick of fixedSeconds
     // (root only)
     void advance(long realNanos, float maxSeconds, float fixedSeconds) {
+        // A source that goes back (a manual one) never moves the clock backward
+        realNanos = Math.max(0, realNanos);
         double base = parent == null ? Math.min(realNanos / NANO_TO_SEC, maxSeconds) : parent.delta;
         double moved;
         if (paused) {
@@ -160,7 +164,7 @@ public final class Clock implements IClock {
         }
         delta = (float) (moved * scale);
         now += delta;
-        freezeLeft = Math.max(0, freezeLeft - Math.max(0, realNanos));
+        freezeLeft = Math.max(0, freezeLeft - realNanos);
 
         for (int i = children.size() - 1; i >= 0; i--) {
             Clock child = children.get(i).get();
