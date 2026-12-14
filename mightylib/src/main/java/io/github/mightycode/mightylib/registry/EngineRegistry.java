@@ -6,7 +6,7 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * What a plugin registers, by section (resources, commands, inputs, scenes, services, shaders, lifecycle), during IPlugin.register only. Each plugin
+ * What a plugin registers, by section (resources, commands, inputs, scenes, services, shaders, lifecycle, physics...), during IPlugin.register only. Each plugin
  * gets its own registry, bound to its namespace: it registers identifiers of its namespace only, and replaces those of
  * the others explicitly (replace). Pure data: no GL, no engine.
  */
@@ -23,6 +23,7 @@ public final class EngineRegistry {
     private final EntitiesSection entities;
     private final ScriptingSection scripting;
     private final MapResourcesSection mapResources;
+    private final PhysicsSection physics;
 
     private EngineRegistry(Registrations registrations, String namespace, ClassLoader classLoader) {
         this.registrations = registrations;
@@ -37,6 +38,7 @@ public final class EngineRegistry {
         entities = new EntitiesSection(registrations, this);
         scripting = new ScriptingSection(registrations, this);
         mapResources = new MapResourcesSection(registrations, this);
+        physics = new PhysicsSection(registrations, this);
     }
 
     /**
@@ -144,6 +146,12 @@ public final class EngineRegistry {
     public ScriptingSection scripting() {
         registrations.checkOpen();
         return scripting;
+    }
+
+    /** The named categories of collision of the bodies. */
+    public PhysicsSection physics() {
+        registrations.checkOpen();
+        return physics;
     }
 
     // A plugin registers the identifiers of its namespace only (replace excepted)
