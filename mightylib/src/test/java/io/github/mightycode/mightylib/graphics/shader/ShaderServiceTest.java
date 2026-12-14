@@ -285,6 +285,25 @@ class ShaderServiceTest {
         assertTrue(new ShaderData("plain", true, "shaders/v.glsl", "shaders/f.glsl").getDefines().isEmpty());
     }
 
+    // The unit of each sampler, kept by the data and its reload copy; a value that is not a unit ignored
+    @Test
+    void entrySamplersGiveTheUnitOfEachSampler() {
+        JSONObject plain = new JSONObject("{\"files\": [\"v.glsl\", \"f.glsl\"], \"tags\": [\"2D\"]}");
+        JSONObject entry = new JSONObject("{\"files\": [\"v.glsl\", \"f.glsl\"], \"tags\": [\"2D\"],"
+                + "\"samplers\": {\"ramps\": 1, \"params\": 2, \"negative\": -1, \"text\": \"3\","
+                + " \"beyond\": 16, \"fraction\": 1.5}}");
+
+        assertTrue(ShaderLoader.entrySamplers("plain", plain).isEmpty());
+        Map<String, Integer> samplers = ShaderLoader.entrySamplers("gradients", entry);
+        assertEquals(Map.of("ramps", 1, "params", 2), samplers);
+
+        ShaderData data = new ShaderData("gradients", true, Map.of(), 0f, samplers, "shaders/v.glsl",
+                "shaders/f.glsl");
+        assertEquals(List.of("params", "ramps"), List.copyOf(data.getSamplers().keySet()));
+        assertThrows(UnsupportedOperationException.class, () -> data.getSamplers().put("x", 3));
+        assertTrue(new ShaderData("plain", true, "shaders/v.glsl", "shaders/f.glsl").getSamplers().isEmpty());
+    }
+
     // null, an array or an object: no value, refused when the shader is read (that shader alone fails)
     @Test
     void entryDefinesWithoutTextValueAreKeptAsNull(@TempDir Path root) throws IOException {

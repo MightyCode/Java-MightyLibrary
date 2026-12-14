@@ -21,6 +21,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.lwjgl.opengl.GL20.*;
@@ -198,12 +199,26 @@ public class Shader extends GLElement {
         programStamp = ++NextProgramStamp;
         samplesTextures = ReadsTextures(newProgram);
         attributes = ReadAttributes(newProgram);
+        SetSamplerUnits(newProgram, data.getSamplers());
         build = null;
         afterLink();
     }
 
     // Called once a new program is in use (first load, hot reload)
     protected void afterLink() {}
+
+    // The units of the samplers of its entry, sent once: the program stays in use
+    private static void SetSamplerUnits(int program, Map<String, Integer> samplers) {
+        if (samplers.isEmpty())
+            return;
+        GLContext.currentState().useProgram(program);
+        for (Map.Entry<String, Integer> sampler : samplers.entrySet()) {
+            int location = glGetUniformLocation(program, sampler.getKey());
+            if (location >= 0)
+                glUniform1i(location, sampler.getValue());
+        }
+        Logger.CheckOpenGLError("Set the sampler units of a program");
+    }
 
     // An active uniform of the program is a sampler (read when the program is linked)
     private static boolean ReadsTextures(int program) {
