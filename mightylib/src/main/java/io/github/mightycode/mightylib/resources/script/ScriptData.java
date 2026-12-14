@@ -46,6 +46,7 @@ public final class ScriptData extends SingleSourceDataType {
     // The text of the file and the names it requires, set by the worker that read it
     private volatile byte[] source;
     private volatile List<String> requires = List.of();
+    private volatile int componentsLine;
 
     // Main thread: what the file returned, and its functions asked so far (null for one it does not define)
     private IScriptRef value;
@@ -62,6 +63,7 @@ public final class ScriptData extends SingleSourceDataType {
         super(TYPE_SET_UP.THREAD_THEN_MAIN_CONTEXT, name, "");
         this.scripts = Objects.requireNonNull(scripts, "scripts");
         builtIn = text.clone();
+        componentsLine = ScriptRequires.Read(builtIn).componentsLine;
     }
 
     /** The path in the sources of the script of this name: {@code scripts/<name>.lua}. */
@@ -69,9 +71,18 @@ public final class ScriptData extends SingleSourceDataType {
         return FOLDER + "/" + name + EXTENSION;
     }
 
-    void setRead(byte[] source, List<String> requires) {
+    void setRead(byte[] source, List<String> requires, int componentsLine) {
         this.source = source;
         this.requires = List.copyOf(requires);
+        this.componentsLine = componentsLine;
+    }
+
+    /**
+     * The line where the text of the script declares the components of its entities (the first
+     * {@code components =}), for the messages; 0 when it writes none.
+     */
+    public int componentsLine() {
+        return componentsLine;
     }
 
     /** The names of the scripts the file requires with a name written in it, in their order; unmodifiable. */
@@ -193,6 +204,9 @@ public final class ScriptData extends SingleSourceDataType {
         List<String> otherRequires = other.requires;
         other.requires = requires;
         requires = otherRequires;
+        int otherComponentsLine = other.componentsLine;
+        other.componentsLine = componentsLine;
+        componentsLine = otherComponentsLine;
         IScriptRef otherValue = other.value;
         other.value = value;
         value = otherValue;

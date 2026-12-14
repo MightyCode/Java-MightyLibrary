@@ -105,4 +105,18 @@ class ScriptRequiresTest {
         assertNotNull(ScriptRequires.Refusal(""));
         assertNotNull(ScriptRequires.Refusal("."));
     }
+
+    private static int componentsLine(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).componentsLine;
+    }
+
+    @Test
+    void theLineOfTheComponents() {
+        assertEquals(3, componentsLine("local T = {}\n-- T.components = {}\nT.components = {\n body = {} }\n"));
+        assertEquals(2, componentsLine("return {\n  components = function(props) end,\n}"));
+        assertEquals(0, componentsLine("if t.components == nil then end\nlocal s = 'components = 1'"), "neither "
+                + "compared nor in a string");
+        assertEquals(1, componentsLine("T.components\t= {} T.components = {}"), "the first one");
+        assertEquals(0, componentsLine("local x = 1"));
+    }
 }

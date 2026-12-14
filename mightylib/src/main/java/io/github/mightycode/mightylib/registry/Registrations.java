@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityMethod;
 import io.github.mightycode.mightylib.entities.EntityScriptApi;
 import io.github.mightycode.mightylib.entities.IEntityFactory;
+import io.github.mightycode.mightylib.entities.ScriptDeclarable;
 import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
@@ -57,6 +58,7 @@ public final class Registrations {
     final Entries<String, EntityMethod> entityMethods = new Entries<>("Entity method", name -> name);
     final Entries<String, EntityCallback> entityCallbacks = new Entries<>("Entity callback", name -> name);
     final Entries<String, ScriptComponentEntry> scriptComponents = new Entries<>("Script component", name -> name);
+    final Entries<String, ScriptDeclarable> scriptDeclarables = new Entries<>("Script declarable", name -> name);
     final Entries<String, String> collisionCategoryNames = new Entries<>("Collision category", name -> name);
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
@@ -125,7 +127,8 @@ public final class Registrations {
         for (ScriptComponentEntry component : scriptComponents.values())
             components.add(new ScriptedComponent(component.type, component.name, component.functions.values(),
                     component.plugin));
-        entityScriptApi = new EntityScriptApi(entityMethods.values(), entityCallbacks.values(), components);
+        entityScriptApi = new EntityScriptApi(entityMethods.values(), entityCallbacks.values(), components,
+                scriptDeclarables.values());
 
         CollisionCategories.Builder categories = CollisionCategories.builder();
         for (String category : collisionCategoryNames.values())

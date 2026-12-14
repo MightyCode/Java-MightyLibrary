@@ -14,6 +14,10 @@
 -- A component of a class declared in the registry is a sub-object of the table (self.sprite): a small table made at
 -- the first read, kept for its entity, whose functions are given by Java for each declaration (fill_component);
 -- dead once its component leaves ("component removed").
+--
+-- A script declares components for its entities (Thief.components = { body = {...} }, or a function of self.props
+-- that returns that table): read by glue.declare when the entity enters its world, checked here (keys, fields and
+-- their types), given to Java field by field (declareValue) then made by its reader (declareComponent).
 local host = ...
 
 local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
@@ -26,6 +30,7 @@ local h_send, h_emit, h_publish = host.send, host.emit, host.publish
 local h_link, h_saved_get, h_saved_set = host.link, host.savedGet, host.savedSet
 local h_class, h_fill_class = host.class, host.fillClass
 local h_component, h_fill_component = host.component, host.fillComponent
+local h_declare_value, h_declare_component = host.declareValue, host.declareComponent
 
 local INDEX_MASK = 0xFFFFFFFF
 
@@ -455,7 +460,8 @@ function glue.type(script, file)
         end
     end
     -- The metatables of the entities of the script, by class id
-    return { script = script, metas = {} }, mask, nil, undeclared_callbacks(script)
+    return { script = script, metas = {} }, mask, nil, undeclared_callbacks(script),
+        rawget(script, "components") ~= nil
 end
 
 -- The metatable of the entities of a type of this class: the methods first (no field of the script has their
@@ -545,6 +551,143 @@ end
 -- A signal for the callback onSignal of a script: the value and the sender as the script sees them
 function glue.signal(callback, self, name, kind, integer, number, text, sender)
     callback(self, name, decode(kind, integer, number, text), entity_of(sender))
+end
+
+-- The components a script may declare: name -> its index for Java, its fields in their order and their kinds; and the
+-- names in the order of the indices (the order the components are made in)
+local DECLARABLES = {}
+local DECLARABLE_ORDER = {}
+-- The kinds of the fields (EScriptFieldType)
+local FIELD_NUMBER, FIELD_INTEGER, FIELD_BOOLEAN, FIELD_STRING, FIELD_STRINGS, FIELD_NUMBERS = 0, 1, 2, 3, 4, 5
+local FIELD_EXPECTED = { [0] = "a number", "an integer", "a boolean", "a string", "a list of strings",
+    "a list of numbers" }
+local ITEM_EXPECTED = { [FIELD_STRINGS] = "a string", [FIELD_NUMBERS] = "a number" }
+
+function glue.declarable(name, index)
+    DECLARABLES[name] = { index = index, fields = {}, kinds = {} }
+    DECLARABLE_ORDER[#DECLARABLE_ORDER + 1] = name
+end
+
+function glue.declarableField(name, field, kind)
+    local declarable = DECLARABLES[name]
+    declarable.fields[#declarable.fields + 1] = field
+    declarable.kinds[field] = kind
+end
+
+-- The names of a list, for a message
+local function listed(names)
+    local text
+    for i = 1, #names do
+        text = text == nil and names[i] or text .. ", " .. names[i]
+    end
+    return text or "none"
+end
+
+-- Whether a value fits a kind of field (a list: its items are checked apart)
+local function fits(kind, value)
+    if kind == FIELD_NUMBER then
+        return type(value) == "number"
+    elseif kind == FIELD_INTEGER then
+        return math_type(value) == "integer" or (type(value) == "number" and tointeger(value) ~= nil)
+    elseif kind == FIELD_BOOLEAN then
+        return type(value) == "boolean"
+    elseif kind == FIELD_STRING then
+        return type(value) == "string"
+    end
+    return type(value) == "table"
+end
+
+-- Gives a value to Java: the field, the item of a list (0 for a value), the kind, integer, number and text of Java
+local function give(declarable, field, item, value)
+    if type(value) == "string" then
+        h_declare_value(declarable, field, item, TEXT, 0, 0.0, value)
+    elseif value == true or value == false then
+        h_declare_value(declarable, field, item, value and TRUE or FALSE, 0, 0.0)
+    elseif math_type(value) == "integer" then
+        h_declare_value(declarable, field, item, INTEGER, value, 0.0)
+    else
+        h_declare_value(declarable, field, item, FLOAT, 0, value)
+    end
+end
+
+-- The components the script of an entity declares, made by Java before its init; an error names the file and the
+-- line of components (of its function), and the key and the field at fault
+function glue.declare(script_type, self, file, line)
+    local components = rawget(script_type.script, "components")
+    local where = line > 0 and format("%s:%d: ", file, line) or format("%s: ", file)
+    if type(components) == "function" then
+        local info = getinfo(components, "S")
+        where = format("%s:%d: ", info.short_src, info.linedefined)
+        components = components(props_by[self])
+        if type(components) ~= "table" then
+            error(format("%scomponents returns a table of components, not a %s", where, type(components)), 0)
+        end
+    elseif type(components) ~= "table" then
+        error(format("%scomponents is a table of components or a function that returns one, not a %s", where,
+            type(components)), 0)
+    end
+
+    -- Every key and field checked before a component is made
+    for key, fields in pairs(components) do
+        local declarable = type(key) == "string" and DECLARABLES[key] or nil
+        if declarable == nil then
+            error(format("%scomponents.%s: no component of this name can be declared (declarable: %s)", where,
+                tostring(key), listed(DECLARABLE_ORDER)), 0)
+        end
+        if type(fields) ~= "table" then
+            error(format("%scomponents.%s: a table of fields expected, got %s", where, key, type(fields)), 0)
+        end
+        for field, value in pairs(fields) do
+            local kind = type(field) == "string" and declarable.kinds[field] or nil
+            if kind == nil then
+                error(format("%scomponents.%s.%s: unknown field (fields: %s)", where, key, tostring(field),
+                    listed(declarable.fields)), 0)
+            end
+            if not fits(kind, value) then
+                error(format("%scomponents.%s.%s: %s expected, got %s", where, key, field, FIELD_EXPECTED[kind],
+                    type(value)), 0)
+            end
+            if kind == FIELD_STRINGS or kind == FIELD_NUMBERS then
+                local count = #value
+                for index, item in pairs(value) do
+                    if math_type(index) ~= "integer" or index < 1 or index > count then
+                        error(format("%scomponents.%s.%s: %s expected, with the keys 1, 2, 3...", where, key, field,
+                            FIELD_EXPECTED[kind]), 0)
+                    end
+                    if type(item) ~= (kind == FIELD_STRINGS and "string" or "number") then
+                        error(format("%scomponents.%s.%s[%d]: %s expected, got %s", where, key, field, index,
+                            ITEM_EXPECTED[kind], type(item)), 0)
+                    end
+                end
+            end
+        end
+    end
+
+    local handle = handle_of(self)
+    for _, key in ipairs(DECLARABLE_ORDER) do
+        local fields = components[key]
+        if fields ~= nil then
+            local declarable = DECLARABLES[key]
+            for position, field in ipairs(declarable.fields) do
+                local value = fields[field]
+                if value ~= nil then
+                    local kind = declarable.kinds[field]
+                    if kind == FIELD_STRINGS or kind == FIELD_NUMBERS then
+                        h_declare_value(declarable.index, position - 1, 0, NIL, 0, 0.0)
+                        for item = 1, #value do
+                            give(declarable.index, position - 1, item, value[item])
+                        end
+                    else
+                        give(declarable.index, position - 1, 0, value)
+                    end
+                end
+            end
+            local refused = h_declare_component(handle, declarable.index)
+            if refused ~= nil then
+                error(format("%scomponents.%s: %s", where, key, refused), 0)
+            end
+        end
+    end
 end
 
 -- The tables of entities this glue holds (tests, commands)

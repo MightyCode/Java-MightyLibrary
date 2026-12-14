@@ -19,12 +19,14 @@ import io.github.mightycode.mightylib.resources.internal.BatchLoader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.NoScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
@@ -139,6 +141,9 @@ class LuaGenComTest {
                                 .argument("who", EScriptType.ENTITY));
                 registry.scripting().component(Lamp.class, "lamp").function("light", ScriptSignature.of("Lights")
                         .optional("strength", EScriptType.NUMBER), (lamp, call) -> {});
+                registry.scripting().declarable("lamp", ScriptFields.of("A lamp of the game")
+                        .field("strength", EScriptFieldType.NUMBER, "Its strength, 1 by default")
+                        .field("colors", EScriptFieldType.STRINGS, "Its colors"), (entity, fields) -> new Lamp());
             }
         };
         Registrations registrations = EngineRegistry.Collect(engine, List.of(game));
@@ -157,7 +162,8 @@ class LuaGenComTest {
                 + "entities) -> entities: entities", "self:attachTo(carrier: entity, offsetX?: number, offsetY?: "
                 + "number)", "self:takeStone() -> taken: boolean [Player]", "self.props", "self.sprite:setVisible(",
                 "self.lamp:light(strength?: number) [Lamp]", "onSignal(name: string, value?: any, sender?: entity)",
-                "onInteract(who: entity)", "camera.shake(", "sound.play("})
+                "onInteract(who: entity)", "camera.shake(", "sound.play(", "components.lamp  -- A lamp of the game",
+                "  colors?: string[]  -- Its colors"})
             assertTrue(text.getMessage().contains(line), line + " in " + text.getMessage());
 
         CommandResult json = api.execute("lua api --json");
@@ -169,6 +175,10 @@ class LuaGenComTest {
         assertEquals(Player.class.getName(), takeStone.getString("class"));
         assertEquals("game", takeStone.getString("plugin"));
         assertEquals("boolean", takeStone.getJSONArray("results").getJSONObject(0).getString("type"));
+        JSONObject lamp = data.getJSONArray("declarables").getJSONObject(data.getJSONArray("declarables").length() - 1);
+        assertEquals("lamp", lamp.getString("name"));
+        assertEquals("game", lamp.getString("plugin"));
+        assertEquals("string[]", lamp.getJSONArray("fields").getJSONObject(1).getString("type"));
     }
 
     @Test
@@ -186,7 +196,10 @@ class LuaGenComTest {
                 "---@field onInteract? fun(self: mightylib.Entity, who: mightylib.Entity)",
                 "---@field onSignal? fun(self: mightylib.Entity, name: string, value: any?, sender: mightylib.Entity?)",
                 "---@class mightylib.module.log", "log = {}", "function log.info(message) end",
-                "function Component_lamp:light(strength) end"})
+                "function Component_lamp:light(strength) end",
+                "---@field components? mightylib.Components|fun(props: table): mightylib.Components",
+                "---@class mightylib.Components", "---@field lamp? game.declare.lamp A lamp of the game",
+                "---@class game.declare.lamp", "---@field colors? string[] Its colors"})
             assertTrue(lua.contains(line), line + " in\n" + lua);
     }
 

@@ -5,11 +5,14 @@ import io.github.mightycode.mightylib.entities.EntityCallback;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityMethod;
 import io.github.mightycode.mightylib.entities.IComponentFunction;
+import io.github.mightycode.mightylib.entities.IDeclarationReader;
 import io.github.mightycode.mightylib.entities.IEntityMethod;
+import io.github.mightycode.mightylib.entities.ScriptDeclarable;
 import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 
 import java.util.Objects;
@@ -20,7 +23,8 @@ import java.util.regex.Pattern;
  * What a plugin gives to the scripts (EngineRegistry.scripting), as the engine does for its own: the functions of
  * Java by module ({@code sound.play(...)}), the methods of the entities by class ({@code self:takeStone()}) and the
  * callbacks a script of an entity may define ({@code onInteract}), the components seen as sub-objects of {@code self}
- * ({@code self.sprite:setVisible(false)}). A name is a name of the scripts, so no namespace:
+ * ({@code self.sprite:setVisible(false)}), the components a script declares in its {@code components}
+ * ({@code Thief.components = { body = { categories = {"enemy"} } }}). A name is a name of the scripts, so no namespace:
  * two plugins cannot share one. Read once when the scripts start: nothing is registered afterwards.
  *
  * <pre>{@code
@@ -355,6 +359,39 @@ public final class ScriptingSection {
         if (callback != null)
             throw new IllegalStateException("The component " + name + " of " + registry.namespace() + " has the "
                     + "name of a callback of " + callback.plugin());
+    }
+
+    // Declarations
+
+    /**
+     * A component a script of an entity declares under this name in its {@code components}: a table of these
+     * fields, or a function of {@code self.props} that returns the tables. The fields are checked (their names and
+     * types) before the reader makes the component, when the entity enters its world and before the {@code init} of
+     * its script; the engine adds it. A key of {@code components} that no plugin declared, a field of another type,
+     * or a component the entity already has under this name (a sub-object of this name) is an error of the script.
+     *
+     * @param name a lower case letter, then letters, digits and '_'
+     * @throws IllegalArgumentException for a name that is refused
+     * @throws IllegalStateException    if a plugin already declared this name: the message names both
+     */
+    public ScriptingSection declarable(String name, ScriptFields fields, IDeclarationReader reader) {
+        registrations.checkOpen();
+        registrations.scriptDeclarables.register(registry.namespace(), CheckName(name, "declarable"),
+                new ScriptDeclarable(name, fields, reader, registry.namespace()));
+        return this;
+    }
+
+    /**
+     * Replaces the declarable of a previous plugin (the engine included): its fields and its reader.
+     *
+     * @throws IllegalStateException if no declarable has this name
+     */
+    public ScriptingSection replaceDeclarable(String name, ScriptFields fields, IDeclarationReader reader) {
+        registrations.checkOpen();
+        Objects.requireNonNull(name, "name");
+        registrations.scriptDeclarables.replace(registry.namespace(), name,
+                new ScriptDeclarable(name, fields, reader, registry.namespace()));
+        return this;
     }
 
     // VALUE is declared by the callbacks and the glue of the engine only: a function of Java does not take it yet

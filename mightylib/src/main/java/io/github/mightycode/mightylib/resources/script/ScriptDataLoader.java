@@ -94,7 +94,8 @@ public final class ScriptDataLoader extends ResourceLoader {
         }
 
         List<String> names = new ArrayList<>();
-        for (ScriptRequires.Require require : ScriptRequires.Parse(source)) {
+        ScriptRequires.Parsed parsed = ScriptRequires.Read(source);
+        for (ScriptRequires.Require require : parsed.requires) {
             String where = script.path() + ":" + require.line + ": " + ScriptData.Quoted(require.name) + ": ";
             String refusal = ScriptRequires.Refusal(require.name);
             if (refusal != null)
@@ -108,6 +109,6 @@ public final class ScriptDataLoader extends ResourceLoader {
             names.add(require.name);
             script.addDependency(required);
         }
-        script.setRead(source, names);
+        script.setRead(source, names, parsed.componentsLine);
     }
 }

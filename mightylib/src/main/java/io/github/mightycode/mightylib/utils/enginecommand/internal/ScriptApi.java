@@ -4,10 +4,12 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityCallback;
 import io.github.mightycode.mightylib.entities.EntityMethod;
 import io.github.mightycode.mightylib.entities.EntityScriptApi;
+import io.github.mightycode.mightylib.entities.ScriptDeclarable;
 import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -28,6 +30,8 @@ public final class ScriptApi {
     static final String ENTITY_CLASS = "mightylib.Entity";
     /** The LuaLS class of the table a script of an entity returns (its callbacks). */
     static final String SCRIPT_CLASS = "mightylib.EntityScript";
+    // The table of the components a script declares
+    static final String COMPONENTS_CLASS = "mightylib.Components";
 
     private final List<HostModule> modules;
     private final EntityScriptApi entities;
@@ -69,8 +73,18 @@ public final class ScriptApi {
         for (EntityCallback callback : entities.callbacks())
             callbacks.put(Signature(callback.name(), callback.signature(), callback.plugin()));
 
+        JSONArray declarables = new JSONArray();
+        for (ScriptDeclarable declarable : entities.declarables()) {
+            JSONArray fields = new JSONArray();
+            for (ScriptFields.Field field : declarable.fields().fields())
+                fields.put(new JSONObject().put("name", field.name()).put("type", field.type().label())
+                        .put("description", field.description()));
+            declarables.put(new JSONObject().put("name", declarable.name()).put("plugin", declarable.plugin())
+                    .put("description", declarable.fields().description()).put("fields", fields));
+        }
+
         return new JSONObject().put("modules", moduleArray).put("methods", methods).put("components", components)
-                .put("callbacks", callbacks);
+                .put("callbacks", callbacks).put("declarables", declarables);
     }
 
     private static JSONObject Signature(String name, ScriptSignature signature, String plugin) {
@@ -115,6 +129,13 @@ public final class ScriptApi {
         text.append("\nCallbacks (function Script:name):");
         for (EntityCallback callback : entities.callbacks())
             Line(text, callback.name() + callback.signature(), callback.signature().description());
+        text.append("\nDeclared components (Script.components = { name = { field = value } }, or a function of "
+                + "self.props that returns it):");
+        for (ScriptDeclarable declarable : entities.declarables()) {
+            Line(text, "components." + declarable.name(), declarable.fields().description());
+            for (ScriptFields.Field field : declarable.fields().fields())
+                Line(text, "  " + field.name() + "?: " + field.type().label(), field.description());
+        }
         return text.toString();
     }
 
@@ -238,6 +259,21 @@ public final class ScriptApi {
             }
             lua.append(' ').append(callback.signature().description()).append('\n');
         }
+        lua.append("---@field components? ").append(COMPONENTS_CLASS).append("|fun(props: table): ")
+                .append(COMPONENTS_CLASS).append(" The components of its entities, made before init\n");
+
+        // The components a script declares
+        lua.append("\n---The components a script declares for its entities\n");
+        lua.append("---@class ").append(COMPONENTS_CLASS).append('\n');
+        for (ScriptDeclarable declarable : entities.declarables())
+            lua.append("---@field ").append(declarable.name()).append("? ").append(DeclarableClass(declarable))
+                    .append(' ').append(declarable.fields().description()).append('\n');
+        for (ScriptDeclarable declarable : entities.declarables()) {
+            lua.append("\n---@class ").append(DeclarableClass(declarable)).append('\n');
+            for (ScriptFields.Field field : declarable.fields().fields())
+                lua.append("---@field ").append(field.name()).append("? ").append(field.type().label()).append(' ')
+                        .append(field.description()).append('\n');
+        }
 
         for (HostModule module : modules) {
             lua.append("\n---@class mightylib.module.").append(module.name()).append('\n');
@@ -246,6 +282,10 @@ public final class ScriptApi {
                 Function(lua, module.name() + "." + function.name(), function.signature());
         }
         return lua.toString();
+    }
+
+    private static String DeclarableClass(ScriptDeclarable declarable) {
+        return declarable.plugin() + ".declare." + declarable.name();
     }
 
     private static String ComponentClass(ScriptedComponent component) {
