@@ -855,8 +855,9 @@ public final class Engine implements IView {
         ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();
-        // The SVG gradient table holds as many rows as a texture of this GL allows
+        // The SVG gradient table holds as many rows as a texture of this GL allows; its textures exist from the start
         svgGeometries.gradientRows().setMaxRows(SVGGradientTable.MaxRows());
+        SVGGradientTable.of(glResources).sync(svgGeometries.gradientRows());
 
         Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
         sceneManager = registrations.sceneManagerFactory().create(this, mainContext, true, config.getLoadingScene());

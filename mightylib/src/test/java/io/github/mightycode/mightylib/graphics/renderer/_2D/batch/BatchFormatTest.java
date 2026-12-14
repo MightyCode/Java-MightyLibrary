@@ -78,14 +78,15 @@ class BatchFormatTest {
     }
 
     // The SVG files: per vertex, the values of the strokes (base, extrusions, coverage, kind and unit), the rows of the
-    // model of its shape, its color and its stroke; the locations of svg2DV.glsl, no instances
+    // model of its shape, its color, its stroke and its gradient row; the locations of svg2DV.glsl, no instances
     @Test
     void theSVGFormatHoldsAVertexOfAFile() {
         BatchFormat svg = BatchFormats.SVG;
-        assertEquals(4 * (2 + 4 + 4 + 2 + 3 + 3 + 1 + 2), svg.vertexBytes());
-        assertEquals(84, svg.vertexBytes());
+        assertEquals(4 * (2 + 4 + 4 + 2 + 3 + 3 + 1 + 2 + 1), svg.vertexBytes());
+        assertEquals(88, svg.vertexBytes());
         assertEquals(0, svg.instanceBytes());
-        String[] names = {"aBase", "aExtrusion", "aCoverage", "aPaint", "aModel0", "aModel1", "aColor", "aStroke"};
+        String[] names = {"aBase", "aExtrusion", "aCoverage", "aPaint", "aModel0", "aModel1", "aColor", "aStroke",
+                "aGradient"};
         for (int i = 0; i < names.length; ++i) {
             assertEquals(i, svg.attribute(names[i]).location(), names[i]);
             assertFalse(svg.attribute(names[i]).perInstance(), names[i]);
