@@ -78,6 +78,20 @@ class TweakGroupReplaceTest {
     }
 
     @Test
+    void aValueSetAfterTheReplacementIsNotTakenBackByNewBounds() {
+        TweakGroup first = Tweaks.group("script.later");
+        first.floatValue("speed", 9f).set(12f);
+
+        TweakGroup next = first.replace();
+        FloatTweak speed = next.floatValue("speed", 9f);
+        speed.set(15f);
+        speed.range(0f, 20f);
+
+        assertEquals(15f, speed.get(), "the value set by hand stays");
+        next.close();
+    }
+
+    @Test
     void aValueOutOfTheNewBoundsStartsFromItsDefault() {
         TweakGroup first = Tweaks.group("script.bounds");
         first.floatValue("speed", 9f).set(30f);

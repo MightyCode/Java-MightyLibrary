@@ -148,10 +148,12 @@ public final class TweakGroup {
         }
     }
 
-    // New bounds of a value (range, after its declaration): its value carried is checked again
+    // New bounds of a value (range, after its declaration): its value carried is checked again, while it is still
+    // the one carried (not a value set since)
     void recheckCarried(Tweak<?> tweak) {
         synchronized (this) {
-            if (carried.containsKey(tweak.name()) && tweak.isChanged())
+            Carried kept = carried.get(tweak.name());
+            if (kept != null && tweak.isChanged() && kept.text.equals(tweak.format(tweak.current())))
                 applyCarried(tweak);
         }
     }
