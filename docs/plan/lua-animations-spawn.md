@@ -86,3 +86,45 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-animations-spawn`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-14)
+
+### Fait
+Les onze étapes, un commit chacune (plus un pour « un set amène sa planche »), sur `feature/lua-animations-spawn` :
+1. `Animator.show` / `Animation.show` (pose sans événement ni fin, appliquée quand le set charge), accroches `onAnimationEvent` / `onAnimationEnd` de `EntityComponent` livrées avant celles de l'entité, `AnimationComponent.show` et `setRemoveEntityWhenFinished`.
+2. Sous-objet `self.animation`, rappels `onAnimationEvent(name, frame)` et `onAnimationEnd(clip)`, `Animator.has`.
+3. Déclarable `animation` (`AnimationDeclaration`).
+4. Type d'argument `TABLE` (`ScriptTable`, `IHostCall.table`).
+5. Table d'une entité créée par un script réservée avant son entrée (`ScriptComponent.reserve`).
+6. `entities.spawn` / `self:spawn`.
+7. `entities.effect` / `self:effect`.
+8. Noms lus par le lexeur, dépendances lâches (`DataType.addLooseDependency`).
+9. `self:after` / `self:cancel`.
+10. Démo `LuaAnimations2D`.
+11. Documents, manuel (section « Animate, create and wait », exemple testé `TorchScripts`), ligne d'Historia.
+
+### Écarts au plan et raison
+- **Étape 8, forme du lien lâche** : la référence lâche est une vraie référence, mais elle ne garde rien seule (`DependencyGraph.isRooted`). Sans cela un cycle `spawn` ne serait jamais déchargé (chacun garde l'autre). « Rechargés en chaîne » de la décision 8 n'est pas fait, exprès : `spawn` cherche le script à l'appel, relancer le créateur ne sert à rien.
+- **Un set d'animations amène sa planche** (dépendance lâche du set vers sa texture, commit à part) : sans cela, un set nommé par un script se chargeait sans sa texture, et la décision 8 ne suffisait pas à dessiner.
+- **Étape 3, injection** : par `replaceDeclarable` (qui existait), pas par un lecteur passé à `Register`.
+- **`spawn` lit aussi `width` / `height` dans `props`** : une entité créée a une taille 0 × 0, gênante pour un corps déclaré.
+- **`effect` refuse un clip qui boucle** : il ne finirait jamais et l'entité resterait.
+- **Une entité sans identifiant quitte son groupe quand elle est retirée** : sinon la liste d'une salle qui crée des projectiles grossit sans fin.
+- **`spawn` ajoute toujours à la fin de la passe** (`EntityWorld.addAtEndOfPass`), même hors d'une passe : la table est ainsi toujours rendue avant `init`.
+- **Refus de clip d'`effect` testés dans le kit à fenêtre**, pas sans GL (il aurait fallu une texture dans les ressources de test) ; le refus d'un set inconnu est testé sans GL.
+- **Démo** : sets au format `.anim` du moteur (événements, points, boîtes), pas en JSON d'Aseprite ; l'état du levier est gardé par la scène (ses entités n'ont pas d'identifiant de carte, donc pas de `self.saved`) ; pas de test sans GL de la scène (ses animations demandent GL) : test de fumée par défaut.
+- **Frames à partir de 0** dans `show` et `onAnimationEvent`, comme en Java, dans les signaux et la commande `anim`.
+- **Modèles** : les étapes 10 et 11 ont été faites dans la même discussion que les premières, sur demande, sans passer au modèle recommandé pour elles.
+
+### Vérifié et comment
+- Suite complète (`mvn -o -q test`) verte après chaque étape ; `python tools/manual.py build` et `python -m unittest discover -s tools/tests` ; couverture mesurée (`tools/coverage_floor.json`).
+- En jeu (`tools/scenario.py`, scène `LuaAnimations2D`) : les trois scripts du batch chargent le script du tir, les cinq sets et la planche sans qu'ils soient listés ; `input demo:interact` joue le levier, une étincelle apparaît à (4,5625 ; 6,25) = le point `spark` de la frame, une fumée dans l'ouverture de la porte, la porte passe à `open` puis revient seule à `closed` ; retour par `MenuScene` : levier montré `on` sans animation ; `leakcheck LuaAnimations2D` : aucune fuite ; aucun problème au journal.
+
+### À vérifier à la main
+- Scène `LuaAnimations2D` : K sur le levier (animation, étincelle au bon endroit), porte qui s'ouvre avec sa fumée puis se referme seule après trois secondes, tirs de la tourelle qui finissent en étincelle, quitter levier allumé et revenir (levier allumé sans animation). Le dessin lui-même (planche générée par programme) n'a été vu par personne.
+- `lua api --luals` dans la console : `self.animation`, `spawn`, `effect`, `after`, `cancel` proposés par l'éditeur.
+
+### Relevé en passant (non corrigé)
+- La commande `gamepad` d'un moteur sans fenêtre appelle GLFW hors du thread principal et tue parfois la JVM des tests du kit (`later.md`, « Bugs relevés en passant ») ; `AnimationScriptGLTest` est `@Isolated` en attendant.
+- `ScriptDataTest` ne prouve pas l'ordre d'attente de la fermeture lâche (`later.md`, « Scripts Lua : suites du socle »).
+
