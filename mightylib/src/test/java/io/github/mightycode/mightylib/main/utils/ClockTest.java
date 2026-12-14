@@ -137,6 +137,15 @@ class ClockTest {
     }
 
     @Test
+    void aFreezeCanBeEnded() {
+        game.freeze(1);
+        game.unfreeze();
+        assertFalse(game.isFrozen());
+        tick();
+        assertTrue(game.advanced());
+    }
+
+    @Test
     void aFreezeIsCountedDuringAPause() {
         game.pause();
         game.freeze(0.04f);

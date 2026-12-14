@@ -122,6 +122,11 @@ public final class Clock implements IClock {
         freezeLeft = Math.max(freezeLeft, nanos);
     }
 
+    /** Ends the freeze of this clock itself from the next tick (a menu opened during a hit stop). */
+    public void unfreeze() {
+        freezeLeft = 0;
+    }
+
     /**
      * A new clock that follows this one: paused, frozen and scaled with it, then by its own settings. Moved with this
      * clock as long as it is used; to give its own time to a world (a row of crates paused alone, a slowed enemy).
