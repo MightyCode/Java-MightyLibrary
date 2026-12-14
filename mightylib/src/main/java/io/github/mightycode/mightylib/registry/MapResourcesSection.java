@@ -1,7 +1,8 @@
 package io.github.mightycode.mightylib.registry;
 
 import io.github.mightycode.mightylib.resources.DataType;
-import io.github.mightycode.mightylib.resources.map.MapResourceProperties;
+
+import java.util.Objects;
 
 /**
  * The properties of the map objects whose text names a resource (EngineRegistry.mapResources): the reader of a map
@@ -25,7 +26,7 @@ public final class MapResourcesSection {
      */
     public MapResourcesSection resource(String property, Class<? extends DataType> type) {
         registrations.checkOpen();
-        MapResourceProperties.Check(property, type);
+        Check(property, type);
         registrations.mapResources.register(registry.namespace(), property, type);
         return this;
     }
@@ -37,8 +38,15 @@ public final class MapResourcesSection {
      */
     public MapResourcesSection replace(String property, Class<? extends DataType> type) {
         registrations.checkOpen();
-        MapResourceProperties.Check(property, type);
+        Check(property, type);
         registrations.mapResources.replace(registry.namespace(), property, type);
         return this;
+    }
+
+    private static void Check(String property, Class<? extends DataType> type) {
+        Objects.requireNonNull(property, "property");
+        Objects.requireNonNull(type, "type");
+        if (property.isEmpty())
+            throw new IllegalArgumentException("A property that names a resource has a name");
     }
 }

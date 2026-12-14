@@ -138,10 +138,6 @@ final class TiledObjects {
         }
     }
 
-    /**
-     * The object of a file: its template first when it has one (the object writes only what it changes), its
-     * properties completed by its class; null for a text object (not read, counted in the context).
-     */
     // The text of each property that names a resource (Resources.mapResourceProperties), class and template included:
     // its resource is a dependency of the map; an empty text or an unknown name is left out (the game reports it)
     private static void addResourceDependencies(MapProperties properties, Context context) {
@@ -161,6 +157,10 @@ final class TiledObjects {
         }
     }
 
+    /**
+     * The object of a file: its template first when it has one (the object writes only what it changes), its
+     * properties completed by its class; null for a text object (not read, counted in the context).
+     */
     static MapObject read(JSONObject json, Context context) {
         int id = TiledFormat.requiredInt(json, "id", context.file, "an object");
         String what = "object " + id;

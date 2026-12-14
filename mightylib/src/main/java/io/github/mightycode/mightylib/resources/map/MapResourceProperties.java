@@ -52,15 +52,13 @@ public final class MapResourceProperties {
             return this;
         }
 
+        /** The frozen set of the properties added so far; the builder can go on. */
         public MapResourceProperties build() {
             return new MapResourceProperties(new LinkedHashMap<>(types));
         }
     }
 
-    /**
-     * @throws IllegalArgumentException for an empty name
-     */
-    public static void Check(String property, Class<? extends DataType> type) {
+    private static void Check(String property, Class<? extends DataType> type) {
         Objects.requireNonNull(property, "property");
         Objects.requireNonNull(type, "type");
         if (property.isEmpty())
@@ -77,6 +75,7 @@ public final class MapResourceProperties {
         return types.keySet();
     }
 
+    /** True when no property names a resource (the reader of a map then reads none). */
     public boolean isEmpty() {
         return types.isEmpty();
     }
