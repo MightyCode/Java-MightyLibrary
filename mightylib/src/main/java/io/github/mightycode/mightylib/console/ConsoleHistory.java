@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 // The history of the console (lines typed in the in-game console only) in console-history.txt of the player folder,
 // UTF-8, one line per command, the oldest first: read once when the console is created, written at each line that
@@ -53,7 +54,8 @@ final class ConsoleHistory {
         if (text.equals(written))
             return;
         written = text;
-        playerData.write(PATH, text);
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = playerData.write(PATH, text);
     }
 
     private static String Text(List<String> lines) {

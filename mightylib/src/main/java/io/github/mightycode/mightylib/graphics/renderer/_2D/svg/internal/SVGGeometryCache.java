@@ -9,7 +9,6 @@ import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executor;
 
@@ -34,7 +33,8 @@ public final class SVGGeometryCache {
     private final Executor workers;
     private final Executor mainThread;
     private final IBuild build;
-    private final Map<SVGData, Entry> entries = new IdentityHashMap<>();
+    // By identity: an entry per data object, whatever its equals
+    private final IdentityHashMap<SVGData, Entry> entries = new IdentityHashMap<>();
     private final ConcurrentLinkedQueue<SVGGeometryBuilder> builders = new ConcurrentLinkedQueue<>();
     private long budget = DEFAULT_BUDGET;
     private long bytes;

@@ -116,7 +116,7 @@ public final class ArcadeWorld2D {
     private static String GroupName(String name) {
         StringBuilder group = new StringBuilder();
         for (char character : name.toLowerCase(Locale.ROOT).toCharArray())
-            group.append(character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+            group.append((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
                     || character == '_' || character == '-' ? character : '-');
         return group.length() == 0 ? DEFAULT_NAME : group.toString();
     }

@@ -26,6 +26,7 @@ import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Player;
 import io.github.mightycode.mightylibdemo.scenes.entities.DemoEntities.Walker;
 import org.joml.Vector4f;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 
 /**
@@ -239,8 +240,10 @@ public final class EntitiesLevel {
 
     /** Writes the states in the data of the player (asynchronously); nothing without data. */
     public void save() {
-        if (data != null)
-            states.save(data, SAVE_PATH);
+        if (data == null)
+            return;
+        // A failure is reported by the data of the player (WARNING): nothing to wait for here
+        CompletableFuture<Void> ignored = states.save(data, SAVE_PATH);
     }
 
     /** Takes the worlds out of the lists of the commands. */

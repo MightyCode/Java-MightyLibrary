@@ -26,9 +26,10 @@ import java.util.List;
 public final class CratesLevel {
     public static final int PIXELS_PER_UNIT = 16;
     public static final int COLUMNS = 78, ROWS = 24;
-    /** The big room and the small one (with their walls), in units: min x, min y, max x, max y. */
-    public static final float[] BIG_ROOM = {0, 0, 60, 24};
-    public static final float[] SMALL_ROOM = {60, 12, 78, 24};
+    // The big room and the small one (with their walls), in units: min x, min y, max x, max y; package-private as an
+    // array is mutable (only the camera of the scene reads them)
+    static final float[] BIG_ROOM = {0, 0, 60, 24};
+    static final float[] SMALL_ROOM = {60, 12, 78, 24};
 
     // Tuned while the game runs: command tweak (debug mode), tweak list demo:crates
     static final FloatTweak RUN_SPEED = Tweaks.floatValue("demo:crates.run_speed", 15f).range(0f, 60f)

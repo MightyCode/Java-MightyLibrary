@@ -16,6 +16,8 @@ public enum EntityKind {
     GEM(0.3f, 0.95f, 0.95f, 1f),
     EXIT(0.7f, 0.4f, 0.95f, 0.35f);
 
+    // Read only (color() says so): one color per kind, given to the draws without a copy
+    @SuppressWarnings("ImmutableEnumChecker")
     private final Color4f color;
 
     EntityKind(float red, float green, float blue, float alpha) {

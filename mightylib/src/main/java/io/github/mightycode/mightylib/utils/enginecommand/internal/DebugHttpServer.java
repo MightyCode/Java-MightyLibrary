@@ -458,7 +458,7 @@ public final class DebugHttpServer {
     // ---- Events ----
 
     // A stream of events: open until the client goes or the server stops; its own bounded queue
-    private final class Stream {
+    private static final class Stream {
         private final Set<String> topics;
         private final LinkedBlockingQueue<String> queue = new LinkedBlockingQueue<>(EVENT_QUEUE_SIZE);
         private volatile boolean closed;

@@ -11,6 +11,8 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 
+import java.util.concurrent.CompletableFuture;
+
 /**
  * The example of the page about entities: a room drawn in Tiled (assets/lever/tiled) with a lever linked to a door,
  * the classes of their objects, and what each remembers in the states of its world.
@@ -119,9 +121,12 @@ public final class LeverRoom {
     // @end
 
     // @start region=save
-    /** Writes what the entities remember in the data of the player (on a worker, next to the other data). */
-    public static void save(EntityWorld world, PlayerData data) {
-        world.states().save(data, "room-states.json");
+    /**
+     * Writes what the entities remember in the data of the player (on a worker, next to the other data). The future
+     * completes once the file is written; a failure is already reported by a WARNING.
+     */
+    public static CompletableFuture<Void> save(EntityWorld world, PlayerData data) {
+        return world.states().save(data, "room-states.json");
     }
 
     /** What was written: nothing yet gives empty states; a world takes them with {@code setStates}. */

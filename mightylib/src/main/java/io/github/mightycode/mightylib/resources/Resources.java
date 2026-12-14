@@ -82,10 +82,11 @@ public final class Resources {
     private final ResourceScheduler scheduler;
     private boolean shuttingDown;
     // A failure throws instead of using the fallback (EngineConfig.setStrictResources)
-    private boolean strict;
+    // Volatile: written by the main thread at the setup, read by the loaders and the readers on any thread
+    private volatile boolean strict;
 
-    private boolean initialized;
-    private boolean firstLoadDone;
+    private volatile boolean initialized;
+    private volatile boolean firstLoadDone;
 
     /**
      * The given loaders, in their order: those the plugins registered (EngineRegistry.resources), the mandatory ones of

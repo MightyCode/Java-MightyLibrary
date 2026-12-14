@@ -364,9 +364,9 @@ final class EntityScripts {
             case NIL:
                 return null;
             case FALSE:
-                return Boolean.FALSE;
+                return false;
             case TRUE:
-                return Boolean.TRUE;
+                return true;
             case INTEGER: {
                 long value = call.integer(kindIndex + 1);
                 if (value == (int) value)
