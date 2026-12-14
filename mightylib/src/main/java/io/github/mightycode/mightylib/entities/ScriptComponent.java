@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -51,8 +52,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private boolean disabled;
     private String failure;
     private boolean initializing;
-    // The components of the declaration of the script are made and on the entity
+    // The components of the declaration of the script, made at each entry and removed when the entity leaves (they
+    // own what they draw with: a renderer unloaded at the exit is never drawn again)
     private boolean declared;
+    private final List<EntityComponent> declaredComponents = new ArrayList<>(2);
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
@@ -355,12 +358,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 return;
             }
         }
-        // The components the script declares, once made: kept on the entity when it leaves its world and comes back
+        // The components the script declares, made at each entry
         if (type.declares && !declared) {
             service.setErrorContext(failureContext);
             scripts.enter(entity);
             try {
-                declared = scripts.declare(type, self, entity);
+                declared = scripts.declare(type, self, entity, declaredComponents);
                 if (!declared)
                     failed();
             } finally {
@@ -587,6 +590,11 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         }
         // After the callback: a wait it asks is lost too
         clearWaits();
+        Entity entity = entity();
+        for (int i = 0; i < declaredComponents.size(); ++i)
+            entity.remove(declaredComponents.get(i));
+        declaredComponents.clear();
+        declared = false;
         if (self != null) {
             self.release();
             self = null;

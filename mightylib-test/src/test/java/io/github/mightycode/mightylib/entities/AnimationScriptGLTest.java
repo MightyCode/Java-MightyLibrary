@@ -157,6 +157,15 @@ class AnimationScriptGLTest {
                 assertTrue(refused.isDisabled());
                 assertTrue(refused.failure().contains("no set of animations 'nope'"), refused.failure());
                 assertNull(unknown.component(AnimationComponent.class));
+
+                // Out of its world and back: made again, the renderer released at the exit is not drawn any more
+                world.remove(entity);
+                assertNull(entity.component(AnimationComponent.class));
+                world.add(entity);
+                AnimationComponent again = entity.component(AnimationComponent.class);
+                assertNotNull(again);
+                assertNotSame(animation.renderer(), again.renderer());
+                assertFalse(script.isDisabled(), script.failure());
             } finally {
                 world.clear();
                 Views.engine().resources().deleteResource(data);

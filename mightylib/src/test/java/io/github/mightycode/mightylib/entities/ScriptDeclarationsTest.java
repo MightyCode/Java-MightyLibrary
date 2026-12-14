@@ -222,16 +222,19 @@ class ScriptDeclarationsTest {
         assertSame(byJava, entity.component(Marker.class));
     }
 
+    // Removed when the entity leaves (what it draws with is released then), made again when it comes back
     @Test
-    void declaredOnceWhenTheEntityComesBack() {
+    void declaredAgainWhenTheEntityComesBack() {
         Entity entity = scripted("plain");
         Marker marker = entity.component(Marker.class);
         assertNotNull(marker, messages(ELogLevel.ERROR).toString());
         world.remove(entity);
         world.update(0);
+        assertNull(entity.component(Marker.class), "removed with the exit");
         world.add(entity);
         world.update(0);
-        assertSame(marker, entity.component(Marker.class), "the same component kept");
+        assertNotNull(entity.component(Marker.class));
+        assertNotSame(marker, entity.component(Marker.class), "made again");
         assertEquals(1, entity.components().stream().filter(component -> component instanceof Marker).count());
         assertFalse(entity.component(ScriptComponent.class).isDisabled(), entity.component(ScriptComponent.class)
                 .failure());

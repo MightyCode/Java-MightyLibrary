@@ -647,12 +647,12 @@ final class EntityScripts {
     }
 
     /**
-     * Makes the components the script of the entity declares ({@code components}) and adds them to the entity, all
-     * or none: a key, a field or a value refused is an error of the script (logged by the service with its context).
+     * Makes the components the script of the entity declares ({@code components}) and adds them to the entity and to
+     * components, all or none: a key, a field or a value refused is an error of the script (logged by the service with its context).
      *
      * @return false when the declaration failed
      */
-    boolean declare(ScriptType type, IScriptRef self, Entity entity) {
+    boolean declare(ScriptType type, IScriptRef self, Entity entity, List<EntityComponent> components) {
         declared.clear();
         declaring = null;
         declaringIndex = -1;
@@ -661,8 +661,10 @@ final class EntityScripts {
         declaring = null;
         declaringIndex = -1;
         if (made) {
-            for (int i = 0; i < declared.size(); ++i)
+            for (int i = 0; i < declared.size(); ++i) {
                 entity.add(declared.get(i));
+                components.add(declared.get(i));
+            }
         }
         declared.clear();
         return made;
