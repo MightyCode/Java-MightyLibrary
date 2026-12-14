@@ -370,6 +370,34 @@ class AnimatorTest {
         assertEquals(List.of(), heard);
     }
 
+    // A restart drops the pose that waited for the set: the clip starts from its start once loaded
+    @Test
+    void aRestartDropsThePoseWaitingForTheSet() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("restarted"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        ofSet.show(RUN, 1);
+        ofSet.getCurrentAnimation().restart();
+
+        loading.load();
+        ofSet.update(0f);
+        assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
+        assertEquals(0, ofSet.getCurrentAnimation().getCurrentFrame());
+    }
+
+    // The names play knows: the clips of the loaded set, any name while it loads
+    @Test
+    void hasTheClipsOfTheSet() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("names"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        assertTrue(ofSet.has("jump"), "not known while the set loads");
+        assertFalse(ofSet.has(null));
+
+        loading.load();
+        assertTrue(ofSet.has(RUN));
+        assertTrue(ofSet.has(WALK_LOOP));
+        assertFalse(ofSet.has("jump"));
+    }
+
     // A set alone in a batch (or named by a script) brings its sheet, and lets it go with itself
     @Test
     void aSetBringsItsSheetWithoutABatchListingIt() throws IOException, InterruptedException {
