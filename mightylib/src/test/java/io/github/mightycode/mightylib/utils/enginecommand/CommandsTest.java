@@ -388,6 +388,28 @@ class CommandsTest {
         commands.register(new EchoCommand("late"), CommandOwner.Of(new FakeView(), "scene"));
     }
 
+    // A script owns its commands by its file: registered after the start, removed by an owner of the same file
+    @Test
+    void aScriptOwnerIsItsFileAndRegistersAfterTheStart() {
+        Commands commands = newCommands();
+        commands.freezePluginCommands();
+
+        commands.register(new EchoCommand("scriptcommand"), CommandOwner.Script("scripts/demo/lever.lua"));
+        assertEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Script("scripts/demo/lever.lua"));
+        assertEquals(CommandOwner.Script("scripts/demo/lever.lua").hashCode(),
+                CommandOwner.Script("scripts/demo/lever.lua").hashCode());
+        assertNotEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Script("scripts/demo/door.lua"));
+        assertNotEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Plugin("demo"));
+        assertEquals("scripts/demo/lever.lua", CommandOwner.Script("scripts/demo/lever.lua").script());
+        assertNull(CommandOwner.ENGINE.script());
+        assertThrows(IllegalArgumentException.class, () -> CommandOwner.Script(""));
+
+        commands.removeOwnedBy(CommandOwner.Script("scripts/demo/door.lua"));
+        assertNotNull(commands.findCommand("scriptcommand"));
+        commands.removeOwnedBy(CommandOwner.Script("scripts/demo/lever.lua"));
+        assertNull(commands.findCommand("scriptcommand"));
+    }
+
     // One owner per plugin namespace, the engine for its own; help shows the namespace
     @Test
     void pluginOwnerIsItsNamespace() {
