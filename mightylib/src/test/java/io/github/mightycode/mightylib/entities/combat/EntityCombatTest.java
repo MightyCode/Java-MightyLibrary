@@ -460,6 +460,42 @@ class EntityCombatTest {
     }
 
     @Test
+    void theBoxesTakenOutLeaveTheListsOnceInTheirOrder() {
+        Fighter first = target("first", 0);
+        Fighter second = target("second", 10);
+        Fighter third = target("third", 20);
+        world.add(first);
+        world.add(second);
+        world.add(third);
+        EntityCombat combat = world.combat();
+        world.remove(first);
+        world.remove(third);
+        assertEquals(1, combat.hurtboxes().size());
+        assertSame(second, combat.hurtboxes().get(0).entity());
+
+        // Back in the world: listed once, after the boxes already there
+        world.add(third);
+        assertEquals(2, combat.hurtboxes().size());
+        assertSame(second, combat.hurtboxes().get(0).entity());
+        assertSame(third, combat.hurtboxes().get(1).entity());
+    }
+
+    @Test
+    void aBoxTakenOutDuringTheResolutionLeavesAfterIt() {
+        Fighter attacker = attacker("attacker", 0);
+        attacker.component(Hitbox.class).setRepeat(true);
+        Fighter target = target("target", 10);
+        world.add(attacker);
+        world.add(target);
+        target.onHit = () -> target.remove(target.component(Hurtbox.class));
+        update(1);
+        assertEquals(1, target.received);
+        assertEquals(0, world.combat().hurtboxes().size());
+        update(2);
+        assertEquals(1, target.received, "a hurtbox taken out is still hit");
+    }
+
+    @Test
     void theBoxesAreListedInTheOrderOfTheWorld() {
         Fighter first = target("first", 0);
         Fighter second = target("second", 20);

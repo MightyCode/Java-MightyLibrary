@@ -60,6 +60,9 @@ public final class EntityCombat {
     private final EntitySpatialHash<Hurtbox> spatial;
     private IHitFilter filter = HitFilters.DEFAULT;
     private long nextRank;
+    // The boxes taken out still in the lists (compact)
+    private int removedHitboxes;
+    private int removedHurtboxes;
 
     // Collection: the hurtboxes a hitbox overlaps, then the hits kept, in parallel arrays reused
     private final ArrayList<Hurtbox> candidates = new ArrayList<>();
@@ -112,13 +115,21 @@ public final class EntityCombat {
         return physics != null ? physics.collisionCategories() : engineCategories;
     }
 
-    /** The hitboxes of the entities of the world, in the order of the world, read-only. */
+    /**
+     * The hitboxes of the entities of the world, in the order of the world, read-only; call it again after a change
+     * of the world (a box taken out leaves the list at the next call).
+     */
     public List<Hitbox> hitboxes() {
+        compact();
         return hitboxesView;
     }
 
-    /** The hurtboxes of the entities of the world, in the order of the world, read-only. */
+    /**
+     * The hurtboxes of the entities of the world, in the order of the world, read-only; call it again after a change
+     * of the world (a box taken out leaves the list at the next call).
+     */
     public List<Hurtbox> hurtboxes() {
+        compact();
         return hurtboxesView;
     }
 
@@ -179,6 +190,7 @@ public final class EntityCombat {
     public void debugDraw(DebugDraw2D draw) {
         if (draw == null || !draw.isEnabled())
             return;
+        compact();
         for (int i = 0; i < hurtboxes.size(); ++i) {
             Hurtbox hurtbox = hurtboxes.get(i);
             if (!hurtbox.box(debugBox))
@@ -203,6 +215,7 @@ public final class EntityCombat {
 
     @Override
     public String toString() {
+        compact();
         return "EntityCombat of " + world.name() + ": " + hitboxes.size() + " hitboxes, " + hurtboxes.size()
                 + " hurtboxes";
     }
@@ -210,27 +223,62 @@ public final class EntityCombat {
     // Boxes entering and leaving (their onAdded and onRemoved)
 
     void add(Hitbox hitbox) {
+        removeTakenOut();
         hitbox.setCombat(this, nextRank++);
         InsertInOrder(hitboxes, hitbox, hitbox.rank());
     }
 
+    // Unlisted at once (combat null), out of the list at the next compaction: one pass for a whole room emptied
     void remove(Hitbox hitbox) {
-        hitboxes.remove(hitbox);
         hitbox.setCombat(null, 0);
+        ++removedHitboxes;
     }
 
     void add(Hurtbox hurtbox) {
+        removeTakenOut();
         hurtbox.setCombat(this, nextRank++);
         InsertInOrder(hurtboxes, hurtbox, hurtbox.rank());
     }
 
     void remove(Hurtbox hurtbox) {
-        hurtboxes.remove(hurtbox);
         if (hurtbox.spatialHandle() >= 0) {
             spatial.remove(hurtbox.spatialHandle());
             hurtbox.setSpatialHandle(-1);
         }
         hurtbox.setCombat(null, 0);
+        ++removedHurtboxes;
+    }
+
+    // The boxes taken out leave their lists; not during a resolution, whose loops skip them
+    private void compact() {
+        if (!resolving)
+            removeTakenOut();
+    }
+
+    // In one pass each; always before an addition, so that a box taken out then added again is listed once
+    private void removeTakenOut() {
+        if (removedHitboxes > 0) {
+            int kept = 0;
+            for (int i = 0; i < hitboxes.size(); ++i) {
+                Hitbox hitbox = hitboxes.get(i);
+                if (hitbox.combat() == this)
+                    hitboxes.set(kept++, hitbox);
+            }
+            for (int i = hitboxes.size() - 1; i >= kept; --i)
+                hitboxes.remove(i);
+            removedHitboxes = 0;
+        }
+        if (removedHurtboxes > 0) {
+            int kept = 0;
+            for (int i = 0; i < hurtboxes.size(); ++i) {
+                Hurtbox hurtbox = hurtboxes.get(i);
+                if (hurtbox.combat() == this)
+                    hurtboxes.set(kept++, hurtbox);
+            }
+            for (int i = hurtboxes.size() - 1; i >= kept; --i)
+                hurtboxes.remove(i);
+            removedHurtboxes = 0;
+        }
     }
 
     // After the boxes of the entities before it in the world (rare: an entity entering, a component added)
@@ -258,6 +306,7 @@ public final class EntityCombat {
     // Resolution
 
     private void resolve(float seconds) {
+        compact();
         if (hitboxes.isEmpty() && hurtboxes.isEmpty()) {
             simulatedTargets.clear();
             return;
@@ -287,6 +336,8 @@ public final class EntityCombat {
             spatial.setCellSize(world.cellSize());
         for (int i = 0; i < hurtboxes.size(); ++i) {
             Hurtbox hurtbox = hurtboxes.get(i);
+            if (hurtbox.combat() != this)
+                continue;
             if (hurtbox.entity().isActive())
                 hurtbox.countDown(seconds);
             int handle = hurtbox.spatialHandle();
@@ -306,6 +357,8 @@ public final class EntityCombat {
     private void collect() {
         for (int i = 0; i < hitboxes.size(); ++i) {
             Hitbox hitbox = hitboxes.get(i);
+            if (hitbox.combat() != this)
+                continue;
             Entity attacker = hitbox.entity();
             if (!hitbox.isActive() || !attacker.isInWorld()) {
                 hitbox.absent();
