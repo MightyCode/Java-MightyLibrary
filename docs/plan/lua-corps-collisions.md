@@ -1,6 +1,6 @@
 # Plan — Lua : API du moteur, corps et collisions
 
-**Statut : à valider** (premier sous-objectif « (U) Lua : API du moteur, corps et collisions » de `current.md`).
+**Statut : implémenté (branche `feature/lua-bodies`), à relire par `/pr-ml`** (premier sous-objectif « (U) Lua : API du moteur, corps et collisions » de `current.md`).
 
 Décisions prises :
 - Catégories de collision nommées, déclarées par le projet dans le registre, gelées en bits ; les mêmes pour Java, Lua et LuaLS ; nom inconnu refusé (à la ligne pour un script).
@@ -82,3 +82,31 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-bodies`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : `CollisionCategories` (`physics`, `EXPERIMENTAL`, `solid` et `actor` réservées, 32 au plus) et `PhysicsSection` (`registry.physics().category`), gel dans `registrations.collisionCategories()`.
+- Étape 2 : `ArcadeBody.categories()/setCategories`, `mask()/setMask`, `inCategories` ; règle dirigée dans `ArcadeSolver` (`carries`, `pushes`, `blocksActor` : `acteur.sees(B)`), `blocksActors` retiré ; `setPushable(true)` et `setOneWay(true)` ajoutent `solid` ; `ArcadeWorld2D.collisionCategories()` (celles du moteur du thread) ; `physics bodies` montre `categories` et `mask` par nom ; tests arcade et démo `PhysicsCrates` migrés.
+- Étape 3 : `EntityWorld.setPhysics/physics`.
+- Étape 4 : `ScriptingSection.declarable/replaceDeclarable`, `ScriptFields` et `EScriptFieldType`, `IDeclarationReader`, `DeclaredFields`, `ScriptDeclarable` (`EntityScriptApi.declarables()`) ; colle `glue.declare` (table ou fonction de `self.props`, avant `init`, vérification en Lua, valeurs champ par champ, tout ou rien, déclaré une fois par `ScriptComponent`) ; `ScriptData.componentsLine()` ; génération `lua api` (texte, JSON `declarables`, LuaLS `mightylib.Components`).
+- Étape 5 : lecteur `body` (`EngineEntityScripting`), `ArcadeBodyComponent.setOffset/follow`, `self.body:move/setCategory/setMask/inCategory/collidesWith`, `ArcadeBody.move` et `setPassesOneWayCells`.
+- Étape 6 : démo `LuaApi2D` (ennemi `apienemy.lua`, caisse `apicrate.lua`, fantôme `apighost.lua`, catégorie `enemy` de `DemoPlugin`, masque du joueur `solid` + `enemy`) ; docs ; manuel (`guides/entity-scripts.md` « Declare a body » en anglais et en français, `guides/arcade-physics.md` « Categories of collision », exemple testé `ThiefScripts` + `thief.lua`) ; boîte et `later.md` d'Historia.
+
+### Écarts au plan et raisons
+- `self.body:move` : `ArcadeBody.moveBy` ne vaut que pour un cinématique au pas suivant ; ajout de `ArcadeBody.move(dx, dy)` (acteur déplacé tout de suite par le solveur, rend s'il est arrêté), validé par l'utilisateur ; un cinématique passe par `moveBy` (jamais `blocked`).
+- `dropThrough` : réglage durable `ArcadeBody.setPassesOneWayCells`, validé par l'utilisateur.
+- Ligne de `components` : Lua ne donne pas la ligne d'une table ; le lexer des `require` (`ScriptRequires.Read`) relève la ligne du premier `components =` (`ScriptData.componentsLine()`), la ligne de la fonction sinon.
+- Types des champs : `ScriptSignature` n'a pas de liste ; les déclarations ont leurs propres `ScriptFields`/`EScriptFieldType` (`STRINGS`, `NUMBERS` compris).
+- Allocations : vérifiées dans `ScriptBodyTest` (`noAllocationPerMoveNorCollidesWith`) plutôt que `ScriptAllocationsTest`.
+- Démo : l'ennemi voit `solid`, la caisse poussable est `solid` : il la pousse jusqu'à la porte avant de faire demi-tour (cohérent avec la règle), textes en conséquence.
+- `PhysicsSection` dans `registry`, catégories réservées refusées à la déclaration plutôt que déclarées par le plugin du moteur.
+- Tests de `ScriptDeclarationsTest` et `ScriptBodyTest` sur un montage commun `ScriptedWorldFixture`, scripts dans `mightylib/src/test/resources/declared`.
+
+### Vérifié et comment
+- `mvn -o -q test` complet vert après chaque étape ; `python tools/manual.py build` et `python -m unittest discover -s tools/tests` verts ; couverture 89 % (plancher inchangé).
+- En jeu (`scenario.py`) : `PhysicsCratesScene` (`wait 45`, `?physics bodies` : caisses empilées, portées, poussées ; catégories par nom) ; `LuaApi2D` (`?physics bodies` à 1 s et 3 s : ennemi `enemy`/`solid` qui patrouille, caisse `solid, actor` poussée contre la porte, fantôme de masque vide qui avance, joueur `solid, enemy`), sans erreur ni avertissement.
+
+### À vérifier à la main
+- `LuaApi2D` : l'ennemi rouge patrouille et fait demi-tour contre un mur, la porte fermée ou la caisse ; le joueur (J L, I) est arrêté par l'ennemi, l'ennemi le traverse ; la caisse se pousse ; le fantôme traverse la porte fermée et les murs entre x 5 et 25 ; K ouvre la porte et l'ennemi passe alors.
+- `PhysicsCratesScene` : caisses poussées et portées comme avant, grillage traversé (F), plateforme traversable.
+- `lua api --luals` : `components` complété dans VS Code pour un script d'entité.
