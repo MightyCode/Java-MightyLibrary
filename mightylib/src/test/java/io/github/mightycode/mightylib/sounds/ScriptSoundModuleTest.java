@@ -57,7 +57,7 @@ class ScriptSoundModuleTest {
 
             @Override
             public void register(EngineRegistry registry) {
-                EngineScriptModules.Register(registry.scripting(), () -> null, sounds);
+                EngineScriptModules.Register(registry.scripting(), () -> null, sounds, () -> null);
             }
         };
         service = ScriptTestAccess.open(EngineRegistry.Collect(engine, List.of()).scriptModules()

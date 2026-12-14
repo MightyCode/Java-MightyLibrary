@@ -1,7 +1,6 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
-import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -15,6 +14,7 @@ import org.joml.Vector2f;
 import org.joml.Vector2fc;
 
 import java.util.Objects;
+import java.util.Random;
 
 /**
  * A 2D camera that follows a target. At each tick: the point of the target plus an offset, kept in a dead zone, kept
@@ -61,7 +61,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private boolean bounded;
     private float minX, minY, maxX, maxY;
 
-    private Shaking2D shake;
+    private final ShakeCamera2DComponent shake;
     private final Vector2f shakeOffset = new Vector2f();
     // The last view set had a shake: the next tick puts the view back without it
     private boolean shaken;
@@ -80,6 +80,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
     /** Follows nothing until a target is given: the camera stays where it is. */
     public FollowCamera2DComponent(Camera2D camera) {
         this.camera = Objects.requireNonNull(camera, "camera");
+        shake = new ShakeCamera2DComponent(camera, new Random(), true);
         tweaks = Tweaks.group("follow_camera");
         smoothing = tweaks.vector2Value("smoothing", 0f, 0f)
                 .describe("Seconds to cover 90 % of the gap to the target, per axis (0: stuck to it)");
@@ -218,18 +219,11 @@ public final class FollowCamera2DComponent implements IUpdatable {
     public float getMaxY() { return maxY; }
 
     /**
-     * A shake added to the view after the bounds, in units of the world, without smoothing nor rounding of the gap: the
-     * component updates it by its own time at each tick and forgets it once finished. null: no shake.
+     * The shake of the camera, added to the view after the bounds, in units of the world, without smoothing nor
+     * rounding of the gap: this component advances it by its own time at each tick
+     * ({@code follow().shake().shake(0.3f, 2, 2)}). It never moves the camera itself.
      */
-    public FollowCamera2DComponent setShake(Shaking2D shake) {
-        this.shake = shake;
-        if (shake == null)
-            shakeOffset.zero();
-        return this;
-    }
-
-    /** The shake running, null once finished. */
-    public Shaking2D getShake() {
+    public ShakeCamera2DComponent shake() {
         return shake;
     }
 
@@ -305,15 +299,9 @@ public final class FollowCamera2DComponent implements IUpdatable {
 
     // Updates the shake; true when the view must be set for it (a shake now or in the last view set)
     private boolean updateShake(float seconds) {
-        if (shake != null) {
-            shake.update(seconds);
-            shake.value(shakeOffset);
-            if (shake.isFinished()) {
-                shake = null;
-                shakeOffset.zero();
-            }
-        }
-        return shake != null || shaken;
+        shake.advance(seconds);
+        shake.offset(shakeOffset);
+        return shake.isShaking() || shaken;
     }
 
     private void apply() {

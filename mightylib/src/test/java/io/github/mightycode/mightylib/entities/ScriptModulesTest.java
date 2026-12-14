@@ -64,7 +64,7 @@ class ScriptModulesTest {
             @Override
             public void register(EngineRegistry registry) {
                 EngineEntityScripting.Register(registry.scripting());
-                EngineScriptModules.Register(registry.scripting(), () -> null, null);
+                EngineScriptModules.Register(registry.scripting(), () -> null, null, () -> null);
             }
         };
         Registrations registrations = EngineRegistry.Collect(engine, List.of());

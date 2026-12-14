@@ -231,7 +231,7 @@ public final class CameraGenCom extends BaseCommand {
         if (follow.hasBounds())
             json.put("bounds", toArray(follow.getMinX(), follow.getMinY(), follow.getMaxX(), follow.getMaxY()));
         json.put("bounded", follow.isBounded());
-        json.put("shaking", follow.getShake() != null);
+        json.put("shaking", follow.shake().isShaking());
         return json;
     }
 

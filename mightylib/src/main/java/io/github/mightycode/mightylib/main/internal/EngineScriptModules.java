@@ -9,6 +9,11 @@ import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ShakeCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -20,16 +25,18 @@ import io.github.mightycode.mightylib.sounds.ISoundService;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
  * The modules of the engine for the scripts (its plugin registers them as a game registers its own): log, input,
- * entities, sound. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * entities, sound, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
     // The node of the gain tree of the sounds of the scripts, when the project has one
@@ -66,22 +73,30 @@ public final class EngineScriptModules {
     // The inputs the module input reads: those of the current view, unless a test gives its own
     private final Supplier<IInputManager> inputs;
     private final ISounds sounds;
+    // The view whose 2D camera the module camera moves
+    private final Supplier<IView> views;
+    // The shakes of the scenes whose camera no follow moves, made at the first one
+    private final Map<Scene, ShakeCamera2DComponent> shakes = new WeakHashMap<>();
+    private final Vector2f center = new Vector2f();
 
-    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds) {
+    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds, Supplier<IView> views) {
         this.inputs = inputs;
         this.sounds = sounds;
+        this.views = views;
     }
 
     public static void Register(ScriptingSection scripting) {
-        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS);
+        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS, Views::currentOrNull);
     }
 
     /**
      * @param inputs what the module input reads, null when there is none here
      * @param sounds what the module sound plays
+     * @param views  the view whose 2D camera the module camera moves, null when there is none here
      */
-    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds) {
-        new EngineScriptModules(inputs, sounds).register(scripting);
+    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds,
+                                Supplier<IView> views) {
+        new EngineScriptModules(inputs, sounds, views).register(scripting);
     }
 
     private void register(ScriptingSection scripting) {
@@ -128,6 +143,63 @@ public final class EngineScriptModules {
                         });
 
         registerSound(scripting);
+
+        scripting.module("camera")
+                .function("shake", ScriptSignature.of("Shakes the 2D camera of the scene for this time, from these "
+                                + "amplitudes (units; amplitudeY: amplitudeX when left out) down to 0")
+                                .argument("seconds", EScriptType.NUMBER).argument("amplitudeX", EScriptType.NUMBER)
+                                .optional("amplitudeY", EScriptType.NUMBER),
+                        this::shake)
+                .function("position", ScriptSignature.of("The center of the view of the 2D camera of the scene, "
+                                + "units").returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER),
+                        call -> {
+                            camera(view()).getViewCenter(center);
+                            call.result((double) center.x);
+                            call.result((double) center.y);
+                        });
+    }
+
+    // Camera
+
+    private IView view() {
+        IView view = views.get();
+        if (view == null)
+            throw new ScriptException("camera: no view here");
+        return view;
+    }
+
+    private static Camera2D camera(IView view) {
+        try {
+            return view.camera2D();
+        } catch (IllegalStateException e) {
+            throw new ScriptException("camera: the view has no 2D camera");
+        }
+    }
+
+    // The follow of the camera shakes it; else a shake of the scene, made at the first one and updated by it
+    private void shake(IHostCall call) {
+        double seconds = call.number(0);
+        if (!(seconds > 0))
+            throw new ScriptException("camera.shake: a shake lasts more than 0 seconds, not " + seconds);
+        float amplitudeX = (float) call.number(1);
+        float amplitudeY = (float) call.number(2, amplitudeX);
+        IView view = view();
+        Camera2D camera = camera(view);
+        FollowCamera2DComponent follow = CameraFollowers.find(camera);
+        if (follow != null) {
+            follow.shake().shake((float) seconds, amplitudeX, amplitudeY);
+            return;
+        }
+        if (!(view instanceof Scene))
+            throw new ScriptException("camera.shake: the view is not a scene");
+        Scene scene = (Scene) view;
+        ShakeCamera2DComponent shake = shakes.get(scene);
+        if (shake == null) {
+            shake = new ShakeCamera2DComponent(camera);
+            scene.addUpdatable(shake);
+            shakes.put(scene, shake);
+        }
+        shake.shake((float) seconds, amplitudeX, amplitudeY);
     }
 
     private void registerSound(ScriptingSection scripting) {
