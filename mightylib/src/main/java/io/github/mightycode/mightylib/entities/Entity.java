@@ -218,7 +218,8 @@ public class Entity {
     /**
      * Called for each event of a frame entered by the animation of one of its {@link AnimationComponent}s, during the
      * update of the component (before the update of the entity), after the {@link EntityComponent#onAnimationEvent} of
-     * its components, in the order of the frames: the frames crossed by a long tick included. Nothing by default; {@link AnimationComponent#setSignalEvents} also sends them as signals.
+     * its components, in the order of the frames: the frames crossed by a long tick included. Nothing by default;
+     * {@link AnimationComponent#setSignalEvents} also sends them as signals.
      *
      * @param event     the interned name of the event
      * @param frame     the index of the frame in its clip

@@ -18,9 +18,10 @@ import java.util.Objects;
  * depth those of the entity. The events and ends of its animations go to the components of the entity then to the
  * entity ({@link EntityComponent#onAnimationEvent}, {@link Entity#onAnimationEvent}, an exception removes the entity),
  * then to the listener the game set on the animator, if any; as signals to the entity too with
- * {@link #setSignalEvents}. The end of a clip can remove the entity ({@link #setRemoveEntityWhenFinished}). A state machine chooses its clip if given ({@link #setStateMachine}). The points
- * and boxes of the frames are read in units of the world ({@link #point}, {@link #box}). The component owns the
- * renderer: it unloads it when the entity leaves its world, unless told otherwise. Main thread.
+ * {@link #setSignalEvents}. The end of a clip can remove the entity ({@link #setRemoveEntityWhenFinished}). A state
+ * machine chooses its clip if given ({@link #setStateMachine}). The points and boxes of the frames are read in units of
+ * the world ({@link #point}, {@link #box}). The component owns the renderer: it unloads it when the entity leaves its
+ * world, unless told otherwise. Main thread.
  */
 public final class AnimationComponent extends EntityComponent {
     private final Animation2DRenderer renderer;

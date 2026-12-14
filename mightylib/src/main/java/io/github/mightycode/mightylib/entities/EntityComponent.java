@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
  * <p>
  * Order: the components of an entity are added, awoken, updated, drawn, given the signals and the animation events
  * and removed in the order they were added to it, before the hooks of the entity itself ({@link Entity#onAwake},
- * {@link Entity#update}, {@link Entity#draw}, {@link Entity#onSignal}, {@link Entity#onAnimationEvent}). A component belongs to one entity for its whole life.
+ * {@link Entity#update}, {@link Entity#draw}, {@link Entity#onSignal}, {@link Entity#onAnimationEvent}). A component
+ * belongs to one entity for its whole life.
  */
 public abstract class EntityComponent {
     private static final Pattern SCRIPT_NAME = Pattern.compile("[a-z][a-zA-Z0-9_]*");

@@ -108,8 +108,8 @@ class ScriptSpawnTest {
         assertTrue(errors.stream().anyMatch(line -> line.contains("spawner.lua:14: spawn: the script 'spawn/nothere' "
                 + "is not loaded: write its name in the text of the script (spawn(\"spawn/nothere\", ...)) or load "
                 + "it in a batch")), errors.toString());
-        assertTrue(errors.stream().anyMatch(line -> line.contains("spawner.lua:18: self:spawn: argument 4 (props): field "
-                + "'inner'")), errors.toString());
+        assertTrue(errors.stream().anyMatch(line -> line.contains("spawner.lua:18: self:spawn: argument 4 (props): "
+                + "field 'inner'")), errors.toString());
         assertTrue(shots().isEmpty());
 
         IScriptRef outside = fixture.service.load("scripts/outside.lua",

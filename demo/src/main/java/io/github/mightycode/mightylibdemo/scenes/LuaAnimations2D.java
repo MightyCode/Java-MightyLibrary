@@ -69,9 +69,10 @@ public class LuaAnimations2D extends Scene {
                 .setPosition(new Vector2f(20, 20))
                 .setText("Entities written only in Lua (scripts/demo/anim*.lua): animation declared by the script, "
                         + "events of the frames,\neffects (entities.effect), a door that closes by itself "
-                        + "(self:after), shots created by the turret (self:spawn)\nK: the lever (turned on, it opens the "
-                        + "door; left on, it is shown on without its animation at the next visit)\nZQSD / arrows, right drag, "
-                        + "wheel: camera   ESC: menu   Commands: entities list, anim sets, lua api, resources");
+                        + "(self:after), shots created by the turret (self:spawn)\nK: the lever (turned on, it "
+                        + "opens the door; left on, it is shown on without its animation at the next visit)\n"
+                        + "ZQSD / arrows, right drag, wheel: camera   ESC: menu   Commands: entities list, anim sets, "
+                        + "lua api, resources");
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
         status.setFontSize(18).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left).setColor(white)

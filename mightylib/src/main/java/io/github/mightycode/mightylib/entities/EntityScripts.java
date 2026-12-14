@@ -648,7 +648,8 @@ final class EntityScripts {
 
     /**
      * Makes the components the script of the entity declares ({@code components}) and adds them to the entity and to
-     * components, all or none: a key, a field or a value refused is an error of the script (logged by the service with its context).
+     * components, all or none: a key, a field or a value refused is an error of the script (logged by the service
+     * with its context).
      *
      * @return false when the declaration failed
      */
