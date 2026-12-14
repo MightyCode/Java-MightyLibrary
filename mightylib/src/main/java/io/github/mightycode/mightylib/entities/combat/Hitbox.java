@@ -10,12 +10,15 @@ import java.util.Objects;
 /**
  * The box of an attack of its entity: while active, it hits the {@link Hurtbox}es it overlaps whose categories its
  * mask names, each entity <b>once per activation</b> (the list of the entities hit is emptied when the box appears:
- * {@link #activate()} after a {@link #deactivate()}), or again as soon as it can with {@link #setRepeat} (damage on
- * contact: the invincibility of the target spaces the hits). Active from its addition: a box always there (spikes,
- * damage on contact, a projectile), or activated by the game for each attack.
+ * {@link #activate()} after a {@link #deactivate()}, the box present again after an absence, a clip launched for a box
+ * of the frames), or again as soon as it can with {@link #setRepeat} (damage on contact: the invincibility of the
+ * target spaces the hits). Active from its addition: a box always there (spikes, damage on contact, a projectile), or
+ * activated by the game for each attack.
  * <p>
- * The box is the one of its entity by default, or fixed relative to the top left corner of its entity (units). A
- * project may extend it ({@link #box} computes the box). Resolved by the {@link EntityCombat} of the world.
+ * The box is the one of its entity by default, fixed relative to the top left corner of its entity (units), or a named
+ * box of the current frame of the first {@code AnimationComponent} of its entity ({@link #setFrameBox}: present while
+ * the frame has it, its direction flipped with the frames). A project may extend it ({@link #box} computes the box).
+ * Resolved by the {@link EntityCombat} of the world.
  */
 public class Hitbox extends EntityComponent {
     // Every category: a hitbox hits any hurtbox by default
@@ -32,6 +35,8 @@ public class Hitbox extends EntityComponent {
     private float knockbackTime;
     private boolean repeat;
     private boolean active = true;
+    // Its box was present at the last resolution: one that appears starts a new activation
+    private boolean present;
 
     // The entities hit during this activation, in their order (array reused)
     private Entity[] touched = new Entity[4];
@@ -74,6 +79,23 @@ public class Hitbox extends EntityComponent {
     public final Hitbox setEntityBox() {
         source.setEntity();
         return this;
+    }
+
+    /**
+     * Takes the box of this name of the current frame of the first {@code AnimationComponent} of its entity (the
+     * boxes of a set of animations: {@code hit}); absent while the frame has none. A box that appears, or a clip
+     * launched (another one, or the same one again), starts a new activation; a given direction is flipped with the
+     * frames.
+     * @return this hitbox
+     */
+    public final Hitbox setFrameBox(String name) {
+        source.setFrame(name);
+        return this;
+    }
+
+    /** The name given to {@link #setFrameBox}, {@code null} for a box of the entity or a fixed one. */
+    public final String frameBox() {
+        return source.frameBox();
     }
 
     /** The categories of collision it hits (bits of {@code CollisionCategories}), every one by default. */
@@ -247,6 +269,7 @@ public class Hitbox extends EntityComponent {
     @Override
     protected void onAdded(Entity entity) {
         clearTouched();
+        present = false;
         entity.world().combat().add(this);
     }
 
@@ -276,6 +299,30 @@ public class Hitbox extends EntityComponent {
 
     final long rank() {
         return rank;
+    }
+
+    final void setFrames(BoxSource.IFrames frames) {
+        source.setFrames(frames);
+    }
+
+    // Its box for the resolution: a box that appears, or a clip launched, empties the list of the entities hit
+    final boolean resolutionBox(Vector4f out) {
+        boolean launched = source.clipLaunched(entity());
+        boolean read = box(out);
+        if (read && (!present || launched))
+            clearTouched();
+        present = read;
+        return read;
+    }
+
+    // Not read at the last resolution (inactive, or its entity out of the active area)
+    final void absent() {
+        present = false;
+    }
+
+    // Its direction now: flipped with the frames for a box of the frames
+    final float resolutionDirectionX() {
+        return source.flipX(entity()) ? -directionX : directionX;
     }
 
     final void touch(Entity entity) {

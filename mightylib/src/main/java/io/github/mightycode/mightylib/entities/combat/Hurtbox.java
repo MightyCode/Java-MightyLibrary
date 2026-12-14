@@ -11,7 +11,8 @@ import org.joml.Vector4f;
  * {@link #invincibleTime()} and keeps the time left of the knockback ({@link #knockbackRemaining()}); both count down
  * in the time of its world, only while its entity is active (stopped in a pause, a freeze, out of the active area).
  * <p>
- * The box is the one of its entity by default, or fixed relative to its top left corner (units). An entity may have
+ * The box is the one of its entity by default, fixed relative to its top left corner (units), or a named box of the
+ * current frame of the first {@code AnimationComponent} of its entity ({@link #setFrameBox}). An entity may have
  * several: a hitbox hits it once, through the first one (in their order) that overlaps. A project may extend it
  * ({@link #box} computes the box). Resolved by the {@link EntityCombat} of the world.
  */
@@ -65,6 +66,21 @@ public class Hurtbox extends EntityComponent {
     public final Hurtbox setEntityBox() {
         source.setEntity();
         return this;
+    }
+
+    /**
+     * Takes the box of this name of the current frame of the first {@code AnimationComponent} of its entity (the
+     * boxes of a set of animations: {@code hurt}); absent, so never hit, while the frame has none.
+     * @return this hurtbox
+     */
+    public final Hurtbox setFrameBox(String name) {
+        source.setFrame(name);
+        return this;
+    }
+
+    /** The name given to {@link #setFrameBox}, {@code null} for a box of the entity or a fixed one. */
+    public final String frameBox() {
+        return source.frameBox();
     }
 
     /** Its categories of collision (bits of {@code CollisionCategories}), {@code actor} by default. */
@@ -202,6 +218,10 @@ public class Hurtbox extends EntityComponent {
 
     final long rank() {
         return rank;
+    }
+
+    final void setFrames(BoxSource.IFrames frames) {
+        source.setFrames(frames);
     }
 
     final int spatialHandle() {

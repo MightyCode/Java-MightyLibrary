@@ -207,7 +207,11 @@ public final class EntityCombat {
         for (int i = 0; i < hitboxes.size(); ++i) {
             Hitbox hitbox = hitboxes.get(i);
             Entity attacker = hitbox.entity();
-            if (!hitbox.isActive() || !attacker.isInWorld() || !attacker.isActive() || !hitbox.box(hitBox))
+            if (!hitbox.isActive() || !attacker.isInWorld() || !attacker.isActive()) {
+                hitbox.absent();
+                continue;
+            }
+            if (!hitbox.resolutionBox(hitBox))
                 continue;
             hitbox.dropGone();
             candidates.clear();
@@ -289,7 +293,7 @@ public final class EntityCombat {
             float directionX;
             float directionY;
             if (hitbox.hasDirection()) {
-                directionX = hitbox.directionX();
+                directionX = hitbox.resolutionDirectionX();
                 directionY = hitbox.directionY();
             } else {
                 directionX = target.centerX() >= attacker.centerX() ? 1 : -1;
