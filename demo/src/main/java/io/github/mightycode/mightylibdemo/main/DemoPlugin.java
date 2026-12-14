@@ -37,6 +37,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.MenuScene;
+import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
 import org.json.JSONObject;
 
 /**
@@ -108,6 +109,8 @@ public class DemoPlugin implements IPlugin {
                 ScriptSignature.of("Tells the demo that a square of LuaScripts2D starts a new turn")
                         .argument("index", EScriptType.INTEGER),
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
+        // What the scripts of LuaApi2D see of the demo: a callback, a component, a method of its actor
+        LuaApiScripting.Register(registry.scripting());
         registerLifecycle(registry);
     }
 
@@ -183,6 +186,11 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.MOVE_DOWN_2D, new InputOr(
                         keys(GLFW_KEY_S, GLFW_KEY_DOWN),
                         gamepadDirection(GLFW_GAMEPAD_BUTTON_DPAD_DOWN, GLFW_GAMEPAD_AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+
+                .action(ActionId.ACTOR_LEFT, new InputSimple(GLFW_KEY_J, EInputType.Keyboard))
+                .action(ActionId.ACTOR_RIGHT, new InputSimple(GLFW_KEY_L, EInputType.Keyboard))
+                .action(ActionId.ACTOR_JUMP, new InputSimple(GLFW_KEY_I, EInputType.Keyboard))
+                .action(ActionId.INTERACT, new InputSimple(GLFW_KEY_K, EInputType.Keyboard))
 
                 .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
                 .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))

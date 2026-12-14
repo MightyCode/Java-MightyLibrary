@@ -27,6 +27,12 @@ public class ActionId {
     // F7: switch the color space of the current scene (ColorSpaceToggleService)
     public static final InputAction TOGGLE_COLOR_SPACE = InputAction.of("demo:toggle_color_space");
 
+    // The actor of LuaApi2D, read by its script: J L to run, I to jump, K to interact (the camera keeps ZQSD / arrows)
+    public static final InputAction ACTOR_LEFT = InputAction.of("demo:actor_left");
+    public static final InputAction ACTOR_RIGHT = InputAction.of("demo:actor_right");
+    public static final InputAction ACTOR_JUMP = InputAction.of("demo:actor_jump");
+    public static final InputAction INTERACT = InputAction.of("demo:interact");
+
     public static final InputAction SELECT_UP = InputAction.of("demo:select_up");
     public static final InputAction SELECT_DOWN = InputAction.of("demo:select_down");
 }
