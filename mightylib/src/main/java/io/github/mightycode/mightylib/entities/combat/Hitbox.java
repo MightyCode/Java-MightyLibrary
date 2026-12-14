@@ -318,9 +318,12 @@ public class Hitbox extends EntityComponent {
         return read;
     }
 
-    // Not read at the last resolution (inactive, or its entity out of the active area)
+    // Not read at the last resolution (inactive, or its entity out of its world); the entities hit that are gone are
+    // forgotten, not kept until the next activation
     final void absent() {
         present = false;
+        if (touchedCount > 0)
+            dropGone();
     }
 
     // Its direction now: flipped with the frames for a box of the frames

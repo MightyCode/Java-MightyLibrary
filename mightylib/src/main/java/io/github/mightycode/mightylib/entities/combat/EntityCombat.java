@@ -306,10 +306,13 @@ public final class EntityCombat {
         for (int i = 0; i < hitboxes.size(); ++i) {
             Hitbox hitbox = hitboxes.get(i);
             Entity attacker = hitbox.entity();
-            if (!hitbox.isActive() || !attacker.isInWorld() || !attacker.isActive()) {
+            if (!hitbox.isActive() || !attacker.isInWorld()) {
                 hitbox.absent();
                 continue;
             }
+            // Out of the active area, the attacker keeps its activation: back, it doesn't hit again what it hit
+            if (!attacker.isActive())
+                continue;
             if (!hitbox.resolutionBox(hitBox))
                 continue;
             hitbox.dropGone();

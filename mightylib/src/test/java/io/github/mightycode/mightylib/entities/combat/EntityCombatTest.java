@@ -384,6 +384,43 @@ class EntityCombatTest {
     }
 
     @Test
+    void anAttackerBackInTheActiveAreaKeepsItsActivation() {
+        Fighter attacker = attacker("attacker", 0);
+        Fighter target = target("target", 10);
+        world.add(attacker);
+        world.add(target);
+        update(1);
+        assertEquals(1, target.received);
+
+        // The attacker leaves the active area, then comes back with the same activation
+        world.setActiveArea(10, 0, 8, 8);
+        update(2);
+        assertFalse(attacker.isActive());
+        world.setActiveArea(0, 0, 18, 8);
+        update(2);
+        assertTrue(attacker.isActive());
+        assertEquals(1, target.received, "an attacker back in the active area hits again in the same activation");
+        assertEquals(1, attacker.component(Hitbox.class).touchedCount());
+    }
+
+    @Test
+    void anInactiveHitboxForgetsTheEntitiesGone() {
+        Fighter attacker = attacker("attacker", 0);
+        Fighter target = target("target", 10);
+        world.add(attacker);
+        world.add(target);
+        update(1);
+        Hitbox hitbox = attacker.component(Hitbox.class);
+        hitbox.deactivate();
+        update(1);
+        assertEquals(1, hitbox.touchedCount(), "the entities hit stay counted after the deactivation");
+
+        world.remove(target);
+        update(1);
+        assertEquals(0, hitbox.touchedCount(), "an entity gone stays held by an inactive hitbox");
+    }
+
+    @Test
     void theBoxesLeaveTheCombatWithTheirEntity() {
         Fighter attacker = attacker("attacker", 0);
         Fighter target = target("target", 10);
