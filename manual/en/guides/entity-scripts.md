@@ -96,8 +96,8 @@ A script can give its entities a body of the [arcade physics](arcade-physics.md)
 
 [[example:thief.lua]]
 
-The body is made when the entity enters its world, before `init`, at the box of the entity (the size of the map
-object), in the physics world your scene gives to the world of the entities:
+The components are made each time the entity enters its world (and removed when it leaves); the body, before
+`init`, at the box of the entity (the size of the map object), in the physics world your scene gives to the world of the entities:
 
 [[example:ThiefScripts#room]]
 
@@ -174,7 +174,10 @@ top left corner of this one; `entities.spawn(script, x, y[, props])` places it i
   `depth`, `width` and `height` in it set those of the entity; without them it takes the layer and the depth of the
   entity that creates it, and its room: it leaves with it.
 - `spawn` returns the table of the new entity at once: write the fields its `init` needs. The entity enters the world
-  at the end of the update; until then its methods (`x()`, `send`...) are refused.
+  at the end of the update (of the next one when it is created in an `init` or an `onRemoved`); until then its methods
+  (`x()`, `send`...) are refused.
+- While the room of the caller is removed or the world cleared, `spawn` returns `nil` and `effect` plays nothing: the
+  loot an enemy drops in its `onRemoved` stays when it dies, not when the player leaves the room.
 - It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
 
 **What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a

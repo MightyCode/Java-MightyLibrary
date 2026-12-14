@@ -1,5 +1,5 @@
 ---
-translation_of: 2d3db2e16877
+translation_of: 15a95cf9b5ec
 ---
 
 # Scripts d'entité
@@ -102,8 +102,8 @@ Java : `components` liste les composants à faire, chacun avec ses champs.
 
 [[example:thief.lua]]
 
-Le corps est fait quand l'entité entre dans son monde, avant `init`, à la boîte de l'entité (la taille de l'objet de la
-carte), dans le monde de physique que votre scène donne au monde des entités :
+Les composants sont faits à chaque entrée de l'entité dans son monde (et retirés à sa sortie) ; le corps, avant
+`init`, à la boîte de l'entité (la taille de l'objet de la carte), dans le monde de physique que votre scène donne au monde des entités :
 
 [[example:ThiefScripts#room]]
 
@@ -182,7 +182,10 @@ du coin haut gauche de celle-ci ; `entities.spawn(script, x, y[, props])` la pla
   `layer`, `depth`, `width` et `height` y règlent ceux de l'entité ; sans eux, elle prend la couche et la profondeur
   de l'entité qui la crée, et sa salle : elle part avec elle.
 - `spawn` rend tout de suite la table de la nouvelle entité : écrivez-y les champs dont son `init` a besoin. L'entité
-  entre dans le monde à la fin de la mise à jour ; d'ici là ses méthodes (`x()`, `send`...) sont refusées.
+  entre dans le monde à la fin de la mise à jour (de la suivante quand elle est créée dans un `init` ou un
+  `onRemoved`) ; d'ici là ses méthodes (`x()`, `send`...) sont refusées.
+- Pendant le retrait de la salle de l'appelant ou le vidage du monde, `spawn` rend `nil` et `effect` ne joue rien : le
+  butin qu'un ennemi lâche dans son `onRemoved` reste quand il meurt, pas quand le joueur quitte la salle.
 - Elle n'a pas d'identifiant de carte : rien d'elle n'est sauvegardé (`self.saved` est refusé).
 
 **Ce qu'un script nomme est chargé avec lui.** Le script de la braise, le jeu `torch` et sa planche ne sont dans
