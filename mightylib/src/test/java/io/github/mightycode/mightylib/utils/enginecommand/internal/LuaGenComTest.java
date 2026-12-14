@@ -171,7 +171,8 @@ class LuaGenComTest {
         CommandResult json = api.execute("lua api --json");
         assertTrue(json.isSuccess(), json.getMessage());
         JSONObject data = json.getData();
-        assertEquals(6, data.getJSONArray("modules").length(), "tweaks, log, input, entities, sound, camera");
+        assertEquals(7, data.getJSONArray("modules").length(),
+                "tweaks, commands, log, input, entities, sound, camera");
         JSONObject takeStone = data.getJSONArray("methods").getJSONObject(data.getJSONArray("methods").length() - 2);
         assertEquals("takeStone", takeStone.getString("name"));
         assertEquals(Player.class.getName(), takeStone.getString("class"));

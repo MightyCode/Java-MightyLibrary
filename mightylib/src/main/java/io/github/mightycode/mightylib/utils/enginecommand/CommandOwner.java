@@ -20,11 +20,34 @@ public final class CommandOwner {
     private final IView view;
     // The namespace of the plugin (the engine's included), null for a view
     private final String plugin;
+    // The file of the script, null for the others
+    private final String script;
 
     private CommandOwner(String kind, IView view, String plugin) {
+        this(kind, view, plugin, null);
+    }
+
+    private CommandOwner(String kind, IView view, String plugin, String script) {
         this.kind = kind;
         this.view = view;
         this.plugin = plugin;
+        this.script = script;
+    }
+
+    /**
+     * A script file ({@code scripts/demo/lever.lua}): its commands are registered at any time and removed at each
+     * new version of the file and when it is unloaded.
+     */
+    public static CommandOwner Script(String file) {
+        if (file == null || file.isEmpty())
+            throw new IllegalArgumentException("A script owner needs the file of the script");
+
+        return new CommandOwner("script", null, null, file);
+    }
+
+    /** The file of the script, {@code null} for an owner that is not a script. */
+    public String script() {
+        return script;
     }
 
     // The plugin of this namespace: the engine for "mightylib"
@@ -92,6 +115,8 @@ public final class CommandOwner {
         CommandOwner owner = (CommandOwner) other;
         if (plugin != null)
             return plugin.equals(owner.plugin);
+        if (script != null)
+            return script.equals(owner.script);
 
         return view != null && view == owner.view && kind.equals(owner.kind);
     }
@@ -100,6 +125,8 @@ public final class CommandOwner {
     public int hashCode() {
         if (plugin != null)
             return plugin.hashCode();
+        if (script != null)
+            return script.hashCode();
 
         return System.identityHashCode(view) * 31 + kind.hashCode();
     }
@@ -107,6 +134,8 @@ public final class CommandOwner {
     // Shown by help: "engine", "plugin demo", "scene"...
     @Override
     public String toString() {
+        if (script != null)
+            return kind + " " + script;
         return plugin != null && this != ENGINE ? kind + " " + plugin : kind;
     }
 }
