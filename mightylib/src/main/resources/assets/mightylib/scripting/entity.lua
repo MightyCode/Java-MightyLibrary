@@ -10,7 +10,7 @@ local host = ...
 
 local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
     setmetatable, type, tostring
-local format, math_type, getinfo, intern, protect = format, math_type, getinfo, intern, protect
+local format, math_type, getinfo, intern, protect, guard = format, math_type, getinfo, intern, protect, guard
 
 local h_x, h_y, h_width, h_height = host.x, host.y, host.width, host.height
 local h_set_position, h_move_by = host.setPosition, host.moveBy
@@ -30,6 +30,10 @@ local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK = 0, 1, 2, 3, 4, 5, 6
 local handles = setmetatable({}, { __mode = "k" })
 -- Index of the handle -> table: the one table of each entity met
 local tables = {}
+-- The tables of the entities that left their world (an error names them when a script gives one)
+local retired = setmetatable({}, { __mode = "k" })
+-- The keys of a table of an entity no script writes, rawset included: the methods, props and saved (filled below)
+local RESERVED = {}
 
 -- The handle of the entity of a method, or an error at the line of the script that called the method
 local function handle_of(self)
@@ -54,7 +58,7 @@ local function entity_of(handle)
     if found ~= nil and handles[found] == handle then
         return found
     end
-    found = setmetatable({}, bare_meta)
+    found = guard(setmetatable({}, bare_meta), RESERVED)
     handles[found] = handle
     tables[index] = found
     return found
@@ -78,6 +82,9 @@ local function encode(value, what, level)
         local handle = handles[value]
         if handle ~= nil then
             return ENTITY, handle, 0, nil
+        end
+        if retired[value] then
+            error(what .. ": entity removed", level + 1)
         end
     end
     error(format("%s: a %s cannot be given (nil, boolean, number, string or entity)", what, kind), level + 1)
@@ -196,13 +203,32 @@ end
 
 protect(methods)
 
--- A write of a new field of an entity: never the name of a method of the engine
-local function new_field(self, key, value)
+for name in pairs(methods) do
+    RESERVED[name] = true
+end
+RESERVED.props = true
+RESERVED.saved = true
+protect(RESERVED)
+
+-- What a key the engine keeps is, for a message
+local function reserved_name(key)
     if methods[key] ~= nil then
-        error(format("'%s' is a method of the engine (self:%s()): it cannot be set", tostring(key), tostring(key)), 2)
+        return format("a method of the engine (self:%s())", tostring(key))
+    end
+    return format("a field of the engine (self.%s)", tostring(key))
+end
+
+-- A write of a new field of an entity: never a key the engine keeps (a method, props, saved)
+local function new_field(self, key, value)
+    if RESERVED[key] ~= nil then
+        error(format("'%s' is %s: it cannot be set", tostring(key), reserved_name(key)), 2)
     end
     rawset(self, key, value)
 end
+
+-- self.props and self.saved of each table of a script: never fields of the table, so that a write reaches new_field
+local props_by = setmetatable({}, { __mode = "k" })
+local saved_by = setmetatable({}, { __mode = "k" })
 
 bare_meta = { __index = methods, __newindex = new_field, __metatable = false }
 
@@ -295,14 +321,13 @@ function glue.type(script, file)
     end
     local mask = 0
     for key, value in pairs(script) do
-        if methods[key] ~= nil then
+        if RESERVED[key] ~= nil then
             if type(value) == "function" then
                 local info = getinfo(value, "S")
-                return nil, 0, format("%s:%d: the function '%s' has the name of a method of the engine (self:%s())",
-                    info.short_src, info.linedefined, key, key)
+                return nil, 0, format("%s:%d: the function '%s' has the name of %s", info.short_src,
+                    info.linedefined, key, reserved_name(key))
             end
-            return nil, 0, format("%s: the field '%s' has the name of a method of the engine (self:%s())", file,
-                tostring(key), tostring(key))
+            return nil, 0, format("%s: the field '%s' has the name of %s", file, tostring(key), reserved_name(key))
         end
         local bit = CALLBACKS[key]
         if bit ~= nil and type(value) == "function" then
@@ -315,7 +340,15 @@ function glue.type(script, file)
         prototype[name] = method
     end
     setmetatable(prototype, { __index = script })
-    return { __index = prototype, __newindex = new_field, __metatable = false }, mask, nil
+    local function index(self, key)
+        if key == "props" then
+            return props_by[self]
+        elseif key == "saved" then
+            return saved_by[self]
+        end
+        return prototype[key]
+    end
+    return { __index = index, __newindex = new_field, __metatable = false }, mask, nil
 end
 
 -- The values of self.props, filled by Java (glue.prop) before glue.instance
@@ -341,14 +374,15 @@ end
 
 -- The table of an entity of a script: its props, its saved state, the type of its script
 function glue.instance(meta, handle, values, has_map_id)
-    local self = {}
-    rawset(self, "props", props_of(self, values))
-    rawset(self, "saved", saved_of(self, has_map_id))
+    local self = guard({}, RESERVED)
+    props_by[self] = props_of(self, values)
+    saved_by[self] = saved_of(self, has_map_id)
     setmetatable(self, meta)
     local index = handle & INDEX_MASK
     local previous = tables[index]
     if previous ~= nil then
         handles[previous] = nil
+        retired[previous] = true
     end
     handles[self] = handle
     tables[index] = self
@@ -365,6 +399,7 @@ function glue.release(handle)
     if found ~= nil and handles[found] == handle then
         handles[found] = nil
         tables[index] = nil
+        retired[found] = true
     end
 end
 

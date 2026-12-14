@@ -71,4 +71,30 @@ function Values.read(self, key)
     return value
 end
 
+function Values.senderType(self)
+    return type(self.lastSender)
+end
+
+-- Gives the last value received (an entity that may have left) to Java
+function Values.publishLast(self)
+    self:publish("bus", self.last)
+end
+
+-- The keys the engine keeps cannot be replaced, rawset included
+function Values.replaceProps(self)
+    self.props = {}
+end
+
+function Values.replaceSaved(self)
+    self.saved = 1
+end
+
+function Values.rawsetMethod(self)
+    rawset(self, "send", function() end)
+end
+
+function Values.rawsetProps(self)
+    rawset(self, "props", {})
+end
+
 return Values

@@ -27,6 +27,8 @@ getmetatable("").__metatable = false
 
 -- The tables no script may write, rawset included: the environment and the modules
 local protected = setmetatable({}, { __mode = "k" })
+-- The tables whose some keys no script may write, rawset included (the tables of the entities): table -> keys
+local guarded = setmetatable({}, { __mode = "k" })
 
 -- A table the scripts read and cannot write: an empty proxy, so every write reaches __newindex
 local function readonly(target, what)
@@ -87,6 +89,10 @@ globals.require = host.require
 function globals.rawset(target, key, value)
     if protected[target] then
         error("this table is read-only: '" .. tostring(key) .. "' cannot be set", 2)
+    end
+    local keys = guarded[target]
+    if keys ~= nil and keys[key] ~= nil then
+        error("'" .. tostring(key) .. "' is kept by the engine: it cannot be set", 2)
     end
     return rawset(target, key, value)
 end
@@ -213,6 +219,11 @@ function kernel.glue(source, name, host)
         -- A table no script may write, rawset included
         protect = function(target)
             protected[target] = true
+            return target
+        end,
+        -- A table whose keys (a table of them) no script may write, rawset included
+        guard = function(target, keys)
+            guarded[target] = keys
             return target
         end,
     }

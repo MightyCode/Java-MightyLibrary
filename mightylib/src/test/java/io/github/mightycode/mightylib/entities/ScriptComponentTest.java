@@ -332,6 +332,57 @@ class ScriptComponentTest {
     }
 
     @Test
+    void aSenderRemovedBeforeTheDeliveryIsNil() {
+        world.spawnMap(map, 0, 0);
+        Entity values = entity(10);
+        Entity door = entity(3);
+        world.signals().send(values, "v", door, door);
+        world.update(TICK);
+        assertEquals("table", invoke(10, "senderType").string(0));
+        int handles = scripts.liveHandles();
+
+        world.signals().send(values, "v", door, door);
+        assertTrue(world.remove(door));
+        world.update(TICK);
+        assertEquals("nil", invoke(10, "lastType").string(0), "a value removed is nil");
+        assertEquals("nil", invoke(10, "senderType").string(0), "a sender removed is nil");
+        assertEquals(handles - 1, scripts.liveHandles(), "no handle given again to the door");
+        assertNull(door.scripts());
+    }
+
+    @Test
+    void anEntityRemovedCannotBeGiven() {
+        world.spawnMap(map, 0, 0);
+        Entity values = entity(10);
+        Entity door = entity(3);
+        world.signals().send(values, "v", door, null);
+        world.update(TICK);
+        assertTrue(world.remove(door));
+        world.update(TICK);
+        assertFalse(script(10).call("publishLast").invoke());
+        assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
+                .contains("publish: entity removed"));
+    }
+
+    @Test
+    void theKeysOfTheEngineCannotBeReplaced() {
+        world.spawnMap(map, 0, 0);
+        String[] functions = {"replaceProps", "replaceSaved", "rawsetMethod", "rawsetProps"};
+        String[] expected = {"'props' is a field of the engine (self.props): it cannot be set",
+                "'saved' is a field of the engine (self.saved): it cannot be set",
+                "'send' is kept by the engine: it cannot be set", "'props' is kept by the engine: it cannot be set"};
+        for (int i = 0; i < functions.length; ++i) {
+            assertFalse(script(10).call(functions[i]).invoke(), functions[i]);
+            String last = messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1);
+            assertTrue(last.contains(expected[i]), last);
+        }
+        assertFalse(script(10).isDisabled(), "a call of the game that fails does not disable the script");
+        assertEquals("integer", invoke(10, "propType", "Power").string(0), "self.props is still the engine's");
+        invoke(10, "save", "count", 2);
+        assertEquals(2, world.states().of(new EntityId("levers", 10)).get("count"));
+    }
+
+    @Test
     void theSavedState() {
         world.spawnMap(map, 0, 0);
         EntityState state = world.states().of(new EntityId("levers", 10));

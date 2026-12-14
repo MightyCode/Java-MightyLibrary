@@ -125,8 +125,14 @@ final class EntityScripts {
 
     // Handles
 
-    /** The handle of the entity for the scripts, given at the first call; its table is made when a script meets it. */
+    /**
+     * The handle of the entity for the scripts, given at the first call; its table is made when a script meets it.
+     * 0 ({@code nil} for a script) for an entity in no world: removed (a sender of a signal still queued) or never
+     * added, it would never leave a world to release its handle.
+     */
     long handle(Entity entity) {
+        if (entity.place() == Entity.FREE)
+            return 0;
         long handle = handles.handle(entity);
         entity.setScripts(this);
         return handle;
