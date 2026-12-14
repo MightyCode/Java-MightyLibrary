@@ -135,12 +135,44 @@ public final class GamepadGenCom extends BaseCommand {
                                     manager().setAutoAssign(context.get("state").equals("on"));
                                     return CommandResult.ok("Auto assignment " + (manager().isAutoAssign() ? "on" : "off"));
                                 })))
+                .then(literal("rumble", "The rumble of every gamepad")
+                        .then(literal("scale", "Scale of every rumble, 0 to 1 (the setting of the player)")
+                                .then(argument("scale", decimal(0, 1), "The scale").executes(context -> {
+                                    manager().setRumbleScale(context.<Double>get("scale").floatValue());
+                                    return CommandResult.ok("Rumble scale " + manager().getRumbleScale(),
+                                            new JSONObject().put("scale", manager().getRumbleScale()));
+                                })))
+                        .then(literal("pause", "Every pad silent, the time of the effects stopped (pause of the game)")
+                                .executes(context -> {
+                                    manager().pauseRumble();
+                                    return CommandResult.ok("Rumble paused");
+                                }))
+                        .then(literal("resume", "The effects play on from where they were").executes(context -> {
+                            manager().resumeRumble();
+                            return CommandResult.ok("Rumble resumed");
+                        })))
                 .then(literal("mapping", "Add an SDL_GameControllerDB mapping for an unknown joystick")
                         .then(argument("line", text(), "The mapping line, between quotes")
                                 .executes(context -> manager().addMappings(context.get("line"))
                                         ? CommandResult.ok("Mapping added") : CommandResult.error("Invalid mapping"))))
                 // gamepad ID ... : buttons and axes, -1 to 1 for a stick (y positive downward), 0 to 1 for a trigger
-                .then(argument("id", id, "Id of the gamepad, to simulate its buttons and axes")
+                .then(argument("id", id, "Id of the gamepad, to simulate its buttons and axes or make it rumble")
+                        .then(literal("rumble", "Rumble the two motors (low frequency, high frequency) from the next tick")
+                                .option(fade())
+                                .then(literal("stop", "Stop every effect of the gamepad").executes(guarded(context -> {
+                                    gamepad(manager(), context.get("id"), true).stopRumble();
+                                    return CommandResult.ok("Rumble stopped");
+                                })))
+                                .then(argument("low", decimal(0, 1), "Low frequency motor, 0 to 1")
+                                        .then(argument("high", decimal(0, 1), "High frequency motor, 0 to 1")
+                                                .then(argument("seconds", decimal(0.001, 3600), "Duration")
+                                                        .executes(guarded(context -> rumble(context, false)))))))
+                        .then(literal("triggers", "Rumble the motors of the triggers from the next tick")
+                                .option(fade())
+                                .then(argument("left", decimal(0, 1), "Left trigger, 0 to 1")
+                                        .then(argument("right", decimal(0, 1), "Right trigger, 0 to 1")
+                                                .then(argument("seconds", decimal(0.001, 3600), "Duration")
+                                                        .executes(guarded(context -> rumble(context, true)))))))
                         .then(literal("button", "Press a button during some ticks (1 by default)")
                                 .then(argument("button", buttons, "By position: SOUTH, EAST, WEST, NORTH, BACK, GUIDE, START,"
                                         + " LEFT_STICK, RIGHT_STICK, LEFT_SHOULDER, RIGHT_SHOULDER, DPAD_UP, DPAD_DOWN,"
@@ -175,6 +207,26 @@ public final class GamepadGenCom extends BaseCommand {
                                                 .executes(guarded(context -> moveAxis(context, 1)))
                                                 .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
                                                         .executes(guarded(context -> moveAxis(context, context.get("ticks")))))))));
+    }
+
+    private static Option fade() {
+        return Option.of("fade", "Linear fade to 0 over the last seconds of the effect")
+                .value("seconds", decimal(0, 3600));
+    }
+
+    private static CommandResult rumble(CommandContext context, boolean triggers) {
+        Gamepad gamepad = gamepad(manager(), context.get("id"), true);
+        float first = context.<Double>get(triggers ? "left" : "low").floatValue();
+        float second = context.<Double>get(triggers ? "right" : "high").floatValue();
+        float seconds = context.<Double>get("seconds").floatValue();
+        float fade = context.has("fade") ? context.<Double>get("fade").floatValue() : 0;
+        int handle = triggers ? gamepad.rumbleTriggers(first, second, seconds, fade)
+                : gamepad.rumble(first, second, seconds, fade);
+        if (handle == 0)
+            return CommandResult.error(gamepad + (triggers ? " has no trigger rumble" : " cannot rumble"));
+
+        return CommandResult.ok((triggers ? "Triggers" : "Motors") + " rumble from the next tick during " + seconds
+                + " s", new JSONObject().put("handle", handle));
     }
 
     private static CommandResult pressButton(CommandContext context, int ticks) {
@@ -217,6 +269,8 @@ public final class GamepadGenCom extends BaseCommand {
                 .put("gamepads", gamepads)
                 .put("players", players)
                 .put("autoAssign", manager.isAutoAssign())
+                .put("rumbleScale", manager.getRumbleScale())
+                .put("rumblePaused", manager.isRumblePaused())
                 .put("source", source(manager));
 
         return CommandResult.ok(manager.getConnectedGamepads().size() + " connected gamepad(s) (read through "
@@ -228,6 +282,10 @@ public final class GamepadGenCom extends BaseCommand {
         return manager.getBackend().name().toLowerCase(Locale.ROOT);
     }
 
+    private static double round(float value) {
+        return Math.round(value * 1000) / 1000.0;
+    }
+
     private static JSONObject describe(Gamepad gamepad) {
         JSONObject data = new JSONObject()
                 .put("id", gamepad.getId())
@@ -236,7 +294,18 @@ public final class GamepadGenCom extends BaseCommand {
                 .put("mapped", gamepad.isMapped())
                 .put("virtual", gamepad.isVirtual())
                 .put("player", gamepad.getPlayer())
-                .put("type", gamepad.getType().name());
+                .put("type", gamepad.getType().name())
+                .put("rumble", gamepad.canRumble())
+                .put("triggerRumble", gamepad.canRumbleTriggers());
+
+        // Output of the tick, after the scale, the pause and the focus
+        if (gamepad.canRumble() || gamepad.canRumbleTriggers()) {
+            data.put("rumbleOutput", new JSONObject()
+                    .put("low", round(gamepad.getRumbleLow()))
+                    .put("high", round(gamepad.getRumbleHigh()))
+                    .put("leftTrigger", round(gamepad.getRumbleLeftTrigger()))
+                    .put("rightTrigger", round(gamepad.getRumbleRightTrigger())));
+        }
 
         // What is printed on the face buttons of this model
         JSONObject labels = new JSONObject();

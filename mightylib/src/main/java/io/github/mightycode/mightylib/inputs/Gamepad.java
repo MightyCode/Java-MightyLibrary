@@ -182,6 +182,16 @@ public final class Gamepad {
     private EGamepadType type = EGamepadType.UNKNOWN;
     // Label of each button, of the last connection
     private final EGamepadButtonLabel[] labels = new EGamepadButtonLabel[BUTTONS];
+    // IGamepadSource.CAP_* of the last connection (a virtual gamepad can do everything)
+    private int capabilities;
+
+    // Rumble effects, their output of the tick (GamepadRumble.LOW...) and what was last sent to the pad
+    final GamepadRumble rumble = new GamepadRumble();
+    final float[] rumbleOutput = new float[GamepadRumble.OUTPUTS];
+    final float[] rumbleSent = new float[GamepadRumble.OUTPUTS];
+    // Seconds since the motors, the triggers were last sent
+    float motorsSentAgo;
+    float triggersSentAgo;
 
     int player;
 
@@ -267,6 +277,14 @@ public final class Gamepad {
             labels[button] = buttonLabel(this.type, button);
     }
 
+    void setCapabilities(int capabilities) {
+        this.capabilities = capabilities;
+    }
+
+    boolean hasCapability(int capability) {
+        return virtual || (capabilities & capability) != 0;
+    }
+
     // The label given by the source for a button, over the one of the model; null keeps it
     void setButtonLabel(int button, EGamepadButtonLabel label) {
         if (label != null)
@@ -276,6 +294,10 @@ public final class Gamepad {
     void disconnect() {
         connected = false;
         disconnectedThisTick = true;
+        // The effects of a pad that left end with it: none plays when it comes back
+        rumble.clear();
+        Arrays.fill(rumbleOutput, 0);
+        Arrays.fill(rumbleSent, 0);
     }
 
     // End of the tick : connection flags last one tick
@@ -403,6 +425,85 @@ public final class Gamepad {
 
         return false;
     }
+
+    // ---- Rumble ----
+
+    /** True when the pad has rumble motors (SDL tells it; never through GLFW; always for a virtual gamepad). */
+    public boolean canRumble() {
+        return connected && hasCapability(IGamepadSource.CAP_RUMBLE);
+    }
+
+    /** True when the triggers of the pad rumble on their own (Xbox One and Series pads; always for a virtual gamepad). */
+    public boolean canRumbleTriggers() {
+        return connected && hasCapability(IGamepadSource.CAP_TRIGGER_RUMBLE);
+    }
+
+    /**
+     * Rumbles the two motors at a constant intensity for a duration of engine time, from the next tick. Several effects
+     * play at once: each motor takes the strongest one. The rumble stops when no window of the engine has the focus,
+     * while {@code GamepadManager.pauseRumble} holds and when the pad leaves.
+     *
+     * @param low intensity of the low frequency motor (the left one, heavy), 0 to 1
+     * @param high intensity of the high frequency motor (the right one, light), 0 to 1
+     * @param seconds duration, above 0
+     * @return the handle of the effect (for {@link #stopRumble(int)}), 0 when the pad cannot rumble or is not connected
+     * @throws IllegalArgumentException for an intensity outside 0 to 1 or a duration not above 0
+     */
+    public int rumble(float low, float high, float seconds) {
+        return rumble(low, high, seconds, 0);
+    }
+
+    /**
+     * The same, with a linear fade to 0 over the last {@code fade} seconds of the effect (0 to {@code seconds}): an
+     * explosion that dies out.
+     */
+    public int rumble(float low, float high, float seconds, float fade) {
+        GamepadRumble.Check(low, high, seconds, fade);
+        return canRumble() ? rumble.add(false, low, high, seconds, fade) : 0;
+    }
+
+    /**
+     * Rumbles the motors of the triggers (left and right, 0 to 1) for a duration of engine time: the same rules as
+     * {@link #rumble(float, float, float)}.
+     *
+     * @return the handle of the effect, 0 when the triggers of the pad cannot rumble
+     */
+    public int rumbleTriggers(float left, float right, float seconds) {
+        return rumbleTriggers(left, right, seconds, 0);
+    }
+
+    /** The same, with a linear fade to 0 over the last {@code fade} seconds of the effect. */
+    public int rumbleTriggers(float left, float right, float seconds, float fade) {
+        GamepadRumble.Check(left, right, seconds, fade);
+        return canRumbleTriggers() ? rumble.add(true, left, right, seconds, fade) : 0;
+    }
+
+    /** Stops one effect from the next tick; false when it already ended (or for 0). */
+    public boolean stopRumble(int handle) {
+        return rumble.stop(handle);
+    }
+
+    /** Stops every effect of this gamepad from the next tick. */
+    public void stopRumble() {
+        rumble.clear();
+    }
+
+    /** True while the effect plays (paused or silenced by the focus included). */
+    public boolean isRumbling(int handle) {
+        return rumble.isPlaying(handle);
+    }
+
+    /** Intensity sent this tick to the low frequency motor, 0 to 1: the strongest effect, scaled, 0 when silenced. */
+    public float getRumbleLow() { return rumbleOutput[GamepadRumble.LOW]; }
+
+    /** Intensity sent this tick to the high frequency motor, 0 to 1. */
+    public float getRumbleHigh() { return rumbleOutput[GamepadRumble.HIGH]; }
+
+    /** Intensity sent this tick to the motor of the left trigger, 0 to 1. */
+    public float getRumbleLeftTrigger() { return rumbleOutput[GamepadRumble.LEFT_TRIGGER]; }
+
+    /** Intensity sent this tick to the motor of the right trigger, 0 to 1. */
+    public float getRumbleRightTrigger() { return rumbleOutput[GamepadRumble.RIGHT_TRIGGER]; }
 
     // Press a button during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
     public void simulateButton(int button, int ticks) {

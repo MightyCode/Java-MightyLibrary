@@ -32,6 +32,18 @@ class FakeGamepadSource implements IGamepadSource {
     // Every player index sent, "slot:player"
     final java.util.List<String> playerIndices = new java.util.ArrayList<>();
 
+    // Capabilities of each plugged pad (IGamepadSource.CAP_*), none by default
+    final Map<Integer, Integer> capabilities = new HashMap<>();
+    // Every rumble sent: "slot motors|triggers a b ms"
+    final java.util.List<String> rumbles = new java.util.ArrayList<>();
+
+    @Override public int capabilities(int id) { return capabilities.getOrDefault(id, 0); }
+    @Override public void rumble(int id, float low, float high, int milliseconds) {
+        rumbles.add(id + " motors " + low + " " + high + " " + milliseconds);
+    }
+    @Override public void rumbleTriggers(int id, float left, float right, int milliseconds) {
+        rumbles.add(id + " triggers " + left + " " + right + " " + milliseconds);
+    }
     @Override public EGamepadType getType(int id) { return types.getOrDefault(id, EGamepadType.UNKNOWN); }
     @Override public void setPlayerIndex(int id, int player) { playerIndices.add(id + ":" + player); }
     @Override public void setConnectionCallback(IConnectionCallback callback) { this.callback = callback; }

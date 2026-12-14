@@ -499,6 +499,11 @@ public final class Engine implements IView {
         }
 
         @Override
+        public boolean hasFocusedWindow(Engine engine) {
+            return engine.realDevicesIgnored || engine.contexts.hasFocusedWindow();
+        }
+
+        @Override
         public void pumpSdlGamepads() {
             SdlProcess.PROCESS.pump();
         }

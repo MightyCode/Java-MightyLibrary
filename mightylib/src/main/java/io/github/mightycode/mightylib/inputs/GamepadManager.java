@@ -2,11 +2,15 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.tweaks.FloatTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -37,6 +41,13 @@ public final class GamepadManager {
     /** Slots of the real gamepads (ids 0 to REAL_SLOTS - 1); the virtual ones come after. */
     public static final int REAL_SLOTS = 16;
     public static final int VIRTUAL_SLOTS = 8;
+
+    // The rumble scale of the debug tools: it sets the one of the manager when it moves
+    private static final FloatTweak RUMBLE_SCALE_TWEAK = Tweaks.floatValue("mightylib:gamepads.rumble_scale", 1f)
+            .range(0f, 1f)
+            .describe("Scale of every rumble of the gamepads (GamepadManager.setRumbleScale)");
+    // Seconds between two sendings of an unchanged rumble: the pad stops by itself a little after (frozen loop)
+    static final float RUMBLE_RESEND = 0.5f;
 
     private static class ConnectionEvent {
         private final int id;
@@ -69,6 +80,11 @@ public final class GamepadManager {
 
     private final boolean[] rawButtons = new boolean[Gamepad.BUTTONS];
     private final float[] rawAxes = new float[Gamepad.AXES];
+
+    private float rumbleScale = 1;
+    // Last value of the tweak seen: the scale follows it only when it moves
+    private float rumbleScaleTweak;
+    private boolean rumblePaused;
 
     // The real gamepads read as the configuration of the current engine says (SDL by default, GLFW when SDL cannot
     // start); none for an engine of the test kit
@@ -110,6 +126,7 @@ public final class GamepadManager {
         connected = new ArrayList<>();
         connectedView = Collections.unmodifiableList(connected);
         autoAssign = true;
+        rumbleScaleTweak = RUMBLE_SCALE_TWEAK.get();
     }
 
     // Listen to the connections and find the gamepads already connected (seen from the next tick)
@@ -129,8 +146,20 @@ public final class GamepadManager {
         }
     }
 
-    // The gamepads of the tick that starts: connections, then buttons and axes (ContextManager.updateInputs)
+    /**
+     * The gamepads of the tick that starts: connections, then buttons and axes, then the rumble moved on by the last
+     * tick of the engine (run by the engine at the start of each tick).
+     */
     public void updateInputs() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            updateInputs(0, true);
+        else
+            updateInputs(engine.time().deltaTime(), MainAccess.engine().hasFocusedWindow(engine));
+    }
+
+    // The same with the duration of the last tick, and whether a window of the engine has the focus (tests)
+    void updateInputs(float deltaSeconds, boolean focused) {
         for (Gamepad gamepad : gamepads)
             gamepad.clearConnectionFlags();
 
@@ -163,6 +192,164 @@ public final class GamepadManager {
                 gamepad.update(null, null);
             }
         }
+
+        updateRumble(deltaSeconds, focused);
+    }
+
+    // The effects moved on, each output the strongest one scaled (0 without focus or while paused), sent when it
+    // changes and every RUMBLE_RESEND seconds while it is not 0
+    void updateRumble(float deltaSeconds, boolean focused) {
+        float tweak = RUMBLE_SCALE_TWEAK.get();
+        if (tweak != rumbleScaleTweak) {
+            rumbleScaleTweak = tweak;
+            rumbleScale = tweak;
+        }
+
+        float scale = focused && !rumblePaused ? rumbleScale : 0;
+        // A frozen loop stops the rumble a little after the next sending that does not come
+        int milliseconds = Math.round((RUMBLE_RESEND + deltaSeconds) * 1000);
+        // By index: no iterator per tick
+        for (int i = 0; i < connected.size(); ++i) {
+            Gamepad gamepad = connected.get(i);
+            gamepad.rumble.advance(rumblePaused ? 0 : deltaSeconds);
+            gamepad.rumble.output(gamepad.rumbleOutput);
+            for (int output = 0; output < GamepadRumble.OUTPUTS; ++output)
+                gamepad.rumbleOutput[output] = Math.min(1, gamepad.rumbleOutput[output] * scale);
+
+            if (gamepad.isVirtual())
+                continue;
+
+            gamepad.motorsSentAgo += deltaSeconds;
+            gamepad.triggersSentAgo += deltaSeconds;
+            if (gamepad.canRumble() && mustSend(gamepad, GamepadRumble.LOW, gamepad.motorsSentAgo)) {
+                source.rumble(gamepad.getId(), gamepad.rumbleOutput[GamepadRumble.LOW],
+                        gamepad.rumbleOutput[GamepadRumble.HIGH], milliseconds);
+                markSent(gamepad, GamepadRumble.LOW);
+                gamepad.motorsSentAgo = 0;
+            }
+            if (gamepad.canRumbleTriggers() && mustSend(gamepad, GamepadRumble.LEFT_TRIGGER, gamepad.triggersSentAgo)) {
+                source.rumbleTriggers(gamepad.getId(), gamepad.rumbleOutput[GamepadRumble.LEFT_TRIGGER],
+                        gamepad.rumbleOutput[GamepadRumble.RIGHT_TRIGGER], milliseconds);
+                markSent(gamepad, GamepadRumble.LEFT_TRIGGER);
+                gamepad.triggersSentAgo = 0;
+            }
+        }
+    }
+
+    // The pair of outputs from first (LOW or LEFT_TRIGGER) changed, or is still on and due to be sent again
+    private static boolean mustSend(Gamepad gamepad, int first, float sentAgo) {
+        float a = gamepad.rumbleOutput[first];
+        float b = gamepad.rumbleOutput[first + 1];
+        boolean changed = a != gamepad.rumbleSent[first] || b != gamepad.rumbleSent[first + 1];
+        return changed || ((a > 0 || b > 0) && sentAgo >= RUMBLE_RESEND);
+    }
+
+    private static void markSent(Gamepad gamepad, int first) {
+        gamepad.rumbleSent[first] = gamepad.rumbleOutput[first];
+        gamepad.rumbleSent[first + 1] = gamepad.rumbleOutput[first + 1];
+    }
+
+    // Every real pad still rumbling is stopped (unload, shutdown)
+    private void silenceRumble() {
+        for (Gamepad gamepad : connected) {
+            gamepad.rumble.clear();
+            if (gamepad.isVirtual())
+                continue;
+            if (gamepad.rumbleSent[GamepadRumble.LOW] > 0 || gamepad.rumbleSent[GamepadRumble.HIGH] > 0)
+                source.rumble(gamepad.getId(), 0, 0, 1);
+            if (gamepad.rumbleSent[GamepadRumble.LEFT_TRIGGER] > 0 || gamepad.rumbleSent[GamepadRumble.RIGHT_TRIGGER] > 0)
+                source.rumbleTriggers(gamepad.getId(), 0, 0, 1);
+            Arrays.fill(gamepad.rumbleSent, 0);
+            Arrays.fill(gamepad.rumbleOutput, 0);
+        }
+    }
+
+    // ---- Rumble of the manager ----
+
+    /**
+     * Scale of every rumble, 0 (none) to 1 (as asked): the setting of the player in the options of a game, not saved
+     * by the engine. The debug tools set it too (tweak mightylib:gamepads.rumble_scale).
+     * @throws IllegalArgumentException outside 0 to 1
+     */
+    public void setRumbleScale(float scale) {
+        if (!(scale >= 0 && scale <= 1))
+            throw new IllegalArgumentException("Rumble scale must be between 0 and 1 : " + scale);
+        rumbleScale = scale;
+    }
+
+    public float getRumbleScale() { return rumbleScale; }
+
+    /**
+     * Pause of the game: every pad stops rumbling from the next tick and the time of the effects stops until
+     * {@link #resumeRumble()}, which plays them on from where they were.
+     */
+    public void pauseRumble() {
+        rumblePaused = true;
+    }
+
+    public void resumeRumble() {
+        rumblePaused = false;
+    }
+
+    public boolean isRumblePaused() { return rumblePaused; }
+
+    /**
+     * Rumbles the pad of a player ({@link Gamepad#rumble(float, float, float, float)}), or the pads of every player
+     * with {@link #ANY_PLAYER}; false when no pad took it.
+     */
+    public boolean rumble(int player, float low, float high, float seconds, float fade) {
+        GamepadRumble.Check(low, high, seconds, fade);
+        boolean taken = false;
+        for (Gamepad gamepad : playerGamepads(player)) {
+            if (gamepad.rumble(low, high, seconds, fade) != 0)
+                taken = true;
+        }
+        return taken;
+    }
+
+    public boolean rumble(int player, float low, float high, float seconds) {
+        return rumble(player, low, high, seconds, 0);
+    }
+
+    /** Rumbles the triggers of the pad of a player, or of every player with {@link #ANY_PLAYER}; false when none took it. */
+    public boolean rumbleTriggers(int player, float left, float right, float seconds, float fade) {
+        GamepadRumble.Check(left, right, seconds, fade);
+        boolean taken = false;
+        for (Gamepad gamepad : playerGamepads(player)) {
+            if (gamepad.rumbleTriggers(left, right, seconds, fade) != 0)
+                taken = true;
+        }
+        return taken;
+    }
+
+    public boolean rumbleTriggers(int player, float left, float right, float seconds) {
+        return rumbleTriggers(player, left, right, seconds, 0);
+    }
+
+    /** Stops every effect of the pad of a player, or of every pad with {@link #ANY_PLAYER}. */
+    public void stopRumble(int player) {
+        if (player == ANY_PLAYER) {
+            for (Gamepad gamepad : connected)
+                gamepad.stopRumble();
+            return;
+        }
+        Gamepad gamepad = getPlayerGamepad(player);
+        if (gamepad != null)
+            gamepad.stopRumble();
+    }
+
+    // The pad of the player, or the pads that have a player for ANY_PLAYER (a view, no copy for one player)
+    private List<Gamepad> playerGamepads(int player) {
+        if (player != ANY_PLAYER) {
+            Gamepad gamepad = getPlayerGamepad(player);
+            return gamepad == null ? Collections.emptyList() : Collections.singletonList(gamepad);
+        }
+        List<Gamepad> withPlayer = new ArrayList<>();
+        for (Gamepad gamepad : connected) {
+            if (gamepad.getPlayer() != Gamepad.NO_PLAYER)
+                withPlayer.add(gamepad);
+        }
+        return withPlayer;
     }
 
     private void onConnected(Gamepad gamepad, EGamepadType virtualType) {
@@ -174,6 +361,7 @@ public final class GamepadManager {
             gamepad.connect("Virtual gamepad " + (id - REAL_SLOTS), "virtual", true, virtualType);
         } else {
             gamepad.connect(source.getName(id), source.getGuid(id), source.isGamepad(id), source.getType(id));
+            gamepad.setCapabilities(source.capabilities(id));
             for (int button = 0; button < Gamepad.BUTTONS; ++button)
                 gamepad.setButtonLabel(button, source.getButtonLabel(id, button));
         }
@@ -453,6 +641,7 @@ public final class GamepadManager {
     }
 
     public void unload() {
+        silenceRumble();
         if (initialized)
             source.free();
 

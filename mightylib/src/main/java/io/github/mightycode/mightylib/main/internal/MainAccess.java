@@ -48,6 +48,9 @@ public final class MainAccess {
         // throws IllegalStateException on another thread than the one of SDL
         Runnable subscribeSdlGamepads(Engine engine, ISdlGamepadListener listener);
 
+        // A window of the engine has the focus, or its real devices are ignored (test kit): the gamepads rumble
+        boolean hasFocusedWindow(Engine engine);
+
         // Reads the gamepad events of SDL and gives them to every listener (each engine reading its gamepads asks);
         // nothing when SDL is not started
         void pumpSdlGamepads();

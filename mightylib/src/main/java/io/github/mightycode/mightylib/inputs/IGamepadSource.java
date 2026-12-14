@@ -30,6 +30,21 @@ interface IGamepadSource {
     // Label of a button of the connected gamepad, null when the source does not know it (the one of the model is used)
     default EGamepadButtonLabel getButtonLabel(int slot, int button) { return null; }
 
+    // Capabilities of a connected gamepad, a sum of these bits (0 for GLFW)
+    int CAP_RUMBLE = 1;
+    int CAP_TRIGGER_RUMBLE = 1 << 1;
+    int CAP_RGB_LED = 1 << 2;
+    int CAP_PLAYER_LED = 1 << 3;
+    int CAP_GYRO = 1 << 4;
+    int CAP_ACCEL = 1 << 5;
+
+    default int capabilities(int slot) { return 0; }
+
+    // Intensities from 0 to 1 on the motors (low and high frequency) or the triggers, each call replacing the previous
+    // one; the pad stops by itself after the milliseconds, so a frozen loop does not rumble forever
+    default void rumble(int slot, float low, float high, int milliseconds) {}
+    default void rumbleTriggers(int slot, float left, float right, int milliseconds) {}
+
     // The player of the gamepad, Gamepad.NO_PLAYER for none: the player LED of the pad shows it when it has one
     default void setPlayerIndex(int slot, int player) {}
 

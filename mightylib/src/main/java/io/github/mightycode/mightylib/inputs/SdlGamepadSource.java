@@ -15,6 +15,9 @@ import static org.lwjgl.sdl.SDLGUID.SDL_GUIDToString;
 import static org.lwjgl.sdl.SDLGamepad.*;
 import static org.lwjgl.sdl.SDLIOStream.SDL_IOFromConstMem;
 import static org.lwjgl.sdl.SDLJoystick.*;
+import static org.lwjgl.sdl.SDLProperties.SDL_GetBooleanProperty;
+import static org.lwjgl.sdl.SDLSensor.SDL_SENSOR_ACCEL;
+import static org.lwjgl.sdl.SDLSensor.SDL_SENSOR_GYRO;
 import static org.lwjgl.sdl.SDLStdinc.SDL_free;
 
 /**
@@ -213,6 +216,46 @@ final class SdlGamepadSource implements IGamepadSource {
             return null;
         int label = SDL_GetGamepadButtonLabel(handles[slot], button);
         return label >= 0 && label < LABELS.length ? LABELS[label] : null;
+    }
+
+    @Override
+    public int capabilities(int slot) {
+        long handle = handles[slot];
+        if (handle == MemoryUtil.NULL)
+            return 0;
+
+        int properties = SDL_GetGamepadProperties(handle);
+        int capabilities = 0;
+        if (SDL_GetBooleanProperty(properties, SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false))
+            capabilities |= CAP_RUMBLE;
+        if (SDL_GetBooleanProperty(properties, SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN, false))
+            capabilities |= CAP_TRIGGER_RUMBLE;
+        if (SDL_GetBooleanProperty(properties, SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false))
+            capabilities |= CAP_RGB_LED;
+        if (SDL_GetBooleanProperty(properties, SDL_PROP_GAMEPAD_CAP_PLAYER_LED_BOOLEAN, false))
+            capabilities |= CAP_PLAYER_LED;
+        if (SDL_GamepadHasSensor(handle, SDL_SENSOR_GYRO))
+            capabilities |= CAP_GYRO;
+        if (SDL_GamepadHasSensor(handle, SDL_SENSOR_ACCEL))
+            capabilities |= CAP_ACCEL;
+        return capabilities;
+    }
+
+    @Override
+    public void rumble(int slot, float low, float high, int milliseconds) {
+        if (handles[slot] != MemoryUtil.NULL)
+            SDL_RumbleGamepad(handles[slot], intensity(low), intensity(high), milliseconds);
+    }
+
+    @Override
+    public void rumbleTriggers(int slot, float left, float right, int milliseconds) {
+        if (handles[slot] != MemoryUtil.NULL)
+            SDL_RumbleGamepadTriggers(handles[slot], intensity(left), intensity(right), milliseconds);
+    }
+
+    // 0 to 1 as the Uint16 of SDL (0 to 65535), in a short
+    private static short intensity(float value) {
+        return (short) Math.round(Math.max(0, Math.min(1, value)) * 0xFFFF);
     }
 
     @Override
