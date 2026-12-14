@@ -294,6 +294,8 @@ end
 -- self.props and self.saved of each table of a script: never fields of the table, so that a write reaches new_field
 local props_by = setmetatable({}, { __mode = "k" })
 local saved_by = setmetatable({}, { __mode = "k" })
+-- The components each table declared last (glue.declare), compared at a reload (glue.componentsChanged)
+local declared_by = setmetatable({}, { __mode = "k" })
 
 -- self.props: what the object of the map gives, read-only; a link (property of type object) read at each access
 local LINK_VALUE = {}
@@ -714,6 +716,42 @@ function glue.declare(script_type, self, file, line)
             end
         end
     end
+    declared_by[self] = components
+end
+
+-- Two values of components: the same numbers, strings and booleans at the same keys
+local function same(first, second)
+    if first == second then
+        return true
+    end
+    if type(first) ~= "table" or type(second) ~= "table" then
+        return false
+    end
+    for key, value in pairs(first) do
+        if not same(value, rawget(second, key)) then
+            return false
+        end
+    end
+    for key in pairs(second) do
+        if rawget(first, key) == nil then
+            return false
+        end
+    end
+    return true
+end
+
+-- The components the script of a type declares for an entity differ from those it declared (a reload): true when
+-- they changed, or cannot be read (the declaration then says why)
+function glue.componentsChanged(script_type, self)
+    local components = rawget(script_type.script, "components")
+    if type(components) == "function" then
+        local read, made = pcall(components, props_by[self])
+        if not read then
+            return true
+        end
+        components = made
+    end
+    return not same(declared_by[self], components)
 end
 
 -- The tables of entities this glue holds (tests, commands)

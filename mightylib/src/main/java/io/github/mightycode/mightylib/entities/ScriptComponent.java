@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -76,6 +77,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private final Map<String, GameFunction> gameFunctions = new HashMap<>();
     // The version of the script (ScriptType.generation) the entity ran last
     private int generation;
+    // onAwake reached in the world, and init ended without error (or not defined): a reload runs init again
+    // for an entity whose init did not end
+    private boolean awoken;
+    private boolean initDone;
 
     // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
     static {
@@ -335,6 +340,13 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (type.failure != null)
             return type.failure;
 
+        String refused = makeTable(entity);
+        resolveLog = LOG_NONE;
+        return refused;
+    }
+
+    // The table of the entity, its props filled: null, or why it could not be made
+    private String makeTable(Entity entity) {
         IScriptRef values = scripts.props();
         try {
             Fill(scripts, values, properties, true);
@@ -342,7 +354,6 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         } finally {
             values.release();
         }
-        resolveLog = LOG_NONE;
         return self == null ? FirstLine(service.lastError()) : null;
     }
 
@@ -350,6 +361,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     protected void onAdded(Entity entity) {
         disabled = false;
         failure = null;
+        awoken = false;
+        initDone = false;
         // Entity "lever" map#3 (the type of the entity first)
         context = entity + ", script " + script;
         failureContext = context + " (disabled)";
@@ -363,30 +376,47 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             }
         }
         // The components the script declares, made at each entry
-        if (type.declares && !declared) {
-            service.setErrorContext(failureContext);
-            scripts.enter(entity);
-            try {
-                declared = scripts.declare(type, self, entity, declaredComponents);
-                if (!declared)
-                    failed();
-            } finally {
-                scripts.leave();
-                service.setErrorContext(null);
-            }
+        if (type.declares && !declared)
+            declareComponents(entity);
+    }
+
+    // The components the script declares made and added to the entity; false when the declaration failed (disabled)
+    private boolean declareComponents(Entity entity) {
+        service.setErrorContext(failureContext);
+        scripts.enter(entity);
+        try {
+            declared = scripts.declare(type, self, entity, declaredComponents);
+            if (!declared)
+                failed();
+            return declared;
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
         }
     }
 
     @Override
     protected void onAwake() {
-        current();
-        if (disabled || type.init == null)
+        current(true);
+        awoken = true;
+        runInit();
+    }
+
+    // init, when the script defines it and runs: initDone once it ends without error
+    private void runInit() {
+        if (disabled)
             return;
+        if (type.init == null) {
+            initDone = true;
+            return;
+        }
         initializing = true;
         service.setErrorContext(failureContext);
         scripts.enter(entity());
         try {
-            if (!type.init.call().arg(self).invoke())
+            if (type.init.call().arg(self).invoke())
+                initDone = true;
+            else
                 failed();
         } finally {
             scripts.leave();
@@ -588,7 +618,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onRemoved() {
-        current();
+        // The entity leaves: no reload step, the callback of the new version
+        current(false);
+        awoken = false;
+        initDone = false;
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
             scripts.enter(entity());
@@ -771,12 +804,91 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The type brought to the version of its script before the entity runs it (EntityScripts.current): once the
-    // script is reloaded, the entity runs the new version with its table kept
+    // script is reloaded, the entity runs the new version with its table kept, after its reload step
     private void current() {
+        current(true);
+    }
+
+    private void current(boolean step) {
         if (type == null)
             return;
         scripts.current(type);
+        if (generation == type.generation)
+            return;
         generation = type.generation;
+        if (step)
+            reloaded();
+    }
+
+    // The script of the entity was reloaded (a new version taken), on the main thread before the entity runs it: the
+    // entity runs it from now on, even when it was disabled. Its table is kept, or made when it had none (refused at
+    // its addition); the components it declares are made again when they changed (the velocity of a body kept);
+    // then init when it had not ended (all of them for a restart), else onReload
+    private void reloaded() {
+        Entity entity = entity();
+        if (entity == null || entity.world() == null || type.failure != null)
+            return;
+        boolean restart = type.restartGeneration == generation;
+        if (disabled) {
+            disabled = false;
+            failure = null;
+            if (counted)
+                --type.disabled;
+        }
+        if (self == null) {
+            String refused = makeTable(entity);
+            if (refused != null) {
+                disable(refused, LOG_ERROR);
+                return;
+            }
+        }
+        if ((declared ? scripts.componentsChanged(type, self) : type.declares) && !redeclare(entity))
+            return;
+        // init comes with the awakening of the entity
+        if (!awoken)
+            return;
+        if (restart || !initDone) {
+            runInit();
+            return;
+        }
+        if (type.onReload == null)
+            return;
+        service.setErrorContext(failureContext);
+        scripts.enter(entity);
+        try {
+            if (!type.onReload.call().arg(self).invoke())
+                failed();
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
+        }
+    }
+
+    // The components declared by the previous version removed, those of the new one made: false when they could not
+    // be made (disabled). A body keeps its velocity
+    private boolean redeclare(Entity entity) {
+        ArcadeBody previousBody = null;
+        for (int i = 0; i < declaredComponents.size(); ++i) {
+            EntityComponent component = declaredComponents.get(i);
+            if (component instanceof ArcadeBodyComponent)
+                previousBody = ((ArcadeBodyComponent) component).body();
+            entity.remove(component);
+        }
+        declaredComponents.clear();
+        declared = false;
+        if (!type.declares)
+            return true;
+        if (!declareComponents(entity))
+            return false;
+        if (previousBody != null) {
+            for (int i = 0; i < declaredComponents.size(); ++i) {
+                EntityComponent component = declaredComponents.get(i);
+                if (component instanceof ArcadeBodyComponent)
+                    ((ArcadeBodyComponent) component).body().setVelocity(previousBody.velocityX(),
+                            previousBody.velocityY());
+            }
+        }
+        return true;
     }
 
     // A callback failed: logged by the script service with the context, the script is disabled

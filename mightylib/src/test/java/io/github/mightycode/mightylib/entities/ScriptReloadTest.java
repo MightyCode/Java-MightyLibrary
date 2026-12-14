@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
@@ -48,9 +49,19 @@ class ScriptReloadTest {
             + "function Mover:wait() self:after(0.5, \"ring\") end\n"
             + "return Mover\n";
 
+    // A version of the first with these lines before its return
+    private static String First(String lines) {
+        return FIRST.replace("return Mover\n", lines + "\nreturn Mover\n");
+    }
+
+    private static String Second(String lines) {
+        return SECOND.replace("return Mover\n", lines + "\nreturn Mover\n");
+    }
+
     @TempDir
     Path folder;
 
+    private final ArcadeWorld2D physics = new ArcadeWorld2D();
     private ScriptedWorldFixture fixture;
 
     @AfterEach
@@ -66,11 +77,19 @@ class ScriptReloadTest {
     }
 
     private Entity start() throws Exception {
-        write(FIRST);
+        Entity mover = start(FIRST);
+        assertEquals("update 1", get(mover, "last"));
+        return mover;
+    }
+
+    // An entity of this first version in a world with a physics world, after one tick
+    private Entity start(String source) throws Exception {
+        write(source);
         fixture = new ScriptedWorldFixture(folder, registry -> { });
+        physics.setCollisionCategories(fixture.registrations.collisionCategories());
+        fixture.world.setPhysics(physics);
         Entity mover = fixture.scripted("mover", 0, 0, 8, 8, MapProperties.EMPTY);
         fixture.world.update(TICK);
-        assertEquals("update 1", get(mover, "last"));
         return mover;
     }
 
@@ -215,5 +234,130 @@ class ScriptReloadTest {
         assertTrue(fixture.messages(ELogLevel.WARNING).stream().anyMatch(line -> line.contains("mover.lua:9")),
                 fixture.messages(ELogLevel.WARNING).toString());
         assertRunning(mover);
+    }
+
+    // The reload step
+
+    private static final String TRACED = "function Mover:onReload() self.trace = (self.trace or \"\") .. \"r\" end\n"
+            + "function Mover:update(seconds) self.trace = (self.trace or \"\") .. \"u\"; self.last = \"update 2\" end";
+
+    @Test
+    void onReloadIsCalledOncePerEntityBeforeItsUpdate() throws Exception {
+        Entity mover = start();
+        Entity other = fixture.scripted("mover", 16, 0, 8, 8, MapProperties.EMPTY);
+        fixture.world.update(TICK);
+
+        reload(Second(TRACED));
+        fixture.world.update(TICK);
+        fixture.world.update(TICK);
+
+        assertEquals("ruu", get(mover, "trace"));
+        assertEquals("ruu", get(other, "trace"));
+        assertEquals("1", get(mover, "inits"), "init is not run again");
+        assertRunning(mover);
+    }
+
+    @Test
+    void anErrorInOnReloadDisables() throws Exception {
+        Entity mover = start();
+
+        reload(Second("function Mover:onReload() error(\"no reload\") end"));
+        fixture.world.update(TICK);
+
+        fixture.assertDisabled(mover, "scripts/mover.lua:9: no reload");
+        assertEquals(1, type().disabled);
+    }
+
+    @Test
+    void aDisabledEntityRunsAgainWithTheNewVersion() throws Exception {
+        Entity mover = start(First("function Mover:update(seconds) error(\"broken\") end"));
+        ScriptComponent script = mover.component(ScriptComponent.class);
+        assertTrue(script.isDisabled());
+        assertEquals(1, type().disabled);
+        fixture.logs.clear();
+
+        reload(Second(TRACED));
+        fixture.world.update(TICK);
+
+        assertRunning(mover);
+        assertEquals(0, type().disabled);
+        assertEquals("1", get(mover, "inits"), "its init had ended: not run again");
+        assertEquals("ru", get(mover, "trace"));
+    }
+
+    @Test
+    void anEntityWhoseInitFailedRunsItAgain() throws Exception {
+        Entity mover = start(First("function Mover:init() error(\"no init\") end"));
+        assertTrue(mover.component(ScriptComponent.class).isDisabled());
+        fixture.logs.clear();
+
+        reload(Second(TRACED));
+        fixture.world.update(TICK);
+
+        assertRunning(mover);
+        assertEquals("1", get(mover, "inits"));
+        assertEquals("u", get(mover, "trace"), "init in place of onReload");
+    }
+
+    @Test
+    void anEntityRefusedAtItsAdditionRunsTheNewVersion() throws Exception {
+        Entity mover = start(First("function Mover:y() end"));
+        assertTrue(mover.component(ScriptComponent.class).isDisabled());
+        fixture.logs.clear();
+
+        reload(SECOND);
+        fixture.world.update(TICK);
+
+        assertRunning(mover);
+        assertEquals("1", get(mover, "inits"));
+        assertEquals("update 2", get(mover, "last"));
+    }
+
+    @Test
+    void aRestartRunsInitAgainForEveryEntity() throws Exception {
+        Entity mover = start();
+        fixture.scripts.restart(type().data);
+
+        reload(Second(TRACED));
+        fixture.world.update(TICK);
+
+        assertEquals("2", get(mover, "inits"));
+        assertEquals("u", get(mover, "trace"), "init in place of onReload");
+        assertRunning(mover);
+
+        // Once
+        reload(Second(TRACED + "\n"));
+        fixture.world.update(TICK);
+        assertEquals("2", get(mover, "inits"));
+    }
+
+    @Test
+    void theComponentsDeclaredAreMadeAgainWhenTheyChange() throws Exception {
+        Entity mover = start(First("Mover.components = { body = { gravity = 0 } }"));
+        ArcadeBodyComponent body = mover.component(ArcadeBodyComponent.class);
+        assertNotNull(body);
+        body.body().setVelocity(5, -3);
+
+        // The same components: kept
+        reload(Second("Mover.components = { body = { gravity = 0 } }"));
+        fixture.world.update(TICK);
+        assertSame(body, mover.component(ArcadeBodyComponent.class));
+
+        reload(Second("Mover.components = { body = { gravity = 0, pushable = true } }"));
+        fixture.world.update(TICK);
+
+        ArcadeBodyComponent made = mover.component(ArcadeBodyComponent.class);
+        assertNotSame(body, made);
+        assertTrue(made.body().isPushable());
+        assertEquals(5, made.body().velocityX(), 1e-6);
+        assertEquals(-3, made.body().velocityY(), 1e-6);
+        assertEquals(0, mover.x(), 1e-6, "the entity stays");
+        assertEquals(1, mover.components().stream().filter(c -> c instanceof ArcadeBodyComponent).count());
+        assertRunning(mover);
+
+        // No more components: removed
+        reload(SECOND);
+        fixture.world.update(TICK);
+        assertNull(mover.component(ArcadeBodyComponent.class));
     }
 }

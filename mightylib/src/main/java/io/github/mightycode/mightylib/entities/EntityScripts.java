@@ -56,6 +56,7 @@ final class EntityScripts {
     private final IScriptRef glue;
     private final IScriptFunction typeFunction;
     private final IScriptFunction rebindFunction;
+    private final IScriptFunction componentsChangedFunction;
     private final IScriptFunction propsFunction;
     private final IScriptFunction propFunction;
     private final IScriptFunction nestedFunction;
@@ -145,6 +146,7 @@ final class EntityScripts {
         try {
             typeFunction = required("type");
             rebindFunction = required("rebind");
+            componentsChangedFunction = required("componentsChanged");
             propsFunction = required("props");
             propFunction = required("prop");
             nestedFunction = required("nested");
@@ -528,6 +530,12 @@ final class EntityScripts {
         int version = -1;
         // Increased at each new version taken after the first: an entity that saw another one has its reload step
         int generation;
+        // The next version taken runs init again for every entity, in place of onReload (restart)
+        boolean restartPending;
+        // The generation whose entities run init again, -1 for none
+        int restartGeneration = -1;
+        // A version was taken (or refused at the first read): the next one is a reload
+        private boolean taken;
         IScriptRef meta;
         // The table of the version taken, a handle of the type: its functions are read from it, so that a version
         // refused keeps the previous one alive
@@ -543,6 +551,7 @@ final class EntityScripts {
         IScriptFunction onRemoved;
         IScriptFunction onAnimationEvent;
         IScriptFunction onAnimationEnd;
+        IScriptFunction onReload;
         // The functions of the version taken asked so far, null for one it does not define
         private final Map<String, IScriptFunction> functions = new HashMap<>();
         // The names of the signals whose value a script could not receive (one WARNING each)
@@ -558,8 +567,13 @@ final class EntityScripts {
         private void take(Type read) {
             IScriptRef previous = script;
             List<IScriptFunction> previousFunctions = new ArrayList<>(functions.values());
-            if (previous != null)
+            if (taken) {
                 ++generation;
+                if (restartPending)
+                    restartGeneration = generation;
+            }
+            taken = true;
+            restartPending = false;
             if (read.meta != null)
                 meta = read.meta;
             script = read.script;
@@ -574,6 +588,7 @@ final class EntityScripts {
             onRemoved = callback("onRemoved");
             onAnimationEvent = callback("onAnimationEvent");
             onAnimationEnd = callback("onAnimationEnd");
+            onReload = callback("onReload");
             for (IScriptFunction function : previousFunctions) {
                 if (function != null)
                     function.release();
@@ -660,6 +675,23 @@ final class EntityScripts {
         }
         type.take(read);
         return true;
+    }
+
+    /**
+     * The next version of the script taken runs {@code init} again for every entity of the script, in place of
+     * {@code onReload}: a reload with restart. Nothing for a script no entity used yet. Main thread.
+     */
+    void restart(ScriptData data) {
+        ScriptType type = types.get(data);
+        if (type != null)
+            type.restartPending = true;
+    }
+
+    /** The components the script of a type declares for an entity differ from those it declared before. */
+    boolean componentsChanged(ScriptType type, IScriptRef self) {
+        IScriptCall call = componentsChangedFunction.call().arg(type.meta).arg(self);
+        // A failure of the glue: made again, the declaration says why
+        return !call.invoke(1) || call.bool(0);
     }
 
     /** The types made so far, in their order. */
