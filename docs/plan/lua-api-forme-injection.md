@@ -85,6 +85,24 @@ Nouvelle scène `LuaApi2D` (`DemoScenes`, description « Lua scripts using compo
 - `CLAUDE.md` : rien de prévu.
 - Supprimer ce plan (discussion B).
 
+## Avancement (discussion A)
+Étapes 1 à 7 commitées sur `feature/lua-api-injection` (une par commit) ; reste 8 à 11 puis le Bilan. Question restante tranchée par l'utilisateur : **Follow d'abord** (chaque `FollowCamera2DComponent` possède son `ShakeCamera2DComponent` ; `camera.shake` trouve le Follow de la caméra par `CameraFollowers`, sinon le module crée un composant autonome ajouté aux updatables de la scène).
+
+Écarts au plan, à reprendre dans le Bilan et les docs (étape 11) :
+- `ScriptComponent.callingEntity(IHostCall call)` au lieu de `callingEntity()` : la pile vit dans l'`EntityScripts` du service de l'appel (deux moteurs, tests sans moteur).
+- `isAlive` reste dans la colle (`docOnlyMethod`) : il répond sur une table morte sans appel Java.
+- `EScriptType.VALUE` ajouté (documentation de `onSignal`, `send`, `emit`, `publish`), refusé aux fonctions Java à leur enregistrement.
+- `ScriptComponent.call(nom)` = rappels déclarés seulement ; la démo `LuaEntities2D` et l'exemple `LuaLevers` passent par `function("pull").call().arg(self())` en attendant `onInteract` (étape 9/10).
+- Doublon de composant : WARNING à la première lecture du nom par un script (pas à l'ajout : l'entité ne connaît pas les déclarations) ; noms de `setScriptName` connus de la colle quand l'entité est rencontrée ou le composant attaché.
+- `EntityHandles` devenu `ScriptHandles<T>` (entités et composants).
+- `sprite:setColor(r, g, b[, a])` (alpha facultatif, couleur changée en place, texture gardée) ; `setFlipX` pour un `RectangleRenderer` seulement.
+- Modules du moteur dans `main/internal/EngineScriptModules` (`log`, `input`, `entities`, `sound`, `camera`), sources injectables pour les tests ; `IHostCall.where()` donne `fichier:ligne` ; `entities.find`/`byScript` prennent un `SYMBOL`.
+- `sound.play` : nœud par défaut `sfx`, sinon la racine de l'arbre des gains ; `EngineConfig.setOneShotSoundVoices`, `OpenALSoundService.setOneShotVoices`.
+- `FollowCamera2DComponent.setShake`/`getShake` remplacés par `shake()` (démo `PhysicsCratesScene`, commande `camera`, `DebugInfoCamera2D`, page anglaise `follow-camera.md`).
+- À noter dans `later.md` : un appel terminal d'un script (`return input.held(...)`) perd la ligne de l'erreur (« (...tail calls...) ») — comportement de Lua, pour toute fonction Java.
+- Vérification à la main en attente : touche X dans la fenêtre de `PhysicsCratesScene` (tremblement par Follow) : la touche simulée par `scenario.py` n'atteint pas cette fenêtre.
+- `mvn install -pl mightylib` lancé une fois par erreur pendant l'étape 4 : le dépôt local Maven contient la bibliothèque de la branche (relancer `python tools/install.py` depuis `dev` si un jeu tiers doit voir `dev`).
+
 ## Hors périmètre
 - Animations (`self.animation`, `onAnimationEvent`), `entities.spawn` et type `TABLE`, attentes et coroutines, collisions par nom et `body:moveToward` : autres parties de l'objectif « Lua : API du moteur » (`current.md`).
 - Module `time` : objectif « Temps » (`current.md`) ; `light` : éclairage 2D (`later.md`).
