@@ -38,6 +38,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.MenuScene;
+import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
 import org.json.JSONObject;
 
@@ -114,6 +115,8 @@ public class DemoPlugin implements IPlugin {
         LuaApiScripting.Register(registry.scripting());
         // The category of collision of the enemy of LuaApi2D, declared by its script
         registry.physics().category(LuaApiScripting.ENEMY);
+        // The things of Combat2D the player strikes and the enemy does not (lever, dummy)
+        registry.physics().category(CombatLevel.PROP);
         registerLifecycle(registry);
     }
 
@@ -194,6 +197,10 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.ACTOR_RIGHT, new InputSimple(GLFW_KEY_L, EInputType.Keyboard))
                 .action(ActionId.ACTOR_JUMP, new InputSimple(GLFW_KEY_I, EInputType.Keyboard))
                 .action(ActionId.INTERACT, new InputSimple(GLFW_KEY_K, EInputType.Keyboard))
+                .action(ActionId.STRIKE_UP, new InputSimple(GLFW_KEY_T, EInputType.Keyboard))
+                .action(ActionId.STRIKE_LEFT, new InputSimple(GLFW_KEY_F, EInputType.Keyboard))
+                .action(ActionId.STRIKE_DOWN, new InputSimple(GLFW_KEY_G, EInputType.Keyboard))
+                .action(ActionId.STRIKE_RIGHT, new InputSimple(GLFW_KEY_H, EInputType.Keyboard))
 
                 .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
                 .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))

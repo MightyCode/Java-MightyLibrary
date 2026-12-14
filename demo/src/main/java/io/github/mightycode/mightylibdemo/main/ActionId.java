@@ -33,6 +33,12 @@ public class ActionId {
     public static final InputAction ACTOR_JUMP = InputAction.of("demo:actor_jump");
     public static final InputAction INTERACT = InputAction.of("demo:interact");
 
+    // The strikes of the player of Combat2D: T up, F left, G down, H right (it runs with J L, jumps with I)
+    public static final InputAction STRIKE_UP = InputAction.of("demo:strike_up");
+    public static final InputAction STRIKE_LEFT = InputAction.of("demo:strike_left");
+    public static final InputAction STRIKE_DOWN = InputAction.of("demo:strike_down");
+    public static final InputAction STRIKE_RIGHT = InputAction.of("demo:strike_right");
+
     public static final InputAction SELECT_UP = InputAction.of("demo:select_up");
     public static final InputAction SELECT_DOWN = InputAction.of("demo:select_down");
 }

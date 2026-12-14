@@ -1,0 +1,17 @@
+{
+    "texture": "luaanim",
+    "clips": {
+        "idle": { "frames": [ { "rect": [32, 64, 16, 16], "duration": 1, "boxes": {"hurt": [3, 2, 10, 14]} } ] },
+        "attack": {
+            "repeat": 1,
+            "frames": [
+                { "rect": [0, 64, 16, 16], "duration": 0.15, "boxes": {"hurt": [3, 2, 10, 14]} },
+                { "rect": [16, 64, 16, 16], "duration": 0.12,
+                  "boxes": {"hurt": [3, 2, 10, 14], "hit": [13, 5, 14, 6]} },
+                { "rect": [16, 64, 16, 16], "duration": 0.12,
+                  "boxes": {"hurt": [3, 2, 10, 14], "hit": [13, 5, 14, 6]} },
+                { "rect": [32, 64, 16, 16], "duration": 0.2, "boxes": {"hurt": [3, 2, 10, 14]} }
+            ]
+        }
+    }
+}
