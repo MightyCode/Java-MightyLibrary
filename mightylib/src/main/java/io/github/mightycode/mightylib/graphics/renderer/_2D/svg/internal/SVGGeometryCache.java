@@ -226,6 +226,9 @@ public final class SVGGeometryCache {
         entry.states[slot] = BUILT;
         entry.geometries[slot] = geometry;
         entry.rows[slot] = gradientRows.allocate(geometry, entry.name());
+        // The table holds the only copy of the ramps (kept by the geometry when the table is full)
+        if (entry.rows[slot] != null)
+            geometry.releaseGradientRamps();
         entry.lastFrames[slot] = frame;
         bytes += geometry.bytes();
         ++buildsThisFrame;

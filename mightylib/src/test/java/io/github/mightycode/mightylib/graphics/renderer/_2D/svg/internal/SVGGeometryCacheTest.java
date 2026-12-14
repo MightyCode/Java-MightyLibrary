@@ -203,6 +203,11 @@ class SVGGeometryCacheTest {
         SVGGeometry geometry = entry.draw(0);
         assertArrayEquals(new int[]{0, 1}, entry.gradientRows(geometry));
         assertEquals(2, rows.rowCount());
+        // The ramps copied into the table are dropped from the geometry and from the budget of the cache
+        assertEquals(0, geometry.gradientRamps().length);
+        assertEquals(2, geometry.gradientCount());
+        assertEquals(0xFF, rows.ramps()[0] & 0xFF);
+        assertEquals(geometry.bytes(), cache.bytes());
 
         // Without gradients: no rows
         SVGGeometryCache.Entry plain = cache.entry(data("plain.svg"));

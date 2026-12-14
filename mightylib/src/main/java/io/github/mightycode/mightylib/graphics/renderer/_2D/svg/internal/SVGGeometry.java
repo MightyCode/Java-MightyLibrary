@@ -8,7 +8,8 @@ import org.joml.Matrix3x2fc;
 
 /*
  * The geometry of a whole SVG document at one level of detail, for utils/stroke2DVertex.glsl: immutable once built
- * (SVGGeometryBuilder), without GL, read by any thread, shared by every renderer of the document at that level.
+ * (SVGGeometryBuilder), without GL, read by any thread, shared by every renderer of the document at that level; only
+ * its gradient ramps are given up once copied into the gradient table.
  *
  * Each drawn shape (an Element: its transformation from its own space to the user units of the root, its paints and
  * opacities, its stroke width) gives up to three parts, in drawing order: its fill (triangles fully covered), the
@@ -19,7 +20,8 @@ import org.joml.Matrix3x2fc;
  *
  * Each gradient painted (a gradient on the fill or the stroke of an element: objectBoundingBox depends on the box of
  * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
- * row once the geometry is published.
+ * row once the geometry is published, and the ramps are then dropped from here (releaseGradientRamps: the table
+ * keeps the only copy).
  */
 public final class SVGGeometry {
     // strokeKind of utils/stroke2DVertex.glsl
@@ -52,9 +54,10 @@ public final class SVGGeometry {
     private final Element[] elements;
     private final float[] box;
     private final float pixelMargin;
-    private final byte[] gradientRamps;
+    // Main thread only once published (releaseGradientRamps)
+    private byte[] gradientRamps;
     private final float[] gradientParams;
-    private final long bytes;
+    private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, float[] box, float pixelMargin, byte[] gradientRamps,
@@ -171,9 +174,17 @@ public final class SVGGeometry {
         return gradientParams.length / SVGGradientMath.PARAM_FLOATS;
     }
 
-    // SVGGradientMath.RAMP_BYTES bytes by gradient, in the order of their local index (never written)
+    // SVGGradientMath.RAMP_BYTES bytes by gradient, in the order of their local index (never written); empty once
+    // released
     public byte[] gradientRamps() {
         return gradientRamps;
+    }
+
+    // The ramps copied into the gradient table: dropped from here and from bytes(). Main thread, before the cache
+    // counts the geometry
+    void releaseGradientRamps() {
+        bytes -= gradientRamps.length;
+        gradientRamps = new byte[0];
     }
 
     // SVGGradientMath.PARAM_FLOATS floats by gradient, in the order of their local index (never written)
