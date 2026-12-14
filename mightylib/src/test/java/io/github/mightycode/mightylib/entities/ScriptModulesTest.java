@@ -121,6 +121,15 @@ class ScriptModulesTest {
         List<String> lines = messages(ELogLevel.INFO).stream().filter(line -> line.contains("pulled"))
                 .collect(Collectors.toList());
         assertEquals(List.of("scripts/test/modules.lua:5: Entity \"lever\": pulled"), lines);
+
+        // The other levels, outside of a call of an entity: no entity in the line
+        IScriptRef levels = service.load("scripts/levels.lua", ("return { run = function() log.debug('d') "
+                + "log.warn('w') log.error('e') end }").getBytes(StandardCharsets.UTF_8));
+        assertTrue(levels.function("run").invoke());
+        assertTrue(messages(ELogLevel.WARNING).contains("scripts/levels.lua:1: w"), messages(ELogLevel.WARNING)
+                .toString());
+        assertTrue(messages(ELogLevel.ERROR).contains("scripts/levels.lua:1: e"));
+        levels.release();
     }
 
     @Test

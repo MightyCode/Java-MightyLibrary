@@ -120,6 +120,40 @@ class EntityMethodsTest {
         table.release();
     }
 
+    // The methods of the engine on every entity, through the same injection point
+    @Test
+    void theMethodsOfTheEngine() {
+        Entity carrier = new Entity("carrier").setBox(10, 20, 4, 2);
+        Entity crate = new Entity("crate").setBox(0, 0, 1, 1);
+        world.add(carrier);
+        world.add(crate);
+        IScriptRef engine = service.load("scripts/engine.lua", String.join("\n",
+                "return { run = function(e, c)",
+                "  e:moveBy(1, 2)",
+                "  local w, h = e:width(), e:height()",
+                "  e:subscribe('alarm')",
+                "  local was = e:unsubscribe('alarm')",
+                "  e:attachTo(c, 1)",
+                "  e:detach()",
+                "  local ok = pcall(function() e:removeForGood() end)",
+                "  return w + h, e:name(), e:id() == nil, was and not ok, e:destroy()",
+                "end }").getBytes(StandardCharsets.UTF_8));
+        IScriptRef crateTable = scripts.table(crate);
+        IScriptRef carrierTable = scripts.table(carrier);
+        IScriptCall run = engine.function("run").call().arg(crateTable).arg(carrierTable);
+        assertTrue(run.invoke(5), errors().toString());
+        assertEquals(2, run.number(0));
+        assertEquals("crate", run.string(1));
+        assertTrue(run.bool(2), "no map id");
+        assertTrue(run.bool(3), "unsubscribed; removeForGood refused without map id");
+        assertTrue(run.bool(4), "destroyed");
+        assertEquals(11, crate.x(), "placed at the carrier and its offset by attachTo");
+        assertNull(crate.world());
+        crateTable.release();
+        carrierTable.release();
+        engine.release();
+    }
+
     @Test
     void aFunctionOfAScriptWithTheNameOfAMethodOfAGameIsRefusedAtItsLine() {
         IScriptRef script = load("local Door = {}\n\nfunction Door:pull()\nend\nreturn Door");

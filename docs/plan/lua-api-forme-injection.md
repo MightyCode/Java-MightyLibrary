@@ -85,23 +85,34 @@ Nouvelle scène `LuaApi2D` (`DemoScenes`, description « Lua scripts using compo
 - `CLAUDE.md` : rien de prévu.
 - Supprimer ce plan (discussion B).
 
-## Avancement (discussion A)
-Étapes 1 à 7 commitées sur `feature/lua-api-injection` (une par commit) ; reste 8 à 11 puis le Bilan. Question restante tranchée par l'utilisateur : **Follow d'abord** (chaque `FollowCamera2DComponent` possède son `ShakeCamera2DComponent` ; `camera.shake` trouve le Follow de la caméra par `CameraFollowers`, sinon le module crée un composant autonome ajouté aux updatables de la scène).
+## Bilan (discussion A)
+**Fait** : les étapes 1 à 11, un commit chacune sur `feature/lua-api-injection` (plus le plan et son avancement). Question restante tranchée par l'utilisateur : **Follow d'abord** (chaque `FollowCamera2DComponent` possède son `ShakeCamera2DComponent` ; `camera.shake` trouve le Follow de la caméra par `CameraFollowers`, sinon le module crée un composant autonome ajouté aux updatables de la scène).
 
-Écarts au plan, à reprendre dans le Bilan et les docs (étape 11) :
-- `ScriptComponent.callingEntity(IHostCall call)` au lieu de `callingEntity()` : la pile vit dans l'`EntityScripts` du service de l'appel (deux moteurs, tests sans moteur).
-- `isAlive` reste dans la colle (`docOnlyMethod`) : il répond sur une table morte sans appel Java.
-- `EScriptType.VALUE` ajouté (documentation de `onSignal`, `send`, `emit`, `publish`), refusé aux fonctions Java à leur enregistrement.
-- `ScriptComponent.call(nom)` = rappels déclarés seulement ; la démo `LuaEntities2D` et l'exemple `LuaLevers` passent par `function("pull").call().arg(self())` en attendant `onInteract` (étape 9/10).
-- Doublon de composant : WARNING à la première lecture du nom par un script (pas à l'ajout : l'entité ne connaît pas les déclarations) ; noms de `setScriptName` connus de la colle quand l'entité est rencontrée ou le composant attaché.
-- `EntityHandles` devenu `ScriptHandles<T>` (entités et composants).
-- `sprite:setColor(r, g, b[, a])` (alpha facultatif, couleur changée en place, texture gardée) ; `setFlipX` pour un `RectangleRenderer` seulement.
-- Modules du moteur dans `main/internal/EngineScriptModules` (`log`, `input`, `entities`, `sound`, `camera`), sources injectables pour les tests ; `IHostCall.where()` donne `fichier:ligne` ; `entities.find`/`byScript` prennent un `SYMBOL`.
+**Écarts au plan, et pourquoi** :
+- `ScriptComponent.callingEntity(IHostCall call)` au lieu de `callingEntity()` : la pile vit dans l'`EntityScripts` du service de l'appel (deux moteurs d'un processus, tests sans moteur), sans état global.
+- `isAlive` reste dans la colle (`docOnlyMethod`) : il doit répondre `false` sur une table morte, sans appel Java.
+- `EScriptType.VALUE` ajouté (documentation de `onSignal`, `send`, `emit`, `publish`), refusé aux fonctions Java à leur enregistrement : sans lui, la doc de ces signatures mentait.
+- `ScriptComponent.tableOf(entité)` ajouté : un jeu ne pouvait pas donner une autre entité à un rappel (`onInteract(who)`). À prendre **avant** `call(nom)` : toute utilisation du service termine un appel en construction (bug trouvé en jeu dans `LuaApi2D`, corrigé).
+- `ScriptComponent.call(nom)` = rappels déclarés seulement : `LuaEntities2D` et l'exemple `LuaLevers` passent par `function("pull").call().arg(self())` (ils montrent `function(nom)`) ; le nouvel exemple `StoneScripts` et `LuaApi2D` montrent `call("onInteract")`.
+- Doublon de composant : WARNING à la première lecture du nom par un script, pas à l'ajout (l'entité ne connaît pas les déclarations) ; noté dans `later.md`. Noms de `setScriptName` connus de la colle quand l'entité est rencontrée ou le composant attaché.
+- `EntityHandles` devenu `ScriptHandles<T>` (entités et composants, même modèle de poignées).
+- `sprite:setColor(r, g, b[, a])` (alpha facultatif ; couleur changée en place, texture gardée) ; `setFlipX` pour un `RectangleRenderer` seulement (erreur à la ligne sinon).
+- Modules du moteur dans `main/internal/EngineScriptModules` (sources injectables pour les tests) ; `IHostCall.where()` et `receiver()` ajoutés ; `entities.find`/`byScript` prennent un `SYMBOL` (noms répétés, aucune chaîne Java allouée).
 - `sound.play` : nœud par défaut `sfx`, sinon la racine de l'arbre des gains ; `EngineConfig.setOneShotSoundVoices`, `OpenALSoundService.setOneShotVoices`.
 - `FollowCamera2DComponent.setShake`/`getShake` remplacés par `shake()` (démo `PhysicsCratesScene`, commande `camera`, `DebugInfoCamera2D`, page anglaise `follow-camera.md`).
-- À noter dans `later.md` : un appel terminal d'un script (`return input.held(...)`) perd la ligne de l'erreur (« (...tail calls...) ») — comportement de Lua, pour toute fonction Java.
-- Vérification à la main en attente : touche X dans la fenêtre de `PhysicsCratesScene` (tremblement par Follow) : la touche simulée par `scenario.py` n'atteint pas cette fenêtre.
-- `mvn install -pl mightylib` lancé une fois par erreur pendant l'étape 4 : le dépôt local Maven contient la bibliothèque de la branche (relancer `python tools/install.py` depuis `dev` si un jeu tiers doit voir `dev`).
+- `TABLE`/`VALUE` des fonctions Java noté avec `entities.spawn` dans `current.md` (pas dans `later.md` : `spawn` est dans l'objectif en cours).
+- Démo : l'acteur prend J/L (courir), I (sauter), K (interagir), actions `demo:actor_*`/`demo:interact` ; la caméra garde ZQSD / flèches.
+
+**Vérifié, et comment** : `mvn -o -q test` complet à chaque étape (vert) ; couverture relevée à 89 % (étape 4) ; `python tools/manual.py build` et `python -m unittest discover -s tools/tests` (verts) ; en jeu par `scenario.py` : `LuaEntities2D` sans erreur à chaque étape de la colle, `lua info`/`lua api --json`/`lua api --luals`, `LuaApi2D` (l'acteur court sur L, K ouvre la porte : 4 corps au lieu de 5, l'acteur la traverse, aucune erreur ni avertissement) et `leakcheck LuaApi2D` (aucune fuite).
+
+**Non vérifié** : le fichier LuaLS avec `lua-language-server --check` (outil absent de la machine) ; le tremblement de `PhysicsCratesScene` (touche X) par `scenario.py`, la touche simulée n'atteignant pas sa fenêtre propre ; aucun son entendu (vérification à l'oreille).
+
+**À vérifier à la main par l'utilisateur** :
+- `LuaApi2D` : J/L déplacent l'acteur (il se retourne : `setFlipX`), I saute ; près du levier, K : le levier change de couleur, un **son est entendu**, une ligne `the lever is on` au journal, la porte devient translucide, **la caméra tremble**, l'acteur passe la porte ; le texte « In the zone » compte les entités de la zone bleue.
+- `PhysicsCratesScene` : X fait trembler la caméra, comme avant.
+- `lua api --luals` puis `.luals/mightylib.lua` ouvert dans VS Code avec l'extension Lua (`.luarc.json` : `{"workspace.library": [".luals"]}`) : complétion de `self.sprite:` et des modules.
+- `mvn install -pl mightylib` a été lancé une fois par erreur pendant l'étape 4 : le dépôt Maven local contient la bibliothèque de la branche ; relancer `python tools/install.py` depuis `dev` si un jeu tiers doit voir `dev` d'ici la fusion.
+- Les deux demandes d'Historia ajoutées par une autre discussion à `docs/current.md` (entité déclarée de zéro, boîte de dégâts déclarée) sont commitées avec ce Bilan, à la demande de l'utilisateur ; `docs/plan/svg-degrades.md` reste hors de la branche ; la note pour Historia est écrite dans son `docs/later.md` (non commitée dans son dépôt) ; son `docs/manques-moteur.md` a trois entrées nouvelles, à ranger par un `/planification-ml`.
 
 ## Hors périmètre
 - Animations (`self.animation`, `onAnimationEvent`), `entities.spawn` et type `TABLE`, attentes et coroutines, collisions par nom et `body:moveToward` : autres parties de l'objectif « Lua : API du moteur » (`current.md`).

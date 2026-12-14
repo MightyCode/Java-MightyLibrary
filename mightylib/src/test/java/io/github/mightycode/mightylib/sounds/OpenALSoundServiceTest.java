@@ -119,6 +119,22 @@ class OpenALSoundServiceTest {
     }
 
 
+    // The sounds played once: voices of a pool made at the first one, the oldest cut, a sound not loaded not played
+    @Test
+    void soundsPlayedOnceTakeTheVoicesOfThePool() {
+        SoundData sound = resources.getResource(SoundData.class, SOUND);
+        service.setOneShotVoices(2);
+        service.playOnce(sound, "noise", 0.5f);
+        assertThrows(IllegalStateException.class, () -> service.setOneShotVoices(4), "made");
+        service.playOnce(sound, null, 1f);
+        service.playOnce(sound, "noise", 1f);
+        assertTrue(service.changeGain("noise", 0.3f));
+        service.lateUpdate(0.016f);
+        assertEquals(0, service.getSources().size(), "no source of its own");
+
+        service.playOnce(new SoundData("absent", "sounds/absent.ogg"), "noise", 1f);
+    }
+
     // Two engines on one thread: each service plays in its own context, current while its engine is activated
     @Test
     void twoServicesPlayOnOneThreadEachInItsOwnContext() throws IOException {
