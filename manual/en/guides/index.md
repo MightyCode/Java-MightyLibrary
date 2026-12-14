@@ -11,6 +11,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
 - [Tiled maps](tiled-maps.md): read the rooms drawn in Tiled, draw sprites between their layers, collide with their tiles.
 - [Entities](entities.md): make the things of a room from its Tiled objects, let them talk by signals, keep what a room
   remembers.
+- [Entity scripts](entity-scripts.md): drive the entities of a map with Lua scripts named by the map, without a Java
+  class.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
   read the boxes of a sword in the world, choose the clip with a state machine.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
