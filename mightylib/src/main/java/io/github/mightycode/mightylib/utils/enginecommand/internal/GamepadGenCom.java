@@ -115,7 +115,8 @@ public final class GamepadGenCom extends BaseCommand {
                         .then(argument("id", id, "Id of the virtual gamepad").executes(guarded(context -> {
                             int number = context.get("id");
                             manager().disconnectVirtual(gamepad(manager(), number, false));
-                            return CommandResult.ok("Virtual gamepad " + number + " disconnected from the next tick");
+                            return CommandResult.ok("Virtual gamepad " + number + " disconnected from the next tick",
+                                    new JSONObject().put("id", number));
                         }))))
                 .then(literal("assign", "Give a player to a gamepad (swapped if taken)")
                         .then(argument("id", id, "Id of the gamepad")
@@ -123,19 +124,20 @@ public final class GamepadGenCom extends BaseCommand {
                                         .executes(guarded(context -> {
                                             Gamepad gamepad = gamepad(manager(), context.get("id"), true);
                                             manager().assignPlayer(gamepad, context.get("player"));
-                                            return CommandResult.ok(gamepad.toString());
+                                            return CommandResult.ok(gamepad.toString(), playerData(gamepad));
                                         })))))
                 .then(literal("unassign", "Remove the player of a gamepad")
                         .then(argument("id", id, "Id of the gamepad").executes(guarded(context -> {
                             Gamepad gamepad = gamepad(manager(), context.get("id"), true);
                             manager().unassignPlayer(gamepad);
-                            return CommandResult.ok(gamepad.toString());
+                            return CommandResult.ok(gamepad.toString(), playerData(gamepad));
                         }))))
                 .then(literal("autoassign", "New gamepads take the lowest free player or none")
                         .then(argument("state", choice("on", "off"), "Assign the new gamepads or not")
                                 .executes(context -> {
                                     manager().setAutoAssign(context.get("state").equals("on"));
-                                    return CommandResult.ok("Auto assignment " + (manager().isAutoAssign() ? "on" : "off"));
+                                    return CommandResult.ok("Auto assignment " + (manager().isAutoAssign() ? "on" : "off"),
+                                            new JSONObject().put("autoAssign", manager().isAutoAssign()));
                                 })))
                 .then(literal("rumble", "The rumble of every gamepad")
                         .then(literal("scale", "Scale of every rumble, 0 to 1 (the setting of the player)")
@@ -147,23 +149,24 @@ public final class GamepadGenCom extends BaseCommand {
                         .then(literal("pause", "Every pad silent, the time of the effects stopped (pause of the game)")
                                 .executes(context -> {
                                     manager().pauseRumble();
-                                    return CommandResult.ok("Rumble paused");
+                                    return CommandResult.ok("Rumble paused", new JSONObject().put("rumblePaused", true));
                                 }))
                         .then(literal("resume", "The effects play on from where they were").executes(context -> {
                             manager().resumeRumble();
-                            return CommandResult.ok("Rumble resumed");
+                            return CommandResult.ok("Rumble resumed", new JSONObject().put("rumblePaused", false));
                         })))
                 .then(literal("mapping", "Add an SDL_GameControllerDB mapping for an unknown joystick")
                         .then(argument("line", text(), "The mapping line, between quotes")
                                 .executes(context -> manager().addMappings(context.get("line"))
-                                        ? CommandResult.ok("Mapping added") : CommandResult.error("Invalid mapping"))))
+                                        ? CommandResult.ok("Mapping added", new JSONObject().put("added", true)) : CommandResult.error("Invalid mapping"))))
                 // gamepad ID ... : buttons and axes, -1 to 1 for a stick (y positive downward), 0 to 1 for a trigger
                 .then(argument("id", id, "Id of the gamepad, to simulate its buttons and axes or make it rumble")
                         .then(literal("rumble", "Rumble the two motors (low frequency, high frequency) from the next tick")
                                 .option(fade())
                                 .then(literal("stop", "Stop every effect of the gamepad").executes(guarded(context -> {
-                                    gamepad(manager(), context.get("id"), true).stopRumble();
-                                    return CommandResult.ok("Rumble stopped");
+                                    int number = context.get("id");
+                                    gamepad(manager(), number, true).stopRumble();
+                                    return CommandResult.ok("Rumble stopped", new JSONObject().put("id", number));
                                 })))
                                 .then(argument("low", decimal(0, 1), "Low frequency motor, 0 to 1")
                                         .then(argument("high", decimal(0, 1), "High frequency motor, 0 to 1")
@@ -173,7 +176,9 @@ public final class GamepadGenCom extends BaseCommand {
                                 .then(argument("state", choice("on", "off"), "On or off").executes(guarded(context -> {
                                     Gamepad gamepad = gamepad(manager(), context.get("id"), true);
                                     gamepad.setSensorsEnabled(context.get("state").equals("on"));
-                                    return CommandResult.ok("Sensors " + context.get("state") + " from the next tick");
+                                    return CommandResult.ok("Sensors " + context.get("state") + " from the next tick",
+                                            new JSONObject().put("id", gamepad.getId())
+                                                    .put("sensors", gamepad.isSensorsEnabled()));
                                 }))))
                         .then(literal("led", "Color of the light of the gamepad (DualShock 4, DualSense), 0 to 1")
                                 .then(argument("red", decimal(0, 1), "Red")
@@ -182,10 +187,13 @@ public final class GamepadGenCom extends BaseCommand {
                                                     Gamepad gamepad = gamepad(manager(), context.get("id"), true);
                                                     if (!gamepad.hasLight())
                                                         return CommandResult.error(gamepad + " has no color light");
-                                                    gamepad.setLightColor(context.<Double>get("red").floatValue(),
-                                                            context.<Double>get("green").floatValue(),
-                                                            context.<Double>get("blue").floatValue());
-                                                    return CommandResult.ok("Light color set from the next tick");
+                                                    float red = context.<Double>get("red").floatValue();
+                                                    float green = context.<Double>get("green").floatValue();
+                                                    float blue = context.<Double>get("blue").floatValue();
+                                                    gamepad.setLightColor(red, green, blue);
+                                                    return CommandResult.ok("Light color set from the next tick",
+                                                            new JSONObject().put("id", gamepad.getId()).put("color",
+                                                                    new JSONArray().put(red).put(green).put(blue)));
                                                 }))))))
                         .then(literal("touch", "Put a finger on a touchpad, x and y from 0 to 1 from the top left")
                                 .then(argument("touchpad", integer(0, 7), "Touchpad")
@@ -215,14 +223,18 @@ public final class GamepadGenCom extends BaseCommand {
                         .then(literal("hold", "Hold a button until it is released")
                                 .then(argument("button", buttons, "The button").executes(guarded(context -> {
                                     int button = Gamepad.parseButton(context.get("button"));
-                                    gamepad(manager(), context.get("id"), true).simulateButton(button, Simulation.UNTIL_RELEASE);
-                                    return CommandResult.ok(Gamepad.buttonName(button) + " held from the next tick");
+                                    int number = context.get("id");
+                                    gamepad(manager(), number, true).simulateButton(button, Simulation.UNTIL_RELEASE);
+                                    return CommandResult.ok(Gamepad.buttonName(button) + " held from the next tick",
+                                            buttonData(number, button, Simulation.UNTIL_RELEASE));
                                 }))))
                         .then(literal("release", "Release a button")
                                 .then(argument("button", buttons, "The button").executes(guarded(context -> {
                                     int button = Gamepad.parseButton(context.get("button"));
-                                    gamepad(manager(), context.get("id"), true).simulateButtonRelease(button);
-                                    return CommandResult.ok(Gamepad.buttonName(button) + " released from the next tick");
+                                    int number = context.get("id");
+                                    gamepad(manager(), number, true).simulateButtonRelease(button);
+                                    return CommandResult.ok(Gamepad.buttonName(button) + " released from the next tick",
+                                            buttonData(number, button, 0));
                                 }))))
                         .then(literal("axis", "Set an axis during some ticks, hold it or release it")
                                 .then(argument("axis", axes, "LEFT_X, LEFT_Y, RIGHT_X, RIGHT_Y, LEFT_TRIGGER, RIGHT_TRIGGER")
@@ -231,8 +243,11 @@ public final class GamepadGenCom extends BaseCommand {
                                                         .executes(guarded(context -> moveAxis(context, Simulation.UNTIL_RELEASE)))))
                                         .then(literal("release", "Release the axis").executes(guarded(context -> {
                                             int axis = Gamepad.parseAxis(context.get("axis"));
-                                            gamepad(manager(), context.get("id"), true).simulateAxisRelease(axis);
-                                            return CommandResult.ok(Gamepad.axisName(axis) + " released from the next tick");
+                                            int number = context.get("id");
+                                            gamepad(manager(), number, true).simulateAxisRelease(axis);
+                                            return CommandResult.ok(Gamepad.axisName(axis) + " released from the next tick",
+                                                    new JSONObject().put("id", number).put("axis", Gamepad.axisName(axis))
+                                                            .put("ticks", 0));
                                         })))
                                         .then(argument("value", decimal(-1, 1), "Value of the axis")
                                                 .executes(guarded(context -> moveAxis(context, 1)))
@@ -244,10 +259,12 @@ public final class GamepadGenCom extends BaseCommand {
         Gamepad gamepad = gamepad(manager(), context.get("id"), true);
         int touchpad = context.get("touchpad");
         int finger = context.get("finger");
-        gamepad.simulateTouch(touchpad, finger, context.<Double>get("x").floatValue(),
-                context.<Double>get("y").floatValue(), ticks);
+        float x = context.<Double>get("x").floatValue();
+        float y = context.<Double>get("y").floatValue();
+        gamepad.simulateTouch(touchpad, finger, x, y, ticks);
         return CommandResult.ok("Finger " + finger + " on the touchpad " + touchpad + " from the next tick during "
-                + ticks + " tick(s)");
+                + ticks + " tick(s)", new JSONObject().put("id", gamepad.getId()).put("touchpad", touchpad)
+                .put("finger", finger).put("x", x).put("y", y).put("ticks", ticks));
     }
 
     // gamepad ID gyro|accel X Y Z [TICKS]
@@ -272,7 +289,8 @@ public final class GamepadGenCom extends BaseCommand {
         else
             gamepad.simulateAccel(x, y, z, ticks);
         return CommandResult.ok(sensor + " (" + x + ", " + y + ", " + z + ") from the next tick during " + ticks
-                + " tick(s)");
+                + " tick(s)", new JSONObject().put("id", gamepad.getId()).put("sensor", sensor)
+                .put("value", new JSONArray().put(x).put(y).put(z)).put("ticks", ticks));
     }
 
     private static Option fade() {
@@ -292,24 +310,39 @@ public final class GamepadGenCom extends BaseCommand {
             return CommandResult.error(gamepad + (triggers ? " has no trigger rumble" : " cannot rumble"));
 
         return CommandResult.ok((triggers ? "Triggers" : "Motors") + " rumble from the next tick during " + seconds
-                + " s", new JSONObject().put("handle", handle));
+                + " s", new JSONObject().put("id", gamepad.getId()).put("handle", handle)
+                .put(triggers ? "left" : "low", first).put(triggers ? "right" : "high", second)
+                .put("seconds", seconds).put("fade", fade));
     }
 
     private static CommandResult pressButton(CommandContext context, int ticks) {
         int button = Gamepad.parseButton(context.get("button"));
-        gamepad(manager(), context.get("id"), true).simulateButton(button, ticks);
-        return CommandResult.ok(Gamepad.buttonName(button) + " pressed from the next tick during " + ticks + " tick(s)");
+        int number = context.get("id");
+        gamepad(manager(), number, true).simulateButton(button, ticks);
+        return CommandResult.ok(Gamepad.buttonName(button) + " pressed from the next tick during " + ticks + " tick(s)",
+                buttonData(number, button, ticks));
     }
 
     private static CommandResult moveAxis(CommandContext context, int ticks) {
         int axis = Gamepad.parseAxis(context.get("axis"));
         float value = context.<Double>get("value").floatValue();
-        gamepad(manager(), context.get("id"), true).simulateAxis(axis, value, ticks);
+        int number = context.get("id");
+        gamepad(manager(), number, true).simulateAxis(axis, value, ticks);
 
         String name = Gamepad.axisName(axis);
+        JSONObject data = new JSONObject().put("id", number).put("axis", name).put("value", value).put("ticks", ticks);
         if (ticks == Simulation.UNTIL_RELEASE)
-            return CommandResult.ok(name + " held at " + value + " from the next tick");
-        return CommandResult.ok(name + " at " + value + " from the next tick during " + ticks + " tick(s)");
+            return CommandResult.ok(name + " held at " + value + " from the next tick", data);
+        return CommandResult.ok(name + " at " + value + " from the next tick during " + ticks + " tick(s)", data);
+    }
+
+    // ticks: Simulation.UNTIL_RELEASE while held, 0 for a release
+    private static JSONObject buttonData(int id, int button, int ticks) {
+        return new JSONObject().put("id", id).put("button", Gamepad.buttonName(button)).put("ticks", ticks);
+    }
+
+    private static JSONObject playerData(Gamepad gamepad) {
+        return new JSONObject().put("id", gamepad.getId()).put("player", gamepad.getPlayer());
     }
 
     private static Gamepad gamepad(GamepadManager manager, int id, boolean mustBeConnected) {
