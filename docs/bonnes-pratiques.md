@@ -7,7 +7,7 @@ Points que le projet doit continuer à respecter. **Revue hebdomadaire** (skill 
    *Vérification* : `git log --first-parent --oneline dev` depuis la dernière revue (seulement des fusions et des commits admis par l'exception, que `collect.py` marque) ; `git branch --merged dev` (vide hors dev et master) ; `git branch --no-merged dev` (chaque branche expliquée).
 2. **Docs à jour dans le même commit que le code.** `current.md` / `later.md` = ce qui reste, sans historique ; `architecture.md` = l'état présent.
    *Vérification* : les commits de la semaine qui changent un comportement touchent aussi la doc concernée (`git log --since="1 week ago" --stat dev`) ; `current.md` ne contient aucune trace d'objectif terminé.
-3. **Tests verts, et un test pour chaque bug corrigé** quand il peut s'écrire sans GL. La liste du code couvert dans `CLAUDE.md` est à jour.
+3. **Tests verts, et un test pour chaque bug corrigé** quand il peut s'écrire sans GL. La liste du code couvert dans `docs/tests.md` est à jour.
    *Vérification* : `mvn -o -q test` ; pour chaque correctif de la semaine, le test qui le reproduit (ou la raison de son absence).
 4. **Vérification en jeu** de ce que les tests ne couvrent pas (`tools/scenario.py`, journal sans problème : `problems` sans ERROR, aucune ligne suspecte), et description de la vérification manuelle restante.
    *Vérification* : les changements de rendu, d'entrées ou de fenêtre de la semaine ont été lancés en jeu.

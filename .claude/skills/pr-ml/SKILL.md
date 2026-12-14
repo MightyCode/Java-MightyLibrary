@@ -33,7 +33,7 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
 ## 4. Docs (commit de docs sur la même branche)
 - Appliquer la règle « Fin de chaque objectif » de `CLAUDE.md` (`current.md`/`later.md`, `architecture.md`, relecture).
 - Les pages du manuel listées par `affected` et corrigées (étape 3), dans la même branche ; une page traduite qu'on a remise à jour reçoit son `stamp` (`docs/manuel.md`).
-- En plus : `debug-tools.md` si une commande, un outil ou une étape de `scenario.py` change ; `decisions.md` si une décision durable est née ; `CLAUDE.md` (liste du code couvert par les tests, conventions) ; `licence.md` pour une nouvelle dépendance ou ressource.
+- En plus : `debug-tools.md` si une commande, un outil ou une étape de `scenario.py` change ; `decisions.md` si une décision durable est née ; `docs/tests.md` (liste du code couvert par les tests), `CLAUDE.md` (conventions) ; `licence.md` pour une nouvelle dépendance ou ressource.
 - Le plan de `docs/plan/` de ce sujet : le supprimer (et `docs/plan/` s'il est vide).
 
 ## 5. PR et fusion
