@@ -35,10 +35,10 @@ public final class SilentSoundService implements ISoundService {
         return source;
     }
 
-    /** The waiting sources move by the duration of the last tick of the engine of the current thread. */
+    /** The waiting sources move by the real duration of the last tick of the engine of the current thread. */
     @Override
     public void lateUpdate() {
-        lateUpdate(GameTime.DeltaTime());
+        lateUpdate(GameTime.RealDeltaTime());
     }
 
     /** The waiting sources move by this time, in seconds: a source starts once its delay is passed. */

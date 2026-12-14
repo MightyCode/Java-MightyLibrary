@@ -127,7 +127,7 @@ class TestEngineThreadTest {
                 assertEquals(Double.toString(a.time()), timeSeenBy(a));
                 assertSame(b.engine(), Engine.current());
                 b.step();
-                assertEquals(b.time(), GameTime.CurrentTime(), 1e-5);
+                assertEquals(b.time(), GameTime.RealTime(), 1e-5);
                 assertEquals(Double.toString(b.time()), timeSeenBy(b));
                 assertNotEquals(a.time(), b.time());
 
@@ -135,7 +135,7 @@ class TestEngineThreadTest {
                 assertSame(a.engine(), a.supply(Engine::current));
                 a.run(() -> {
                     assertSame(a.engine(), Engine.current());
-                    assertEquals(a.time(), GameTime.CurrentTime(), 1e-5);
+                    assertEquals(a.time(), GameTime.RealTime(), 1e-5);
                     assertSame(b.engine(), b.supply(Engine::current));
                     assertSame(a.engine(), Engine.current());
                 });

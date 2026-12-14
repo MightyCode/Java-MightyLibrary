@@ -277,7 +277,7 @@ public final class TestEngine implements AutoCloseable {
         return this;
     }
 
-    /** Moves the time without running the engine: the next tick sees this much more time (GameTime.DeltaTime). */
+    /** Moves the time without running the engine: the next tick sees this much more real time (GameTime.RealDeltaTime; the game moves by GameTime.maxGameDelta at most). */
     public TestEngine advance(float seconds) {
         requireThread();
         if (seconds < 0)
@@ -468,7 +468,7 @@ public final class TestEngine implements AutoCloseable {
 
     /**
      * The time of the manual clock, in seconds since the start of the engine (0 at its start): the time of the engine
-     * reads it, {@code GameTime.CurrentTime} after a tick.
+     * reads it, {@code GameTime.RealTime} after a tick.
      */
     public double time() {
         return (double) clock.get() / NANOS_PER_SECOND;

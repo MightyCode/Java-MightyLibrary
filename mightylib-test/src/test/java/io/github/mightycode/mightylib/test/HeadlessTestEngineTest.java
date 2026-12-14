@@ -54,7 +54,7 @@ class HeadlessTestEngineTest {
                     "Answers the time of the game") {
                 @Override
                 protected void syntax(CommandNode root) {
-                    root.executes(context -> CommandResult.ok(Double.toString(GameTime.CurrentTime())));
+                    root.executes(context -> CommandResult.ok(Double.toString(GameTime.RealTime())));
                 }
             });
         }
@@ -126,7 +126,7 @@ class HeadlessTestEngineTest {
             double before = engine.time();
             engine.step();
             assertTrue(engine.time() > before);
-            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-9);
+            assertEquals(engine.time(), GameTime.RealTime(), 1e-9);
         }
     }
 
@@ -153,9 +153,11 @@ class HeadlessTestEngineTest {
             assertEquals(TICK, GameTime.DeltaTime(), 1e-6);
 
             engine.advance(0.5f).step();
-            assertEquals(0.5f + TICK, GameTime.DeltaTime(), 1e-5);
+            assertEquals(0.5f + TICK, GameTime.RealDeltaTime(), 1e-5);
+            // The game moves by 4 ticks at most
+            assertEquals(4 * TICK, GameTime.DeltaTime(), 1e-5);
             assertEquals(0.5f + 2 * TICK, engine.time(), 1e-5);
-            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
+            assertEquals(engine.time(), GameTime.RealTime(), 1e-5);
             assertEquals(TICK, GameTime.FixedDeltaTime(), 1e-6);
         }
     }
@@ -205,7 +207,7 @@ class HeadlessTestEngineTest {
             together.await(30, TimeUnit.SECONDS);
             engine.advance(seconds).step();
             assertEquals(Double.toString(engine.time()), engine.execute("kitgame:time").getMessage());
-            assertEquals(engine.time(), GameTime.CurrentTime(), 1e-5);
+            assertEquals(engine.time(), GameTime.RealTime(), 1e-5);
             Logger.Warn("kit-test", "warning of " + name);
             String folder = engine.playerDataFolder().toString();
             together.await(30, TimeUnit.SECONDS);

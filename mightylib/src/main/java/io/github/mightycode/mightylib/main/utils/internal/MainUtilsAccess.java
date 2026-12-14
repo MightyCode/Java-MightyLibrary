@@ -14,7 +14,7 @@ public final class MainUtilsAccess {
         // The time of a new engine, started now from the clock (nanoseconds)
         GameTime create(LongSupplier clock, float fixedDeltaTime);
 
-        // One tick of the engine: the time since the last one becomes the delta time
+        // One tick of the engine: the real time since the last one becomes the real delta, then the game moves
         void tick(GameTime time);
 
         // 1 / TPS of the configuration, set by the setup
@@ -22,6 +22,9 @@ public final class MainUtilsAccess {
 
         // At the end of the setup: the first tick measures from there, not from the creation of the engine
         void restart(GameTime time);
+
+        // Longest delta of the game for one tick, in seconds
+        void setMaxGameDelta(GameTime time, float seconds);
     }
 
     public interface IStatsAccess {

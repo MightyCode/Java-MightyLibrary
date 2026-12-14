@@ -20,22 +20,22 @@ class GameTimeTest {
 
     @Test
     void theTimeStartsAtZeroAtItsCreationAndOnlyMovesWithTheClock() {
-        assertEquals(0, time.currentTime());
-        assertEquals(0f, time.deltaTime());
+        assertEquals(0, time.realTime());
+        assertEquals(0f, time.realDeltaTime());
         assertEquals(0f, time.sinceLastTick());
 
         now.addAndGet(SECOND / 4);
         assertEquals(0.25f, time.sinceLastTick(), 1e-6);
         // Not moved before the tick
-        assertEquals(0, time.currentTime());
+        assertEquals(0, time.realTime());
         tick();
-        assertEquals(0.25f, time.deltaTime(), 1e-6);
-        assertEquals(0.25, time.currentTime(), 1e-9);
+        assertEquals(0.25f, time.realDeltaTime(), 1e-6);
+        assertEquals(0.25, time.realTime(), 1e-9);
         assertEquals(0f, time.sinceLastTick());
 
         // A tick without time passed
         tick();
-        assertEquals(0f, time.deltaTime());
+        assertEquals(0f, time.realDeltaTime());
     }
 
     @Test
@@ -54,13 +54,13 @@ class GameTimeTest {
         AtomicLong other = new AtomicLong(3 * SECOND);
         time.setClock(other::get);
 
-        assertEquals(0, time.currentTime());
-        assertEquals(0f, time.deltaTime());
+        assertEquals(0, time.realTime());
+        assertEquals(0f, time.realDeltaTime());
         other.addAndGet(SECOND / 2);
         tick();
-        assertEquals(0.5f, time.deltaTime(), 1e-6);
+        assertEquals(0.5f, time.realDeltaTime(), 1e-6);
         // Counted from the new clock as it was given
-        assertEquals(0.5, time.currentTime(), 1e-9);
+        assertEquals(0.5, time.realTime(), 1e-9);
         assertThrows(IllegalArgumentException.class, () -> time.setClock(null));
     }
 
@@ -73,14 +73,14 @@ class GameTimeTest {
 
         MainUtilsAccess.time().restart(time);
 
-        assertEquals(0, time.currentTime());
-        assertEquals(0f, time.deltaTime());
+        assertEquals(0, time.realTime());
+        assertEquals(0f, time.realDeltaTime());
         assertEquals(0f, time.sinceLastTick());
         now.addAndGet(SECOND / 10);
         tick();
-        assertEquals(0.1f, time.deltaTime(), 1e-6);
+        assertEquals(0.1f, time.realDeltaTime(), 1e-6);
         // Counted from the restart
-        assertEquals(0.1, time.currentTime(), 1e-9);
+        assertEquals(0.1, time.realTime(), 1e-9);
     }
 
     // The clock of the machine: nanoseconds since its own origin, often the boot, here a year of uptime
@@ -92,14 +92,14 @@ class GameTimeTest {
         // Ten days of play, then one millisecond and one nanosecond
         clock.addAndGet(10L * 24 * 3600 * SECOND);
         MainUtilsAccess.time().tick(far);
-        double tenDays = far.currentTime();
+        double tenDays = far.realTime();
         assertEquals(10.0 * 24 * 3600, tenDays);
 
         clock.addAndGet(SECOND / 1000 + 1);
         MainUtilsAccess.time().tick(far);
-        assertEquals(0.001000001, far.currentTime() - tenDays, 1e-9);
+        assertEquals(0.001000001, far.realTime() - tenDays, 1e-9);
         // The delta stays a float (the difference is computed in nanoseconds, then converted)
-        assertEquals(0.001f, far.deltaTime(), 1e-6);
+        assertEquals(0.001f, far.realDeltaTime(), 1e-6);
     }
 
     @Test
@@ -110,9 +110,60 @@ class GameTimeTest {
         now.addAndGet(SECOND);
         tick();
 
-        assertEquals(1f, time.deltaTime(), 1e-6);
-        assertEquals(0f, second.deltaTime());
+        assertEquals(1f, time.realDeltaTime(), 1e-6);
+        assertEquals(0f, second.realDeltaTime());
         assertEquals(1f / 60f, second.fixedDeltaTime());
+    }
+
+    // Without a setting, the game is the real time, until the cap
+    @Test
+    void theGameFollowsTheRealTimeCappedToFourTicks() {
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(time.realDeltaTime(), time.deltaTime());
+        assertSame(time.game(), time.game());
+        assertEquals(time.realDeltaTime(), time.real().delta());
+        assertEquals(time.realTime(), time.real().now());
+
+        // A hitch of one second: the game moves by 4 ticks, the real time stays exact
+        assertEquals(4f / 50f, time.maxGameDelta(), 1e-6);
+        now.addAndGet(SECOND);
+        tick();
+        assertEquals(1f, time.realDeltaTime(), 1e-6);
+        assertEquals(0.08f, time.deltaTime(), 1e-6);
+        assertEquals(0.1, time.currentTime(), 1e-6);
+        assertEquals(1.02, time.realTime(), 1e-6);
+
+        MainUtilsAccess.time().setMaxGameDelta(time, 0.5f);
+        now.addAndGet(SECOND);
+        tick();
+        assertEquals(0.5f, time.deltaTime(), 1e-6);
+    }
+
+    // The real clock is never paused: what reads it keeps moving
+    @Test
+    void thePauseOfTheGameLeavesTheRealTime() {
+        time.game().pause();
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0f, time.deltaTime());
+        assertFalse(time.game().advanced());
+        assertEquals(0.02f, time.realDeltaTime(), 1e-6);
+        assertTrue(time.real().advanced());
+        assertTrue(time.real().isRunning());
+        assertEquals(1f, time.real().scale());
+        assertFalse(time.real() instanceof Clock);
+    }
+
+    @Test
+    void aRestartStartsTheGameAgainWithItsSettings() {
+        time.game().setScale(0.5f);
+        now.addAndGet(SECOND / 50);
+        tick();
+        MainUtilsAccess.time().restart(time);
+        assertEquals(0, time.currentTime());
+        assertEquals(0f, time.deltaTime());
+        assertEquals(0.5f, time.game().scale());
     }
 
     // The test runs outside any engine
@@ -122,5 +173,7 @@ class GameTimeTest {
         assertThrows(IllegalStateException.class, GameTime::FixedDeltaTime);
         assertThrows(IllegalStateException.class, GameTime::CurrentTime);
         assertThrows(IllegalStateException.class, GameTime::SinceLastTick);
+        assertThrows(IllegalStateException.class, GameTime::RealDeltaTime);
+        assertThrows(IllegalStateException.class, GameTime::RealTime);
     }
 }

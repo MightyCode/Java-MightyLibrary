@@ -218,9 +218,12 @@ public final class ScrollList {
         return mouse.x >= x && mouse.x <= x + width && mouse.y >= y && mouse.y <= y + height;
     }
 
-    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
+    /**
+     * Updates by the real duration of the last tick of the engine of the current thread
+     * ({@link GameTime#RealDeltaTime()}): the list keeps scrolling in a pause of the game.
+     */
     public void update() {
-        update(GameTime.DeltaTime());
+        update(GameTime.RealDeltaTime());
     }
 
     /** Reads the mouse and the actions; the held actions repeat over this time, in seconds. */

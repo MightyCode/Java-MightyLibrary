@@ -159,7 +159,7 @@ public final class GamepadManager {
         if (engine == null)
             updateInputs(0, true);
         else
-            updateInputs(engine.time().deltaTime(), MainAccess.engine().hasFocusedWindow(engine));
+            updateInputs(engine.time().realDeltaTime(), MainAccess.engine().hasFocusedWindow(engine));
     }
 
     // The same with the duration of the last tick, and whether a window of the engine has the focus (tests)

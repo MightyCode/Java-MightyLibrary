@@ -1,0 +1,148 @@
+package io.github.mightycode.mightylib.main.utils;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A clock that can be paused, slowed down, sped up or frozen: the time of the game of an engine
+ * ({@link GameTime#game()}), or a child of a clock ({@link #child()}), which follows the pause, the freeze and the scale
+ * of its parent, multiplied by its own. Moved by the engine at the start of each tick; a setting changed during a tick
+ * applies from the next one. Used on the thread of its engine.
+ */
+public final class Clock implements IClock {
+    private static final double NANO_TO_SEC = 1_000_000_000.0;
+
+    // Null for the time of the game of an engine
+    private final Clock parent;
+
+    // Moved with this clock; a child nobody uses any more is forgotten
+    private final List<WeakReference<Clock>> children = new ArrayList<>();
+
+    private boolean paused;
+    private float scale = 1;
+
+    // Real time left to the freeze, in nanoseconds
+    private long freezeLeft;
+
+    // Seconds moved at the last tick, and since the start
+    private float delta;
+    private double now;
+
+    Clock(Clock parent) {
+        this.parent = parent;
+    }
+
+    @Override
+    public float delta() {
+        return delta;
+    }
+
+    @Override
+    public double now() {
+        return now;
+    }
+
+    @Override
+    public float scale() {
+        return scale;
+    }
+
+    @Override
+    public boolean isPaused() {
+        return paused || (parent != null && parent.isPaused());
+    }
+
+    @Override
+    public boolean isFrozen() {
+        return freezeLeft > 0 || (parent != null && parent.isFrozen());
+    }
+
+    /** Real seconds left to the freeze of this clock itself (0 when it is not frozen). */
+    public float freezeLeft() {
+        return (float) (freezeLeft / NANO_TO_SEC);
+    }
+
+    /** Pauses this clock (and its children) from the next tick, until {@link #resume()}. */
+    public void pause() {
+        paused = true;
+    }
+
+    /** Resumes this clock from the next tick (it still follows the pause of its parent). */
+    public void resume() {
+        paused = false;
+    }
+
+    /**
+     * Sets the speed of this clock relative to the one it follows, from the next tick: 1 = same speed, 0.5 = half,
+     * 2 = double, 0 = stopped (without being paused).
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public void setScale(float scale) {
+        if (!(scale >= 0) || Float.isInfinite(scale))
+            throw new IllegalArgumentException("The scale of a clock must be positive or zero: " + scale);
+        this.scale = scale;
+    }
+
+    /**
+     * Stops this clock (and its children) for so many real seconds from the next tick: a short stop on a hit. Freezes
+     * that overlap do not add up: the one that ends the latest wins. The time of the pause counts.
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public void freeze(float realSeconds) {
+        if (!(realSeconds >= 0) || Float.isInfinite(realSeconds))
+            throw new IllegalArgumentException("The duration of a freeze must be positive or zero: " + realSeconds);
+        // Rounded to the microsecond: 0.06f is not a whole number of nanoseconds, and a remainder of one nanosecond
+        // would move the clock by almost nothing at the end of the freeze
+        long nanos = Math.round(realSeconds * 1_000_000.0) * 1000;
+        freezeLeft = Math.max(freezeLeft, nanos);
+    }
+
+    /**
+     * A new clock that follows this one: paused, frozen and scaled with it, then by its own settings. Moved with this
+     * clock as long as it is used; to give its own time to a world (a row of crates paused alone, a slowed enemy).
+     */
+    public Clock child() {
+        Clock child = new Clock(this);
+        children.add(new WeakReference<>(child));
+        return child;
+    }
+
+    // ---- Moved by the time of the engine ----
+
+    // One tick: realNanos passed in real time, the delta of the game capped to maxSeconds (root only)
+    void advance(long realNanos, float maxSeconds) {
+        double base = parent == null ? Math.min(realNanos / NANO_TO_SEC, maxSeconds) : parent.delta;
+        double moved;
+        if (paused || realNanos <= 0) {
+            moved = paused ? 0 : base;
+        } else if (freezeLeft >= realNanos) {
+            moved = 0;
+        } else {
+            // The freeze ends during this tick: only the rest of it moves
+            moved = base * (realNanos - freezeLeft) / (double) realNanos;
+        }
+        delta = (float) (moved * scale);
+        now += delta;
+        freezeLeft = Math.max(0, freezeLeft - Math.max(0, realNanos));
+
+        for (int i = children.size() - 1; i >= 0; i--) {
+            Clock child = children.get(i).get();
+            if (child == null)
+                children.remove(i);
+            else
+                child.advance(realNanos, maxSeconds);
+        }
+    }
+
+    // The time starts again at 0 (settings kept), with the children
+    void restart() {
+        delta = 0;
+        now = 0;
+        for (WeakReference<Clock> reference : children) {
+            Clock child = reference.get();
+            if (child != null)
+                child.restart();
+        }
+    }
+}
