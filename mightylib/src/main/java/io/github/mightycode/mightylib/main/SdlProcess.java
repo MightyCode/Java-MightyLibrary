@@ -163,6 +163,9 @@ final class SdlProcess {
                 SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
                 // The window with the focus is a GLFW one, never an SDL one: the gamepads are read whatever the focus
                 SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+                // Windows: XInput has no trigger rumble; the raw input driver of SDL has it for the Xbox One and Series
+                // pads (tried on an Xbox One pad). An environment variable SDL_JOYSTICK_RAWINPUT=0 wins over it
+                SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "1");
                 logOutput = SDL_LogOutputFunction.create((userdata, category, priority, message) ->
                         log(priority, MemoryUtil.memUTF8(message)));
                 SDL_SetLogOutputFunction(logOutput, MemoryUtil.NULL);
