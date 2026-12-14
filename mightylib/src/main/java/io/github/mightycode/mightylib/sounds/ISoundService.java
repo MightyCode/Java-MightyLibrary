@@ -46,6 +46,19 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
     // New value of a node (clamped to [0, 1]), applied to the sources; false if the node is unknown or unchanged
     boolean changeGain(String name, float value);
 
+    /**
+     * Makes the sources under this node of the gain tree (its descendants included) follow the pause of the time of
+     * the game ({@code GameTime.game()}): the ones playing are paused with it and played on when it resumes, the delay
+     * of the ones waiting for it stops meanwhile; a freeze changes nothing; a sound started during the pause plays. For the sounds of the world, not the music nor the
+     * menus. Main thread.
+     *
+     * @return false for an unknown node
+     */
+    boolean setNodeFollowsGameTime(String name, boolean follows);
+
+    /** Whether the sources of this node follow the pause of the time of the game (the node or one of its ancestors). */
+    boolean nodeFollowsGameTime(String name);
+
     // The gain tree in the program output
     void printGainTree();
 

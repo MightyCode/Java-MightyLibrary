@@ -139,7 +139,7 @@ public class AnimationEvents2D extends Scene {
             knight.setPosition(x, knight.y());
         }
 
-        world.update(GameTime.DeltaTime());
+        world.update();
         world.debugDraw(debugDraw());
 
         Animation played = animation.animator().getCurrentAnimation();

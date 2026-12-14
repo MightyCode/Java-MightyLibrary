@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -96,7 +95,7 @@ public class LuaAnimations2D extends Scene {
         if (context().getInputManager().inputPressed(ActionId.INTERACT))
             interact();
 
-        world.update(GameTime.DeltaTime());
+        world.update();
         leverOn = truth(lever, "isOn");
 
         String text = describe();

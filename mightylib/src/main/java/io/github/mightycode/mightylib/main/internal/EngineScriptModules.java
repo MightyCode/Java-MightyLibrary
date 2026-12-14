@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
@@ -39,7 +40,7 @@ import java.util.function.Supplier;
 
 /**
  * The modules of the engine for the scripts (its plugin registers them as a game registers its own): tweaks,
- * commands, log, input, entities, sound, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * commands, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
     // The node of the gain tree of the sounds of the scripts, when the project has one
@@ -172,6 +173,7 @@ public final class EngineScriptModules {
                         });
 
         registerSound(scripting);
+        registerTime(scripting);
 
         scripting.module("camera")
                 .function("shake", ScriptSignature.of("Shakes the 2D camera of the scene for this time, from these "
@@ -229,6 +231,58 @@ public final class EngineScriptModules {
             shakes.put(scene, shake);
         }
         shake.shake((float) seconds, amplitudeX, amplitudeY);
+    }
+
+    // Time: the clocks of the engine of the script
+
+    private static void registerTime(ScriptingSection scripting) {
+        scripting.module("time")
+                .function("now", ScriptSignature.of("The time of the game at the last tick, seconds since its start "
+                        + "(stops in a pause and a freeze, scaled)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(time().currentTime()))
+                .function("delta", ScriptSignature.of("Seconds the game moved at the last tick (0 in a pause or a "
+                        + "freeze)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result((double) time().deltaTime()))
+                .function("real", ScriptSignature.of("The real time at the last tick, seconds since the start of "
+                        + "the engine (never paused: menus)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(time().realTime()))
+                .function("scale", ScriptSignature.of("Speed of the game: 1 normal, 0.5 half, 2 double")
+                        .returns("scale", EScriptType.NUMBER), call -> call.result((double) time().game().scale()))
+                .function("setScale", ScriptSignature.of("Sets the speed of the game from the next tick (0 or more: "
+                        + "0.5 slow motion)").argument("scale", EScriptType.NUMBER), EngineScriptModules::setScale)
+                .function("freeze", ScriptSignature.of("Stops the game for some real seconds from the next tick (a "
+                        + "hit stop); overlapping freezes keep the longest").argument("seconds", EScriptType.NUMBER),
+                        EngineScriptModules::freeze)
+                .function("pause", ScriptSignature.of("Pauses the game from the next tick: the worlds, the sounds "
+                        + "that follow it and the rumble stop; the scene and its menu go on"),
+                        call -> time().game().pause())
+                .function("resume", ScriptSignature.of("Resumes the game from the next tick"),
+                        call -> time().game().resume())
+                .function("isPaused", ScriptSignature.of("The game is paused").returns("paused",
+                        EScriptType.BOOLEAN), call -> call.result(time().game().isPaused()))
+                .function("isFrozen", ScriptSignature.of("The game is frozen (time.freeze)").returns("frozen",
+                        EScriptType.BOOLEAN), call -> call.result(time().game().isFrozen()));
+    }
+
+    private static GameTime time() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            throw new ScriptException("time: no engine here");
+        return engine.time();
+    }
+
+    private static void setScale(IHostCall call) {
+        double scale = call.number(0);
+        if (!(scale >= 0) || scale > Float.MAX_VALUE)
+            throw new ScriptException("time.setScale: the scale " + scale + " is not a number from 0 (1: normal)");
+        time().game().setScale((float) scale);
+    }
+
+    private static void freeze(IHostCall call) {
+        double seconds = call.number(0);
+        if (!(seconds >= 0) || seconds > Float.MAX_VALUE)
+            throw new ScriptException("time.freeze: the duration " + seconds + " is not a number of seconds from 0");
+        time().game().freeze((float) seconds);
     }
 
     private void registerSound(ScriptingSection scripting) {

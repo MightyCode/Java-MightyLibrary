@@ -87,6 +87,8 @@ public final class GamepadManager {
     // Last value of the tweak seen: the scale follows it only when it moves
     private float rumbleScaleTweak;
     private boolean rumblePaused;
+    // Paused with the time of the game, apart from the pause asked by the game (pauseRumble)
+    private boolean rumblePausedByGame;
     // The sensors of every pad, present and future
     private boolean sensorsForAll;
 
@@ -158,8 +160,10 @@ public final class GamepadManager {
         Engine engine = Engine.currentOrNull();
         if (engine == null)
             updateInputs(0, true);
-        else
-            updateInputs(engine.time().deltaTime(), MainAccess.engine().hasFocusedWindow(engine));
+        else {
+            followGameTime(engine.time().game().isPaused());
+            updateInputs(engine.time().realDeltaTime(), MainAccess.engine().hasFocusedWindow(engine));
+        }
     }
 
     // The same with the duration of the last tick, and whether a window of the engine has the focus (tests)
@@ -285,13 +289,14 @@ public final class GamepadManager {
             rumbleScale = tweak;
         }
 
-        float scale = focused && !rumblePaused ? rumbleScale : 0;
+        boolean paused = rumblePaused || rumblePausedByGame;
+        float scale = focused && !paused ? rumbleScale : 0;
         // A frozen loop stops the rumble a little after the next sending that does not come
         int milliseconds = Math.round((RUMBLE_RESEND + deltaSeconds) * 1000);
         // By index: no iterator per tick
         for (int i = 0; i < connected.size(); ++i) {
             Gamepad gamepad = connected.get(i);
-            gamepad.rumble.advance(rumblePaused ? 0 : deltaSeconds);
+            gamepad.rumble.advance(paused ? 0 : deltaSeconds);
             gamepad.rumble.output(gamepad.rumbleOutput);
             for (int output = 0; output < GamepadRumble.OUTPUTS; ++output)
                 gamepad.rumbleOutput[output] = Math.min(1, gamepad.rumbleOutput[output] * scale);
@@ -360,8 +365,9 @@ public final class GamepadManager {
     public float getRumbleScale() { return rumbleScale; }
 
     /**
-     * Pause of the game: every pad stops rumbling from the next tick and the time of the effects stops until
-     * {@link #resumeRumble()}, which plays them on from where they were.
+     * Pause asked by the game: every pad stops rumbling from the next tick and the time of the effects stops until
+     * {@link #resumeRumble()}, which plays them on from where they were. The pause of the time of the game
+     * ({@code GameTime.game()}) does the same by itself ({@link #isRumblePausedByGame()}), without lifting this one.
      */
     public void pauseRumble() {
         rumblePaused = true;
@@ -372,6 +378,14 @@ public final class GamepadManager {
     }
 
     public boolean isRumblePaused() { return rumblePaused; }
+
+    /** Whether the rumble is paused with the time of the game (its pause, not a freeze), apart from pauseRumble. */
+    public boolean isRumblePausedByGame() { return rumblePausedByGame; }
+
+    // The pause of the time of the game at this tick (tests)
+    void followGameTime(boolean gamePaused) {
+        rumblePausedByGame = gamePaused;
+    }
 
     /**
      * Rumbles the pad of a player ({@link Gamepad#rumble(float, float, float, float)}), or the pads of every player

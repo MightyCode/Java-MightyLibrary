@@ -20,12 +20,11 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.oneOf;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The arcade worlds of the engine: list, bodies, debug drawing, pause and steps one by one
+// The arcade worlds of the engine: list (with their clock), bodies, debug drawing; a world pauses with its clock
 public final class PhysicsGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "physics";
     private static final String WORLD = "world";
@@ -39,7 +38,7 @@ public final class PhysicsGenCom extends BaseCommand {
     // The worlds of the engine, read when the command runs (tests give their own)
     PhysicsGenCom(Supplier<ArcadeWorlds> worlds) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The arcade physics worlds: list, bodies, debug drawing, pause and steps one by one");
+                "The arcade physics worlds: list, clocks, bodies, debug drawing");
         this.worlds = Objects.requireNonNull(worlds, "worlds");
     }
 
@@ -54,19 +53,7 @@ public final class PhysicsGenCom extends BaseCommand {
                                         world -> world.setDebugDrawEnabled(true), "Drawing on"))))
                         .then(literal("off", "Draw nothing")
                                 .then(world("Drawing off for every world, or this one", context -> apply(context,
-                                        world -> world.setDebugDrawEnabled(false), "Drawing off")))))
-                .then(literal("pause", "Pause the worlds: their step does nothing")
-                        .then(world("Pause every world, or this one", context -> apply(context,
-                                world -> PhysicsAccess.arcadeWorld().setPaused(world, true), "Paused"))))
-                .then(literal("resume", "Resume the worlds paused")
-                        .then(world("Resume every world, or this one", context -> apply(context,
-                                world -> PhysicsAccess.arcadeWorld().setPaused(world, false), "Resumed"))))
-                .then(literal("step", "While paused, let the next steps of the game run, then pause again")
-                        .then(argument("count", integer(1, 100_000), "Steps to run, 1 by default")
-                                .optional()
-                                .executes("Run the next steps of every world paused", this::step)
-                                .then(world("Run the next steps of every world paused, or of this one",
-                                        this::step))));
+                                        world -> world.setDebugDrawEnabled(false), "Drawing off")))));
     }
 
     // The optional argument naming a world, completed with the names of the worlds alive
@@ -95,9 +82,14 @@ public final class PhysicsGenCom extends BaseCommand {
         for (ArcadeWorld2D world : alive) {
             JSONObject data = PhysicsAccess.arcadeWorld().describe(world);
             array.put(data);
-            message.append("\n").append(world.name()).append(": ").append(data.getInt("bodies")).append(" bodies");
+            message.append("\n").append(world.name()).append(": ").append(data.getInt("bodies")).append(" bodies")
+                    .append(", clock ").append(data.getString("clock"));
             if (data.getBoolean("paused"))
-                message.append(", paused");
+                message.append(" paused");
+            if (data.getBoolean("frozen"))
+                message.append(" frozen");
+            if (data.getFloat("scale") != 1f)
+                message.append(" x").append(data.getFloat("scale"));
             if (data.getBoolean("draw"))
                 message.append(", drawn");
         }
@@ -126,22 +118,6 @@ public final class PhysicsGenCom extends BaseCommand {
         }
         return CommandResult.ok(done + ": " + (targets.isEmpty() ? "no world" : String.join(", ", namesOf(targets))),
                 new JSONObject().put("worlds", names));
-    }
-
-    private CommandResult step(CommandContext context) {
-        int count = context.getOr("count", 1);
-        List<ArcadeWorld2D> paused = new ArrayList<>();
-        for (ArcadeWorld2D world : targets(context)) {
-            if (PhysicsAccess.arcadeWorld().isPaused(world)) {
-                PhysicsAccess.arcadeWorld().allowSteps(world, count);
-                paused.add(world);
-            }
-        }
-        if (paused.isEmpty())
-            return CommandResult.error("No world paused: physics pause first");
-
-        return CommandResult.ok(count + (count == 1 ? " step" : " steps") + " allowed: "
-                + String.join(", ", namesOf(paused)), new JSONObject().put("count", count));
     }
 
     private static List<String> namesOf(List<ArcadeWorld2D> worlds) {

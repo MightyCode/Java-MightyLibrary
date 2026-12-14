@@ -22,7 +22,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 
 /**
  * The example of the guide "Gamepads": the actions of a gamepad, the label to show for a button, the rumble of a hit
- * and of an explosion, the pause, the setting of the player, aiming with the gyroscope.
+ * and of an explosion, a pause of its own, the setting of the player, aiming with the gyroscope.
  */
 public final class GamepadFeedback {
     private GamepadFeedback() {}
@@ -91,7 +91,8 @@ public final class GamepadFeedback {
 
     // @start region=pause
     static void onPause(GamepadManager gamepads, boolean paused) {
-        // The effects wait and play on from where they were
+        // A pause of the game outside the time of the game (which holds the rumble by itself): the effects wait and
+        // play on from where they were
         if (paused)
             gamepads.pauseRumble();
         else

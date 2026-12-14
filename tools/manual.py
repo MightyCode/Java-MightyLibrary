@@ -151,7 +151,7 @@ NAV = (
     Section("guides/index.md", pages=("guides/pixel-perfect-display.md", "guides/arcade-physics.md",
                                       "guides/follow-camera.md", "guides/tiled-maps.md",
                                       "guides/entities.md", "guides/entity-scripts.md",
-                                      "guides/animations.md",
+                                      "guides/animations.md", "guides/game-time.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/discord-presence.md", "guides/gamepads.md")),
     "extending/index.md",

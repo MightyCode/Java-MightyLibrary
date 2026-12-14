@@ -118,4 +118,102 @@ class SilentSoundServiceTest {
         assertTrue(service.getSources().isEmpty());
         assertTrue(service.getGainNodes().isEmpty());
     }
+
+    private static SoundSourceCreationInfo under(String node) {
+        SoundSourceCreationInfo info = info(node + "-sound", true);
+        info.gainNode = node;
+        return info;
+    }
+
+    // The sources under a node that follows the time of the game pause with it; the music goes on
+    @Test
+    void theSourcesOfTheNodesThatFollowTheGamePauseWithIt() {
+        SilentSoundService service = new SilentSoundService(GAIN_TREE);
+        assertTrue(service.setNodeFollowsGameTime("noise", true));
+        assertFalse(service.setNodeFollowsGameTime("unknown", true));
+        assertTrue(service.nodeFollowsGameTime("noise"));
+        assertFalse(service.nodeFollowsGameTime("music"));
+        assertFalse(service.nodeFollowsGameTime("global"));
+
+        ISoundSource noise = service.createSoundSource(under("noise"));
+        ISoundSource music = service.createSoundSource(under("music"));
+        ISoundSource stopped = service.createSoundSource(under("noise"));
+        service.lateUpdate(TICK);
+        stopped.pause();
+
+        service.followGameTime(true);
+        assertTrue(noise.inPause());
+        assertTrue(music.isPlaying());
+        // Already seen: nothing changes at the next ticks of the pause
+        service.followGameTime(true);
+        assertTrue(noise.inPause());
+
+        // A sound started during the pause plays
+        ISoundSource started = service.createSoundSource(under("noise"));
+        service.lateUpdate(TICK);
+        assertTrue(started.isPlaying());
+
+        service.followGameTime(false);
+        assertTrue(noise.isPlaying());
+        assertTrue(stopped.inPause(), "only the sources the pause stopped play on");
+    }
+
+    // The node of a parent: its descendants follow
+    @Test
+    void aNodeLeadsItsDescendants() {
+        SilentSoundService service = new SilentSoundService(GAIN_TREE);
+        service.setNodeFollowsGameTime("global", true);
+        assertTrue(service.nodeFollowsGameTime("music"));
+        ISoundSource music = service.createSoundSource(under("music"));
+        service.lateUpdate(TICK);
+        service.followGameTime(true);
+        assertTrue(music.inPause());
+
+        service.setNodeFollowsGameTime("global", false);
+        assertFalse(service.nodeFollowsGameTime("music"));
+        service.followGameTime(false);
+        assertTrue(music.isPlaying(), "paused by the pause, played on by its end");
+    }
+
+    // A source deleted during the pause is not played on
+    @Test
+    void aSourceReleasedInThePauseStaysStopped() {
+        SilentSoundService service = new SilentSoundService(GAIN_TREE);
+        service.setNodeFollowsGameTime("noise", true);
+        ISoundSource noise = service.createSoundSource(under("noise"));
+        service.lateUpdate(TICK);
+        service.followGameTime(true);
+        noise.release();
+        service.lateUpdate(TICK);
+        service.followGameTime(false);
+        assertFalse(noise.isPlaying());
+    }
+
+    // A sound waiting for its delay when the game pauses starts after the pause, not during it; one waiting under a
+    // node that does not follow the game, or started during the pause, keeps its delay
+    @Test
+    void theDelayOfAWaitingSourceStopsWithThePause() {
+        SilentSoundService service = new SilentSoundService(GAIN_TREE);
+        service.setNodeFollowsGameTime("noise", true);
+        SoundSourceCreationInfo noiseInfo = under("noise");
+        noiseInfo.delay = 0.5f;
+        SoundSourceCreationInfo musicInfo = under("music");
+        musicInfo.delay = 0.5f;
+        ISoundSource noise = service.createSoundSource(noiseInfo);
+        ISoundSource music = service.createSoundSource(musicInfo);
+        service.lateUpdate(TICK);
+
+        service.followGameTime(true);
+        SoundSourceCreationInfo startedInfo = under("noise");
+        startedInfo.delay = 0.5f;
+        ISoundSource started = service.createSoundSource(startedInfo);
+        service.lateUpdate(1f);
+        assertEquals("waiting", noise.state(), "held by the pause");
+        assertTrue(music.isPlaying());
+        assertTrue(started.isPlaying(), "a sound started during the pause plays");
+
+        service.followGameTime(false);
+        service.lateUpdate(0.5f);
+        assertTrue(noise.isPlaying());
+    }
 }

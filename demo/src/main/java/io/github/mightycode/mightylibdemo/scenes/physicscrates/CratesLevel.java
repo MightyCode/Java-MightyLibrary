@@ -191,15 +191,13 @@ public final class CratesLevel {
     // ---- Tick ----
 
     /**
-     * One tick: the commands of the player, the paths, the step of the world, then the body carried placed. Nothing
-     * while the command {@code physics pause} holds the world: a press would else be applied again at each frame.
+     * One step: the commands of the player, the paths, the step of the world, then the body carried placed. The scene
+     * calls it as many times as the clock of the world grants steps ({@code ArcadeWorld2D.stepsDue}).
      */
     public void tick(CratesInput input) {
-        if (!world.willStep())
-            return;
         controlPlayer(input);
 
-        // The time of the paths is the one of the physics: they stop with it (command physics pause)
+        // The time of the paths is the one of the physics: they stop with it (a pause of its clock)
         float time = (world.stepCount() + 1) * tickSeconds;
         for (int i = 0; i < movers.size(); ++i)
             movers.get(i).moveAt(time);

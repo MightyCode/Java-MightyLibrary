@@ -224,10 +224,15 @@ public class PhysicsCratesScene extends Scene {
             boolean edited = editRoom(inputs, keyboard);
             if (input.any() || edited)
                 replaying = false;
-            if (replaying && !script.write(level.world().stepCount(), input))
-                replaying = false;
-
-            level.tick(input);
+            // One tick of the level per step the clock of its world grants: none in a pause of the game, one tick
+            // out of two at half speed, two per tick at double speed: a key pressed counts at the first step only
+            int steps = level.world().stepsDue();
+            for (int i = 0; i < steps; ++i) {
+                if (replaying && !script.write(level.world().stepCount(), input))
+                    replaying = false;
+                level.tick(input);
+                input.releasePresses();
+            }
             crateCamera.update();
             showStatus();
         }

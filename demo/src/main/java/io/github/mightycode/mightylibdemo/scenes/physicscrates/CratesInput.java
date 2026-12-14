@@ -25,6 +25,12 @@ public final class CratesInput {
         return this;
     }
 
+    /** The presses are spent (a step played them), the held keys stay: the next step of the same tick holds only. */
+    public CratesInput releasePresses() {
+        jump = dropThrough = carry = knockback = grab = false;
+        return this;
+    }
+
     public CratesInput setLeft(boolean held) { left = held; return this; }
     public CratesInput setRight(boolean held) { right = held; return this; }
     public CratesInput setUp(boolean held) { up = held; return this; }

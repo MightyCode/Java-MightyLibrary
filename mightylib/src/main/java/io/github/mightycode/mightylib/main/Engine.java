@@ -769,6 +769,7 @@ public final class Engine implements IView {
         registrations.lifecycle().setStrict(isStrictResources());
 
         MainUtilsAccess.time().setFixedDeltaTime(time, 1f / config.getTps());
+        MainUtilsAccess.time().setMaxGameDelta(time, config.getMaxGameDelta());
 
         Logger.Info(Logger.CATEGORY_RESOURCES, "Create Resources");
         resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),

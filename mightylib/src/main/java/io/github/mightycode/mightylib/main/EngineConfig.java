@@ -57,6 +57,8 @@ public final class EngineConfig {
     private String name;
     private int fps = 60;
     private int tps = 60;
+    // Longest delta of the game for one tick, in seconds; 0 = 4 ticks
+    private float maxGameDelta;
     private String iconName;
     private IMonitorSelector monitorSelector = MonitorSelectors.Primary();
 
@@ -194,6 +196,19 @@ public final class EngineConfig {
 
     public EngineConfig setTps(int tps) {
         this.tps = tps;
+        return this;
+    }
+
+    /**
+     * Longest time the game moves in one tick, in seconds ({@code GameTime.maxGameDelta}): after a long tick (a
+     * hitch, a window dragged), the game moves this much at most instead of jumping; the real time stays exact.
+     * 0 (default) = 4 ticks (4 / TPS).
+     * @throws IllegalArgumentException when negative or not finite
+     */
+    public EngineConfig setMaxGameDelta(float seconds) {
+        if (!(seconds >= 0) || Float.isInfinite(seconds))
+            throw new IllegalArgumentException("EngineConfig: the max delta of the game must be positive or 0: " + seconds);
+        this.maxGameDelta = seconds;
         return this;
     }
 
@@ -612,6 +627,8 @@ public final class EngineConfig {
     public String getName() { return name != null ? name : projectName; }
     public int getFps() { return fps; }
     public int getTps() { return tps; }
+    /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
+    public float getMaxGameDelta() { return maxGameDelta > 0 ? maxGameDelta : 4f / tps; }
     public String getIconName() { return iconName; }
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
     public String getGainTreePath() { return gainTreePath; }

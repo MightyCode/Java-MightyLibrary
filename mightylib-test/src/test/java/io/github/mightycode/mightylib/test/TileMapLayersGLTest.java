@@ -211,9 +211,13 @@ class TileMapLayersGLTest {
             assertColor(RED, fixture.tile(before, 0, 0), "first frame of the first animation");
             assertColor(BLUE, fixture.tile(before, 1, 0), "first frame of the second animation");
 
-            // A tick of 0.6 s and more: past the first frame of both (0.5 s)
-            runner.engine().advance(0.6f).step();
-            fixture.layers.update();
+            // 0.6 s of ticks, an update at each (a single long tick moves the game by 4 ticks at most): past the first
+            // frame of both (0.5 s)
+            double end = runner.engine().time() + 0.6;
+            while (runner.engine().time() < end) {
+                runner.engine().step();
+                fixture.layers.update();
+            }
             CapturedDrawing after = fixture.draw(fixture.layers::display);
             assertColor(GREEN, fixture.tile(after, 0, 0), "second frame of the first animation");
             assertColor(GREEN, fixture.tile(after, 1, 0), "second frame of the second animation");

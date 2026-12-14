@@ -36,7 +36,7 @@ public abstract class AxisBinding implements IAxis {
         value *= scale;
 
         if (perSecond)
-            value *= GameTime.DeltaTime();
+            value *= GameTime.RealDeltaTime();
 
         return value;
     }
@@ -54,6 +54,7 @@ public abstract class AxisBinding implements IAxis {
         return this;
     }
 
+    /** The value is a speed: multiplied by the real duration of the tick (it keeps working in a pause of the game). */
     public AxisBinding perSecond() {
         perSecond = true;
         return this;

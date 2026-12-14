@@ -84,10 +84,13 @@ public final class FreeCamera2DComponent implements IUpdatable {
         return interacting;
     }
 
-    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
+    /**
+     * Updates by the real duration of the last tick of the engine of the current thread
+     * ({@link GameTime#RealDeltaTime()}): the free camera keeps moving in a pause of the game.
+     */
     @Override
     public void update() {
-        update(GameTime.DeltaTime());
+        update(GameTime.RealDeltaTime());
     }
 
     /** Moves, drags and zooms the camera from the inputs; the moves of the actions over this time, in seconds. */

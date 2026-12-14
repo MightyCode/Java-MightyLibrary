@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
@@ -76,6 +77,7 @@ public final class OpenALSoundService implements ISoundService {
     private final List<OpenALSoundSource> soundsSource;
 
     private final GainTree gainTree;
+    private final GameTimeSounds gameTime;
 
     // The sounds are data of this Resources
     private final Resources resources;
@@ -95,6 +97,7 @@ public final class OpenALSoundService implements ISoundService {
         soundsSource = new ArrayList<>();
 
         this.gainTree = new GainTree(gainTree);
+        gameTime = new GameTimeSounds(this.gainTree);
     }
 
     /**
@@ -267,10 +270,14 @@ public final class OpenALSoundService implements ISoundService {
         soundsSource.remove(i).unload();
     }
 
-    /** The waiting sources move by the duration of the last tick of the engine of the current thread. */
+    /**
+     * The sources of the nodes that follow the time of the game follow its pause, then the waiting sources move by the
+     * real duration of the last tick of the engine of the current thread.
+     */
     @Override
     public void lateUpdate() {
-        lateUpdate(GameTime.DeltaTime());
+        followGameTime(Engine.current().time().game().isPaused());
+        lateUpdate(GameTime.RealDeltaTime());
     }
 
     /** The waiting sources move by this time, in seconds: a source starts once its delay is passed. */
@@ -283,6 +290,9 @@ public final class OpenALSoundService implements ISoundService {
 
             // Already started, or released before its delay ended (never created, deleted by the loop below)
             if (info == null || sound.isReleased())
+                continue;
+            // Waiting under a node that follows the time of the game when it paused: its delay waits for its end
+            if (gameTime.holds(sound))
                 continue;
 
             info.updateTimer(seconds);
@@ -353,6 +363,22 @@ public final class OpenALSoundService implements ISoundService {
         soundsSource.removeIf(source -> source.waiting != null);
     }
 
+
+    @Override
+    public boolean setNodeFollowsGameTime(String name, boolean follows) {
+        return gameTime.set(name, follows);
+    }
+
+    @Override
+    public boolean nodeFollowsGameTime(String name) {
+        return gameTime.follows(name);
+    }
+
+    // The pause of the time of the game at this tick: the sources of the nodes that follow it pause or play on
+    void followGameTime(boolean gamePaused) {
+        gameTime.update(gamePaused, soundsSource);
+    }
+
     @Override
     public void printGainTree() {
         gainTree.print();
@@ -415,6 +441,7 @@ public final class OpenALSoundService implements ISoundService {
 
         // Deleted sources: the buffers deleted afterward must not be detached from them (AL_INVALID_NAME)
         soundsSource.clear();
+        gameTime.clear();
     }
 
     // On the thread of the engine, its context current

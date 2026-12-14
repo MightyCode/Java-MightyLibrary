@@ -163,7 +163,7 @@ class LuaGenComTest {
                 + "entities) -> entities: entities", "self:attachTo(carrier: entity, offsetX?: number, offsetY?: "
                 + "number)", "self:takeStone() -> taken: boolean [Player]", "self.props", "self.sprite:setVisible(",
                 "self.lamp:light(strength?: number) [Lamp]", "onSignal(name: string, value?: any, sender?: entity)",
-                "onInteract(who: entity)", "camera.shake(", "sound.play(", "components.lamp  -- A lamp of the game",
+                "onInteract(who: entity)", "camera.shake(", "sound.play(", "time.freeze(seconds: number)", "components.lamp  -- A lamp of the game",
                 "  colors?: string[]  -- Its colors", "tweaks.declare(values: table) -> values: table",
                 "tweaks.watch(name: string, read: function)"})
             assertTrue(text.getMessage().contains(line), line + " in " + text.getMessage());
@@ -171,8 +171,8 @@ class LuaGenComTest {
         CommandResult json = api.execute("lua api --json");
         assertTrue(json.isSuccess(), json.getMessage());
         JSONObject data = json.getData();
-        assertEquals(7, data.getJSONArray("modules").length(),
-                "tweaks, commands, log, input, entities, sound, camera");
+        assertEquals(8, data.getJSONArray("modules").length(),
+                "tweaks, commands, log, input, entities, sound, time, camera");
         JSONObject takeStone = data.getJSONArray("methods").getJSONObject(data.getJSONArray("methods").length() - 2);
         assertEquals("takeStone", takeStone.getString("name"));
         assertEquals(Player.class.getName(), takeStone.getString("class"));

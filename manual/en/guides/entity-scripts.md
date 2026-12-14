@@ -44,7 +44,7 @@ added a [[api:ScriptComponent]] itself.
 | Callback | When |
 |---|---|
 | `init(self)` | once, when every entity of the map is in the world and its links are resolved |
-| `update(self, dt)` | each tick while the entity is active; `dt` in seconds |
+| `update(self, dt)` | each tick while the entity is active and its world's clock moves; `dt` in seconds of that clock (scaled, never 0) |
 | `draw(self)` | each draw of the world |
 | `onSignal(self, name, value, sender)` | a signal sent to the entity, through a link or the bus |
 | `onRemoved(self)` | the entity leaves its world |
@@ -368,3 +368,4 @@ A command runs outside of any entity, so it has no `self`: it changes the state 
 - [Tweak values in game](tweak-values.md): the window, the web page, `tweaks.txt`.
 - [Animations](animations.md): the sets, their clips, events, points and boxes.
 - [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.
+- [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.

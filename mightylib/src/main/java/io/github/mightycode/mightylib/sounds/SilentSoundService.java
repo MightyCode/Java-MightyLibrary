@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.sounds;
 
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
@@ -18,12 +19,14 @@ public final class SilentSoundService implements ISoundService {
     private final List<SilentSoundSource> sources = new ArrayList<>();
     private final SilentSoundListener listener = new SilentSoundListener();
     private final GainTree gainTree;
+    private final GameTimeSounds gameTime;
     // Buffers are names only: never 0 (no buffer)
     private int lastBuffer;
 
     // The content of the gain tree file, null for no gain node
     public SilentSoundService(JSONObject gainTree) {
         this.gainTree = new GainTree(gainTree);
+        gameTime = new GameTimeSounds(this.gainTree);
     }
 
     @Override
@@ -35,10 +38,14 @@ public final class SilentSoundService implements ISoundService {
         return source;
     }
 
-    /** The waiting sources move by the duration of the last tick of the engine of the current thread. */
+    /**
+     * The sources of the nodes that follow the time of the game follow its pause, then the waiting sources move by the
+     * real duration of the last tick of the engine of the current thread.
+     */
     @Override
     public void lateUpdate() {
-        lateUpdate(GameTime.DeltaTime());
+        followGameTime(Engine.current().time().game().isPaused());
+        lateUpdate(GameTime.RealDeltaTime());
     }
 
     /** The waiting sources move by this time, in seconds: a source starts once its delay is passed. */
@@ -51,7 +58,7 @@ public final class SilentSoundService implements ISoundService {
         }
 
         for (SilentSoundSource source : sources) {
-            if (source.waiting == null)
+            if (source.waiting == null || gameTime.holds(source))
                 continue;
 
             source.waiting.updateTimer(seconds);
@@ -97,6 +104,22 @@ public final class SilentSoundService implements ISoundService {
         return true;
     }
 
+
+    @Override
+    public boolean setNodeFollowsGameTime(String name, boolean follows) {
+        return gameTime.set(name, follows);
+    }
+
+    @Override
+    public boolean nodeFollowsGameTime(String name) {
+        return gameTime.follows(name);
+    }
+
+    // The pause of the time of the game at this tick: the sources of the nodes that follow it pause or play on
+    void followGameTime(boolean gamePaused) {
+        gameTime.update(gamePaused, sources);
+    }
+
     @Override
     public void printGainTree() {
         gainTree.print();
@@ -121,5 +144,6 @@ public final class SilentSoundService implements ISoundService {
     @Override
     public void unload() {
         sources.clear();
+        gameTime.clear();
     }
 }

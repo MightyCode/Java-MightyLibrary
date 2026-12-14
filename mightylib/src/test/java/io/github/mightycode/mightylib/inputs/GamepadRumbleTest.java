@@ -179,6 +179,32 @@ class GamepadRumbleTest {
         assertEquals(0, gamepad.getRumbleLow());
     }
 
+    // The pause of the time of the game pauses the rumble by itself, without lifting the pause asked by the game
+    @Test
+    void thePauseOfTheGameSilencesAndKeepsThePauseOfTheGameItself() {
+        Gamepad gamepad = virtualGamepad();
+        int handle = gamepad.rumble(1, 1, 0.2f);
+        tick();
+        manager.followGameTime(true);
+        assertTrue(manager.isRumblePausedByGame());
+        assertFalse(manager.isRumblePaused());
+        for (int i = 0; i < 5; ++i) {
+            tick();
+            assertEquals(0, gamepad.getRumbleLow());
+        }
+        assertTrue(gamepad.isRumbling(handle), "its time stopped");
+
+        // Paused by the game during the pause of its time: still paused when the time resumes
+        manager.pauseRumble();
+        manager.followGameTime(false);
+        tick();
+        assertEquals(0, gamepad.getRumbleLow());
+
+        manager.resumeRumble();
+        tick();
+        assertEquals(1, gamepad.getRumbleLow(), EPSILON);
+    }
+
     @Test
     void withoutFocusTheOutputIsZeroAndTheTimeGoesOn() {
         Gamepad gamepad = virtualGamepad();

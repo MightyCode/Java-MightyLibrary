@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
@@ -146,7 +145,7 @@ public class TiledMapScene2D extends Scene {
             world.setDebugDrawEnabled(debug);
         }
 
-        world.step(GameTime.DeltaTime());
+        world.step();
         // A reloaded map (saved again in Tiled) is drawn again
         slices.update();
         for (int i = 0; i < crates.size(); ++i)
