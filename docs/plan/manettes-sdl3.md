@@ -109,3 +109,30 @@ Une branche, un commit par étape ; les étapes 1 à 3 laissent le comportement 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/gamepads-sdl3`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+
+### Fait
+- Étapes 1 à 9 dans l'ordre, un commit chacune (plus un commit pour le pilote RawInput) : LWJGL 3.4.3 (GLFW 3.5.1, SDL 3.4) et `lwjgl-sdl` ; constantes du moteur ; `SdlProcess` et `SdlGamepadSource` avec repli GLFW et option `mightylib.gamepads` ; modèle, étiquettes, LED de joueur ; vibrations ; capteurs et `AxisGamepadGyro` ; LED de couleur et pavés ; scène `GamepadFeatures2D` et guide « Gamepads » ; documents.
+
+### Écarts au plan, et pourquoi
+- **Pilote RawInput de SDL activé** (`SDL_HINT_JOYSTICK_RAWINPUT=1`, commit à part) : par défaut SDL lit les manettes Xbox par XInput, qui n'a pas les moteurs des gâchettes (`triggerRumble` faux, commandes refusées) ; avec RawInput la Xbox One les annonce et l'utilisateur les a senties. La variable d'environnement `SDL_JOYSTICK_RAWINPUT=0` passe avant. Décision ajoutée à `decisions.md`.
+- **Essai de l'étape 1 par un programme jetable** (`tools/scripts/SdlTrial.java`, non versionné) plutôt que dans la démo : même critères, fenêtre GLFW + SDL sans vidéo sur un thread.
+- **Test d'allocation des vibrations limité à leur partie du tick** (`updateRumble`) : le reste du tick alloue déjà (≈ 128 o par manette, `InputSimulation`), défaut antérieur noté dans `later.md` (bugs relevés), non corrigé.
+- **Échantillons des capteurs donnés sans activation du moteur** : `Engine.activate()` alloue ; la source ne fait que les ranger. Les événements de SDL sont lus par adresse (aucune vue de structure allouée).
+- **Sortie des vibrations à 0 sans fenêtre au focus** : une fenêtre de `scenario.py` ouverte derrière une autre lit 0 (attendu, écrit dans `debug-tools.md`).
+- `parseButton` refuse aussi les noms PlayStation (`CROSS`…) : une étiquette n'est pas un nom de position.
+- Test instable relevé en passant : `ArcadeWorldsTest.unregisteredWorldLeavesTheListAndItsName` (une fois dans la suite complète), noté dans `later.md`.
+
+### Vérifié, et comment
+- Tous les tests (GL compris), `package`, `python tools/manual.py getting-started` et `build`, `python -m unittest discover -s tools/tests`.
+- Essai SDL à côté de GLFW (Windows) : connexions (8BitDo en XInput, Xbox One, PS3 vue « PS3 Controller »), lecture avec et sans focus, vibrations, clavier et souris GLFW intacts, `SDL_Quit` puis `glfwTerminate`, Ctrl+C qui laisse tourner le crochet d'arrêt.
+- `scenario.py` : sources `sdl`, `glfw`, `none` ; virtuelles typées (PS5 : étiquettes PlayStation, LED, doigt, gyroscope) ; toutes les commandes ; `leakcheck GamepadFeatures2D` sans fuite.
+- À la main par l'utilisateur : `GamepadScene` avec la Xbox et la 8BitDo (boutons, axes, rebranchement : emplacement et joueur gardés) ; séquence chronométrée sur la Xbox One (fondu, ronronnement + chocs, gâchettes gauche puis droite, coupure à l'Alt+Tab et reprise, facteur 0,3, pause) : tout ressenti.
+
+### À vérifier à la main par l'utilisateur
+- `GamepadFeatures2D` avec la Xbox, la Switch Pro, la 8BitDo (en mode Switch, appairage Bluetooth raté pendant l'essai) et la PS3 : étiquettes affichées (Switch : `EAST` = A), LED de joueur sur Switch Pro et PS3 (deux manettes : joueurs 1 et 2), préréglages de vibration, START puis gyroscope qui déplace le viseur (sens : tourner à gauche = viseur à gauche), `tweak` du facteur.
+- Lecture **sans focus** avec RawInput : tenir A pendant un Alt+Tab, `gamepad list` doit le montrer.
+- PS3 sous Windows : sans DsHidMini (pilote HID de Windows chez l'utilisateur), SDL la voit mais ne lit rien, même avec `SDL_JOYSTICK_HIDAPI_PS3=1` ; avec DsHidMini, boutons et LED de joueur.
+- `-Dmightylib.gamepads=glfw` (boutons et axes, `gamepad list` : `glfw`, aucune vibration) et `none`.
+- LED de couleur et pavé tactile : non vérifiables sans PS4/PS5 (vérifiés par les tests et une virtuelle).

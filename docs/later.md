@@ -115,15 +115,22 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
 - Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
 - **Mémoire d'une action pressée** (demandé par Historia, *jump buffer*) : savoir si une action a été pressée dans les N dernières ticks (`IInputManager.pressedWithin(action, ticks)`), et un tampon qui se consomme (`consumePressed(action, ticks)`) pour qu'un appui ne serve qu'une fois. Brique générique (saut, attaque, interaction) ; les règles et leurs durées restent au jeu, pas de contrôleur de plateformer dans le moteur. Le jeu compte les ticks lui-même en attendant ; urgence basse.
 - **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
-- **Manettes** (base faite : `GamepadManager`, joueurs, `InputGamepadButton`/`InputGamepadAxis`, virtuelles, commande `gamepad`). Reste :
+- **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
   - mettre à jour `gamecontrollerdb.txt` du moteur de temps en temps (SDL_GameControllerDB ; le commit est noté dans `licence.md`), à la main ou par un script de `tools/`.
   - **Actions par joueur** (multijoueur local) : aujourd'hui joueur fixe ou `ANY_PLAYER` ; cible `inputManager.getState(action, joueur)`, clavier/souris attribués à un joueur comme une manette.
   - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
   - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `DemoPlugin`), séparable souris/manette, avec inversion verticale (`scale` négatif).
   - Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
-  - Vibrations, gyroscope : absents de GLFW (SDL ou XInput si besoin).
-  - Icônes de boutons selon le modèle (Xbox, PlayStation, Switch) d'après nom/GUID.
-  - **Mappings par moteur** : les mappings (`addMappings`, `gamecontrollerdb.txt`) sont ceux de GLFW, donc du processus ; deux moteurs qui écrivent une même GUID, le dernier gagne. Par moteur, il faudrait appliquer nous-mêmes les mappings aux états bruts (`glfwGetJoystickAxes`/`Buttons`) au lieu de `glfwGetGamepadState`.
+  - Images des boutons selon le modèle (le type `getType()` et l'étiquette `buttonLabel` existent ; reste un jeu d'images et leur choix).
+  - **Mappings par moteur** : les mappings (`addMappings`, `gamecontrollerdb.txt`) sont ceux de SDL (ou de GLFW en repli), donc du processus ; deux moteurs qui écrivent une même GUID, le dernier gagne. Par moteur, il faudrait appliquer nous-mêmes les mappings aux états bruts des joysticks.
+  - Courbes de vibration décrites en ressource (intensité au fil du temps, à la Unreal), jouées par une poignée.
+  - Gâchettes adaptatives de la DualSense (`SDL_SendGamepadEffect`).
+  - Gyroscope avancé : espace du joueur ou du monde, lissage, calibrage, compensation de la dérive (aujourd'hui `AxisGamepadGyro` brut).
+  - Facteur des vibrations par joueur, et sa sauvegarde (avec « Options et menus du jeu »).
+  - Combinaison des vibrations de plusieurs moteurs d'un processus sur une même manette (aujourd'hui le dernier qui écrit gagne).
+  - Retour de force des volants (`SDL_Haptic`).
+  - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
+  - Mobiles et web : hors SDL de LWJGL pour ordinateur.
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
