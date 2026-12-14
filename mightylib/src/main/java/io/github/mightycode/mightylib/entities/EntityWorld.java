@@ -246,13 +246,7 @@ public final class EntityWorld {
      * @throws IllegalStateException when the entity is in a world, this one included
      */
     public void add(Entity entity) {
-        Objects.requireNonNull(entity, "entity");
-        if (entity.world() != null)
-            throw new IllegalStateException(entity + " is already in the world " + entity.world().name());
-        entity.setWorld(this);
-        entity.setPlace(Entity.PENDING_ADD);
-        entity.setOrder(nextOrder++);
-        pendingAdds.add(entity);
+        enqueue(entity, pendingAdds);
         if (!passing)
             applyChanges();
     }
@@ -264,13 +258,18 @@ public final class EntityWorld {
      * @throws IllegalStateException when the entity is in a world, this one included
      */
     void addAtEndOfPass(Entity entity) {
+        enqueue(entity, applying ? nextUpdateAdds : pendingAdds);
+    }
+
+    // The entity waits in this queue to enter the world
+    private void enqueue(Entity entity, List<Entity> queue) {
         Objects.requireNonNull(entity, "entity");
         if (entity.world() != null)
             throw new IllegalStateException(entity + " is already in the world " + entity.world().name());
         entity.setWorld(this);
         entity.setPlace(Entity.PENDING_ADD);
         entity.setOrder(nextOrder++);
-        (applying ? nextUpdateAdds : pendingAdds).add(entity);
+        queue.add(entity);
     }
 
     /**
@@ -728,8 +727,27 @@ public final class EntityWorld {
         return signals;
     }
 
+    // The hooks deliverHook calls
+    private static final int HOOK_SIGNAL = 0;
+    private static final int HOOK_ANIMATION_EVENT = 1;
+    private static final int HOOK_ANIMATION_END = 2;
+
     // A signal of the queue reaches its target (EntitySignals.deliver, during a pass)
     void deliver(Entity target, String signal, Object value, Entity sender) {
+        deliverHook(target, HOOK_SIGNAL, signal, value, sender, 0, null);
+    }
+
+    // An event (null: the end of the clip) of an animation component reaches its entity (AnimationComponent, during
+    // its update)
+    void deliverAnimation(Entity target, AnimationComponent source, String event, int frame) {
+        deliverHook(target, event != null ? HOOK_ANIMATION_EVENT : HOOK_ANIMATION_END, event, null, null, frame,
+                source);
+    }
+
+    // The hook of each attached component of the target, in their order, then that of the target, while it stays in
+    // the world; a hook that throws removes the entity (fail)
+    private void deliverHook(Entity target, int hook, String name, Object value, Entity sender, int frame,
+                             AnimationComponent source) {
         if (target.world() != this || target.place() != Entity.ADDED)
             return;
         List<EntityComponent> components = target.componentList();
@@ -741,9 +759,14 @@ public final class EntityWorld {
                     if (!component.isAttached())
                         continue;
                     try {
-                        component.onSignal(signal, value, sender);
+                        if (hook == HOOK_SIGNAL)
+                            component.onSignal(name, value, sender);
+                        else if (hook == HOOK_ANIMATION_EVENT)
+                            component.onAnimationEvent(name, frame, source);
+                        else
+                            component.onAnimationEnd(source);
                     } catch (RuntimeException e) {
-                        fail(target, component + ".onSignal(" + signal + ")", e);
+                        fail(target, component + "." + HookName(hook, name), e);
                     }
                 }
             } finally {
@@ -753,45 +776,25 @@ public final class EntityWorld {
                 return;
         }
         try {
-            target.onSignal(signal, value, sender);
-        } catch (RuntimeException e) {
-            fail(target, "onSignal(" + signal + ")", e);
-        }
-    }
-
-    // An event (null: the end of the clip) of an animation component reaches the components of its entity, then the
-    // entity: the same rule as the signals (AnimationComponent, during its update)
-    void deliverAnimation(Entity target, AnimationComponent source, String event, int frame) {
-        if (target.world() != this || target.place() != Entity.ADDED)
-            return;
-        List<EntityComponent> components = target.componentList();
-        target.beginComponentPass();
-        try {
-            for (int i = 0; i < components.size() && target.place() == Entity.ADDED; ++i) {
-                EntityComponent component = components.get(i);
-                if (!component.isAttached())
-                    continue;
-                try {
-                    if (event != null)
-                        component.onAnimationEvent(event, frame, source);
-                    else
-                        component.onAnimationEnd(source);
-                } catch (RuntimeException e) {
-                    fail(target, component + (event != null ? ".onAnimationEvent(" + event + ")" : ".onAnimationEnd"), e);
-                }
-            }
-        } finally {
-            target.endComponentPass();
-        }
-        if (target.place() != Entity.ADDED)
-            return;
-        try {
-            if (event != null)
-                target.onAnimationEvent(event, frame, source);
+            if (hook == HOOK_SIGNAL)
+                target.onSignal(name, value, sender);
+            else if (hook == HOOK_ANIMATION_EVENT)
+                target.onAnimationEvent(name, frame, source);
             else
                 target.onAnimationEnd(source);
         } catch (RuntimeException e) {
-            fail(target, event != null ? "onAnimationEvent(" + event + ")" : "onAnimationEnd", e);
+            fail(target, HookName(hook, name), e);
+        }
+    }
+
+    private static String HookName(int hook, String name) {
+        switch (hook) {
+            case HOOK_SIGNAL:
+                return "onSignal(" + name + ")";
+            case HOOK_ANIMATION_EVENT:
+                return "onAnimationEvent(" + name + ")";
+            default:
+                return "onAnimationEnd";
         }
     }
 
