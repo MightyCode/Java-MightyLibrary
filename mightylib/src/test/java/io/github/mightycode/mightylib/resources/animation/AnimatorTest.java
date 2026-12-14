@@ -8,6 +8,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static io.github.mightycode.mightylib.resources.animation.AnimationResources.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -245,6 +247,90 @@ class AnimatorTest {
         // A name the loaded set has not: nothing changes
         ofSet.play("jump");
         assertEquals(RUN, ofSet.getCurrentName());
+    }
+
+    // A clip of two frames that ends, an event on each
+    private static final String BLINK = "blink";
+    private static final String BLINK_CLIP = "\"" + BLINK + "\": {\"repeat\": 1, \"frames\": ["
+            + "{\"rect\": [0, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e0\"]},"
+            + "{\"rect\": [8, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e1\"]}]}";
+
+    // The events and ends heard by the animator
+    private static List<String> listen(Animator animator) {
+        List<String> heard = new ArrayList<>();
+        animator.setListener(new IAnimationListener() {
+            @Override
+            public void onAnimationEvent(Animation animation, String event, int frame) {
+                heard.add(event);
+            }
+
+            @Override
+            public void onAnimationEnd(Animation animation) {
+                heard.add("end");
+            }
+        });
+        return heard;
+    }
+
+    @Test
+    void showPosesTheLastFrameWithoutEventsNorEnd() throws IOException, InterruptedException {
+        AnimationResources blinking = AnimationResources.create(folder.resolve("blink"), BLINK_CLIP).load();
+        Animator ofSet = new Animator(blinking.resources(), blinking.set());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show(BLINK, -1);
+        assertEquals(BLINK, ofSet.getCurrentName());
+        assertTrue(ofSet.animationChanged());
+        assertEquals(1, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertTrue(ofSet.isCurrentAnimationFinished(), "a clip that ends shown at its end");
+        ofSet.update(1f);
+        assertEquals(List.of(), heard);
+    }
+
+    @Test
+    void showAFrameGoesOnFromItWithoutTheEventsOfThatFrame() throws IOException, InterruptedException {
+        AnimationResources blinking = AnimationResources.create(folder.resolve("blink"), BLINK_CLIP).load();
+        Animator ofSet = new Animator(blinking.resources(), blinking.set());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show(BLINK, 0);
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.125f);
+        assertEquals(List.of(), heard, "the frame shown is not entered");
+        ofSet.update(0.125f);
+        assertEquals(List.of("e1"), heard);
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "end"), heard);
+    }
+
+    @Test
+    void showALoopingClipAtItsLastFrame() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        ofSet.show(WALK_LOOP, -1);
+        assertEquals(2, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertFalse(ofSet.isCurrentAnimationFinished());
+    }
+
+    @Test
+    void showAFrameTheClipHasNotIsRefused() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        assertThrows(IndexOutOfBoundsException.class, () -> ofSet.show(RUN, 2));
+        assertThrows(IndexOutOfBoundsException.class, () -> ofSet.show(RUN, -2));
+    }
+
+    @Test
+    void showWhileTheSetLoadsIsAppliedOnceLoaded() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("later"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        ofSet.show(RUN, 1);
+        assertEquals(RUN, ofSet.getCurrentName());
+
+        loading.load();
+        List<String> heard = listen(ofSet);
+        ofSet.update(0f);
+        assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
+        assertEquals(1, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertEquals(List.of(), heard);
     }
 
     // The first clip played at first is the animation of its name: asking for it neither restarts nor changes it

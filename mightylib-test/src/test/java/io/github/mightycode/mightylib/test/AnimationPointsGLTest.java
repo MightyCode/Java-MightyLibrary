@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.main.Views;
@@ -154,6 +155,80 @@ class AnimationPointsGLTest {
                     animator.getCurrentAnimation().setFrame(0);
                     assertTrue(component.point("corner", point));
                     assertEquals(new Vector2f(46, 58), point);
+                } finally {
+                    world.clear();
+                    Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
+    // Writes what it hears in the list of its entity, under its name
+    private static final class Hearing extends EntityComponent {
+        private final String name;
+        private final List<String> heard;
+
+        Hearing(String name, List<String> heard) {
+            this.name = name;
+            this.heard = heard;
+        }
+
+        @Override
+        protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
+            heard.add(name + " " + event + " " + frame);
+        }
+
+        @Override
+        protected void onAnimationEnd(AnimationComponent component) {
+            heard.add(name + " end");
+        }
+    }
+
+    private static final class Ending extends Entity {
+        private final List<String> heard = new ArrayList<>();
+
+        @Override
+        protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
+            heard.add("entity " + event + " " + frame);
+        }
+
+        @Override
+        protected void onAnimationEnd(AnimationComponent component) {
+            heard.add("entity end");
+        }
+    }
+
+    @Test
+    void theComponentsHearTheEventsBeforeTheEntityAndTheEndCanRemoveIt(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationClip once = AnimationClip.builder("once").repeat(1)
+                    .frame(0, 0, 4, 4, 0.25f).frame(0, 0, 4, 4, 0.25f).event("spark").build();
+            AnimationSetData data = new AnimationSetData("onceTest", null)
+                    .setContent(EngineResources.WHITE_TEXTURE, List.of(once));
+            data.setPreloaded();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(data);
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                EntityWorld world = new EntityWorld();
+                Ending effect = new Ending();
+                Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                renderer.init(new Animator(data));
+                effect.add(new Hearing("first", effect.heard));
+                effect.add(new AnimationComponent(renderer).setRemoveEntityWhenFinished(true));
+                effect.add(new Hearing("second", effect.heard));
+                world.add(effect);
+                try {
+                    world.update(0.3f);
+                    assertEquals(List.of("first spark 1", "second spark 1", "entity spark 1"), effect.heard);
+                    assertTrue(effect.isInWorld());
+
+                    effect.heard.clear();
+                    world.update(0.3f);
+                    assertEquals(List.of("first end", "second end", "entity end"), effect.heard);
+                    assertFalse(effect.isInWorld(), "removed at the end of its clip");
                 } finally {
                     world.clear();
                     Views.engine().resources().deleteResource(data);

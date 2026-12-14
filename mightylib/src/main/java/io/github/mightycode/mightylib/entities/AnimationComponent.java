@@ -15,9 +15,10 @@ import java.util.Objects;
  * Plays and draws an animation at its entity: its {@link Animator} advances by the time of each update of the entity
  * (before the hooks of the entity), and before each draw the renderer is placed at the top left corner of the entity
  * plus an offset (units; the origin of each frame is placed there, see {@link Animation2DRenderer}), its layer and sort
- * depth those of the entity. The events and ends of its animations go to the entity ({@link Entity#onAnimationEvent},
- * {@link Entity#onAnimationEnd}), then to the listener the game set on the animator, if any; as signals to the entity
- * too with {@link #setSignalEvents}. A state machine chooses its clip if given ({@link #setStateMachine}). The points
+ * depth those of the entity. The events and ends of its animations go to the components of the entity then to the
+ * entity ({@link EntityComponent#onAnimationEvent}, {@link Entity#onAnimationEvent}, an exception removes the entity),
+ * then to the listener the game set on the animator, if any; as signals to the entity too with
+ * {@link #setSignalEvents}. The end of a clip can remove the entity ({@link #setRemoveEntityWhenFinished}). A state machine chooses its clip if given ({@link #setStateMachine}). The points
  * and boxes of the frames are read in units of the world ({@link #point}, {@link #box}). The component owns the
  * renderer: it unloads it when the entity leaves its world, unless told otherwise. Main thread.
  */
@@ -30,6 +31,7 @@ public final class AnimationComponent extends EntityComponent {
     private float offsetY;
     private boolean ownsRenderer = true;
     private boolean signalEvents;
+    private boolean removeEntityWhenFinished;
     private AnimationStateMachine stateMachine;
 
     // Installed on the animator of the renderer; what the game had set there is told after the entity
@@ -76,6 +78,28 @@ public final class AnimationComponent extends EntityComponent {
 
     public boolean isSignalEvents() {
         return signalEvents;
+    }
+
+    /**
+     * True: the end of a clip removes the entity from its world (deferred during a pass), after the hooks: a one-shot
+     * effect. False by default.
+     */
+    public AnimationComponent setRemoveEntityWhenFinished(boolean removeEntityWhenFinished) {
+        this.removeEntityWhenFinished = removeEntityWhenFinished;
+        return this;
+    }
+
+    public boolean isRemoveEntityWhenFinished() {
+        return removeEntityWhenFinished;
+    }
+
+    /**
+     * Shows the clip of this name posed at a frame, without its events nor its end: a state restored without its
+     * animation ({@link Animator#show}).
+     * @param frame the index of the frame in the clip, -1 for its last one
+     */
+    public void show(String clip, int frame) {
+        renderer.getAnimator().show(clip, frame);
     }
 
     /**
@@ -175,18 +199,25 @@ public final class AnimationComponent extends EntityComponent {
         @Override
         public void onAnimationEvent(Animation animation, String event, int frame) {
             Entity entity = entity();
-            entity.onAnimationEvent(event, frame, AnimationComponent.this);
-            if (signalEvents && entity.world() != null)
-                entity.world().signals().send(entity, event, frame, entity);
+            EntityWorld world = entity.world();
+            if (world != null)
+                world.deliverAnimation(entity, AnimationComponent.this, event, frame);
+            if (signalEvents && world != null)
+                world.signals().send(entity, event, frame, entity);
             if (gameListener != null)
                 gameListener.onAnimationEvent(animation, event, frame);
         }
 
         @Override
         public void onAnimationEnd(Animation animation) {
-            entity().onAnimationEnd(AnimationComponent.this);
+            Entity entity = entity();
+            EntityWorld world = entity.world();
+            if (world != null)
+                world.deliverAnimation(entity, AnimationComponent.this, null, -1);
             if (gameListener != null)
                 gameListener.onAnimationEnd(animation);
+            if (removeEntityWhenFinished)
+                entity.removeFromWorld();
         }
     }
 }

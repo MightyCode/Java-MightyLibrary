@@ -37,6 +37,9 @@ public final class Animation {
     private boolean animationFinished;
     // The current frame is entered but its events are not sent yet: the next update sends them
     private boolean entryPending;
+    // The frame shown once the set is loaded (show while it loads), NO_POSE if none
+    private static final int NO_POSE = -2;
+    private int pendingPose = NO_POSE;
 
     private IAnimationListener listener;
 
@@ -116,10 +119,60 @@ public final class Animation {
             if (elapsedTime >= found.frame(currentFrame).duration())
                 elapsedTime = 0;
         } else {
-            restart();
+            rewind();
+            if (pendingPose != NO_POSE && !isSetLoading()) {
+                int pose = pendingPose;
+                pendingPose = NO_POSE;
+                if (playedSet == set)
+                    applyPose(found, pose);
+            }
         }
 
         return clip;
+    }
+
+    // The set is still read: its clips are not known, the fallback is shown meanwhile
+    private boolean isSetLoading() {
+        return set != null && !set.isLoaded() && !set.hasFailed();
+    }
+
+    /**
+     * Shows this frame of the clip, posed: no event, no end, the play goes on from there (a clip that does not loop
+     * shown at its last frame is finished). While the set is loading, the pose waits for it (the fallback shown
+     * meanwhile); a frame the loaded clip has not is then an ERROR, the clip started from its start.
+     * @param frame the index of the frame in the clip, -1 for the last one of a turn (the end of a clip that ends)
+     * @throws IndexOutOfBoundsException when the clip, loaded, has no such frame
+     */
+    public void show(int frame) {
+        if (frame < -1)
+            throw new IndexOutOfBoundsException("Frame " + frame + " of an animation (-1 for the last one)");
+        if (isSetLoading()) {
+            pendingPose = frame;
+            entryPending = false;
+            return;
+        }
+
+        pendingPose = NO_POSE;
+        AnimationClip played = clip();
+        if (frame >= played.frameCount())
+            throw new IndexOutOfBoundsException("Frame " + frame + " of an animation of " + played.frameCount()
+                    + " frames");
+        applyPose(played, frame);
+    }
+
+    // Posed at the frame (in bounds, -1: the last one), no event
+    private void applyPose(AnimationClip played, int frame) {
+        if (frame >= played.frameCount()) {
+            Logger.Error(Logger.CATEGORY_ENGINE, "No frame " + frame + " in the clip " + played.name() + " of "
+                    + played.frameCount() + " frames: shown from its start");
+            return;
+        }
+        if (frame == -1 && !played.isLooping()) {
+            entryPending = false;
+            moveTo(played, played.playDuration(), true);
+        } else {
+            setFrame(frame == -1 ? played.turnFrame(played.turnLength() - 1) : frame, false);
+        }
     }
 
     private TextureData texture() {
@@ -226,8 +279,16 @@ public final class Animation {
         lastFrame = currentFrame;
     }
 
-    /** Back to the start of the clip: its first frame, entered again (its events sent by the next update). */
+    /**
+     * Back to the start of the clip: its first frame, entered again (its events sent by the next update). A pose that
+     * waits for the set ({@link #show}) is dropped.
+     */
     public void restart(){
+        pendingPose = NO_POSE;
+        rewind();
+    }
+
+    private void rewind(){
         elapsedTime = 0;
         animationFinished = false;
         turn = 0;

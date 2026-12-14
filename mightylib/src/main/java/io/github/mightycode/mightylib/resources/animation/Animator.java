@@ -158,6 +158,26 @@ public final class Animator {
     }
 
     /**
+     * Makes the animation of this name the current one, posed at a frame without its events nor its end
+     * ({@link Animation#show}): a state restored without its animation. The play goes on from there. While the set
+     * is loading, the pose is applied once it is loaded. An unknown name is an ERROR that changes nothing.
+     * @param frame the index of the frame in the clip, -1 for the last one
+     * @throws IndexOutOfBoundsException when the clip, loaded, has no such frame (nothing changed)
+     */
+    public void show(String name, int frame){
+        Animation animation = find(name);
+        if (animation == null)
+            return;
+
+        animation.show(frame);
+        if (animation != currentAnimation) {
+            currentAnimation = animation;
+            currentAnimationName = name;
+            animationChanged = true;
+        }
+    }
+
+    /**
      * Plays the animation of this name from its start for this time at speed 1 ({@link Animation#playFor}).
      * @throws IllegalArgumentException if the seconds are not &gt; 0
      */

@@ -701,6 +701,42 @@ public final class EntityWorld {
         }
     }
 
+    // An event (null: the end of the clip) of an animation component reaches the components of its entity, then the
+    // entity: the same rule as the signals (AnimationComponent, during its update)
+    void deliverAnimation(Entity target, AnimationComponent source, String event, int frame) {
+        if (target.world() != this || target.place() != Entity.ADDED)
+            return;
+        List<EntityComponent> components = target.componentList();
+        target.beginComponentPass();
+        try {
+            for (int i = 0; i < components.size() && target.place() == Entity.ADDED; ++i) {
+                EntityComponent component = components.get(i);
+                if (!component.isAttached())
+                    continue;
+                try {
+                    if (event != null)
+                        component.onAnimationEvent(event, frame, source);
+                    else
+                        component.onAnimationEnd(source);
+                } catch (RuntimeException e) {
+                    fail(target, component + (event != null ? ".onAnimationEvent(" + event + ")" : ".onAnimationEnd"), e);
+                }
+            }
+        } finally {
+            target.endComponentPass();
+        }
+        if (target.place() != Entity.ADDED)
+            return;
+        try {
+            if (event != null)
+                target.onAnimationEvent(event, frame, source);
+            else
+                target.onAnimationEnd(source);
+        } catch (RuntimeException e) {
+            fail(target, event != null ? "onAnimationEvent(" + event + ")" : "onAnimationEnd", e);
+        }
+    }
+
     /**
      * Updates the active entities in the order they were added (each one: its components then
      * {@link Entity#update}), applies the additions and removals asked meanwhile, then delivers the signals queued
