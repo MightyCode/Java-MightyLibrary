@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scripting.internal;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
@@ -18,6 +19,7 @@ import io.github.mightycode.mightylib.scripting.IScriptService;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.ScriptSymbols;
+import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
@@ -754,6 +756,8 @@ public final class LuaScriptService implements IScriptService {
             for (EScriptType type : resultTypes) {
                 if (type == EScriptType.VALUE)
                     throw new IllegalArgumentException(name + " returns a VALUE: no function of Java does");
+                if (type == EScriptType.TABLE)
+                    throw new IllegalArgumentException(name + " returns a TABLE: an argument only");
             }
             outIndex = out;
         }
@@ -894,6 +898,13 @@ public final class LuaScriptService implements IScriptService {
     private static final byte RESULT_VALUE = 5;
     private static final byte RESULT_HANDLES = 6;
 
+    // The kinds of the fields of a table TABLE, as the prelude writes them (flat_table)
+    private static final int TABLE_BOOLEAN = 1;
+    private static final int TABLE_INTEGER = 2;
+    private static final int TABLE_NUMBER = 3;
+    private static final int TABLE_STRING = 4;
+    private static final int TABLE_ENTITY = 5;
+
     // The call of a function of Java by a script, one per level: the arguments are read on the stack, the results
     // are kept here and pushed once the function returned (it may call scripts in between)
     private final class HostFrame implements IHostCall {
@@ -1004,6 +1015,55 @@ public final class LuaScriptService implements IScriptService {
         public long handle(int index) {
             // The Lua function (or the glue) gave the handle of the entity; 0 for nil
             return natives.lua_tointeger(state, argument(index, EScriptType.ENTITY, EScriptType.ENTITY));
+        }
+
+        @Override
+        public ScriptTable table(int index) {
+            // The Lua function of the signature gave its triples: name, kind, value (the handle of an entity)
+            int stackIndex = argument(index, EScriptType.TABLE, EScriptType.TABLE);
+            if (isNil(stackIndex))
+                return null;
+            growStack(2);
+            MapProperties.Builder values = MapProperties.builder();
+            List<String> entityNames = new ArrayList<>(0);
+            long[] entityHandles = new long[0];
+            for (int place = 1; ; place += 3) {
+                natives.luaJ_rawgeti(state, stackIndex, place);
+                if (natives.lua_type(state, -1) <= 0) {
+                    natives.lua_pop(state, 1);
+                    break;
+                }
+                String name = text(-1);
+                natives.luaJ_rawgeti(state, stackIndex, place + 1);
+                int kind = (int) natives.lua_tointeger(state, -1);
+                natives.lua_pop(state, 2);
+                natives.luaJ_rawgeti(state, stackIndex, place + 2);
+                switch (kind) {
+                    case TABLE_BOOLEAN:
+                        values.bool(name, natives.lua_toboolean(state, -1) != 0);
+                        break;
+                    case TABLE_INTEGER:
+                        values.integer(name, natives.lua_tointeger(state, -1));
+                        break;
+                    case TABLE_NUMBER:
+                        values.decimal(name, natives.lua_tonumber(state, -1));
+                        break;
+                    case TABLE_STRING:
+                        values.string(name, text(-1));
+                        break;
+                    case TABLE_ENTITY:
+                        entityNames.add(name);
+                        entityHandles = Arrays.copyOf(entityHandles, entityHandles.length + 1);
+                        entityHandles[entityHandles.length - 1] = natives.lua_tointeger(state, -1);
+                        break;
+                    default:
+                        natives.lua_pop(state, 1);
+                        throw new IllegalStateException("A field of kind " + kind + " in the table of "
+                                + binding.name);
+                }
+                natives.lua_pop(state, 1);
+            }
+            return new ScriptTable(values.build(), entityNames, entityHandles);
         }
 
         @Override

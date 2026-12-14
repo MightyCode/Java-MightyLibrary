@@ -26,6 +26,8 @@ public final class Animator {
 
     private boolean animationChanged;
     private IAnimationListener listener;
+    // The speed given to every animation, those made later included (setAllAnimationSpeed)
+    private float allSpeed = 1f;
 
     // Its animations read the resources of the engine of the current view (the usual case)
     public Animator(){
@@ -112,6 +114,8 @@ public final class Animator {
         Animation animation = resources != null ? new Animation(resources) : new Animation();
         animation.init(set, clip);
         animation.setListener(listener);
+        if (allSpeed != 1f)
+            animation.setAnimationSpeed(allSpeed);
         return animation;
     }
 
@@ -158,6 +162,26 @@ public final class Animator {
     }
 
     /**
+     * Makes the animation of this name the current one, posed at a frame without its events nor its end
+     * ({@link Animation#show}): a state restored without its animation. The play goes on from there. While the set
+     * is loading, the pose is applied once it is loaded. An unknown name is an ERROR that changes nothing.
+     * @param frame the index of the frame in the clip, -1 for the last one
+     * @throws IndexOutOfBoundsException when the clip, loaded, has no such frame (nothing changed)
+     */
+    public void show(String name, int frame){
+        Animation animation = find(name);
+        if (animation == null)
+            return;
+
+        animation.show(frame);
+        if (animation != currentAnimation) {
+            currentAnimation = animation;
+            currentAnimationName = name;
+            animationChanged = true;
+        }
+    }
+
+    /**
      * Plays the animation of this name from its start for this time at speed 1 ({@link Animation#playFor}).
      * @throws IllegalArgumentException if the seconds are not &gt; 0
      */
@@ -192,6 +216,21 @@ public final class Animator {
             Logger.Error(Logger.CATEGORY_ENGINE, "No animation named " + name);
 
         return animation;
+    }
+
+    /**
+     * True when {@link #play} knows this name: an animation added, or a clip of the set of the animator (any name
+     * while the set is loading: its clips are not known yet).
+     */
+    public boolean has(String name){
+        if (name == null)
+            return false;
+        if (animations.containsKey(name))
+            return true;
+        if (set == null)
+            return false;
+        AnimationSetData usable = usableSet();
+        return usable == null || usable.clip(name) != null;
     }
 
     // The set of the animator if loaded, null while it loads (its clips are not known yet)
@@ -243,7 +282,14 @@ public final class Animator {
 
         return currentAnimation.getAnimationSpeed();
     }
+    /**
+     * The speed of every animation, those added or found in the set later included.
+     * @throws IllegalArgumentException if negative or not a number
+     */
     public void setAllAnimationSpeed(float newSpeed){
+        if (!(newSpeed >= 0) || Float.isInfinite(newSpeed))
+            throw new IllegalArgumentException("The speed of an animation is 0 or more, got " + newSpeed);
+        allSpeed = newSpeed;
         for (Animation animation : animations.values()){
             animation.setAnimationSpeed(newSpeed);
         }

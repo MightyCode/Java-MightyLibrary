@@ -211,6 +211,9 @@ final class EntityScripts {
         Entity entity = handles.get(call.receiver());
         if (entity == null)
             throw new ScriptException("entity removed");
+        if (entity.place() == Entity.PENDING_ADD)
+            throw new ScriptException("self:" + method.name() + ": not in its world yet (it enters at the end of "
+                    + "this update)");
         if (!method.type().isInstance(entity))
             throw new ScriptException("self:" + method.name() + ": a method of " + Entity.TypeName(method.type())
                     + ", not of " + entity);
@@ -441,11 +444,18 @@ final class EntityScripts {
         return handles.get(handle);
     }
 
-    /** The entity left its world: its handle and its table are no longer its. */
+    /**
+     * The entity left its world (or was removed before it entered): its handle and its table are no longer its, the
+     * table its script made before it entered dies ({@link ScriptComponent#reserve}).
+     */
     void release(Entity entity) {
         List<EntityComponent> components = entity.components();
-        for (int index = 0; index < components.size(); ++index)
-            releaseComponent(components.get(index));
+        for (int index = 0; index < components.size(); ++index) {
+            EntityComponent component = components.get(index);
+            releaseComponent(component);
+            if (component instanceof ScriptComponent && !component.isAttached())
+                ((ScriptComponent) component).forget();
+        }
         long handle = handles.release(entity);
         entity.setScripts(null);
         if (handle == 0 || glue.isReleased())
@@ -518,6 +528,8 @@ final class EntityScripts {
         final IScriptFunction draw;
         final IScriptFunction onSignal;
         final IScriptFunction onRemoved;
+        final IScriptFunction onAnimationEvent;
+        final IScriptFunction onAnimationEnd;
         // The names of the signals whose value a script could not receive (one WARNING each)
         final Set<String> unreadableSignals = new HashSet<>();
         int entities;
@@ -535,6 +547,8 @@ final class EntityScripts {
             draw = callback("draw");
             onSignal = callback("onSignal");
             onRemoved = callback("onRemoved");
+            onAnimationEvent = callback("onAnimationEvent");
+            onAnimationEnd = callback("onAnimationEnd");
         }
 
         // A callback of the engine the script defines; null for one it does not define, or that is not declared
@@ -633,12 +647,13 @@ final class EntityScripts {
     }
 
     /**
-     * Makes the components the script of the entity declares ({@code components}) and adds them to the entity, all
-     * or none: a key, a field or a value refused is an error of the script (logged by the service with its context).
+     * Makes the components the script of the entity declares ({@code components}) and adds them to the entity and to
+     * components, all or none: a key, a field or a value refused is an error of the script (logged by the service
+     * with its context).
      *
      * @return false when the declaration failed
      */
-    boolean declare(ScriptType type, IScriptRef self, Entity entity) {
+    boolean declare(ScriptType type, IScriptRef self, Entity entity, List<EntityComponent> components) {
         declared.clear();
         declaring = null;
         declaringIndex = -1;
@@ -647,8 +662,10 @@ final class EntityScripts {
         declaring = null;
         declaringIndex = -1;
         if (made) {
-            for (int i = 0; i < declared.size(); ++i)
+            for (int i = 0; i < declared.size(); ++i) {
                 entity.add(declared.get(i));
+                components.add(declared.get(i));
+            }
         }
         declared.clear();
         return made;
@@ -860,6 +877,8 @@ final class EntityScripts {
         Entity entity = entityOf(call);
         if (entity.world() == null)
             throw new ScriptException("the entity is in no world");
+        if (entity.place() == Entity.PENDING_ADD)
+            throw new ScriptException("not in its world yet (it enters at the end of this update)");
         ISignalGuard guard = entity.component(ISignalGuard.class);
         if (guard != null && guard.refusesSignals())
             throw new ScriptException("no signal is sent from init (the entities of the map may not be awake yet): "

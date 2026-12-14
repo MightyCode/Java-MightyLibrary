@@ -95,6 +95,8 @@ Without Aseprite, write a `.anim` file by hand:
 
 [[api:Animator#play(String)|play]] starts a clip by its name; the clip already playing goes on unless you ask to
 restart it. [[api:Animator#playFor|playFor]] plays a clip in a given time (an attack that lasts what the game says).
+[[api:Animator#show|show]] poses a clip at a frame (its last one by default) without its events nor its end: a door
+found open when the player comes back is shown open, it does not play its opening again.
 On the current [[api:Animation]]: [[api:Animation#setAnimationSpeed|setAnimationSpeed]],
 [[api:Animation#setProgress(float)|setProgress]] (from 0 to 1, a charge bar that drives the frame) and
 [[api:Animation#progress|progress]], [[api:Animation#isAnimationFinished|isAnimationFinished]] for a clip that does not
@@ -135,9 +137,11 @@ where the sword hits.
 
 An [[api:AnimationComponent]] draws an animation at the place of its [[api:Entity]], updates its state machine
 ([[api:AnimationComponent#setStateMachine|setStateMachine]]) and its animator by the time of the world, and gives the
-events to the entity: the hooks `onAnimationEvent` and `onAnimationEnd`, and a signal to the entity itself when
+events to the components of the entity then to the entity: the hooks `onAnimationEvent` and `onAnimationEnd` (one that
+throws removes the entity), and a signal to the entity itself when
 [[api:AnimationComponent#setSignalEvents|setSignalEvents]] is on. Its `point` and `box` place the renderer at the
-entity first.
+entity first. [[api:AnimationComponent#setRemoveEntityWhenFinished|setRemoveEntityWhenFinished]] removes the entity
+at the end of its clip: a puff of smoke or a spark that plays once.
 
 [[example:KnightAnimations#entity]]
 

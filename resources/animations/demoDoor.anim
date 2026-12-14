@@ -1,0 +1,25 @@
+{
+    "texture": "luaanim",
+    "clips": {
+        "closed": { "frames": [ { "rect": [0, 16, 16, 16], "duration": 1 } ] },
+        "opening": {
+            "repeat": 1,
+            "frames": [
+                { "rect": [0, 16, 16, 16], "duration": 0.15 },
+                { "rect": [16, 16, 16, 16], "duration": 0.15, "events": ["smoke"], "boxes": {"gap": [3, 11, 10, 5]} },
+                { "rect": [32, 16, 16, 16], "duration": 0.15 },
+                { "rect": [48, 16, 16, 16], "duration": 0.15 }
+            ]
+        },
+        "open": { "frames": [ { "rect": [48, 16, 16, 16], "duration": 1 } ] },
+        "closing": {
+            "repeat": 1,
+            "frames": [
+                { "rect": [48, 16, 16, 16], "duration": 0.15 },
+                { "rect": [32, 16, 16, 16], "duration": 0.15 },
+                { "rect": [16, 16, 16, 16], "duration": 0.15 },
+                { "rect": [0, 16, 16, 16], "duration": 0.15 }
+            ]
+        }
+    }
+}

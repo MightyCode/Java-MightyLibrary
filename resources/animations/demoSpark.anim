@@ -1,0 +1,14 @@
+{
+    "texture": "luaanim",
+    "origin": [8, 8],
+    "clips": {
+        "burst": {
+            "repeat": 1,
+            "frames": [
+                { "rect": [0, 32, 16, 16], "duration": 0.06 },
+                { "rect": [16, 32, 16, 16], "duration": 0.08 },
+                { "rect": [32, 32, 16, 16], "duration": 0.1 }
+            ]
+        }
+    }
+}

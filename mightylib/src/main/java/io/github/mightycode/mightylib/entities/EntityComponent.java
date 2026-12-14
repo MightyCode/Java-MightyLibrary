@@ -7,9 +7,10 @@ import java.util.regex.Pattern;
  * a script. A project extends it and overrides its hooks, all called on the thread of the world, never during a
  * change of the lists they read.
  * <p>
- * Order: the components of an entity are added, awoken, updated, drawn, given the signals and removed in the order
- * they were added to it, before the hooks of the entity itself ({@link Entity#onAwake}, {@link Entity#update},
- * {@link Entity#draw}, {@link Entity#onSignal}). A component belongs to one entity for its whole life.
+ * Order: the components of an entity are added, awoken, updated, drawn, given the signals and the animation events
+ * and removed in the order they were added to it, before the hooks of the entity itself ({@link Entity#onAwake},
+ * {@link Entity#update}, {@link Entity#draw}, {@link Entity#onSignal}, {@link Entity#onAnimationEvent}). A component
+ * belongs to one entity for its whole life.
  */
 public abstract class EntityComponent {
     private static final Pattern SCRIPT_NAME = Pattern.compile("[a-z][a-zA-Z0-9_]*");
@@ -59,6 +60,24 @@ public abstract class EntityComponent {
      * @param sender the entity that sent it, {@code null} for none
      */
     protected void onSignal(String signal, Object value, Entity sender) {}
+
+    /**
+     * Called for each event of a frame entered by an {@link AnimationComponent} of its entity, before the
+     * {@link Entity#onAnimationEvent} of the entity, in the order the components were added (the component that
+     * plays included). An exception removes the entity (ERROR).
+     *
+     * @param event     the interned name of the event
+     * @param frame     the index of the frame in its clip
+     * @param component the component whose animation sent it
+     */
+    protected void onAnimationEvent(String event, int frame, AnimationComponent component) {}
+
+    /**
+     * Called when a clip that does not loop of an {@link AnimationComponent} of its entity is over, before the
+     * {@link Entity#onAnimationEnd} of the entity, in the order the components were added. An exception removes the
+     * entity (ERROR).
+     */
+    protected void onAnimationEnd(AnimationComponent component) {}
 
     /**
      * Called once per {@link EntityWorld#update} while its entity is active, before the {@link Entity#update} of its

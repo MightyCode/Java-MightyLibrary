@@ -1,13 +1,21 @@
 package io.github.mightycode.mightylib.resources.animation;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import static io.github.mightycode.mightylib.resources.animation.AnimationResources.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -194,6 +202,13 @@ class AnimatorTest {
         assertEquals(3f, animator.getCurrentAnimationSpeed());
         animator.play(RUN);
         assertEquals(3f, animator.getCurrentAnimationSpeed());
+
+        // The clips of a set found later too
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        ofSet.setAllAnimationSpeed(0.5f);
+        ofSet.play(RUN);
+        assertEquals(0.5f, ofSet.getCurrentAnimationSpeed());
+        assertThrows(IllegalArgumentException.class, () -> ofSet.setAllAnimationSpeed(-1));
     }
 
     @Test
@@ -245,6 +260,171 @@ class AnimatorTest {
         // A name the loaded set has not: nothing changes
         ofSet.play("jump");
         assertEquals(RUN, ofSet.getCurrentName());
+    }
+
+    // A clip of two frames that ends, an event on each
+    private static final String BLINK = "blink";
+    private static final String BLINK_CLIP = "\"" + BLINK + "\": {\"repeat\": 1, \"frames\": ["
+            + "{\"rect\": [0, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e0\"]},"
+            + "{\"rect\": [8, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e1\"]}]}";
+
+    // The events and ends heard by the animator
+    private static List<String> listen(Animator animator) {
+        List<String> heard = new ArrayList<>();
+        animator.setListener(new IAnimationListener() {
+            @Override
+            public void onAnimationEvent(Animation animation, String event, int frame) {
+                heard.add(event);
+            }
+
+            @Override
+            public void onAnimationEnd(Animation animation) {
+                heard.add("end");
+            }
+        });
+        return heard;
+    }
+
+    @Test
+    void showPosesTheLastFrameWithoutEventsNorEnd() throws IOException, InterruptedException {
+        AnimationResources blinking = AnimationResources.create(folder.resolve("blink"), BLINK_CLIP).load();
+        Animator ofSet = new Animator(blinking.resources(), blinking.set());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show(BLINK, -1);
+        assertEquals(BLINK, ofSet.getCurrentName());
+        assertTrue(ofSet.animationChanged());
+        assertEquals(1, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertTrue(ofSet.isCurrentAnimationFinished(), "a clip that ends shown at its end");
+        ofSet.update(1f);
+        assertEquals(List.of(), heard);
+    }
+
+    @Test
+    void showAFrameGoesOnFromItWithoutTheEventsOfThatFrame() throws IOException, InterruptedException {
+        AnimationResources blinking = AnimationResources.create(folder.resolve("blink"), BLINK_CLIP).load();
+        Animator ofSet = new Animator(blinking.resources(), blinking.set());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show(BLINK, 0);
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.125f);
+        assertEquals(List.of(), heard, "the frame shown is not entered");
+        ofSet.update(0.125f);
+        assertEquals(List.of("e1"), heard);
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "end"), heard);
+    }
+
+    // A clip played twice, ended, then shown at its first frame: both turns again, at its own speed
+    @Test
+    void showStartsAFreshPlayOfTheClip() throws IOException, InterruptedException {
+        String twice = "\"twice\": {\"repeat\": 2, \"frames\": ["
+                + "{\"rect\": [0, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e0\"]},"
+                + "{\"rect\": [8, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e1\"]}]}";
+        AnimationResources twiceSet = AnimationResources.create(folder.resolve("twice"), twice).load();
+        Animator ofSet = new Animator(twiceSet.resources(), twiceSet.set());
+        ofSet.playFor("twice", 4f);
+        ofSet.update(4f);
+        assertTrue(ofSet.isCurrentAnimationFinished());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show("twice", 0);
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.25f);
+        ofSet.update(0.25f);
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "e0", "e1"), heard, "the second turn too, at the speed of the clip");
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "e0", "e1", "end"), heard);
+    }
+
+    @Test
+    void showALoopingClipAtItsLastFrame() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        ofSet.show(WALK_LOOP, -1);
+        assertEquals(2, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertFalse(ofSet.isCurrentAnimationFinished());
+    }
+
+    @Test
+    void showAFrameTheClipHasNotIsRefused() {
+        Animator ofSet = new Animator(resources.resources(), resources.set());
+        assertThrows(IndexOutOfBoundsException.class, () -> ofSet.show(RUN, 2));
+        assertThrows(IndexOutOfBoundsException.class, () -> ofSet.show(RUN, -2));
+    }
+
+    @Test
+    void showWhileTheSetLoadsIsAppliedOnceLoaded() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("later"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        ofSet.show(RUN, 1);
+        assertEquals(RUN, ofSet.getCurrentName());
+
+        loading.load();
+        List<String> heard = listen(ofSet);
+        ofSet.update(0f);
+        assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
+        assertEquals(1, ofSet.getCurrentAnimation().getCurrentFrame());
+        assertEquals(List.of(), heard);
+    }
+
+    // A restart drops the pose that waited for the set: the clip starts from its start once loaded
+    @Test
+    void aRestartDropsThePoseWaitingForTheSet() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("restarted"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        ofSet.show(RUN, 1);
+        ofSet.getCurrentAnimation().restart();
+
+        loading.load();
+        ofSet.update(0f);
+        assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
+        assertEquals(0, ofSet.getCurrentAnimation().getCurrentFrame());
+    }
+
+    // The names play knows: the clips of the loaded set, any name while it loads
+    @Test
+    void hasTheClipsOfTheSet() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("names"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        assertTrue(ofSet.has("jump"), "not known while the set loads");
+        assertFalse(ofSet.has(null));
+
+        loading.load();
+        assertTrue(ofSet.has(RUN));
+        assertTrue(ofSet.has(WALK_LOOP));
+        assertFalse(ofSet.has("jump"));
+    }
+
+    // A set alone in a batch (or named by a script) brings its sheet, and lets it go with itself
+    @Test
+    void aSetBringsItsSheetWithoutABatchListingIt() throws IOException, InterruptedException {
+        Path alone = folder.resolve("alone");
+        // Known by the resources at their start
+        Files.createDirectories(alone.resolve("batchs"));
+        Files.write(alone.resolve("batchs/onlyset.batch"), ("{\"batchs\":[{\"type\":\"AnimationSetData\",\"files\":[\""
+                + SET + "\"],\"regex\":[]}]}").getBytes(StandardCharsets.UTF_8));
+        AnimationResources lone = AnimationResources.create(alone);
+        Resources loaded = lone.resources();
+        TextureData sheet = loaded.getResource(TextureData.class, "hero");
+        assertFalse(sheet.isLoaded());
+
+        loaded.loadBatch("onlyset");
+        pump(loaded, () -> lone.set().isLoaded() && sheet.isLoaded());
+        loaded.unloadBatch("onlyset");
+        pump(loaded, () -> !lone.set().isLoaded() && !sheet.isLoaded());
+    }
+
+    private static void pump(Resources loaded, BooleanSupplier done) throws InterruptedException {
+        long end = System.currentTimeMillis() + 10_000;
+        while (!loaded.finishedCurrentLoading() || !done.getAsBoolean()) {
+            assertTrue(System.currentTimeMillis() < end, "still loading");
+            loaded.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
     }
 
     // The first clip played at first is the animation of its name: asking for it neither restarts nor changes it

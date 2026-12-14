@@ -7,9 +7,10 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import java.util.List;
 
 /**
- * The Lua side of a function of Java that takes names (SYMBOL) or entities (ENTITY, ENTITIES): a Lua function
- * written from the signature, that replaces each name by its integer and each entity by its handle before it calls
- * the function of Java, and each handle the function returns by the table of its entity.
+ * The Lua side of a function of Java that takes names (SYMBOL), entities (ENTITY, ENTITIES) or flat tables (TABLE):
+ * a Lua function written from the signature, that replaces each name by its integer, each entity by its handle and
+ * each table by its triples before it calls the function of Java, and each handle the function returns by the table
+ * of its entity.
  *
  * Only these are handled in Lua: the integer of a name already met (the handle of an entity) is one read of a Lua
  * table, where Java would read the string through JNI (a new String) and look it up. The other types are checked in
@@ -43,6 +44,7 @@ final class LuaBindings {
         source.append("local fn, symbols, symbol, kit = ...\n");
         source.append("local handles, entity, entity_result, out_table, entity_results, receiver = kit.handles, ")
                 .append("kit.entity, kit.entity_result, kit.out_table, kit.entity_results, kit.receiver\n");
+        source.append("local flat_table = kit.flat_table\n");
         if (function.isComponentMethod())
             source.append("local component_handles, component_receiver = kit.component_handles, ")
                     .append("kit.component_receiver\n");
@@ -98,6 +100,12 @@ final class LuaBindings {
                 case ENTITIES:
                     source.append("out");
                     continue;
+                case TABLE:
+                    // A copy the function of Java reads as triples (name, kind, value), an entity as its handle;
+                    // what is not a flat table is refused by the helper
+                    known = "flat_table(" + quoted + ", " + index + ", \"" + parameter.name() + "\", \""
+                            + Expected(parameter) + "\", " + value + ")";
+                    break;
                 default:
                     source.append(value);
                     continue;
@@ -131,7 +139,8 @@ final class LuaBindings {
 
     // A type converted by the Lua function of the signature
     private static boolean Converted(EScriptType type) {
-        return type == EScriptType.SYMBOL || type == EScriptType.ENTITY || type == EScriptType.ENTITIES;
+        return type == EScriptType.SYMBOL || type == EScriptType.ENTITY || type == EScriptType.ENTITIES
+                || type == EScriptType.TABLE;
     }
 
     // What the message of a refused argument says it should be

@@ -163,6 +163,9 @@ public final class ScriptApi {
                 return ENTITY_CLASS;
             case ENTITIES:
                 return ENTITY_CLASS + "[]";
+            case TABLE:
+                // A flat table of names to values
+                return "table<string, number|string|boolean|" + ENTITY_CLASS + ">";
             default:
                 return "any";
         }

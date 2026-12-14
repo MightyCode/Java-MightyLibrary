@@ -1,5 +1,5 @@
 ---
-translation_of: 9c238f0b1132
+translation_of: 15a95cf9b5ec
 ---
 
 # Scripts d'entité
@@ -102,8 +102,8 @@ Java : `components` liste les composants à faire, chacun avec ses champs.
 
 [[example:thief.lua]]
 
-Le corps est fait quand l'entité entre dans son monde, avant `init`, à la boîte de l'entité (la taille de l'objet de la
-carte), dans le monde de physique que votre scène donne au monde des entités :
+Les composants sont faits à chaque entrée de l'entité dans son monde (et retirés à sa sortie) ; le corps, avant
+`init`, à la boîte de l'entité (la taille de l'objet de la carte), dans le monde de physique que votre scène donne au monde des entités :
 
 [[example:ThiefScripts#room]]
 
@@ -133,6 +133,71 @@ pendant le jeu.
 Une erreur dans `components` (un champ ou une catégorie inconnus, une valeur du mauvais type, pas de monde de physique,
 un corps que votre code Java a déjà donné à l'entité) désactive le script, avec une erreur à la ligne de `components`.
 Votre jeu peut déclarer ses propres composants de la même façon, avec `registry.scripting().declarable(...)`.
+
+## Animer, créer et attendre
+
+Une entité peut être écrite seulement en Lua, son image comprise. Le script de cette torche déclare son animation,
+s'allume sur un signal, fait un éclair à un événement d'une frame, puis crache une braise chaque seconde :
+
+[[example:torch.lua]]
+
+Java ne fait que la placer, avec ce qu'elle doit savoir en propriétés :
+
+[[example:TorchScripts#torch]]
+
+**L'animation.** `components.animation` fait un [[api:AnimationComponent]] à partir d'un
+[jeu d'animations](animations.md), vu comme `self.animation` :
+
+| Champ | Ce qu'il règle |
+|---|---|
+| `set` | le nom du jeu d'animations (obligatoire) |
+| `clip` | le clip joué au départ : le premier du jeu par défaut |
+| `offset` | `{x, y}` : dessinée au coin haut gauche de l'entité plus ce décalage, en unités |
+| `flipX` | retournée de gauche à droite |
+| `speed` | multiplie le temps de chaque clip, 1 par défaut |
+| `signalEvents` | chaque événement d'une frame est aussi un signal envoyé à l'entité elle-même |
+
+| Fonction | Effet |
+|---|---|
+| `self.animation:play(clip[, restart])` | joue un clip depuis son début, sauf si c'est le clip courant |
+| `self.animation:show(clip[, frame])` | pose un clip sur une frame (à partir de 0, la dernière par défaut) sans ses événements ni sa fin : un état tel qu'on l'a laissé |
+| `self.animation:clip()`, `isFinished()` | le clip joué, et si un clip qui ne boucle pas est fini |
+| `self.animation:setSpeed(s)`, `setFlipX(b)` | la vitesse du clip joué, le miroir |
+| `self.animation:point(name)` | `x, y` d'un point de la frame courante, en unités du monde ; `nil` quand la frame n'a pas ce point |
+| `self.animation:box(name)` | `x, y, largeur, hauteur` d'une boîte de la frame courante |
+
+`onAnimationEvent(name, frame)` est appelé pour chaque événement d'une frame où entre l'animation,
+`onAnimationEnd(clip)` quand un clip qui ne boucle pas est fini.
+
+**Un effet.** `entities.effect(set, clip, x, y)` joue un clip une fois à un point du monde, l'origine de ses frames à
+ce point, puis se retire : pas de script, rien à nettoyer. `self:effect(set, clip, dx, dy)` le place à partir du coin
+haut gauche de l'entité. Le clip doit finir : un clip qui boucle est refusé.
+
+**Une entité d'un script.** `self:spawn(script, dx, dy[, props])` crée une entité d'un autre script, placée à partir
+du coin haut gauche de celle-ci ; `entities.spawn(script, x, y[, props])` la place dans le monde. La braise :
+
+[[example:ember.lua]]
+
+- `props` est une table plate (nombres, textes, booléens, entités) que la nouvelle entité lit par `self.props`.
+  `layer`, `depth`, `width` et `height` y règlent ceux de l'entité ; sans eux, elle prend la couche et la profondeur
+  de l'entité qui la crée, et sa salle : elle part avec elle.
+- `spawn` rend tout de suite la table de la nouvelle entité : écrivez-y les champs dont son `init` a besoin. L'entité
+  entre dans le monde à la fin de la mise à jour (de la suivante quand elle est créée dans un `init` ou un
+  `onRemoved`) ; d'ici là ses méthodes (`x()`, `send`...) sont refusées.
+- Pendant le retrait de la salle de l'appelant ou le vidage du monde, `spawn` rend `nil` et `effect` ne joue rien : le
+  butin qu'un ennemi lâche dans son `onRemoved` reste quand il meurt, pas quand le joueur quitte la salle.
+- Elle n'a pas d'identifiant de carte : rien d'elle n'est sauvegardé (`self.saved` est refusé).
+
+**Ce qu'un script nomme est chargé avec lui.** Le script de la braise, le jeu `torch` et sa planche ne sont dans
+aucun batch : un nom écrit tel quel dans `spawn(...)`, dans `effect(...)` ou dans `set = ...` de `components` est lu
+dans le texte du script et chargé avec lui. Un script peut se créer lui-même, ou créer celui qui l'a créé. Un nom
+calculé (`self:spawn("mobs/" .. kind, 0, 0)`) n'est pas lu : listez ces scripts dans un batch, sinon l'appel échoue
+avec un message qui le dit.
+
+**Une attente.** `self:after(seconds, "method")` appelle une méthode du script une fois le temps écoulé, avant la
+mise à jour de l'entité ; `self:cancel("method")` l'arrête. Une attente par méthode : un nouvel `after` remplace
+l'ancien, donc relancer un minuteur ne demande aucun `cancel`. Le temps est celui des mises à jour de l'entité (il
+s'arrête avec le monde), et une attente est perdue quand l'entité quitte son monde.
 
 ## Valeurs partagées par les entités d'un script
 
@@ -212,4 +277,5 @@ message, que montrent aussi les commandes.
 ## Voir aussi
 
 - [Entités](entities.md) : le monde, les signaux, ce dont une salle se souvient.
+- [Animations](animations.md) : les jeux, leurs clips, événements, points et boîtes.
 - [Cartes Tiled](tiled-maps.md) : les classes du projet qui donnent leurs scripts aux objets.

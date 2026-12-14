@@ -7,11 +7,17 @@ import java.util.List;
 /**
  * The scripts a script file asks with a name written in the file ({@code require("common/effect")}), found without
  * running it: a reading of the text that skips the comments and the strings. A name that is computed
- * ({@code require(folder .. name)}) is not found here.
+ * ({@code require(folder .. name)}) is not found here. The same reading finds what the script names to create
+ * entities: the first argument of {@code spawn(} and {@code effect(} (a function or a method), and the
+ * {@code set = "..."} inside its {@code components}.
  */
 final class ScriptRequires {
     private static final String REQUIRE = "require";
     private static final String COMPONENTS = "components";
+    private static final String SPAWN = "spawn";
+    private static final String EFFECT = "effect";
+    private static final String SET = "set";
+    private static final String FUNCTION = "function";
 
     private ScriptRequires() {}
 
@@ -32,15 +38,21 @@ final class ScriptRequires {
         }
     }
 
-    /** What the text of a script says before it runs: its requires, the line of its components. */
+    /** What the text of a script says before it runs: its requires, the line of its components, what it creates. */
     static final class Parsed {
         final List<Require> requires;
         // The line of the first "components =" (Thief.components = {...}), 0 for none
         final int componentsLine;
+        // The scripts named by spawn("..."), a name given once per call
+        final List<Require> spawns;
+        // The sets of animations named by effect("...") and by set = "..." in the components
+        final List<Require> sets;
 
-        Parsed(List<Require> requires, int componentsLine) {
+        Parsed(List<Require> requires, int componentsLine, List<Require> spawns, List<Require> sets) {
             this.requires = requires;
             this.componentsLine = componentsLine;
+            this.spawns = spawns;
+            this.sets = sets;
         }
     }
 
@@ -52,7 +64,7 @@ final class ScriptRequires {
     static Parsed Read(byte[] source) {
         Reading reading = new Reading(source);
         List<Require> requires = reading.parse();
-        return new Parsed(requires, reading.componentsLine);
+        return new Parsed(requires, reading.componentsLine, reading.spawns, reading.sets);
     }
 
     /**
@@ -92,6 +104,13 @@ final class ScriptRequires {
         private int index;
         private int line = 1;
         private int componentsLine;
+        private final List<Require> spawns = new ArrayList<>();
+        private final List<Require> sets = new ArrayList<>();
+        // The braces open, and those open when the components were assigned: inside them while deeper (-1: not
+        // assigned yet, or closed)
+        private int depth;
+        private int componentsDepth = -1;
+        private boolean componentsOpened;
         // The start and the end of the text of the last string read
         private int textStart;
         private int textEnd;
@@ -137,16 +156,44 @@ final class ScriptRequires {
                     // table.require(...) and object:require(...) are other functions; "a" .. require(...) is not
                     boolean field = previous == ':' || (previous == '.' && beforePrevious != '.');
                     if (!field && index - start == REQUIRE.length() && matches(start, REQUIRE)) {
-                        String name = argument();
+                        String name = argument(false);
                         if (name != null)
                             requires.add(new Require(name, line));
                     } else if (componentsLine == 0 && index - start == COMPONENTS.length()
                             && matches(start, COMPONENTS) && assigned()) {
                         componentsLine = line;
+                        // components = Base.components: no table here, the next one is not the declaration
+                        componentsDepth = assignedTableOrFunction() ? depth : -1;
+                        componentsOpened = false;
+                    } else if (index - start == SPAWN.length() && matches(start, SPAWN)) {
+                        // entities.spawn(...) and self:spawn(...) alike
+                        String name = argument(true);
+                        if (name != null)
+                            spawns.add(new Require(name, line));
+                    } else if (index - start == EFFECT.length() && matches(start, EFFECT)) {
+                        String name = argument(true);
+                        if (name != null)
+                            sets.add(new Require(name, line));
+                    } else if (componentsOpened && depth > componentsDepth && index - start == SET.length()
+                            && matches(start, SET) && assigned()) {
+                        String name = assignedText();
+                        if (name != null)
+                            sets.add(new Require(name, line));
                     }
                     beforePrevious = previous;
                     previous = 'a';
                 } else {
+                    if (character == '{') {
+                        if (componentsDepth == depth)
+                            componentsOpened = true;
+                        ++depth;
+                    } else if (character == '}') {
+                        --depth;
+                        if (componentsOpened && depth == componentsDepth) {
+                            componentsDepth = -1;
+                            componentsOpened = false;
+                        }
+                    }
                     beforePrevious = previous;
                     previous = character;
                     ++index;
@@ -171,13 +218,60 @@ final class ScriptRequires {
             return at(position) == '=' && at(position + 1) != '=';
         }
 
-        // The name after "require", when it is one plain string; the reading goes on right after "require"
-        private String argument() {
+        // A table or a function is assigned to the name just read; the reading goes on right after the name
+        private boolean assignedTableOrFunction() {
+            int savedIndex = index;
+            int savedLine = line;
+            try {
+                skipSpaces();
+                ++index;
+                skipSpaces();
+                if (at(index) == '{')
+                    return true;
+                return index + FUNCTION.length() <= source.length && matches(index, FUNCTION)
+                        && !IsNamePart(at(index + FUNCTION.length()));
+            } finally {
+                index = savedIndex;
+                line = savedLine;
+            }
+        }
+
+        // The plain string assigned to the name just read (set = "lever"), null for anything else; the reading goes on
+        // right after the name
+        private String assignedText() {
+            int savedIndex = index;
+            int savedLine = line;
+            try {
+                skipSpaces();
+                ++index;
+                skipSpaces();
+                int character = at(index);
+                if (character == '"' || character == '\'')
+                    shortText();
+                else if (character != '[' || !longText())
+                    return null;
+                if (textEscaped)
+                    return null;
+                String name = new String(source, textStart, textEnd - textStart, StandardCharsets.UTF_8);
+                // set = "a" .. b is computed
+                skipSpaces();
+                return at(index) == '.' ? null : name;
+            } finally {
+                index = savedIndex;
+                line = savedLine;
+            }
+        }
+
+        // The name after "require", when it is one plain string; first: the first of the arguments of a call with
+        // parentheses instead (spawn("a", x, y)). The reading goes on right after the name of the function
+        private String argument(boolean first) {
             int savedIndex = index;
             int savedLine = line;
             try {
                 skipSpaces();
                 boolean parenthesis = at(index) == '(';
+                if (first && !parenthesis)
+                    return null;
                 if (parenthesis) {
                     ++index;
                     skipSpaces();
@@ -196,7 +290,7 @@ final class ScriptRequires {
                 if (parenthesis) {
                     // require("a" .. b) is computed
                     skipSpaces();
-                    if (at(index) != ')')
+                    if (at(index) != ')' && !(first && at(index) == ','))
                         return null;
                 }
                 return name;

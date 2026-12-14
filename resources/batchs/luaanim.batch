@@ -1,0 +1,13 @@
+{
+    "batchs": [
+        {
+            "type": "ScriptData",
+            "files": [
+                "demo/animlever",
+                "demo/animdoor",
+                "demo/animturret"
+            ],
+            "regex": []
+        }
+    ]
+}

@@ -1,5 +1,5 @@
 ---
-translation_of: 935356c7e133
+translation_of: 504b3daa8880
 ---
 
 # Animations
@@ -105,7 +105,9 @@ Sans Aseprite, écrivez un fichier `.anim` à la main :
 
 [[api:Animator#play(String)|play]] lance un clip par son nom ; le clip déjà joué continue, sauf si vous demandez de le
 recommencer. [[api:Animator#playFor|playFor]] joue un clip en un temps donné (une attaque qui dure ce que le jeu
-décide). Sur l'[[api:Animation]] en cours : [[api:Animation#setAnimationSpeed|setAnimationSpeed]],
+décide). [[api:Animator#show|show]] pose un clip à une frame (sa dernière par défaut) sans ses événements ni sa fin :
+une porte trouvée ouverte quand le joueur revient est montrée ouverte, elle ne rejoue pas son ouverture.
+Sur l'[[api:Animation]] en cours : [[api:Animation#setAnimationSpeed|setAnimationSpeed]],
 [[api:Animation#setProgress(float)|setProgress]] (de 0 à 1, une jauge de charge qui pilote la frame) et
 [[api:Animation#progress|progress]], [[api:Animation#isAnimationFinished|isAnimationFinished]] pour un clip qui ne
 boucle pas.
@@ -145,9 +147,11 @@ que dans les frames où l'épée frappe.
 
 Un [[api:AnimationComponent]] dessine une animation à la place de son [[api:Entity]], met à jour sa machine à états
 ([[api:AnimationComponent#setStateMachine|setStateMachine]]) et son animateur au temps du monde, et donne les événements
-à l'entité : les accroches `onAnimationEvent` et `onAnimationEnd`, et un signal à l'entité elle-même quand
+aux composants de l'entité puis à l'entité : les accroches `onAnimationEvent` et `onAnimationEnd` (une qui lève une
+exception retire l'entité), et un signal à l'entité elle-même quand
 [[api:AnimationComponent#setSignalEvents|setSignalEvents]] est activé. Ses `point` et `box` placent d'abord le renderer
-sur l'entité.
+sur l'entité. [[api:AnimationComponent#setRemoveEntityWhenFinished|setRemoveEntityWhenFinished]] retire l'entité à la
+fin de son clip : une fumée ou une étincelle jouée une fois.
 
 [[example:KnightAnimations#entity]]
 

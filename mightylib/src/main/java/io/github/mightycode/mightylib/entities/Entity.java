@@ -24,7 +24,7 @@ import java.util.Objects;
  * <li>{@link #draw}: by {@link EntityWorld#draw} (its components first);</li>
  * <li>{@link #onSignal}: a signal delivered after the update of the world (its components first);</li>
  * <li>{@link #onAnimationEvent}, {@link #onAnimationEnd}: an event or the end of an animation of its
- * {@link AnimationComponent}, during the update of the component (an exception is an ERROR, the entity stays);</li>
+ * {@link AnimationComponent}, during the update of the component (its components first);</li>
  * <li>{@link #onRemoved}: the entity leaves its world (then its components).</li>
  * </ul>
  */
@@ -217,8 +217,9 @@ public class Entity {
 
     /**
      * Called for each event of a frame entered by the animation of one of its {@link AnimationComponent}s, during the
-     * update of the component (before the update of the entity), in the order of the frames: the frames crossed by a
-     * long tick included. Nothing by default; {@link AnimationComponent#setSignalEvents} also sends them as signals.
+     * update of the component (before the update of the entity), after the {@link EntityComponent#onAnimationEvent} of
+     * its components, in the order of the frames: the frames crossed by a long tick included. Nothing by default;
+     * {@link AnimationComponent#setSignalEvents} also sends them as signals.
      *
      * @param event     the interned name of the event
      * @param frame     the index of the frame in its clip
@@ -228,7 +229,8 @@ public class Entity {
 
     /**
      * Called when the last turn of a clip that does not loop of one of its {@link AnimationComponent}s is over, during
-     * the update of the component. Nothing by default.
+     * the update of the component, after the {@link EntityComponent#onAnimationEnd} of its components. Nothing by
+     * default.
      */
     protected void onAnimationEnd(AnimationComponent component) {}
 

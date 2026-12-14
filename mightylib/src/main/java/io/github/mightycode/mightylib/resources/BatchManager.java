@@ -210,6 +210,7 @@ class BatchManager {
 
             ordered.add(data);
             toVisit.addAll(data.getDependencies());
+            toVisit.addAll(data.getLooseDependencies());
         }
 
         boolean dependenciesKnown = true;

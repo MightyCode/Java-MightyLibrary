@@ -66,6 +66,12 @@ public final class EntityWorld {
     private final ArrayList<Entity> entities;
     private final List<Entity> entitiesView;
     private final ArrayList<Entity> pendingAdds;
+    // Entities a script made while the changes were applied (in an init, an onRemoved): they enter at the next update,
+    // so that a script creating itself in its init grows by one entity per update instead of never ending
+    private final ArrayList<Entity> nextUpdateAdds = new ArrayList<>();
+    // In applyChanges, and in a clear until its removals are applied (nothing a script creates then enters)
+    private boolean applying;
+    private boolean clearing;
     private final ArrayList<Entity> batch;
     private boolean pendingRemovals;
     // A pass (update, draw, hooks of a change) runs: changes wait for its end
@@ -240,15 +246,39 @@ public final class EntityWorld {
      * @throws IllegalStateException when the entity is in a world, this one included
      */
     public void add(Entity entity) {
+        enqueue(entity, pendingAdds);
+        if (!passing)
+            applyChanges();
+    }
+
+    /**
+     * Adds an entity at the end of the pass, or of the next update outside of one or while the changes are applied
+     * (made in an init or an onRemoved): never at once (an entity a script creates, its table given before it enters).
+     *
+     * @throws IllegalStateException when the entity is in a world, this one included
+     */
+    void addAtEndOfPass(Entity entity) {
+        enqueue(entity, applying ? nextUpdateAdds : pendingAdds);
+    }
+
+    // The entity waits in this queue to enter the world
+    private void enqueue(Entity entity, List<Entity> queue) {
         Objects.requireNonNull(entity, "entity");
         if (entity.world() != null)
             throw new IllegalStateException(entity + " is already in the world " + entity.world().name());
         entity.setWorld(this);
         entity.setPlace(Entity.PENDING_ADD);
         entity.setOrder(nextOrder++);
-        pendingAdds.add(entity);
-        if (!passing)
-            applyChanges();
+        queue.add(entity);
+    }
+
+    /**
+     * False while the world is cleared or the group of the caller removed: what a script creates then (in an
+     * {@code onRemoved}) would stay in the world after its room.
+     */
+    boolean takesCreatedBy(Entity caller) {
+        EntityGroup group = caller.group();
+        return !clearing && (group == null || !group.isRemoved());
     }
 
     /**
@@ -263,8 +293,13 @@ public final class EntityWorld {
             return false;
         switch (entity.place()) {
             case Entity.PENDING_ADD:
-                pendingAdds.remove(entity);
+                if (!pendingAdds.remove(entity))
+                    nextUpdateAdds.remove(entity);
                 signals.left(entity);
+                // A table a script made for it before it entered dies (EntityScripts.release)
+                if (entity.scripts() != null)
+                    entity.scripts().release(entity);
+                leaveGroup(entity);
                 entity.setWorld(null);
                 entity.setPlace(Entity.FREE);
                 return true;
@@ -281,6 +316,9 @@ public final class EntityWorld {
 
     /** Removes every entity (see {@link #remove}). */
     public void clear() {
+        clearing = true;
+        for (int i = nextUpdateAdds.size() - 1; i >= 0; --i)
+            remove(nextUpdateAdds.get(i));
         for (int i = pendingAdds.size() - 1; i >= 0; --i)
             remove(pendingAdds.get(i));
         boolean wasPassing = passing;
@@ -294,11 +332,17 @@ public final class EntityWorld {
 
     // The additions and removals asked, in their order, until none is left (hooks may ask more)
     private void applyChanges() {
-        while (pendingRemovals || !pendingAdds.isEmpty()) {
-            if (pendingRemovals)
-                applyRemovals();
-            if (!pendingAdds.isEmpty())
-                applyAdditions();
+        applying = true;
+        try {
+            while (pendingRemovals || !pendingAdds.isEmpty()) {
+                if (pendingRemovals)
+                    applyRemovals();
+                if (!pendingAdds.isEmpty())
+                    applyAdditions();
+            }
+        } finally {
+            applying = false;
+            clearing = false;
         }
     }
 
@@ -358,8 +402,19 @@ public final class EntityWorld {
         // Its table in the scripts is no longer its (a script that kept it reads "entity removed")
         if (entity.scripts() != null)
             entity.scripts().release(entity);
+        leaveGroup(entity);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
+    }
+
+    // An entity without map id never comes back with its group (a script made it): it leaves it, so that a group
+    // whose scripts make entities all the time does not keep them
+    private static void leaveGroup(Entity entity) {
+        EntityGroup group = entity.group();
+        if (group != null && entity.id() == null) {
+            group.removeEntity(entity);
+            entity.setGroup(null);
+        }
     }
 
     private void applyAdditions() {
@@ -654,8 +709,10 @@ public final class EntityWorld {
         boolean wasPassing = passing;
         passing = true;
         try {
-            for (Entity entity : group.entities())
-                remove(entity);
+            // From the end: an entity of a script waiting to enter leaves the group at once
+            List<Entity> entities = group.entities();
+            for (int i = entities.size() - 1; i >= 0; --i)
+                remove(entities.get(i));
         } finally {
             passing = wasPassing;
         }
@@ -670,8 +727,27 @@ public final class EntityWorld {
         return signals;
     }
 
+    // The hooks deliverHook calls
+    private static final int HOOK_SIGNAL = 0;
+    private static final int HOOK_ANIMATION_EVENT = 1;
+    private static final int HOOK_ANIMATION_END = 2;
+
     // A signal of the queue reaches its target (EntitySignals.deliver, during a pass)
     void deliver(Entity target, String signal, Object value, Entity sender) {
+        deliverHook(target, HOOK_SIGNAL, signal, value, sender, 0, null);
+    }
+
+    // An event (null: the end of the clip) of an animation component reaches its entity (AnimationComponent, during
+    // its update)
+    void deliverAnimation(Entity target, AnimationComponent source, String event, int frame) {
+        deliverHook(target, event != null ? HOOK_ANIMATION_EVENT : HOOK_ANIMATION_END, event, null, null, frame,
+                source);
+    }
+
+    // The hook of each attached component of the target, in their order, then that of the target, while it stays in
+    // the world; a hook that throws removes the entity (fail)
+    private void deliverHook(Entity target, int hook, String name, Object value, Entity sender, int frame,
+                             AnimationComponent source) {
         if (target.world() != this || target.place() != Entity.ADDED)
             return;
         List<EntityComponent> components = target.componentList();
@@ -683,9 +759,14 @@ public final class EntityWorld {
                     if (!component.isAttached())
                         continue;
                     try {
-                        component.onSignal(signal, value, sender);
+                        if (hook == HOOK_SIGNAL)
+                            component.onSignal(name, value, sender);
+                        else if (hook == HOOK_ANIMATION_EVENT)
+                            component.onAnimationEvent(name, frame, source);
+                        else
+                            component.onAnimationEnd(source);
                     } catch (RuntimeException e) {
-                        fail(target, component + ".onSignal(" + signal + ")", e);
+                        fail(target, component + "." + HookName(hook, name), e);
                     }
                 }
             } finally {
@@ -695,9 +776,25 @@ public final class EntityWorld {
                 return;
         }
         try {
-            target.onSignal(signal, value, sender);
+            if (hook == HOOK_SIGNAL)
+                target.onSignal(name, value, sender);
+            else if (hook == HOOK_ANIMATION_EVENT)
+                target.onAnimationEvent(name, frame, source);
+            else
+                target.onAnimationEnd(source);
         } catch (RuntimeException e) {
-            fail(target, "onSignal(" + signal + ")", e);
+            fail(target, HookName(hook, name), e);
+        }
+    }
+
+    private static String HookName(int hook, String name) {
+        switch (hook) {
+            case HOOK_SIGNAL:
+                return "onSignal(" + name + ")";
+            case HOOK_ANIMATION_EVENT:
+                return "onAnimationEvent(" + name + ")";
+            default:
+                return "onAnimationEnd";
         }
     }
 
@@ -711,6 +808,12 @@ public final class EntityWorld {
      */
     public void update(float seconds) {
         beginPass("update");
+        // What a script created while the last changes were applied enters at the end of this pass
+        if (!nextUpdateAdds.isEmpty()) {
+            for (int i = 0; i < nextUpdateAdds.size(); ++i)
+                pendingAdds.add(nextUpdateAdds.get(i));
+            nextUpdateAdds.clear();
+        }
         try {
             if (followedCamera != null)
                 readCameraArea();

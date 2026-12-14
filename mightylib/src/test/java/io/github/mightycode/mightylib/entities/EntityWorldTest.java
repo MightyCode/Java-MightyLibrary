@@ -534,4 +534,37 @@ class EntityWorldTest {
         assertEquals(1, errors().size());
         assertTrue(errors().get(0).contains(".onSignal(ping)"), errors().get(0));
     }
+
+    // The same rule for the events of the animations: the components first, one that throws removes its entity
+    @Test
+    void aComponentThatThrowsInOnAnimationEventRemovesItsEntity() {
+        List<String> heard = new ArrayList<>();
+        EntityWorld world = new EntityWorld();
+        Entity entity = new Entity("animated") {
+            @Override
+            protected void onAnimationEvent(String event, int frame, AnimationComponent source) {
+                heard.add("entity." + event);
+            }
+        };
+        entity.add(new EntityComponent() {
+            @Override
+            protected void onAnimationEvent(String event, int frame, AnimationComponent source) {
+                heard.add("component." + event);
+            }
+        });
+        world.add(entity);
+        world.deliverAnimation(entity, null, "step", 0);
+        assertEquals(List.of("component.step", "entity.step"), heard, "the components before the entity");
+
+        entity.add(new EntityComponent() {
+            @Override
+            protected void onAnimationEnd(AnimationComponent source) {
+                throw new IllegalStateException("broken");
+            }
+        });
+        world.deliverAnimation(entity, null, null, -1);
+        assertFalse(entity.isInWorld());
+        assertEquals(1, errors().size());
+        assertTrue(errors().get(0).contains(".onAnimationEnd"), errors().get(0));
+    }
 }

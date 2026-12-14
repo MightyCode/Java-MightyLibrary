@@ -485,6 +485,89 @@ class ScriptDataTest {
 
     // ---- Unload, reload ----
 
+    // A script creates entities of another one, which creates entities of the first, and of itself: no script waits
+    // for another, all are loaded without being listed, and unloaded once nothing else wants one of them
+    @Test
+    void theScriptsNamedBySpawnAreLoadedAlongEvenInACycle() throws Exception {
+        script("mobs/spitter", "return {shoot = function(self) return self:spawn(\"mobs/spit\", 0, 0) end}");
+        script("mobs/spit", "return {split = function(self)\n self:spawn(\"mobs/spit\", 1, 0)\n"
+                + " self:spawn('mobs/spitter', 2, 0)\n self:spawn(\"mobs/nowhere\", 0, 0) end}");
+        script("room", "local unused = require(\"mobs/spitter\")\nreturn {name = \"room\"}");
+        batch("room", "room");
+        batch("spit", "mobs/spit");
+        startAndLoad("mobs/spitter");
+
+        assertTrue(data("mobs/spitter").isLoaded());
+        assertTrue(data("mobs/spit").isLoaded(), "named by spawn: loaded without being listed");
+        assertFalse(data("mobs/spit").hasFailed(), "a name no script has is left to the call");
+
+        resources.unloadBatch("game");
+        pumpUntil(() -> true);
+        assertFalse(data("mobs/spitter").isLoaded(), "the cycle keeps nothing");
+        assertFalse(data("mobs/spit").isLoaded());
+
+        // What waits for a script (a require) waits for what the script creates too
+        resources.loadBatch("room");
+        pumpUntil(() -> data("room").isLoaded());
+        assertTrue(data("mobs/spit").isLoaded(), "loaded before the script that requires its creator");
+
+        // Wanted by two: kept by the one that stays, through the cycle
+        resources.loadBatch("spit");
+        pumpUntil(() -> true);
+        resources.unloadBatch("room");
+        pumpUntil(() -> true);
+        assertFalse(data("room").isLoaded());
+        assertTrue(data("mobs/spit").isLoaded());
+        assertTrue(data("mobs/spitter").isLoaded(), "still created by the spit that stays");
+        resources.unloadBatch("spit");
+        pumpUntil(() -> true);
+        assertFalse(data("mobs/spit").isLoaded());
+        assertFalse(data("mobs/spitter").isLoaded());
+    }
+
+    // A module creates the script that requires it (directly, or through a third one): the script does not wait for
+    // itself among what its module creates, which would never end
+    @Test
+    void aModuleThatCreatesTheScriptRequiringItLoads() throws Exception {
+        script("pickups/drops", "return {drop = function(self) return self:spawn(\"pickups/coin\", 0, 0) end}");
+        script("pickups/coin", "local drops = require(\"pickups/drops\")\nreturn {name = \"coin\"}");
+        script("chain/a", "local b = require(\"chain/b\")\nreturn {name = \"a\"}");
+        script("chain/b", "return {make = function(self) return self:spawn(\"chain/c\", 0, 0) end}");
+        script("chain/c", "local a = require(\"chain/a\")\nreturn {name = \"c\"}");
+        startAndLoad("pickups/coin", "chain/a");
+
+        assertTrue(data("pickups/coin").isLoaded());
+        assertTrue(data("pickups/drops").isLoaded());
+        assertTrue(data("chain/a").isLoaded());
+        assertTrue(data("chain/b").isLoaded());
+        assertTrue(data("chain/c").isLoaded());
+    }
+
+    // A script that creates is not run again when what it creates is reloaded, and keeps it loaded across its own
+    // reload
+    @Test
+    void aReloadOfAScriptCreatedDoesNotReloadItsCreator() throws Exception {
+        script("gun", "return {fire = function(self) return self:spawn(\"shot\", 0, 0) end}");
+        script("shot", "return {name = \"shot\"}");
+        startAndLoad("gun");
+        int gunVersion = data("gun").getVersion();
+        int shotVersion = data("shot").getVersion();
+
+        script("shot", "return {name = \"shot again\"}");
+        resources.reload(data("shot"));
+        pumpUntil(() -> data("shot").getVersion() != shotVersion);
+        assertEquals(gunVersion, data("gun").getVersion());
+
+        script("gun", "return {fire = function(self) return self:spawn(\"shot\", 1, 1) end}");
+        resources.reload(data("gun"));
+        pumpUntil(() -> data("gun").getVersion() != gunVersion);
+        assertTrue(data("shot").isLoaded(), "kept across the reload of its creator");
+
+        resources.unloadBatch("game");
+        pumpUntil(() -> true);
+        assertFalse(data("shot").isLoaded());
+    }
+
     @Test
     void unloadingGivesBackEveryReference() throws Exception {
         script("common/effect", "return {name = \"effect\"}");

@@ -119,4 +119,57 @@ class ScriptRequiresTest {
         assertEquals(1, componentsLine("T.components\t= {} T.components = {}"), "the first one");
         assertEquals(0, componentsLine("local x = 1"));
     }
+
+    private static List<String> spawns(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).spawns.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    private static List<String> sets(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).sets.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void theScriptsNamedBySpawn() {
+        String source = "local shot = self:spawn(\"weapons/shot\", 4, 2, { speed = 3 })\n"
+                + "entities.spawn('mobs/bat', x, y)\n"
+                + "spawn( [[plain]] )\n"
+                + "-- self:spawn(\"in/comment\", 0, 0)\n"
+                + "local text = \"self:spawn('in/text', 0, 0)\"\n"
+                + "self:spawn(name, 0, 0)\n"
+                + "self:spawn(\"computed/\" .. kind, 0, 0)\n"
+                + "function Gun:spawn(script, x, y) end\n"
+                + "self:spawn \"no/parenthesis\"\n"
+                + "respawn(\"other/function\", 0, 0)\n";
+        assertEquals(List.of("weapons/shot:1", "mobs/bat:2", "plain:3"), spawns(source));
+        assertEquals(List.of(), sets(source));
+        assertEquals(List.of(), names(source), "no require");
+    }
+
+    @Test
+    void theSetsNamedByEffectAndByTheComponents() {
+        assertEquals(List.of("lever:3", "sparks:8", "smoke:9"), sets("local Lever = {}\n"
+                + "Lever.components = {\n"
+                + "    animation = { set = \"lever\", clip = \"off\" },\n"
+                + "    body = { role = \"kinematic\" },\n"
+                + "}\n"
+                + "local other = { set = \"outside/components\" }\n"
+                + "function Lever:onAnimationEvent(name)\n"
+                + "    self:effect(\"sparks\", \"burst\", 0, 0)\n"
+                + "    entities.effect('smoke', 'puff', self:x(), self:y())\n"
+                + "    self:effect(set, \"burst\", 0, 0)\n"
+                + "end\n"));
+        // Components made by a function, a computed set
+        assertEquals(List.of("door:2"), sets("Door.components = function(props)\n"
+                + "    return { animation = { set = \"door\" } }\n"
+                + "end\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+        assertEquals(List.of(), sets("Door.components = { animation = { set = \"door_\" .. kind } }\n"));
+        // Components taken from another table: the next table is not the declaration
+        assertEquals(List.of(), sets("Door.components = Base.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+        assertEquals(List.of(), sets("Door.components = functionsOfDoors.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+    }
 }

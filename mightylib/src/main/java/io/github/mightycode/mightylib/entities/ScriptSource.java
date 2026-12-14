@@ -43,6 +43,11 @@ final class ScriptSource {
         return scripts;
     }
 
+    /** The resources the scripts, the sets of animations of their effects included, are read in; null for none. */
+    Resources resources() {
+        return resources;
+    }
+
     String unavailable() {
         return unavailable;
     }

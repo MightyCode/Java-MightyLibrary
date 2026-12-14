@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 
@@ -78,7 +79,7 @@ public final class ScriptDataLoader extends ResourceLoader {
         return new ScriptData(Resources.FALLBACK_NAME, FALLBACK, scripts);
     }
 
-    // On a worker: the text, and the scripts it requires as dependencies, loaded before it runs
+    // On a worker: the text, the scripts it requires as dependencies, loaded before it runs, and what it creates
     @Override
     public void initWithFile(DataType dataType) {
         if (!(dataType instanceof ScriptData))
@@ -108,6 +109,24 @@ public final class ScriptDataLoader extends ResourceLoader {
 
             names.add(require.name);
             script.addDependency(required);
+        }
+        // What the script names to create entities, loaded along with it (never waited for by it: a script may
+        // create itself); a name no resource has is left to the call, which says so at its line
+        // (a data removed from the registry between the two reads is a name no resource has)
+        for (ScriptRequires.Require spawn : parsed.spawns) {
+            if (ScriptRequires.Refusal(spawn.name) != null
+                    || !resources.isExistingResource(ScriptData.class, spawn.name))
+                continue;
+            ScriptData created = resources.getResource(ScriptData.class, spawn.name);
+            if (created != null)
+                script.addLooseDependency(created);
+        }
+        for (ScriptRequires.Require set : parsed.sets) {
+            if (!resources.isExistingResource(AnimationSetData.class, set.name))
+                continue;
+            AnimationSetData played = resources.getResource(AnimationSetData.class, set.name);
+            if (played != null)
+                script.addLooseDependency(played);
         }
         script.setRead(source, names, parsed.componentsLine);
     }

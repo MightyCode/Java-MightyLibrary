@@ -50,6 +50,12 @@ public interface IHostCall {
     long handle(int index);
 
     /**
+     * An argument {@link EScriptType#TABLE}, read into a new table (its entities as handles); {@code null} when left
+     * out.
+     */
+    ScriptTable table(int index);
+
+    /**
      * The handle of the entity whose method is called ({@code self}, before the arguments), for a method of the
      * entities ({@link HostFunction#Method}), or of the component of the sub-object
      * ({@link HostFunction#ComponentMethod}); 0 for a function of a module.
