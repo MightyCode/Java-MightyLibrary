@@ -73,8 +73,9 @@ public abstract class DataType extends UUID implements LoadingElement {
     final List<DataType> looseHolders = new ArrayList<>();
     int looseReferences;
     final List<DataType> looseWaiters = new ArrayList<>();
-    // The last walk of the loose links that met this data (DependencyGraph)
+    // The last walk of the loose links that met this data, and the last search of a way back (DependencyGraph)
     int walk;
+    int reach;
     // Loaded data that depend on this one, told when its content changes (copies are not listed)
     final List<DataType> dependents = new ArrayList<>();
     // Hot reload: the copy reading the new version of a loaded data, and the data a copy is for

@@ -12,7 +12,8 @@ import java.util.Set;
  * A loose dependency is referenced too but never waited for by its data, so that a cycle is allowed (a script that
  * creates entities of a script that creates entities of the first). Such a reference alone keeps nothing: a data is
  * wanted through them only while a chain of them comes from a data wanted otherwise ({@link #isRooted}); a cycle
- * nothing else wants is unloaded. What waits for a data waits for the loose closure of that data too.
+ * nothing else wants is unloaded. What waits for a data waits for the loose closure of that data too, except the
+ * members that lead back to it (by any link): those may wait for it in turn.
  */
 class DependencyGraph {
     private final Resources resources;
@@ -45,7 +46,7 @@ class DependencyGraph {
 
     boolean allReady(DataType data) {
         for (DataType dependency : data.getDependencies()) {
-            if (!isReady(dependency) || !looseClosureSettled(dependency, null))
+            if (!isReady(dependency) || !looseClosureSettled(dependency, data, false))
                 return false;
         }
 
@@ -55,12 +56,16 @@ class DependencyGraph {
     // The walks of the loose links: each data met once (DataType.walk), no allocation once the stack grew
     private int walk;
     private final ArrayList<DataType> stack = new ArrayList<>();
+    // The searches of a way back and of a root (DataType.reach), apart: they run during a walk, never in each other
+    private int reachWalk;
+    private final ArrayList<DataType> reachStack = new ArrayList<>();
 
     /**
-     * True when every data reached from this one through loose dependencies is loaded or failed (the one that uses it
-     * says so then): nothing still being read. With a waiter, it is told when each one that is not settles.
+     * True when every data reached from this one through loose dependencies is loaded, failed (the one that uses it
+     * says so then), no longer wanted, or leads back to the data that asks (it may wait for that data: waiting for it
+     * would never end). With register, the data is told when each one that is not settles.
      */
-    private boolean looseClosureSettled(DataType from, DataType waiter) {
+    private boolean looseClosureSettled(DataType from, DataType data, boolean register) {
         if (from.getLooseDependencies().isEmpty())
             return true;
         boolean settled = true;
@@ -74,19 +79,49 @@ class DependencyGraph {
                 if (member.walk == walk)
                     continue;
                 member.walk = walk;
-                if (!member.isLoaded() && !member.failed) {
+                if (!member.isLoaded() && !member.failed && resources.isWanted(member) && !leadsBack(member, data)) {
                     settled = false;
-                    if (waiter == null) {
+                    if (!register) {
                         stack.clear();
                         return false;
                     }
-                    if (!member.looseWaiters.contains(waiter))
-                        member.looseWaiters.add(waiter);
+                    if (!member.looseWaiters.contains(data))
+                        member.looseWaiters.add(data);
                 }
                 stack.add(member);
             }
         }
         return settled;
+    }
+
+    // True when the data is the member, or is reached from it by dependencies and loose dependencies: the member may
+    // wait for it (a module that creates the script that requires it)
+    private boolean leadsBack(DataType member, DataType data) {
+        DataType real = data.reloadOf != null ? data.reloadOf : data;
+        ++reachWalk;
+        member.reach = reachWalk;
+        reachStack.clear();
+        reachStack.add(member);
+        while (!reachStack.isEmpty()) {
+            DataType current = reachStack.remove(reachStack.size() - 1);
+            if (current == real || current == data) {
+                reachStack.clear();
+                return true;
+            }
+            push(current.getDependencies());
+            push(current.getLooseDependencies());
+        }
+        return false;
+    }
+
+    private void push(List<DataType> links) {
+        for (int i = 0; i < links.size(); ++i) {
+            DataType link = links.get(i);
+            if (link.reach != reachWalk) {
+                link.reach = reachWalk;
+                reachStack.add(link);
+            }
+        }
     }
 
     // Referenced otherwise than by loose dependencies
@@ -103,12 +138,12 @@ class DependencyGraph {
             return true;
         if (data.looseHolders.isEmpty())
             return false;
-        ++walk;
-        data.walk = walk;
-        stack.clear();
-        stack.add(data);
-        while (!stack.isEmpty()) {
-            DataType current = stack.remove(stack.size() - 1);
+        ++reachWalk;
+        data.reach = reachWalk;
+        reachStack.clear();
+        reachStack.add(data);
+        while (!reachStack.isEmpty()) {
+            DataType current = reachStack.remove(reachStack.size() - 1);
             for (DataType holder : current.looseHolders) {
                 // A reload copy holds for its data, while it is its current copy
                 DataType real = holder;
@@ -117,14 +152,14 @@ class DependencyGraph {
                         continue;
                     real = holder.reloadOf;
                 }
-                if (real.walk == walk || real.deleteWanted)
+                if (real.reach == reachWalk || real.deleteWanted)
                     continue;
-                real.walk = walk;
+                real.reach = reachWalk;
                 if (hasOwnReference(real)) {
-                    stack.clear();
+                    reachStack.clear();
                     return true;
                 }
-                stack.add(real);
+                reachStack.add(real);
             }
         }
         return false;
@@ -240,15 +275,17 @@ class DependencyGraph {
     }
 
     void waitFor(DataType data) {
-        if (!data.waitingDependencies) {
-            data.waitingDependencies = true;
-            waiting.add(data);
-        }
-
         for (DataType dependency : data.getDependencies()) {
             if (!isReady(dependency) && !dependency.waiters.contains(data))
                 dependency.waiters.add(data);
-            looseClosureSettled(dependency, data);
+            looseClosureSettled(dependency, data, true);
+        }
+
+        if (!data.waitingDependencies) {
+            data.waitingDependencies = true;
+            waiting.add(data);
+            // What waits for this one in a loose closure looks again: it may be what this one now waits for
+            wakeLooseWaiters(data);
         }
     }
 

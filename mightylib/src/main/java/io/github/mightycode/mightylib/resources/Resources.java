@@ -475,6 +475,8 @@ public final class Resources {
             data.reloadWanted = false;
             data.urgent = false;
             data.discard();
+            // Waited for as a member of a loose closure: never loaded now, what waited looks again
+            dependencies.wakeLooseWaiters(data);
 
             // The new version being read is not needed either
             DataType copy = data.reloadCopy;

@@ -525,6 +525,24 @@ class ScriptDataTest {
         assertFalse(data("mobs/spitter").isLoaded());
     }
 
+    // A module creates the script that requires it (directly, or through a third one): the script does not wait for
+    // itself among what its module creates, which would never end
+    @Test
+    void aModuleThatCreatesTheScriptRequiringItLoads() throws Exception {
+        script("pickups/drops", "return {drop = function(self) return self:spawn(\"pickups/coin\", 0, 0) end}");
+        script("pickups/coin", "local drops = require(\"pickups/drops\")\nreturn {name = \"coin\"}");
+        script("chain/a", "local b = require(\"chain/b\")\nreturn {name = \"a\"}");
+        script("chain/b", "return {make = function(self) return self:spawn(\"chain/c\", 0, 0) end}");
+        script("chain/c", "local a = require(\"chain/a\")\nreturn {name = \"c\"}");
+        startAndLoad("pickups/coin", "chain/a");
+
+        assertTrue(data("pickups/coin").isLoaded());
+        assertTrue(data("pickups/drops").isLoaded());
+        assertTrue(data("chain/a").isLoaded());
+        assertTrue(data("chain/b").isLoaded());
+        assertTrue(data("chain/c").isLoaded());
+    }
+
     // A script that creates is not run again when what it creates is reloaded, and keeps it loaded across its own
     // reload
     @Test
