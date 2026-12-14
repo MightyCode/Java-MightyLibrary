@@ -385,8 +385,8 @@ public final class SVGGeometryCache {
 
         /*
          * The rows of the gradient table of a geometry of this entry, by local index of its gradients: null when it has
-         * none, when the table was full (drawn in average colors), or for a geometry no longer held. Valid until the
-         * end of the frame even once the level is dropped.
+         * none, when the table was full (drawn in average colors), or for a geometry no longer held (a level dropped:
+         * its rows stay unchanged until the end of the frame, but are no longer found here).
          */
         public int[] gradientRows(SVGGeometry geometry) {
             for (int slot = 0; slot < count; ++slot) {

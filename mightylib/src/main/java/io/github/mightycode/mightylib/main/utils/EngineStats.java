@@ -213,13 +213,14 @@ public final class EngineStats {
         tilesDrawn += drawn;
     }
 
-    // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
+    // The rows of the SVG gradient table, its capacity and its memory
     void countSVGGradients(int rows, int capacity, long bytes) {
         svgGradientRows = rows;
         svgGradientCapacity = capacity;
         svgGradientBytes = bytes;
     }
 
+    // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
     void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
         svgBuilds += builds;
         svgNearestDraws += nearestDraws;
