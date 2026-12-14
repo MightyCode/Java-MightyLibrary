@@ -48,8 +48,8 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Makes the sources under this node of the gain tree (its descendants included) follow the pause of the time of
-     * the game ({@code GameTime.game()}): the ones playing are paused with it and played on when it resumes; a freeze
-     * changes nothing; a sound started during the pause plays. For the sounds of the world, not the music nor the
+     * the game ({@code GameTime.game()}): the ones playing are paused with it and played on when it resumes, the delay
+     * of the ones waiting for it stops meanwhile; a freeze changes nothing; a sound started during the pause plays. For the sounds of the world, not the music nor the
      * menus. Main thread.
      *
      * @return false for an unknown node

@@ -291,6 +291,9 @@ public final class OpenALSoundService implements ISoundService {
             // Already started, or released before its delay ended (never created, deleted by the loop below)
             if (info == null || sound.isReleased())
                 continue;
+            // Waiting under a node that follows the time of the game when it paused: its delay waits for its end
+            if (gameTime.holds(sound))
+                continue;
 
             info.updateTimer(seconds);
             if (!info.isTimerFinished())

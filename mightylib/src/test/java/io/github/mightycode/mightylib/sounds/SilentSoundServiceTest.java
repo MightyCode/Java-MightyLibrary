@@ -188,4 +188,32 @@ class SilentSoundServiceTest {
         service.followGameTime(false);
         assertFalse(noise.isPlaying());
     }
+
+    // A sound waiting for its delay when the game pauses starts after the pause, not during it; one waiting under a
+    // node that does not follow the game, or started during the pause, keeps its delay
+    @Test
+    void theDelayOfAWaitingSourceStopsWithThePause() {
+        SilentSoundService service = new SilentSoundService(GAIN_TREE);
+        service.setNodeFollowsGameTime("noise", true);
+        SoundSourceCreationInfo noiseInfo = under("noise");
+        noiseInfo.delay = 0.5f;
+        SoundSourceCreationInfo musicInfo = under("music");
+        musicInfo.delay = 0.5f;
+        ISoundSource noise = service.createSoundSource(noiseInfo);
+        ISoundSource music = service.createSoundSource(musicInfo);
+        service.lateUpdate(TICK);
+
+        service.followGameTime(true);
+        SoundSourceCreationInfo startedInfo = under("noise");
+        startedInfo.delay = 0.5f;
+        ISoundSource started = service.createSoundSource(startedInfo);
+        service.lateUpdate(1f);
+        assertEquals("waiting", noise.state(), "held by the pause");
+        assertTrue(music.isPlaying());
+        assertTrue(started.isPlaying(), "a sound started during the pause plays");
+
+        service.followGameTime(false);
+        service.lateUpdate(0.5f);
+        assertTrue(noise.isPlaying());
+    }
 }

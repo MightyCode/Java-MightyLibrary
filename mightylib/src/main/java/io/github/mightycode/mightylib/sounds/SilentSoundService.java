@@ -58,7 +58,7 @@ public final class SilentSoundService implements ISoundService {
         }
 
         for (SilentSoundSource source : sources) {
-            if (source.waiting == null)
+            if (source.waiting == null || gameTime.holds(source))
                 continue;
 
             source.waiting.updateTimer(seconds);
