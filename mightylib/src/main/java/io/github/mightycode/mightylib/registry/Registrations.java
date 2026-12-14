@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.entities.EntityCallback;
 import io.github.mightycode.mightylib.entities.EntityFactories;
+import io.github.mightycode.mightylib.entities.EntityMethod;
+import io.github.mightycode.mightylib.entities.EntityScriptApi;
 import io.github.mightycode.mightylib.entities.IEntityFactory;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.inputs.IInputManagerFactory;
@@ -49,6 +52,8 @@ public final class Registrations {
     final Entries<String, Class<? extends DataType>> mapResources =
             new Entries<>("Resource of the map property", name -> name);
     final Entries<String, ScriptModuleEntry> scriptModules = new Entries<>("Script module", name -> name);
+    final Entries<String, EntityMethod> entityMethods = new Entries<>("Entity method", name -> name);
+    final Entries<String, EntityCallback> entityCallbacks = new Entries<>("Entity callback", name -> name);
     // The sources of resources of each plugin, in the order of the plugins then of the calls
     private final Map<String, List<IResourceSource>> sources = new LinkedHashMap<>();
 
@@ -59,6 +64,7 @@ public final class Registrations {
     private EntityFactories entityFactorySet = EntityFactories.NONE;
     private MapResourceProperties mapResourceSet = MapResourceProperties.NONE;
     private List<HostModule> hostModules = Collections.emptyList();
+    private EntityScriptApi entityScriptApi = EntityScriptApi.NONE;
     private List<ServiceDeclaration<?>> serviceOrder = Collections.emptyList();
 
     Registrations() {}
@@ -110,6 +116,7 @@ public final class Registrations {
         for (ScriptModuleEntry module : scriptModules.values())
             modules.add(new HostModule(module.name, module.plugin, module.functions.values()));
         hostModules = Collections.unmodifiableList(modules);
+        entityScriptApi = new EntityScriptApi(entityMethods.values(), entityCallbacks.values());
 
         frozen = true;
     }
@@ -234,6 +241,14 @@ public final class Registrations {
     /** The functions of Java of every plugin for the scripts, by module, frozen; none before the freeze. */
     public List<HostModule> scriptModules() {
         return hostModules;
+    }
+
+    /**
+     * What the scripts of the entities see beyond the modules, of every plugin (methods by class, callbacks), frozen;
+     * nothing before the freeze.
+     */
+    public EntityScriptApi entityScripting() {
+        return entityScriptApi;
     }
 
     // The scenes of every plugin by name, frozen; null before the freeze

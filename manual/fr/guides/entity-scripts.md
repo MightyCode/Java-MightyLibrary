@@ -96,9 +96,11 @@ Le jeu appelle ses propres fonctions d'un script, comme une interaction du joueu
 
 [[example:LuaLevers#call]]
 
-[[api:ScriptComponent#call|call(name)]] vaut `null` quand le script ne définit pas la fonction : votre jeu peut donc
-interroger n'importe quelle entité. Une erreur dans une fonction appelée ainsi est journalisée et laisse le script
-tourner.
+[[api:ScriptComponent#function|function(name)]] vaut `null` quand le script ne définit pas la fonction : votre jeu
+peut donc interroger n'importe quelle entité. Une erreur dans une fonction appelée ainsi est journalisée et laisse le
+script tourner. Un rappel que le jeu déclare dans le registre (`registry.scripting().callback("onInteract", ...)`)
+s'appelle par [[api:ScriptComponent#call|call(name)]], qui donne `self` lui-même et ne fait aucun appel de Lua quand
+le script ne le définit pas.
 
 ## Quand un script échoue
 

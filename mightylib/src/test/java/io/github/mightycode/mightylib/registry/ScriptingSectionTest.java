@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityCallback;
+import io.github.mightycode.mightylib.entities.EntityMethod;
+import io.github.mightycode.mightylib.entities.EntityScriptApi;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
@@ -200,6 +204,73 @@ class ScriptingSectionTest {
         // Immutable: PLAY has no result
         assertTrue(PLAY.results().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> signature.arguments().clear());
+    }
+
+    static class Player extends Entity {}
+
+    @Test
+    void entityMethodsAndCallbacksOfEveryPlugin() {
+        Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> registry
+                        .scripting().entityMethod(Entity.class, "x", NOTHING, (entity, call) -> {})
+                        .docOnlyMethod(Entity.class, "send", NOTHING).docOnlyField(Entity.class, "props", "Props")
+                        .callback("init", NOTHING)),
+                List.of(plugin("game", registry -> registry.scripting()
+                        .entityMethod(Player.class, "takeStone", NOTHING, (player, call) -> {})
+                        .callback("onInteract", ScriptSignature.of("Interacts").argument("who", EScriptType.ENTITY))
+                        .replaceEntityMethod(Entity.class, "x", NOTHING, (entity, call) -> {}))));
+        EntityScriptApi api = registrations.entityScripting();
+        assertEquals(List.of("x", "send", "props", "takeStone"),
+                api.methods().stream().map(EntityMethod::name).collect(Collectors.toList()));
+        assertEquals("game", api.methods().get(0).plugin(), "replaced, in its place");
+        assertTrue(api.methods().get(1).isDocOnly());
+        assertTrue(api.methods().get(2).isField());
+        assertEquals(Player.class, api.methods().get(3).type());
+        assertTrue(api.methods().get(3).toString().endsWith("Player:takeStone()"), api.methods().get(3).toString());
+        assertEquals(List.of("init", "onInteract"),
+                api.callbacks().stream().map(EntityCallback::name).collect(Collectors.toList()));
+    }
+
+    @Test
+    void aNameIsOneMethodOrOneCallbackWhateverTheClass() {
+        IPlugin engine = plugin(Identifier.ENGINE_NAMESPACE, registry -> registry.scripting()
+                .entityMethod(Entity.class, "pull", NOTHING, (entity, call) -> {}).docOnlyMethod(Entity.class,
+                        "send", NOTHING).callback("onInteract", NOTHING));
+        IllegalStateException twice = assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("game", registry -> registry.scripting()
+                        .entityMethod(Player.class, "pull", NOTHING, (player, call) -> {})))));
+        assertTrue(twice.getMessage().contains("mightylib and game"), twice.getMessage());
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "onInteract", NOTHING,
+                        (player, call) -> {})))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("pull", NOTHING)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("onInteract", NOTHING)))));
+        // What the glue makes is not replaced
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().replaceEntityMethod(Entity.class, "send", NOTHING,
+                        (entity, call) -> {})))));
+        // A method takes no VALUE (a callback may)
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "give",
+                        ScriptSignature.of("Gives").argument("what", EScriptType.VALUE), (player, call) -> {})))));
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().module("stone").function("give",
+                        ScriptSignature.of("Gives").argument("what", EScriptType.VALUE), call -> {})))));
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "end", NOTHING, (player, call) -> {})))));
+    }
+
+    @Test
+    void sixtyFourCallbacksAtMost() {
+        IPlugin many = plugin(Identifier.ENGINE_NAMESPACE, registry -> {
+            for (int i = 0; i < ScriptingSection.MAX_CALLBACKS; ++i)
+                registry.scripting().callback("on" + i, NOTHING);
+        });
+        assertEquals(ScriptingSection.MAX_CALLBACKS, EngineRegistry.Collect(many, List.of()).entityScripting()
+                .callbacks().size());
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(many, List.of(plugin("game",
+                registry -> registry.scripting().callback("onOneMore", NOTHING)))));
     }
 
     @Test

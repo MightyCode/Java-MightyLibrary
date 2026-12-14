@@ -33,7 +33,13 @@ public enum EScriptType {
      * ({@link IHostCall#resultHandles}). A function that returns them takes one more argument, optional and last,
      * {@code out}: a table the script keeps, emptied then filled, so that a call at each tick makes no table.
      */
-    ENTITIES("entities");
+    ENTITIES("entities"),
+    /**
+     * Any value a signal carries ({@code nil}, a boolean, a number, a string or an entity): declared by the arguments
+     * of a callback and by what a glue of the engine makes itself, for the documentation; a function of Java does
+     * not take it (refused at its registration).
+     */
+    VALUE("any");
 
     private final String label;
 

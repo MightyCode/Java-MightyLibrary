@@ -108,9 +108,9 @@ class ScriptEntityValuesTest {
                         call -> {
                             ScriptComponent target = ScriptComponent.entity(call, 0)
                                     .component(ScriptComponent.class);
-                            assertTrue(target.call("poked").invoke());
+                            assertTrue(EntityScriptsTest.CallOf(target, "poked").invoke());
                         }))));
-        scripts = new EntityScripts(service, EntityScriptsTest.Glue());
+        scripts = new EntityScripts(service, EntityScriptsTest.Glue(), EntityScriptsTest.EngineApi());
         helpers = service.load("scripts/helpers.lua", HELPERS.getBytes(StandardCharsets.UTF_8));
 
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
@@ -288,12 +288,12 @@ class ScriptEntityValuesTest {
         world.update(TICK);
 
         // A callback
-        IScriptCall seen = a.component(ScriptComponent.class).call("seenInUpdate");
+        IScriptCall seen = EntityScriptsTest.CallOf(a.component(ScriptComponent.class), "seenInUpdate");
         assertTrue(seen.invoke(1), errors().toString());
         assertEquals("a", seen.string(0));
 
         // A call of the game that runs another one through Java
-        IScriptCall run = a.component(ScriptComponent.class).call("run").arg(b.component(ScriptComponent.class)
+        IScriptCall run = EntityScriptsTest.CallOf(a.component(ScriptComponent.class), "run").arg(b.component(ScriptComponent.class)
                 .self());
         assertTrue(run.invoke(3), errors().toString());
         assertEquals("a", run.string(0));

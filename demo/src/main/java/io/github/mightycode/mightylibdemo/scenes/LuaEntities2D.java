@@ -17,7 +17,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
@@ -149,10 +149,11 @@ public class LuaEntities2D extends Scene {
         Entity lever = world.find(new EntityId(MAP, object));
         if (lever == null)
             return;
-        IScriptCall call = lever.component(ScriptComponent.class).call("pull");
+        ScriptComponent script = lever.component(ScriptComponent.class);
+        IScriptFunction function = script.function("pull");
         // Null when the script is disabled
-        if (call != null)
-            call.invoke();
+        if (function != null)
+            function.call().arg(script.self()).invoke();
     }
 
     // The map as new: its states forgotten, its entities made again

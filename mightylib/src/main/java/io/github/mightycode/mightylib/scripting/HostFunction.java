@@ -12,14 +12,36 @@ public final class HostFunction {
     private final ScriptSignature signature;
     private final IHostFunction body;
     private final String plugin;
+    private final boolean method;
 
     /** @param plugin the namespace of the plugin that registered the function */
     public HostFunction(String module, String name, ScriptSignature signature, IHostFunction body, String plugin) {
+        this(module, name, signature, body, plugin, false);
+    }
+
+    private HostFunction(String module, String name, ScriptSignature signature, IHostFunction body, String plugin,
+                         boolean method) {
         this.module = Objects.requireNonNull(module, "module");
         this.name = Objects.requireNonNull(name, "name");
         this.signature = Objects.requireNonNull(signature, "signature");
         this.body = Objects.requireNonNull(body, "body");
         this.plugin = Objects.requireNonNull(plugin, "plugin");
+        this.method = method;
+    }
+
+    /**
+     * A method of the entities ({@code self:name(...)}): the script gives {@code self} first, an entity the body
+     * reads by {@link IHostCall#receiver()}; the arguments of the signature come after it, read from 0.
+     *
+     * @param plugin the namespace of the plugin that registered the method
+     */
+    public static HostFunction Method(String name, ScriptSignature signature, IHostFunction body, String plugin) {
+        return new HostFunction("self", name, signature, body, plugin, true);
+    }
+
+    /** A method of the entities ({@link #Method}), not a function of a module. */
+    public boolean isMethod() {
+        return method;
     }
 
     public String module() {
@@ -30,9 +52,9 @@ public final class HostFunction {
         return name;
     }
 
-    /** {@code module.name}, as a script writes it. */
+    /** {@code module.name}, or {@code self:name} for a method, as a script writes it. */
     public String qualifiedName() {
-        return module + "." + name;
+        return method ? "self:" + name : module + "." + name;
     }
 
     public ScriptSignature signature() {

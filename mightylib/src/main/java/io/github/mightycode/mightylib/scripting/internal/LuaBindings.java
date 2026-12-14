@@ -22,7 +22,8 @@ final class LuaBindings {
     /**
      * The source of a chunk that receives the function of Java and the helpers of the prelude (kernel.bind) and
      * returns the function the scripts call, which gives the function of Java one value per declared argument (nil
-     * for an optional one left out). Null for a function that converts nothing.
+     * for an optional one left out). Null for a function that converts nothing; never for a method of the
+     * entities, whose Lua function gives the handle of self first.
      */
     static String WrapperSource(HostFunction function) {
         List<ScriptSignature.Parameter> arguments = function.signature().arguments();
@@ -33,15 +34,18 @@ final class LuaBindings {
         boolean convertsResults = false;
         for (ScriptSignature.Parameter parameter : results)
             convertsResults |= Converted(parameter.type());
-        if (!convertsArguments && !convertsResults)
+        boolean method = function.isMethod();
+        if (!convertsArguments && !convertsResults && !method)
             return null;
 
         String quoted = "\"" + function.qualifiedName() + "\"";
         StringBuilder source = new StringBuilder(512);
         source.append("local fn, symbols, symbol, kit = ...\n");
-        source.append("local handles, entity, entity_result, out_table, entity_results = kit.handles, kit.entity, ")
-                .append("kit.entity_result, kit.out_table, kit.entity_results\n");
+        source.append("local handles, entity, entity_result, out_table, entity_results, receiver = kit.handles, ")
+                .append("kit.entity, kit.entity_result, kit.out_table, kit.entity_results, kit.receiver\n");
         source.append("return function(");
+        if (method)
+            source.append(arguments.isEmpty() ? "self" : "self, ");
         for (int index = 1; index <= arguments.size(); ++index)
             source.append(index > 1 ? ", a" : "a").append(index);
         source.append(")\n");
@@ -62,6 +66,10 @@ final class LuaBindings {
             source.append("return fn(");
         }
 
+        // The handle of self is one read of a table; a call with '.' or a table that is not an entity is refused
+        if (method)
+            source.append("handles[self] or receiver(").append(quoted).append(", self)")
+                    .append(arguments.isEmpty() ? "" : ", ");
         for (int index = 1; index <= arguments.size(); ++index) {
             ScriptSignature.Parameter parameter = arguments.get(index - 1);
             String value = "a" + index;

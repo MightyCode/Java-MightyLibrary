@@ -49,6 +49,12 @@ public interface IHostCall {
      */
     long handle(int index);
 
+    /**
+     * The handle of the entity whose method is called ({@code self}, before the arguments), for a method of the
+     * entities ({@link HostFunction#Method}); 0 for a function of a module.
+     */
+    long receiver();
+
     /** The next result, {@link EScriptType#NUMBER}. The results are given in the order of the signature. */
     void result(double value);
 

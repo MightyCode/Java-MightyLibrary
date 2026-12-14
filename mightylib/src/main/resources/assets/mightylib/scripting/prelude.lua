@@ -162,6 +162,19 @@ local function entity_arg(fname, index, pname, expected, value)
     error(format("%s: argument %d (%s): %s expected, got %s", fname, index, pname, expected, type(value)), 3)
 end
 
+-- What a method of the entities received as self, refused at the line of the script: a call with '.' (self:x()),
+-- the table of an entity that left its world, another table
+local function receiver(fname, value)
+    local removed = entity_bridge.removed
+    if type(value) ~= "table" then
+        error(format("a method of an entity is called with ':' (%s()), got %s", fname, type(value)), 3)
+    end
+    if removed ~= nil and removed(value) then
+        error("entity removed", 3)
+    end
+    error(format("%s: self is not the table of an entity", fname), 3)
+end
+
 -- The table of the entity of a handle a function of the engine returns (nil: nil)
 local function entity_result(handle)
     if handle == nil then
@@ -198,7 +211,7 @@ end
 -- What the functions written from the signatures receive besides the names
 local kit = {
     handles = entity_handles, entity = entity_arg, entity_result = entity_result, out_table = out_table,
-    entity_results = entity_results,
+    entity_results = entity_results, receiver = receiver,
 }
 
 local modules = {}
@@ -237,6 +250,16 @@ function kernel.bind(module, name, source, fn)
         fn = chunk(fn, symbols, symbol, kit)
     end
     modules[module][name] = fn
+end
+
+-- A function of the engine that is not in a module (a method of the entities): the Lua function written from its
+-- signature, around `fn`
+function kernel.wrap(name, source, fn)
+    local chunk, message = compile(source, "=" .. name, "t", {})
+    if not chunk then
+        error(message, 0)
+    end
+    return chunk(fn, symbols, symbol, kit)
 end
 
 -- The message handler of every call made by the engine: the message of the error, then the stack of the script

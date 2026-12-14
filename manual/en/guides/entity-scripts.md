@@ -88,8 +88,11 @@ The game calls its own functions of a script, such as an interaction of the play
 
 [[example:LuaLevers#call]]
 
-[[api:ScriptComponent#call|call(name)]] is `null` when the script does not define the function, so your game can ask
-any entity. An error in a function called this way is logged and leaves the script running.
+[[api:ScriptComponent#function|function(name)]] is `null` when the script does not define the function, so your game
+can ask any entity. An error in a function called this way is logged and leaves the script running. A callback the
+game declares in the registry (`registry.scripting().callback("onInteract", ...)`) is called by
+[[api:ScriptComponent#call|call(name)]], which gives `self` itself and makes no call of Lua when the script does not
+define it.
 
 ## When a script fails
 

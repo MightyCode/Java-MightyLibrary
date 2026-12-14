@@ -1,7 +1,12 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
@@ -21,6 +26,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,6 +51,36 @@ class EntityScriptsTest {
     private EntityScripts scripts;
     private IScriptRef helpers;
 
+    // What the engine declares for the scripts of the entities, then what the test adds (plugin "test")
+    static EntityScriptApi Api(Consumer<ScriptingSection> game) {
+        IPlugin engine = Plugin(Identifier.ENGINE_NAMESPACE, EngineEntityScripting::Register);
+        return EngineRegistry.Collect(engine, List.of(Plugin("test", game))).entityScripting();
+    }
+
+    static EntityScriptApi EngineApi() {
+        return Api(scripting -> {});
+    }
+
+    private static IPlugin Plugin(String namespace, Consumer<ScriptingSection> register) {
+        return new IPlugin() {
+            @Override
+            public String namespace() {
+                return namespace;
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                register.accept(registry.scripting());
+            }
+        };
+    }
+
+    // A function of the script of an entity that is not a callback, called with self first; null when undefined
+    static IScriptCall CallOf(ScriptComponent script, String name) {
+        IScriptFunction function = script.function(name);
+        return function == null ? null : function.call().arg(script.self());
+    }
+
     static byte[] Glue() {
         String path = "/assets/mightylib/" + EntityScripts.GLUE_PATH;
         try (InputStream input = EntityScripts.class.getResourceAsStream(path)) {
@@ -59,7 +95,7 @@ class EntityScriptsTest {
     void setUp() {
         Engine.current().log().addListener(listener);
         service = ScriptTestAccess.open();
-        scripts = new EntityScripts(service, Glue());
+        scripts = new EntityScripts(service, Glue(), EngineApi());
         helpers = service.load("scripts/helpers.lua", HELPERS.getBytes(StandardCharsets.UTF_8));
     }
 
@@ -190,7 +226,7 @@ class EntityScriptsTest {
 
         IScriptCall write = call("write", table).arg("x");
         assertFalse(write.invoke());
-        assertTrue(errors().get(errors().size() - 1).contains("scripts/helpers.lua:6: 'x' is a method of the engine"),
+        assertTrue(errors().get(errors().size() - 1).contains("scripts/helpers.lua:6: 'x' is a method of the entities"),
                 errors().toString());
 
         assertTrue(call("write", table).arg("hp").invoke(), "a field of the script is free");
@@ -210,7 +246,8 @@ class EntityScriptsTest {
                 + "end\nfunction Lever:onSignal(name) end\nLever.speed = 3\nreturn Lever");
         EntityScripts.Type type = scripts.type(script, "scripts/lever.lua");
         assertNull(type.failure);
-        assertEquals(EntityScripts.INIT | EntityScripts.UPDATE | EntityScripts.ON_SIGNAL, type.callbacks);
+        assertEquals((1L << scripts.callbackIndex("init")) | (1L << scripts.callbackIndex("update"))
+                | (1L << scripts.callbackIndex("onSignal")), type.callbacks);
 
         EntityWorld world = new EntityWorld();
         Entity lever = new Entity("lever");

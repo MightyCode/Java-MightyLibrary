@@ -104,6 +104,7 @@ public final class LuaScriptService implements IScriptService {
     private final int collect;
     private final int applyBudget;
     private final int glue;
+    private final int wrap;
 
     private final List<HostModule> modules;
     private final ScriptSymbols symbols = new ScriptSymbols();
@@ -247,6 +248,7 @@ public final class LuaScriptService implements IScriptService {
             collect = kernelFunction("collect");
             applyBudget = kernelFunction("budget");
             glue = kernelFunction("glue");
+            wrap = kernelFunction("wrap");
             for (HostModule module : this.modules)
                 install(created, module);
             created.setTop(0);
@@ -286,6 +288,11 @@ public final class LuaScriptService implements IScriptService {
     // The kernel is on the top of the stack: the module becomes a read-only table of the scripts, each function
     // that takes names behind the Lua function that replaces them by their integers
     private void install(Lua created, HostModule module) {
+        for (HostFunction function : module.functions()) {
+            if (function.isMethod())
+                throw new IllegalArgumentException("The module " + module.name() + " holds the method "
+                        + function.name() + ": a method of the entities is bound by bindMethod");
+        }
         created.getField(-1, "module");
         created.push(module.name());
         created.pCall(1, 0);
@@ -409,6 +416,33 @@ public final class LuaScriptService implements IScriptService {
         Objects.requireNonNull(value, "value");
         if (attachments.putIfAbsent(type, value) != null)
             throw new IllegalStateException("The script service already keeps a " + type.getSimpleName());
+    }
+
+    /**
+     * The Lua function of a method of the entities ({@link HostFunction#Method}): it converts {@code self} and the
+     * arguments as the signature says (an error at the line of the script for what does not fit) and calls the body.
+     * Placed on the tables of the entities by their glue; released by the caller.
+     *
+     * @throws IllegalArgumentException for a function that is not a method
+     */
+    public IScriptRef bindMethod(HostFunction method) {
+        Objects.requireNonNull(method, "method");
+        if (!method.isMethod())
+            throw new IllegalArgumentException(method.qualifiedName() + " is not a method of the entities");
+        checkUsable();
+        Binding binding = new Binding(method, true, true);
+
+        int call = openCall();
+        natives.luaJ_rawgeti(state, registry, wrap);
+        pushString(method.qualifiedName());
+        pushString(LuaBindings.WrapperSource(method));
+        lua.push((JFunction) caller -> hostCall(binding));
+        if (!protectedCall(call, 3, 1))
+            throw new ScriptException(lastError);
+        int reference = natives.luaL_ref(state, registry);
+        closeCall();
+        ++liveReferences;
+        return new Ref(this, reference);
     }
 
     /** The message of the last call of a script that failed, {@code null} before any. */
@@ -688,6 +722,8 @@ public final class LuaScriptService implements IScriptService {
         final boolean registered;
         // The stack index of the argument out of a result ENTITIES, 0 for none
         final int outIndex;
+        // The arguments of the signature are after self for a method: 1, else 0
+        final int offset;
 
         Binding(HostFunction function, boolean behindLua, boolean registered) {
             this.registered = registered;
@@ -701,10 +737,17 @@ public final class LuaScriptService implements IScriptService {
             resultTypes = LuaBindings.Types(results);
             optionalResults = LuaBindings.Optional(results);
             callerLevel = behindLua ? 2 : 1;
+            offset = function.isMethod() ? 1 : 0;
             int out = 0;
             for (int index = 0; index < argumentTypes.length; ++index) {
                 if (argumentTypes[index] == EScriptType.ENTITIES)
-                    out = index + 1;
+                    out = index + 1 + offset;
+                if (argumentTypes[index] == EScriptType.VALUE)
+                    throw new IllegalArgumentException(name + " takes an argument VALUE: no function of Java does");
+            }
+            for (EScriptType type : resultTypes) {
+                if (type == EScriptType.VALUE)
+                    throw new IllegalArgumentException(name + " returns a VALUE: no function of Java does");
             }
             outIndex = out;
         }
@@ -763,7 +806,7 @@ public final class LuaScriptService implements IScriptService {
     private int refusedArgument(Binding binding) {
         EScriptType[] types = binding.argumentTypes;
         for (int index = 0; index < types.length; ++index) {
-            int stackIndex = index + 1;
+            int stackIndex = index + 1 + binding.offset;
             int type;
             switch (types[index]) {
                 case NUMBER:
@@ -811,7 +854,7 @@ public final class LuaScriptService implements IScriptService {
     // The message of an argument the signature refuses: the same words as the prelude for a name
     private String refusal(Binding binding, int index) {
         ScriptSignature.Parameter parameter = binding.arguments.get(index);
-        int stackIndex = index + 1;
+        int stackIndex = index + 1 + binding.offset;
         int type = natives.lua_type(state, stackIndex);
         String got;
         if (type <= 0) {
@@ -883,7 +926,7 @@ public final class LuaScriptService implements IScriptService {
                 throw new IllegalStateException(called.name + " reads the argument " + index + " ("
                         + called.arguments.get(index).name() + ") as " + type + ": its signature declares "
                         + declared);
-            return index + 1;
+            return index + 1 + called.offset;
         }
 
         // Nil, or beyond what the script gave
@@ -893,8 +936,15 @@ public final class LuaScriptService implements IScriptService {
 
         @Override
         public boolean has(int index) {
-            checkIndex(active(), index);
-            return !isNil(index + 1);
+            Binding called = active();
+            checkIndex(called, index);
+            return !isNil(index + 1 + called.offset);
+        }
+
+        @Override
+        public long receiver() {
+            // The Lua function of the method gave the handle of self
+            return active().offset == 0 ? 0 : natives.lua_tointeger(state, 1);
         }
 
         @Override

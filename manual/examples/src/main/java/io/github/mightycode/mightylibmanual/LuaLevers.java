@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
 
 /**
  * The example of the page about entity scripts: levers and doors of a room of Tiled (assets/scripted/tiled) driven by
@@ -55,18 +56,23 @@ public final class LuaLevers {
     /** The player pulls a lever: a function of its script, called with self. */
     public static boolean pull(EntityWorld world, String lever) {
         ScriptComponent script = world.find(lever).component(ScriptComponent.class);
-        IScriptCall call = script.call("pull");
+        IScriptFunction pull = script.function("pull");
         // null when the script does not define pull, or is disabled
-        if (call == null || !call.invoke(1))
+        if (pull == null)
             return false;
-        return call.bool(0);
+        IScriptCall call = pull.call().arg(script.self());
+        return call.invoke(1) && call.bool(0);
     }
     // @end
 
     /** What the script of a door says of it. */
     public static boolean isOpen(EntityWorld world, String door) {
-        IScriptCall call = world.find(door).component(ScriptComponent.class).call("isOpen");
-        return call != null && call.invoke(1) && call.bool(0);
+        ScriptComponent script = world.find(door).component(ScriptComponent.class);
+        IScriptFunction isOpen = script.function("isOpen");
+        if (isOpen == null)
+            return false;
+        IScriptCall call = isOpen.call().arg(script.self());
+        return call.invoke(1) && call.bool(0);
     }
 
     // @start region=failure

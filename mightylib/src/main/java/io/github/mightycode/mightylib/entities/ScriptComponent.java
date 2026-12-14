@@ -125,11 +125,25 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     /**
-     * Begins the call of a function the script defines, {@code self} given as its first argument: the game adds its
-     * arguments, then invokes it ({@code script.call("onInteract").arg(player).invoke()}). An error of the script
-     * is logged without disabling it. {@code null} when the script does not define it or is disabled.
+     * Begins the call of a callback declared in the registry ({@code registry.scripting().callback}), {@code self}
+     * given as its first argument: the game adds the arguments of its signature, then invokes it
+     * ({@code script.call("onInteract").arg(player).invoke()}). An error of the script is logged without disabling
+     * it. {@code null} when the script does not define it (no call of the script language) or is disabled.
+     *
+     * @throws IllegalArgumentException for a name that is not a declared callback: another function of the script is
+     *                                  called by {@link #function}
      */
     public IScriptCall call(String name) {
+        Objects.requireNonNull(name, "name");
+        if (scripts == null)
+            return null;
+        int callback = scripts.callbackIndex(name);
+        if (callback < 0)
+            throw new IllegalArgumentException(name + " is not a declared callback (registry.scripting().callback); "
+                    + "declared: " + scripts.callbackNames() + ". Another function of the script is called by "
+                    + "function(name)");
+        if (disabled || self == null || !type.defines(callback))
+            return null;
         IScriptFunction function = function(name);
         return function == null ? null : function.call().arg(self);
     }

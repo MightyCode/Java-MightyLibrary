@@ -12,7 +12,10 @@ import io.github.mightycode.mightylib.resources.map.tiled.TiledMapReader;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -52,7 +55,10 @@ class ScriptComponentTest {
         Engine.current().log().addListener(listener);
         MainThreadTestAccess.setCurrentAsMain();
         service = ScriptTestAccess.open();
-        scripts = new EntityScripts(service, EntityScriptsTest.Glue());
+        scripts = new EntityScripts(service, EntityScriptsTest.Glue(), EntityScriptsTest.Api(scripting -> scripting
+                .callback("onPoke", ScriptSignature.of("Poked").argument("strength", EScriptType.NUMBER)
+                        .returns("felt", EScriptType.NUMBER))
+                .callback("onTap", ScriptSignature.of("Tapped"))));
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
                 .add(ResourceSources.GAME_OWNER, new FolderSource(TestFiles.path("scripted"))).build(),
                 List.of(new ScriptDataLoader(() -> service)), ResourceReaders.of(List.of()));
@@ -106,8 +112,10 @@ class ScriptComponentTest {
 
     // A function of the script of the object called with self, its result kept
     private IScriptCall invoke(int object, String function, Object... arguments) {
-        IScriptCall call = script(object).call(function);
-        assertNotNull(call, function);
+        ScriptComponent script = script(object);
+        IScriptFunction defined = script.function(function);
+        assertNotNull(defined, function);
+        IScriptCall call = defined.call().arg(script.self());
         for (Object argument : arguments) {
             if (argument instanceof String)
                 call.arg((String) argument);
@@ -205,12 +213,12 @@ class ScriptComponentTest {
         ScriptComponent absent = script(6);
         assertTrue(absent.isDisabled());
         assertEquals("no script scripts/broken/absent.lua", absent.failure());
-        assertNull(absent.call("anything"));
+        assertNull(absent.function("anything"));
 
         ScriptComponent clash = script(8);
         assertTrue(clash.isDisabled());
         assertTrue(clash.failure().startsWith("scripts/broken/clash.lua:2: the function 'send' has the name of a "
-                + "method of the engine"), clash.failure());
+                + "method of the entities"), clash.failure());
 
         ScriptComponent crash = script(7);
         assertFalse(crash.isDisabled());
@@ -279,7 +287,7 @@ class ScriptComponentTest {
         assertEquals("doorA", invoke(10, "linkName", "door").string(0));
         assertTrue(invoke(10, "linkName", "light").isNone(0), "the light made no entity");
 
-        IScriptCall write = script(10).call("writeProp");
+        IScriptCall write = EntityScriptsTest.CallOf(script(10), "writeProp");
         assertFalse(write.invoke());
         assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
                 .contains("self.props is read-only"));
@@ -325,7 +333,7 @@ class ScriptComponentTest {
         assertNull(received.get(5));
         assertEquals(1L << 40, received.get(6), "beyond an int: a Long");
 
-        IScriptCall table = script(10).call("publishTable");
+        IScriptCall table = EntityScriptsTest.CallOf(script(10), "publishTable");
         assertFalse(table.invoke());
         assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
                 .contains("scripts/test/values.lua:58: publish: a table cannot be given"));
@@ -359,7 +367,7 @@ class ScriptComponentTest {
         world.update(TICK);
         assertTrue(world.remove(door));
         world.update(TICK);
-        assertFalse(script(10).call("publishLast").invoke());
+        assertFalse(EntityScriptsTest.CallOf(script(10), "publishLast").invoke());
         assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
                 .contains("publish: entity removed"));
     }
@@ -368,11 +376,11 @@ class ScriptComponentTest {
     void theKeysOfTheEngineCannotBeReplaced() {
         world.spawnMap(map, 0, 0);
         String[] functions = {"replaceProps", "replaceSaved", "rawsetMethod", "rawsetProps"};
-        String[] expected = {"'props' is a field of the engine (self.props): it cannot be set",
-                "'saved' is a field of the engine (self.saved): it cannot be set",
+        String[] expected = {"'props' is a field of the entities (self.props): it cannot be set",
+                "'saved' is a field of the entities (self.saved): it cannot be set",
                 "'send' is kept by the engine: it cannot be set", "'props' is kept by the engine: it cannot be set"};
         for (int i = 0; i < functions.length; ++i) {
-            assertFalse(script(10).call(functions[i]).invoke(), functions[i]);
+            assertFalse(EntityScriptsTest.CallOf(script(10), functions[i]).invoke(), functions[i]);
             String last = messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1);
             assertTrue(last.contains(expected[i]), last);
         }
@@ -400,7 +408,7 @@ class ScriptComponentTest {
         assertFalse(state.has("who"), "nil removes");
         assertTrue(invoke(10, "read", "absent").isNone(0));
 
-        assertFalse(script(10).call("saveTable").invoke());
+        assertFalse(EntityScriptsTest.CallOf(script(10), "saveTable").invoke());
         assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
                 .contains("a table cannot be saved"));
     }
@@ -410,7 +418,7 @@ class ScriptComponentTest {
         Entity mover = new Entity("mover");
         mover.add(new ScriptComponent("test/values"));
         world.add(mover);
-        IScriptCall save = mover.component(ScriptComponent.class).call("save").arg("x").arg(1L);
+        IScriptCall save = EntityScriptsTest.CallOf(mover.component(ScriptComponent.class), "save").arg("x").arg(1L);
         assertFalse(save.invoke());
         assertTrue(messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1)
                 .contains("the entity has no map id"));
@@ -430,6 +438,27 @@ class ScriptComponentTest {
                 world.update(TICK);
         }, 500);
         assertTrue(world.entities().get(0).x() > 0);
+    }
+
+    @Test
+    void aCallbackOfTheGameIsCalledWhenDeclaredAndDefined() {
+        Entity poke = new Entity("poke");
+        poke.add(new ScriptComponent("test/poke"));
+        world.add(poke);
+        ScriptComponent script = poke.component(ScriptComponent.class);
+        assertTrue(messages(ELogLevel.WARNING).stream().anyMatch(message -> message.contains(
+                "scripts/test/poke.lua:8: the function 'onPokd' is not a declared callback")),
+                messages(ELogLevel.WARNING).toString());
+
+        IScriptCall call = script.call("onPoke").arg(3.0);
+        assertTrue(call.invoke(1), messages(ELogLevel.ERROR).toString());
+        assertEquals(6.0, call.number(0));
+        assertNull(script.call("onTap"), "declared, not defined: no call of Lua");
+        IllegalArgumentException undeclared = assertThrows(IllegalArgumentException.class,
+                () -> script.call("pull"));
+        assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onRemoved, onPoke, "
+                + "onTap"), undeclared.getMessage());
+        assertNotNull(script.function("onPokd"), "any function of the script by function(name)");
     }
 
     @Test
