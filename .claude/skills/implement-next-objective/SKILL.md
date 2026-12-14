@@ -31,13 +31,13 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Rien en douce : un bug existant hors sujet est noté dans `later.md` ou `futur-discussion.md` et signalé, pas corrigé ; pas de refactor non demandé (en proposer, avec autorisation, voir la mémoire « refactors sur demande »). Si une vraie question de conception apparaît en cours de route : s'arrêter et demander.
 
 ## 4. Vérifier
-- Tests : se demander si le changement touche du code couvert (liste de `CLAUDE.md`) ou couvrable (logique sans GL) ; ajouter ou compléter le test, et pour un bug un test qui le reproduit (vérifier qu'il échoue sans le correctif). `mvn -o -q test` doit être vert.
+- Tests : se demander si le changement touche du code couvert (liste de `docs/tests.md`, par Grep) ou couvrable (logique sans GL) ; ajouter ou compléter le test, et pour un bug un test qui le reproduit (vérifier qu'il échoue sans le correctif). `mvn -o -q test` doit être vert.
 - En jeu, si rendu, entrées, fenêtre, scènes ou ressources sont touchés : **un seul appel** `python tools/scenario.py "scene <Scène>" wait-loaded "?gl summary" …` sur les scènes concernées (prévenir l'utilisateur qu'une fenêtre s'ouvre) ; `leakcheck <Scène>` si des ressources GL de scène ont changé. Journal : 0 ligne de problème. Sans résultat après 20 s, considérer le jeu bloqué.
 - Noter ce qui n'a pas pu être vérifié et comment le vérifier à la main (quelle scène, quoi observer).
 
 ## 5. Docs (commit séparé sur la même branche)
 - Règle « Fin de chaque objectif » de `CLAUDE.md` : supprimer la ligne de l'objectif dans `current.md` (ou la réduire à son reste), sans « fait » ni historique (un objectif donné en texte libre et absent du fichier : rien à retirer) ; décrire le nouvel état dans `architecture.md` au présent ; relire les fichiers modifiés.
-- Si besoin : `debug-tools.md` (commande, outil, étape de `scenario.py`), `decisions.md` (décision durable), `CLAUDE.md` (liste du code couvert par les tests, conventions), `licence.md` (dépendance ou ressource).
+- Si besoin : `debug-tools.md` (commande, outil, étape de `scenario.py`), `decisions.md` (décision durable), `docs/tests.md` (liste du code couvert par les tests), `CLAUDE.md` (conventions), `licence.md` (dépendance ou ressource).
 - `current.md` devenu vide : le dire, c'est le moment de discuter du point suivant de `later.md`.
 
 ## 6. Rendre la main

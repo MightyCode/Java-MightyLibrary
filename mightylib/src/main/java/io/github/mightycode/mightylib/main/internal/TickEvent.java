@@ -7,7 +7,7 @@ import jdk.jfr.Name;
 
 /**
  * Java Flight Recorder event around an update tick.
- * Nearly free when no recording is running. See CLAUDE.md to record and read it.
+ * Nearly free when no recording is running. See docs/debug-tools.md (profiling) to record and read it.
  */
 @Name("mightylib.Tick")
 @Label("Tick")
