@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="120" viewBox="0 0 400 120">
+  <!-- Gradients of the demo: a row of the spread methods, radial gradients with a focus, transforms, transparency -->
+  <defs>
+    <!-- The middle third of each tile only: pad, reflect and repeat show beyond it -->
+    <linearGradient id="pad" x1="0.33" y1="0" x2="0.66" y2="0">
+      <stop offset="0" stop-color="#ff4d4d"/>
+      <stop offset="1" stop-color="#4d7dff"/>
+    </linearGradient>
+    <linearGradient id="reflect" href="#pad" spreadMethod="reflect"/>
+    <linearGradient id="repeat" href="#pad" spreadMethod="repeat"/>
+    <!-- Focus off the center, a focal circle (SVG 2) -->
+    <radialGradient id="focus" cx="0.5" cy="0.5" r="0.5" fx="0.3" fy="0.3" fr="0.05">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.5" stop-color="#ffd23f"/>
+      <stop offset="1" stop-color="#c2410c"/>
+    </radialGradient>
+    <!-- In user units, turned: shared by two shapes, continuous across them -->
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="60" y2="0"
+                    gradientTransform="translate(300 60) rotate(45)">
+      <stop offset="0" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+    <!-- Toward a transparent stop: no grey -->
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ff2bd6"/>
+      <stop offset="1" stop-color="#ff2bd6" stop-opacity="0"/>
+    </radialGradient>
+    <!-- On a stroke: the box of the fill -->
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#facc15"/>
+      <stop offset="1" stop-color="#16a34a"/>
+    </linearGradient>
+  </defs>
+  <rect x="5" y="5" width="70" height="50" rx="6" fill="url(#pad)"/>
+  <rect x="85" y="5" width="70" height="50" rx="6" fill="url(#reflect)"/>
+  <rect x="165" y="5" width="70" height="50" rx="6" fill="url(#repeat)"/>
+  <circle cx="275" cy="30" r="25" fill="url(#focus)"/>
+  <rect x="310" y="5" width="40" height="50" fill="url(#sky)"/>
+  <rect x="355" y="5" width="40" height="50" fill="url(#sky)"/>
+  <circle cx="40" cy="90" r="25" fill="url(#glow)"/>
+  <rect x="85" y="70" width="70" height="40" rx="8" fill="#1f2937" stroke="url(#edge)" stroke-width="6"/>
+  <!-- A group with an opacity: multiplied into its shapes -->
+  <g opacity="0.5">
+    <ellipse cx="200" cy="90" rx="35" ry="20" fill="url(#focus)"/>
+  </g>
+  <ellipse cx="290" cy="90" rx="50" ry="20" fill="url(#pad)" transform="rotate(-10 290 90)"/>
+  <rect x="350" y="70" width="40" height="40" fill="url(#glow)" stroke="url(#sky)" stroke-width="3"/>
+</svg>

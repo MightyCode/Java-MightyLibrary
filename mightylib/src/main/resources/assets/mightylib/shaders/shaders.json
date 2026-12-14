@@ -105,16 +105,18 @@
 		"svg2D": {
 			"files": [
 				"2D/svg/svg2DV.glsl",
-				"2D/shape/stroke2DF.glsl"
+				"2D/svg/svg2DF.glsl"
 			],
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
 			"tags" : ["2D"],
 			"batch": "svg2DBatch"
 		},
 		"svg2DBatch": {
 			"files": [
 				"2D/svg/svg2DV.glsl",
-				"2D/shape/stroke2DF.glsl"
+				"2D/svg/svg2DF.glsl"
 			],
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
 			"tags" : ["2D", "batch2D"]
 		},
 		"texture2D": {

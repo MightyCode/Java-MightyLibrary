@@ -51,7 +51,12 @@ public final class SVGGeometryBuilder {
     private SVGGeometry.Element[] elements = new SVGGeometry.Element[16];
     private int elementCount;
     private final float[] box = new float[4];
+    private final float[] fillBox = new float[4];
     private float pixelMargin;
+    // The gradients painted: a ramp and parameters each (SVGGradientMath)
+    private byte[] ramps = new byte[SVGGradientMath.RAMP_BYTES * 4];
+    private float[] gradientParams = new float[SVGGradientMath.PARAM_FLOATS * 4];
+    private int gradientCount;
 
     private static final Matrix3x2fc IDENTITY = new Matrix3x2f();
 
@@ -62,6 +67,7 @@ public final class SVGGeometryBuilder {
     // The paint being resolved
     private ESVGPaintType paintType;
     private int paintColor;
+    private SVGGradient paintGradient;
     // Scales of the transformation of the shape being built: largest and smallest singular values
     private float largestScale, smallestScale;
 
@@ -74,7 +80,7 @@ public final class SVGGeometryBuilder {
             throw new IllegalArgumentException("The document of an SVG geometry can't be null");
         this.level = level;
         this.name = name;
-        vertexCount = extraCount = indexCount = partCount = elementCount = 0;
+        vertexCount = extraCount = indexCount = partCount = elementCount = gradientCount = 0;
         box[0] = box[1] = Float.POSITIVE_INFINITY;
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
@@ -84,7 +90,9 @@ public final class SVGGeometryBuilder {
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
-                Arrays.copyOf(elements, elementCount), box.clone(), pixelMargin);
+                Arrays.copyOf(elements, elementCount), box.clone(), pixelMargin,
+                Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
+                Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
         return geometry;
@@ -113,9 +121,11 @@ public final class SVGGeometryBuilder {
         resolvePaint(style.fill(), style);
         ESVGPaintType fillType = paintType;
         int fillColor = paintColor;
+        SVGGradient fillGradient = paintGradient;
         resolvePaint(style.strokeWidth() > 0f ? style.stroke() : SVGPaint.NONE, style);
         ESVGPaintType strokeType = paintType;
         int strokeColor = paintColor;
+        SVGGradient strokeGradient = paintGradient;
         if (fillType == ESVGPaintType.NONE && strokeType == ESVGPaintType.NONE)
             return;
 
@@ -128,11 +138,28 @@ public final class SVGGeometryBuilder {
         if (lines.subpathCount() == 0)
             return;
 
+        // A gradient is placed on the box of the fill, for the stroke too; ignored on a box of no size in its units
+        int fillGradientIndex = -1, strokeGradientIndex = -1;
+        if (fillType == ESVGPaintType.GRADIENT || strokeType == ESVGPaintType.GRADIENT)
+            measureFillBox();
+        if (fillType == ESVGPaintType.GRADIENT) {
+            fillGradientIndex = addGradient(fillGradient);
+            if (fillGradientIndex < 0)
+                fillType = ESVGPaintType.NONE;
+        }
+        if (strokeType == ESVGPaintType.GRADIENT) {
+            strokeGradientIndex = addGradient(strokeGradient);
+            if (strokeGradientIndex < 0)
+                strokeType = ESVGPaintType.NONE;
+        }
+        if (fillType == ESVGPaintType.NONE && strokeType == ESVGPaintType.NONE)
+            return;
+
         int element = elementCount;
         ensureElements(element + 1);
         elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
-                style.fillOpacity() * opacity, strokeType, strokeColor, style.strokeOpacity() * opacity,
-                style.strokeWidth(), style.nonScalingStroke());
+                fillGradientIndex, style.fillOpacity() * opacity, strokeType, strokeColor, strokeGradientIndex,
+                style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke());
         ++elementCount;
 
         if (style.strokeBeforeFill()) {
@@ -203,6 +230,31 @@ public final class SVGGeometryBuilder {
             extendBox(firstVertex, transform, longestExtrusion * halfWidth * largestScale);
             pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
         }
+    }
+
+    // The box of the flattened path, in the space of the shape (its fill: no stroke)
+    private void measureFillBox() {
+        fillBox[0] = fillBox[1] = Float.POSITIVE_INFINITY;
+        fillBox[2] = fillBox[3] = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < lines.pointCount(); ++i) {
+            fillBox[0] = Math.min(fillBox[0], lines.x(i));
+            fillBox[1] = Math.min(fillBox[1], lines.y(i));
+            fillBox[2] = Math.max(fillBox[2], lines.x(i));
+            fillBox[3] = Math.max(fillBox[3], lines.y(i));
+        }
+    }
+
+    // Adds the ramp and the parameters of a gradient painted on the fill box; its index, -1 when the paint is ignored
+    private int addGradient(SVGGradient gradient) {
+        if ((gradientCount + 1) * SVGGradientMath.RAMP_BYTES > ramps.length) {
+            ramps = Arrays.copyOf(ramps, ramps.length * 2);
+            gradientParams = Arrays.copyOf(gradientParams, gradientParams.length * 2);
+        }
+        if (!SVGGradientMath.Params(gradient, fillBox[0], fillBox[1], fillBox[2], fillBox[3], gradientParams,
+                gradientCount * SVGGradientMath.PARAM_FLOATS))
+            return -1;
+        SVGGradientMath.Ramp(gradient, ramps, gradientCount * SVGGradientMath.RAMP_BYTES);
+        return gradientCount++;
     }
 
     // Copies the vertices and the indices of the stroke builder; returns its first extra vertex
@@ -286,10 +338,11 @@ public final class SVGGeometryBuilder {
     }
 
     /*
-     * The type and color to draw for a paint: NONE, COLOR (a gradient gives its average color, until gradients are
-     * drawn) or CURRENT_COLOR (with the color property as its default)
+     * The type and color to draw for a paint: NONE, COLOR, CURRENT_COLOR (with the color property as its default) or
+     * GRADIENT (with its average color, drawn when the gradient table is full)
      */
     private void resolvePaint(SVGPaint paint, SVGStyle style) {
+        paintGradient = null;
         switch (paint.type()) {
             case COLOR:
                 paintType = ESVGPaintType.COLOR;
@@ -301,8 +354,9 @@ public final class SVGGeometryBuilder {
                 break;
             case GRADIENT:
                 if (paint.gradient() != null) {
-                    paintType = ESVGPaintType.COLOR;
+                    paintType = ESVGPaintType.GRADIENT;
                     paintColor = AverageColor(paint.gradient());
+                    paintGradient = paint.gradient();
                 } else {
                     resolvePaint(paint.fallback() == null ? SVGPaint.NONE : paint.fallback(), style);
                 }
@@ -331,7 +385,8 @@ public final class SVGGeometryBuilder {
 
     /*
      * The average color of a gradient over its offsets 0 to 1 (0xRRGGBBAA): the first and last stops extended to the
-     * ends, colors and opacities interpolated linearly between the stops, the colors weighted by their opacity
+     * ends, colors premultiplied by their opacity interpolated linearly between the stops (as its ramp,
+     * SVGGradientMath.Ramp)
      */
     public static int AverageColor(SVGGradient gradient) {
         int count = gradient.stopCount();
@@ -350,9 +405,9 @@ public final class SVGGeometryBuilder {
             int c0 = gradient.stopColor(from), c1 = gradient.stopColor(to);
             double a0 = Channel(c0, 0) * gradient.stopOpacity(from), a1 = Channel(c1, 0) * gradient.stopOpacity(to);
             alpha += length * (a0 + a1) / 2;
-            red += length * WeightedAverage(Channel(c0, 24), a0, Channel(c1, 24), a1);
-            green += length * WeightedAverage(Channel(c0, 16), a0, Channel(c1, 16), a1);
-            blue += length * WeightedAverage(Channel(c0, 8), a0, Channel(c1, 8), a1);
+            red += length * (Channel(c0, 24) * a0 + Channel(c1, 24) * a1) / 2;
+            green += length * (Channel(c0, 16) * a0 + Channel(c1, 16) * a1) / 2;
+            blue += length * (Channel(c0, 8) * a0 + Channel(c1, 8) * a1) / 2;
             plainRed += length * (Channel(c0, 24) + Channel(c1, 24)) / 2;
             plainGreen += length * (Channel(c0, 16) + Channel(c1, 16)) / 2;
             plainBlue += length * (Channel(c0, 8) + Channel(c1, 8)) / 2;
@@ -367,11 +422,6 @@ public final class SVGGeometryBuilder {
             blue = plainBlue;
         }
         return Pack(red, green, blue, alpha);
-    }
-
-    // The integral over [0, 1] of the color times the alpha, both linear from (c0, a0) to (c1, a1)
-    private static double WeightedAverage(double c0, double a0, double c1, double a1) {
-        return (2 * c0 * a0 + c0 * a1 + c1 * a0 + 2 * c1 * a1) / 6;
     }
 
     private static double Channel(int rgba, int shift) {

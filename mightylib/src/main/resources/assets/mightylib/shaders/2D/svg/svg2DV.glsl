@@ -1,7 +1,8 @@
 // SVG files (SVGRenderer), drawn alone (a mesh with these attributes) and by the 2D batch (BatchFormats.SVG): the
 // vertices of the fills, their fringes and the strokes of every shape of a file, each in the space of its shape, with
 // the model of its shape (the renderer, the viewport of the file and the transformations of the file) and its color;
-// placed by utils/stroke2DVertex.glsl like the geometric shapes, a pixel measured in the space of the shape
+// placed by utils/stroke2DVertex.glsl like the geometric shapes, a pixel measured in the space of the shape (shapeLocal,
+// where svg2DF.glsl reads a gradient)
 #define SHAPE_BATCH
 
 layout (location = 0) in vec2 aBase;
@@ -16,6 +17,10 @@ layout (location = 5) in vec3 aModel1;
 layout (location = 6) in int aColor;
 // Stroke width, anti-aliasing (0 or 1)
 layout (location = 7) in vec2 aStroke;
+// The row of the gradient table + 1, 0 for a plain color
+layout (location = 8) in int aGradient;
+
+flat out int svgGradient;
 
 #include "utils/stroke2DVertex.glsl"
 
@@ -38,6 +43,8 @@ void main() {
     shapeTexturePosition = vec4(0.0, 1.0, 0.0, 1.0);
     shapeParams0 = vec4(0.0, 0.0, 1.0, 1.0);
     shapeParams1 = vec4(0.0);
+
+    svgGradient = aGradient;
 
     strokeVertexWith(aBase, aExtrusion, aCoverage, vec2(aPaint.x, 0.0), shapeWorldPerPixel(projection * view * model));
 }

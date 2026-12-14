@@ -151,16 +151,68 @@ class SVGGeometryTest {
                 + "<stop offset='0.75' stop-color='#000000'/></radialGradient></defs>"
                 + "<rect width='10' height='10' fill='url(#g)' stroke='url(#fading)'/>");
         assertEquals(0x800080FF, SVGGeometryBuilder.AverageColor(document.gradient("g")));
-        // Alpha from 1 to 0: half on average, the red weighted twice as much as the blue
-        assertEquals(0xAA005580, SVGGeometryBuilder.AverageColor(document.gradient("fading")));
+        // Alpha from 1 to 0: half on average; premultiplied, the transparent blue adds nothing
+        assertEquals(0xFF000080, SVGGeometryBuilder.AverageColor(document.gradient("fading")));
         assertEquals(0x00FF00FF, SVGGeometryBuilder.AverageColor(document.gradient("one")));
         // The first and the last stops extended to the ends
         assertEquals(0x808080FF, SVGGeometryBuilder.AverageColor(document.gradient("inside")));
 
         SVGGeometry geometry = builder.build(document, 0, "test");
-        assertEquals(ESVGPaintType.COLOR, geometry.element(0).fillType());
+        assertEquals(ESVGPaintType.GRADIENT, geometry.element(0).fillType());
         assertEquals(0x800080FF, geometry.element(0).fillColor());
-        assertEquals(0xAA005580, geometry.element(0).strokeColor());
+        assertEquals(0xFF000080, geometry.element(0).strokeColor());
+    }
+
+    @Test
+    void eachGradientPaintedHasItsRampAndParameters() {
+        String defs = "<defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>";
+        SVGGeometry geometry = build(defs + "<rect x='0' y='0' width='10' height='10' fill='url(#g)' "
+                + "stroke='url(#g)'/><rect x='20' y='0' width='40' height='10' fill='url(#g)'/>"
+                + "<rect x='0' y='20' width='10' height='10' fill='red'/>", 0);
+        assertEquals(3, geometry.gradientCount());
+        assertEquals(3 * SVGGradientMath.RAMP_BYTES, geometry.gradientRamps().length);
+        assertEquals(3 * SVGGradientMath.PARAM_FLOATS, geometry.gradientParams().length);
+        assertEquals(0, geometry.element(0).gradient(KIND_FILL));
+        assertEquals(0, geometry.element(0).gradient(KIND_FRINGE));
+        assertEquals(1, geometry.element(0).gradient(KIND_STROKE));
+        assertEquals(2, geometry.element(1).gradient(KIND_FILL));
+        assertEquals(-1, geometry.element(1).gradient(KIND_STROKE));
+        assertEquals(-1, geometry.element(2).gradient(KIND_FILL));
+        assertEquals(ESVGPaintType.COLOR, geometry.element(2).fillType());
+
+        // The stroke on the box of the fill; the second rectangle on its own box
+        float[] params = geometry.gradientParams();
+        int second = 2 * SVGGradientMath.PARAM_FLOATS;
+        assertEquals(0.5f, SVGGradientMath.T(params, 0, 5, 3), EPSILON);
+        assertEquals(0.5f, SVGGradientMath.T(params, SVGGradientMath.PARAM_FLOATS, 5, 3), EPSILON);
+        assertEquals(0.5f, SVGGradientMath.T(params, second, 40, 3), EPSILON);
+        assertEquals(0.25f, SVGGradientMath.T(params, second, 30, 3), EPSILON);
+        assertEquals(0xFF, geometry.gradientRamps()[0] & 0xFF);
+
+        // The ramps and parameters counted in the bytes
+        SVGGeometry plain = build(defs.replace("url(#g)", "red") + "<rect x='0' y='0' width='10' height='10' "
+                + "fill='red' stroke='red'/><rect x='20' y='0' width='40' height='10' fill='red'/>"
+                + "<rect x='0' y='20' width='10' height='10' fill='red'/>", 0);
+        assertEquals(0, plain.gradientCount());
+        assertEquals(3L * (SVGGradientMath.RAMP_BYTES + 4 * SVGGradientMath.PARAM_FLOATS),
+                geometry.bytes() - plain.bytes());
+    }
+
+    @Test
+    void objectBoundingBoxGradientOnABoxOfNoSizeIsIgnored() {
+        String defs = "<defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient>"
+                + "<linearGradient id='u' gradientUnits='userSpaceOnUse' x2='10'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>";
+        // A horizontal line: its box has no height, its stroke in objectBoundingBox paints nothing
+        SVGGeometry ignored = build(defs + "<line x1='0' y1='5' x2='10' y2='5' fill='none' stroke='url(#g)'/>", 0);
+        assertEquals(0, ignored.elementCount());
+        assertEquals(0, ignored.gradientCount());
+        SVGGeometry user = build(defs + "<line x1='0' y1='5' x2='10' y2='5' fill='none' stroke='url(#u)'/>", 0);
+        assertEquals(1, user.elementCount());
+        assertEquals(1, user.gradientCount());
+        assertEquals(0, user.element(0).gradient(KIND_STROKE));
     }
 
     @Test

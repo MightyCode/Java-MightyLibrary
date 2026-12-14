@@ -8,7 +8,8 @@ import org.joml.Matrix3x2fc;
 
 /*
  * The geometry of a whole SVG document at one level of detail, for utils/stroke2DVertex.glsl: immutable once built
- * (SVGGeometryBuilder), without GL, read by any thread, shared by every renderer of the document at that level.
+ * (SVGGeometryBuilder), without GL, read by any thread, shared by every renderer of the document at that level; only
+ * its gradient ramps are given up once copied into the gradient table.
  *
  * Each drawn shape (an Element: its transformation from its own space to the user units of the root, its paints and
  * opacities, its stroke width) gives up to three parts, in drawing order: its fill (triangles fully covered), the
@@ -16,6 +17,11 @@ import org.joml.Matrix3x2fc;
  * the space of its shape (bases), with, for a fringe or a stroke, their extrusions and coverage (4 floats each, as
  * StrokeGeometry packs them); the indices of a part start at 0 on its first vertex. The colors are not in the vertices:
  * they are read from the elements when a renderer writes them, so a tint or an opacity costs no new geometry.
+ *
+ * Each gradient painted (a gradient on the fill or the stroke of an element: objectBoundingBox depends on the box of
+ * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
+ * row once the geometry is published, and the ramps are then dropped from here (releaseGradientRamps: the table
+ * keeps the only copy).
  */
 public final class SVGGeometry {
     // strokeKind of utils/stroke2DVertex.glsl
@@ -48,10 +54,14 @@ public final class SVGGeometry {
     private final Element[] elements;
     private final float[] box;
     private final float pixelMargin;
-    private final long bytes;
+    // Main thread only once published (releaseGradientRamps)
+    private byte[] gradientRamps;
+    private final float[] gradientParams;
+    private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
-                int[] parts, Element[] elements, float[] box, float pixelMargin) {
+                int[] parts, Element[] elements, float[] box, float pixelMargin, byte[] gradientRamps,
+                float[] gradientParams) {
         this.document = document;
         this.level = level;
         this.bases = bases;
@@ -62,8 +72,11 @@ public final class SVGGeometry {
         this.elements = elements;
         this.box = box;
         this.pixelMargin = pixelMargin;
+        this.gradientRamps = gradientRamps;
+        this.gradientParams = gradientParams;
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
-                + parts.length + box.length) + 8L * elements.length + ELEMENT_BYTES * elements.length;
+                + parts.length + box.length + gradientParams.length) + gradientRamps.length
+                + 8L * elements.length + ELEMENT_BYTES * elements.length;
     }
 
     public SVGDocument document() {
@@ -156,6 +169,29 @@ public final class SVGGeometry {
         return pixelMargin;
     }
 
+    // The number of gradients painted
+    public int gradientCount() {
+        return gradientParams.length / SVGGradientMath.PARAM_FLOATS;
+    }
+
+    // SVGGradientMath.RAMP_BYTES bytes by gradient, in the order of their local index (never written); empty once
+    // released
+    public byte[] gradientRamps() {
+        return gradientRamps;
+    }
+
+    // The ramps copied into the gradient table: dropped from here and from bytes(). Main thread, before the cache
+    // counts the geometry
+    void releaseGradientRamps() {
+        bytes -= gradientRamps.length;
+        gradientRamps = new byte[0];
+    }
+
+    // SVGGradientMath.PARAM_FLOATS floats by gradient, in the order of their local index (never written)
+    public float[] gradientParams() {
+        return gradientParams;
+    }
+
     /* An estimate of the memory held: the arrays, the elements */
     public long bytes() {
         return bytes;
@@ -164,13 +200,13 @@ public final class SVGGeometry {
     @Override
     public String toString() {
         return "SVGGeometry(level " + level + ", " + elements.length + " elements, " + vertexCount() + " vertices, "
-                + indices.length / 3 + " triangles, " + bytes + " bytes)";
+                + indices.length / 3 + " triangles, " + gradientCount() + " gradients, " + bytes + " bytes)";
     }
 
     /*
      * A drawn shape: its transformation into the user units of the root (those of its groups and its own), its paints
-     * (a color, the average color of a gradient, or the current color, given by the renderer or else the color
-     * property of the shape) and their opacities (fill-opacity or stroke-opacity times the opacity of the shape and of
+     * (a color, a gradient with its local index and its average color, or the current color, given by the renderer or
+     * else the color property of the shape) and their opacities (fill-opacity or stroke-opacity times the opacity of the shape and of
      * each of its groups: a group with an opacity is not drawn apart, its opacity is multiplied into each shape)
      */
     public static final class Element {
@@ -178,23 +214,27 @@ public final class SVGGeometry {
         private final Matrix3x2f transform;
         private final ESVGPaintType fillType;
         private final int fillColor;
+        private final int fillGradient;
         private final float fillOpacity;
         private final ESVGPaintType strokeType;
         private final int strokeColor;
+        private final int strokeGradient;
         private final float strokeOpacity;
         private final float strokeWidth;
         private final boolean nonScalingStroke;
 
-        Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, float fillOpacity,
-                ESVGPaintType strokeType, int strokeColor, float strokeOpacity, float strokeWidth,
-                boolean nonScalingStroke) {
+        Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, int fillGradient,
+                float fillOpacity, ESVGPaintType strokeType, int strokeColor, int strokeGradient, float strokeOpacity,
+                float strokeWidth, boolean nonScalingStroke) {
             this.shape = shape;
             this.transform = transform;
             this.fillType = fillType;
             this.fillColor = fillColor;
+            this.fillGradient = fillGradient;
             this.fillOpacity = fillOpacity;
             this.strokeType = strokeType;
             this.strokeColor = strokeColor;
+            this.strokeGradient = strokeGradient;
             this.strokeOpacity = strokeOpacity;
             this.strokeWidth = strokeWidth;
             this.nonScalingStroke = nonScalingStroke;
@@ -209,12 +249,12 @@ public final class SVGGeometry {
             return transform;
         }
 
-        // NONE, COLOR (a gradient is its average color) or CURRENT_COLOR
+        // NONE, COLOR, CURRENT_COLOR or GRADIENT
         public ESVGPaintType fillType() {
             return fillType;
         }
 
-        // 0xRRGGBBAA: the color, the average of the gradient, or the color property for CURRENT_COLOR
+        // 0xRRGGBBAA: the color, the average of a gradient, or the color property for CURRENT_COLOR
         public int fillColor() {
             return fillColor;
         }
@@ -251,6 +291,11 @@ public final class SVGGeometry {
 
         public int color(int kind) {
             return kind == KIND_STROKE ? strokeColor : fillColor;
+        }
+
+        // The local index of the gradient of the fill (fringe included) or of the stroke, -1 without
+        public int gradient(int kind) {
+            return kind == KIND_STROKE ? strokeGradient : fillGradient;
         }
 
         public float opacity(int kind) {

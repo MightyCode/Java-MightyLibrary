@@ -22,6 +22,8 @@ public class ShaderData extends DataType {
     private final Map<String, String> defines;
     // Margin of the view culling of its 2D draws in world units ("cullMargin" of its entry), NaN when invalid
     private final float cullMargin;
+    // The texture unit of each sampler uniform ("samplers" of its entry), sorted, immutable: set once linked
+    private final Map<String, Integer> samplers;
 
     // Files watched for hot reload: replaced in full, read by the watcher thread
     private volatile List<String> sourcePaths;
@@ -43,8 +45,18 @@ public class ShaderData extends DataType {
     // cullMargin: of its entry (IShaderService.cullMargin), NaN when invalid (the loader makes the shader fail)
     public ShaderData(String name, boolean shader2D, Map<String, String> defines, float cullMargin,
                       String ... paths) {
+        this(name, shader2D, defines, cullMargin, Collections.emptyMap(), paths);
+    }
+
+    /**
+     * samplers: the texture unit read by each sampler uniform of the program, set once when it is linked (a sampler
+     * that is not active is ignored), so that its materials need no value for it.
+     */
+    public ShaderData(String name, boolean shader2D, Map<String, String> defines, float cullMargin,
+                      Map<String, Integer> samplers, String ... paths) {
         super(TYPE_SET_UP.THREAD_CONTEXT, name);
         this.cullMargin = cullMargin;
+        this.samplers = Collections.unmodifiableSortedMap(new TreeMap<>(samplers));
         this.paths = paths.clone();
         this.shader2D = shader2D;
         this.defines = Collections.unmodifiableSortedMap(new TreeMap<>(defines));
@@ -54,6 +66,11 @@ public class ShaderData extends DataType {
     // The defines of its entry, sorted by name
     public Map<String, String> getDefines() {
         return defines;
+    }
+
+    /** The texture unit of each sampler uniform set when the program is linked, sorted by name. */
+    public Map<String, Integer> getSamplers() {
+        return samplers;
     }
 
     // Margin of the view culling of its 2D draws in world units, NaN when its entry has an invalid one
@@ -150,7 +167,7 @@ public class ShaderData extends DataType {
         if (getClass() != ShaderData.class || !validPaths())
             return null;
 
-        return new ShaderData(getDataName(), shader2D, defines, cullMargin, paths);
+        return new ShaderData(getDataName(), shader2D, defines, cullMargin, samplers, paths);
     }
 
     @Override

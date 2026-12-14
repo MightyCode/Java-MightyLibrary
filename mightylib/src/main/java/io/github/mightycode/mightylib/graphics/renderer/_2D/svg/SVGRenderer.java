@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -47,9 +48,10 @@ import java.util.Arrays;
  * ({@link PathDetail}: a new level at each factor 2 of the zoom or of the size), and shared by every renderer of the
  * file at that level. Until its first level is built nothing is drawn ({@link #isReady()}); while a new level builds,
  * the nearest level built is drawn. Colors: {@code currentColor} of the file is the color of
- * {@link #setCurrentColor} (the {@code color} property of the file by default); a gradient is drawn as its average
- * color; the opacity of a group is multiplied into each of its shapes (exact without overlap; where its shapes
- * overlap, they blend twice). Clip paths, texts, images, markers, filters and masks are not drawn (reported by the
+ * {@link #setCurrentColor} (the {@code color} property of the file by default, never applied to a gradient); linear
+ * and radial gradients are computed per pixel, their colors interpolated on the sRGB values premultiplied by their
+ * opacity (in their average color when the gradient table of the engine is full); the opacity of a group is
+ * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). Clip paths, texts, images, markers, filters and masks are not drawn (reported by the
  * WARNING of the file).
  */
 public final class SVGRenderer extends Renderer {
@@ -78,6 +80,10 @@ public final class SVGRenderer extends Renderer {
     private final Matrix3x2f inner = new Matrix3x2f();
     private final Matrix4f worldToClip = new Matrix4f();
     private float[] rows = new float[6 * 16];
+    // The rows of the gradient table of the gradients of the geometry, null without gradients or when it was full
+    private int[] gradientRows;
+    // The two textures of the gradient table are on the units of the material
+    private boolean gradientTableBound;
 
     // Drawn alone: a mesh of its own made at its first draw, sent again when what it shows changes
     private Mesh mesh;
@@ -91,7 +97,7 @@ public final class SVGRenderer extends Renderer {
     private float meshOpacity;
     private boolean meshAntialiasing;
     private float[] meshBases, meshExtrusions, meshCoverages, meshPaints, meshModel0, meshModel1, meshStrokes;
-    private int[] meshColors, meshIndices;
+    private int[] meshColors, meshGradients, meshIndices;
 
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
@@ -319,6 +325,8 @@ public final class SVGRenderer extends Renderer {
         geometry = current.draw(askedLevel);
         if (geometry == null || geometry.isEmpty())
             return;
+        gradientRows = current.gradientRows(geometry);
+        useGradientTable();
         computeRows();
         super.display();
     }
@@ -373,6 +381,29 @@ public final class SVGRenderer extends Renderer {
         }
     }
 
+    /*
+     * The textures of the gradient table on the units of the material (once, for every file: with or without
+     * gradients, the files of a state share a series), its rows sent when they changed
+     */
+    private void useGradientTable() {
+        if (gradientTableBound && gradientRows == null)
+            return;
+        SVGGradientTable table = SVGGradientTable.of(Views.engine().glResources());
+        if (!gradientTableBound) {
+            material().setTextureChannel(table.ramps(), SVGGradientTable.RAMP_UNIT);
+            material().setTextureChannel(table.params(), SVGGradientTable.PARAMS_UNIT);
+            gradientTableBound = true;
+        }
+        if (gradientRows != null)
+            table.sync(cache.gradientRows());
+    }
+
+    // aGradient of a part: the row of its gradient + 1, 0 for a plain color (or a gradient without row)
+    private int gradientOf(SVGGeometry.Element shape, int kind) {
+        int gradient = shape.gradient(kind);
+        return gradient >= 0 && gradientRows != null ? gradientRows[gradient] + 1 : 0;
+    }
+
     // ---- 2D batch ----
 
     /**
@@ -408,7 +439,8 @@ public final class SVGRenderer extends Renderer {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
-            int color = color(shape, kind);
+            int gradient = gradientOf(shape, kind);
+            int color = color(shape, kind, gradient);
             // Nothing covered: not written (drawn alone, its fragments are all discarded)
             if ((color & 0xFF) == 0)
                 continue;
@@ -434,6 +466,7 @@ public final class SVGRenderer extends Renderer {
                 batch.put(rows[row + 3], rows[row + 4], rows[row + 5]);
                 batch.putInt(color);
                 batch.put(width, antialiased);
+                batch.putInt(gradient);
             }
             int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
             int indexCount = geometry.part(part, SVGGeometry.PART_INDEX_COUNT);
@@ -444,11 +477,13 @@ public final class SVGRenderer extends Renderer {
     }
 
     /*
-     * The color of a part (0xRRGGBBAA): its paint (the color of this renderer for currentColor when given), its alpha
-     * multiplied by the opacities of the file and of this renderer
+     * The color of a part (0xRRGGBBAA): its paint (the color of this renderer for currentColor when given; white for a
+     * gradient drawn by its row, the shader multiplies its ramp by it; else its average color), its alpha multiplied
+     * by the opacities of the file and of this renderer
      */
-    private int color(SVGGeometry.Element shape, int kind) {
-        int rgba = shape.type(kind) == ESVGPaintType.CURRENT_COLOR && currentColorSet ? currentColor
+    private int color(SVGGeometry.Element shape, int kind, int gradient) {
+        int rgba = gradient > 0 ? 0xFFFFFFFF
+                : shape.type(kind) == ESVGPaintType.CURRENT_COLOR && currentColorSet ? currentColor
                 : shape.color(kind);
         float alpha = (rgba & 0xFF) / 255f * shape.opacity(kind) * opacity;
         return (rgba & 0xFFFFFF00) | Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
@@ -521,7 +556,7 @@ public final class SVGRenderer extends Renderer {
     private void createMesh() {
         mesh = new Mesh(true);
         mesh.retain();
-        vbos = new int[8];
+        vbos = new int[9];
         vbos[0] = mesh.addVboFloat(0, new float[0], 2, Mesh.DYNAMIC_STORE);
         vbos[1] = mesh.addVboFloat(1, new float[0], 4, Mesh.DYNAMIC_STORE);
         vbos[2] = mesh.addVboFloat(2, new float[0], 4, Mesh.DYNAMIC_STORE);
@@ -530,6 +565,7 @@ public final class SVGRenderer extends Renderer {
         vbos[5] = mesh.addVboFloat(5, new float[0], 3, Mesh.DYNAMIC_STORE);
         vbos[6] = mesh.addVboInt(6, new int[0], 1, Mesh.DYNAMIC_STORE);
         vbos[7] = mesh.addVboFloat(7, new float[0], 2, Mesh.DYNAMIC_STORE);
+        vbos[8] = mesh.addVboInt(8, new int[0], 1, Mesh.DYNAMIC_STORE);
         mesh.setEboStorage(Mesh.DYNAMIC_STORE);
     }
 
@@ -548,6 +584,7 @@ public final class SVGRenderer extends Renderer {
             meshModel1 = new float[count * 3];
             meshStrokes = new float[count * 2];
             meshColors = new int[count];
+            meshGradients = new int[count];
         }
         if (meshIndices == null || meshIndices.length != geometry.indexCount())
             meshIndices = new int[geometry.indexCount()];
@@ -561,7 +598,8 @@ public final class SVGRenderer extends Renderer {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
-            int color = color(shape, kind);
+            int gradient = gradientOf(shape, kind);
+            int color = color(shape, kind, gradient);
             float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
             float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
             int row = element * 6;
@@ -579,6 +617,8 @@ public final class SVGRenderer extends Renderer {
                     }
                     meshPaints[v * 2] = kind;
                     meshPaints[v * 2 + 1] = unit;
+                    // Its rows stay those of the geometry while it is held
+                    meshGradients[v] = gradient;
                 }
                 meshModel0[v * 3] = rows[row];
                 meshModel0[v * 3 + 1] = rows[row + 1];
@@ -603,6 +643,7 @@ public final class SVGRenderer extends Renderer {
             mesh.updateVbo(meshExtrusions, vbos[1]);
             mesh.updateVbo(meshCoverages, vbos[2]);
             mesh.updateVbo(meshPaints, vbos[3]);
+            mesh.updateVbo(meshGradients, vbos[8]);
             mesh.setEbo(meshIndices);
         }
         mesh.updateVbo(meshModel0, vbos[4]);
@@ -626,6 +667,7 @@ public final class SVGRenderer extends Renderer {
             meshGeometry = null;
             meshRowCount = -1;
         }
+        gradientTableBound = false;
         super.unload();
     }
 

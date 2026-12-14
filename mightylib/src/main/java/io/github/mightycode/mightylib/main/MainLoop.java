@@ -126,6 +126,8 @@ public final class MainLoop {
         svgGeometries.beginFrame();
         MainUtilsAccess.stats().countSVGGeometries(engine.stats(), svgGeometries.lastFrameBuilds(),
                 svgGeometries.lastFrameNearest(), svgGeometries.bytes());
+        MainUtilsAccess.stats().countSVGGradients(engine.stats(), svgGeometries.gradientRows().rowCount(),
+                svgGeometries.gradientRows().capacity(), svgGeometries.gradientRows().bytes());
         if (windowed) {
             long renderStart = System.nanoTime();
             engine.displayWindows();

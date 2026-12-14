@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
@@ -854,6 +855,9 @@ public final class Engine implements IView {
         ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
         // The buffers of the 2D batches of the main window, before any scene draws
         Batches2D.of(this).prepare();
+        // The SVG gradient table holds as many rows as a texture of this GL allows; its textures exist from the start
+        svgGeometries.gradientRows().setMaxRows(SVGGradientTable.MaxRows());
+        SVGGradientTable.of(glResources).sync(svgGeometries.gradientRows());
 
         Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
         sceneManager = registrations.sceneManagerFactory().create(this, mainContext, true, config.getLoadingScene());

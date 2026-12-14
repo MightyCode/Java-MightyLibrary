@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -25,6 +26,9 @@ import java.util.function.Supplier;
  * the folder of the shaders).
  */
 public final class ShaderLoader extends ResourceLoader {
+    // The highest texture unit a sampler of shaders.json may read (GL 3.3 gives at least 16 to a fragment stage)
+    static final int MAX_SAMPLER_UNIT = 15;
+
     // Read when the loader works: the service is created after the registration of the plugins
     private final Supplier<IShaderService> shaderService;
 
@@ -84,7 +88,7 @@ public final class ShaderLoader extends ResourceLoader {
             ShaderData shader = new ShaderData(
                     currentShader,
                     isTagIn(tags, "2D") || isTagIn(tags, "none"), entryDefines(JShader),
-                    cullMargin(service, currentShader), sArrayFiles);
+                    cullMargin(service, currentShader), entrySamplers(currentShader, JShader), sArrayFiles);
 
             data.put(currentShader, shader);
         }
@@ -117,6 +121,28 @@ public final class ShaderLoader extends ResourceLoader {
             else
                 // null, array, object
                 result.put(name, null);
+        }
+
+        return Collections.unmodifiableMap(result);
+    }
+
+    /*
+     * "samplers": {"name": unit} of an entry, the texture unit of each sampler uniform (0 to MAX_SAMPLER_UNIT); a value
+     * that is not such an integer is ignored with a WARNING (the sampler reads unit 0)
+     */
+    static Map<String, Integer> entrySamplers(String shaderName, JSONObject entry) {
+        JSONObject samplers = entry.optJSONObject("samplers");
+        if (samplers == null)
+            return Collections.emptyMap();
+
+        Map<String, Integer> result = new TreeMap<>();
+        for (String name : samplers.keySet()) {
+            Object value = samplers.get(name);
+            if (value instanceof Integer && (Integer) value >= 0 && (Integer) value <= MAX_SAMPLER_UNIT)
+                result.put(name, (Integer) value);
+            else
+                Logger.Warn(Logger.CATEGORY_RESOURCES, "Shader " + shaderName + ": the sampler " + name
+                        + " has no unit from 0 to " + MAX_SAMPLER_UNIT + " (" + value + "), ignored");
         }
 
         return Collections.unmodifiableMap(result);

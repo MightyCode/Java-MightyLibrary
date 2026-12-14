@@ -50,6 +50,11 @@ public final class EngineStats {
         public void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes) {
             stats.countSVGGeometries(builds, nearestDraws, cacheBytes);
         }
+
+        @Override
+        public void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes) {
+            stats.countSVGGradients(rows, capacity, bytes);
+        }
     }
 
     private EngineStats() {}
@@ -79,6 +84,10 @@ public final class EngineStats {
     private long svgBuilds;
     private long svgNearestDraws;
     private long svgCacheBytes;
+    // The SVG gradient table: rows held, capacity, bytes of its textures (now, not by second)
+    private int svgGradientRows;
+    private int svgGradientCapacity;
+    private long svgGradientBytes;
     // Scripts: calls of Java to a script, of a script to a function of Java, time spent in the scripts
     private long scriptCalls;
     private long hostCalls;
@@ -204,6 +213,13 @@ public final class EngineStats {
         tilesDrawn += drawn;
     }
 
+    // The rows of the SVG gradient table, its capacity and its memory
+    void countSVGGradients(int rows, int capacity, long bytes) {
+        svgGradientRows = rows;
+        svgGradientCapacity = capacity;
+        svgGradientBytes = bytes;
+    }
+
     // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
     void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
         svgBuilds += builds;
@@ -319,6 +335,8 @@ public final class EngineStats {
         json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
         json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
         json.put("svgCacheBytes", svgCacheBytesRead);
+        json.put("svgGradients", new JSONObject().put("rows", svgGradientRows).put("capacity", svgGradientCapacity)
+                .put("bytes", svgGradientBytes));
         json.put("scriptCallsPerTick", round(scriptCallsPerTick));
         json.put("hostCallsPerTick", round(hostCallsPerTick));
         json.put("scriptMsPerTick", round(scriptMsPerTick));
