@@ -96,3 +96,34 @@ Nouvelle scène `LuaEntities2D` (étape 6), inscrite dans `DemoScenes` avec sa d
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-entity-scripts`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : `EntityComponent.onAwake()` et `onSignal(...)`, appelés par `EntityWorld` (composants avant l'entité, dans l'ordre d'ajout ; composant ajouté pendant la passe ou à une entité déjà réveillée : réveillé une fois, aussitôt après son `onAdded`).
+- Étape 2 : `registry.mapResources()` (`MapResourcesSection`, `MapResourceProperties`, `Resources.setMapResourceProperties`), dépendances déclarées par `TiledObjects` ; `LuaScript` → `ScriptData` inscrit par le moteur.
+- Étape 3 : `kernel.glue` du prélude et `LuaScriptService.loadGlue` (plus `lastError`, `setErrorContext`, `ReadEngineFile`) ; colle `assets/mightylib/scripting/entity.lua` ; `EntityHandles` (indice 32 bits + génération dans un `long`), `EntityScripts` (une par moteur), table relâchée au retrait par `EntityWorld`.
+- Étape 4 : `ScriptComponent` (`PROPERTY`, `ScriptOf`, `isDisabled`, `failure`, `self`, `function`, `call`), `ScriptSource` (package-private), fabrique du moteur et ajout après une fabrique Java dans `spawnMap`.
+- Étape 5 : `entities` (script et raison, `data.script`), `lua info` (`entityScripts`).
+- Étape 6 : scène `LuaEntities2D` (carte `luaEntitiesRoom`, batch `luaentities`, `scripts/demo/lever.lua`, `door.lua`, `brokenLever.lua`, états dans `luaEntities.json`).
+- Étape 7 : page `guides/entity-scripts.md` (anglais et français, empreinte posée), exemple `LuaLevers` (classes du projet Tiled qui portent `LuaScript`) et `LuaLeversTest` ; `architecture.md`, `debug-tools.md`, `decisions.md`, `current.md` (objectif retiré, « API du moteur » en (U)), `later.md`, `tests.md`, `later.md` d'Historia.
+
+### Écarts au plan et raisons
+- `EntityHandles` et `EntityScripts` sont package-private dans `entities`, pas dans `entities/internal` : ils ne servent que ce package (règle des types internes), et une classe d'accès aurait été nécessaire pour le champ de poignée d'`Entity`.
+- La colle n'est pas chargée à la création de l'état mais au premier script d'entité du moteur (`EntityScripts.of`) : le service Lua reste générique (`loadGlue`) et ne dépend pas des entités ; l'effet est le même (une fois par état, avant toute table).
+- `LuaScript` est inscrit même si aucun script ne tourne : le service est créé après les inscriptions, sa disponibilité n'est pas connue au moment de `register` ; le composant se désactive alors avec la raison.
+- Collision de noms : tout champ du script (pas seulement une fonction) qui porte le nom d'une méthode est refusé ; message à la ligne pour une fonction, au fichier sinon.
+- Une erreur dans un rappel est une seule ERROR (le message du service préfixé de l'entité et du script, « (disabled) ») ; un appel du jeu (`call`) qui échoue est journalisé sans désactiver le script.
+- Ce qui est préparé pour « API du moteur » et « Rechargement » est noté sous ces objectifs dans `current.md` (où ils sont) plutôt que dans `later.md`.
+- Démo : pas de test sans GL propre, sa logique est dans ses scripts (couverts par `ScriptComponentTest`) ; test de fumée GL des scènes passé.
+- Limites notées dans `later.md` (« Scripts Lua : suites du socle ») : ligne perdue dans un appel terminal (`return self:x()`), table neuve pour une entité remise dans un monde.
+
+### Vérifié et comment
+- Tests : suite complète sans GL verte ; `EntityWorldTest`, `MapResourcesSectionTest`, `TiledResourcePropertiesTest`, `EnginePluginMapResourcesTest`, `EntityScriptsTest`, `ScriptComponentTest` (dont aucune allocation par tick), `EntitiesGenComTest`, `LuaGenComTest`, `LuaLeversTest` (moteur sans fenêtre : scripts chargés avec la carte par les classes du projet), `DemoScenesSmokeGLTest` (62 scènes), `python -m unittest discover -s tools/tests`, `python tools/manual.py build`.
+- En jeu : `scenario.py "scene EntitiesScene2D" … "entities" "lua info"` (aucun problème) ; `scenario.py "scene LuaEntities2D" … "input key 1/2/3" "?entities list" "?entities info luaEntitiesRoom#5" "?lua info"` (portes déplacées, état retrouvé d'un lancement à l'autre, levier cassé désactivé avec sa ligne, une seule ERROR attendue) ; `leakcheck LuaEntities2D` (aucune fuite).
+
+### À vérifier à la main (scène `LuaEntities2D`)
+- 1 : le levier « toggle » passe au jaune, la porte A monte ; 1 encore : elle redescend.
+- 2 : le levier « once » ouvre la porte B, 2 encore ne fait rien.
+- ESC puis revenir dans la scène (ou relancer le jeu) : leviers et portes comme laissés, portes déjà en place (aucune animation).
+- 3 : le levier cassé devient rouge, l'aide en haut montre son erreur (`brokenLever.lua:12`), le reste de la scène continue (1 et 2 marchent encore) ; R remet la salle à neuf (levier cassé compris).
+- G : boîtes et liens dessinés ; caméra libre (ZQSD, flèches, molette, clic droit glissé).
