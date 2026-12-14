@@ -177,6 +177,22 @@ public final class EntityCombat {
         simulatedValues[index * 3 + 2] = length == 0 ? 0 : directionY / length;
     }
 
+    /**
+     * The first enabled hurtbox of the entity listed in this combat, in the order of its components (a hurtbox taken
+     * out is skipped): the one a simulated hit reaches; {@code null} for none.
+     */
+    public Hurtbox hurtboxOf(Entity entity) {
+        List<EntityComponent> components = entity.components();
+        for (int i = 0; i < components.size(); ++i) {
+            if (components.get(i) instanceof Hurtbox) {
+                Hurtbox hurtbox = (Hurtbox) components.get(i);
+                if (hurtbox.combat() == this && hurtbox.isEnabled())
+                    return hurtbox;
+            }
+        }
+        return null;
+    }
+
     /** The number of hits queued by {@link #simulateHit} not delivered yet. */
     public int simulatedHits() {
         return simulatedTargets.size();
@@ -438,8 +454,8 @@ public final class EntityCombat {
         try {
             for (int i = 0; i < count; ++i) {
                 Entity target = simulatedTargets.get(i);
-                Hurtbox hurtbox = FirstEnabled(target);
-                if (hurtbox == null || !target.isInWorld() || hurtbox.combat() != this)
+                Hurtbox hurtbox = hurtboxOf(target);
+                if (hurtbox == null || !target.isInWorld())
                     continue;
                 float directionX = simulatedValues[i * 3 + 1];
                 float directionY = simulatedValues[i * 3 + 2];
@@ -462,17 +478,6 @@ public final class EntityCombat {
                 System.arraycopy(simulatedValues, count * 3, simulatedValues, 0, left * 3);
             simulatedTargets.subList(0, count).clear();
         }
-    }
-
-    private static Hurtbox FirstEnabled(Entity entity) {
-        for (int i = 0; i < entity.components().size(); ++i) {
-            if (entity.components().get(i) instanceof Hurtbox) {
-                Hurtbox hurtbox = (Hurtbox) entity.components().get(i);
-                if (hurtbox.isEnabled())
-                    return hurtbox;
-            }
-        }
-        return null;
     }
 
     private void deliver() {

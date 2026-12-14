@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
@@ -119,6 +120,15 @@ class CombatGenComTest {
         assertFalse(commands.execute("combat hit dummy 1e39").isSuccess(), "beyond a float");
         dummy.component(Hurtbox.class).setEnabled(false);
         assertFalse(commands.execute("combat hit dummy").isSuccess());
+    }
+
+    @Test
+    void readingMakesNoCombat() {
+        EntityWorld plain = new EntityWorld("plain");
+        plain.add(new Entity("rock").setBox(0, 0, 8, 8));
+        run("combat");
+        assertFalse(commands.execute("combat hit rock --world plain").isSuccess());
+        assertNull(EntitiesAccess.worldHits().existingCombat(plain), "a world without boxes given a combat");
     }
 
     @Test

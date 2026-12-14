@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
@@ -88,7 +89,10 @@ public final class CombatGenCom extends BaseCommand {
     private Set<String> entityNames() {
         Set<String> names = new LinkedHashSet<>();
         for (EntityWorld world : worlds.get().worlds()) {
-            for (Hurtbox hurtbox : world.combat().hurtboxes()) {
+            EntityCombat combat = CombatOf(world);
+            if (combat == null)
+                continue;
+            for (Hurtbox hurtbox : combat.hurtboxes()) {
                 Entity entity = hurtbox.entity();
                 if (entity.id() != null)
                     names.add(entity.id().toString());
@@ -116,7 +120,10 @@ public final class CombatGenCom extends BaseCommand {
         int listed = 0;
         int more = 0;
         for (EntityWorld world : targets(context)) {
-            EntityCombat combat = world.combat();
+            // A world without boxes has no combat: reading it makes none
+            EntityCombat combat = CombatOf(world);
+            if (combat == null)
+                continue;
             CollisionCategories categories = combat.categories();
             int activeHitboxes = 0;
             for (Hitbox hitbox : combat.hitboxes()) {
@@ -170,24 +177,21 @@ public final class CombatGenCom extends BaseCommand {
         float damage = context.has("damage") ? ((Double) context.get("damage")).floatValue() : 1;
         float dx = context.has("dx") ? ((Double) context.get("dx")).floatValue() : 0;
         float dy = context.has("dy") ? ((Double) context.get("dy")).floatValue() : 0;
-        Hurtbox hurtbox = null;
-        for (EntityComponent component : entity.components()) {
-            if (component instanceof Hurtbox && ((Hurtbox) component).isEnabled()) {
-                hurtbox = (Hurtbox) component;
-                break;
-            }
-        }
-        if (hurtbox == null)
+        EntityCombat combat = CombatOf(entity.world());
+        if (combat == null || combat.hurtboxOf(entity) == null)
             throw new CommandException(Label(entity) + " has no enabled hurtbox");
         if (!Float.isFinite(damage) || !Float.isFinite(dx) || !Float.isFinite(dy))
             throw new CommandException("The damage and the direction are numbers of a float: " + damage + ", " + dx
                     + ", " + dy);
-        EntityCombat combat = entity.world().combat();
         combat.simulateHit(entity, damage, dx, dy);
         return CommandResult.ok("Hit of " + Number(damage) + " queued on " + Label(entity)
                         + ", delivered at the next update of " + entity.world().name(),
                 new JSONObject().put("entity", Label(entity)).put("world", entity.world().name())
                         .put("damage", damage).put("dx", dx).put("dy", dy).put("queued", combat.simulatedHits()));
+    }
+
+    private static EntityCombat CombatOf(EntityWorld world) {
+        return EntitiesAccess.worldHits().existingCombat(world);
     }
 
     // The entity named by its identifier or its name, in the first world that has it

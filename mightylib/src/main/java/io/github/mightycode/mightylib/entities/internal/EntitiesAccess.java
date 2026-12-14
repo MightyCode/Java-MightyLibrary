@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities.internal;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.combat.EntityCombat;
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scripting.IHostCall;
@@ -62,6 +63,9 @@ public final class EntitiesAccess {
 
         /** The rank of the entity in its world: the order of its addition. */
         long order(Entity entity);
+
+        /** The combat of the world, null while none was made (EntityWorld.combat makes it): for the readers. */
+        EntityCombat existingCombat(EntityWorld world);
     }
 
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);

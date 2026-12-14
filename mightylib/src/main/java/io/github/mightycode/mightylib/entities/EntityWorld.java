@@ -773,6 +773,11 @@ public final class EntityWorld {
             public long order(Entity entity) {
                 return entity.order();
             }
+
+            @Override
+            public EntityCombat existingCombat(EntityWorld world) {
+                return world.combat;
+            }
         });
     }
 
