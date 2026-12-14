@@ -103,3 +103,25 @@ Vérification : `python tools/scenario.py "scene GameTime2D" wait-loaded "?time"
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/game-time`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan ».
+
+## Bilan
+Fait, un commit par étape : horloges (`IClock`, `Clock`, `GameTime` réel + jeu, plafond `EngineConfig.setMaxGameDelta`), monde d'entités (`setClock`, `update()`), physique (accumulateur de pas fixes, `stepsDue()`, pause interne et `physics pause|resume|step` retirées), son et vibrations (`setNodeFollowsGameTime`, `nodeFollowsGameTime`, `GamepadManager.isRumblePausedByGame`), commande `time`, module Lua `time`, scène `GameTime2D`, page `guides/game-time.md` et son exemple testé `GameClock`, docs.
+
+Écarts au plan, et pourquoi :
+- `ArcadeWorld2D.stepsDue()` ajouté (décidé avec l'utilisateur) : `CratesLevel` garde ses pas explicites et ses règles par pas, la scène l'appelle une fois par pas dû ; ses tests sans moteur ne changent pas. `CratesLevelPauseTest` met le monde en pause par une horloge fille.
+- `EntitiesLevel` garde ses `world.update(0)` : ce ne sont pas des gels mais des vidages (ajouts appliqués sans avancer le temps), et son `tick` est un pas fixe explicite.
+- `Clock.step(n)` (pour `time step`) et `Clock.unfreeze()` ajoutés à l'API ; `Clock.freezeLeft()`, `stepsLeft()` pour la commande.
+- Gel : durée arrondie à la microseconde ; un gel qui finit au milieu d'un tick laisse avancer le reste du tick.
+- Pas pris avec un quart d'avance dans `stepsDue()` (la gigue des ticks réels ne donne pas 0 puis 2 pas).
+- Tests du kit : `TestEngine.advance` fait un long tick que le jeu plafonne ; `HeadlessTestEngineTest`, `TestEngineThreadTest`, `TwoEnginesTest` lisent le temps réel, `TileMapLayersGLTest` avance tick par tick.
+- Caméras en `FixedDeltaTime` (suivi, secousse) : elles avancent en pause (appelées à chaque tick) ; noté dans `later.md` (Temps du jeu : suites).
+- Sons `playOnce` : ne suivent pas la pause (noté dans `later.md`).
+- Manuel en anglais seulement (`docs/manuel.md` : le français se traduit en lot avant une version ; `manual/fr/guides` est vide).
+
+Vérifié : tests du système à chaque étape ; suite complète (`mvn -o -q test`), tests des outils Python, `manual.py build` (strict, deux langues) ; en jeu `python tools/scenario.py "scene GameTime2D" wait-loaded "?time" "time pause" … "leakcheck GameTime2D"` : pause, `time step 3`, gel de 0,5 s, échelle 0,5, horloges des deux mondes (`game`, `child`) dans `physics`, aucun problème, aucune fuite.
+
+À vérifier à la main (scène `GameTime2D`) :
+- Échap : les caisses et les blocs bleus s'arrêtent, le tic-tac (nœud `noise`) se tait, une vibration en cours s'arrête ; le texte du menu pulse toujours, la musique (carillon) continue, la caméra libre (ZQSD, glisser, molette) bouge ; Échap reprend, M revient au menu.
+- Clic sur une caisse : arrêt bref (0,1 s) avec vibration, le son continue.
+- 2 (échelle 0,5) : caisses saccadées mais qui sautent aussi haut ; 4 (échelle 2) : deux fois plus vite.
+- P : la rangée verte seule s'arrête.
