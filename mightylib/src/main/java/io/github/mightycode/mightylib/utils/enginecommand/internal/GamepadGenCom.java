@@ -19,6 +19,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
@@ -208,9 +209,16 @@ public final class GamepadGenCom extends BaseCommand {
         JSONObject data = new JSONObject()
                 .put("gamepads", gamepads)
                 .put("players", players)
-                .put("autoAssign", manager.isAutoAssign());
+                .put("autoAssign", manager.isAutoAssign())
+                .put("source", source(manager));
 
-        return CommandResult.ok(manager.getConnectedGamepads().size() + " connected gamepad(s), state of the current tick", data);
+        return CommandResult.ok(manager.getConnectedGamepads().size() + " connected gamepad(s) (read through "
+                + source(manager) + "), state of the current tick", data);
+    }
+
+    // sdl, glfw or none
+    private static String source(GamepadManager manager) {
+        return manager.getBackend().name().toLowerCase(Locale.ROOT);
     }
 
     private static JSONObject describe(Gamepad gamepad) {

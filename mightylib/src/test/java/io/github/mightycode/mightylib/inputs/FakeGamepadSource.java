@@ -26,6 +26,7 @@ class FakeGamepadSource implements IGamepadSource {
             callback.changed(id, false);
     }
 
+    @Override public EGamepadBackend backend() { return EGamepadBackend.SDL; }
     @Override public void setConnectionCallback(IConnectionCallback callback) { this.callback = callback; }
     @Override public boolean isPresent(int id) { return buttons.containsKey(id); }
     @Override public boolean isGamepad(int id) { return mapped.getOrDefault(id, false); }

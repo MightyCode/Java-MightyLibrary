@@ -1,0 +1,241 @@
+package io.github.mightycode.mightylib.inputs;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.lwjgl.sdl.SDL_GUID;
+import org.lwjgl.system.MemoryUtil;
+
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import java.util.Arrays;
+
+import static org.lwjgl.sdl.SDLError.SDL_GetError;
+import static org.lwjgl.sdl.SDLGUID.SDL_GUIDToString;
+import static org.lwjgl.sdl.SDLGamepad.*;
+import static org.lwjgl.sdl.SDLIOStream.SDL_IOFromConstMem;
+import static org.lwjgl.sdl.SDLJoystick.*;
+import static org.lwjgl.sdl.SDLStdinc.SDL_free;
+
+/**
+ * Gamepads read through SDL3 (XInput, Windows.Gaming.Input, HIDAPI drivers of the Switch, PlayStation... pads), with the
+ * SDL of the process (SdlProcess): its events reach this source with its engine activated. SDL instance ids are given
+ * the slots of the engine (GamepadSlots); the buttons of SDL3 are in the order of the Gamepad constants.
+ */
+final class SdlGamepadSource implements IGamepadSource {
+    private static final int SLOTS = GamepadManager.REAL_SLOTS;
+    // Length of the text of a GUID (32 hexadecimal digits) and its final zero
+    private static final int GUID_TEXT = 33;
+
+    private final GamepadSlots slots = new GamepadSlots(SLOTS);
+    // SDL_Gamepad of each slot, NULL for a joystick without gamepad mapping or a free slot
+    private final long[] handles = new long[SLOTS];
+    private final String[] names = new String[SLOTS];
+    private final String[] guids = new String[SLOTS];
+    private final Engine engine = Engine.currentOrNull();
+    private final SDL_GUID guid = SDL_GUID.malloc();
+    private final ByteBuffer guidText = MemoryUtil.memAlloc(GUID_TEXT);
+    private IConnectionCallback callback;
+    // Stops the events of SDL to this source and quits SDL after the last one; null once freed
+    private Runnable unsubscribe;
+
+    private SdlGamepadSource() {
+        Arrays.fill(names, "");
+        Arrays.fill(guids, "");
+    }
+
+    // The source of the current engine, null when SDL cannot start (the reason is logged); GLFW thread
+    static SdlGamepadSource TryCreate() {
+        SdlGamepadSource source = new SdlGamepadSource();
+        source.unsubscribe = MainAccess.engine().subscribeSdlGamepads(source.engine, source.new Listener());
+        if (source.unsubscribe == null) {
+            source.freeMemory();
+            return null;
+        }
+
+        source.addPresent();
+        return source;
+    }
+
+    // The devices connected before this source: seen by GamepadManager.init through isPresent, without callback
+    private void addPresent() {
+        IntBuffer joysticks = SDL_GetJoysticks();
+        if (joysticks == null)
+            return;
+        try {
+            for (int i = 0; i < joysticks.remaining(); ++i)
+                add(joysticks.get(i), SDL_IsGamepad(joysticks.get(i)));
+        } finally {
+            SDL_free(joysticks);
+        }
+    }
+
+    @Override
+    public EGamepadBackend backend() {
+        return EGamepadBackend.SDL;
+    }
+
+    @Override
+    public void setConnectionCallback(IConnectionCallback callback) {
+        this.callback = callback;
+    }
+
+    @Override
+    public void poll() {
+        MainAccess.engine().pumpSdlGamepads();
+    }
+
+    private final class Listener implements MainAccess.ISdlGamepadListener {
+        @Override
+        public void gamepadAdded(int instanceId) {
+            int slot = slots.slotOf(instanceId);
+            // Known as a joystick without mapping until now (a mapping was just added): connected again as a gamepad
+            if (slot != GamepadSlots.NONE && handles[slot] == MemoryUtil.NULL) {
+                slots.disconnect(instanceId);
+                tell(slot, false);
+            }
+            tell(add(instanceId, true), true);
+        }
+
+        @Override
+        public void joystickAdded(int instanceId) {
+            // A gamepad comes with its own event, just after
+            if (!SDL_IsGamepad(instanceId))
+                tell(add(instanceId, false), true);
+        }
+
+        @Override
+        public void removed(int instanceId) {
+            int slot = slots.disconnect(instanceId);
+            if (slot == GamepadSlots.NONE)
+                return;
+            close(slot);
+            tell(slot, false);
+        }
+
+        @Override
+        public void sensor(int instanceId, int sensor, long timestampNs, float x, float y, float z) {
+            // Sensors are read from the step of the sensors
+        }
+    }
+
+    // Changes told to the manager, applied at the start of the tick; nothing for the engines of the test kit
+    private void tell(int slot, boolean connected) {
+        if (slot != GamepadSlots.NONE && callback != null && !RealDevices.isIgnored())
+            callback.changed(slot, connected);
+    }
+
+    // Slot given to the device, NONE when it already has one or every slot is taken
+    private int add(int instanceId, boolean gamepad) {
+        if (slots.slotOf(instanceId) != GamepadSlots.NONE)
+            return GamepadSlots.NONE;
+
+        long handle = MemoryUtil.NULL;
+        String serial = "";
+        if (gamepad) {
+            handle = SDL_OpenGamepad(instanceId);
+            if (handle == MemoryUtil.NULL) {
+                Logger.Warn(Logger.CATEGORY_INPUT, "SDL could not open the gamepad " + instanceId + ": " + SDL_GetError());
+                return GamepadSlots.NONE;
+            }
+            String value = SDL_GetGamepadSerial(handle);
+            serial = value == null ? "" : value;
+        }
+
+        String guidOf = guidText(instanceId);
+        int slot = slots.connect(instanceId, guidOf, serial);
+        if (slot == GamepadSlots.NONE) {
+            Logger.Warn(Logger.CATEGORY_INPUT, "No free slot for the gamepad " + SDL_GetJoystickNameForID(instanceId)
+                    + ": " + SLOTS + " are connected");
+            if (handle != MemoryUtil.NULL)
+                SDL_CloseGamepad(handle);
+            return GamepadSlots.NONE;
+        }
+
+        handles[slot] = handle;
+        String name = gamepad ? SDL_GetGamepadName(handle) : SDL_GetJoystickNameForID(instanceId);
+        names[slot] = name == null ? "" : name;
+        guids[slot] = guidOf;
+        return slot;
+    }
+
+    private String guidText(int instanceId) {
+        SDL_GetJoystickGUIDForID(instanceId, guid);
+        SDL_GUIDToString(guid, guidText);
+        return MemoryUtil.memASCII(guidText, MemoryUtil.memLengthNT1(guidText));
+    }
+
+    private void close(int slot) {
+        if (handles[slot] != MemoryUtil.NULL)
+            SDL_CloseGamepad(handles[slot]);
+        handles[slot] = MemoryUtil.NULL;
+    }
+
+    @Override
+    public boolean isPresent(int slot) {
+        return !RealDevices.isIgnored() && slots.deviceAt(slot) != GamepadSlots.NONE;
+    }
+
+    @Override
+    public boolean isGamepad(int slot) {
+        return handles[slot] != MemoryUtil.NULL;
+    }
+
+    @Override
+    public String getName(int slot) {
+        return names[slot];
+    }
+
+    @Override
+    public String getGuid(int slot) {
+        return guids[slot];
+    }
+
+    @Override
+    public boolean read(int slot, boolean[] buttons, float[] axes) {
+        long handle = handles[slot];
+        if (RealDevices.isIgnored() || handle == MemoryUtil.NULL || !SDL_GamepadConnected(handle))
+            return false;
+
+        // Same order as the engine constants
+        for (int button = 0; button < Gamepad.BUTTONS; ++button)
+            buttons[button] = SDL_GetGamepadButton(handle, button);
+
+        for (int axis = 0; axis < Gamepad.AXES; ++axis) {
+            // -32768 to 32767 for a stick, 0 to 32767 for a trigger
+            float value = SDL_GetGamepadAxis(handle, axis) / 32767f;
+            axes[axis] = Math.max(Gamepad.isTrigger(axis) ? 0 : -1, Math.min(1, value));
+        }
+        return true;
+    }
+
+    @Override
+    public boolean addMappings(String mappings) {
+        // The lines of another platform are skipped by SDL (platform field), as in a gamecontrollerdb.txt
+        ByteBuffer text = MemoryUtil.memUTF8(mappings, false);
+        try {
+            long stream = SDL_IOFromConstMem(text);
+            return stream != MemoryUtil.NULL && SDL_AddGamepadMappingsFromIO(stream, true) >= 0;
+        } finally {
+            MemoryUtil.memFree(text);
+        }
+    }
+
+    @Override
+    public void free() {
+        if (unsubscribe == null)
+            return;
+
+        for (int slot = 0; slot < SLOTS; ++slot)
+            close(slot);
+        unsubscribe.run();
+        unsubscribe = null;
+        callback = null;
+        freeMemory();
+    }
+
+    private void freeMemory() {
+        guid.free();
+        MemoryUtil.memFree(guidText);
+    }
+}

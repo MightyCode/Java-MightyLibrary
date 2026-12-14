@@ -1,23 +1,31 @@
 package io.github.mightycode.mightylib.inputs;
 
 /**
- * Where the real gamepads are read : GLFW in the engine, a fake one in the tests.
+ * Where the real gamepads are read: SDL, GLFW or none in the engine, a fake one in the tests. Ids are the slots of the
+ * real gamepads (0 to GamepadManager.REAL_SLOTS - 1). Values are given in the format of the engine: buttons in the
+ * order of the Gamepad constants, sticks from -1 to 1 (y positive downward), triggers from 0 to 1.
  */
 interface IGamepadSource {
     interface IConnectionCallback {
-        void changed(int joystickId, boolean connected);
+        void changed(int slot, boolean connected);
     }
 
-    // Called from the main thread (GLFW calls it while polling the events), null to remove it
+    // What reads the gamepads
+    EGamepadBackend backend();
+
+    // Called from the main thread (while the events are read), null to remove it
     void setConnectionCallback(IConnectionCallback callback);
 
-    boolean isPresent(int joystickId);
-    boolean isGamepad(int joystickId);
-    String getName(int joystickId);
-    String getGuid(int joystickId);
+    // Reads the events of the source at the start of each tick (connections, samples): the callback may be called
+    default void poll() {}
+
+    boolean isPresent(int slot);
+    boolean isGamepad(int slot);
+    String getName(int slot);
+    String getGuid(int slot);
 
     // Read the mapped state, false if it can't be read (disconnected, no mapping)
-    boolean read(int joystickId, boolean[] buttons, float[] axes);
+    boolean read(int slot, boolean[] buttons, float[] axes);
 
     // Add SDL_GameControllerDB mappings, false if they are invalid
     boolean addMappings(String mappings);

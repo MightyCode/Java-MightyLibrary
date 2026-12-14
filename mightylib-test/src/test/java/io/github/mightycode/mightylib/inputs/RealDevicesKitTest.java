@@ -21,6 +21,13 @@ class RealDevicesKitTest {
             assertTrue(RealDevices.isIgnored());
             // No gamepad of the machine is seen, GLFW is not even asked
             assertFalse(new GlfwGamepadSource().isPresent(0));
+            // Nor SDL: never started (no native library of SDL loaded) for the gamepads of a test engine
+            GamepadManager gamepads = new GamepadManager();
+            assertEquals(EGamepadBackend.NONE, gamepads.getBackend());
+            gamepads.init();
+            gamepads.updateInputs();
+            assertTrue(gamepads.getConnectedGamepads().isEmpty());
+            gamepads.unload();
         }
 
         // A setting of the engine: without engine on the thread, the real devices count

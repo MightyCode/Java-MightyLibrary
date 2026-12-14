@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -60,8 +62,32 @@ public final class GamepadManager {
     private final boolean[] rawButtons = new boolean[Gamepad.BUTTONS];
     private final float[] rawAxes = new float[Gamepad.AXES];
 
+    // The real gamepads read as the configuration of the current engine says (SDL by default, GLFW when SDL cannot
+    // start); none for an engine of the test kit
     public GamepadManager() {
-        this(new GlfwGamepadSource());
+        this(CreateSource());
+    }
+
+    private static IGamepadSource CreateSource() {
+        if (RealDevices.isIgnored())
+            return new NoGamepadSource();
+
+        Engine engine = Engine.currentOrNull();
+        EGamepadBackend backend = engine == null ? EGamepadBackend.SDL : engine.config().getGamepadBackend();
+        switch (backend) {
+            case NONE:
+                Logger.Info(Logger.CATEGORY_INPUT, "No real gamepad (" + EngineConfig.GAMEPADS_PROPERTY + "=none)");
+                return new NoGamepadSource();
+            case GLFW:
+                return new GlfwGamepadSource();
+            case SDL:
+            default:
+                IGamepadSource sdl = SdlGamepadSource.TryCreate();
+                if (sdl != null)
+                    return sdl;
+                Logger.Warn(Logger.CATEGORY_INPUT, "The gamepads are read through GLFW: no rumble, sensors nor LEDs");
+                return new GlfwGamepadSource();
+        }
     }
 
     GamepadManager(IGamepadSource source) {
@@ -99,6 +125,9 @@ public final class GamepadManager {
     public void updateInputs() {
         for (Gamepad gamepad : gamepads)
             gamepad.clearConnectionFlags();
+
+        // Connections of the source told now (SDL), applied just below
+        source.poll();
 
         ConnectionEvent event;
         while ((event = pendingEvents.poll()) != null) {
@@ -285,6 +314,11 @@ public final class GamepadManager {
         }
 
         return false;
+    }
+
+    /** What reads the real gamepads (SDL, GLFW when SDL could not start, or none). */
+    public EGamepadBackend getBackend() {
+        return source.backend();
     }
 
     // Add SDL_GameControllerDB mappings (lines of gamecontrollerdb.txt), for gamepads unknown to the source

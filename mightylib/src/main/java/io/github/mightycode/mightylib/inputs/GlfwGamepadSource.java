@@ -50,6 +50,11 @@ class GlfwGamepadSource implements IGamepadSource {
     private Runnable unsubscribe;
 
     @Override
+    public EGamepadBackend backend() {
+        return EGamepadBackend.GLFW;
+    }
+
+    @Override
     public void setConnectionCallback(IConnectionCallback connectionCallback) {
         if (unsubscribe != null) {
             unsubscribe.run();
