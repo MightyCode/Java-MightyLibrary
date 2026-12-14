@@ -160,13 +160,16 @@ public final class Animation {
         applyPose(played, frame);
     }
 
-    // Posed at the frame (in bounds, -1: the last one), no event
+    // Posed at the frame (in bounds, -1: the last one), no event; from a fresh play of the clip (its first turn, its
+    // own speed): nothing kept of the play before (a turn already played, the time of a playFor)
     private void applyPose(AnimationClip played, int frame) {
         if (frame >= played.frameCount()) {
             Logger.Error(Logger.CATEGORY_ENGINE, "No frame " + frame + " in the clip " + played.name() + " of "
                     + played.frameCount() + " frames: shown from its start");
             return;
         }
+        rewind();
+        timeScale = 1f;
         if (frame == -1 && !played.isLooping()) {
             entryPending = false;
             moveTo(played, played.playDuration(), true);

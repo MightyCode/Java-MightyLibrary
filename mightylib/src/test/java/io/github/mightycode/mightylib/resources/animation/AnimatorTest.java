@@ -316,6 +316,30 @@ class AnimatorTest {
         assertEquals(List.of("e1", "end"), heard);
     }
 
+    // A clip played twice, ended, then shown at its first frame: both turns again, at its own speed
+    @Test
+    void showStartsAFreshPlayOfTheClip() throws IOException, InterruptedException {
+        String twice = "\"twice\": {\"repeat\": 2, \"frames\": ["
+                + "{\"rect\": [0, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e0\"]},"
+                + "{\"rect\": [8, 0, 8, 8], \"duration\": 0.25, \"events\": [\"e1\"]}]}";
+        AnimationResources twiceSet = AnimationResources.create(folder.resolve("twice"), twice).load();
+        Animator ofSet = new Animator(twiceSet.resources(), twiceSet.set());
+        ofSet.playFor("twice", 4f);
+        ofSet.update(4f);
+        assertTrue(ofSet.isCurrentAnimationFinished());
+        List<String> heard = listen(ofSet);
+
+        ofSet.show("twice", 0);
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.25f);
+        ofSet.update(0.25f);
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "e0", "e1"), heard, "the second turn too, at the speed of the clip");
+        assertFalse(ofSet.isCurrentAnimationFinished());
+        ofSet.update(0.25f);
+        assertEquals(List.of("e1", "e0", "e1", "end"), heard);
+    }
+
     @Test
     void showALoopingClipAtItsLastFrame() {
         Animator ofSet = new Animator(resources.resources(), resources.set());
