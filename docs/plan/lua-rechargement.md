@@ -187,3 +187,21 @@ Nouvelle scène `LuaReload2D` (étape 7), inscrite dans `DemoScenes`. À la main
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/lua-hot-reload`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (`LuaReload2D`, `LuaEntities2D`).
+
+## Bilan
+**Fait** (un commit par étape) : type stable rebranché (`EntityScripts.current`, `glue.rebind`) ; étape de rechargement par entité (`onReload`, réactivation, `init` rejoué s'il n'avait pas fini, `restart`, composants refaits s'ils changent avec la vitesse du corps gardée) ; surveillance par défaut en `DEBUG` et `lua reload [script] [--restart] [--all]` ; `TweakGroup.replace`/`declaringAt`, `StringTweak.oneOf` ; fonctions de module écrites en Lua (`scriptFunction`, `ModuleGlue`, `EScriptType.FUNCTION`) et modules `tweaks` et `commands` (`CommandOwner.Script`) ; démo `LuaReload2D` ; docs et manuel (en, fr, exemple testé `GardenScripts`).
+
+**Écarts au plan et raisons**
+- Rebranchement **paresseux** : le type compare sa version à celle du `ScriptData` avant chaque rappel (le moteur n'a pas d'écouteur de rechargement) ; le type garde ses propres poignées (table, fonctions) pour qu'une version refusée laisse vivre l'ancienne. Les fonctions données au jeu (`ScriptComponent.function`) relisent leur nom à chaque appel.
+- `lua reload` sans argument compare une **somme du texte** du fichier à celle de sa lecture (`ScriptData.sourceChanged`) plutôt que le détecteur de la surveillance (qui ne retient pas l'état à la lecture) : marche aussi hors disque.
+- Étapes 5-6 : fonctions de module écrites en Lua par une colle (réponse de l'utilisateur), plus `LuaScriptService.addFileListener` (`running`/`ran`/`unloaded`) et `IScriptService.unloaded` pour suivre les fichiers.
+- Identifiant d'une commande Lua : espace de noms = premier dossier du script (`scripts/demo/x.lua` → `demo:`), `scripts:` sinon. Types d'arguments : `int`, `number`, `bool`, `word`, `text`, `choice` ; pas d'options `--x` (noté dans `later.md`).
+- « `T.speed` lu sans appel Java » : garanti par construction (l'`__index` de `T` est une table), pas mesuré par un compteur (les appels de la colle ne sont pas comptés par `EngineStats`).
+- Vitesse du corps gardée en dur pour `ArcadeBodyComponent` (`later.md` : accroche des déclarables) ; déclarations d'une version qui échoue après elles non annulées (`later.md`).
+- Plancher de couverture inchangé : 89,45 % des lignes, plancher entier 89.
+
+**Vérifié** : `mvn test` sans GL de tout le réacteur à chaque étape ; tests de la démo (fumée des 66 scènes) ; `GardenScriptsTest` ; `python tools/manual.py build`, `python -m unittest discover -s tools/tests` ; en jeu par `scenario.py` : `LuaEntities2D` (`lua reload --all` : 0 désactivée, références vivantes inchangées, surveillance `POLLING` active), `LuaReload2D` (`tweak list` avec lieux `reloadmover.lua:4`, `tweak set`, `addmover 3`, `lua reload --all` sur 7 entités, valeur à la main gardée, `leakcheck` sans fuite, 0 erreur, 0 avertissement).
+
+**À vérifier à la main**
+- `LuaReload2D` : modifier `resources/scripts/demo/reloadmover.lua` (ex. `self:moveBy(dir * T.speed * 2 * dt, 0)`) et sauvegarder : les carrés gardent leur place et accélèrent, une ligne « mover reloaded » par entité ; `tweak window` : changer `speed`, presser `reverse`, lire `updates` ; console : `addmover 3` ; casser le fichier (`end` en trop) : WARNING avec la ligne, les carrés continuent.
+- `LuaEntities2D` : `lua reload --all`, rien ne se désactive.
