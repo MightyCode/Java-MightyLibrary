@@ -136,6 +136,21 @@ class ClockTest {
         assertFalse(game.isFrozen());
     }
 
+    // A freeze that ends in a tick longer than the cap (a hitch): the rest of the tick moves up to the cap, not the
+    // share of the capped delta
+    @Test
+    void aFreezeThatEndsDuringALongTickMovesTheRestUpToTheCap() {
+        Clock child = game.child();
+        game.freeze(0.5f);
+        game.advance(1_000_000_000L, CAP, TICK_SECONDS);
+        assertEquals(CAP, game.delta(), 1e-6);
+        assertEquals(CAP, child.delta(), 1e-6);
+
+        game.freeze(0.98f);
+        game.advance(1_000_000_000L, CAP, TICK_SECONDS);
+        assertEquals(0.02f, game.delta(), 1e-6);
+    }
+
     @Test
     void aFreezeCanBeEnded() {
         game.freeze(1);
@@ -241,6 +256,7 @@ class ClockTest {
         assertEquals(0f, game.delta());
         assertEquals(0.02, game.now(), 1e-6);
         game.freeze(Float.MAX_VALUE);
-        assertTrue(game.freezeLeft() > 0);
+        // A day at most
+        assertEquals(24 * 3600f, game.freezeLeft(), 1f);
     }
 }

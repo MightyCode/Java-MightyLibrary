@@ -176,4 +176,23 @@ class GameTimeTest {
         assertThrows(IllegalStateException.class, GameTime::RealDeltaTime);
         assertThrows(IllegalStateException.class, GameTime::RealTime);
     }
+
+    // A manual source that goes back: the real time waits for it, never a negative delta
+    @Test
+    void aSourceThatGoesBackNeverMovesTheRealTimeBackward() {
+        now.addAndGet(SECOND);
+        tick();
+        now.addAndGet(-SECOND / 2);
+        assertEquals(0f, time.sinceLastTick());
+        tick();
+        assertEquals(0f, time.realDeltaTime());
+        assertEquals(1, time.realTime(), 1e-9);
+        assertEquals(0f, time.deltaTime());
+
+        // Back to where it was, then on
+        now.addAndGet(SECOND / 2 + SECOND / 4);
+        tick();
+        assertEquals(0.25f, time.realDeltaTime(), 1e-6);
+        assertEquals(1.25, time.realTime(), 1e-9);
+    }
 }

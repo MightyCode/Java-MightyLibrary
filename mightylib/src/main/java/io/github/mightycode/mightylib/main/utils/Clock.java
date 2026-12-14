@@ -80,7 +80,7 @@ public final class Clock implements IClock {
 
     /**
      * While paused, the next ticks move this clock by one tick each (1 / TPS for the time of the game, the delta of its
-     * parent for a child), then it stays paused: to look at the game tick by tick. It stays paused meanwhile
+     * parent for a child, times its scale), then it stays paused: to look at the game tick by tick. It stays paused meanwhile
      * ({@link #isPaused()}): the sounds and the rumble that follow the pause stay paused.
      * @throws IllegalStateException when this clock itself is not paused
      * @throws IllegalArgumentException when ticks is not positive
@@ -159,8 +159,11 @@ public final class Clock implements IClock {
         } else if (freezeLeft >= realNanos) {
             moved = 0;
         } else {
-            // The freeze ends during this tick: only the rest of it moves
-            moved = base * (realNanos - freezeLeft) / (double) realNanos;
+            // The freeze ends during this tick: only the rest of it moves, capped (the time of the game) or in the
+            // share of the delta of the parent (already capped)
+            long rest = realNanos - freezeLeft;
+            moved = parent == null ? Math.min(rest / NANO_TO_SEC, maxSeconds)
+                                   : base * rest / (double) realNanos;
         }
         delta = (float) (moved * scale);
         now += delta;

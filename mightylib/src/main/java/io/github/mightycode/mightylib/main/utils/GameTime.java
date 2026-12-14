@@ -158,7 +158,7 @@ public final class GameTime {
 
     /** Real time passed since the last tick, in seconds, read from the source now. */
     public float sinceLastTick() {
-        return ((float) (clock.getAsLong() - currentTime)) / NANO_TO_SEC;
+        return ((float) Math.max(0, clock.getAsLong() - currentTime)) / NANO_TO_SEC;
     }
 
     // ---- The engine of the current thread ----
@@ -213,12 +213,12 @@ public final class GameTime {
 
     // ---- Reserved to the engine ----
 
-    // One tick: the real time since the last one becomes the real delta, then the time of the game moves
+    // One tick: the real time since the last one becomes the real delta, then the time of the game moves; a source
+    // that goes back (a manual one) never moves the real time backward
     private void tick() {
-        long now = clock.getAsLong();
-        long passed = now - currentTime;
+        long passed = Math.max(0, clock.getAsLong() - currentTime);
         realDeltaTime = ((float) passed) / NANO_TO_SEC;
-        currentTime = now;
+        currentTime += passed;
         game.advance(passed, maxGameDelta, fixedDeltaTime);
     }
 
