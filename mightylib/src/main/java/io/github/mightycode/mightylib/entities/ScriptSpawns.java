@@ -1,6 +1,12 @@
 package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
+import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.animation.AnimationClip;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -9,10 +15,10 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptTable;
 
 /**
- * The entities a script creates (spawn): in the world of the calling entity, in its group (they leave with its room),
- * at its layer and depth unless the props say otherwise, without map id (nothing saved). The entity enters at the end
- * of the pass (of the next update outside of one); its table is made at once, so that the script that creates it
- * writes its fields before its init. Main thread.
+ * The entities a script creates (spawn, effect): in the world of the calling entity, in its group (they leave with its
+ * room), at its layer and depth, without map id (nothing saved). An entity of a script enters at the end of the pass
+ * (of the next update outside of one); its table is made at once, so that the script that creates it writes its
+ * fields before its init. An effect is an entity without script that plays a clip once and leaves. Main thread.
  */
 final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     @Override
@@ -47,11 +53,7 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         }
 
         ScriptComponent component = entity.add(new ScriptComponent(script, properties));
-        EntityGroup group = caller.group();
-        if (group != null) {
-            entity.setGroup(group);
-            group.addEntity(entity);
-        }
+        JoinGroup(entity, caller);
         world.addAtEndOfPass(entity);
         String refused = component.reserve();
         if (refused != null) {
@@ -59,6 +61,50 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             throw new ScriptException("spawn: " + refused);
         }
         ScriptComponent.result(call, entity);
+    }
+
+    @Override
+    public void effect(Entity caller, String set, String clip, float x, float y) {
+        EntityWorld world = caller.world();
+        if (world == null)
+            throw new ScriptException("effect: the calling entity is in no world");
+        ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
+        Resources resources = source.resources();
+        if (resources == null || !resources.isExistingResource(AnimationSetData.class, set))
+            throw new ScriptException("effect: no set of animations '" + set + "'");
+        AnimationSetData data = resources.getResource(AnimationSetData.class, set);
+        if (data.hasFailed())
+            throw new ScriptException("effect: the set of animations '" + set + "' failed to load");
+        if (!data.isLoaded())
+            throw new ScriptException("effect: the set of animations '" + set + "' is not loaded: write its name in "
+                    + "the text of the script (effect(\"" + set + "\", ...)) or load it in a batch");
+        AnimationClip played = data.clip(clip);
+        if (played == null)
+            throw new ScriptException("effect: no clip '" + clip + "' in the set " + set);
+        if (played.isLooping())
+            throw new ScriptException("effect: the clip '" + clip + "' of " + set + " loops: an effect plays a clip "
+                    + "that ends");
+
+        Animator animator = new Animator(resources, data);
+        Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+        renderer.init(animator);
+        animator.play(clip);
+        Entity entity = new Entity();
+        entity.setPosition(x, y);
+        entity.setLayer(caller.layer());
+        entity.setDepth(caller.depth());
+        entity.add(new AnimationComponent(renderer).setRemoveEntityWhenFinished(true));
+        JoinGroup(entity, caller);
+        world.add(entity);
+    }
+
+    // In the group of the caller: removed with its room
+    private static void JoinGroup(Entity entity, Entity caller) {
+        EntityGroup group = caller.group();
+        if (group != null) {
+            entity.setGroup(group);
+            group.addEntity(entity);
+        }
     }
 
     // A size of the props, units: 0 by default

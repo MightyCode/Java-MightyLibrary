@@ -120,4 +120,13 @@ class ScriptSpawnTest {
         outside.release();
     }
 
+    @Test
+    void anEffectOfAnUnknownSetIsRefusedBeforeAnythingIsMade() {
+        Entity effecter = fixture.scripted("spawn/effecter", 0, 0, 8, 8, MapProperties.EMPTY);
+        int size = world.size();
+        assertFalse(fixture.call(effecter, "unknownSet").invoke());
+        assertTrue(fixture.messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("effecter.lua:5: effect: "
+                + "no set of animations 'nope'")), fixture.errors());
+        assertEquals(size, world.size(), "nothing made");
+    }
 }

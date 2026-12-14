@@ -163,4 +163,52 @@ class AnimationScriptGLTest {
             }
         }
     }
+
+    @Test
+    void anEffectPlaysItsClipOnceThenLeaves(SceneRunner runner) {
+        runner.frames(1);
+        AnimationSetData data = set();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().addPreLoadedResource(data);
+        }
+        runner.engine().loadUntilDone();
+
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            EntityWorld world = new EntityWorld();
+            Entity effecter = new Entity("effecter").setBox(10, 20, 1, 1);
+            effecter.setLayer(3);
+            ScriptComponent script = effecter.add(new ScriptComponent("effecter"));
+            world.add(effecter);
+            try {
+                assertTrue(script.function("burst").call().arg(script.self()).invoke(), script.failure());
+                assertEquals(2, world.size(), "the effect at once outside of a pass");
+                Entity effect = world.entities().get(1);
+                assertNull(effect.component(ScriptComponent.class), "no script");
+                AnimationComponent animation = effect.component(AnimationComponent.class);
+                assertNotNull(animation);
+                assertEquals("once", animation.animator().getCurrentName());
+                assertEquals(11, effect.x());
+                assertEquals(22, effect.y());
+                assertEquals(3, effect.layer());
+
+                world.update(0.3f);
+                assertTrue(effect.isInWorld(), "its second frame");
+                world.update(0.3f);
+                assertFalse(effect.isInWorld(), "removed at the end of its clip");
+                assertEquals(1, world.size());
+
+                // Refused before anything is made
+                runner.engine().expectProblem(ELogLevel.ERROR, "effecter.lua:9: effect: no clip 'nope' in the set "
+                                + "animationScriptTest")
+                        .expectProblem(ELogLevel.ERROR, "effecter.lua:13: effect: the clip 'loop' of "
+                                + "animationScriptTest loops");
+                assertFalse(script.function("unknownClip").call().arg(script.self()).invoke());
+                assertFalse(script.function("looping").call().arg(script.self()).invoke());
+                assertEquals(1, world.size(), "nothing made");
+            } finally {
+                world.clear();
+                Views.engine().resources().deleteResource(data);
+            }
+        }
+    }
 }

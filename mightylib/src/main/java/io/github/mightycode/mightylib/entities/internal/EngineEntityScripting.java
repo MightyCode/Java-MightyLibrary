@@ -96,7 +96,15 @@ public final class EngineEntityScripting {
                                 .optional("props", EScriptType.TABLE).returns("entity", EScriptType.ENTITY),
                         (entity, call) -> EntitiesAccess.scriptSpawns().spawn(call, entity,
                                 Name(call, 0), entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
-                                call.table(3)));
+                                call.table(3)))
+                .entityMethod(Entity.class, "effect", ScriptSignature.of("Plays a clip of a set of animations once, "
+                                + "the origin of its frames at this offset from the top left corner of this entity "
+                                + "(units), in its world, its group, its layer and its depth: an entity without "
+                                + "script, removed at the end of the clip").argument("set", EScriptType.SYMBOL)
+                                .argument("clip", EScriptType.SYMBOL).argument("dx", EScriptType.NUMBER)
+                                .argument("dy", EScriptType.NUMBER),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().effect(entity, Name(call, 0), Name(call, 1),
+                                entity.x() + (float) call.number(2), entity.y() + (float) call.number(3)));
 
         // Made by the glue of the entities (entity.lua): any value, or no call of Java
         scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "

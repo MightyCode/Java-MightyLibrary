@@ -10,7 +10,7 @@ import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 public final class EntitiesAccess {
     private EntitiesAccess() {}
 
-    /** The entities a script creates, in the world of the calling entity (entities.spawn, self:spawn). */
+    /** The entities a script creates, in the world of the calling entity (spawn, effect). */
     public interface IScriptSpawns {
         /**
          * An entity of a script at this top left corner (units): its table given as the result of the call at once,
@@ -22,6 +22,14 @@ public final class EntitiesAccess {
          */
         void spawn(IHostCall call, Entity caller, String script, float x, float y, ScriptTable props);
 
+        /**
+         * A one-shot effect: an entity without script that plays this clip of a set once, the origin of its frames at
+         * this point (units), removed at the end of the clip.
+         *
+         * @throws io.github.mightycode.mightylib.scripting.ScriptException for a set not loaded, a clip unknown or
+         *                                                                  one that loops
+         */
+        void effect(Entity caller, String set, String clip, float x, float y);
     }
 
     private static final AccessSlot<IScriptSpawns> SCRIPT_SPAWNS = new AccessSlot<>(ScriptComponent.class);

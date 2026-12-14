@@ -149,6 +149,18 @@ public final class EngineScriptModules {
                             EntitiesAccess.scriptSpawns().spawn(call, ScriptComponent.callingEntity(call),
                                     call.service().symbolName(call.symbol(0)), (float) call.number(1),
                                     (float) call.number(2), call.table(3));
+                        })
+                .function("effect", ScriptSignature.of("Plays a clip of a set of animations once, the origin of its "
+                                + "frames at this point (units), in the world, the group, the layer and the depth of "
+                                + "the calling entity: an entity without script, removed at the end of the clip")
+                                .argument("set", EScriptType.SYMBOL).argument("clip", EScriptType.SYMBOL)
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                        call -> {
+                            world(call);
+                            EntitiesAccess.scriptSpawns().effect(ScriptComponent.callingEntity(call),
+                                    call.service().symbolName(call.symbol(0)),
+                                    call.service().symbolName(call.symbol(1)), (float) call.number(2),
+                                    (float) call.number(3));
                         });
 
         registerSound(scripting);
