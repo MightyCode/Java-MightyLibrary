@@ -346,6 +346,21 @@ class ScriptReloadTest {
     }
 
     @Test
+    void aRestartOfAVersionRefusedDoesNotWaitForTheNextOne() throws Exception {
+        Entity mover = start();
+        fixture.scripts.restart(type().data);
+
+        reload(SECOND.replace("return Mover\n", "return Mover end\n"));
+        fixture.world.update(TICK);
+        reload(Second(TRACED));
+        fixture.world.update(TICK);
+
+        assertEquals("1", get(mover, "inits"), "no init again");
+        assertEquals("ru", get(mover, "trace"), "onReload, then update");
+        assertRunning(mover);
+    }
+
+    @Test
     void theComponentsDeclaredAreMadeAgainWhenTheyChange() throws Exception {
         Entity mover = start(First("Mover.components = { body = { gravity = 0 } }"));
         ArcadeBodyComponent body = mover.component(ArcadeBodyComponent.class);

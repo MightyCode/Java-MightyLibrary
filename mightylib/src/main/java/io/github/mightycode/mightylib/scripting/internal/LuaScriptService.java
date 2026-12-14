@@ -363,11 +363,20 @@ public final class LuaScriptService implements IScriptService {
         /** A file starts to run: its first version, or a new one (reload). */
         void running(String file);
 
-        /** The file ran; ok false when it failed (its previous version, if any, stays in use). */
+        /**
+         * The file ran; ok false when it failed (its previous version, if any, stays in use), also for a file that
+         * cannot be compiled (then without {@link #running} before).
+         */
         void ran(String file, boolean ok);
 
         /** The file is unloaded for good ({@link #unloaded(String)}). */
         void unloaded(String file);
+    }
+
+    // A file that cannot be compiled failed without running
+    private void notCompiled(String file) {
+        for (int i = 0; i < fileListeners.size(); ++i)
+            fileListeners.get(i).ran(file, false);
     }
 
     /** Follows the files the service runs, until the service ends. Main thread. */
@@ -399,11 +408,14 @@ public final class LuaScriptService implements IScriptService {
         natives.luaJ_rawgeti(state, registry, compile);
         lua.push(Direct(source, start, source.length - start));
         pushString("@" + file);
-        if (!protectedCall(call, 2, 2))
+        if (!protectedCall(call, 2, 2)) {
+            notCompiled(file);
             throw new ScriptException(lastError);
+        }
         if (natives.lua_isfunction(state, -2) == 0) {
             String message = text(-1);
             closeCall();
+            notCompiled(file);
             throw new ScriptException(message == null ? file + ": cannot be compiled" : message);
         }
 

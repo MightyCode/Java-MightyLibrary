@@ -206,7 +206,9 @@ final class EntityScripts {
 
                 @Override
                 public void ran(String file, boolean ok) {
-                    // Same
+                    // A version that fails keeps the previous one: a restart asked for it ends with it
+                    if (!ok)
+                        cancelRestart(file);
                 }
 
                 @Override
@@ -711,6 +713,8 @@ final class EntityScripts {
         if (read.failure != null && type.script != null && value != null) {
             Logger.Warn(Logger.CATEGORY_SCRIPTS, read.failure + " (the new version is refused: the entities keep the "
                     + "previous one)");
+            // A restart asked for this version ends with it
+            type.restartPending = false;
             return false;
         }
         type.take(read);
@@ -743,6 +747,13 @@ final class EntityScripts {
             type.release();
             return true;
         });
+    }
+
+    private void cancelRestart(String file) {
+        for (ScriptType type : types.values()) {
+            if (type.data.path().equals(file))
+                type.restartPending = false;
+        }
     }
 
     /** The types made so far, in their order. */
