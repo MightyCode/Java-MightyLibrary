@@ -116,7 +116,7 @@ public final class ArcadeWorld2D {
     private static String GroupName(String name) {
         StringBuilder group = new StringBuilder();
         for (char character : name.toLowerCase(Locale.ROOT).toCharArray())
-            group.append(character >= 'a' && character <= 'z' || character >= '0' && character <= '9'
+            group.append((character >= 'a' && character <= 'z') || (character >= '0' && character <= '9')
                     || character == '_' || character == '-' ? character : '-');
         return group.length() == 0 ? DEFAULT_NAME : group.toString();
     }
@@ -181,7 +181,7 @@ public final class ArcadeWorld2D {
 
     /**
      * Sets the gravity, in units per second squared (y positive downward); none by default. It is the default of the
-     * tweakable value {@code gravity} of the world: a value tweaked by the command {@code tweak} wins until reset.
+     * tweakable value "gravity" of the world: a value tweaked by the command {@code tweak} wins until reset.
      */
     public ArcadeWorld2D setGravity(float gravityX, float gravityY) {
         gravity.setDefault(gravityX, gravityY);

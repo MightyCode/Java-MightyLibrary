@@ -226,8 +226,8 @@ public final class EntitiesGenCom extends BaseCommand {
             else
                 found = new ArrayList<>(world.entities());
             for (Entity entity : found) {
-                if (type != null && !IsOfType(entity, type) || name != null && !entity.name().equals(name)
-                        || map != null && (entity.id() == null || !entity.id().map().equals(map)))
+                if ((type != null && !IsOfType(entity, type)) || (name != null && !entity.name().equals(name))
+                        || (map != null && (entity.id() == null || !entity.id().map().equals(map))))
                     continue;
                 ++count;
                 array.put(Describe(entity).put("world", world.name()));
@@ -305,7 +305,7 @@ public final class EntitiesGenCom extends BaseCommand {
         JSONObject kept = new JSONObject();
         for (Map.Entry<EntityId, EntityState> entry : states.entities().entrySet()) {
             String id = entry.getKey().toString();
-            if (!entities.has(id) || map != null && !entry.getKey().map().equals(map))
+            if (!entities.has(id) || (map != null && !entry.getKey().map().equals(map)))
                 continue;
             kept.put(id, entities.get(id));
             message.append("\n").append(id).append(": ").append(entities.get(id));

@@ -687,7 +687,7 @@ final class TweakPanel {
                     if (!dragging)
                         return typed;
                     String value = TweakPanelModel.SliderText(tweak, (cursor.x - left) / barWidth());
-                    return !value.equals(tweak.text()) && write(tweak, value) || typed;
+                    return (!value.equals(tweak.text()) && write(tweak, value)) || typed;
                 case CHOICE:
                     if (pressed && Inside(cursor, left, controlTop, ARROW_WIDTH, CONTROL_HEIGHT))
                         return write(tweak, TweakPanelModel.NextChoice(tweak, -1));

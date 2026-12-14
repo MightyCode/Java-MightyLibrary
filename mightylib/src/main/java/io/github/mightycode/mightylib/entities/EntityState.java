@@ -69,7 +69,7 @@ public final class EntityState {
         Object value = values.get(key);
         if (value instanceof Float)
             return (Float) value;
-        return value instanceof Integer ? (Integer) value : defaultValue;
+        return value instanceof Integer ? ((Integer) value).floatValue() : defaultValue;
     }
 
     public EntityState setFloat(String key, float value) {

@@ -359,7 +359,7 @@ public final class TileMap extends SingleSourceDataType {
 
     /**
      * The zones of the tile at this position of a tile layer, oriented like the tile, in pixels of the tile; empty
-     * for an empty tile or a tile without zones. A new list for an oriented tile.
+     * for an empty tile or a tile without zones. Unmodifiable (a new list for an oriented tile).
      */
     @API(status = API.Status.EXPERIMENTAL)
     public List<TileShape> tileShapes(int layerNumber, int x, int y) {
@@ -384,7 +384,7 @@ public final class TileMap extends SingleSourceDataType {
         List<TileShape> oriented = new ArrayList<>(shapes.size());
         for (TileShape shape : shapes)
             oriented.add(shape.oriented(orientation, size.x, size.y));
-        return oriented;
+        return Collections.unmodifiableList(oriented);
     }
 
     public Vector2i getMapSize() { return new Vector2i(mapSize); }

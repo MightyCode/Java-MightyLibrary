@@ -186,7 +186,7 @@ public final class MapProperties {
     // A BOOL value, the default otherwise
     public boolean getBool(String name, boolean defaultValue) {
         Value value = values.get(name);
-        return value != null && value.type == EPropertyType.BOOL ? value.integer != 0 : defaultValue;
+        return (value != null && value.type == EPropertyType.BOOL) ? value.integer != 0 : defaultValue;
     }
 
     // An INT or OBJECT value, the default otherwise (a long value is cut to an int)

@@ -916,7 +916,7 @@ public final class EntityWorld {
     }
 
     // Takes the entities whose removal is applied (PENDING_REMOVE) out of a list, keeping the order
-    private static void dropRemoved(ArrayList<Entity> list) {
+    private static void dropRemoved(List<Entity> list) {
         int kept = 0;
         for (int i = 0; i < list.size(); ++i) {
             Entity entity = list.get(i);
@@ -978,7 +978,7 @@ public final class EntityWorld {
      * of a type makes its index, kept up to date at each addition and removal: nothing allocated afterwards.
      */
     public <T> T first(Class<T> type) {
-        ArrayList<Entity> list = typeList(type);
+        List<Entity> list = typeList(type);
         return list.isEmpty() ? null : type.cast(list.get(0));
     }
 
@@ -990,7 +990,7 @@ public final class EntityWorld {
      */
     public <T> List<T> all(Class<T> type, List<T> out) {
         out.clear();
-        ArrayList<Entity> list = typeList(type);
+        List<Entity> list = typeList(type);
         for (int i = 0; i < list.size(); ++i)
             out.add(type.cast(list.get(i)));
         return out;
@@ -1001,7 +1001,7 @@ public final class EntityWorld {
         return typeList(type).size();
     }
 
-    private ArrayList<Entity> typeList(Class<?> type) {
+    private List<Entity> typeList(Class<?> type) {
         Objects.requireNonNull(type, "type");
         ArrayList<Entity> list = byType.get(type);
         if (list == null) {

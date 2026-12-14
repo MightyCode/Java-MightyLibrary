@@ -190,7 +190,7 @@ public class Camera2D extends Camera {
     /** The rounding resolved now: ON, or AUTO with its window in INTEGER scale mode. */
     public boolean isPixelSnapped() {
         return pixelSnap == EPixelSnap.ON
-                || pixelSnap == EPixelSnap.AUTO && windowInfo.getScaleMode() == EScaleMode.INTEGER;
+                || (pixelSnap == EPixelSnap.AUTO && windowInfo.getScaleMode() == EScaleMode.INTEGER);
     }
 
     // An AUTO camera whose window changed mode since its last view writes it again (the views call it before each
