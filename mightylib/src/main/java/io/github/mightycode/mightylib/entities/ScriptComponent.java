@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.Logger;
 
@@ -179,6 +180,20 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Entity entity = scripts == null ? null : scripts.entity(handle);
         if (entity == null)
             throw new ScriptException("argument " + (index + 1) + ": entity removed");
+        return entity;
+    }
+
+    /**
+     * The entity of this index (from 0) of a table a script gave to an argument {@link EScriptType#TABLE}
+     * ({@link IHostCall#table}).
+     *
+     * @throws ScriptException when the entity left its world during the call: an error of the script
+     */
+    public static Entity entity(IHostCall call, ScriptTable table, int index) {
+        EntityScripts scripts = EntityScripts.Of(call);
+        Entity entity = scripts == null ? null : scripts.entity(table.entityHandle(index));
+        if (entity == null)
+            throw new ScriptException("field '" + table.entityName(index) + "': entity removed");
         return entity;
     }
 

@@ -35,6 +35,12 @@ public enum EScriptType {
      */
     ENTITIES("entities"),
     /**
+     * A flat table of names to values, an argument only ({@link IHostCall#table}): each value a number, a string, a
+     * boolean or an entity; a nested table, a function or a key that is not a name is refused at the line of the
+     * script. Each call reads it into new objects: for a function that is not called at each tick.
+     */
+    TABLE("table"),
+    /**
      * Any value a signal carries ({@code nil}, a boolean, a number, a string or an entity): declared by the arguments
      * of a callback and by what a glue of the engine makes itself, for the documentation; a function of Java does
      * not take it (refused at its registration).

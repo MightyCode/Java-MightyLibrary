@@ -394,7 +394,8 @@ public final class ScriptingSection {
         return this;
     }
 
-    // VALUE is declared by the callbacks and the glue of the engine only: a function of Java does not take it yet
+    // VALUE is declared by the callbacks and the glue of the engine only: a function of Java does not take it yet;
+    // TABLE is an argument only
     private static void CheckTypes(ScriptSignature signature, String what) {
         Objects.requireNonNull(signature, "signature");
         for (ScriptSignature.Parameter parameter : signature.arguments()) {
@@ -406,6 +407,9 @@ public final class ScriptingSection {
             if (parameter.type() == EScriptType.VALUE)
                 throw new IllegalArgumentException(what + " returns " + parameter.name() + " of type VALUE: a "
                         + "function of Java does not return it");
+            if (parameter.type() == EScriptType.TABLE)
+                throw new IllegalArgumentException(what + " returns " + parameter.name() + " of type TABLE: an "
+                        + "argument only");
         }
     }
 

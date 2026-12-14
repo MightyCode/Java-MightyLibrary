@@ -223,11 +223,52 @@ local function entity_results(out, count)
     return out
 end
 
+-- A flat table a function of the engine takes (TABLE), as triples Java reads: name, kind, value (1 boolean,
+-- 2 integer, 3 number, 4 string, 5 entity: its handle); anything else refused at the line of the script
+local TABLE_BOOLEAN, TABLE_INTEGER, TABLE_NUMBER, TABLE_STRING, TABLE_ENTITY = 1, 2, 3, 4, 5
+local math_type = math.type
+local function flat_table(fname, index, pname, expected, value)
+    if type(value) ~= "table" or getmetatable(value) ~= nil or protected[value] or guarded[value] then
+        error(format("%s: argument %d (%s): %s expected, got %s", fname, index, pname, expected,
+            type(value) == "table" and "a table of the engine" or type(value)), 3)
+    end
+    local flat, count = {}, 0
+    for key, field in next, value do
+        if type(key) ~= "string" then
+            error(format("%s: argument %d (%s): the keys are names, got %s %s", fname, index, pname, type(key),
+                tostring(key)), 3)
+        end
+        local kind
+        local field_type = type(field)
+        if field_type == "boolean" then
+            kind = TABLE_BOOLEAN
+        elseif field_type == "number" then
+            kind = math_type(field) == "integer" and TABLE_INTEGER or TABLE_NUMBER
+        elseif field_type == "string" then
+            kind = TABLE_STRING
+        else
+            local handle = field_type == "table" and entity_handles[field] or nil
+            if handle == nil then
+                local removed = entity_bridge.removed
+                if field_type == "table" and removed ~= nil and removed(field) then
+                    error(format("%s: argument %d (%s): field '%s': entity removed", fname, index, pname, key), 3)
+                end
+                error(format("%s: argument %d (%s): field '%s': a number, a string, a boolean or an entity "
+                    .. "expected (a flat table), got %s", fname, index, pname, key, field_type), 3)
+            end
+            kind, field = TABLE_ENTITY, handle
+        end
+        flat[count + 1], flat[count + 2], flat[count + 3] = key, kind, field
+        count = count + 3
+    end
+    return flat
+end
+
 -- What the functions written from the signatures receive besides the names
 local kit = {
     handles = entity_handles, entity = entity_arg, entity_result = entity_result, out_table = out_table,
     entity_results = entity_results, receiver = receiver, component_handles = component_handles,
-    component_receiver = component_receiver,
+    component_receiver = component_receiver, flat_table = flat_table,
 }
 
 local modules = {}

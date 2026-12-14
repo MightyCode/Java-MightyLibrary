@@ -11,13 +11,18 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.scripting.ScriptTable;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -50,6 +55,10 @@ class ScriptModulesTest {
     private EntityScripts scripts;
     private Resources resources;
     private EntityWorld world;
+    // What probe.keep and probe.maybe received, read during the call
+    private ScriptTable kept;
+    private boolean keptNothing;
+    private Entity keptOwner;
 
     @BeforeEach
     void setUp() throws InterruptedException {
@@ -67,7 +76,26 @@ class ScriptModulesTest {
                 EngineScriptModules.Register(registry.scripting(), () -> null, null, () -> null);
             }
         };
-        Registrations registrations = EngineRegistry.Collect(engine, List.of());
+        IPlugin test = new IPlugin() {
+            @Override
+            public String namespace() {
+                return "test";
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.scripting().module("probe")
+                        .function("keep", ScriptSignature.of("Keeps a flat table")
+                                .argument("props", EScriptType.TABLE), call -> {
+                                    kept = call.table(0);
+                                    for (int index = 0; index < kept.entityCount(); ++index)
+                                        keptOwner = ScriptComponent.entity(call, kept, index);
+                                })
+                        .function("maybe", ScriptSignature.of("Keeps a flat table or nothing")
+                                .optional("props", EScriptType.TABLE), call -> keptNothing = call.table(0) == null);
+            }
+        };
+        Registrations registrations = EngineRegistry.Collect(engine, List.of(test));
         service = ScriptTestAccess.open(registrations.scriptModules().toArray(new HostModule[0]));
         scripts = new EntityScripts(service, EntityScriptsTest.Glue(), registrations.entityScripting());
         resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
@@ -152,6 +180,66 @@ class ScriptModulesTest {
         IScriptCall around = call(a, "around").arg(0.0).arg(0.0).arg(20.0).arg(20.0);
         assertTrue(around.invoke(1), messages(ELogLevel.ERROR).toString());
         assertEquals(2, around.integer(0), "a and plain");
+    }
+
+    @Test
+    void aFlatTableIsReadWithItsEntitiesApart() {
+        Entity a = scripted("a", 0, 0);
+        Entity b = scripted("b", 100, 0);
+        assertTrue(call(a, "give").arg("b").invoke(), messages(ELogLevel.ERROR).toString());
+        MapProperties values = kept.values();
+        assertEquals(EPropertyType.INT, values.type("count"));
+        assertEquals(3, values.getLong("count", 0));
+        assertEquals(EPropertyType.FLOAT, values.type("scale"));
+        assertEquals(1.5, values.getDouble("scale", 0));
+        assertEquals("hi", values.getString("label", null));
+        assertTrue(values.getBool("on", false));
+        assertFalse(values.has("owner"), "an entity apart");
+        assertEquals(1, kept.entityCount());
+        assertEquals("owner", kept.entityName(0));
+        assertSame(b, keptOwner);
+
+        assertTrue(call(a, "giveNothing").invoke(), messages(ELogLevel.ERROR).toString());
+        assertTrue(keptNothing, "an optional table left out");
+    }
+
+    @Test
+    void whatIsNotAFlatTableIsRefusedAtTheLine() {
+        Entity a = scripted("a", 0, 0);
+        assertFalse(call(a, "giveNested").invoke());
+        assertFalse(call(a, "giveFunction").invoke());
+        assertFalse(call(a, "giveList").invoke());
+        assertFalse(call(a, "giveNumber").invoke());
+        List<String> errors = messages(ELogLevel.ERROR);
+        assertTrue(errors.stream().anyMatch(line -> line.contains("scripts/test/modules.lua:31: probe.keep: "
+                + "argument 1 (props): field 'inner': a number, a string, a boolean or an entity expected (a flat "
+                + "table), got table")), errors.toString());
+        assertTrue(errors.stream().anyMatch(line -> line.contains("modules.lua:35: probe.keep: argument 1 (props): "
+                + "field 'act': a number, a string, a boolean or an entity expected (a flat table), got function")),
+                errors.toString());
+        assertTrue(errors.stream().anyMatch(line -> line.contains("modules.lua:39: probe.keep: argument 1 (props): "
+                + "the keys are names, got number 1")), errors.toString());
+        assertTrue(errors.stream().anyMatch(line -> line.contains("modules.lua:43: probe.keep: argument 1 (props): "
+                + "table expected, got number")), errors.toString());
+    }
+
+    @Test
+    void aTableIsAnArgumentOnly() {
+        IPlugin returning = new IPlugin() {
+            @Override
+            public String namespace() {
+                return Identifier.ENGINE_NAMESPACE;
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.scripting().module("probe").function("give", ScriptSignature.of("Returns a table")
+                        .returns("props", EScriptType.TABLE), call -> { });
+            }
+        };
+        IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
+                () -> EngineRegistry.Collect(returning, List.of()));
+        assertTrue(refused.getMessage().contains("of type TABLE: an argument only"), refused.getMessage());
     }
 
     @Test
