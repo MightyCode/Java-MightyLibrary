@@ -13,7 +13,6 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.PlayerData;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -133,7 +132,7 @@ public class LuaEntities2D extends Scene {
             world.setDebugDrawEnabled(drawing);
         }
 
-        world.update(GameTime.DeltaTime());
+        world.update();
         world.debugDraw(debugDraw());
         slices.update();
 

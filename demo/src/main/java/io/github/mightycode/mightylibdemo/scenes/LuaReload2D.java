@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -89,7 +88,7 @@ public class LuaReload2D extends Scene {
             sceneManager().setNewScene(new MenuScene(), new String[]{});
             return;
         }
-        world.update(GameTime.DeltaTime());
+        world.update();
 
         String text = describe();
         if (!text.equals(statusShown)) {

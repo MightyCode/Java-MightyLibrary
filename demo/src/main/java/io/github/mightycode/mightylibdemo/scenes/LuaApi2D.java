@@ -167,7 +167,7 @@ public class LuaApi2D extends Scene {
             interact();
 
         physics.step(GameTime.DeltaTime());
-        world.update(GameTime.DeltaTime());
+        world.update();
 
         String text = describe();
         if (!text.equals(statusShown)) {

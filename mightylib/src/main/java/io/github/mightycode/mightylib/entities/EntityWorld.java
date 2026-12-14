@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
@@ -105,6 +106,9 @@ public final class EntityWorld {
     private Camera2D followedCamera;
     private float cameraMargin;
 
+    // Read by update(): the time of the game of the engine of its creation by default, null without engine
+    private IClock clock;
+
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
         this(DEFAULT_NAME);
@@ -135,6 +139,7 @@ public final class EntityWorld {
         } else {
             this.name = name;
         }
+        clock = engine != null ? engine.time().game() : null;
         Registrations registrations = engine != null ? engine.registrations() : null;
         // The factories of the plugins (EngineRegistry.entities), none without engine
         factories = registrations != null ? registrations.entityFactories() : EntityFactories.NONE;
@@ -799,9 +804,43 @@ public final class EntityWorld {
     }
 
     /**
+     * The clock this world follows in {@link #update()}: the time of the game of the engine of the thread of its
+     * creation by default ({@code null} without engine).
+     */
+    public IClock clock() {
+        return clock;
+    }
+
+    /**
+     * Gives this world its own clock: a child of the time of the game to pause or slow it down alone
+     * ({@code Clock.child()}), the real time, or a clock of the game (replay, network).
+     * @return this world
+     */
+    public EntityWorld setClock(IClock clock) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        return this;
+    }
+
+    /**
+     * Updates the world by the delta of its clock ({@link #clock()}) when it moved at the last tick: in a pause or a
+     * freeze, nothing is called (no update, no hook, no wait of a script) and the signals sent meanwhile wait for the
+     * next update. Called once per tick.
+     *
+     * @throws IllegalStateException without a clock (a world created without engine), or when called during a pass
+     *                               of this world (by a hook)
+     */
+    public void update() {
+        if (clock == null)
+            throw new IllegalStateException("The world " + name + " has no clock (created without engine): setClock");
+        if (clock.advanced())
+            update(clock.delta());
+    }
+
+    /**
      * Updates the active entities in the order they were added (each one: its components then
      * {@link Entity#update}), applies the additions and removals asked meanwhile, then delivers the signals queued
-     * ({@link #signals()}) and applies the changes they asked. Called once per tick.
+     * ({@link #signals()}) and applies the changes they asked. Always runs, whatever the clock: for a world moved by
+     * hand (tests, a fixed step of the game), {@link #update()} otherwise.
      *
      * @param seconds the duration of the tick
      * @throws IllegalStateException when called during a pass of this world (by a hook)
