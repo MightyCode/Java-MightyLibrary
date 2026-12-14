@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
@@ -53,6 +56,7 @@ class LuaGenComTest {
     // What the command reads: the Lua service, or one that runs no script
     private IScriptService current;
     private Resources resources;
+    private final List<EntityWorld> worlds = new ArrayList<>();
     private Commands commands;
 
     @BeforeEach
@@ -66,7 +70,7 @@ class LuaGenComTest {
         current = service;
 
         commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
-        commands.register(new LuaGenCom(() -> current, service::modules, () -> resources),
+        commands.register(new LuaGenCom(() -> current, service::modules, () -> resources, () -> worlds),
                 CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
     }
 
@@ -245,5 +249,30 @@ class LuaGenComTest {
         assertFalse(info.getData().has("budget"));
         assertTrue(info.getMessage().startsWith("No script runs in this engine (mightylib.scripting=off)\n"),
                 info.getMessage());
+    }
+
+    @Test
+    void infoCountsTheScriptsOfTheEntities() {
+        EntityWorld world = new EntityWorld("level");
+        worlds.add(world);
+        for (int i = 0; i < 2; ++i) {
+            Entity lever = new Entity("lever");
+            lever.add(new ScriptComponent("mechanisms/lever"));
+            world.add(lever);
+        }
+        world.add(new Entity("plain"));
+
+        CommandResult result = run("lua info");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains("Entity scripts: 2 entities of 1 script, 2 disabled"),
+                result.getMessage());
+        assertTrue(result.getMessage().contains("lever\" (mechanisms/lever): the engine has no resources"), result.getMessage());
+        JSONObject scripts = result.getData().getJSONObject("entityScripts");
+        JSONObject lever = scripts.getJSONArray("scripts").getJSONObject(0);
+        assertEquals("mechanisms/lever", lever.getString("script"));
+        assertEquals(2, lever.getInt("entities"));
+        assertEquals(2, lever.getInt("disabled"), "no resources in this engine: disabled");
+        assertEquals("level", scripts.getJSONArray("disabled").getJSONObject(0).getString("world"));
+        world.clear();
     }
 }

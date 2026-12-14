@@ -1,5 +1,9 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
@@ -19,7 +23,9 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.code;
@@ -37,23 +43,27 @@ public final class LuaGenCom extends BaseCommand {
     private final Supplier<IScriptService> scripts;
     private final Supplier<List<HostModule>> modules;
     private final Supplier<Resources> resources;
+    private final Supplier<List<EntityWorld>> worlds;
 
     public LuaGenCom() {
         this(() -> Views.engine().scripting(), () -> Views.engine().registrations().scriptModules(),
-                () -> Views.engine().resources());
+                () -> Views.engine().resources(), () -> EntityWorlds.of(Views.engine()).worlds());
     }
 
     /**
      * What the command reads when it runs (the tests give their own).
      *
      * @param resources the resources whose scripts are counted, giving null for none
+     * @param worlds    the worlds whose scripted entities are counted
      */
-    LuaGenCom(Supplier<IScriptService> scripts, Supplier<List<HostModule>> modules, Supplier<Resources> resources) {
+    LuaGenCom(Supplier<IScriptService> scripts, Supplier<List<HostModule>> modules, Supplier<Resources> resources,
+              Supplier<List<EntityWorld>> worlds) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "The scripts of the engine: run a piece of code, the state of the scripts, its memory");
         this.scripts = Objects.requireNonNull(scripts, "scripts");
         this.modules = Objects.requireNonNull(modules, "modules");
         this.resources = Objects.requireNonNull(resources, "resources");
+        this.worlds = Objects.requireNonNull(worlds, "worlds");
     }
 
     @Override
@@ -102,6 +112,7 @@ public final class LuaGenCom extends BaseCommand {
             message.append(Unavailable(service));
 
         describeScripts(data, message);
+        describeEntityScripts(data, message);
         describeModules(data, message);
 
         if (service instanceof LuaScriptService) {
@@ -143,6 +154,49 @@ public final class LuaGenCom extends BaseCommand {
             message.append(" (").append(String.join(", ", shown)).append(failed.size() > shown.size() ? ", ..." : "")
                     .append(')');
         }
+    }
+
+    // The scripts of the entities of the worlds: entities and disabled ones by script, in the order of the names;
+    // nothing without scripted entity
+    private void describeEntityScripts(JSONObject data, StringBuilder message) {
+        Map<String, int[]> counts = new TreeMap<>();
+        JSONArray disabled = new JSONArray();
+        for (EntityWorld world : worlds.get()) {
+            for (Entity entity : world.entities()) {
+                ScriptComponent script = entity.component(ScriptComponent.class);
+                if (script == null)
+                    continue;
+                int[] count = counts.computeIfAbsent(script.script(), name -> new int[2]);
+                ++count[0];
+                if (script.isDisabled()) {
+                    ++count[1];
+                    disabled.put(new JSONObject().put("world", world.name()).put("entity", entity.toString())
+                            .put("script", script.script()).put("failure", script.failure()));
+                }
+            }
+        }
+        if (counts.isEmpty())
+            return;
+        JSONArray array = new JSONArray();
+        int entities = 0;
+        int off = 0;
+        for (Map.Entry<String, int[]> entry : counts.entrySet()) {
+            array.put(new JSONObject().put("script", entry.getKey()).put("entities", entry.getValue()[0])
+                    .put("disabled", entry.getValue()[1]));
+            entities += entry.getValue()[0];
+            off += entry.getValue()[1];
+        }
+        data.put("entityScripts", new JSONObject().put("scripts", array).put("disabled", disabled));
+        message.append("\nEntity scripts: ").append(entities).append(entities == 1 ? " entity" : " entities")
+                .append(" of ").append(counts.size()).append(counts.size() == 1 ? " script" : " scripts")
+                .append(", ").append(off).append(" disabled");
+        for (int i = 0; i < Math.min(SHOWN_FAILED, disabled.length()); ++i) {
+            JSONObject entry = disabled.getJSONObject(i);
+            message.append("\n  ").append(entry.getString("entity")).append(" (").append(entry.getString("script"))
+                    .append("): ").append(entry.getString("failure"));
+        }
+        if (disabled.length() > SHOWN_FAILED)
+            message.append("\n  ... ").append(disabled.length() - SHOWN_FAILED).append(" more in the data");
     }
 
     private void describeModules(JSONObject data, StringBuilder message) {
