@@ -1,15 +1,21 @@
 package io.github.mightycode.mightylib.resources.animation;
 
 import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import static io.github.mightycode.mightylib.resources.animation.AnimationResources.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -338,6 +344,35 @@ class AnimatorTest {
         assertEquals(RUN, ofSet.getCurrentAnimation().clipPlayed().name());
         assertEquals(1, ofSet.getCurrentAnimation().getCurrentFrame());
         assertEquals(List.of(), heard);
+    }
+
+    // A set alone in a batch (or named by a script) brings its sheet, and lets it go with itself
+    @Test
+    void aSetBringsItsSheetWithoutABatchListingIt() throws IOException, InterruptedException {
+        Path alone = folder.resolve("alone");
+        // Known by the resources at their start
+        Files.createDirectories(alone.resolve("batchs"));
+        Files.write(alone.resolve("batchs/onlyset.batch"), ("{\"batchs\":[{\"type\":\"AnimationSetData\",\"files\":[\""
+                + SET + "\"],\"regex\":[]}]}").getBytes(StandardCharsets.UTF_8));
+        AnimationResources lone = AnimationResources.create(alone);
+        Resources loaded = lone.resources();
+        TextureData sheet = loaded.getResource(TextureData.class, "hero");
+        assertFalse(sheet.isLoaded());
+
+        loaded.loadBatch("onlyset");
+        pump(loaded, () -> lone.set().isLoaded() && sheet.isLoaded());
+        loaded.unloadBatch("onlyset");
+        pump(loaded, () -> !lone.set().isLoaded() && !sheet.isLoaded());
+    }
+
+    private static void pump(Resources loaded, BooleanSupplier done) throws InterruptedException {
+        long end = System.currentTimeMillis() + 10_000;
+        while (!loaded.finishedCurrentLoading() || !done.getAsBoolean()) {
+            assertTrue(System.currentTimeMillis() < end, "still loading");
+            loaded.process(2);
+            MainThreadTestAccess.processAll();
+            Thread.sleep(1);
+        }
     }
 
     // The first clip played at first is the animation of its name: asking for it neither restarts nor changes it

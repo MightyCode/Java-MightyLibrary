@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 
 import java.util.Map;
 
@@ -61,5 +63,10 @@ public final class AnimationSetLoader extends ResourceLoader {
                     + String.join(", ", resources().readers().extensions(AnimationSetData.class)) + ")");
 
         reader.read(set, resources());
+        // Its sheet is loaded along with it (never waited for: the fallback texture is drawn meanwhile), so that a
+        // set named by a script alone brings what it draws
+        Resources resources = resources();
+        if (resources.isExistingResource(TextureData.class, set.textureName()))
+            set.addLooseDependency(resources.getResource(TextureData.class, set.textureName()));
     }
 }
