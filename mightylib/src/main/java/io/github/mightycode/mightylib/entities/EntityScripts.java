@@ -64,6 +64,7 @@ final class EntityScripts {
     private final IScriptFunction entityFunction;
     private final IScriptFunction releaseFunction;
     private final IScriptFunction signalFunction;
+    private final IScriptFunction hitFunction;
     private final IScriptFunction countFunction;
     private final IScriptFunction classMethodFunction;
     private final IScriptFunction componentNameFunction;
@@ -154,6 +155,7 @@ final class EntityScripts {
             entityFunction = required("entity");
             releaseFunction = required("release");
             signalFunction = required("signal");
+            hitFunction = required("hit");
             countFunction = required("count");
             classMethodFunction = required("classMethod");
             componentNameFunction = required("componentName");
@@ -569,6 +571,8 @@ final class EntityScripts {
         IScriptFunction onRemoved;
         IScriptFunction onAnimationEvent;
         IScriptFunction onAnimationEnd;
+        IScriptFunction onHit;
+        IScriptFunction onHitLanded;
         IScriptFunction onReload;
         // The functions of the version taken asked so far, null for one it does not define
         private final Map<String, IScriptFunction> functions = new HashMap<>();
@@ -606,6 +610,8 @@ final class EntityScripts {
             onRemoved = callback("onRemoved");
             onAnimationEvent = callback("onAnimationEvent");
             onAnimationEnd = callback("onAnimationEnd");
+            onHit = callback("onHit");
+            onHitLanded = callback("onHitLanded");
             onReload = callback("onReload");
             for (IScriptFunction function : previousFunctions) {
                 if (function != null)
@@ -636,6 +642,8 @@ final class EntityScripts {
             onRemoved = null;
             onAnimationEvent = null;
             onAnimationEnd = null;
+            onHit = null;
+            onHitLanded = null;
             onReload = null;
         }
 
@@ -923,6 +931,16 @@ final class EntityScripts {
         }
         call.arg(sender == null ? 0L : handle(sender));
         return call.invoke();
+    }
+
+    /**
+     * Calls the callback onHit or onHitLanded of a script: (self, other, damage, attack, dx, dy), other nil for none
+     * (a hit simulated) or an entity out of every world.
+     */
+    boolean hit(IScriptFunction callback, IScriptRef self, Entity other, double damage, int attack, double directionX,
+                double directionY) {
+        return hitFunction.call().arg(callback).arg(self).arg(other == null ? 0L : handle(other)).arg(damage)
+                .argSymbol(attack).arg(directionX).arg(directionY).invoke();
     }
 
     /** True for a value of a signal a script receives as it is (else {@code nil}). */

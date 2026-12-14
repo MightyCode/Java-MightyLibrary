@@ -581,6 +581,11 @@ function glue.signal(callback, self, name, kind, integer, number, text, sender)
     callback(self, name, decode(kind, integer, number, text), entity_of(sender))
 end
 
+-- A hit for the callbacks onHit and onHitLanded: the other entity as the script sees it (nil: a hit simulated)
+function glue.hit(callback, self, other, damage, attack, dx, dy)
+    callback(self, entity_of(other), damage, attack, dx, dy)
+end
+
 -- The components a script may declare: name -> its index for Java, its fields in their order and their kinds; and the
 -- names in the order of the indices (the order the components are made in)
 local DECLARABLES = {}
