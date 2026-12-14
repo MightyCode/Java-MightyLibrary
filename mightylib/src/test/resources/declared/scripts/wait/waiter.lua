@@ -36,6 +36,28 @@ function Waiter:waitNegative()
     self:after(-1, "ring")
 end
 
+function Waiter:onRemoved()
+    if self.armOnRemoved then
+        self:after(0, "ring")
+    end
+end
+
+function Waiter:armWhenRemoved()
+    self.armOnRemoved = true
+end
+
+function Waiter:cancelRing()
+    self:cancel("ring")
+end
+
+function Waiter:mark()
+    self.marked = true
+end
+
+function Waiter:isMarked()
+    return self.marked == true
+end
+
 function Waiter:count()
     return self.rings
 end

@@ -541,7 +541,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     }
 
     // The waits due, in their order: each one leaves the table before its function runs (which may wait again, for
-    // the next update at the soonest)
+    // the next update at the soonest, or cancel others: the table is looked at again from its start)
     private void runWaits() {
         int index = 0;
         while (index < waitCount && !disabled) {
@@ -563,6 +563,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 scripts.leave();
                 service.setErrorContext(null);
             }
+            index = 0;
         }
     }
 
@@ -573,7 +574,6 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
     @Override
     protected void onRemoved() {
-        clearWaits();
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
             scripts.enter(entity());
@@ -585,6 +585,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                 service.setErrorContext(null);
             }
         }
+        // After the callback: a wait it asks is lost too
+        clearWaits();
         if (self != null) {
             self.release();
             self = null;

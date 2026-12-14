@@ -125,6 +125,33 @@ class ScriptWaitsTest {
         assertEquals(0, count(waiter));
     }
 
+    // A wait asked in onRemoved is lost with the others
+    @Test
+    void aWaitAskedWhileLeavingIsLost() {
+        Entity waiter = waiter();
+        call(waiter, "armWhenRemoved");
+        world.remove(waiter);
+        world.add(waiter);
+        world.update(TICK);
+        world.update(TICK);
+        assertEquals(0, count(waiter), fixture.errors());
+    }
+
+    // A method that cancels a wait before it in the table: the wait after it, due too, still runs in this update
+    @Test
+    void aCancelDuringTheWaitsSkipsNone() {
+        Entity waiter = waiter();
+        call(waiter, "wait", 10.0);
+        call(waiter, "wait", 0.0, "cancelRing");
+        call(waiter, "wait", 0.0, "mark");
+        world.update(TICK);
+        IScriptCall marked = fixture.call(waiter, "isMarked");
+        assertTrue(marked.invoke(1), fixture.errors());
+        assertTrue(marked.bool(0), "run in the same update");
+        world.update(10);
+        assertEquals(0, count(waiter), "cancelled");
+    }
+
     @Test
     void refusedAtTheLine() {
         Entity waiter = waiter();
