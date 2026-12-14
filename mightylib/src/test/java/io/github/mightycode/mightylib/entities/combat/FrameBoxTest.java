@@ -115,6 +115,24 @@ class FrameBoxTest {
     }
 
     @Test
+    void eachTurnOfAClipInALoopIsANewActivation() {
+        fight();
+        frames.clip = "spin";
+        for (int frame = 0; frame < 3; ++frame) {
+            frames.frame = frame;
+            world.update(TICK);
+        }
+        assertEquals(1, target.received);
+
+        // The loop starts again at its first frame: a new blow
+        for (int frame = 0; frame < 3; ++frame) {
+            frames.frame = frame;
+            world.update(TICK);
+        }
+        assertEquals(2, target.received);
+    }
+
+    @Test
     void theDirectionOfABoxOfTheFramesIsFlippedWithThem() {
         fight();
         hitbox.setDirection(1, -1);
