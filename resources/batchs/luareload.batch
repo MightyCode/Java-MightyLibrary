@@ -1,0 +1,12 @@
+{
+    "batchs": [
+        {
+            "type": "ScriptData",
+            "files": [
+                "demo/reloadmover",
+                "demo/reloadspawner"
+            ],
+            "regex": []
+        }
+    ]
+}
