@@ -18,7 +18,8 @@ import io.github.mightycode.mightylib.scripting.ScriptTable;
  * The entities a script creates (spawn, effect): in the world of the calling entity, in its group (they leave with its
  * room), at its layer and depth, without map id (nothing saved). An entity of a script enters at the end of the pass
  * (of the next update outside of one); its table is made at once, so that the script that creates it writes its
- * fields before its init. An effect is an entity without script that plays a clip once and leaves. Main thread.
+ * fields before its init. An effect is an entity without script that plays a clip once and leaves. Nothing is created
+ * while the room of the caller is removed or its world cleared (spawn gives nil). Main thread.
  */
 final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
     @Override
@@ -26,6 +27,10 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         EntityWorld world = caller.world();
         if (world == null)
             throw new ScriptException("spawn: the calling entity is in no world");
+        if (!world.takesCreatedBy(caller)) {
+            ScriptComponent.result(call, null);
+            return;
+        }
         ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
         ScriptData data = source.data(script);
         if (data != null && data.hasFailed())
@@ -68,6 +73,8 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
         EntityWorld world = caller.world();
         if (world == null)
             throw new ScriptException("effect: the calling entity is in no world");
+        if (!world.takesCreatedBy(caller))
+            return;
         ScriptSource source = world.scriptSource() != null ? world.scriptSource() : ScriptSource.OfEngine();
         Resources resources = source.resources();
         if (resources == null || !resources.isExistingResource(AnimationSetData.class, set))

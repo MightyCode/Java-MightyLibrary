@@ -141,9 +141,11 @@ public final class EngineScriptModules {
                                 + "(units), in the world, the group, the layer and the depth of the calling entity "
                                 + "(layer, depth, width and height of props instead): its table at once, its fields "
                                 + "written before its init, its methods refused until it enters at the end of the "
-                                + "update").argument("script", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
+                                + "update (of the next one when made in an init or an onRemoved); nil while the room "
+                                + "of the calling entity is removed or its world cleared")
+                                .argument("script", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER).optional("props", EScriptType.TABLE)
-                                .returns("entity", EScriptType.ENTITY),
+                                .returnsOptional("entity", EScriptType.ENTITY),
                         call -> {
                             world(call);
                             EntitiesAccess.scriptSpawns().spawn(call, ScriptComponent.callingEntity(call),
@@ -152,7 +154,8 @@ public final class EngineScriptModules {
                         })
                 .function("effect", ScriptSignature.of("Plays a clip of a set of animations once, the origin of its "
                                 + "frames at this point (units), in the world, the group, the layer and the depth of "
-                                + "the calling entity: an entity without script, removed at the end of the clip")
+                                + "the calling entity: an entity without script, removed at the end of the clip; "
+                                + "nothing while the room of the calling entity is removed or its world cleared")
                                 .argument("set", EScriptType.SYMBOL).argument("clip", EScriptType.SYMBOL)
                                 .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
                         call -> {

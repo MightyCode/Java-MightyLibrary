@@ -66,6 +66,12 @@ public final class EntityWorld {
     private final ArrayList<Entity> entities;
     private final List<Entity> entitiesView;
     private final ArrayList<Entity> pendingAdds;
+    // Entities a script made while the changes were applied (in an init, an onRemoved): they enter at the next update,
+    // so that a script creating itself in its init grows by one entity per update instead of never ending
+    private final ArrayList<Entity> nextUpdateAdds = new ArrayList<>();
+    // In applyChanges, and in a clear until its removals are applied (nothing a script creates then enters)
+    private boolean applying;
+    private boolean clearing;
     private final ArrayList<Entity> batch;
     private boolean pendingRemovals;
     // A pass (update, draw, hooks of a change) runs: changes wait for its end
@@ -252,8 +258,8 @@ public final class EntityWorld {
     }
 
     /**
-     * Adds an entity at the end of the pass, or of the next update outside of one: never at once (an entity a script
-     * creates, its table given before it enters).
+     * Adds an entity at the end of the pass, or of the next update outside of one or while the changes are applied
+     * (made in an init or an onRemoved): never at once (an entity a script creates, its table given before it enters).
      *
      * @throws IllegalStateException when the entity is in a world, this one included
      */
@@ -264,7 +270,16 @@ public final class EntityWorld {
         entity.setWorld(this);
         entity.setPlace(Entity.PENDING_ADD);
         entity.setOrder(nextOrder++);
-        pendingAdds.add(entity);
+        (applying ? nextUpdateAdds : pendingAdds).add(entity);
+    }
+
+    /**
+     * False while the world is cleared or the group of the caller removed: what a script creates then (in an
+     * {@code onRemoved}) would stay in the world after its room.
+     */
+    boolean takesCreatedBy(Entity caller) {
+        EntityGroup group = caller.group();
+        return !clearing && (group == null || !group.isRemoved());
     }
 
     /**
@@ -279,7 +294,8 @@ public final class EntityWorld {
             return false;
         switch (entity.place()) {
             case Entity.PENDING_ADD:
-                pendingAdds.remove(entity);
+                if (!pendingAdds.remove(entity))
+                    nextUpdateAdds.remove(entity);
                 signals.left(entity);
                 // A table a script made for it before it entered dies (EntityScripts.release)
                 if (entity.scripts() != null)
@@ -301,6 +317,9 @@ public final class EntityWorld {
 
     /** Removes every entity (see {@link #remove}). */
     public void clear() {
+        clearing = true;
+        for (int i = nextUpdateAdds.size() - 1; i >= 0; --i)
+            remove(nextUpdateAdds.get(i));
         for (int i = pendingAdds.size() - 1; i >= 0; --i)
             remove(pendingAdds.get(i));
         boolean wasPassing = passing;
@@ -314,11 +333,17 @@ public final class EntityWorld {
 
     // The additions and removals asked, in their order, until none is left (hooks may ask more)
     private void applyChanges() {
-        while (pendingRemovals || !pendingAdds.isEmpty()) {
-            if (pendingRemovals)
-                applyRemovals();
-            if (!pendingAdds.isEmpty())
-                applyAdditions();
+        applying = true;
+        try {
+            while (pendingRemovals || !pendingAdds.isEmpty()) {
+                if (pendingRemovals)
+                    applyRemovals();
+                if (!pendingAdds.isEmpty())
+                    applyAdditions();
+            }
+        } finally {
+            applying = false;
+            clearing = false;
         }
     }
 
@@ -780,6 +805,12 @@ public final class EntityWorld {
      */
     public void update(float seconds) {
         beginPass("update");
+        // What a script created while the last changes were applied enters at the end of this pass
+        if (!nextUpdateAdds.isEmpty()) {
+            for (int i = 0; i < nextUpdateAdds.size(); ++i)
+                pendingAdds.add(nextUpdateAdds.get(i));
+            nextUpdateAdds.clear();
+        }
         try {
             if (followedCamera != null)
                 readCameraArea();

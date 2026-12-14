@@ -120,6 +120,73 @@ class ScriptSpawnTest {
         outside.release();
     }
 
+    private Entity looter(EntityGroup group, boolean tryEffect) {
+        Entity looter = new Entity("looter").setBox(0, 0, 8, 8);
+        if (group != null) {
+            looter.setGroup(group);
+            group.addEntity(looter);
+        }
+        looter.add(new ScriptComponent("spawn/looter", MapProperties.builder().bool("tryEffect", tryEffect).build()));
+        world.add(looter);
+        return looter;
+    }
+
+    // An entity destroyed leaves its loot; a room removed or a world cleared keeps nothing of what its onRemoved
+    // creates (it would stay in the world after its room)
+    @Test
+    void nothingIsCreatedWhileTheRoomIsRemovedOrTheWorldCleared() {
+        EntityGroup room = new EntityGroup(world, "room", null, 0, 0);
+        looter(room, false).removeFromWorld();
+        world.update(1 / 60f);
+        assertEquals(1, shots().size(), "the loot of an entity destroyed");
+        assertSame(room, shots().get(0).group());
+
+        looter(room, true);
+        world.removeGroup(room);
+        world.update(1 / 60f);
+        assertTrue(shots().isEmpty(), fixture.errors());
+        assertEquals(0, world.size());
+        assertTrue(room.entities().isEmpty());
+
+        looter(null, true);
+        looter(null, true);
+        world.clear();
+        world.update(1 / 60f);
+        assertEquals(0, world.size(), fixture.errors());
+        assertTrue(fixture.messages(ELogLevel.ERROR).isEmpty(), fixture.errors());
+    }
+
+    // An entity made outside of a pass waits for the end of the next update: its room removed meanwhile takes it
+    @Test
+    void anEntityWaitingToEnterLeavesWithItsRoom() {
+        EntityGroup room = new EntityGroup(world, "room", null, 0, 0);
+        Entity spawner = spawner(room);
+        assertTrue(fixture.call(spawner, "makeOne").invoke(), fixture.errors());
+        assertTrue(shots().isEmpty(), "not entered yet");
+        assertEquals(2, room.entities().size());
+
+        world.removeGroup(room);
+        assertTrue(room.entities().isEmpty());
+        world.update(1 / 60f);
+        assertEquals(0, world.size());
+    }
+
+    // A script that creates itself in its init grows by one entity per update, each update ends
+    @Test
+    void aScriptCreatingItselfInItsInitGrowsByOnePerUpdate() {
+        fixture.scripted("spawn/selfmaker", 0, 0, 1, 1, MapProperties.EMPTY);
+        assertEquals(1, world.size());
+        world.update(1 / 60f);
+        assertEquals(2, world.size());
+        world.update(1 / 60f);
+        assertEquals(3, world.size());
+        world.clear();
+        assertEquals(0, world.size());
+        world.update(1 / 60f);
+        assertEquals(0, world.size(), "the one waiting for the next update left with the others");
+        assertTrue(fixture.messages(ELogLevel.ERROR).isEmpty(), fixture.errors());
+    }
+
     @Test
     void anEffectOfAnUnknownSetIsRefusedBeforeAnythingIsMade() {
         Entity effecter = fixture.scripted("spawn/effecter", 0, 0, 8, 8, MapProperties.EMPTY);

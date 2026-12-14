@@ -18,4 +18,9 @@ function Spawner:nested()
     self:spawn("spawn/shot", 0, 0, { inner = { 1 } })
 end
 
+-- Made outside of a pass: it waits for the end of the next update
+function Spawner:makeOne()
+    self.pending = self:spawn("spawn/shot", 0, 0)
+end
+
 return Spawner

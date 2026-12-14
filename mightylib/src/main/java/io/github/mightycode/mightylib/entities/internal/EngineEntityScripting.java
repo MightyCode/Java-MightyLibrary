@@ -91,9 +91,11 @@ public final class EngineEntityScripting {
                                 + "offset from the top left corner of this one (units), in its world, its group, its "
                                 + "layer and its depth (layer, depth, width and height of props instead): its table "
                                 + "at once, its fields written before its init, its methods refused until it enters "
-                                + "at the end of the update").argument("script", EScriptType.SYMBOL)
+                                + "at the end of the update (of the next one when made in an init or an onRemoved); "
+                                + "nil while its room is removed or its world cleared")
+                                .argument("script", EScriptType.SYMBOL)
                                 .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
-                                .optional("props", EScriptType.TABLE).returns("entity", EScriptType.ENTITY),
+                                .optional("props", EScriptType.TABLE).returnsOptional("entity", EScriptType.ENTITY),
                         (entity, call) -> EntitiesAccess.scriptSpawns().spawn(call, entity,
                                 Name(call, 0), entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
                                 call.table(3)))
@@ -115,7 +117,8 @@ public final class EngineEntityScripting {
                 .entityMethod(Entity.class, "effect", ScriptSignature.of("Plays a clip of a set of animations once, "
                                 + "the origin of its frames at this offset from the top left corner of this entity "
                                 + "(units), in its world, its group, its layer and its depth: an entity without "
-                                + "script, removed at the end of the clip").argument("set", EScriptType.SYMBOL)
+                                + "script, removed at the end of the clip; nothing while its room is removed or its "
+                                + "world cleared").argument("set", EScriptType.SYMBOL)
                                 .argument("clip", EScriptType.SYMBOL).argument("dx", EScriptType.NUMBER)
                                 .argument("dy", EScriptType.NUMBER),
                         (entity, call) -> EntitiesAccess.scriptSpawns().effect(entity, Name(call, 0), Name(call, 1),
