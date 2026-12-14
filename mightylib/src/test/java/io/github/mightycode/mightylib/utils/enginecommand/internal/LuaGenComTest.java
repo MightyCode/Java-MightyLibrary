@@ -164,13 +164,14 @@ class LuaGenComTest {
                 + "number)", "self:takeStone() -> taken: boolean [Player]", "self.props", "self.sprite:setVisible(",
                 "self.lamp:light(strength?: number) [Lamp]", "onSignal(name: string, value?: any, sender?: entity)",
                 "onInteract(who: entity)", "camera.shake(", "sound.play(", "components.lamp  -- A lamp of the game",
-                "  colors?: string[]  -- Its colors"})
+                "  colors?: string[]  -- Its colors", "tweaks.declare(values: table) -> values: table",
+                "tweaks.watch(name: string, read: function)"})
             assertTrue(text.getMessage().contains(line), line + " in " + text.getMessage());
 
         CommandResult json = api.execute("lua api --json");
         assertTrue(json.isSuccess(), json.getMessage());
         JSONObject data = json.getData();
-        assertEquals(5, data.getJSONArray("modules").length(), "log, input, entities, sound, camera");
+        assertEquals(6, data.getJSONArray("modules").length(), "tweaks, log, input, entities, sound, camera");
         JSONObject takeStone = data.getJSONArray("methods").getJSONObject(data.getJSONArray("methods").length() - 2);
         assertEquals("takeStone", takeStone.getString("name"));
         assertEquals(Player.class.getName(), takeStone.getString("class"));

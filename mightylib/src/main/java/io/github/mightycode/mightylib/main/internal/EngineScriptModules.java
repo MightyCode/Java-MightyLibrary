@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.services.EngineServices;
 import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
@@ -36,8 +37,8 @@ import java.util.WeakHashMap;
 import java.util.function.Supplier;
 
 /**
- * The modules of the engine for the scripts (its plugin registers them as a game registers its own): log, input,
- * entities, sound, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ * The modules of the engine for the scripts (its plugin registers them as a game registers its own): tweaks, log,
+ * input, entities, sound, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
  */
 public final class EngineScriptModules {
     // The node of the gain tree of the sounds of the scripts, when the project has one
@@ -102,6 +103,8 @@ public final class EngineScriptModules {
 
     private void register(ScriptingSection scripting) {
         ScriptSignature message = ScriptSignature.of("").argument("message", EScriptType.STRING);
+        ScriptTweaks.Register(scripting);
+
         scripting.module("log")
                 .function("debug", Described(message, "A line of the log at DEBUG (scripts), with the line of the "
                         + "script and its entity; nothing built when DEBUG is off"), call -> log(call, ELogLevel.DEBUG))

@@ -29,6 +29,14 @@ public interface IScriptService extends IEngineService {
     IScriptRef load(String file, byte[] source);
 
     /**
+     * The value of a file run by {@link #load} is released by its owner for good (a script unloaded, not reloaded):
+     * the service forgets what the file declared (its tweaks, its commands). Main thread. Nothing by default.
+     */
+    default void unloaded(String file) {
+        // A service that keeps nothing by file
+    }
+
+    /**
      * Runs a piece of code typed by a developer (command {@code lua eval}), an expression first and else statements,
      * in an environment of its own: a global it writes stays for the next call, a read falls back on what the
      * scripts see.

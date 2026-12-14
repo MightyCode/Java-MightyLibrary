@@ -205,6 +205,13 @@ public final class ScriptData extends SingleSourceDataType {
 
     @Override
     protected void internUnload() {
+        // Unloaded for good (not the previous version of a reload, given back by its copy): the service forgets what
+        // the file declared
+        IScriptService service = scripts.get();
+        if (value != null && service != null && builtIn == null
+                && resources().isExistingResource(ScriptData.class, getDataName())
+                && resources().getResource(ScriptData.class, getDataName()) == this)
+            service.unloaded(path());
         for (IScriptFunction function : functions.values()) {
             if (function != null)
                 function.release();

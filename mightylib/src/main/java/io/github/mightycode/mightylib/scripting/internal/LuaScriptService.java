@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
+import io.github.mightycode.mightylib.scripting.ModuleGlue;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -96,6 +97,9 @@ public final class LuaScriptService implements IScriptService {
     private final LuaNatives natives;
     private final long state;
     private final int registry;
+
+    // What follows the files run (modules written in Lua), main thread
+    private final List<IFileListener> fileListeners = new ArrayList<>();
 
     // Functions of the kernel, as references of the registry
     private final int handler;
@@ -268,6 +272,19 @@ public final class LuaScriptService implements IScriptService {
                 .describe("Instructions of Lua a call of a script may run before it is stopped (a script that never "
                         + "ends), 0 for no limit; taken at the next call")
                 .onChange(() -> budgetStale = true);
+
+        // The parts of the modules written in Lua, before any script: a glue that fails is a bug of its module
+        try {
+            for (HostModule module : this.modules) {
+                ModuleGlue moduleGlue = module.glue();
+                if (moduleGlue != null)
+                    moduleGlue.listener().loaded(this, loadGlue(moduleGlue.file(), moduleGlue.source(),
+                            moduleGlue.host(), module.name()));
+            }
+        } catch (RuntimeException e) {
+            terminate();
+            throw e;
+        }
     }
 
     private static String NativesHint() {
@@ -299,6 +316,13 @@ public final class LuaScriptService implements IScriptService {
         created.push(module.name());
         created.pCall(1, 0);
         for (HostFunction function : module.functions()) {
+            if (function.isScripted()) {
+                created.getField(-1, "scripted");
+                created.push(module.name());
+                created.push(function.name());
+                created.pCall(2, 0);
+                continue;
+            }
             String wrapper = LuaBindings.WrapperSource(function);
             created.getField(-1, "bind");
             created.push(module.name());
@@ -331,6 +355,32 @@ public final class LuaScriptService implements IScriptService {
         return LANGUAGE;
     }
 
+    /**
+     * What follows the script files the service runs: a module written in Lua that keeps a state by file (its
+     * tweaks, its commands). Main thread.
+     */
+    public interface IFileListener {
+        /** A file starts to run: its first version, or a new one (reload). */
+        void running(String file);
+
+        /** The file ran; ok false when it failed (its previous version, if any, stays in use). */
+        void ran(String file, boolean ok);
+
+        /** The file is unloaded for good ({@link #unloaded(String)}). */
+        void unloaded(String file);
+    }
+
+    /** Follows the files the service runs, until the service ends. Main thread. */
+    public void addFileListener(IFileListener listener) {
+        fileListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
+    @Override
+    public void unloaded(String file) {
+        for (int i = 0; i < fileListeners.size(); ++i)
+            fileListeners.get(i).unloaded(file);
+    }
+
     @Override
     public IScriptRef load(String file, byte[] source) {
         Objects.requireNonNull(file, "file");
@@ -359,7 +409,12 @@ public final class LuaScriptService implements IScriptService {
 
         // The compiled file, right above the handler: run, its first value kept
         natives.lua_pop(state, 1);
-        if (!protectedCall(call, 0, 1))
+        for (int i = 0; i < fileListeners.size(); ++i)
+            fileListeners.get(i).running(file);
+        boolean ran = protectedCall(call, 0, 1);
+        for (int i = 0; i < fileListeners.size(); ++i)
+            fileListeners.get(i).ran(file, ran);
+        if (!ran)
             throw new ScriptException(lastError);
         // A file that returns nothing has the reference of nil, read back as nil
         int reference = natives.luaL_ref(state, registry);
@@ -378,6 +433,11 @@ public final class LuaScriptService implements IScriptService {
      * @throws ScriptException when the file does not compile or fails
      */
     public IScriptRef loadGlue(String file, byte[] source, List<HostFunction> functions) {
+        return loadGlue(file, source, functions, null);
+    }
+
+    // module: the module whose functions written in Lua the glue gives (implement), null for none
+    private IScriptRef loadGlue(String file, byte[] source, List<HostFunction> functions, String module) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(source, "source");
         checkUsable();
@@ -392,7 +452,11 @@ public final class LuaScriptService implements IScriptService {
             lua.push((JFunction) caller -> hostCall(binding));
             lua.setField(-2, function.name());
         }
-        if (!protectedCall(call, 3, 1))
+        if (module == null)
+            natives.lua_pushnil(state);
+        else
+            pushString(module);
+        if (!protectedCall(call, 4, 1))
             throw new ScriptException(lastError);
         int reference = natives.luaL_ref(state, registry);
         closeCall();

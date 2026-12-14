@@ -1,9 +1,14 @@
 package io.github.mightycode.mightylib.tweaks;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 /** A tweakable text (never {@code null}). Declared by {@link Tweaks#stringValue}. */
 public final class StringTweak extends Tweak<StringTweak> {
+    // The texts allowed (oneOf), null for any
+    private volatile List<String> choices;
+
     StringTweak(TweakKey key, String defaultValue) {
         super(key, ETweakType.STRING, TweakValue.OfText(Objects.requireNonNull(defaultValue, "defaultValue")));
     }
@@ -44,6 +49,23 @@ public final class StringTweak extends Tweak<StringTweak> {
         return this;
     }
 
+    /**
+     * The texts the value may take, the default among them: another text is refused (command, file of the changes),
+     * the debug tools propose them.
+     * @throws IllegalArgumentException for no choice, or a default that is not one of them
+     */
+    public StringTweak oneOf(String... choices) {
+        List<String> list = List.of(choices);
+        if (list.isEmpty())
+            throw new IllegalArgumentException("The tweak " + id() + " needs at least one choice");
+        if (!list.contains(defaultValue.text))
+            throw new IllegalArgumentException("The default \"" + defaultValue.text + "\" of the tweak " + id()
+                    + " is not one of " + list);
+        this.choices = list;
+        boundsChanged();
+        return this;
+    }
+
     @Override
     StringTweak self() {
         return this;
@@ -56,6 +78,21 @@ public final class StringTweak extends Tweak<StringTweak> {
 
     @Override
     TweakValue parse(String text) {
+        List<String> allowed = choices;
+        if (allowed != null && !allowed.contains(text))
+            throw new IllegalArgumentException("\"" + text + "\" is not one of " + String.join(", ", allowed));
         return TweakValue.OfText(text);
+    }
+
+    @Override
+    List<String> valueSuggestions() {
+        List<String> allowed = choices;
+        return allowed != null ? allowed : Collections.emptyList();
+    }
+
+    @Override
+    String constraintsText() {
+        List<String> allowed = choices;
+        return allowed != null ? String.join("|", allowed) : "";
     }
 }

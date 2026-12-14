@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.IHostFunction;
+import io.github.mightycode.mightylib.scripting.ModuleGlue;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 
@@ -77,6 +78,38 @@ public final class ScriptingSection {
             CheckTypes(signature, "The script function " + entry.name + "." + name);
             entry.functions.register(registry.namespace(), CheckName(name, "function"),
                     new HostFunction(entry.name, name, signature, body, registry.namespace()));
+            return this;
+        }
+
+        /**
+         * Declares a function of the module written in Lua by its glue ({@link #glue}): one that takes tables or
+         * functions of the script ({@link EScriptType#FUNCTION}) or returns a table. Its signature documents it (the
+         * API, the definitions of LuaLS); the glue writes it.
+         *
+         * @throws IllegalArgumentException for a name that is refused or a word of the script language
+         * @throws IllegalStateException    if the module already has a function of this name
+         */
+        public Module scriptFunction(String name, ScriptSignature signature) {
+            registrations.checkOpen();
+            Objects.requireNonNull(signature, "signature");
+            entry.functions.register(registry.namespace(), CheckName(name, "function"),
+                    HostFunction.Scripted(entry.name, name, signature, registry.namespace()));
+            return this;
+        }
+
+        /**
+         * Gives the part of the module written in Lua, which writes its functions {@link #scriptFunction}: run once by
+         * the script service of each engine, before any script.
+         *
+         * @throws IllegalStateException if the module already has a glue
+         */
+        public Module glue(ModuleGlue glue) {
+            registrations.checkOpen();
+            Objects.requireNonNull(glue, "glue");
+            if (entry.glue != null)
+                throw new IllegalStateException("The module " + entry.name + " already has the glue "
+                        + entry.glue.file());
+            entry.glue = glue;
             return this;
         }
     }
@@ -406,14 +439,14 @@ public final class ScriptingSection {
     private static void CheckTypes(ScriptSignature signature, String what) {
         Objects.requireNonNull(signature, "signature");
         for (ScriptSignature.Parameter parameter : signature.arguments()) {
-            if (parameter.type() == EScriptType.VALUE)
+            if (parameter.type() == EScriptType.VALUE || parameter.type() == EScriptType.FUNCTION)
                 throw new IllegalArgumentException(what + " takes the argument " + parameter.name() + " of type "
-                        + "VALUE: a function of Java does not take it");
+                        + parameter.type() + ": a function of Java does not take it");
         }
         for (ScriptSignature.Parameter parameter : signature.results()) {
-            if (parameter.type() == EScriptType.VALUE)
-                throw new IllegalArgumentException(what + " returns " + parameter.name() + " of type VALUE: a "
-                        + "function of Java does not return it");
+            if (parameter.type() == EScriptType.VALUE || parameter.type() == EScriptType.FUNCTION)
+                throw new IllegalArgumentException(what + " returns " + parameter.name() + " of type "
+                        + parameter.type() + ": a function of Java does not return it");
             if (parameter.type() == EScriptType.TABLE)
                 throw new IllegalArgumentException(what + " returns " + parameter.name() + " of type TABLE: an "
                         + "argument only");
