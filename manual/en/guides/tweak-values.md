@@ -72,6 +72,13 @@ When a setter of the object gives the value, it calls `setDefault`: the value gi
 and `tweaks.txt` cites the line that calls the setter. The engine does this for the gravity of an arcade world
 (`world.gravity`, set by `setGravity`) and for the speeds of the camera moved by the keys (`camera.move_speed`).
 
+An object rebuilt while the game runs (a level loaded again, a file of data edited) keeps the values you tuned with
+[[api:TweakGroup#replace|replace()]]: it closes the group and gives the one that takes its place, with the same name,
+where each value you changed by hand stays when its name and its type do. A group declared from a data file names
+its place with [[api:TweakGroup#declaringAt|declaringAt("file:line")]], shown in place of the line of Java. A
+[[api:StringTweak]] limited to a few words takes them with [[api:StringTweak#oneOf|oneOf(...)]]. The tweaks of a Lua
+script work this way (the page [Entity scripts](entity-scripts.md) shows them).
+
 ## Watch the state and run actions
 
 A group also holds what is not a setting: a *monitor* shows a state of the object (a position, a count, a flag) and a
