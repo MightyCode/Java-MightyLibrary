@@ -43,6 +43,8 @@ public abstract class DataType extends UUID implements LoadingElement {
 
     // Filled while preloading in a worker thread, read from the main thread
     private final CopyOnWriteArrayList<DataType> dependencies;
+    // Loaded along with this data, which never waits for them (addLooseDependency): filled as the dependencies
+    private final CopyOnWriteArrayList<DataType> looseDependencies;
 
     private final TYPE_SET_UP typeSetUp;
 
@@ -64,6 +66,15 @@ public abstract class DataType extends UUID implements LoadingElement {
     final List<DataType> waiters = new ArrayList<>();
     // Dependencies this data references (see DependencyGraph.acquire), released with the data
     final List<DataType> acquiredDependencies = new ArrayList<>();
+    // The loose dependencies this data references (DependencyGraph.acquire), released with the data; on the other
+    // side, the data that hold such a reference on this one, their count among its references, and the data waiting
+    // for this one as a member of the loose closure of one of their dependencies (woken, never failed by it)
+    final List<DataType> acquiredLoose = new ArrayList<>();
+    final List<DataType> looseHolders = new ArrayList<>();
+    int looseReferences;
+    final List<DataType> looseWaiters = new ArrayList<>();
+    // The last walk of the loose links that met this data (DependencyGraph)
+    int walk;
     // Loaded data that depend on this one, told when its content changes (copies are not listed)
     final List<DataType> dependents = new ArrayList<>();
     // Hot reload: the copy reading the new version of a loaded data, and the data a copy is for
@@ -96,6 +107,7 @@ public abstract class DataType extends UUID implements LoadingElement {
         // Owned resources (model textures) get their references from worker threads
         references = Collections.synchronizedList(new ArrayList<>());
         dependencies = new CopyOnWriteArrayList<>();
+        looseDependencies = new CopyOnWriteArrayList<>();
         manuallyCreated = true;
     }
 
@@ -171,6 +183,30 @@ public abstract class DataType extends UUID implements LoadingElement {
 
         // Preloading again (reload) adds the same dependencies again
         dependencies.addIfAbsent(dependency);
+    }
+
+    /**
+     * A data loaded along with this one, without being listed by a batch, that this one never waits for: what it
+     * names and uses later (the script of the entities a script creates). Unlike a dependency, a cycle is allowed
+     * (this data itself is ignored), and a reload of the other does not reload this one. What waits for this data
+     * waits for these too, and for theirs. Called while preloading, as {@link #addDependency}.
+     */
+    public final void addLooseDependency(DataType dependency){
+        if (dependency == null)
+            throw new IllegalArgumentException("Null loose dependency for " + getClass().getSimpleName() + " "
+                    + dataName + " (unknown resource name?)");
+
+        if (dependency != this)
+            looseDependencies.addIfAbsent(dependency);
+    }
+
+    final List<DataType> getLooseDependencies(){
+        return looseDependencies;
+    }
+
+    // Name of the reference this data adds to its loose dependencies
+    final String looseReference() {
+        return Resources.LOOSE_REFERENCE_PREFIX + getClass().getSimpleName() + ":" + dataName;
     }
 
     // Name of the reference this data adds to its dependencies
@@ -364,6 +400,12 @@ public abstract class DataType extends UUID implements LoadingElement {
         dependencies.addAll(copy.dependencies);
         copy.dependencies.clear();
         copy.dependencies.addAll(previous);
+
+        List<DataType> previousLoose = new ArrayList<>(looseDependencies);
+        looseDependencies.clear();
+        looseDependencies.addAll(copy.looseDependencies);
+        copy.looseDependencies.clear();
+        copy.looseDependencies.addAll(previousLoose);
 
         nextVersion();
     }

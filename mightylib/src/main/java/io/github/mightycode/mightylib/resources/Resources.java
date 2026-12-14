@@ -35,6 +35,8 @@ public final class Resources {
     static final String DEPENDENCY_REFERENCE_PREFIX = "dependency:";
     // Reference of a batch loaded in advance (preloadBatch): its data are loaded after those wanted now
     static final String PRELOAD_REFERENCE_PREFIX = "preload:";
+    // The reference a data adds to its loose dependencies (DataType.addLooseDependency)
+    static final String LOOSE_REFERENCE_PREFIX = "loose:";
     // Name of the fallback of each type (ResourceLoader.createFallback), and the reference keeping it loaded
     public static final String FALLBACK_NAME = "error";
 
@@ -453,7 +455,9 @@ public final class Resources {
         if (data.reloadOf != null)
             return data.reloadOf.reloadCopy == data && isWanted(data.reloadOf);
 
-        return !shuttingDown && !data.deleteWanted && data.isReferenced();
+        // Loose references alone keep nothing: one of them must come from a data wanted otherwise
+        return !shuttingDown && !data.deleteWanted && data.isReferenced()
+                && (data.looseReferences == 0 || dependencies.isRooted(data));
     }
 
     void update(DataType data) {
@@ -567,6 +571,7 @@ public final class Resources {
         dependencies.stopWaiting(data);
         dependencies.release(data);
         data.discard();
+        dependencies.wakeLooseWaiters(data);
 
         List<DataType> waiters = new ArrayList<>(data.waiters);
         data.waiters.clear();
@@ -671,7 +676,8 @@ public final class Resources {
     void addReferenceAndUpdate(DataType data, String reference) {
         data.addReference(reference);
         // A dependency reference is urgent as its dependent is (DependencyGraph.acquire)
-        if (!reference.startsWith(PRELOAD_REFERENCE_PREFIX) && !reference.startsWith(DEPENDENCY_REFERENCE_PREFIX))
+        if (!reference.startsWith(PRELOAD_REFERENCE_PREFIX) && !reference.startsWith(DEPENDENCY_REFERENCE_PREFIX)
+                && !reference.startsWith(LOOSE_REFERENCE_PREFIX))
             makeUrgent(data);
 
         requestUpdate(data);
@@ -691,6 +697,8 @@ public final class Resources {
         data.urgent = true;
         scheduler.promote(data);
         for (DataType dependency : data.getDependencies())
+            makeUrgent(dependency);
+        for (DataType dependency : data.getLooseDependencies())
             makeUrgent(dependency);
     }
 

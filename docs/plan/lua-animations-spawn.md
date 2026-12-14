@@ -65,7 +65,7 @@ Décisions prises :
 - Coroutines, création par classe, machine à états Lua, pool d'effets : `later.md` (voir ci-dessus).
 
 ## Questions restantes
-- Au début de l'étape 8 : `Resources` permet-il une dépendance de chargement sans ordre (cycle permis) ? Sinon, les noms lus sont chargés comme un batch annexe du script ; décider avant d'écrire, sans dévier de la décision 8.
+- Au début de l'étape 8 : `Resources` permet-il une dépendance de chargement sans ordre (cycle permis) ? **Réponse (2026-12-14)** : non (`DependencyGraph.findCycle` fait échouer tout cycle). On ajoute un **lien lâche** à `DataType` (`addLooseDependency`) : référencé et rendu urgent comme une dépendance, jamais attendu par la donnée elle-même, ignoré par `findCycle` ; ce qui attend la donnée (carte, `require`) attend aussi sa fermeture lâche chargée. Un rechargement de la cible ne relance pas le script (`spawn` cherche le nom à l'appel). Une référence lâche seule ne garde rien : une donnée n'est voulue par ces liens que si une chaîne remonte à une donnée voulue autrement (`DependencyGraph.isRooted`), sinon un cycle ne serait jamais déchargé.
 
 ## Modèles recommandés
 - Discussion A, étapes 1 à 9 : Opus 5.5, effort `high` (poignée réservée, colle, lexeur et dépendances : modèle durable et logique délicate).

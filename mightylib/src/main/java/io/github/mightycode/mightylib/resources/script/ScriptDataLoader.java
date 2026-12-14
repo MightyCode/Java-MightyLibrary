@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.ResourceLoader;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.source.SourceEntry;
 import io.github.mightycode.mightylib.scripting.IScriptService;
 
@@ -78,7 +79,7 @@ public final class ScriptDataLoader extends ResourceLoader {
         return new ScriptData(Resources.FALLBACK_NAME, FALLBACK, scripts);
     }
 
-    // On a worker: the text, and the scripts it requires as dependencies, loaded before it runs
+    // On a worker: the text, the scripts it requires as dependencies, loaded before it runs, and what it creates
     @Override
     public void initWithFile(DataType dataType) {
         if (!(dataType instanceof ScriptData))
@@ -108,6 +109,16 @@ public final class ScriptDataLoader extends ResourceLoader {
 
             names.add(require.name);
             script.addDependency(required);
+        }
+        // What the script names to create entities, loaded along with it (never waited for by it: a script may
+        // create itself); a name no resource has is left to the call, which says so at its line
+        for (ScriptRequires.Require spawn : parsed.spawns) {
+            if (ScriptRequires.Refusal(spawn.name) == null && resources.isExistingResource(ScriptData.class, spawn.name))
+                script.addLooseDependency(resources.getResource(ScriptData.class, spawn.name));
+        }
+        for (ScriptRequires.Require set : parsed.sets) {
+            if (resources.isExistingResource(AnimationSetData.class, set.name))
+                script.addLooseDependency(resources.getResource(AnimationSetData.class, set.name));
         }
         script.setRead(source, names, parsed.componentsLine);
     }
