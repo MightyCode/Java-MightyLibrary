@@ -97,6 +97,8 @@ class ArcadeWorldClockTest {
         world.step();
         assertEquals(2, world.stepCount());
         assertEquals(0, world.stepsDue(), "run");
+        // willStep tells the steps not run yet: read before step(), false once they ran
+        assertFalse(world.willStep());
         world.step();
         assertEquals(2, world.stepCount(), "once per tick");
     }

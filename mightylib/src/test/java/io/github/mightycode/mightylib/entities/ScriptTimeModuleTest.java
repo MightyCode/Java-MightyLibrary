@@ -108,4 +108,17 @@ class ScriptTimeModuleTest {
         assertEquals(1f, game.scale());
         assertFalse(game.isFrozen());
     }
+
+    // Beyond a float (the clock reads floats): refused at the line, not an infinite scale or freeze
+    @Test
+    void aScaleOrDurationOutOfFloatIsRefusedAtTheLine() {
+        for (double value : new double[]{1e39, Double.POSITIVE_INFINITY}) {
+            assertFalse(call("slow").arg(value).invoke());
+            assertTrue(fixture.errors().contains("time.setScale"), fixture.errors());
+            assertFalse(call("freezeFor").arg(value).invoke());
+            assertTrue(fixture.errors().contains("time.freeze"), fixture.errors());
+        }
+        assertEquals(1f, game.scale());
+        assertFalse(game.isFrozen());
+    }
 }
