@@ -46,7 +46,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.3.6 : OpenGL 3.3 core, GLFW, OpenAL, STB
 - **Fin de chaque objectif : docs nettoyées dans le même commit ou un commit de docs de la branche.** Pages du manuel du système en anglais à la fin d'un gros point (`docs/manuel.md`). `current.md`/`later.md` = ce qui reste, jamais l'historique (ligne de l'objectif supprimée ou réduite, sans « fait ») ; nouvel état décrit au présent dans `architecture.md` ; relire : plus aucune trace de ce qui est fini.
 - Bug découvert hors du sujet : le noter dans `docs/later.md` ou `docs/futur-discussion.md` et le signaler, pas le corriger en douce.
 - Avant un gros point (passage de `later.md` à `current.md`) : en discuter (`/planification-ml`).
-- **Point hebdomadaire** : `/revue-pratiques` une fois par semaine (avec `python tools/analyse.py` et `python tools/coverage.py`). Dernière revue : **2026-12-07**. Au début de toute discussion, si elle date de 7 jours ou plus, le rappeler en une ligne. Mettre la date à jour après chaque revue.
+- **Point hebdomadaire** : `/revue-pratiques` une fois par semaine (avec `python tools/analyse.py` et `python tools/coverage.py`). Dernière revue : **2026-12-14**. Au début de toute discussion, si elle date de 7 jours ou plus, le rappeler en une ligne. Mettre la date à jour après chaque revue.
 - Décrire comment vérifier manuellement ce qui n'a pas pu l'être (scène, quoi observer).
 
 ## Conventions de code

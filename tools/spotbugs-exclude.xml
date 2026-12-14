@@ -134,4 +134,18 @@
         <Bug pattern="DLS_DEAD_LOCAL_STORE"/>
         <Local name="ignored"/>
     </Match>
+    <!-- The SVG cache of an engine is used on its main thread only (comment of the class): the builds on the workers
+         read the volatile closed alone and hand their result to the main thread, which counts it. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache"/>
+        <Not><Field name="closed"/></Not>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
+    </Match>
+    <!-- A Lua state belongs to the thread that created it (owner, checkThread): its stack floor and its count of
+         references are of that thread; only budgetStale, set by a tweak from any thread, is volatile. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.scripting.internal.LuaScriptService"/>
+        <Or><Field name="floor"/><Field name="liveReferences"/></Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
+    </Match>
 </FindBugsFilter>
