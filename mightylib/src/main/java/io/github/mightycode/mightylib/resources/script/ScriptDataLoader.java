@@ -112,13 +112,21 @@ public final class ScriptDataLoader extends ResourceLoader {
         }
         // What the script names to create entities, loaded along with it (never waited for by it: a script may
         // create itself); a name no resource has is left to the call, which says so at its line
+        // (a data removed from the registry between the two reads is a name no resource has)
         for (ScriptRequires.Require spawn : parsed.spawns) {
-            if (ScriptRequires.Refusal(spawn.name) == null && resources.isExistingResource(ScriptData.class, spawn.name))
-                script.addLooseDependency(resources.getResource(ScriptData.class, spawn.name));
+            if (ScriptRequires.Refusal(spawn.name) != null
+                    || !resources.isExistingResource(ScriptData.class, spawn.name))
+                continue;
+            ScriptData created = resources.getResource(ScriptData.class, spawn.name);
+            if (created != null)
+                script.addLooseDependency(created);
         }
         for (ScriptRequires.Require set : parsed.sets) {
-            if (resources.isExistingResource(AnimationSetData.class, set.name))
-                script.addLooseDependency(resources.getResource(AnimationSetData.class, set.name));
+            if (!resources.isExistingResource(AnimationSetData.class, set.name))
+                continue;
+            AnimationSetData played = resources.getResource(AnimationSetData.class, set.name);
+            if (played != null)
+                script.addLooseDependency(played);
         }
         script.setRead(source, names, parsed.componentsLine);
     }
