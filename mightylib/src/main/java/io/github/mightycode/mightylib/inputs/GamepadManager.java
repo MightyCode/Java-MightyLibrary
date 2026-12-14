@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Queue;
 
 /**
@@ -40,10 +41,17 @@ public final class GamepadManager {
     private static class ConnectionEvent {
         private final int id;
         private final boolean connected;
+        // Model of a virtual gamepad
+        private final EGamepadType type;
 
         private ConnectionEvent(int id, boolean connected) {
+            this(id, connected, EGamepadType.VIRTUAL);
+        }
+
+        private ConnectionEvent(int id, boolean connected, EGamepadType type) {
             this.id = id;
             this.connected = connected;
+            this.type = type;
         }
     }
 
@@ -132,7 +140,7 @@ public final class GamepadManager {
         ConnectionEvent event;
         while ((event = pendingEvents.poll()) != null) {
             if (event.connected)
-                onConnected(gamepads[event.id]);
+                onConnected(gamepads[event.id], event.type);
             else
                 onDisconnected(gamepads[event.id]);
         }
@@ -157,14 +165,18 @@ public final class GamepadManager {
         }
     }
 
-    private void onConnected(Gamepad gamepad) {
+    private void onConnected(Gamepad gamepad, EGamepadType virtualType) {
         if (gamepad.isConnected())
             return;
 
-        if (gamepad.isVirtual())
-            gamepad.connect("Virtual gamepad " + (gamepad.getId() - REAL_SLOTS), "virtual", true);
-        else
-            gamepad.connect(source.getName(gamepad.getId()), source.getGuid(gamepad.getId()), source.isGamepad(gamepad.getId()));
+        int id = gamepad.getId();
+        if (gamepad.isVirtual()) {
+            gamepad.connect("Virtual gamepad " + (id - REAL_SLOTS), "virtual", true, virtualType);
+        } else {
+            gamepad.connect(source.getName(id), source.getGuid(id), source.isGamepad(id), source.getType(id));
+            for (int button = 0; button < Gamepad.BUTTONS; ++button)
+                gamepad.setButtonLabel(button, source.getButtonLabel(id, button));
+        }
 
         connected.add(gamepad);
 
@@ -176,6 +188,7 @@ public final class GamepadManager {
                 assignPlayer(gamepad, firstFreePlayer());
         } else {
             gamepad.player = Gamepad.NO_PLAYER;
+            showPlayer(gamepad);
         }
 
         if (gamepad.isMapped()) {
@@ -230,11 +243,20 @@ public final class GamepadManager {
         if (formerPlayer != Gamepad.NO_PLAYER)
             players.set(formerPlayer, current);
 
-        if (current != null)
+        if (current != null) {
             current.player = formerPlayer;
+            showPlayer(current);
+        }
 
         players.set(player, gamepad);
         gamepad.player = player;
+        showPlayer(gamepad);
+    }
+
+    // The player LED of a real gamepad follows its player (SDL), none lit without player
+    private void showPlayer(Gamepad gamepad) {
+        if (!gamepad.isVirtual() && gamepad.isConnected())
+            source.setPlayerIndex(gamepad.getId(), gamepad.getPlayer());
     }
 
     public void unassignPlayer(Gamepad gamepad) {
@@ -243,6 +265,7 @@ public final class GamepadManager {
             players.set(player, null);
 
         gamepad.player = Gamepad.NO_PLAYER;
+        showPlayer(gamepad);
     }
 
     // Gamepad of a player, null if none is connected for it
@@ -289,10 +312,19 @@ public final class GamepadManager {
 
     // Connect a virtual gamepad from the next tick, null if all the virtual slots are used
     public Gamepad connectVirtual() {
+        return connectVirtual(EGamepadType.VIRTUAL);
+    }
+
+    /**
+     * Connect a virtual gamepad of a model from the next tick (its labels are the ones of the model: a SWITCH_PRO one
+     * has A on {@code BUTTON_EAST}), null if all the virtual slots are used.
+     */
+    public Gamepad connectVirtual(EGamepadType type) {
+        Objects.requireNonNull(type, "type");
         for (int id = REAL_SLOTS; id < gamepads.length; ++id) {
             Gamepad gamepad = gamepads[id];
             if (!gamepad.isConnected() && !isPending(id)) {
-                pendingEvents.add(new ConnectionEvent(id, true));
+                pendingEvents.add(new ConnectionEvent(id, true, type));
                 return gamepad;
             }
         }

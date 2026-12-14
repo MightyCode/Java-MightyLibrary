@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Views;
 
+import io.github.mightycode.mightylib.inputs.EGamepadType;
 import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -13,6 +14,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandSyntaxException;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.ICommandHandler;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -23,6 +25,7 @@ import java.util.Locale;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.choice;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.enumOf;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.text;
@@ -94,13 +97,17 @@ public final class GamepadGenCom extends BaseCommand {
                         context -> list(manager()))
                 .then(literal("list", "The same as gamepad alone").executes(context -> list(manager())))
                 .then(literal("connect", "Connect a virtual gamepad (tests, several players with one gamepad), gives its id")
+                        .option(Option.of("type", "Model of the gamepad, which gives its labels (VIRTUAL by default)")
+                                .value("type", enumOf(EGamepadType.class)))
                         .executes(context -> {
-                            Gamepad gamepad = manager().connectVirtual();
+                            Gamepad gamepad = manager().connectVirtual(context.has("type")
+                                    ? context.get("type") : EGamepadType.VIRTUAL);
                             if (gamepad == null)
                                 return CommandResult.error("All the virtual slots are used");
 
                             JSONObject data = new JSONObject().put("id", gamepad.getId());
-                            return CommandResult.ok("Virtual gamepad " + gamepad.getId() + " connected from the next tick", data);
+                            return CommandResult.ok("Virtual gamepad " + gamepad.getId() + " connected from the next tick",
+                                    data);
                         }))
                 .then(literal("disconnect", "Disconnect a virtual gamepad")
                         .then(argument("id", id, "Id of the virtual gamepad").executes(guarded(context -> {
@@ -228,7 +235,14 @@ public final class GamepadGenCom extends BaseCommand {
                 .put("guid", gamepad.getGuid())
                 .put("mapped", gamepad.isMapped())
                 .put("virtual", gamepad.isVirtual())
-                .put("player", gamepad.getPlayer());
+                .put("player", gamepad.getPlayer())
+                .put("type", gamepad.getType().name());
+
+        // What is printed on the face buttons of this model
+        JSONObject labels = new JSONObject();
+        for (int button = Gamepad.BUTTON_SOUTH; button <= Gamepad.BUTTON_NORTH; ++button)
+            labels.put(Gamepad.buttonName(button), gamepad.buttonLabel(button).name());
+        data.put("labels", labels);
 
         JSONArray buttons = new JSONArray();
         for (int button = 0; button < Gamepad.BUTTONS; ++button) {

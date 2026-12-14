@@ -102,6 +102,43 @@ public final class Gamepad {
         return Collections.unmodifiableList(Arrays.asList(AXIS_NAMES));
     }
 
+    /**
+     * The label of a button on a model when the gamepad does not tell it (GLFW, virtual gamepads): the labels of an
+     * Xbox pad for the models without their own; {@link EGamepadButtonLabel#UNKNOWN} for a button that is not a face
+     * button and for a lone Joy-Con.
+     */
+    public static EGamepadButtonLabel buttonLabel(EGamepadType type, int button) {
+        checkButton(button);
+        if (button > BUTTON_NORTH)
+            return EGamepadButtonLabel.UNKNOWN;
+
+        switch (type) {
+            case PS3:
+            case PS4:
+            case PS5:
+                return PLAYSTATION_LABELS[button];
+            case SWITCH_PRO:
+            case JOYCON_PAIR:
+                return NINTENDO_LABELS[button];
+            case JOYCON_LEFT:
+            case JOYCON_RIGHT:
+                return EGamepadButtonLabel.UNKNOWN;
+            default:
+                return XBOX_LABELS[button];
+        }
+    }
+
+    // Labels of SOUTH, EAST, WEST, NORTH
+    private static final EGamepadButtonLabel[] XBOX_LABELS = {
+            EGamepadButtonLabel.A, EGamepadButtonLabel.B, EGamepadButtonLabel.X, EGamepadButtonLabel.Y
+    };
+    private static final EGamepadButtonLabel[] NINTENDO_LABELS = {
+            EGamepadButtonLabel.B, EGamepadButtonLabel.A, EGamepadButtonLabel.Y, EGamepadButtonLabel.X
+    };
+    private static final EGamepadButtonLabel[] PLAYSTATION_LABELS = {
+            EGamepadButtonLabel.CROSS, EGamepadButtonLabel.CIRCLE, EGamepadButtonLabel.SQUARE, EGamepadButtonLabel.TRIANGLE
+    };
+
     // Name of buttonName (case-insensitive) or the id
     public static int parseButton(String text) {
         String upper = text.toUpperCase(Locale.ROOT);
@@ -142,6 +179,9 @@ public final class Gamepad {
     private String guid;
     // False for a joystick without a gamepad mapping : it is connected but reports nothing
     private boolean mapped;
+    private EGamepadType type = EGamepadType.UNKNOWN;
+    // Label of each button, of the last connection
+    private final EGamepadButtonLabel[] labels = new EGamepadButtonLabel[BUTTONS];
 
     int player;
 
@@ -168,6 +208,7 @@ public final class Gamepad {
         this.player = NO_PLAYER;
         this.name = "";
         this.guid = "";
+        Arrays.fill(labels, EGamepadButtonLabel.UNKNOWN);
     }
 
     // Id of the slot : below GamepadManager.REAL_SLOTS for a real gamepad, above for a virtual one
@@ -180,6 +221,17 @@ public final class Gamepad {
     public boolean isMapped() { return mapped; }
     public String getName() { return name; }
     public String getGuid() { return guid; }
+
+    /** Model of the gamepad, of its last connection ({@link EGamepadType#UNKNOWN} through GLFW). */
+    public EGamepadType getType() { return type; }
+
+    /**
+     * What is printed on the button of this gamepad ({@link #BUTTON_SOUTH} is A on an Xbox pad, B on a Nintendo pad):
+     * to show the right prompt. {@link EGamepadButtonLabel#UNKNOWN} for a button that is not a face button.
+     */
+    public EGamepadButtonLabel buttonLabel(int button) {
+        return labels[checkButton(button)];
+    }
 
     // Player of the gamepad, NO_PLAYER if none
     public int getPlayer() { return player; }
@@ -204,12 +256,21 @@ public final class Gamepad {
     }
 
     // Called by the manager when the connection is known, the state applies from the next update
-    void connect(String name, String guid, boolean mapped) {
+    void connect(String name, String guid, boolean mapped, EGamepadType type) {
         this.connected = true;
         this.connectedThisTick = true;
         this.name = name == null ? "" : name;
         this.guid = guid == null ? "" : guid;
         this.mapped = mapped;
+        this.type = type == null ? EGamepadType.UNKNOWN : type;
+        for (int button = 0; button < BUTTONS; ++button)
+            labels[button] = buttonLabel(this.type, button);
+    }
+
+    // The label given by the source for a button, over the one of the model; null keeps it
+    void setButtonLabel(int button, EGamepadButtonLabel label) {
+        if (label != null)
+            labels[button] = label;
     }
 
     void disconnect() {

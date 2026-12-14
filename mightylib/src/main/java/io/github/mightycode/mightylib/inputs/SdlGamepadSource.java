@@ -191,6 +191,37 @@ final class SdlGamepadSource implements IGamepadSource {
         return guids[slot];
     }
 
+    // SDL_GamepadType in its order, GameCube (the last one) not among the models of the engine
+    private static final EGamepadType[] TYPES = {
+            EGamepadType.UNKNOWN, EGamepadType.STANDARD, EGamepadType.XBOX_360, EGamepadType.XBOX_ONE, EGamepadType.PS3,
+            EGamepadType.PS4, EGamepadType.PS5, EGamepadType.SWITCH_PRO, EGamepadType.JOYCON_LEFT,
+            EGamepadType.JOYCON_RIGHT, EGamepadType.JOYCON_PAIR
+    };
+    private static final EGamepadButtonLabel[] LABELS = EGamepadButtonLabel.values();
+
+    @Override
+    public EGamepadType getType(int slot) {
+        if (handles[slot] == MemoryUtil.NULL)
+            return EGamepadType.UNKNOWN;
+        int type = SDL_GetGamepadType(handles[slot]);
+        return type >= 0 && type < TYPES.length ? TYPES[type] : EGamepadType.UNKNOWN;
+    }
+
+    @Override
+    public EGamepadButtonLabel getButtonLabel(int slot, int button) {
+        if (handles[slot] == MemoryUtil.NULL)
+            return null;
+        int label = SDL_GetGamepadButtonLabel(handles[slot], button);
+        return label >= 0 && label < LABELS.length ? LABELS[label] : null;
+    }
+
+    @Override
+    public void setPlayerIndex(int slot, int player) {
+        // -1 turns the player LED off
+        if (handles[slot] != MemoryUtil.NULL)
+            SDL_SetGamepadPlayerIndex(handles[slot], player == Gamepad.NO_PLAYER ? -1 : player);
+    }
+
     @Override
     public boolean read(int slot, boolean[] buttons, float[] axes) {
         long handle = handles[slot];

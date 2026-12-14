@@ -54,6 +54,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - `inputs/KeyNames` (`KeyNamesTest` : chaque touche de GLFW lue et nommée, Menu comprise, hors bornes refusée)
 - `inputs/GamepadManager`/`Gamepad`/`InputRegistry`/`InputManager` (dont `simulateReleaseAll` des manettes)
 - emplacements des manettes réelles (`GamepadSlotsTest` : premier libre, retour à son emplacement, numéro de série qui distingue deux manettes du même modèle, emplacement pris, seize pleins)
+- modèle des manettes (`GamepadModelTest` : étiquettes des virtuelles par modèle, Switch : `EAST` = `A`, PlayStation : croix en `SOUTH`, sans modèle : Xbox, modèle donné par la source, indice de joueur envoyé à la source à chaque changement, LED éteinte sans joueur, aucune pour une virtuelle)
 - constantes des manettes (`GlfwGamepadSourceTest` : chaque bouton GLFW donne le bouton du moteur de même position, axes dans le même ordre, noms par position relus par `parseButton`, étiquette `A` refusée comme nom)
 - `InputFocus` (pile de focus, appuis non transmis)
 - `registry/Identifier` (hash sans allocation)

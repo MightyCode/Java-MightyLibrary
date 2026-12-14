@@ -27,6 +27,13 @@ class FakeGamepadSource implements IGamepadSource {
     }
 
     @Override public EGamepadBackend backend() { return EGamepadBackend.SDL; }
+    // Model of each plugged pad, UNKNOWN by default
+    final Map<Integer, EGamepadType> types = new HashMap<>();
+    // Every player index sent, "slot:player"
+    final java.util.List<String> playerIndices = new java.util.ArrayList<>();
+
+    @Override public EGamepadType getType(int id) { return types.getOrDefault(id, EGamepadType.UNKNOWN); }
+    @Override public void setPlayerIndex(int id, int player) { playerIndices.add(id + ":" + player); }
     @Override public void setConnectionCallback(IConnectionCallback callback) { this.callback = callback; }
     @Override public boolean isPresent(int id) { return buttons.containsKey(id); }
     @Override public boolean isGamepad(int id) { return mapped.getOrDefault(id, false); }

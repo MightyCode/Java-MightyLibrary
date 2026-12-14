@@ -24,6 +24,15 @@ interface IGamepadSource {
     String getName(int slot);
     String getGuid(int slot);
 
+    // Model of the connected gamepad
+    default EGamepadType getType(int slot) { return EGamepadType.UNKNOWN; }
+
+    // Label of a button of the connected gamepad, null when the source does not know it (the one of the model is used)
+    default EGamepadButtonLabel getButtonLabel(int slot, int button) { return null; }
+
+    // The player of the gamepad, Gamepad.NO_PLAYER for none: the player LED of the pad shows it when it has one
+    default void setPlayerIndex(int slot, int player) {}
+
     // Read the mapped state, false if it can't be read (disconnected, no mapping)
     boolean read(int slot, boolean[] buttons, float[] axes);
 
