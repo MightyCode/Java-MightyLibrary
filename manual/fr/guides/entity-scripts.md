@@ -1,5 +1,5 @@
 ---
-translation_of: e49ba5b934b4
+translation_of: 13201f343362
 ---
 
 # Scripts d'entité
@@ -53,7 +53,7 @@ fabrique a ajouté elle-même un [[api:ScriptComponent]].
 | `draw(self)` | à chaque dessin du monde |
 | `onSignal(self, name, value, sender)` | un signal envoyé à l'entité, par un lien ou par le bus |
 | `onRemoved(self)` | l'entité quitte son monde |
-| `onReload(self)` | une nouvelle version du script a été chargée, avant le rappel suivant ([Changer un script pendant le jeu](#changer-un-script-pendant-le-jeu)) |
+| `onReload(self)` | une nouvelle version du script a été chargée, avant l'`update` suivant ([Changer un script pendant le jeu](#changer-un-script-pendant-le-jeu)) |
 
 Le moteur n'appelle que les rappels que le script définit. Un script sans `update` ne coûte rien à chaque tick.
 Envoyer un signal depuis `init` est une erreur : les autres entités de la carte n'ont peut-être pas encore exécuté leur
@@ -294,7 +294,8 @@ comment ; un jeu publié ne surveille rien. La commande `lua reload` le fait à 
 | `--restart` | avec l'une des précédentes : `init` s'exécute à nouveau pour chaque entité, à la place de `onReload` |
 
 Chaque entité du script garde sa table, donc ses champs (`self.dir`, `self.start`) restent, et `init` ne s'exécute
-pas à nouveau. Avant son rappel suivant, sur le thread principal, l'entité prend la nouvelle version :
+pas à nouveau. Avant son `update` suivant, sur le thread principal, l'entité prend la nouvelle version (ses autres
+rappels, et les appels du jeu, exécutent déjà le nouveau code) :
 
 - une entité désactivée s'exécute à nouveau, et celle dont l'`init` a échoué exécute `init` à nouveau ;
 - les `components` qu'elle déclare ne sont refaits que si leur déclaration a changé (un corps garde sa vitesse) ;

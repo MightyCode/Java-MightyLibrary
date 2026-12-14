@@ -48,7 +48,7 @@ added a [[api:ScriptComponent]] itself.
 | `draw(self)` | each draw of the world |
 | `onSignal(self, name, value, sender)` | a signal sent to the entity, through a link or the bus |
 | `onRemoved(self)` | the entity leaves its world |
-| `onReload(self)` | a new version of the script was loaded, before the next callback ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
+| `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
 Sending a signal from `init` is an error: the other entities of the map may not have run their own `init` yet.
@@ -284,7 +284,8 @@ nothing. The command `lua reload` does it by hand:
 | `--restart` | with one of the above: `init` runs again for every entity, in place of `onReload` |
 
 Each entity of the script keeps its table, so its fields (`self.dir`, `self.start`) stay, and `init` does not run
-again. Before its next callback, on the main thread, the entity takes the new version:
+again. Before its next `update`, on the main thread, the entity takes the new version (its other callbacks, and
+the calls of the game, already run the new code):
 
 - a disabled entity runs again, and one whose `init` failed runs `init` again;
 - the `components` it declares are made again only when the declaration changed (a body keeps its velocity);
