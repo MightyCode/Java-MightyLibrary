@@ -219,12 +219,19 @@ public final class ScriptingSection {
      * not a callback is reported (a warning at its line).
      *
      * @param name a lower case letter, then letters, digits and '_'
-     * @throws IllegalArgumentException for a name that is refused
+     * @throws IllegalArgumentException for a name that is refused, or an argument of type TABLE (a call of the game
+     *                                  passes none)
      * @throws IllegalStateException    if a callback or a method of the entities has this name (the message names
      *                                  both plugins), or beyond {@link #MAX_CALLBACKS}
      */
     public ScriptingSection callback(String name, ScriptSignature signature) {
         registrations.checkOpen();
+        Objects.requireNonNull(signature, "signature");
+        for (ScriptSignature.Parameter parameter : signature.arguments()) {
+            if (parameter.type() == EScriptType.TABLE)
+                throw new IllegalArgumentException("The callback " + name + " takes the argument " + parameter.name()
+                        + " of type TABLE: an argument of a function of Java only, a call of the game passes none");
+        }
         EntityCallback callback = new EntityCallback(CheckName(name, "callback"), signature, registry.namespace());
         EntityMethod method = registrations.entityMethods.get(name);
         if (method != null)

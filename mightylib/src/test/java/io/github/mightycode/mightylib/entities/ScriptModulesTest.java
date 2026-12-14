@@ -240,6 +240,23 @@ class ScriptModulesTest {
         IllegalArgumentException refused = assertThrows(IllegalArgumentException.class,
                 () -> EngineRegistry.Collect(returning, List.of()));
         assertTrue(refused.getMessage().contains("of type TABLE: an argument only"), refused.getMessage());
+
+        // A call of the game passes no table to a callback
+        IPlugin calledBack = new IPlugin() {
+            @Override
+            public String namespace() {
+                return Identifier.ENGINE_NAMESPACE;
+            }
+
+            @Override
+            public void register(EngineRegistry registry) {
+                registry.scripting().callback("onLoot", ScriptSignature.of("Told of a loot")
+                        .argument("loot", EScriptType.TABLE));
+            }
+        };
+        refused = assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(calledBack, List.of()));
+        assertTrue(refused.getMessage().contains("The callback onLoot takes the argument loot of type TABLE"),
+                refused.getMessage());
     }
 
     @Test
