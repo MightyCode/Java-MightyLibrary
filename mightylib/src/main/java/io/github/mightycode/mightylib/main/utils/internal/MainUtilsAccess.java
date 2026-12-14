@@ -46,6 +46,9 @@ public final class MainUtilsAccess {
         // At the start of each frame: the geometries of SVG files built and the nearest levels drawn during the last
         // frame, the bytes of the cache
         void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes);
+
+        // The rows of the SVG gradient table: held by the cache, capacity of its textures, their bytes
+        void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes);
     }
 
     private static final AccessSlot<ITimeAccess> TIME = new AccessSlot<>(GameTime.class);

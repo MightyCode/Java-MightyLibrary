@@ -22,6 +22,9 @@ import java.util.concurrent.Executor;
  * current frame). The entry of a document replaced by a reload, or of a data unloaded, is dropped as soon as a read
  * or a trim sees it. A build that fails gives one WARNING naming the file and the level, and its level stays failed
  * (never built again in a loop). Once closed (the engine stops), the builds that end are ignored.
+ *
+ * The gradients of a level get their rows of the gradient table when it is published, given back when it is dropped
+ * (free from the next frame on).
  */
 public final class SVGGeometryCache {
     public static final long DEFAULT_BUDGET = 64L << 20;
@@ -36,6 +39,7 @@ public final class SVGGeometryCache {
     // By identity: an entry per data object, whatever its equals
     private final IdentityHashMap<SVGData, Entry> entries = new IdentityHashMap<>();
     private final ConcurrentLinkedQueue<SVGGeometryBuilder> builders = new ConcurrentLinkedQueue<>();
+    private final SVGGradientRows gradientRows = new SVGGradientRows();
     private long budget = DEFAULT_BUDGET;
     private long bytes;
     private long frame;
@@ -94,6 +98,12 @@ public final class SVGGeometryCache {
         lastFrameBuilds = buildsThisFrame;
         lastFrameNearest = nearestThisFrame;
         buildsThisFrame = nearestThisFrame = 0;
+        gradientRows.beginFrame();
+    }
+
+    // The rows of the gradient table of the engine, which SVGGradientTable sends to the GPU
+    public SVGGradientRows gradientRows() {
+        return gradientRows;
     }
 
     // The engine stops: every entry dropped, the builds still running ignored when they end
@@ -215,6 +225,7 @@ public final class SVGGeometryCache {
         }
         entry.states[slot] = BUILT;
         entry.geometries[slot] = geometry;
+        entry.rows[slot] = gradientRows.allocate(geometry, entry.name());
         entry.lastFrames[slot] = frame;
         bytes += geometry.bytes();
         ++buildsThisFrame;
@@ -249,6 +260,7 @@ public final class SVGGeometryCache {
             if (oldest == null)
                 return;
             bytes -= oldest.geometries[oldestSlot].bytes();
+            gradientRows.release(oldest.rows[oldestSlot]);
             ++totalDropped;
             oldest.remove(oldestSlot);
             if (oldest.count == 0) {
@@ -268,6 +280,7 @@ public final class SVGGeometryCache {
         for (int slot = 0; slot < entry.count; ++slot) {
             if (entry.states[slot] == BUILT) {
                 bytes -= entry.geometries[slot].bytes();
+                gradientRows.release(entry.rows[slot]);
                 ++totalDropped;
             }
         }
@@ -284,6 +297,8 @@ public final class SVGGeometryCache {
         private final SVGDocument document;
         private int[] levels = new int[4];
         private SVGGeometry[] geometries = new SVGGeometry[4];
+        // The rows of the gradient table of each level built, null without gradients or when the table is full
+        private int[][] rows = new int[4][];
         private long[] lastFrames = new long[4];
         private byte[] states = new byte[4];
         private int count;
@@ -368,6 +383,19 @@ public final class SVGGeometryCache {
             return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
         }
 
+        /*
+         * The rows of the gradient table of a geometry of this entry, by local index of its gradients: null when it has
+         * none, when the table was full (drawn in average colors), or for a geometry no longer held. Valid until the
+         * end of the frame even once the level is dropped.
+         */
+        public int[] gradientRows(SVGGeometry geometry) {
+            for (int slot = 0; slot < count; ++slot) {
+                if (geometries[slot] == geometry)
+                    return rows[slot];
+            }
+            return null;
+        }
+
         // The geometry built at the level, null when none
         public SVGGeometry built(int level) {
             int slot = find(level);
@@ -411,11 +439,13 @@ public final class SVGGeometryCache {
                 int capacity = count * 2;
                 levels = Arrays.copyOf(levels, capacity);
                 geometries = Arrays.copyOf(geometries, capacity);
+                rows = Arrays.copyOf(rows, capacity);
                 lastFrames = Arrays.copyOf(lastFrames, capacity);
                 states = Arrays.copyOf(states, capacity);
             }
             levels[count] = level;
             geometries[count] = null;
+            rows[count] = null;
             lastFrames[count] = frame;
             states[count] = BUILDING;
             ++count;
@@ -425,13 +455,16 @@ public final class SVGGeometryCache {
             --count;
             levels[slot] = levels[count];
             geometries[slot] = geometries[count];
+            rows[slot] = rows[count];
             lastFrames[slot] = lastFrames[count];
             states[slot] = states[count];
             geometries[count] = null;
+            rows[count] = null;
         }
 
         private void clear() {
             Arrays.fill(geometries, 0, count, null);
+            Arrays.fill(rows, 0, count, null);
             count = 0;
         }
     }

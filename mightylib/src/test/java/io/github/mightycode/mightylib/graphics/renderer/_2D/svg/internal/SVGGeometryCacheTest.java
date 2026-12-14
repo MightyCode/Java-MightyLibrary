@@ -191,6 +191,63 @@ class SVGGeometryCacheTest {
     }
 
     @Test
+    void gradientRowsHeldByTheLevelsAndGivenBackTheNextFrame() {
+        String gradients = "<defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>"
+                + "<rect width='10' height='10' fill='url(#g)' stroke='url(#g)'/>";
+        SVGGradientRows rows = cache.gradientRows();
+        SVGData data = SVGTestAccess.data("gradients.svg", SVGTestAccess.readBody(gradients));
+        SVGGeometryCache.Entry entry = cache.entry(data);
+        entry.draw(0);
+        build();
+        SVGGeometry geometry = entry.draw(0);
+        assertArrayEquals(new int[]{0, 1}, entry.gradientRows(geometry));
+        assertEquals(2, rows.rowCount());
+
+        // Without gradients: no rows
+        SVGGeometryCache.Entry plain = cache.entry(data("plain.svg"));
+        plain.draw(0);
+        build();
+        assertNull(plain.gradientRows(plain.draw(0)));
+        assertEquals(2, rows.rowCount());
+
+        // A reload drops the level drawn this frame: its rows are not given to the new document before the next one
+        SVGTestAccess.setDocument(data, SVGTestAccess.readBody(gradients));
+        SVGGeometryCache.Entry reloaded = cache.entry(data);
+        assertEquals(0, rows.rowCount());
+        reloaded.draw(0);
+        build();
+        assertArrayEquals(new int[]{2, 3}, reloaded.gradientRows(reloaded.draw(0)));
+        assertNull(entry.gradientRows(geometry));
+
+        // A level dropped by the budget gives its rows back too; free again from the next frame
+        cache.beginFrame();
+        cache.beginFrame();
+        cache.setBudget(0);
+        assertEquals(0, rows.rowCount());
+        cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
+        SVGGeometryCache.Entry again = cache.entry(data);
+        again.draw(0);
+        build();
+        int[] reused = again.gradientRows(again.draw(0));
+        assertEquals(2, reused.length);
+        assertTrue(reused[0] < 4 && reused[1] < 4);
+        assertEquals(List.of(), problems);
+    }
+
+    @Test
+    void closeGivesEveryRowBack() {
+        SVGData data = SVGTestAccess.data("gradients.svg", SVGTestAccess.readBody("<defs><radialGradient id='g'>"
+                + "<stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#000000'/></radialGradient>"
+                + "</defs><circle cx='5' cy='5' r='5' fill='url(#g)'/>"));
+        cache.entry(data).draw(0);
+        build();
+        assertEquals(1, cache.gradientRows().rowCount());
+        cache.close();
+        assertEquals(0, cache.gradientRows().rowCount());
+    }
+
+    @Test
     void failedBuildWarnsOnceAndIsNotBuiltAgain() {
         cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
             if (level == 6)
