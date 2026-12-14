@@ -2,12 +2,18 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.scripting.IScriptRef;
+import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -44,6 +50,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The entity and its script, for the messages; with "(disabled)" before the message of a callback that fails
     private String context;
     private String failureContext;
+
+    // The calls of the game, which make the entity the calling one while they run (made at the first one)
+    private GameCall gameCall;
+    private final Map<IScriptFunction, GameFunction> gameFunctions = new IdentityHashMap<>();
 
     private static final int LOG_NONE = 0;
     private static final int LOG_WARN = 1;
@@ -103,17 +113,115 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         Objects.requireNonNull(name, "name");
         if (disabled || self == null)
             return null;
-        return type.data.function(name);
+        IScriptFunction function = type.data.function(name);
+        if (function == null)
+            return null;
+        GameFunction made = gameFunctions.get(function);
+        if (made == null) {
+            made = new GameFunction(function);
+            gameFunctions.put(function, made);
+        }
+        return made;
     }
 
     /**
-     * Begins the call of a function the script defines, {@code self} given as its first argument: the game adds its
-     * arguments, then invokes it ({@code script.call("onInteract").arg(player).invoke()}). An error of the script
-     * is logged without disabling it. {@code null} when the script does not define it or is disabled.
+     * Begins the call of a callback declared in the registry ({@code registry.scripting().callback}), {@code self}
+     * given as its first argument: the game adds the arguments of its signature, then invokes it
+     * ({@code script.call("onInteract").arg(player).invoke()}). An error of the script is logged without disabling
+     * it. {@code null} when the script does not define it (no call of the script language) or is disabled.
+     *
+     * @throws IllegalArgumentException for a name that is not a declared callback: another function of the script is
+     *                                  called by {@link #function}
      */
     public IScriptCall call(String name) {
+        Objects.requireNonNull(name, "name");
+        if (scripts == null)
+            return null;
+        int callback = scripts.callbackIndex(name);
+        if (callback < 0)
+            throw new IllegalArgumentException(name + " is not a declared callback (registry.scripting().callback); "
+                    + "declared: " + scripts.callbackNames() + ". Another function of the script is called by "
+                    + "function(name)");
+        if (disabled || self == null || !type.defines(callback))
+            return null;
         IScriptFunction function = function(name);
         return function == null ? null : function.call().arg(self);
+    }
+
+    /**
+     * The table the scripts see for another entity (its own for an entity of a script, a bare one else), to give it
+     * to a call of this script ({@code call("onInteract").arg(who)}); a new handle, released by the caller.
+     * {@code null} when this script does not run or the entity is in no world.
+     */
+    public IScriptRef tableOf(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        if (scripts == null || entity.world() == null)
+            return null;
+        return scripts.table(entity);
+    }
+
+    // The values ENTITY and ENTITIES of the functions of Java the scripts call (registry.scripting())
+
+    /**
+     * The entity of an argument {@link EScriptType#ENTITY} of a call of a script, {@code null} when the script left
+     * it out (an optional argument).
+     *
+     * @throws ScriptException when the entity left its world during the call: an error of the script
+     */
+    public static Entity entity(IHostCall call, int index) {
+        long handle = call.handle(index);
+        if (handle == 0)
+            return null;
+        EntityScripts scripts = EntityScripts.Of(call);
+        Entity entity = scripts == null ? null : scripts.entity(handle);
+        if (entity == null)
+            throw new ScriptException("argument " + (index + 1) + ": entity removed");
+        return entity;
+    }
+
+    /**
+     * Gives the next result {@link EScriptType#ENTITY} of a call of a script: the script receives the table of the
+     * entity; {@code null}, or an entity in no world, gives {@code nil} (an optional result only).
+     *
+     * @throws IllegalStateException when the service runs no script of entity
+     */
+    public static void result(IHostCall call, Entity entity) {
+        call.resultHandle(entity == null ? 0 : scriptsOf(call).handle(entity));
+    }
+
+    /**
+     * Gives the next result {@link EScriptType#ENTITIES} of a call of a script: the tables of these entities, in
+     * their order, those in no world left out. Allocates nothing in Java.
+     *
+     * @throws IllegalStateException when the service runs no script of entity
+     */
+    public static void results(IHostCall call, List<? extends Entity> entities) {
+        call.resultHandles();
+        if (entities.isEmpty())
+            return;
+        EntityScripts scripts = scriptsOf(call);
+        for (int index = 0; index < entities.size(); ++index) {
+            long handle = scripts.handle(entities.get(index));
+            if (handle != 0)
+                call.addHandle(handle);
+        }
+    }
+
+    /**
+     * The entity whose script calls, during a call of a function of Java by a script: the one of the callback that
+     * runs, or of the call of the game ({@link #call}, {@link #function}); the innermost when a callback runs
+     * another one through Java. {@code null} outside of a call of an entity (a script without entity).
+     */
+    public static Entity callingEntity(IHostCall call) {
+        EntityScripts scripts = EntityScripts.Of(call);
+        return scripts == null ? null : scripts.caller();
+    }
+
+    private static EntityScripts scriptsOf(IHostCall call) {
+        EntityScripts scripts = EntityScripts.Of(call);
+        if (scripts == null)
+            throw new IllegalStateException("The script service of this call runs no script of entity");
+        return scripts;
     }
 
     @Override
@@ -155,6 +263,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         }
 
         type = scripts.typeOf(data);
+        gameFunctions.clear();
         ++type.entities;
         counted = true;
         if (type.failure != null) {
@@ -179,10 +288,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             return;
         initializing = true;
         service.setErrorContext(failureContext);
+        scripts.enter(entity());
         try {
             if (!type.init.call().arg(self).invoke())
                 failed();
         } finally {
+            scripts.leave();
             service.setErrorContext(null);
             initializing = false;
         }
@@ -193,10 +304,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (disabled || type.update == null)
             return;
         service.setErrorContext(failureContext);
+        scripts.enter(entity());
         try {
             if (!type.update.call().arg(self).arg((double) seconds).invoke())
                 failed();
         } finally {
+            scripts.leave();
             service.setErrorContext(null);
         }
     }
@@ -206,10 +319,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         if (disabled || type.draw == null)
             return;
         service.setErrorContext(failureContext);
+        scripts.enter(entity());
         try {
             if (!type.draw.call().arg(self).invoke())
                 failed();
         } finally {
+            scripts.leave();
             service.setErrorContext(null);
         }
     }
@@ -223,10 +338,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                     + value.getClass().getSimpleName() + ") is not one a script receives (nil, boolean, number, "
                     + "string, entity): nil given");
         service.setErrorContext(failureContext);
+        scripts.enter(entity());
         try {
             if (!scripts.signal(type.onSignal, self, service.symbol(signal), value, sender))
                 failed();
         } finally {
+            scripts.leave();
             service.setErrorContext(null);
         }
     }
@@ -235,10 +352,12 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     protected void onRemoved() {
         if (!disabled && self != null && type.onRemoved != null) {
             service.setErrorContext(failureContext);
+            scripts.enter(entity());
             try {
                 if (!type.onRemoved.call().arg(self).invoke())
                     failed();
             } finally {
+                scripts.leave();
                 service.setErrorContext(null);
             }
         }
@@ -251,6 +370,144 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             if (disabled)
                 --type.disabled;
             counted = false;
+        }
+    }
+
+    // A call of the game: the entity is the calling one while the function runs
+
+    private final class GameCall implements IScriptCall {
+        private IScriptCall inner;
+
+        GameCall begin(IScriptCall call) {
+            inner = call;
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(double value) {
+            inner.arg(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(long value) {
+            inner.arg(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(boolean value) {
+            inner.arg(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(String value) {
+            inner.arg(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall argSymbol(int symbol) {
+            inner.argSymbol(symbol);
+            return this;
+        }
+
+        @Override
+        public IScriptCall arg(IScriptRef value) {
+            inner.arg(value);
+            return this;
+        }
+
+        @Override
+        public IScriptCall argNone() {
+            inner.argNone();
+            return this;
+        }
+
+        @Override
+        public boolean invoke() {
+            return invoke(0);
+        }
+
+        @Override
+        public boolean invoke(int results) {
+            scripts.enter(entity());
+            try {
+                return inner.invoke(results);
+            } finally {
+                scripts.leave();
+            }
+        }
+
+        @Override
+        public boolean isNone(int index) {
+            return inner.isNone(index);
+        }
+
+        @Override
+        public double number(int index) {
+            return inner.number(index);
+        }
+
+        @Override
+        public long integer(int index) {
+            return inner.integer(index);
+        }
+
+        @Override
+        public boolean bool(int index) {
+            return inner.bool(index);
+        }
+
+        @Override
+        public String string(int index) {
+            return inner.string(index);
+        }
+
+        @Override
+        public IScriptRef ref(int index) {
+            return inner.ref(index);
+        }
+    }
+
+    private final class GameFunction implements IScriptFunction {
+        private final IScriptFunction inner;
+
+        GameFunction(IScriptFunction inner) {
+            this.inner = inner;
+        }
+
+        @Override
+        public IScriptCall call() {
+            if (gameCall == null)
+                gameCall = new GameCall();
+            return gameCall.begin(inner.call());
+        }
+
+        @Override
+        public boolean invoke() {
+            scripts.enter(entity());
+            try {
+                return inner.invoke();
+            } finally {
+                scripts.leave();
+            }
+        }
+
+        @Override
+        public void release() {
+            inner.release();
+        }
+
+        @Override
+        public boolean isReleased() {
+            return inner.isReleased();
+        }
+
+        @Override
+        public IScriptFunction function(String name) {
+            return inner.function(name);
         }
     }
 

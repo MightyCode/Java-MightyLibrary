@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
@@ -57,6 +58,12 @@ public final class SilentSoundService implements ISoundService {
             if (source.waiting.isTimerFinished())
                 source.start(gainTree.gain(source.getGainNodeName()));
         }
+    }
+
+    /** Nothing: no sound is heard. */
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume) {
+        // Silent: nothing to play
     }
 
     @Override

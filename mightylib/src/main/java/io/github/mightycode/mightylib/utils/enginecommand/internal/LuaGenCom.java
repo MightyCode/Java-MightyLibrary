@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityScriptApi;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
@@ -18,9 +19,15 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -32,7 +39,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Argument
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The scripts of the engine: a piece of code run in the state of the scripts, the state itself, its memory
+// The scripts of the engine: a piece of code run in the state of the scripts, the state itself, its memory, the API
+// the plugins declared
 public final class LuaGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "lua";
 
@@ -44,10 +52,24 @@ public final class LuaGenCom extends BaseCommand {
     private final Supplier<List<HostModule>> modules;
     private final Supplier<Resources> resources;
     private final Supplier<List<EntityWorld>> worlds;
+    private final Supplier<EntityScriptApi> entityApi;
+    // Where lua api --luals writes its file: the working folder of the game
+    private final Supplier<Path> folder;
+
+    // The file of the definitions of LuaLS, in the working folder of the game
+    static final String LUALS_FILE = ".luals/mightylib.lua";
+    private static final String JSON = "json";
+    private static final String LUALS = "luals";
 
     public LuaGenCom() {
         this(() -> Views.engine().scripting(), () -> Views.engine().registrations().scriptModules(),
-                () -> Views.engine().resources(), () -> EntityWorlds.of(Views.engine()).worlds());
+                () -> Views.engine().resources(), () -> EntityWorlds.of(Views.engine()).worlds(),
+                () -> Views.engine().registrations().entityScripting(), () -> Paths.get("").toAbsolutePath());
+    }
+
+    LuaGenCom(Supplier<IScriptService> scripts, Supplier<List<HostModule>> modules, Supplier<Resources> resources,
+              Supplier<List<EntityWorld>> worlds) {
+        this(scripts, modules, resources, worlds, () -> EntityScriptApi.NONE, () -> Paths.get("").toAbsolutePath());
     }
 
     /**
@@ -57,13 +79,15 @@ public final class LuaGenCom extends BaseCommand {
      * @param worlds    the worlds whose scripted entities are counted
      */
     LuaGenCom(Supplier<IScriptService> scripts, Supplier<List<HostModule>> modules, Supplier<Resources> resources,
-              Supplier<List<EntityWorld>> worlds) {
+              Supplier<List<EntityWorld>> worlds, Supplier<EntityScriptApi> entityApi, Supplier<Path> folder) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "The scripts of the engine: run a piece of code, the state of the scripts, its memory");
+                "The scripts of the engine: run a piece of code, the state of the scripts, its memory, its API");
         this.scripts = Objects.requireNonNull(scripts, "scripts");
         this.modules = Objects.requireNonNull(modules, "modules");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.worlds = Objects.requireNonNull(worlds, "worlds");
+        this.entityApi = Objects.requireNonNull(entityApi, "entityApi");
+        this.folder = Objects.requireNonNull(folder, "folder");
     }
 
     @Override
@@ -75,6 +99,12 @@ public final class LuaGenCom extends BaseCommand {
                 .then(literal("info", "The state of the scripts")
                         .executes("Language, memory, references alive, scripts loaded and failed, modules, budget",
                                 context -> info()))
+                .then(literal("api", "What the scripts can call, as the plugins declared it: modules, methods of the "
+                        + "entities, components, callbacks")
+                        .option(Option.of(JSON, "The whole API in the data, as the page of the manual reads it"))
+                        .option(Option.of(LUALS, "Write the definitions of LuaLS (completion in an editor) into "
+                                + LUALS_FILE + " of the working folder of the game"))
+                        .executes("The API, one line per function", this::api))
                 .then(literal("gc", "Free the memory no script reaches any more")
                         .executes("A full collection: the memory of the state before and after", context -> gc()));
     }
@@ -217,6 +247,35 @@ public final class LuaGenCom extends BaseCommand {
             first = false;
         }
         data.put("modules", array);
+    }
+
+    private CommandResult api(CommandContext context) {
+        if (context.has(LUALS) && context.has(JSON))
+            return CommandResult.error("lua api: --json or --luals, not both");
+        ScriptApi api = new ScriptApi(modules.get(), entityApi.get());
+        JSONObject data = api.toJson();
+        int functions = 0;
+        for (int index = 0; index < data.getJSONArray("modules").length(); ++index)
+            functions += data.getJSONArray("modules").getJSONObject(index).getJSONArray("functions").length();
+        String counts = data.getJSONArray("modules").length() + " module(s) (" + functions + " function(s)), "
+                + data.getJSONArray("methods").length() + " method(s) and field(s) of the entities, "
+                + data.getJSONArray("components").length() + " component(s), "
+                + data.getJSONArray("callbacks").length() + " callback(s)";
+        if (context.has(LUALS)) {
+            Path file = folder.get().resolve(LUALS_FILE);
+            try {
+                Files.createDirectories(file.getParent());
+                Files.write(file, api.luals().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException e) {
+                return CommandResult.error("The definitions of LuaLS can't be written into " + file + ": " + e);
+            }
+            return CommandResult.ok("Definitions of LuaLS written into " + file + " (" + counts + "): add the folder "
+                    + "to the workspace of the Lua extension (Lua.workspace.library)", new JSONObject()
+                    .put("file", file.toString()));
+        }
+        if (context.has(JSON))
+            return CommandResult.ok("API of the scripts: " + counts, data);
+        return CommandResult.ok(api.text(), new JSONObject().put("counts", counts));
     }
 
     private CommandResult gc() {

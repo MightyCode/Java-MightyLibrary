@@ -1,7 +1,13 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
 
 import java.util.Objects;
 
@@ -37,6 +43,79 @@ public final class SpriteComponent extends EntityComponent {
     public SpriteComponent setOffset(float offsetX, float offsetY) {
         this.offsetX = offsetX;
         this.offsetY = offsetY;
+        return this;
+    }
+
+    /** The offset of the renderer from the top left corner of the entity, units. */
+    public float offsetX() {
+        return offsetX;
+    }
+
+    public float offsetY() {
+        return offsetY;
+    }
+
+    /** Drawn or not (the renderer stays placed). */
+    public SpriteComponent setVisible(boolean visible) {
+        renderer.setVisible(visible);
+        return this;
+    }
+
+    public boolean isVisible() {
+        return renderer.isVisible();
+    }
+
+    /** True when the renderer can be mirrored left to right ({@link #setFlipX}): a textured rectangle. */
+    public boolean canFlip() {
+        return renderer instanceof RectangleRenderer;
+    }
+
+    /**
+     * Mirrors the texture left to right (or back), its vertical mirror kept.
+     *
+     * @throws UnsupportedOperationException for a renderer that cannot ({@link #canFlip})
+     */
+    public SpriteComponent setFlipX(boolean flipped) {
+        if (!canFlip())
+            throw new UnsupportedOperationException("The renderer " + renderer.getClass().getSimpleName()
+                    + " of the sprite cannot be mirrored");
+        RectangleRenderer rectangle = (RectangleRenderer) renderer;
+        boolean vertical = rectangle.getTextureFlip() == EFlip.Vertical
+                || rectangle.getTextureFlip() == EFlip.HorizontalVertical;
+        EFlip flip = flipped ? (vertical ? EFlip.HorizontalVertical : EFlip.Horizontal)
+                : (vertical ? EFlip.Vertical : EFlip.None);
+        if (rectangle.getTextureFlip() != flip)
+            rectangle.setTextureFlip(flip);
+        return this;
+    }
+
+    /** Mirrored left to right; false for a renderer that cannot be. */
+    public boolean isFlippedX() {
+        if (!canFlip())
+            return false;
+        EFlip flip = ((RectangleRenderer) renderer).getTextureFlip();
+        return flip == EFlip.Horizontal || flip == EFlip.HorizontalVertical;
+    }
+
+    /**
+     * The color of the renderer, components from 0 to 1, its texture kept: changed in place once set (nothing
+     * allocated). The {@code Color4f} the renderer holds is the one given to its {@code setColorMode}: give each
+     * renderer its own (a copy), or every renderer that shares it changes too.
+     */
+    public SpriteComponent setColor(float red, float green, float blue, float alpha) {
+        ShaderValue value = renderer.getShaderValue(ShaderUniforms.COLOR);
+        if (value != null && value.getObject() instanceof Color4f) {
+            Color4f color = (Color4f) value.getObject();
+            color.setR(red);
+            color.setG(green);
+            color.setB(blue);
+            color.setA(alpha);
+            value.markChanged();
+        } else if (renderer instanceof MeshRenderer) {
+            ((MeshRenderer) renderer).setColorMode(new Color4f(red, green, blue, alpha), false);
+        } else {
+            renderer.setColorMode(new Color4f(red, green, blue, alpha));
+        }
         return this;
     }
 

@@ -16,9 +16,12 @@ import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,7 +49,8 @@ final class EntityScripts {
     static final int LINK = 7;
 
     private final LuaScriptService service;
-    private final EntityHandles handles = new EntityHandles();
+    private final ScriptHandles<Entity> handles = ScriptHandles.Entities();
+    private final ScriptHandles<EntityComponent> componentHandles = ScriptHandles.Components();
     private final IScriptRef glue;
     private final IScriptFunction typeFunction;
     private final IScriptFunction propsFunction;
@@ -57,6 +61,27 @@ final class EntityScripts {
     private final IScriptFunction releaseFunction;
     private final IScriptFunction signalFunction;
     private final IScriptFunction countFunction;
+    private final IScriptFunction classMethodFunction;
+    private final IScriptFunction componentNameFunction;
+    private final IScriptFunction componentFunctionFunction;
+    private final IScriptFunction releaseComponentFunction;
+
+    private final EntityScriptApi api;
+    // The methods of the registry that have a body, each with its Lua function
+    private final List<EntityMethod> boundMethods = new ArrayList<>();
+    private final List<IScriptRef> boundFunctions = new ArrayList<>();
+    // The callbacks declared, by name: their bit in the masks of the types is 1 << index
+    private final Map<String, Integer> callbackIndices = new HashMap<>();
+    // The classes of the entities met by the scripts: the id the glue knows them by is the index
+    private final Map<Class<?>, Integer> classIds = new HashMap<>();
+    private final List<Class<? extends Entity>> classes = new ArrayList<>();
+    // The classes of components declared, by index of declaration, and their functions with their Lua functions
+    private final Map<Class<?>, Integer> declarations = new HashMap<>();
+    private final List<List<IScriptRef>> componentFunctions = new ArrayList<>();
+    // A class of component -> the index of its nearest declared class, -1 for none (filled when met)
+    private final Map<Class<?>, Integer> nearestDeclarations = new HashMap<>();
+    // The names of their own (EntityComponent.setScriptName) the glue knows
+    private final Set<String> componentNames = new HashSet<>();
 
     // The scripts of an engine, or why it has none
     private static final class Holder {
@@ -89,27 +114,243 @@ final class EntityScripts {
             } else {
                 byte[] source = LuaScriptService.ReadEngineFile(engine.resources().sources(), GLUE_PATH,
                         "The glue of the entity scripts");
-                holder.scripts = new EntityScripts((LuaScriptService) service, source);
+                holder.scripts = new EntityScripts((LuaScriptService) service, source,
+                        engine.registrations().entityScripting());
             }
         }
         return holder;
     }
 
     /**
+     * @param api the methods and the callbacks declared by the plugins
      * @throws ScriptException when the glue fails
      */
-    EntityScripts(LuaScriptService service, byte[] glueSource) {
+    EntityScripts(LuaScriptService service, byte[] glueSource, EntityScriptApi api) {
+        this.api = Objects.requireNonNull(api, "api");
         this.service = Objects.requireNonNull(service, "service");
+        // One per state: the glue fills the table of the handles the functions of the registry read
+        if (service.attachment(EntityScripts.class) != null)
+            throw new IllegalStateException("The script service already has the scripts of its entities");
         glue = service.loadGlue(GLUE_FILE, glueSource, hostFunctions());
-        typeFunction = required("type");
-        propsFunction = required("props");
-        propFunction = required("prop");
-        nestedFunction = required("nested");
-        instanceFunction = required("instance");
-        entityFunction = required("entity");
-        releaseFunction = required("release");
-        signalFunction = required("signal");
-        countFunction = required("count");
+        service.attach(EntityScripts.class, this);
+        try {
+            typeFunction = required("type");
+            propsFunction = required("props");
+            propFunction = required("prop");
+            nestedFunction = required("nested");
+            instanceFunction = required("instance");
+            entityFunction = required("entity");
+            releaseFunction = required("release");
+            signalFunction = required("signal");
+            countFunction = required("count");
+            classMethodFunction = required("classMethod");
+            componentNameFunction = required("componentName");
+            componentFunctionFunction = required("componentFunction");
+            releaseComponentFunction = required("releaseComponent");
+
+            IScriptFunction reserve = required("reserve");
+            for (EntityMethod method : api.methods()) {
+                reserve.call().arg(method.name()).arg(method.isField() ? "field" : "method").invoke();
+                if (method.isDocOnly())
+                    continue;
+                boundMethods.add(method);
+                boundFunctions.add(service.bindMethod(HostFunction.Method(method.name(), method.signature(),
+                        call -> invoke(method, call), method.plugin())));
+            }
+            List<ScriptedComponent> components = api.components();
+            for (int index = 0; index < components.size(); ++index) {
+                ScriptedComponent component = components.get(index);
+                declarations.put(component.type(), index);
+                componentNameFunction.call().arg(component.name()).arg(true).invoke();
+                List<IScriptRef> bound = new ArrayList<>();
+                for (ScriptedComponent.Function function : component.functions()) {
+                    bound.add(service.bindMethod(HostFunction.ComponentMethod(component.name(), function.name(),
+                            function.signature(), call -> invoke(component, function, call), function.plugin())));
+                }
+                componentFunctions.add(bound);
+            }
+            IScriptFunction callback = required("callback");
+            List<EntityCallback> callbacks = api.callbacks();
+            for (int index = 0; index < callbacks.size(); ++index) {
+                callbackIndices.put(callbacks.get(index).name(), index);
+                callback.call().arg(callbacks.get(index).name()).invoke();
+            }
+        } catch (RuntimeException e) {
+            // A glue that does not start: the next try reports its own error, not "already has the scripts"
+            service.detach(EntityScripts.class, this);
+            throw e;
+        }
+    }
+
+    /** The methods and the callbacks the scripts of these entities see. */
+    EntityScriptApi api() {
+        return api;
+    }
+
+    // A method of the registry called by a script: self in its world, of the class of the method
+    private void invoke(EntityMethod method, IHostCall call) {
+        Entity entity = handles.get(call.receiver());
+        if (entity == null)
+            throw new ScriptException("entity removed");
+        if (!method.type().isInstance(entity))
+            throw new ScriptException("self:" + method.name() + ": a method of " + Entity.TypeName(method.type())
+                    + ", not of " + entity);
+        method.invoke(entity, call);
+    }
+
+    // A function of a component called by a script: the component on its entity, of the class of the declaration
+    private static void invokeOn(EntityComponent component, ScriptedComponent declaration,
+                                 ScriptedComponent.Function function, IHostCall call) {
+        if (!declaration.type().isInstance(component))
+            throw new ScriptException(declaration.name() + ":" + function.name() + ": a function of "
+                    + Entity.TypeName(declaration.type()) + ", not of " + component);
+        function.invoke(component, call);
+    }
+
+    private void invoke(ScriptedComponent declaration, ScriptedComponent.Function function, IHostCall call) {
+        EntityComponent component = componentHandles.get(call.receiver());
+        if (component == null)
+            throw new ScriptException("component removed");
+        invokeOn(component, declaration, function, call);
+    }
+
+    // The index of the nearest declared class of a class of component, -1 for none
+    private int declarationOf(Class<?> type) {
+        Integer found = nearestDeclarations.get(type);
+        if (found != null)
+            return found;
+        int index = -1;
+        for (Class<?> above = type; above != null && index < 0; above = above.getSuperclass()) {
+            Integer declared = declarations.get(above);
+            if (declared != null)
+                index = declared;
+        }
+        nearestDeclarations.put(type, index);
+        return index;
+    }
+
+    /** The name the scripts see a component by, {@code null} for a component they do not see. */
+    String scriptNameOf(EntityComponent component) {
+        int declaration = declarationOf(component.getClass());
+        if (declaration < 0)
+            return null;
+        return component.scriptName() != null ? component.scriptName() : api.components().get(declaration).name();
+    }
+
+    /** A name of its own of a component, which the glue reads as a sub-object from now on. */
+    void knowComponentName(String name) {
+        if (componentNames.add(name) && !glue.isReleased())
+            componentNameFunction.call().arg(name).arg(false).invoke();
+    }
+
+    /** The component left its entity or its world: its sub-object is dead. */
+    void releaseComponent(EntityComponent component) {
+        long handle = componentHandles.release(component);
+        if (handle == 0 || glue.isReleased())
+            return;
+        releaseComponentFunction.call().arg(handle).invoke();
+    }
+
+    /** The handles of components given and not released. */
+    int liveComponentHandles() {
+        return componentHandles.size();
+    }
+
+    // The component of this name a script reads (self.sprite): its handle and its declaration, 0 for none
+    private void component(IHostCall call) {
+        Entity entity = entityOf(call);
+        String name = nameOf(call, 1);
+        EntityComponent found = null;
+        int foundDeclaration = -1;
+        List<EntityComponent> components = entity.components();
+        for (int index = 0; index < components.size(); ++index) {
+            EntityComponent component = components.get(index);
+            if (component.isDetached() || !name.equals(scriptNameOf(component)))
+                continue;
+            if (found == null) {
+                found = component;
+                foundDeclaration = declarationOf(component.getClass());
+            } else if (!component.hiddenReported()) {
+                component.setHiddenReported();
+                Logger.Warn(Logger.CATEGORY_SCRIPTS, entity + ": the scripts see the component " + found + " as "
+                        + name + ", not the next one (" + component + "): give it a name of its own with "
+                        + "setScriptName before adding it");
+            }
+        }
+        if (found == null) {
+            call.result(0L);
+            call.result(0L);
+            return;
+        }
+        call.result(componentHandles.handle(found));
+        call.result((long) foundDeclaration);
+    }
+
+    // The glue makes the functions of the sub-objects of a declaration: its own, then those of the declared classes
+    // above it that it does not have
+    private void fillComponent(int declaration) {
+        Set<String> given = new HashSet<>();
+        for (Class<?> above = api.components().get(declaration).type(); above != null;
+             above = above.getSuperclass()) {
+            Integer declared = declarations.get(above);
+            if (declared == null)
+                continue;
+            List<ScriptedComponent.Function> functions = api.components().get(declared).functions();
+            for (int index = 0; index < functions.size(); ++index) {
+                if (given.add(functions.get(index).name()))
+                    componentFunctionFunction.call().arg((long) declaration).arg(functions.get(index).name())
+                            .arg(componentFunctions.get(declared).get(index)).invoke();
+            }
+        }
+    }
+
+    // The id of the class of an entity, given at its first meeting
+    private long classOf(Entity entity) {
+        Integer id = classIds.get(entity.getClass());
+        if (id != null)
+            return id;
+        int made = classes.size();
+        classes.add(entity.getClass());
+        classIds.put(entity.getClass(), made);
+        return made;
+    }
+
+    // The table of an entity is made: the names of its components the glue reads as sub-objects
+    private long meet(Entity entity) {
+        List<EntityComponent> components = entity.components();
+        for (int index = 0; index < components.size(); ++index) {
+            String name = components.get(index).scriptName();
+            if (name != null)
+                knowComponentName(name);
+        }
+        return classOf(entity);
+    }
+
+    // The glue makes the methods of a class: those of the registry whose class is the class or one above
+    private void fillClass(int id) {
+        Class<? extends Entity> type = classes.get(id);
+        for (int index = 0; index < boundMethods.size(); ++index) {
+            if (boundMethods.get(index).type().isAssignableFrom(type))
+                classMethodFunction.call().arg((long) id).arg(boundMethods.get(index).name())
+                        .arg(boundFunctions.get(index)).invoke();
+        }
+    }
+
+    /** The index of a declared callback (its bit in the masks: 1 << index), -1 for a name that is not one. */
+    int callbackIndex(String name) {
+        Integer index = callbackIndices.get(name);
+        return index == null ? -1 : index;
+    }
+
+    /** The names of the callbacks declared, for a message. */
+    String callbackNames() {
+        StringBuilder names = new StringBuilder();
+        for (EntityCallback callback : api.callbacks()) {
+            if (names.length() > 0)
+                names.append(", ");
+            names.append(callback.name());
+        }
+        return names.toString();
     }
 
     private IScriptFunction required(String name) {
@@ -121,6 +362,44 @@ final class EntityScripts {
 
     LuaScriptService service() {
         return service;
+    }
+
+    /**
+     * The scripts of the entities of the service of this call, made for the engine of the thread when it is the
+     * engine of this service; {@code null} when no entity can be met there.
+     */
+    static EntityScripts Of(IHostCall call) {
+        IScriptService service = call.service();
+        if (!(service instanceof LuaScriptService))
+            return null;
+        EntityScripts scripts = ((LuaScriptService) service).attachment(EntityScripts.class);
+        if (scripts != null)
+            return scripts;
+        Engine engine = Engine.currentOrNull();
+        if (engine == null || !engine.hasService(EngineServices.SCRIPTING) || engine.scripting() != service)
+            return null;
+        return of(engine);
+    }
+
+    // The entities whose scripts run, the innermost last: a callback, or a call of the game
+
+    private Entity[] callers = new Entity[8];
+    private int callerCount;
+
+    /** A callback or a call of the game of a script of this entity begins: {@link #leave()} in a finally. */
+    void enter(Entity entity) {
+        if (callerCount == callers.length)
+            callers = Arrays.copyOf(callers, callerCount * 2);
+        callers[callerCount++] = entity;
+    }
+
+    void leave() {
+        callers[--callerCount] = null;
+    }
+
+    /** The entity whose script runs the innermost, {@code null} outside of a call of an entity. */
+    Entity caller() {
+        return callerCount == 0 ? null : callers[callerCount - 1];
     }
 
     // Handles
@@ -145,6 +424,9 @@ final class EntityScripts {
 
     /** The entity left its world: its handle and its table are no longer its. */
     void release(Entity entity) {
+        List<EntityComponent> components = entity.components();
+        for (int index = 0; index < components.size(); ++index)
+            releaseComponent(components.get(index));
         long handle = handles.release(entity);
         entity.setScripts(null);
         if (handle == 0 || glue.isReleased())
@@ -175,34 +457,33 @@ final class EntityScripts {
 
     // Types and instances
 
-    /** What glue.type answers: the metatable of the entities of a script and its callbacks, or why it is refused. */
+    /**
+     * What glue.type answers: what makes the metatables of the entities of a script and the bits of its callbacks,
+     * or why it is refused; the functions that look like callbacks and are none, one line each, or null.
+     */
     static final class Type {
         final IScriptRef meta;
-        final int callbacks;
+        final long callbacks;
         final String failure;
+        final String warnings;
 
-        Type(IScriptRef meta, int callbacks, String failure) {
+        Type(IScriptRef meta, long callbacks, String failure, String warnings) {
             this.meta = meta;
             this.callbacks = callbacks;
             this.failure = failure;
+            this.warnings = warnings;
         }
     }
-
-    static final int INIT = 1;
-    static final int UPDATE = 2;
-    static final int DRAW = 4;
-    static final int ON_SIGNAL = 8;
-    static final int ON_REMOVED = 16;
 
     /**
      * The entities of one script: its type (metatable and callbacks, or why it is refused), made at its first entity
      * and made again once its script is reloaded; the entities that use it, for the commands.
      */
-    static final class ScriptType {
+    final class ScriptType {
         final ScriptData data;
         final int version;
         final IScriptRef meta;
-        final int callbacks;
+        final long callbacks;
         final String failure;
         final IScriptFunction init;
         final IScriptFunction update;
@@ -220,15 +501,21 @@ final class EntityScripts {
             meta = type.meta;
             callbacks = type.callbacks;
             failure = type.failure;
-            init = callback(INIT, "init");
-            update = callback(UPDATE, "update");
-            draw = callback(DRAW, "draw");
-            onSignal = callback(ON_SIGNAL, "onSignal");
-            onRemoved = callback(ON_REMOVED, "onRemoved");
+            init = callback("init");
+            update = callback("update");
+            draw = callback("draw");
+            onSignal = callback("onSignal");
+            onRemoved = callback("onRemoved");
         }
 
-        private IScriptFunction callback(int bit, String name) {
-            return (callbacks & bit) != 0 ? data.function(name) : null;
+        // A callback of the engine the script defines; null for one it does not define, or that is not declared
+        private IScriptFunction callback(String name) {
+            return defines(callbackIndex(name)) ? data.function(name) : null;
+        }
+
+        /** True when the script defines the callback of this index ({@link #callbackIndex}); false for -1. */
+        boolean defines(int callback) {
+            return callback >= 0 && (callbacks & (1L << callback)) != 0;
         }
 
         String name() {
@@ -247,9 +534,13 @@ final class EntityScripts {
         if (type != null && type.meta != null && !type.meta.isReleased())
             type.meta.release();
         IScriptRef value = data.value();
-        ScriptType made = new ScriptType(data, value == null
-                ? new Type(null, 0, data.path() + ": the script has no value (no script runs)")
-                : type(value, data.path()));
+        Type read = value == null ? new Type(null, 0, data.path() + ": the script has no value (no script runs)",
+                null) : type(value, data.path());
+        if (read.warnings != null) {
+            for (String warning : read.warnings.split("\n"))
+                Logger.Warn(Logger.CATEGORY_SCRIPTS, warning);
+        }
+        ScriptType made = new ScriptType(data, read);
         if (type != null) {
             made.entities = type.entities;
             made.disabled = type.disabled;
@@ -266,14 +557,15 @@ final class EntityScripts {
     /** The type of the entities of the value a script file returns. */
     Type type(IScriptRef script, String file) {
         IScriptCall call = typeFunction.call().arg(script).arg(file);
-        if (!call.invoke(3))
-            return new Type(null, 0, service.lastError());
+        if (!call.invoke(4))
+            return new Type(null, 0, service.lastError(), null);
         if (call.isNone(0)) {
             String failure = call.string(2);
-            return new Type(null, 0, failure == null ? file + ": refused" : failure);
+            return new Type(null, 0, failure == null ? file + ": refused" : failure, null);
         }
         long callbacks = call.integer(1);
-        return new Type(call.ref(0), (int) callbacks, null);
+        String warnings = call.isNone(3) ? null : call.string(3);
+        return new Type(call.ref(0), callbacks, null, warnings);
     }
 
     /** A new table of the values of self.props, filled by {@link #prop} and {@link #nested}; released by the caller. */
@@ -400,27 +692,18 @@ final class EntityScripts {
 
     private List<HostFunction> hostFunctions() {
         List<HostFunction> functions = new ArrayList<>();
-        add(functions, "x", withHandle("The left side, units").returns("x", EScriptType.NUMBER),
-                call -> call.result((double) entityOf(call).x()));
-        add(functions, "y", withHandle("The top side, units").returns("y", EScriptType.NUMBER),
-                call -> call.result((double) entityOf(call).y()));
-        add(functions, "width", withHandle("The width, units").returns("width", EScriptType.NUMBER),
-                call -> call.result((double) entityOf(call).width()));
-        add(functions, "height", withHandle("The height, units").returns("height", EScriptType.NUMBER),
-                call -> call.result((double) entityOf(call).height()));
-        add(functions, "setPosition", withHandle("Places the top left corner, units")
-                        .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
-                call -> entityOf(call).setPosition((float) call.number(1), (float) call.number(2)));
-        add(functions, "moveBy", withHandle("Moves the entity, units")
-                        .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER),
-                call -> entityOf(call).moveBy((float) call.number(1), (float) call.number(2)));
-        add(functions, "name", withHandle("The name").returnsOptional("name", EScriptType.STRING),
-                call -> call.result(entityOf(call).name()));
-        add(functions, "id", withHandle("The identifier map#object").returnsOptional("id", EScriptType.STRING),
-                call -> {
-                    EntityId id = entityOf(call).id();
-                    call.result(id == null ? null : id.toString());
-                });
+        add(functions, "class", withHandle("The id of the class of the entity").returns("class", EScriptType.INTEGER),
+                call -> call.result(meet(entityOf(call))));
+        add(functions, "component", withHandle("The component of a name: its handle and its declaration, 0 for none")
+                        .argument("name", EScriptType.INTEGER).returns("component", EScriptType.INTEGER)
+                        .returns("declaration", EScriptType.INTEGER),
+                this::component);
+        add(functions, "fillComponent", ScriptSignature.of("Gives the functions of a declaration to the glue")
+                        .argument("declaration", EScriptType.INTEGER),
+                call -> fillComponent(call.intValue(0)));
+        add(functions, "fillClass", ScriptSignature.of("Gives the methods of a class to the glue")
+                        .argument("class", EScriptType.INTEGER),
+                call -> fillClass(call.intValue(0)));
         add(functions, "send", withValue(withHandle("Sends a signal through a link")
                         .argument("property", EScriptType.INTEGER).argument("signal", EScriptType.INTEGER))
                         .returns("sent", EScriptType.BOOLEAN),
@@ -440,42 +723,6 @@ final class EntityScripts {
                     Entity entity = signaling(call);
                     entity.world().signals().publish(nameOf(call, 1), valueOf(call, 2), entity);
                 });
-        add(functions, "subscribe", withHandle("Subscribes to a topic of the bus")
-                        .argument("topic", EScriptType.INTEGER),
-                call -> {
-                    Entity entity = inWorld(call);
-                    entity.world().signals().subscribe(nameOf(call, 1), entity);
-                });
-        add(functions, "unsubscribe", withHandle("Unsubscribes from a topic of the bus")
-                        .argument("topic", EScriptType.INTEGER).returns("was", EScriptType.BOOLEAN),
-                call -> {
-                    Entity entity = inWorld(call);
-                    call.result(entity.world().signals().unsubscribe(nameOf(call, 1), entity));
-                });
-        add(functions, "destroy", withHandle("Removes the entity from its world")
-                        .returns("removed", EScriptType.BOOLEAN),
-                call -> call.result(entityOf(call).removeFromWorld()));
-        add(functions, "removeForGood", withHandle("Removes the entity for good"),
-                call -> {
-                    Entity entity = entityOf(call);
-                    if (entity.id() == null)
-                        throw new ScriptException("removeForGood: the entity has no map id");
-                    entity.removeForGood();
-                });
-        add(functions, "attachTo", withHandle("Carried by another entity").argument("carrier", EScriptType.INTEGER)
-                        .argument("offsetX", EScriptType.NUMBER).argument("offsetY", EScriptType.NUMBER),
-                call -> {
-                    Entity entity = entityOf(call);
-                    Entity carrier = handles.get(call.integer(1));
-                    if (carrier == null)
-                        throw new ScriptException("attachTo: the carrier is removed");
-                    try {
-                        entity.attachTo(carrier, (float) call.number(2), (float) call.number(3));
-                    } catch (IllegalStateException | IllegalArgumentException e) {
-                        throw new ScriptException("attachTo: " + e.getMessage());
-                    }
-                });
-        add(functions, "detach", withHandle("No longer carried"), call -> entityOf(call).detach());
         add(functions, "link", withHandle("The handle of the entity of a link, 0 for none")
                         .argument("property", EScriptType.INTEGER).returns("handle", EScriptType.INTEGER),
                 call -> {
@@ -497,16 +744,11 @@ final class EntityScripts {
         functions.add(new HostFunction("entity", name, signature, body, Identifier.ENGINE_NAMESPACE));
     }
 
-    private Entity inWorld(IHostCall call) {
+    // An entity that sends a signal: in a world, and not in the init of its script
+    private Entity signaling(IHostCall call) {
         Entity entity = entityOf(call);
         if (entity.world() == null)
             throw new ScriptException("the entity is in no world");
-        return entity;
-    }
-
-    // An entity that sends a signal: in a world, and not in the init of its script
-    private Entity signaling(IHostCall call) {
-        Entity entity = inWorld(call);
         ISignalGuard guard = entity.component(ISignalGuard.class);
         if (guard != null && guard.refusesSignals())
             throw new ScriptException("no signal is sent from init (the entities of the map may not be awake yet): "

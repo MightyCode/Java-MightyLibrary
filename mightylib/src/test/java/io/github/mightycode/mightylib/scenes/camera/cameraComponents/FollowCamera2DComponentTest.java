@@ -330,13 +330,13 @@ class FollowCamera2DComponentTest {
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(point)
                 .setBounds(0f, 0f, 100f, 50f);
         point.set(-10f, -10f);
-        follow.snapToTarget().setShake(shake(9));
+        follow.snapToTarget().shake().shake(shake(9));
         Shaking2D replay = shake(9);
         Vector2f expected = new Vector2f();
 
         boolean outOfTheRoom = false;
         int ticks = 0;
-        while (follow.getShake() != null) {
+        while (follow.shake().isShaking()) {
             follow.follow(TICK);
             replay.update(TICK);
             replay.value(expected);
@@ -353,7 +353,8 @@ class FollowCamera2DComponentTest {
     // Without target, the shake still moves the camera around where it stays
     @Test
     void aCameraWithoutTargetShakesInPlace() {
-        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setShake(shake(4));
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera);
+        follow.shake().shake(shake(4));
         follow.follow(TICK);
         assertFalse(center(camera).equals(new Vector2f(15f, 8.4375f), 1e-4f));
         for (int i = 0; i < 30; ++i)
@@ -418,8 +419,8 @@ class FollowCamera2DComponentTest {
                 .initTwoValue(1e9f, new Vector2f(1f, 1f), new Vector2f());
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setSmoothing(0.15f, 0.3f)
                 .setDeadZone(0.2f, 0.3f).setOffset(0f, -1f).setBounds(-50f, -20f, 1e6f, 80f)
-                .setShake(new Shaking2D(decay, new Random(2)))
                 .setTarget(out -> out.set(point.x, point.y));
+        follow.shake().shake(new Shaking2D(decay, new Random(2)));
         Allocations.assertNoAllocationPerOperation(count -> {
             for (int i = 0; i < count; ++i) {
                 point.x += 0.15f;

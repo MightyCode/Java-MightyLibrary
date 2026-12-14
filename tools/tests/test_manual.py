@@ -563,6 +563,7 @@ class CommandsPageTest(unittest.TestCase):
         try:
             write(os.path.join(tmp, "commands.json"), json.dumps(self.DATA))
             write(os.path.join(tmp, "demo-scenes.json"), json.dumps(DemoScenesPageTest.DATA))
+            write(os.path.join(tmp, "lua-api.json"), json.dumps(LuaApiPageTest.DATA))
             pages = manual.render_generated(tmp)
             self.assertEqual(self.page(), pages["reference/commands.md"])
             self.assertEqual(manual.render_demo_scenes(DemoScenesPageTest.DATA), pages["reference/demo-scenes.md"])
@@ -595,6 +596,35 @@ class DemoScenesPageTest(unittest.TestCase):
         self.assertIn("| `demo:scene2d` | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
                       "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
         self.assertIn("| `demo:arcade2d` | Physics &lt;arcade&gt; |", page)
+
+
+class LuaApiPageTest(unittest.TestCase):
+    DATA = {
+        "modules": [{"name": "log", "plugin": "mightylib", "functions": [
+            {"name": "info", "plugin": "mightylib", "description": "A line | of the log",
+             "signature": "(message: string)", "arguments": [], "results": []}]}],
+        "methods": [
+            {"name": "x", "kind": "method", "class": "Entity", "plugin": "mightylib", "glue": False,
+             "description": "The left side", "signature": "() -> x: number", "arguments": [], "results": []},
+            {"name": "props", "kind": "field", "class": "Entity", "plugin": "mightylib", "glue": True,
+             "description": "The properties", "signature": "()", "arguments": [], "results": []}],
+        "components": [{"name": "sprite", "class": "io.github.mightycode.mightylib.entities.SpriteComponent",
+                        "plugin": "mightylib", "functions": [
+                            {"name": "setVisible", "plugin": "mightylib", "description": "Draws it or not",
+                             "signature": "(visible: boolean)", "arguments": [], "results": []}]}],
+        "callbacks": [{"name": "update", "plugin": "mightylib", "description": "At each tick",
+                       "signature": "(dt: number)", "arguments": [], "results": []}]}
+
+    def test_modules_methods_fields_components_callbacks(self):
+        page = manual.render_lua_api(self.DATA)
+        self.assertTrue(page.startswith("# Lua API\n"))
+        self.assertIn("| `log.info(message: string)` | A line \\| of the log | `mightylib` |", page)
+        self.assertIn("| `self:x() -> x: number` | The left side | `Entity` | `mightylib` |", page)
+        self.assertIn("| `self.props` | The properties | `mightylib` |", page)
+        self.assertIn("### sprite\n\nThe component `SpriteComponent`.", page)
+        self.assertIn("| `self.sprite:setVisible(visible: boolean)` | Draws it or not | `mightylib` |", page)
+        self.assertIn("| `update(dt: number)` | At each tick | `mightylib` |", page)
+        self.assertLess(page.index("## Modules"), page.index("## Callbacks"))
 
 
 class TranslationTest(TempDirTest):
@@ -895,7 +925,7 @@ class ApiTest(TempDirTest):
     def test_maven_offline_unless_in_the_ci(self):
         local = manual.maven_api_command("mvn", {}, "/data dir")
         self.assertEqual(["mvn", "-B", "-q", "-o", "-pl", "mightylib,mightylib-test,manual/examples,demo", "-am",
-                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest,ManualDemoScenesTest",
+                          "test", "javadoc:javadoc", "-Dtest=ManualCommandsTest,ManualDemoScenesTest,ManualLuaApiTest",
                           "-Dsurefire.failIfNoSpecifiedTests=false", "-Dmightylib.manual.out=/data dir"], local)
         self.assertEqual([part for part in local if part != "-o"],
                          manual.maven_api_command("mvn", {"CI": "true"}, "/data dir"))

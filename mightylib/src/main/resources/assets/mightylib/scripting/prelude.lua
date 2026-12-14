@@ -146,6 +146,90 @@ local function symbol(fname, index, pname, expected, value)
     return integer
 end
 
+-- The entities as the functions of the engine take and return them: table -> handle while the entity is in its
+-- world, filled by the glue of the entities (which also gives the table of a handle, entity_bridge); a handle given
+-- is one read of this table
+local entity_handles = setmetatable({}, { __mode = "k" })
+local entity_bridge = {}
+-- The same for the sub-objects of the components (self.sprite): sub-table -> handle of its component
+local component_handles = setmetatable({}, { __mode = "k" })
+local component_bridge = {}
+
+-- What a script gave in place of an entity, refused at its line (this function, the function written from the
+-- signature, the script)
+local function entity_arg(fname, index, pname, expected, value)
+    local removed = entity_bridge.removed
+    if type(value) == "table" and removed ~= nil and removed(value) then
+        error(format("%s: argument %d (%s): entity removed", fname, index, pname), 3)
+    end
+    error(format("%s: argument %d (%s): %s expected, got %s", fname, index, pname, expected, type(value)), 3)
+end
+
+-- What a method of the entities received as self, refused at the line of the script: a call with '.' (self:x()),
+-- the table of an entity that left its world, another table
+local function receiver(fname, value)
+    local removed = entity_bridge.removed
+    if type(value) ~= "table" then
+        error(format("a method of an entity is called with ':' (%s()), got %s", fname, type(value)), 3)
+    end
+    if removed ~= nil and removed(value) then
+        error("entity removed", 3)
+    end
+    error(format("%s: self is not the table of an entity", fname), 3)
+end
+
+-- What a function of a component received as its sub-object, refused at the line of the script
+local function component_receiver(fname, value)
+    local removed = component_bridge.removed
+    if type(value) ~= "table" then
+        error(format("a function of a component is called with ':' (%s()), got %s", fname, type(value)), 3)
+    end
+    if removed ~= nil and removed(value) then
+        error("component removed", 3)
+    end
+    error(format("%s: self is not the sub-object of a component", fname), 3)
+end
+
+-- The table of the entity of a handle a function of the engine returns (nil: nil)
+local function entity_result(handle)
+    if handle == nil then
+        return nil
+    end
+    return entity_bridge.table(handle)
+end
+
+-- The table out of a function that returns entities: the one the script gives (a plain table), else a new one
+local function out_table(fname, index, value)
+    if value == nil then
+        return {}
+    end
+    if type(value) ~= "table" or getmetatable(value) ~= nil or protected[value] or guarded[value] then
+        error(format("%s: argument %d (out): a plain table or nil expected, got %s", fname, index,
+            type(value) == "table" and "a table of the engine" or type(value)), 3)
+    end
+    return value
+end
+
+-- The table out once the function of the engine wrote the handles of its entities at 1..count: their tables
+-- instead, what follows emptied
+local function entity_results(out, count)
+    local table_of = entity_bridge.table
+    for index = 1, count do
+        out[index] = table_of(out[index])
+    end
+    for index = rawlen(out), count + 1, -1 do
+        out[index] = nil
+    end
+    return out
+end
+
+-- What the functions written from the signatures receive besides the names
+local kit = {
+    handles = entity_handles, entity = entity_arg, entity_result = entity_result, out_table = out_table,
+    entity_results = entity_results, receiver = receiver, component_handles = component_handles,
+    component_receiver = component_receiver,
+}
+
 local modules = {}
 
 local kernel = {}
@@ -170,17 +254,28 @@ function kernel.module(name)
     rawset(globals, name, readonly(functions, name))
 end
 
--- A function of a module: `fn` is the function of the engine. One that takes names comes with `source`, the Lua
--- function written from its signature, which replaces each name by its integer and calls `fn`
+-- A function of a module: `fn` is the function of the engine. One that takes names or entities comes with `source`,
+-- the Lua function written from its signature, which replaces each name by its integer and each entity by its
+-- handle, calls `fn`, and replaces each handle it returns by the table of its entity
 function kernel.bind(module, name, source, fn)
     if source then
         local chunk, message = compile(source, "=" .. module .. "." .. name, "t", {})
         if not chunk then
             error(message, 0)
         end
-        fn = chunk(fn, symbols, symbol)
+        fn = chunk(fn, symbols, symbol, kit)
     end
     modules[module][name] = fn
+end
+
+-- A function of the engine that is not in a module (a method of the entities): the Lua function written from its
+-- signature, around `fn`
+function kernel.wrap(name, source, fn)
+    local chunk, message = compile(source, "=" .. name, "t", {})
+    if not chunk then
+        error(message, 0)
+    end
+    return chunk(fn, symbols, symbol, kit)
 end
 
 -- The message handler of every call made by the engine: the message of the error, then the stack of the script
@@ -225,6 +320,19 @@ function kernel.glue(source, name, host)
         guard = function(target, keys)
             guarded[target] = keys
             return target
+        end,
+        -- The glue of the entities: table -> handle of the entities in their world, read by the functions of the
+        -- engine that take entities
+        entity_handles = entity_handles,
+        -- The glue of the entities gives the table of a handle and tells a table of an entity that left its world
+        bridge_entities = function(table_of, removed)
+            entity_bridge.table = table_of
+            entity_bridge.removed = removed
+        end,
+        -- The same for the sub-objects of the components: sub-table -> handle, and those whose component left
+        component_handles = component_handles,
+        bridge_components = function(removed)
+            component_bridge.removed = removed
         end,
     }
     local chunk, message = compile(source, name, "t", glue_env)

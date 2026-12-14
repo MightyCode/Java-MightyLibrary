@@ -102,7 +102,7 @@ API_DOCS = {
 # One call of Maven for the Javadoc and the data of the generated pages. The kit resolves the library from the
 # reactor, and links its Javadoc (generated first); the other modules skip javadoc:javadoc (maven.javadoc.skip of
 # their pom). The tests that write the data run alone, off without the property DATA_PROPERTY
-DATA_TESTS = ("ManualCommandsTest", "ManualDemoScenesTest")
+DATA_TESTS = ("ManualCommandsTest", "ManualDemoScenesTest", "ManualLuaApiTest")
 DATA_PROPERTY = "mightylib.manual.out"
 API_MAVEN_GOALS = ["-pl", "mightylib,mightylib-test,manual/examples,demo", "-am", "test", "javadoc:javadoc",
                    "-Dtest=" + ",".join(DATA_TESTS), "-Dsurefire.failIfNoSpecifiedTests=false"]
@@ -158,7 +158,7 @@ NAV = (
     "recipes/index.md",
     Section("reference/index.md", (("API", "reference/api/index.html"),
                                    ("Test kit API", "reference/test-api/index.html")),
-            pages=("reference/commands.md", "reference/demo-scenes.md")),
+            pages=("reference/commands.md", "reference/lua-api.md", "reference/demo-scenes.md")),
 )
 
 
@@ -1013,9 +1013,58 @@ def render_demo_scenes(data):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def _signature_rows(functions, usage):
+    """Rows (usage, description, plugin) of functions of lua-api.json, usage(function) giving the first cell."""
+    return [[markdown_code(usage(f)), markdown_text(f.get("description", "")), markdown_code(f["plugin"])]
+            for f in functions]
+
+
+def render_lua_api(data):
+    """reference/lua-api.md from lua-api.json (the data of the command lua api --json)."""
+    lines = ["# Lua API", "", GENERATED_WARNING % "the declarations of the registry", "",
+             "Everything a script can call in the engine alone, as its plugin declares it in the registry: a game "
+             "adds its own the same way (modules, methods of its classes of entities, components, callbacks), and "
+             "the command `lua api` lists all of them in a running game; `lua api --luals` writes their definitions "
+             "for the completion of an editor. A type `string` of a name (a sound, an action) is interned: pass the "
+             "same text each time.", ""]
+    header = ["Call", "Description", "Plugin"]
+    lines += ["## Modules", "", "Global tables of the scripts: `module.function(...)`.", ""]
+    for module in data["modules"]:
+        lines += ["### %s" % markdown_text(module["name"]), ""]
+        lines += _table(header, _signature_rows(
+            module["functions"], lambda f, m=module: "%s.%s%s" % (m["name"], f["name"], f["signature"])))
+    methods = [m for m in data["methods"] if m["kind"] == "method"]
+    fields = [m for m in data["methods"] if m["kind"] == "field"]
+    lines += ["## Methods of the entities", "",
+              "Called on the table of an entity with `:` (`self:x()`), on the entities of the class given and of its "
+              "subclasses (`Entity`: every entity).", ""]
+    lines += _table(["Call", "Description", "Class", "Plugin"],
+                    [[markdown_code("self:%s%s" % (m["name"], m["signature"])),
+                      markdown_text(m.get("description", "")), markdown_code(m["class"]), markdown_code(m["plugin"])]
+                     for m in methods])
+    lines += ["## Fields of the entities", ""]
+    lines += _table(["Field", "Description", "Plugin"],
+                    [[markdown_code("self." + f["name"]), markdown_text(f.get("description", "")),
+                      markdown_code(f["plugin"])] for f in fields])
+    lines += ["## Components", "",
+              "A component of a class declared is a sub-object of `self` (`self.sprite`), `nil` on an entity "
+              "without one; its functions are called with `:`.", ""]
+    for component in data["components"]:
+        lines += ["### %s" % markdown_text(component["name"]), "",
+                  "The component %s." % markdown_code(component["class"].rsplit(".", 1)[-1]), ""]
+        lines += _table(header, _signature_rows(
+            component["functions"], lambda f, c=component: "self.%s:%s%s" % (c["name"], f["name"], f["signature"])))
+    lines += ["## Callbacks", "",
+              "Functions a script of an entity may define (`function Lever.update(self, dt)`): `self` first, then "
+              "the arguments shown. One it does not define costs nothing.", ""]
+    lines += _table(header, _signature_rows(data["callbacks"], lambda f: f["name"] + f["signature"]))
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
 # {page relative to docs/: (its title, the file of DATA_DIR it comes from, the function that renders it)}
 GENERATED_PAGES = {
     "reference/commands.md": ("Commands", "commands.json", render_commands),
+    "reference/lua-api.md": ("Lua API", "lua-api.json", render_lua_api),
     "reference/demo-scenes.md": ("Demo scenes", "demo-scenes.json", render_demo_scenes),
 }
 

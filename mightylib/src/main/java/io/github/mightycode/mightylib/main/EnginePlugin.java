@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.main;
 import io.github.mightycode.mightylib.console.Console;
 import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
+import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.color.ColorService;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -78,6 +80,10 @@ final class EnginePlugin implements IPlugin {
             registry.resources().reader(reader);
         // The script of a map object (ScriptComponent), loaded before its map
         registry.mapResources().resource(ScriptComponent.PROPERTY, ScriptData.class);
+        // The methods and the callbacks of the scripts of the entities, declared as a game declares its own
+        EngineEntityScripting.Register(registry.scripting());
+        // The modules of the engine: log, input, entities
+        EngineScriptModules.Register(registry.scripting());
         // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
         String engineFolder = config.getEngineResourcesFolder();
         if (engineFolder != null)
@@ -107,7 +113,8 @@ final class EnginePlugin implements IPlugin {
         registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace(), engine.resources()));
 
         registry.services().register(EngineServices.SOUND,
-                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine)))
+                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine))
+                                .setOneShotVoices(engine.config().getOneShotSoundVoices()))
                 .fallback(SilentSound());
 
         // The fallback: the native library of Lua is missing

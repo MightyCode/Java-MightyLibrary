@@ -1,39 +1,50 @@
--- The glue of the entities: builds the table each script sees as `self`, and the methods of the engine on it. The
--- script service runs this file once in its state (kernel.glue of the prelude), with the functions of Java it calls
--- (`host`, never seen by a script); it returns the functions the engine calls (`glue`).
+-- The glue of the entities: builds the table each script sees as `self`, and the methods on it. The script service
+-- runs this file once in its state (kernel.glue of the prelude), with the functions of Java it calls (`host`, never
+-- seen by a script); it returns the functions the engine calls (`glue`).
 --
 -- An entity of a script is a table found by its handle: an integer of Java, its index in the low 32 bits and its
 -- generation above (never 0). The handle of a table is in `handles` until the entity leaves its world: every method
--- of the engine then fails with "entity removed", self:isAlive() is false. No method ever makes a table nor a
--- closure: the handle is read in `handles`, the names are integers (intern), the values go to Java as numbers.
+-- then fails with "entity removed", self:isAlive() is false. No method ever makes a table nor a closure: the handle
+-- is read in `handles`, the names are integers (intern), the values go to Java as numbers.
+--
+-- The methods of the registry (moveBy, a method of a game) are Lua functions of the script service, given by Java
+-- for each class of entity (fill_class): the methods of a table are those of the class of its entity. This file
+-- makes the methods that take any value (send, emit, publish), isAlive, props and saved.
+--
+-- A component of a class declared in the registry is a sub-object of the table (self.sprite): a small table made at
+-- the first read, kept for its entity, whose functions are given by Java for each declaration (fill_component);
+-- dead once its component leaves ("component removed").
 local host = ...
 
 local error, pairs, next, rawget, rawset, setmetatable, type, tostring = error, pairs, next, rawget, rawset,
     setmetatable, type, tostring
 local format, math_type, getinfo, intern, protect, guard = format, math_type, getinfo, intern, protect, guard
+local entity_handles, bridge_entities = entity_handles, bridge_entities
+local component_handles, bridge_components = component_handles, bridge_components
 
-local h_x, h_y, h_width, h_height = host.x, host.y, host.width, host.height
-local h_set_position, h_move_by = host.setPosition, host.moveBy
-local h_name, h_id = host.name, host.id
 local h_send, h_emit, h_publish = host.send, host.emit, host.publish
-local h_subscribe, h_unsubscribe = host.subscribe, host.unsubscribe
-local h_destroy, h_remove_for_good = host.destroy, host.removeForGood
-local h_attach_to, h_detach = host.attachTo, host.detach
 local h_link, h_saved_get, h_saved_set = host.link, host.savedGet, host.savedSet
+local h_class, h_fill_class = host.class, host.fillClass
+local h_component, h_fill_component = host.component, host.fillComponent
 
 local INDEX_MASK = 0xFFFFFFFF
 
 -- The kinds of the values that cross to Java, with an integer, a number and a text
 local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK = 0, 1, 2, 3, 4, 5, 6, 7
 
--- Table -> handle, while the entity is in its world
-local handles = setmetatable({}, { __mode = "k" })
+-- Table -> handle, while the entity is in its world: the table of the prelude, read by the functions of the engine
+-- that take entities
+local handles = entity_handles
 -- Index of the handle -> table: the one table of each entity met
 local tables = {}
 -- The tables of the entities that left their world (an error names them when a script gives one)
 local retired = setmetatable({}, { __mode = "k" })
--- The keys of a table of an entity no script writes, rawset included: the methods, props and saved (filled below)
+-- The keys of a table of an entity no script writes, rawset included: the methods, props and saved (filled below and
+-- by glue.reserve), each with what it is: "method" or "field"
 local RESERVED = {}
+-- The methods made here, on every table: class id -> its methods (those of Java and these)
+local methods = {}
+local class_methods = {}
 
 -- The handle of the entity of a method, or an error at the line of the script that called the method
 local function handle_of(self)
@@ -47,8 +58,112 @@ local function handle_of(self)
     return handle
 end
 
+-- The methods of the entities of a class (an id of Java): made once, Java filling them (glue.classMethod)
+local function methods_of(class)
+    local found = class_methods[class]
+    if found == nil then
+        found = {}
+        for name, method in pairs(methods) do
+            found[name] = method
+        end
+        class_methods[class] = found
+        h_fill_class(class)
+        protect(found)
+    end
+    return found
+end
+
+-- The sub-objects of the components. The names a sub-object may have: those of the declared classes and those
+-- Java gives (EntityComponent.setScriptName)
+local COMPONENTS = {}
+-- Declaration id -> its functions, given by Java; and the metatable of its sub-objects
+local component_functions = {}
+local component_metas = {}
+-- Table of an entity -> name -> its sub-object; sub-object -> its entity and its name
+local components_by = setmetatable({}, { __mode = "k" })
+local owner_of = setmetatable({}, { __mode = "k" })
+local name_of_component = setmetatable({}, { __mode = "k" })
+-- Index of the handle of a component -> its sub-object
+local component_tables = {}
+local retired_components = setmetatable({}, { __mode = "k" })
+
+bridge_components(function(value)
+    return retired_components[value] == true
+end)
+
+local function read_only(_, key)
+    error(format("a sub-object of a component is read-only: '%s' cannot be set", tostring(key)), 2)
+end
+
+local function component_meta(declaration)
+    local meta = component_metas[declaration]
+    if meta == nil then
+        local functions = {}
+        component_functions[declaration] = functions
+        h_fill_component(declaration)
+        protect(functions)
+        meta = { __index = functions, __newindex = read_only, __metatable = false }
+        component_metas[declaration] = meta
+    end
+    return meta
+end
+
+-- The sub-object of the component of this name of an entity, made at the first read; nil for none
+local function component_of(self, key)
+    local kept = components_by[self]
+    local found = kept ~= nil and kept[key] or nil
+    if found ~= nil then
+        return found
+    end
+    local handle = handles[self]
+    if handle == nil then
+        return nil
+    end
+    local component, declaration = h_component(handle, intern(key))
+    if component == 0 then
+        return nil
+    end
+    found = protect(setmetatable({}, component_meta(declaration)))
+    component_handles[found] = component
+    component_tables[component & INDEX_MASK] = found
+    owner_of[found] = self
+    name_of_component[found] = key
+    if kept == nil then
+        kept = {}
+        components_by[self] = kept
+    end
+    kept[key] = found
+    return found
+end
+
+-- The metatable of a table of an entity without script, by class id
+local new_field
+local bare_metas = {}
+local function bare_meta(handle)
+    local class = h_class(handle)
+    local meta = bare_metas[class]
+    if meta == nil then
+        local class_table = methods_of(class)
+        meta = {
+            __index = function(self, key)
+                local method = class_table[key]
+                if method ~= nil then
+                    return method
+                end
+                if COMPONENTS[key] ~= nil then
+                    return component_of(self, key)
+                end
+                return nil
+            end,
+            __newindex = new_field,
+            __metatable = false,
+        }
+        bare_metas[class] = meta
+    end
+    return meta
+end
+
 -- The table of an entity by its handle (0: nil); made the first time an entity is met, the same afterwards
-local bare_meta
 local function entity_of(handle)
     if handle == 0 then
         return nil
@@ -58,11 +173,16 @@ local function entity_of(handle)
     if found ~= nil and handles[found] == handle then
         return found
     end
-    found = guard(setmetatable({}, bare_meta), RESERVED)
+    found = guard(setmetatable({}, bare_meta(handle)), RESERVED)
     handles[found] = handle
     tables[index] = found
     return found
 end
+
+-- The functions of the engine that take or return entities convert them with these
+bridge_entities(entity_of, function(value)
+    return retired[value] == true
+end)
 
 -- A value of a script as it crosses to Java: kind, integer, number, text; `level` is where an error points
 local function encode(value, what, level)
@@ -115,43 +235,10 @@ local function name_of(value, what)
     return intern(value)
 end
 
--- The methods of the engine: never a tail call to Java, so that an error of Java points to the line of the script
-local methods = {}
+-- The methods made here: never a tail call to Java, so that an error of Java points to the line of the script
 
 function methods.isAlive(self)
     return handles[self] ~= nil
-end
-
-function methods.x(self)
-    return (h_x(handle_of(self)))
-end
-
-function methods.y(self)
-    return (h_y(handle_of(self)))
-end
-
-function methods.width(self)
-    return (h_width(handle_of(self)))
-end
-
-function methods.height(self)
-    return (h_height(handle_of(self)))
-end
-
-function methods.setPosition(self, x, y)
-    h_set_position(handle_of(self), x, y)
-end
-
-function methods.moveBy(self, dx, dy)
-    h_move_by(handle_of(self), dx, dy)
-end
-
-function methods.name(self)
-    return (h_name(handle_of(self)))
-end
-
-function methods.id(self)
-    return (h_id(handle_of(self)))
 end
 
 function methods.send(self, property, signal, value)
@@ -172,54 +259,27 @@ function methods.publish(self, topic, value)
     h_publish(handle, name_of(topic, "publish"), kind, integer, number, text)
 end
 
-function methods.subscribe(self, topic)
-    h_subscribe(handle_of(self), name_of(topic, "subscribe"))
-end
-
-function methods.unsubscribe(self, topic)
-    return (h_unsubscribe(handle_of(self), name_of(topic, "unsubscribe")))
-end
-
-function methods.destroy(self)
-    return (h_destroy(handle_of(self)))
-end
-
-function methods.removeForGood(self)
-    h_remove_for_good(handle_of(self))
-end
-
-function methods.attachTo(self, carrier, offset_x, offset_y)
-    local handle = handle_of(self)
-    local carried_by = handles[carrier]
-    if carried_by == nil then
-        error("attachTo: an entity expected as the carrier, got " .. type(carrier), 2)
-    end
-    h_attach_to(handle, carried_by, offset_x or 0, offset_y or 0)
-end
-
-function methods.detach(self)
-    h_detach(handle_of(self))
-end
-
 protect(methods)
 
 for name in pairs(methods) do
-    RESERVED[name] = true
+    RESERVED[name] = "method"
 end
-RESERVED.props = true
-RESERVED.saved = true
+RESERVED.props = "field"
+RESERVED.saved = "field"
 protect(RESERVED)
 
 -- What a key the engine keeps is, for a message
 local function reserved_name(key)
-    if methods[key] ~= nil then
-        return format("a method of the engine (self:%s())", tostring(key))
+    if RESERVED[key] == "method" then
+        return format("a method of the entities (self:%s())", tostring(key))
+    elseif RESERVED[key] == "component" then
+        return format("a component (self.%s)", tostring(key))
     end
-    return format("a field of the engine (self.%s)", tostring(key))
+    return format("a field of the entities (self.%s)", tostring(key))
 end
 
 -- A write of a new field of an entity: never a key the engine keeps (a method, props, saved)
-local function new_field(self, key, value)
+function new_field(self, key, value)
     if RESERVED[key] ~= nil then
         error(format("'%s' is %s: it cannot be set", tostring(key), reserved_name(key)), 2)
     end
@@ -229,8 +289,6 @@ end
 -- self.props and self.saved of each table of a script: never fields of the table, so that a write reaches new_field
 local props_by = setmetatable({}, { __mode = "k" })
 local saved_by = setmetatable({}, { __mode = "k" })
-
-bare_meta = { __index = methods, __newindex = new_field, __metatable = false }
 
 -- self.props: what the object of the map gives, read-only; a link (property of type object) read at each access
 local LINK_VALUE = {}
@@ -310,14 +368,75 @@ end
 
 local glue = {}
 
--- The bits of the callbacks a script defines
-local CALLBACKS = { init = 1, update = 2, draw = 4, onSignal = 8, onRemoved = 16 }
+-- A method or a field declared in the registry ("method" or "field"): no field of a script has its name
+function glue.reserve(name, kind)
+    RESERVED[name] = kind
+end
 
--- The type of the entities of a script (the table its file returns): their metatable, the bits of its callbacks;
--- or nil, 0 and the message of a field that has the name of a method of the engine
+-- A name of a sub-object: declared (a key no script writes) or given by EntityComponent.setScriptName
+function glue.componentName(name, declared)
+    COMPONENTS[name] = true
+    if declared then
+        RESERVED[name] = "component"
+    end
+end
+
+-- One function of the sub-objects of a declaration, while Java fills it (component_meta)
+function glue.componentFunction(declaration, name, fn)
+    rawset(component_functions[declaration], name, fn)
+end
+
+-- The component left its entity or its world: its sub-object is dead, the next read of its name looks again
+function glue.releaseComponent(handle)
+    local index = handle & INDEX_MASK
+    local found = component_tables[index]
+    if found ~= nil and component_handles[found] == handle then
+        component_handles[found] = nil
+        component_tables[index] = nil
+        retired_components[found] = true
+        local owner = owner_of[found]
+        local kept = owner ~= nil and components_by[owner] or nil
+        local name = name_of_component[found]
+        if kept ~= nil and kept[name] == found then
+            kept[name] = nil
+        end
+    end
+end
+
+-- One method of the entities of a class, while Java fills it (methods_of)
+function glue.classMethod(class, name, method)
+    rawset(class_methods[class], name, method)
+end
+
+-- The bits of the callbacks a script defines, in the order of their declaration (glue.callback)
+local CALLBACKS = {}
+local callback_count = 0
+
+function glue.callback(name)
+    CALLBACKS[name] = 1 << callback_count
+    callback_count = callback_count + 1
+end
+
+-- A function of a script named on and an upper case letter that is no callback: a typo, most likely
+local function undeclared_callbacks(script)
+    local found
+    for key, value in pairs(script) do
+        if type(key) == "string" and type(value) == "function" and CALLBACKS[key] == nil and key:find("^on%u") then
+            local info = getinfo(value, "S")
+            local line = format("%s:%d: the function '%s' is not a declared callback (a typo?): it is never called "
+                .. "by the engine", info.short_src, info.linedefined, key)
+            found = found == nil and line or found .. "\n" .. line
+        end
+    end
+    return found
+end
+
+-- The type of the entities of a script (the table its file returns): what makes their metatables, the bits of its
+-- callbacks, nothing and the warnings of the functions that look like callbacks; or nil, 0 and the message of a
+-- field that has the name of a method or a field of the entities
 function glue.type(script, file)
     if type(script) ~= "table" then
-        return nil, 0, format("%s: the script of an entity returns a table, not a %s", file, type(script))
+        return nil, 0, format("%s: the script of an entity returns a table, not a %s", file, type(script)), nil
     end
     local mask = 0
     for key, value in pairs(script) do
@@ -325,30 +444,50 @@ function glue.type(script, file)
             if type(value) == "function" then
                 local info = getinfo(value, "S")
                 return nil, 0, format("%s:%d: the function '%s' has the name of %s", info.short_src,
-                    info.linedefined, key, reserved_name(key))
+                    info.linedefined, key, reserved_name(key)), nil
             end
-            return nil, 0, format("%s: the field '%s' has the name of %s", file, tostring(key), reserved_name(key))
+            return nil, 0, format("%s: the field '%s' has the name of %s", file, tostring(key), reserved_name(key)),
+                nil
         end
         local bit = CALLBACKS[key]
         if bit ~= nil and type(value) == "function" then
             mask = mask | bit
         end
     end
-    -- The methods first (no field of the script has their names), then the script
+    -- The metatables of the entities of the script, by class id
+    return { script = script, metas = {} }, mask, nil, undeclared_callbacks(script)
+end
+
+-- The metatable of the entities of a type of this class: the methods first (no field of the script has their
+-- names), then the script
+local function meta_of(script_type, class)
+    local meta = script_type.metas[class]
+    if meta ~= nil then
+        return meta
+    end
     local prototype = {}
-    for name, method in pairs(methods) do
+    for name, method in pairs(methods_of(class)) do
         prototype[name] = method
     end
-    setmetatable(prototype, { __index = script })
+    setmetatable(prototype, { __index = script_type.script })
     local function index(self, key)
         if key == "props" then
             return props_by[self]
         elseif key == "saved" then
             return saved_by[self]
         end
-        return prototype[key]
+        local value = prototype[key]
+        if value ~= nil then
+            return value
+        end
+        if COMPONENTS[key] ~= nil then
+            return component_of(self, key)
+        end
+        return nil
     end
-    return { __index = index, __newindex = new_field, __metatable = false }, mask, nil
+    meta = { __index = index, __newindex = new_field, __metatable = false }
+    script_type.metas[class] = meta
+    return meta
 end
 
 -- The values of self.props, filled by Java (glue.prop) before glue.instance
@@ -373,11 +512,11 @@ function glue.nested(values, name)
 end
 
 -- The table of an entity of a script: its props, its saved state, the type of its script
-function glue.instance(meta, handle, values, has_map_id)
+function glue.instance(script_type, handle, values, has_map_id)
     local self = guard({}, RESERVED)
     props_by[self] = props_of(self, values)
     saved_by[self] = saved_of(self, has_map_id)
-    setmetatable(self, meta)
+    setmetatable(self, meta_of(script_type, h_class(handle)))
     local index = handle & INDEX_MASK
     local previous = tables[index]
     if previous ~= nil then

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.sounds;
 
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
 import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.internal.ThreadValue;
@@ -78,6 +79,10 @@ public final class OpenALSoundService implements ISoundService {
 
     // The sounds are data of this Resources
     private final Resources resources;
+    // The sounds played once: their voices, made at the first one
+    private int oneShotVoices = DEFAULT_ONE_SHOT_VOICES;
+    private OneShotPool oneShots;
+    private int[] voiceSources;
 
     private OpenALSoundService(Resources resources, JSONObject gainTree, long device, long context,
                                ALCapabilities capabilities) {
@@ -176,6 +181,77 @@ public final class OpenALSoundService implements ISoundService {
         return listener;
     }
 
+    /**
+     * The number of voices of the sounds played once ({@link #playOnce}), before the first one.
+     *
+     * @throws IllegalStateException once a sound was played once
+     */
+    public OpenALSoundService setOneShotVoices(int voices) {
+        if (oneShots != null)
+            throw new IllegalStateException("The voices of the sounds played once are made");
+        if (voices < 1)
+            throw new IllegalArgumentException("One voice at least, not " + voices);
+        oneShotVoices = voices;
+        return this;
+    }
+
+    @Override
+    public void playOnce(SoundData sound, String gainNode, float volume) {
+        int buffer = sound.isLoaded() ? sound.getBufferId() : 0;
+        if (buffer <= 0) {
+            Logger.Debug(Logger.CATEGORY_SOUND, "Sound " + sound.getDataName() + " not loaded: not played");
+            return;
+        }
+        if (oneShots == null) {
+            voiceSources = new int[oneShotVoices];
+            oneShots = new OneShotPool(new Voices(), oneShotVoices);
+        }
+        oneShots.play(buffer, gainNode, volume, gainNode == null ? 1 : gainTree.gain(gainNode));
+    }
+
+    // The OpenAL sources of the voices, made at their first sound
+    private final class Voices implements OneShotPool.IVoices {
+        private int source(int voice) {
+            if (voiceSources[voice] == 0) {
+                int made = alGenSources();
+                alSourcei(made, AL_SOURCE_RELATIVE, AL_TRUE);
+                alSource3f(made, AL_POSITION, 0, 0, 0);
+                voiceSources[voice] = made;
+            }
+            return voiceSources[voice];
+        }
+
+        @Override
+        public void play(int voice, int buffer, float gain) {
+            int source = source(voice);
+            alSourceStop(source);
+            alSourcei(source, AL_BUFFER, buffer);
+            alSourcef(source, AL_GAIN, gain);
+            alSourcePlay(source);
+            int error = alGetError();
+            if (error != AL_NO_ERROR)
+                DisplayError("al play once", error);
+        }
+
+        @Override
+        public void setGain(int voice, float gain) {
+            alSourcef(source(voice), AL_GAIN, gain);
+        }
+
+        @Override
+        public boolean isPlaying(int voice) {
+            return voiceSources[voice] != 0 && alGetSourcei(voiceSources[voice], AL_SOURCE_STATE) == AL_PLAYING;
+        }
+
+        @Override
+        public void stop(int voice) {
+            if (voiceSources[voice] == 0)
+                return;
+            alSourceStop(voiceSources[voice]);
+            alSourcei(voiceSources[voice], AL_BUFFER, 0);
+        }
+    }
+
     @Override
     public OpenALSoundSource createSoundSource(SoundSourceCreationInfo creationInfo) {
         SoundSourceCreationInfo safeInfo = creationInfo.copy();
@@ -199,6 +275,8 @@ public final class OpenALSoundService implements ISoundService {
 
     /** The waiting sources move by this time, in seconds: a source starts once its delay is passed. */
     public void lateUpdate(float seconds) {
+        if (oneShots != null)
+            oneShots.update();
         for (int i = soundsSource.size() - 1; i >= 0; --i) {
             OpenALSoundSource sound = soundsSource.get(i);
             SoundSourceCreationInfo info = sound.waiting;
@@ -258,6 +336,13 @@ public final class OpenALSoundService implements ISoundService {
 
         for (OpenALSoundSource sound : soundsSource)
             sound.setGain(sound.getSelfGain(), gainTree.gain(sound.getGainNodeName()));
+        if (oneShots != null) {
+            for (int voice = 0; voice < oneShots.size(); ++voice) {
+                String node = oneShots.nodeOf(voice);
+                if (node != null)
+                    oneShots.setGain(voice, gainTree.gain(node));
+            }
+        }
 
         return true;
     }
@@ -302,6 +387,8 @@ public final class OpenALSoundService implements ISoundService {
         try {
             for (OpenALSoundSource source : soundsSource)
                 source.detachBuffer(bufferId);
+            if (oneShots != null)
+                oneShots.detach(bufferId);
 
             alDeleteBuffers(bufferId);
             int error = alGetError();
@@ -317,6 +404,14 @@ public final class OpenALSoundService implements ISoundService {
     public void unload() {
         for (OpenALSoundSource sound : soundsSource)
             sound.unload();
+        if (oneShots != null) {
+            oneShots.stopAll();
+            for (int voice = 0; voice < voiceSources.length; ++voice) {
+                if (voiceSources[voice] != 0)
+                    alDeleteSources(voiceSources[voice]);
+                voiceSources[voice] = 0;
+            }
+        }
 
         // Deleted sources: the buffers deleted afterward must not be detached from them (AL_INVALID_NAME)
         soundsSource.clear();

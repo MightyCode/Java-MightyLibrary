@@ -167,7 +167,7 @@ public final class DebugInfoCamera2D implements IUpdatableDisplayable {
             result.append(Prec(numberFormat, follow.getMinX())).append(' ').append(Prec(numberFormat, follow.getMinY()))
                     .append(' ').append(Prec(numberFormat, follow.getMaxX())).append(' ')
                     .append(Prec(numberFormat, follow.getMaxY())).append(follow.isBounded() ? "" : " (off)");
-        result.append(follow.getShake() != null ? " shaking\n" : "\n");
+        result.append(follow.shake().isShaking() ? " shaking\n" : "\n");
     }
 
     private static StringBuilder AppendPair(StringBuilder result, Vector2f pair, String numberFormat) {

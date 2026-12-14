@@ -1,0 +1,21 @@
+{
+    "batchs": [
+        {
+            "type": "ScriptData",
+            "files": [
+                "demo/apiactor",
+                "demo/apilever",
+                "demo/apidoor",
+                "demo/apizone"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "chime"
+            ],
+            "regex": []
+        }
+    ]
+}

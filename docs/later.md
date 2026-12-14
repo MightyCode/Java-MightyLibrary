@@ -60,7 +60,7 @@ Les objectifs suivants (API du moteur, rechargement à chaud) sont dans `current
 - **Ligne perdue dans un appel terminal** : `return self:x()` est un appel terminal en Lua, qui efface le cadre du script ; une erreur levée là (« entity removed », argument refusé) n'a plus de `fichier:ligne` (« (...tail calls...) »). Cible : le niveau de l'erreur choisi au premier cadre qui a une ligne (`debug.getinfo` dans la colle et les enveloppes), ou le dire dans le manuel.
 - **Table d'une entité remise dans un monde** : une entité retirée puis rajoutée reçoit une table neuve (ses champs Lua perdus, `init` rejoué) ; suffisant tant qu'une entité ne change pas de monde (salles = groupes refaits depuis la carte). Cible si un jeu déplace des entités entre mondes : garder la table avec l'entité tant qu'elle n'est pas libérée.
 - **`lua eval` et les guillemets** : le découpage des commandes exige des guillemets doubles par paires avant de connaître la commande, donc `lua eval return '"'` est refusé (« Quote not closed ») ; à lever si la console sert à écrire de vrais bouts de code (découpage tolérant pour une commande à argument `code`).
-- **Définitions pour les éditeurs** (LuaLS : fichiers `---@meta`) générées depuis les signatures enregistrées (`ScriptSignature` : noms, types, descriptions), avec la documentation de l'API (`lua api`, objectif « API du moteur ») : complétion et types dans VS Code sans rien écrire à la main.
+- **Doublon de composant signalé à l'ajout** : deux composants vus sous le même nom (sans `setScriptName`) ne sont signalés (WARNING) qu'à la première lecture du nom par un script, l'entité ne connaissant pas les déclarations du registre ; cible : signaler à l'ajout quand le monde a des scripts.
 - **Module à part `mightylib-lua`** si un jeu veut le moteur sans Lua (ni ses jars ni ses natifs) : le contrat `scripting` reste dans le cœur, `LuaScriptService` et sa dépendance sortent dans un module qui l'enregistre par son plugin. Aujourd'hui dans le cœur, comme Assimp et OpenAL (`decisions.md`).
 - **Script nommé `error`** : le repli d'un type porte le nom `error` (`Resources.FALLBACK_NAME`), donc `scripts/error.lua` n'est pas vu ; vrai pour tout type de ressource, à régler avec les identifiants à espace de noms des ressources (« Modding »).
 - **Lecture des `require` dans du code inhabituel** : `ScriptRequires` lit le texte sans le compiler ; un `require` écrit en dur dans une branche jamais prise est quand même chargé, et un nom écrit avec un échappement (`"a\x2fb"`) est traité comme un nom calculé.
@@ -80,6 +80,7 @@ Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante
 Le service OpenAL a des sources possédées et ponctuelles, un écouteur, un arbre de gains et un son muet ; tout est décodé en mémoire.
 - Sources placées dans l'espace 2D du monde (attachées aux entités), écouteur attaché à une entité, atténuation réglable ; sources fixes posées dans Tiled.
 - **Streaming** des musiques longues.
+- **Sons des scripts** : `sound.play` lance un son non positionnel dans le pool des sons oubliés ; restent les variantes d'un son (tirage parmi plusieurs, hauteur variée) et le son positionnel (`sound.playAt(nom, x, y)` ou attaché à l'entité qui appelle), avec les sources placées ci-dessus.
 - Musique en couches synchronisées, fondus entre couches et entre morceaux ; groupes de volume (musique, effets, voix), variation de hauteur des effets répétés.
 
 ## Effets 2D : particules et post-traitement
@@ -117,6 +118,7 @@ Historia : menu Options (affichage, son, touches, accessibilité), menu pause pa
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
 - **Langues** (à la Flutter) : `resources/lang/<langue>.json` chargé comme `DataType` ; paramètres `{nom}`, pluriels simples ; langue de repli, log des clés manquantes ; script `tools/` générant des constantes typées ; `Text` liable à une clé, mis à jour au changement de langue ; clés à espace de noms.
+- **Descriptions de l'API des scripts traduisibles** : les descriptions des signatures (`ScriptSignature`, page `reference/lua-api.md`, `lua api`, LuaLS) sont en anglais dans le code ; une clé de langue par description, avec les langues.
 - **Thème** : `Theme` en JSON (couleurs, polices, tailles, espacements, styles par composant) géré par `ThemeManager`, lu par les composants GUI au lieu de valeurs en dur (`setFontSize(20)`, `new Color4f(0.5f)`, police d'interface choisie par `EngineConfig.setDefaultFont`).
 - **Tailles automatiques** : unité relative à la résolution virtuelle, ancres et pourcentages, recalcul au redimensionnement.
 - **Padding du texte** : utiliser `Text.setPadding` dans les composants GUI et l'exposer au thème.
@@ -154,6 +156,7 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - verrou vertical jusqu'à l'atterrissage (la caméra ne suit pas un saut tant que la cible n'a pas touché un sol) ;
 - zones de caméra par salle venues de Tiled (bornes, réglages), avec l'import Tiled ;
 - transitions entre salles (glissement, fondu) au lieu du saut de `snapToTarget`.
+- **Caméra des scripts** : le module `camera` agit sur la caméra 2D de la scène de la vue courante (`shake`, `position` en lecture) ; restent `camera.setPosition` (qui possède la position face à un Follow ?) et une caméra choisie par le script (plusieurs vues, un nom de caméra).
 
 ### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
 Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
@@ -293,6 +296,7 @@ Les estimations de `DataType.estimatedCpuBytes`/`estimatedGpuBytes` ne servent a
 - **Identifiants à espace de noms** (`jeu:slime`, classe `registry/Identifier`, déjà utilisée par les actions, les axes, les commandes et les scènes) pour les ressources : aujourd'hui noms globaux → collisions ; les noms du moteur (`EngineResources` : `colorShape2D`, `engineSans`…) deviendront `mightylib:nom`, remplaçables par un jeu comme aujourd'hui.
 - **Commandes d'un mod** : le mod (son plugin) est leur propriétaire, niveau `DEV` ; insérer `MODDER` entre `CHEAT` et `DEV` si les outils de mod doivent être séparés de ceux du moteur.
 - **Scènes enregistrées** : clé de langue de la description (aujourd'hui texte anglais, `SceneRegistry`).
+- **Actions à nom court dans les scripts** : `input.held` prend l'identifiant complet (`"game:jump"`) ; un nom court pris dans l'espace de noms du script (celui de son mod ou du jeu) attend les espaces de noms des scripts.
 - Remplacement de ressources par id ; à terme **bus d'événements** (plusieurs modules réagissent, ex. ajouter un bouton au menu).
 - **Rechargement à chaud des ressources des mods** : l'observateur de fichiers (`ResourceWatcher`) suit chaque source sur le disque (dossiers du jeu et des plugins, classpath en dossier), jamais un jar ; reste un mod livré en jar (le recharger entier, ou le remplacer par son dossier comme `-Dmightylib.resources.engine` pour le moteur) et les remplacements de ressources par id.
 - **Observateur à l'échelle de nombreuses sources** : chaque fichier suivi l'est dans *chaque* source disque (`ResourceSources.localCandidates`), existant ou non ; quand son dossier manque dans une source, `FileChangeDetector` le sonde. Suffit pour la démo (3 sources) ; avec des milliers de ressources et plusieurs mods, le sondage grossit en ressources × sources. Cible : observer la création des dossiers (premier dossier existant de chaque candidat) et ne sonder que ce qui ne peut pas être observé.

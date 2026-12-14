@@ -1,5 +1,11 @@
 package io.github.mightycode.mightylib.registry;
 
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityCallback;
+import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.EntityMethod;
+import io.github.mightycode.mightylib.entities.EntityScriptApi;
+import io.github.mightycode.mightylib.entities.ScriptedComponent;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.HostFunction;
 import io.github.mightycode.mightylib.scripting.HostModule;
@@ -200,5 +206,132 @@ class ScriptingSectionTest {
         // Immutable: PLAY has no result
         assertTrue(PLAY.results().isEmpty());
         assertThrows(UnsupportedOperationException.class, () -> signature.arguments().clear());
+    }
+
+    static class Player extends Entity {}
+
+    @Test
+    void entityMethodsAndCallbacksOfEveryPlugin() {
+        Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> registry
+                        .scripting().entityMethod(Entity.class, "x", NOTHING, (entity, call) -> {})
+                        .docOnlyMethod(Entity.class, "send", NOTHING).docOnlyField(Entity.class, "props", "Props")
+                        .callback("init", NOTHING)),
+                List.of(plugin("game", registry -> registry.scripting()
+                        .entityMethod(Player.class, "takeStone", NOTHING, (player, call) -> {})
+                        .callback("onInteract", ScriptSignature.of("Interacts").argument("who", EScriptType.ENTITY))
+                        .replaceEntityMethod(Entity.class, "x", NOTHING, (entity, call) -> {}))));
+        EntityScriptApi api = registrations.entityScripting();
+        assertEquals(List.of("x", "send", "props", "takeStone"),
+                api.methods().stream().map(EntityMethod::name).collect(Collectors.toList()));
+        assertEquals("game", api.methods().get(0).plugin(), "replaced, in its place");
+        assertTrue(api.methods().get(1).isDocOnly());
+        assertTrue(api.methods().get(2).isField());
+        assertEquals(Player.class, api.methods().get(3).type());
+        assertTrue(api.methods().get(3).toString().endsWith("Player:takeStone()"), api.methods().get(3).toString());
+        assertEquals(List.of("init", "onInteract"),
+                api.callbacks().stream().map(EntityCallback::name).collect(Collectors.toList()));
+    }
+
+    @Test
+    void aNameIsOneMethodOrOneCallbackWhateverTheClass() {
+        IPlugin engine = plugin(Identifier.ENGINE_NAMESPACE, registry -> registry.scripting()
+                .entityMethod(Entity.class, "pull", NOTHING, (entity, call) -> {}).docOnlyMethod(Entity.class,
+                        "send", NOTHING).callback("onInteract", NOTHING));
+        IllegalStateException twice = assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine,
+                List.of(plugin("game", registry -> registry.scripting()
+                        .entityMethod(Player.class, "pull", NOTHING, (player, call) -> {})))));
+        assertTrue(twice.getMessage().contains("mightylib and game"), twice.getMessage());
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "onInteract", NOTHING,
+                        (player, call) -> {})))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("pull", NOTHING)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("onInteract", NOTHING)))));
+        // What the glue makes is not replaced
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().replaceEntityMethod(Entity.class, "send", NOTHING,
+                        (entity, call) -> {})))));
+        // A method takes no VALUE (a callback may)
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "give",
+                        ScriptSignature.of("Gives").argument("what", EScriptType.VALUE), (player, call) -> {})))));
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().module("stone").function("give",
+                        ScriptSignature.of("Gives").argument("what", EScriptType.VALUE), call -> {})))));
+        assertThrows(IllegalArgumentException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Player.class, "end", NOTHING, (player, call) -> {})))));
+    }
+
+    static class Counter extends EntityComponent {}
+
+    @Test
+    void componentsOfEveryPluginWithTheirFunctions() {
+        Registrations registrations = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> registry
+                        .scripting().component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {})
+                        .function("add", NOTHING, (c, call) -> {})),
+                List.of(plugin("game", registry -> registry.scripting()
+                        .replaceComponentFunction("counter", "add", NOTHING, (c, call) -> {}))));
+        ScriptedComponent counter = registrations.entityScripting().components().get(0);
+        assertEquals("counter", counter.name());
+        assertEquals(Counter.class, counter.type());
+        assertEquals(List.of("get", "add"), counter.functions().stream().map(ScriptedComponent.Function::name)
+                .collect(Collectors.toList()));
+        assertEquals("game", counter.functions().get(1).plugin());
+
+        IPlugin engine = plugin(Identifier.ENGINE_NAMESPACE, registry -> registry.scripting()
+                .component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {}));
+        // One name, one class; no method nor callback of the name
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(Counter.class, "tally")))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(EntityComponent.class, "counter")))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().entityMethod(Entity.class, "counter", NOTHING, (e, call) -> {})))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().callback("counter", NOTHING)))));
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(engine, List.of(plugin("game",
+                registry -> registry.scripting().component(Counter.class, "counter")
+                        .function("get", NOTHING, (c, call) -> {})))));
+        // The same plugin adds to its component in another call
+        ScriptedComponent twice = EngineRegistry.Collect(plugin(Identifier.ENGINE_NAMESPACE, registry -> {
+            registry.scripting().component(Counter.class, "counter").function("get", NOTHING, (c, call) -> {});
+            registry.scripting().component(Counter.class, "counter").function("add", NOTHING, (c, call) -> {});
+        }), List.of()).entityScripting().components().get(0);
+        assertEquals(2, twice.functions().size());
+    }
+
+    @Test
+    void sixtyFourCallbacksAtMost() {
+        IPlugin many = plugin(Identifier.ENGINE_NAMESPACE, registry -> {
+            for (int i = 0; i < ScriptingSection.MAX_CALLBACKS; ++i)
+                registry.scripting().callback("on" + i, NOTHING);
+        });
+        assertEquals(ScriptingSection.MAX_CALLBACKS, EngineRegistry.Collect(many, List.of()).entityScripting()
+                .callbacks().size());
+        assertThrows(IllegalStateException.class, () -> EngineRegistry.Collect(many, List.of(plugin("game",
+                registry -> registry.scripting().callback("onOneMore", NOTHING)))));
+    }
+
+    @Test
+    void aResultEntitiesAddsItsTableOutLast() {
+        ScriptSignature found = NOTHING.argument("script", EScriptType.SYMBOL)
+                .returns("found", EScriptType.ENTITIES);
+        assertEquals("(script: string, out?: entities) -> found: entities", found.toString());
+        assertEquals(ScriptSignature.OUT, found.arguments().get(1).name());
+        assertEquals("(carrier: entity, other?: entity) -> was?: entity", NOTHING
+                .argument("carrier", EScriptType.ENTITY).optional("other", EScriptType.ENTITY)
+                .returnsOptional("was", EScriptType.ENTITY).toString());
+
+        // A result only, one at most, always given; the arguments before it
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.argument("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.optional("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> found.returns("more", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.returnsOptional("all", EScriptType.ENTITIES));
+        assertThrows(IllegalArgumentException.class, () -> found.optional("x", EScriptType.NUMBER));
+        // out is taken by the result
+        assertThrows(IllegalArgumentException.class, () -> NOTHING.optional("out", EScriptType.NUMBER)
+                .returns("found", EScriptType.ENTITIES));
+        assertEquals(EScriptType.NUMBER, found.returns("count", EScriptType.NUMBER).results().get(1).type());
     }
 }

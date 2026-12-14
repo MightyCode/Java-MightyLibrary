@@ -55,18 +55,29 @@ Sending a signal from `init` is an error: the other entities of the map may not 
 On `self`:
 
 - **its own fields**, free: `self.on = true`;
-- **the methods of the engine**: `self:x()`, `self:y()`, `self:width()`, `self:height()`, `self:setPosition(x, y)`,
-  `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
+- **the methods of the entities**, called with `:`: `self:x()`, `self:y()`, `self:width()`, `self:height()`,
+  `self:setPosition(x, y)`, `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
-  `self:isAlive()`. A script cannot define a field with one of these names, nor `props` or `saved`: it is refused
-  when the script is loaded (at its line for a function), and an entity cannot set them either, `rawset` included;
+  `self:isAlive()`, and those your game gives to its classes of entities (below). A script cannot define a field
+  with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
+  (at its line for a function), and an entity cannot set them either, `rawset` included;
+- **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`) when the entity
+  has a [[api:SpriteComponent]] or an [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
   has left the world;
 - **`self.saved`**: the persistent state of the entity ([Entities](entities.md#what-the-world-remembers)). Reading
   gives the value or `nil`, writing stores it at once (booleans, integers, numbers and strings; `nil` removes it).
   Only an entity of a map has one.
+
+Every script also reads the modules of the engine: `log.info(message)` (and `debug`, `warn`, `error`: a line with
+the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
+by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
+height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
+forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` and `camera.position()`. The page [Lua API](../reference/lua-api.md)
+lists all of them with their arguments; `lua api` lists those of your game too.
 
 The values of the signals are simple: `nil`, booleans, integers, numbers, strings and entities. An entity reaches a
 script as its table, always the same one, even for a Java entity without script: the comparison
@@ -84,16 +95,55 @@ Keep them for constants. The state of an entity goes in `self`, set in `init`, s
 
 ## Call the script from the game
 
-The game calls its own functions of a script, such as an interaction of the player, with `self` given first:
+The game calls any function of a script with [[api:ScriptComponent#function|function(name)]], `self` given first:
 
 [[example:LuaLevers#call]]
 
-[[api:ScriptComponent#call|call(name)]] is `null` when the script does not define the function, so your game can ask
-any entity. An error in a function called this way is logged and leaves the script running.
+`function(name)` is `null` when the script does not define the function, so your game can ask any entity. An error in
+a function called this way is logged and leaves the script running.
+
+## Give your game to the scripts
+
+A game gives its scripts what the engine gives them, in the registry of its plugin: its components as sub-objects,
+methods on its classes of entities, and the callbacks it calls. Its classes:
+
+[[example:StoneScripts#classes]]
+
+What the scripts see of them:
+
+[[example:StoneScripts#plugin]]
+
+- `component(HealthComponent.class, "health")` makes `self.health` of every entity with a `HealthComponent` (or a
+  subclass); `nil` on the others. A second component of the same class on an entity is seen by a name of its own,
+  given with [[api:EntityComponent#setScriptName|setScriptName]] before it is added.
+- `entityMethod(Player.class, ...)` puts the method on the tables of the players only (and of the subclasses of
+  `Player`): one name is one method, whatever the class.
+- `callback("onInteract", ...)` declares a function the scripts may define. A function named `on` and an upper case
+  letter that is no callback is reported at its line: a typo, most likely.
+
+The script of a pedestal uses all three:
+
+[[example:pedestal.lua]]
+
+The game calls the callback with [[api:ScriptComponent#call|call(name)]], which gives `self` itself; another entity
+goes as its table, [[api:ScriptComponent#tableOf|tableOf(entity)]]:
+
+[[example:StoneScripts#call]]
+
+`call(name)` is `null` when the script does not define the callback: no call of Lua at all. A name that is not a
+declared callback is refused (use `function(name)`).
+
+## Completion in the editor
+
+`lua api --luals` in the console writes the definitions of everything above, your game included, into
+`.luals/mightylib.lua` of the working folder of the game. With the extension Lua of Visual Studio Code, add the folder
+to the library of the workspace (`.luarc.json`: `{"workspace.library": [".luals"]}`): `self.sprite:` then completes
+the functions of the sprite, with their arguments and their description. Annotate a script with
+`---@type mightylib.EntityScript` and the type of `self` with `---@param self mightylib.Entity`.
 
 ## When a script fails
 
-A script that is absent, does not compile or names a function after a method of the engine leaves its entity in the
+A script that is absent, does not compile or names a function after a method of the entities leaves its entity in the
 world with the script disabled. The same happens to a callback that fails: the error is logged once, with the file and
 the line of the script, the entity and its identifier, and the game goes on without calling that script again.
 
@@ -110,6 +160,7 @@ message, also shown by the commands.
 | `entities info <entity>` | the same for one entity, with its links and its state |
 | `lua info` | the scripted entities and the disabled ones, by script |
 | `lua eval <code>` | runs a piece of Lua in the state of the scripts |
+| `lua api` | what the scripts can call, your game included (`--luals`: the definitions for an editor) |
 
 ## See also
 

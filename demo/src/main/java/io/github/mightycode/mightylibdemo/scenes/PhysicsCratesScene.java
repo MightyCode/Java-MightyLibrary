@@ -212,7 +212,7 @@ public class PhysicsCratesScene extends Scene {
             if (keyboard.keyPressed(GLFW_KEY_TAB))
                 crateCamera.nextTarget();
             if (keyboard.keyPressed(GLFW_KEY_X))
-                crateCamera.follow().setShake(shake());
+                crateCamera.follow().shake().shake(shake());
             if (keyboard.keyPressed(GLFW_KEY_G)) {
                 drawing = !drawing;
                 crateCamera.follow().setDebugDrawEnabled(drawing);

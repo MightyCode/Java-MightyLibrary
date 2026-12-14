@@ -21,6 +21,9 @@ import java.util.regex.Pattern;
 public final class ScriptSignature {
     private static final Pattern NAME = Pattern.compile("[a-zA-Z_][a-zA-Z0-9_]*");
 
+    /** The name of the argument a result {@link EScriptType#ENTITIES} adds: the table filled, else a new one. */
+    public static final String OUT = "out";
+
     /** An argument or a result of a {@link ScriptSignature}. */
     public static final class Parameter {
         private final String name;
@@ -79,6 +82,7 @@ public final class ScriptSignature {
      *                                  argument
      */
     public ScriptSignature argument(String name, EScriptType type) {
+        checkArgument(name, type);
         if (!arguments.isEmpty() && arguments.get(arguments.size() - 1).optional)
             throw new IllegalArgumentException("The argument " + name + " is required after an optional one");
         return new ScriptSignature(description, With(arguments, name, type, false, "argument"), results);
@@ -90,21 +94,55 @@ public final class ScriptSignature {
      * @throws IllegalArgumentException for a name that is not an identifier or already taken
      */
     public ScriptSignature optional(String name, EScriptType type) {
+        checkArgument(name, type);
         return new ScriptSignature(description, With(arguments, name, type, true, "argument"), results);
     }
 
-    /**
-     * With one more result ({@code local x, y = f()}).
-     *
-     * @throws IllegalArgumentException for a name that is not an identifier or already taken
-     */
-    public ScriptSignature returns(String name, EScriptType type) {
-        return new ScriptSignature(description, arguments, With(results, name, type, false, "result"));
+    // ENTITIES is a result; its argument out is added with it, last
+    private void checkArgument(String name, EScriptType type) {
+        if (type == EScriptType.ENTITIES)
+            throw new IllegalArgumentException("The argument " + name + " is of type ENTITIES, a result only: a "
+                    + "function that returns entities receives its table out with it");
+        if (hasEntitiesResult())
+            throw new IllegalArgumentException("The argument " + name + " is declared after a result ENTITIES, "
+                    + "whose argument out is the last one: declare the arguments first");
     }
 
-    /** With one more result the function may leave out ({@code nil}). */
+    /**
+     * With one more result ({@code local x, y = f()}). A result {@link EScriptType#ENTITIES} (one at most) adds the
+     * optional argument {@code out} after the others.
+     *
+     * @throws IllegalArgumentException for a name that is not an identifier or already taken, or a second result
+     *                                  ENTITIES
+     */
+    public ScriptSignature returns(String name, EScriptType type) {
+        List<Parameter> extended = With(results, name, type, false, "result");
+        if (type != EScriptType.ENTITIES)
+            return new ScriptSignature(description, arguments, extended);
+        if (hasEntitiesResult())
+            throw new IllegalArgumentException("The result " + name + " is a second result ENTITIES: one at most");
+        return new ScriptSignature(description, With(arguments, OUT, EScriptType.ENTITIES, true, "argument"),
+                extended);
+    }
+
+    /**
+     * With one more result the function may leave out ({@code nil}).
+     *
+     * @throws IllegalArgumentException for a result ENTITIES, always given (empty without entity)
+     */
     public ScriptSignature returnsOptional(String name, EScriptType type) {
+        if (type == EScriptType.ENTITIES)
+            throw new IllegalArgumentException("The result " + name + " of type ENTITIES is always given (empty "
+                    + "without entity): declare it with returns");
         return new ScriptSignature(description, arguments, With(results, name, type, true, "result"));
+    }
+
+    private boolean hasEntitiesResult() {
+        for (Parameter result : results) {
+            if (result.type == EScriptType.ENTITIES)
+                return true;
+        }
+        return false;
     }
 
     private static List<Parameter> With(List<Parameter> parameters, String name, EScriptType type, boolean optional,

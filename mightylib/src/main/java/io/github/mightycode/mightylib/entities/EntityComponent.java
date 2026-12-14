@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import java.util.regex.Pattern;
+
 /**
  * A light piece of behavior or of drawing carried by one {@link Entity} ({@link Entity#add}): a body, a sprite, later
  * a script. A project extends it and overrides its hooks, all called on the thread of the world, never during a
@@ -10,6 +12,8 @@ package io.github.mightycode.mightylib.entities;
  * {@link Entity#draw}, {@link Entity#onSignal}). A component belongs to one entity for its whole life.
  */
 public abstract class EntityComponent {
+    private static final Pattern SCRIPT_NAME = Pattern.compile("[a-z][a-zA-Z0-9_]*");
+
     private Entity entity;
     // onAdded called, onRemoved not yet: the component is in a world through its entity
     private boolean attached;
@@ -17,6 +21,12 @@ public abstract class EntityComponent {
     private boolean awoken;
     // Taken out of its entity while the entity went through its components, dropped at the end of that pass
     private boolean detached;
+    // The name of its sub-object for the scripts, null for the one of its class
+    private String scriptName;
+    // Its handle for the scripts of its engine (ScriptHandles), 0 for none
+    private long scriptHandle;
+    // Not seen by the scripts behind another component of its name: said once
+    private boolean hiddenReported;
 
     /** A component that belongs to no entity yet. */
     protected EntityComponent() {}
@@ -67,6 +77,32 @@ public abstract class EntityComponent {
      */
     protected void onRemoved() {}
 
+    /**
+     * The name the scripts see the component by ({@code self.shadow}) instead of the one declared for its class
+     * ({@code registry.scripting().component(...)}): for a second component of the same class on an entity, which
+     * the scripts would not see otherwise. A component of a class no plugin declared is never seen.
+     *
+     * @param name a lower case letter, then letters, digits and '_'
+     * @return this component
+     * @throws IllegalStateException    once the component belongs to an entity
+     * @throws IllegalArgumentException for a name that is refused
+     */
+    public final EntityComponent setScriptName(String name) {
+        if (entity != null)
+            throw new IllegalStateException("The script name of " + this + " is given before it is added to an "
+                    + "entity");
+        if (name != null && !SCRIPT_NAME.matcher(name).matches())
+            throw new IllegalArgumentException("The script name ->" + name + "<- of " + this + " is refused: a "
+                    + "lower case letter, then letters, digits and '_'");
+        scriptName = name;
+        return this;
+    }
+
+    /** The name given by {@link #setScriptName}, {@code null} for the one declared for its class. */
+    public final String scriptName() {
+        return scriptName;
+    }
+
     /** The name of the class of the component (without its package), for the messages. */
     @Override
     public String toString() {
@@ -74,6 +110,22 @@ public abstract class EntityComponent {
     }
 
     // Package access for Entity
+
+    final long scriptHandle() {
+        return scriptHandle;
+    }
+
+    final void setScriptHandle(long handle) {
+        scriptHandle = handle;
+    }
+
+    final boolean hiddenReported() {
+        return hiddenReported;
+    }
+
+    final void setHiddenReported() {
+        hiddenReported = true;
+    }
 
     final void setEntity(Entity entity) {
         this.entity = entity;
