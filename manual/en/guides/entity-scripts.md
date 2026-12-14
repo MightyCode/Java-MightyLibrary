@@ -59,8 +59,8 @@ On `self`:
   `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
-  `self:isAlive()`. A script cannot define a function with one of these names: it is refused when the script is
-  loaded, at its line;
+  `self:isAlive()`. A script cannot define a field with one of these names, nor `props` or `saved`: it is refused
+  when the script is loaded (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
   has left the world;
@@ -74,7 +74,8 @@ script as its table, always the same one, even for a Java entity without script:
 another type reaches the script as `nil`, with one warning per signal name.
 
 An entity removed from its world keeps its table, but the table is dead: `self:isAlive()` is `false`, and every other
-method fails with `entity removed`. A script that stored another entity in a field sees it this way.
+method fails with `entity removed`. A script that stored another entity in a field sees it this way, and cannot send
+it as a value. A signal sent by an entity removed before its delivery has a `nil` sender.
 
 ## Values shared by the entities of a script
 

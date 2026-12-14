@@ -1,5 +1,5 @@
 ---
-translation_of: 2a3e6b25b8fd
+translation_of: 9272ac1aca43
 ---
 
 # Scripts d'entité
@@ -65,8 +65,9 @@ Sur `self` :
   `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
   `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
   `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
-  `self:isAlive()`. Un script ne peut pas définir de fonction portant l'un de ces noms : elle est refusée au
-  chargement du script, à sa ligne ;
+  `self:isAlive()`. Un script ne peut pas définir de champ portant l'un de ces noms, ni `props` ou `saved` : il est
+  refusé au chargement du script (à sa ligne pour une fonction), et une entité ne peut pas non plus les écrire,
+  `rawset` compris ;
 - **`self.props`** : les propriétés de l'objet de la carte, en lecture seule (une couleur est un entier `0xAARRGGBB`,
   une classe imbriquée une table). Une propriété de type objet donne l'entité qu'elle lie, relue à chaque accès : elle
   vaut `nil` dès que cette entité a quitté le monde ;
@@ -80,7 +81,8 @@ un script comme sa table, toujours la même, même pour une entité Java sans sc
 valeur Java d'un autre type arrive au script comme `nil`, avec un avertissement par nom de signal.
 
 Une entité retirée de son monde garde sa table, mais la table est morte : `self:isAlive()` vaut `false`, et toute autre
-méthode échoue avec `entity removed`. Un script qui a gardé une autre entité dans un champ la voit ainsi.
+méthode échoue avec `entity removed`. Un script qui a gardé une autre entité dans un champ la voit ainsi, et ne peut
+pas l'envoyer comme valeur. Un signal envoyé par une entité retirée avant sa livraison a un émetteur `nil`.
 
 ## Valeurs partagées par les entités d'un script
 

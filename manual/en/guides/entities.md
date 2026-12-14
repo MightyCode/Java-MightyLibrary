@@ -95,7 +95,7 @@ the slices of the map, as in [Tiled maps](tiled-maps.md): `draw(slices)`.
 | Command | Effect |
 |---|---|
 | `entities list --type Door --map room` | the entities, filtered by type, name, map or area |
-| `entities info <entity>` | the box, the components, the links, the state of one entity |
+| `entities info <entity>` | the box, the components, the script, the links, the state of one entity |
 | `entities signal lever toggle` | sends a signal by hand: try a door without the lever |
 | `entities state` / `entities state reset <map>` | what the world remembers |
 | `entities draw on` | the boxes (active green, inactive grey), the links and the carried objects drawn |
@@ -106,5 +106,6 @@ listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: 
 ## See also
 
 - [Tiled maps](tiled-maps.md): the rooms the entities come from.
+- [Entity scripts](entity-scripts.md): an entity written in Lua, with the same hooks and signals.
 - [Arcade physics](arcade-physics.md): the bodies they move with.
 - [Follow camera](follow-camera.md): the camera that follows the player and only wakes what it sees.
