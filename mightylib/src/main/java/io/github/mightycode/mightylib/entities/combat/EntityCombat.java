@@ -141,7 +141,8 @@ public final class EntityCombat {
      * Queues a hit without attacker on the first enabled hurtbox of the entity, delivered at the next resolution (the
      * next update of the world that runs), whatever the filter and the invincibility: {@code onHit} of the target
      * with a {@link Hit} whose attacker and hitbox are {@code null}, no knockback, its invincibility started. For the
-     * commands and the tests; nothing when the entity has no enabled hurtbox then.
+     * commands and the tests; nothing when the entity has no enabled hurtbox then. A hit queued by a callback of
+     * this resolution waits for the next one. On the thread that updates the world.
      *
      * @param damage     the damage of the hit
      * @param directionX the direction of the hit (made of length 1; 0, 0: none)
@@ -374,13 +375,15 @@ public final class EntityCombat {
         ++collected;
     }
 
-    // The hits queued by simulateHit, in their order, each on the first enabled hurtbox of its target
+    // The hits queued by simulateHit before this resolution, in their order, each on the first enabled hurtbox of its
+    // target; those its callbacks queue wait for the next one
     private void deliverSimulated() {
-        if (simulatedTargets.isEmpty())
+        int count = simulatedTargets.size();
+        if (count == 0)
             return;
         EntitiesAccess.IWorldHits hooks = EntitiesAccess.worldHits();
         try {
-            for (int i = 0; i < simulatedTargets.size(); ++i) {
+            for (int i = 0; i < count; ++i) {
                 Entity target = simulatedTargets.get(i);
                 Hurtbox hurtbox = FirstEnabled(target);
                 if (hurtbox == null || !target.isInWorld() || hurtbox.combat() != this)
@@ -401,7 +404,10 @@ public final class EntityCombat {
                 }
             }
         } finally {
-            simulatedTargets.clear();
+            int left = simulatedTargets.size() - count;
+            if (left > 0)
+                System.arraycopy(simulatedValues, count * 3, simulatedValues, 0, left * 3);
+            simulatedTargets.subList(0, count).clear();
         }
     }
 

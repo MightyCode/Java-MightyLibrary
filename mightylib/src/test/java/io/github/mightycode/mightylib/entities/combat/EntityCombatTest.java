@@ -404,6 +404,27 @@ class EntityCombatTest {
     }
 
     @Test
+    void aHitSimulatedDuringTheDeliveryOfTheSimulatedHitsWaitsForTheNextResolution() {
+        Fighter target = target("target", 0);
+        world.add(target);
+        EntityCombat combat = world.combat();
+        // Each hit simulates another one: one per resolution, never an endless loop
+        target.onHit = () -> combat.simulateHit(target, target.damage + 1, 0, -1);
+        combat.simulateHit(target, 1, 2, 0);
+        update(1);
+        assertEquals(1, target.received);
+        assertEquals(1f, target.damage);
+        assertEquals(1f, target.directionX);
+        assertEquals(1, combat.simulatedHits());
+
+        update(1);
+        assertEquals(2, target.received);
+        assertEquals(2f, target.damage);
+        assertEquals(-1f, target.directionY);
+        assertEquals(1, combat.simulatedHits());
+    }
+
+    @Test
     void anInactiveHitboxForgetsTheEntitiesGone() {
         Fighter attacker = attacker("attacker", 0);
         Fighter target = target("target", 10);
