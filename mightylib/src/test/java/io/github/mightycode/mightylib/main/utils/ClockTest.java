@@ -13,7 +13,7 @@ class ClockTest {
     private final Clock game = new Clock(null);
 
     private void tick() {
-        game.advance(TICK, CAP);
+        game.advance(TICK, CAP, TICK_SECONDS);
     }
 
     @Test
@@ -81,7 +81,7 @@ class ClockTest {
     @Test
     void theDeltaIsCappedBeforeTheScale() {
         game.setScale(0.5f);
-        game.advance(10 * TICK, CAP);
+        game.advance(10 * TICK, CAP, TICK_SECONDS);
         assertEquals(0.04f, game.delta(), 1e-6);
     }
 
@@ -197,5 +197,30 @@ class ClockTest {
         assertEquals(0, game.now());
         assertEquals(0, child.now());
         assertEquals(0f, child.delta());
+    }
+
+    // Tick by tick in a pause: each step moves by one tick, the clock stays paused
+    @Test
+    void aPausedClockStepsTickByTick() {
+        Clock child = game.child();
+        assertThrows(IllegalStateException.class, () -> game.step(1));
+        game.pause();
+        assertThrows(IllegalArgumentException.class, () -> game.step(0));
+        game.setScale(0.5f);
+        game.step(2);
+        assertEquals(2, game.stepsLeft());
+
+        tick();
+        assertEquals(0.01f, game.delta(), 1e-6);
+        assertEquals(0.01f, child.delta(), 1e-6);
+        assertTrue(game.isPaused());
+        tick();
+        tick();
+        assertFalse(game.advanced());
+        assertEquals(0.02, game.now(), 1e-6);
+
+        game.step(3);
+        game.resume();
+        assertEquals(0, game.stepsLeft());
     }
 }

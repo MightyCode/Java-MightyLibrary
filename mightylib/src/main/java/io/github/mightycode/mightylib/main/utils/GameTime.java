@@ -219,7 +219,7 @@ public final class GameTime {
         long passed = now - currentTime;
         realDeltaTime = ((float) passed) / NANO_TO_SEC;
         currentTime = now;
-        game.advance(passed, maxGameDelta);
+        game.advance(passed, maxGameDelta, fixedDeltaTime);
     }
 
     // The time starts again from the clock as it is, at 0: the next tick measures from now, not from what came before

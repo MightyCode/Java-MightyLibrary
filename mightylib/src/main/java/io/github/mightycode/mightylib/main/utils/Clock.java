@@ -25,6 +25,9 @@ public final class Clock implements IClock {
     // Real time left to the freeze, in nanoseconds
     private long freezeLeft;
 
+    // Ticks that move during the pause (step)
+    private int stepsLeft;
+
     // Seconds moved at the last tick, and since the start
     private float delta;
     private double now;
@@ -71,6 +74,27 @@ public final class Clock implements IClock {
     /** Resumes this clock from the next tick (it still follows the pause of its parent). */
     public void resume() {
         paused = false;
+        stepsLeft = 0;
+    }
+
+    /**
+     * While paused, the next ticks move this clock by one tick each (1 / TPS for the time of the game, the delta of its
+     * parent for a child), then it stays paused: to look at the game tick by tick. It stays paused meanwhile
+     * ({@link #isPaused()}): the sounds and the rumble that follow the pause stay paused.
+     * @throws IllegalStateException when this clock itself is not paused
+     * @throws IllegalArgumentException when ticks is not positive
+     */
+    public void step(int ticks) {
+        if (!paused)
+            throw new IllegalStateException("A clock steps only while paused");
+        if (ticks <= 0)
+            throw new IllegalArgumentException("Steps a positive number of ticks: " + ticks);
+        stepsLeft += ticks;
+    }
+
+    /** Ticks still to move during the pause ({@link #step(int)}). */
+    public int stepsLeft() {
+        return stepsLeft;
     }
 
     /**
@@ -110,12 +134,19 @@ public final class Clock implements IClock {
 
     // ---- Moved by the time of the engine ----
 
-    // One tick: realNanos passed in real time, the delta of the game capped to maxSeconds (root only)
-    void advance(long realNanos, float maxSeconds) {
+    // One tick: realNanos passed in real time, the delta of the game capped to maxSeconds and a tick of fixedSeconds
+    // (root only)
+    void advance(long realNanos, float maxSeconds, float fixedSeconds) {
         double base = parent == null ? Math.min(realNanos / NANO_TO_SEC, maxSeconds) : parent.delta;
         double moved;
-        if (paused || realNanos <= 0) {
-            moved = paused ? 0 : base;
+        if (paused) {
+            moved = 0;
+            if (stepsLeft > 0) {
+                --stepsLeft;
+                moved = parent == null ? fixedSeconds : base;
+            }
+        } else if (realNanos <= 0) {
+            moved = base;
         } else if (freezeLeft >= realNanos) {
             moved = 0;
         } else {
@@ -131,7 +162,7 @@ public final class Clock implements IClock {
             if (child == null)
                 children.remove(i);
             else
-                child.advance(realNanos, maxSeconds);
+                child.advance(realNanos, maxSeconds, fixedSeconds);
         }
     }
 
