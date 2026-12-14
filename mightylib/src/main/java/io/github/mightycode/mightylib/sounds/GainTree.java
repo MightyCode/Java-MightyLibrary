@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
 import org.json.JSONObject;
 
 import java.util.List;
+import java.util.Set;
 
 // The gains of the sound services: each node multiplies the gain of its sources and of its children
 final class GainTree {
@@ -35,6 +36,21 @@ final class GainTree {
         }
 
         return gain;
+    }
+
+    boolean has(String name) {
+        return name != null && tree.getNode(name) != null;
+    }
+
+    // The node or one of its ancestors is among these names
+    boolean isUnder(String name, Set<String> names) {
+        KeyTreeNode<String, Float> node = name != null ? tree.getNode(name) : null;
+        while (node != null) {
+            if (names.contains(node.getKey()))
+                return true;
+            node = node.parent();
+        }
+        return false;
     }
 
     // Clamped to [0, 1]; false if the node is unknown or keeps its value

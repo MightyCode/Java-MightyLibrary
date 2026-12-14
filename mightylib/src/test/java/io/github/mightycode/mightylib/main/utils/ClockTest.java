@@ -90,6 +90,8 @@ class ClockTest {
         game.freeze(0.06f);
         assertTrue(game.isFrozen());
         assertFalse(game.isRunning());
+        // Not a pause: what follows the pause (sounds, rumble) goes on
+        assertFalse(game.isPaused());
         assertEquals(0.06f, game.freezeLeft(), 1e-6);
 
         tick();
