@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities.internal;
 
+import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
@@ -19,13 +20,15 @@ import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 import java.util.List;
 
 /**
  * What the engine declares for the scripts of the entities (its plugin), as a game would: the methods of every
  * entity, those its glue makes itself (declared for the documentation), the fields props and saved, the callbacks it
- * calls, its components seen as sub-objects (sprite, body).
+ * calls, its components seen as sub-objects (sprite, animation, body).
  */
 public final class EngineEntityScripting {
     private EngineEntityScripting() {}
@@ -110,7 +113,57 @@ public final class EngineEntityScripting {
                 .callback("onSignal", ScriptSignature.of("A signal, or a topic of the bus, delivered after the "
                                 + "update").argument("name", EScriptType.STRING).optional("value", EScriptType.VALUE)
                         .optional("sender", EScriptType.ENTITY))
+                .callback("onAnimationEvent", ScriptSignature.of("An event of a frame entered by the animation of "
+                                + "the entity, during its update").argument("name", EScriptType.STRING)
+                        .argument("frame", EScriptType.INTEGER))
+                .callback("onAnimationEnd", ScriptSignature.of("A clip that does not loop is over")
+                        .argument("clip", EScriptType.STRING))
                 .callback("onRemoved", ScriptSignature.of("The entity leaves its world"));
+
+        scripting.component(AnimationComponent.class, "animation")
+                .function("play", ScriptSignature.of("Plays a clip: from its start unless it is the current one "
+                                + "(restart: from its start anyway)").argument("clip", EScriptType.SYMBOL)
+                                .optional("restart", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.animator().play(Clip(animation, call, "play"),
+                                call.bool(1, false)))
+                .function("show", ScriptSignature.of("Shows a clip posed at a frame, from 0 (its last one by "
+                                + "default), without its events nor its end: a state restored without its animation")
+                                .argument("clip", EScriptType.SYMBOL).optional("frame", EScriptType.INTEGER),
+                        (animation, call) -> {
+                            try {
+                                animation.show(Clip(animation, call, "show"), call.intValue(1, -1));
+                            } catch (IndexOutOfBoundsException e) {
+                                throw new ScriptException("animation:show: " + e.getMessage());
+                            }
+                        })
+                .function("clip", ScriptSignature.of("The name of the clip played")
+                                .returnsOptional("clip", EScriptType.STRING),
+                        (animation, call) -> call.result(animation.animator().getCurrentName()))
+                .function("isFinished", ScriptSignature.of("The clip played does not loop and is over")
+                                .returns("finished", EScriptType.BOOLEAN),
+                        (animation, call) -> call.result(animation.animator().isCurrentAnimationFinished()))
+                .function("setSpeed", ScriptSignature.of("Multiplies the time of the clip played, 0 or more")
+                                .argument("speed", EScriptType.NUMBER),
+                        (animation, call) -> {
+                            try {
+                                animation.animator().setCurrentAnimationSpeed((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("animation:setSpeed: " + e.getMessage());
+                            }
+                        })
+                .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
+                                .argument("flipped", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.renderer().setHorizontalFlip(call.bool(0)))
+                .function("point", ScriptSignature.of("The point of this name of the current frame, units of the "
+                                + "world; nil when the frame has not that point").argument("name", EScriptType.SYMBOL)
+                                .returnsOptional("x", EScriptType.NUMBER).returnsOptional("y", EScriptType.NUMBER),
+                        EngineEntityScripting::Point)
+                .function("box", ScriptSignature.of("The box of this name of the current frame, units of the world: "
+                                + "its top left corner and its size; nil when the frame has not that box")
+                                .argument("name", EScriptType.SYMBOL).returnsOptional("x", EScriptType.NUMBER)
+                                .returnsOptional("y", EScriptType.NUMBER).returnsOptional("width", EScriptType.NUMBER)
+                                .returnsOptional("height", EScriptType.NUMBER),
+                        EngineEntityScripting::Box);
 
         scripting.component(SpriteComponent.class, "sprite")
                 .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
@@ -310,6 +363,42 @@ public final class EngineEntityScripting {
         if (body == null)
             throw new ScriptException("body: the entity has no body yet");
         return body;
+    }
+
+    // The clip named by the first argument, or an error of the script
+    private static String Clip(AnimationComponent animation, IHostCall call, String function) {
+        String clip = Name(call, 0);
+        if (!animation.animator().has(clip))
+            throw new ScriptException("animation:" + function + ": no clip '" + clip + "'");
+        return clip;
+    }
+
+    // One per main thread of an engine: no allocation per call
+    private static final ThreadLocal<Vector2f> POINT = ThreadLocal.withInitial(Vector2f::new);
+    private static final ThreadLocal<Vector4f> BOX = ThreadLocal.withInitial(Vector4f::new);
+
+    private static void Point(AnimationComponent animation, IHostCall call) {
+        Vector2f point = POINT.get();
+        if (animation.point(Name(call, 0), point)) {
+            call.result((double) point.x);
+            call.result((double) point.y);
+        } else {
+            call.resultNone();
+            call.resultNone();
+        }
+    }
+
+    private static void Box(AnimationComponent animation, IHostCall call) {
+        Vector4f box = BOX.get();
+        if (animation.box(Name(call, 0), box)) {
+            call.result((double) box.x);
+            call.result((double) box.y);
+            call.result((double) box.z);
+            call.result((double) box.w);
+        } else {
+            for (int i = 0; i < 4; ++i)
+                call.resultNone();
+        }
     }
 
     private static EntityWorld InWorld(Entity entity) {

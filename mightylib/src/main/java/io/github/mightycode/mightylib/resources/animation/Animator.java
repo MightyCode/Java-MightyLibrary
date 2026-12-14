@@ -214,6 +214,21 @@ public final class Animator {
         return animation;
     }
 
+    /**
+     * True when {@link #play} knows this name: an animation added, or a clip of the set of the animator (any name
+     * while the set is loading: its clips are not known yet).
+     */
+    public boolean has(String name){
+        if (name == null)
+            return false;
+        if (animations.containsKey(name))
+            return true;
+        if (set == null)
+            return false;
+        AnimationSetData usable = usableSet();
+        return usable == null || usable.clip(name) != null;
+    }
+
     // The set of the animator if loaded, null while it loads (its clips are not known yet)
     private AnimationSetData usableSet() {
         return set.isLoaded() ? set : null;

@@ -456,8 +456,8 @@ class ScriptComponentTest {
         assertNull(script.call("onTap"), "declared, not defined: no call of Lua");
         IllegalArgumentException undeclared = assertThrows(IllegalArgumentException.class,
                 () -> script.call("pull"));
-        assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onRemoved, onPoke, "
-                + "onTap"), undeclared.getMessage());
+        assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onAnimationEvent, "
+                + "onAnimationEnd, onRemoved, onPoke, onTap"), undeclared.getMessage());
         assertNotNull(script.function("onPokd"), "any function of the script by function(name)");
     }
 

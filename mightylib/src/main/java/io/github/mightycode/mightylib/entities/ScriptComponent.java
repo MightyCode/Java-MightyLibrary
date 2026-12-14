@@ -21,7 +21,8 @@ import java.util.Objects;
  * entities of the script, each entity has its own table ({@code self}) whose fields are free and whose methods are
  * those of the engine ({@code self:x()}, {@code self:send(...)}...). The callbacks the script defines are called:
  * {@code init(self)} once every entity of the map is in the world, {@code update(self, dt)} (seconds),
- * {@code draw(self)}, {@code onSignal(self, name, value, sender)}, {@code onRemoved(self)}.
+ * {@code draw(self)}, {@code onSignal(self, name, value, sender)}, {@code onAnimationEvent(self, name, frame)} and
+ * {@code onAnimationEnd(self, clip)} (an {@link AnimationComponent} of the entity), {@code onRemoved(self)}.
  * <p>
  * {@code self.props} holds the properties of the map object, read-only (a property of type object is the entity it
  * links, read at each access); {@code self.saved} reads and writes the persistent state of the entity at once.
@@ -358,6 +359,39 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         scripts.enter(entity());
         try {
             if (!scripts.signal(type.onSignal, self, service.symbol(signal), value, sender))
+                failed();
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void onAnimationEvent(String event, int frame, AnimationComponent component) {
+        if (disabled || type.onAnimationEvent == null)
+            return;
+        service.setErrorContext(failureContext);
+        scripts.enter(entity());
+        try {
+            if (!type.onAnimationEvent.call().arg(self).argSymbol(service.symbol(event)).arg((long) frame).invoke())
+                failed();
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void onAnimationEnd(AnimationComponent component) {
+        if (disabled || type.onAnimationEnd == null)
+            return;
+        String clip = component.animator().getCurrentName();
+        if (clip == null)
+            return;
+        service.setErrorContext(failureContext);
+        scripts.enter(entity());
+        try {
+            if (!type.onAnimationEnd.call().arg(self).argSymbol(service.symbol(clip)).invoke())
                 failed();
         } finally {
             scripts.leave();

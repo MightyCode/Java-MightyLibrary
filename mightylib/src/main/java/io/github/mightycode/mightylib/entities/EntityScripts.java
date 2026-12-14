@@ -518,6 +518,8 @@ final class EntityScripts {
         final IScriptFunction draw;
         final IScriptFunction onSignal;
         final IScriptFunction onRemoved;
+        final IScriptFunction onAnimationEvent;
+        final IScriptFunction onAnimationEnd;
         // The names of the signals whose value a script could not receive (one WARNING each)
         final Set<String> unreadableSignals = new HashSet<>();
         int entities;
@@ -535,6 +537,8 @@ final class EntityScripts {
             draw = callback("draw");
             onSignal = callback("onSignal");
             onRemoved = callback("onRemoved");
+            onAnimationEvent = callback("onAnimationEvent");
+            onAnimationEnd = callback("onAnimationEnd");
         }
 
         // A callback of the engine the script defines; null for one it does not define, or that is not declared
