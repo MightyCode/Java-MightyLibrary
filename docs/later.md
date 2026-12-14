@@ -82,6 +82,14 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Chemin d'un script long coupé dans les messages** : Lua raccourcit par le début le nom d'un fichier de plus de 59 caractères (`LUA_IDSIZE`, compilé dans le natif) : `...uary/mechanisms/doors/great_door.lua:2:` au lieu du chemin logique entier (test `@Disabled` de `ScriptErrorsTest`). Cible : donner à Lua un nom court par script et remettre le chemin entier dans les messages du côté Java (erreur, pile), ou un natif compilé avec un `LUA_IDSIZE` plus grand.
 - **Table de repli partagée** : les scripts qui requièrent un script en échec reçoivent tous la même table vide (la valeur du repli `error`) ; ce que l'un y écrit, les autres le lisent. Cible : une table neuve par `require`, ou une table en lecture seule.
 
+## Combat : suites (si un jeu le demande)
+Le combat générique (`entities/combat` : `architecture.md`, « Combat ») laisse :
+- **plusieurs boîtes de chaque sorte par script Lua** : `components` en déclare une hitbox et une hurtbox au plus (Java : autant que de composants) ; liste ou boîtes nommées à concevoir (sous-objets `self.<nom>`) ;
+- **parade, choc de deux hitbox** (deux attaques qui se rencontrent s'annulent ou se repoussent) : aujourd'hui une hitbox ne voit que des hurtbox ;
+- **coups à travers les murs** : rien ne vérifie la ligne de vue ; un filtre par la grille de la physique (rayon des centres) dans `HitFilters`, en attendant le filtre injecté du jeu (`EntityCombat.setFilter`) ;
+- **aide aux projectiles** : hitbox retirée ou désactivée à son premier coup, durée de vie, vitesse ; aujourd'hui le script du projectile le fait dans `onHitLanded` ;
+- **composant d'animation nommé** : une boîte de frame se lit sur le premier `AnimationComponent` de l'entité ; nommer le composant pour une entité qui en a plusieurs ; un même clip d'une seule frame relancé sans absence de la boîte n'ouvre pas de nouvelle activation (relance vue par le retour en arrière de la frame).
+
 ## Éclairage 2D et ombres
 Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante faible, spots texturés sans ombre posés dans Tiled, lumières ponctuelles dynamiques (objet porté, torches, joueur) arrêtées par les tuiles opaques, lumières attachées aux entités et aux plateformes mouvantes, interface jamais assombrie.
 - Image de lumière hors écran (framebuffer) multipliée sur la scène, avant le post-traitement.

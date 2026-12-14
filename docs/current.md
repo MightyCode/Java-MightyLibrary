@@ -27,15 +27,11 @@ function Lever:toggle()
 end
 
 function Lever:onInteract(player) self:toggle() end        -- callback added by the game
-function Lever:onHit(direction) self:toggle() end
+function Lever:onHit(attacker, damage, attack, dx, dy) self:toggle() end
 
 return Lever
 ```
 
-- **Combat générique** : boîtes d'attaque et de dégâts, recul, invincibilité ; rien de propre à Historia (dégâts et règles restent au jeu). La boîte de dégâts d'un script se déclare par un lecteur `declarable` (`components = { hurtbox = {…} }`), comme le corps.
-  - Les frames portent déjà des boîtes nommées (`hit`, `hurt` : `Animation2DRenderer.box`, `AnimationComponent.box`, en unités du monde) : le combat les lit ; à décider : boîtes fixes des composants pour ce qui n'est pas animé, lien avec les catégories de collision de la physique arcade.
-  - Exposé aux scripts : rappel `onHit(damage, direction)` (attaque qui touche la boîte d'un levier comme d'un ennemi), invincibilité lue par une méthode, pas par un drapeau `__canTakeDamage`.
-  - **Boîte de dégâts déclarée par l'entité** (demande d'Historia, 2026-12-14) : une entité, Lua ou Java, déclare des boîtes de dégâts et d'attaque fixes (taille, décalage, active ou non, catégories), à côté des boîtes `hit`/`hurt` des frames ; en Lua par la même clé (`Thief.components = { hurtbox = {…} }`, jamais un champ au nom d'un sous-objet), reprise au rechargement à chaud.
 - **Test d'acceptation `LuaPlatformer2D`** : joueur, ennemi scripté, levier et porte, rechargement à chaud ; test sans GL qui rejoue un script de commandes.
   - Levier et porte d'Historia comme cas concret (futurs `Lever`/`Door` de sa salle `sanctuary` ; référence : le projet C++ `C:\Autres\Projet\Castle_of_Fate\Content\ScriptLua`, `DOCUMENTATION.MD`, `Common/ZoneActivateOnce.lua`, `Common/LetSignalPassNTimes.lua`, `Common/Effect.lua`) : levier activé par l'interaction du joueur (`onInteract`, rappel du jeu) et par une attaque qui touche sa boîte (`onHit`) ; deux sortes choisies dans Tiled par une propriété, un seul script (bascule : 1 puis 0 ; activable une fois : reste abaissé) ; portes pointées par une propriété de type objet, qui reçoivent l'état, coupent ou remettent leur corps solide, et disent quand leur transition animée est finie ; propriété `Saved` sur les deux : état gardé (`EntityStates`), retrouvé en revenant dans la salle **sans réactivation** (état final posé sans animation, son, effet ni signal), remis à l'état de départ par `resetMap` sans `Saved` ; sons par nom, un parmi plusieurs variantes ; effets ponctuels (fumée de la porte, étincelle du levier) lancés par un événement du clip ; lumière déclarée par le script (lueur du levier abaissé, rai de la porte ouverte : module `light` du jeu en attendant l'éclairage 2D, `later.md`).
   - Un script modifié pendant le test, pris sans perdre l'état.
