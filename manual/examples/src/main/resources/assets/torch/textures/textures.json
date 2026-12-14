@@ -1,0 +1,5 @@
+{
+    "textures": {
+        "torch": { "file": "torch.png", "qualityType": "pixelart", "pixelsPerUnit": 16 }
+    }
+}

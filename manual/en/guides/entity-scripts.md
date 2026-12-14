@@ -126,6 +126,68 @@ A mistake in `components` (a field or a category unknown, a value of the wrong t
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
 declare components of its own the same way, with `registry.scripting().declarable(...)`.
 
+## Animate, create and wait
+
+An entity can be written only in Lua, its picture included. The script of this torch declares its animation, lights
+on a signal, flashes at an event of a frame, then spits an ember every second:
+
+[[example:torch.lua]]
+
+Java only places it, with what it must know as properties:
+
+[[example:TorchScripts#torch]]
+
+**The animation.** `components.animation` makes an [[api:AnimationComponent]] from a
+[set of animations](animations.md), seen as `self.animation`:
+
+| Field | What it sets |
+|---|---|
+| `set` | the name of the set (required) |
+| `clip` | the clip played at first: the first of the set by default |
+| `offset` | `{x, y}`: drawn at the top left corner of the entity plus this offset, in units |
+| `flipX` | mirrored left to right |
+| `speed` | multiplies the time of every clip, 1 by default |
+| `signalEvents` | each event of a frame is also a signal to the entity itself |
+
+| Function | Effect |
+|---|---|
+| `self.animation:play(clip[, restart])` | plays a clip from its start, unless it is the current one |
+| `self.animation:show(clip[, frame])` | poses a clip at a frame (from 0, the last one by default) without its events nor its end: a state as it was left |
+| `self.animation:clip()`, `isFinished()` | the clip played, and whether a clip that does not loop is over |
+| `self.animation:setSpeed(s)`, `setFlipX(b)` | the speed of the clip played, the mirror |
+| `self.animation:point(name)` | `x, y` of a point of the current frame, in units of the world; `nil` when the frame has not that point |
+| `self.animation:box(name)` | `x, y, width, height` of a box of the current frame |
+
+`onAnimationEvent(name, frame)` is called for each event of a frame the animation enters, `onAnimationEnd(clip)` when
+a clip that does not loop is over.
+
+**An effect.** `entities.effect(set, clip, x, y)` plays a clip once at a point of the world, the origin of its frames
+at that point, then removes itself: no script, nothing to clean. `self:effect(set, clip, dx, dy)` places it from the
+top left corner of the entity. The clip must end: one that loops is refused.
+
+**An entity of a script.** `self:spawn(script, dx, dy[, props])` creates an entity of another script, placed from the
+top left corner of this one; `entities.spawn(script, x, y[, props])` places it in the world. The ember:
+
+[[example:ember.lua]]
+
+- `props` is a flat table (numbers, strings, booleans, entities) the new entity reads as `self.props`. `layer`,
+  `depth`, `width` and `height` in it set those of the entity; without them it takes the layer and the depth of the
+  entity that creates it, and its room: it leaves with it.
+- `spawn` returns the table of the new entity at once: write the fields its `init` needs. The entity enters the world
+  at the end of the update; until then its methods (`x()`, `send`...) are refused.
+- It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
+
+**What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a
+name written as it is in `spawn(...)`, in `effect(...)` or in `set = ...` of `components` is read in the text of the
+script and loaded along with it. A script may create itself, or the one that created it. A name that is computed
+(`self:spawn("mobs/" .. kind, 0, 0)`) is not read: list those scripts in a batch, or the call fails with a message
+that says so.
+
+**A wait.** `self:after(seconds, "method")` calls a method of the script once the time has passed, before the update
+of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
+a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
+lost when the entity leaves its world.
+
 ## Values shared by the entities of a script
 
 A file runs once, whatever the number of its entities: its locals (`local POWER = "power"`) are shared by all of them.
@@ -203,4 +265,5 @@ message, also shown by the commands.
 ## See also
 
 - [Entities](entities.md): the world, the signals, what a room remembers.
+- [Animations](animations.md): the sets, their clips, events, points and boxes.
 - [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.

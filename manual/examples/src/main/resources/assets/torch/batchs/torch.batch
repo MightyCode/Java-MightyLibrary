@@ -1,0 +1,9 @@
+{
+    "batchs" : [
+        {
+            "type" : "ScriptData",
+            "files" : ["torch"],
+            "regex" : []
+        }
+    ]
+}
