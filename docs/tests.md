@@ -60,6 +60,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - LED et pavé tactile des manettes (`GamepadLightTouchpadTest` : couleur envoyée une fois, gardée et renvoyée à la reconnexion, hors bornes refusée, manette sans LED jamais sollicitée, couleur d'une virtuelle lisible, doigts lus à chaque tick (place, pression), hors bornes ignorés, pavés oubliés à la déconnexion, doigt simulé pendant ses ticks, pavé, doigt ou place hors bornes refusés)
 - modèle des manettes (`GamepadModelTest` : étiquettes des virtuelles par modèle, Switch : `EAST` = `A`, PlayStation : croix en `SOUTH`, sans modèle : Xbox, modèle donné par la source, indice de joueur envoyé à la source à chaque changement, LED éteinte sans joueur, aucune pour une virtuelle)
 - constantes des manettes (`GlfwGamepadSourceTest` : chaque bouton GLFW donne le bouton du moteur de même position, axes dans le même ordre, noms par position relus par `parseButton`, étiquette `A` refusée comme nom)
+- commande `gamepad` (`GamepadGenComTest`, virtuelles d'un moteur sans manette réelle : source et modèle dans `list`, `data` de chaque branche (poignée des vibrations, capteurs, LED, doigt, boutons, axes, joueurs), manette inconnue et nom de bouton refusé = erreurs de la commande)
 - `InputFocus` (pile de focus, appuis non transmis)
 - `registry/Identifier` (hash sans allocation)
 - `registry/EngineRegistry` (ordre des plugins, collisions, `replace`, espaces, gel, sources de ressources et leur ordre)
