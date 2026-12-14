@@ -54,13 +54,16 @@ right. Xbox One and Series pads also have a motor in each trigger ([[api:Gamepad
   running under the knock of a hit.
 - **Handles**: [[api:Gamepad#rumble]] gives a handle to stop one effect early ([[api:Gamepad#stopRumble(int)]]); 0
   means the pad cannot rumble. [[api:Gamepad#canRumble]] and [[api:Gamepad#canRumbleTriggers]] tell what a pad has.
-- **Engine time**: the durations count in the time of the engine, so a slowed or paused game slows or holds them.
+- **Real time**: the durations count in real time, so a slow motion does not stretch them; the pause of the time of
+  the game holds them (below), a freeze does not.
 - **Fade**: the last argument fades the effect out linearly over its last seconds.
 - **Silenced on its own**: the pads stop rumbling while no window of your game has the focus, when a pad leaves (its
   effects end with it), and when the engine stops. The rumble is sent again every half second with a short duration,
   so a frozen game does not leave a pad rumbling.
 
-When the game pauses, hold the effects with the manager:
+When the time of the game pauses ([The time of the game](game-time.md)), the pads stop rumbling and the effects wait,
+then play on from where they were when it resumes: nothing to do. A pause of your own, outside that clock (a
+cutscene that holds the effects), uses the manager; the pause of the time of the game never lifts it:
 
 [[example:GamepadFeedback#pause]]
 

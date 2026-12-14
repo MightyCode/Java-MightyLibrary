@@ -38,7 +38,8 @@ tree whose sounds belong to the world:
 [[example:GameClock#sounds]]
 
 When the game pauses, the sources playing under that node (or under one of its children) pause, and those, and only
-those, play on when it resumes. A sound started during the pause plays: the menu decides.
+those, play on when it resumes; a sound still waiting for its delay starts after the pause. A sound started during the
+pause plays: the menu decides.
 
 ## Hit stop
 
