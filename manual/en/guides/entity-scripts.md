@@ -63,8 +63,9 @@ On `self`:
   with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
   (at its line for a function), and an entity cannot set them either, `rawset` included;
 - **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
-  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`) when the entity
-  has a [[api:SpriteComponent]] or an [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`, `move`,
+  `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
   has left the world;
@@ -87,6 +88,43 @@ another type reaches the script as `nil`, with one warning per signal name.
 An entity removed from its world keeps its table, but the table is dead: `self:isAlive()` is `false`, and every other
 method fails with `entity removed`. A script that stored another entity in a field sees it this way, and cannot send
 it as a value. A signal sent by an entity removed before its delivery has a `nil` sender.
+
+## Declare a body
+
+A script can give its entities a body of the [arcade physics](arcade-physics.md) itself, without a line of Java:
+`components` lists the components to make, each with its fields.
+
+[[example:thief.lua]]
+
+The body is made when the entity enters its world, before `init`, at the box of the entity (the size of the map
+object), in the physics world your scene gives to the world of the entities:
+
+[[example:ThiefScripts#room]]
+
+Its fields, all optional:
+
+| Field | What it sets |
+|---|---|
+| `role` | `"actor"` (moved by the physics, the default) or `"kinematic"` (moved by the code, blocks the actors) |
+| `box` | `{x, y, width, height}`: the offset from the top left corner of the entity and the size; the entity keeps its own size |
+| `gravity` | the scale of the gravity of an actor, 1 by default |
+| `categories` | the categories of collision of the body, by name |
+| `collidesWith` | the categories that block, carry and push it, by name: `{"solid"}` by default |
+| `pushable` | the actors push it (a crate) |
+| `oneWay` | it blocks from above only |
+| `dropThrough` | it always goes through the one-way tiles |
+
+The names of the categories are those of your game ([Categories of collision](arcade-physics.md#categories-of-collision)).
+`components` can also be a function of `self.props` that returns the table, to read the properties of the map
+object: `Thief.components = function(props) return { body = { gravity = props.Gravity } } end`.
+
+`self.body:move(dx, dy)` moves an actor at once, stopped by what it collides with, and returns where the entity is
+and whether something stopped it: the thief turns back at a wall. A kinematic body moves at the next step instead.
+`setMask(name, on)` and `setCategory(name, on)` change what the body sees and is while the game runs.
+
+A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
+your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
+declare components of its own the same way, with `registry.scripting().declarable(...)`.
 
 ## Values shared by the entities of a script
 

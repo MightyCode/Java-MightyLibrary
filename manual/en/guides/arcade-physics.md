@@ -73,12 +73,36 @@ the platform then stops when the physics is paused.
 Other settings of a body:
 
 - [[api:ArcadeBody#setOneWay|setOneWay(true)]]: a solid that blocks only from above, like a one-way tile.
-- [[api:ArcadeBody#setBlocksActors|setBlocksActors(false)]]: a solid that blocks nothing, a grating or a ladder;
+- [[api:ArcadeBody#setCategories|setCategories(0)]]: a solid that blocks nothing, a grating or a ladder;
   [[api:ArcadeBody#attachTo|attachTo(solid)]] makes an actor follow it exactly (the player holding the grating), until
   [[api:ArcadeBody#detach|detach()]].
 - [[api:ArcadeBody#setRestitution|setRestitution]]: a body that bounces above a speed.
 - [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
   comes back where your code puts it.
+
+## Categories of collision
+
+Your game names its categories of collision in its plugin; `solid` and `actor` are those of the engine:
+
+[[example:ThiefScripts#plugin]]
+
+A body *is* in some categories and *sees* others, its mask. Seen from the actor that moves or is pushed: another body
+blocks it, carries it and pushes it when its mask sees one of the categories of that body. By default a kinematic
+solid is `solid`, an actor is `actor`, and an actor sees `solid`: the actors cross one another, the solids stop them.
+A player that the enemies stop sees them too:
+
+[[example:ThiefScripts#player]]
+
+The rule goes one way: the enemy, which sees only the solids, walks through the player. A ghost whose mask is 0
+goes through the walls; the tiles of the grid always block, unless
+[[api:ArcadeBody#setPassesOneWayCells|setPassesOneWayCells(true)]] lets a body through the one-way tiles.
+[[api:ArcadeBody#setPushable|setPushable(true)]] and [[api:ArcadeBody#setOneWay|setOneWay(true)]] add `solid` to the
+categories of a body. [[api:ArcadeWorld2D#collisionCategories|collisionCategories()]] turns names into bits;
+`physics bodies` shows them by name.
+
+[[api:ArcadeBody#move|move(dx, dy)]] moves an actor at once with the same rules, pushing what it pushes, and says
+whether something stopped it: a patrol given by your code. A script declares the same body in Lua
+([Entity scripts](entity-scripts.md), section *Declare a body*).
 
 ## Crushed, landed, hit
 
@@ -140,8 +164,8 @@ group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-val
 
 ## Not there yet
 
-Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, and rigid bodies
-that turn are not part of the arcade physics today.
+Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones,
+and rigid bodies that turn are not part of the arcade physics today.
 
 ## See also
 
