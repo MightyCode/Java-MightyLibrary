@@ -127,7 +127,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     protected void onAdded(Entity entity) {
         disabled = false;
         failure = null;
-        context = "Entity " + entity + ", script " + script;
+        // Entity "lever" map#3 (the type of the entity first)
+        context = entity + ", script " + script;
         failureContext = context + " (disabled)";
 
         EntityWorld world = entity.world();
