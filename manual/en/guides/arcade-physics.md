@@ -30,7 +30,9 @@ Its speed is set at each tick from the actions of the player, and the jump only 
 
 [[example:Platformer#update]]
 
-`step()` lasts the fixed tick of the engine: the same duration at each tick, so the game replays the same way. Read
+`step()` cuts the time of the game into steps of the fixed tick of the engine: one step per tick at normal speed,
+none while the game is paused, one tick out of two at half speed, always the same duration, so the game replays the
+same way (see [The time of the game](game-time.md)). Read
 the positions afterward: [[api:ArcadeBody#x|x()]] and [[api:ArcadeBody#y|y()]] in units,
 [[api:ArcadeBody#pixelX|pixelX()]] and [[api:ArcadeBody#pixelY|pixelY()]] in whole pixels, those to draw.
 
@@ -68,7 +70,7 @@ A moving platform is a *kinematic solid*: your code gives its path, and it pushe
 [[api:ArcadeBody#moveBy|moveBy]], or a speed) gives where it goes at the next step, as in the `update` above. It
 goes through the tiles: its path is yours. The actors standing on it ride it without a gap, even a stack of crates;
 those in its way are pushed. Time the path with [[api:ArcadeWorld2D#stepCount|stepCount()]] rather than the clock:
-the platform then stops when the physics is paused.
+the platform then stops when the physics does.
 
 Other settings of a body:
 
@@ -150,13 +152,14 @@ In debug mode, the command `physics` lists the worlds of the engine (call
 
 | Command | Effect |
 |---|---|
-| `physics` | the worlds: bodies, gravity, steps, pause |
+| `physics` | the worlds: bodies, gravity, steps, their clock |
 | `physics bodies` | each body: position in pixels and units, speed, contacts, what it stands on |
-| `physics pause`, `physics step 1`, `physics resume` | stops the steps, runs one step, starts again |
 | `physics draw on` | draws the boxes, the contacts, the tiles around the bodies |
 
-While `physics pause` holds the world, [[api:ArcadeWorld2D#willStep|willStep()]] is false: skip the commands of
-the player then (a press, a timer in ticks), or they are applied again at each frame of the pause.
+A world stops with its clock: `time pause`, `time step 1` and `time resume` pause the game, move it by one tick and
+start it again. While a tick grants no step (a pause, a slow motion), [[api:ArcadeWorld2D#willStep|willStep()]] is
+false: skip the commands of the player then (a press, a timer in ticks), or they are applied again at each frame of
+the pause.
 
 The drawing needs the world to give it to the debug drawings of its view, after the step:
 `world.debugDraw(debugDraw())` in the `postUpdate` of your scene. The gravity of a world is a tweakable value of its
@@ -172,4 +175,5 @@ and rigid bodies that turn are not part of the arcade physics today.
 - [Pixel-perfect display](pixel-perfect-display.md): the units and the pixel.
 - [Follow camera](follow-camera.md): a camera that follows the player.
 - [Tiled maps](tiled-maps.md): the grid read from a map, with the boxes of its partial tiles.
+- [The time of the game](game-time.md): pause, slow motion, a world with its own clock.
 - [Reference of the commands](../reference/commands.md): `physics` in full.

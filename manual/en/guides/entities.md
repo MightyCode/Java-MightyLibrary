@@ -35,7 +35,10 @@ The group takes an offset, so two maps can sit side by side. The *links* of the 
 
 ## A tick
 
-[[api:EntityWorld#update|update(seconds)]] is called once per tick by your scene, after the physics:
+[[api:EntityWorld#update()|update()]] is called once per tick by your scene, after the physics: it follows the time of
+the game, and calls nothing while the game is paused ([The time of the game](game-time.md)).
+[[api:EntityWorld#update(float)|update(seconds)]] runs a tick of your own duration whatever the clock (a test, a
+world you step yourself, as here). A tick:
 
 1. every entity and its components are updated, in their order of addition;
 2. the additions and removals asked during the pass are applied (`onAdded` for all, then `onAwake` for all): an entity
@@ -109,3 +112,5 @@ listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: 
 - [Entity scripts](entity-scripts.md): an entity written in Lua, with the same hooks and signals.
 - [Arcade physics](arcade-physics.md): the bodies they move with.
 - [Follow camera](follow-camera.md): the camera that follows the player and only wakes what it sees.
+- [The time of the game](game-time.md): `world.update()` follows a clock: nothing is called in a pause, a world can be
+  paused alone.

@@ -1,0 +1,104 @@
+# The time of the game
+
+A game pauses under its menu, stops for a few frames when a blow lands, slows down for a dramatic jump. The menu, the
+console and the debug camera must go on meanwhile. The engine gives each engine two clocks: the real time, which
+nothing stops, and the time of the game, that you pause, slow down or freeze; the worlds of entities and of physics
+follow the time of the game by themselves.
+
+## Pause
+
+The worlds need nothing: they follow the time of the game of their engine.
+
+[[example:GameClock#worlds]]
+
+The update of the scene pauses or resumes the game, and steps its worlds as always:
+
+[[example:GameClock#update]]
+
+[[api:GameTime#game()|GameTime.game()]] is the time of the game, a [[api:Clock]]:
+[[api:Clock#pause()|pause()]] and [[api:Clock#resume()|resume()]] act from the next tick, so the tick of the key press
+ends as it began. While it is paused:
+
+- [[api:EntityWorld#update()|EntityWorld.update()]] calls nothing: no `update` of an entity, no callback of a script,
+  no wait of `self:after` (its time stops too). The signals sent meanwhile wait for the next update. An entity is never
+  called with a `dt` of 0.
+- [[api:ArcadeWorld2D#step()|ArcadeWorld2D.step()]] runs no step.
+- [[api:GameTime#DeltaTime()|GameTime.DeltaTime()]] is 0, so the timers, tweenings and animations that read it stop.
+- The rumble of the gamepads stops and resumes where it was.
+
+The scene itself is never paused: it holds the menu. What must move in the pause reads the real time:
+[[api:GameTime#RealDeltaTime()|GameTime.RealDeltaTime()]] and [[api:GameTime#RealTime()|RealTime()]]. The scroll
+lists, the free camera and the console of the engine already do.
+
+## Sounds that pause with the game
+
+The music goes on under the pause menu; the footsteps and the machines of the level stop. Mark the nodes of the gain
+tree whose sounds belong to the world:
+
+[[example:GameClock#sounds]]
+
+When the game pauses, the sources playing under that node (or under one of its children) pause, and those, and only
+those, play on when it resumes. A sound started during the pause plays: the menu decides.
+
+## Hit stop
+
+A blow that lands stops the game for a few frames: the player feels it.
+
+[[example:GameClock#hit]]
+
+[[api:Clock#freeze(float)|freeze(seconds)]] counts in real seconds, whatever the scale. Two hits close together do not
+add up: the freeze that ends the latest wins. A freeze is not a pause: the sounds and the rumble go on.
+
+## Slow motion
+
+[[example:GameClock#slow]]
+
+[[api:Clock#setScale(float)|setScale]] multiplies the delta of the game: 0.5 is half speed, 2 double, 0 stopped. The
+entities get the scaled `dt`. The physics cuts the time of its clock into steps of a fixed duration: at half speed it
+steps one tick out of two, so the crates jump exactly as high as at normal speed, a little jerkily (the engine does not
+draw between two steps yet).
+
+After a long tick (a hitch, a window dragged), the game moves 4 ticks at most, the real time stays exact:
+`EngineConfig.setMaxGameDelta` changes that cap.
+
+## A world with its own clock
+
+A row of crates paused alone, an enemy slowed down by a spell: give their world a child of the time of the game.
+
+[[example:GameClock#child]]
+
+[[example:GameClock#row]]
+
+A child follows the pause, the freeze and the scale of its parent, multiplied by its own. A game can also give a world
+a clock of its own making, an [[api:IClock]] (a replay, the time of a server).
+
+## From a script
+
+The module `time` reads and drives the time of the game of the engine of the script:
+
+| Function | Effect |
+|---|---|
+| `time.now()`, `time.delta()` | the time of the game and its last delta, seconds |
+| `time.real()` | the real time, seconds |
+| `time.pause()`, `time.resume()`, `time.isPaused()` | the pause, from the next tick |
+| `time.setScale(x)`, `time.scale()` | the speed of the game |
+| `time.freeze(seconds)`, `time.isFrozen()` | a hit stop, in real seconds |
+
+The `dt` given to `update(dt)` is the delta of the clock of the world of the entity: scaled, never 0.
+
+## Debug
+
+| Command | Effect |
+|---|---|
+| `time` | the real time, the time of the game, its scale, pause and freeze |
+| `time pause`, `time resume` | pauses the game, the console and the free camera go on |
+| `time step 3` | while paused, moves the game by three ticks, then pauses again |
+| `time scale 0.5` | half speed |
+| `time freeze 0.5` | a freeze of half a second |
+| `physics` | the clock of each world: `game`, `child`, paused or not |
+
+## See also
+
+- [Entities](entities.md) and [Entity scripts](entity-scripts.md): the worlds that follow the time of the game.
+- [Arcade physics](arcade-physics.md): the fixed steps of the physics.
+- [Gamepads](gamepads.md): the rumble.

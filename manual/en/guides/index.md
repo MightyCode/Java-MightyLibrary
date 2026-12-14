@@ -15,6 +15,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   class.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
   read the boxes of a sword in the world, choose the clip with a state machine.
+- [The time of the game](game-time.md): pause the game under its menu, stop it on a hit, slow it down, pause a world
+  alone.
 - [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
 - [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
   found.
