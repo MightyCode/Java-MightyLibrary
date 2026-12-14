@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.main.internal;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
@@ -135,7 +136,20 @@ public final class EngineScriptModules {
                                 .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
                                 .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER)
                                 .returns("entities", EScriptType.ENTITIES),
-                        this::findIn);
+                        this::findIn)
+                .function("spawn", ScriptSignature.of("Creates an entity of a script at this top left corner "
+                                + "(units), in the world, the group, the layer and the depth of the calling entity "
+                                + "(layer, depth, width and height of props instead): its table at once, its fields "
+                                + "written before its init, its methods refused until it enters at the end of the "
+                                + "update").argument("script", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER).optional("props", EScriptType.TABLE)
+                                .returns("entity", EScriptType.ENTITY),
+                        call -> {
+                            world(call);
+                            EntitiesAccess.scriptSpawns().spawn(call, ScriptComponent.callingEntity(call),
+                                    call.service().symbolName(call.symbol(0)), (float) call.number(1),
+                                    (float) call.number(2), call.table(3));
+                        });
 
         registerSound(scripting);
 

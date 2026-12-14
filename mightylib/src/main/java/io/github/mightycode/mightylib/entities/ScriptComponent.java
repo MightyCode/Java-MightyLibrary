@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
@@ -60,6 +61,11 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // The calls of the game, which make the entity the calling one while they run (made at the first one)
     private GameCall gameCall;
     private final Map<IScriptFunction, GameFunction> gameFunctions = new IdentityHashMap<>();
+
+    // The modules and the methods of the engine create the entities of the scripts through EntitiesAccess
+    static {
+        EntitiesAccess.setScriptSpawns(new ScriptSpawns());
+    }
 
     private static final int LOG_NONE = 0;
     private static final int LOG_WARN = 1;

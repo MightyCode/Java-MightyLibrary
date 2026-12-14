@@ -54,7 +54,10 @@ public final class EntityGroup {
         return offsetY;
     }
 
-    /** The entities made for the group, in the order of the objects of the map, read-only (removed ones included). */
+    /**
+     * The entities made for the group, in the order of the objects of the map (removed ones included), then those its
+     * scripts created, until they leave their world; read-only.
+     */
     public List<Entity> entities() {
         return entitiesView;
     }
@@ -71,6 +74,10 @@ public final class EntityGroup {
 
     void addEntity(Entity entity) {
         entities.add(entity);
+    }
+
+    void removeEntity(Entity entity) {
+        entities.remove(entity);
     }
 
     void setRemoved() {

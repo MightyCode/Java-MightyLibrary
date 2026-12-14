@@ -86,7 +86,17 @@ public final class EngineEntityScripting {
                             }
                         })
                 .entityMethod(Entity.class, "detach", ScriptSignature.of("No longer carried"),
-                        (entity, call) -> entity.detach());
+                        (entity, call) -> entity.detach())
+                .entityMethod(Entity.class, "spawn", ScriptSignature.of("Creates an entity of a script at this "
+                                + "offset from the top left corner of this one (units), in its world, its group, its "
+                                + "layer and its depth (layer, depth, width and height of props instead): its table "
+                                + "at once, its fields written before its init, its methods refused until it enters "
+                                + "at the end of the update").argument("script", EScriptType.SYMBOL)
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
+                                .optional("props", EScriptType.TABLE).returns("entity", EScriptType.ENTITY),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().spawn(call, entity,
+                                Name(call, 0), entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
+                                call.table(3)));
 
         // Made by the glue of the entities (entity.lua): any value, or no call of Java
         scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "

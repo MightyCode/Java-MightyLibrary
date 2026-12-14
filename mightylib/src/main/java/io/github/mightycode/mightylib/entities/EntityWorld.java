@@ -252,6 +252,22 @@ public final class EntityWorld {
     }
 
     /**
+     * Adds an entity at the end of the pass, or of the next update outside of one: never at once (an entity a script
+     * creates, its table given before it enters).
+     *
+     * @throws IllegalStateException when the entity is in a world, this one included
+     */
+    void addAtEndOfPass(Entity entity) {
+        Objects.requireNonNull(entity, "entity");
+        if (entity.world() != null)
+            throw new IllegalStateException(entity + " is already in the world " + entity.world().name());
+        entity.setWorld(this);
+        entity.setPlace(Entity.PENDING_ADD);
+        entity.setOrder(nextOrder++);
+        pendingAdds.add(entity);
+    }
+
+    /**
      * Removes an entity: at once outside a pass (its {@code onRemoved} called before the return), at the end of the
      * pass during one, the entity no longer updated nor drawn meanwhile. An entity whose addition was not done yet
      * leaves without any hook.
@@ -268,6 +284,7 @@ public final class EntityWorld {
                 // A table a script made for it before it entered dies (EntityScripts.release)
                 if (entity.scripts() != null)
                     entity.scripts().release(entity);
+                leaveGroup(entity);
                 entity.setWorld(null);
                 entity.setPlace(Entity.FREE);
                 return true;
@@ -361,8 +378,19 @@ public final class EntityWorld {
         // Its table in the scripts is no longer its (a script that kept it reads "entity removed")
         if (entity.scripts() != null)
             entity.scripts().release(entity);
+        leaveGroup(entity);
         entity.setPlace(Entity.FREE);
         entity.setWorld(null);
+    }
+
+    // An entity without map id never comes back with its group (a script made it): it leaves it, so that a group
+    // whose scripts make entities all the time does not keep them
+    private static void leaveGroup(Entity entity) {
+        EntityGroup group = entity.group();
+        if (group != null && entity.id() == null) {
+            group.removeEntity(entity);
+            entity.setGroup(null);
+        }
     }
 
     private void applyAdditions() {
@@ -657,8 +685,10 @@ public final class EntityWorld {
         boolean wasPassing = passing;
         passing = true;
         try {
-            for (Entity entity : group.entities())
-                remove(entity);
+            // From the end: an entity of a script waiting to enter leaves the group at once
+            List<Entity> entities = group.entities();
+            for (int i = entities.size() - 1; i >= 0; --i)
+                remove(entities.get(i));
         } finally {
             passing = wasPassing;
         }
