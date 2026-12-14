@@ -221,8 +221,9 @@ public class LuaEntities2D extends Scene {
     public void unload() {
         super.unload();
         if (world != null) {
-            save();
+            // Cleared first: what a script writes in self.saved at its onRemoved is saved too
             world.clear();
+            save();
             world.unregister();
         }
         if (slices != null)
