@@ -165,6 +165,8 @@ Nouvelle scène `LuaReload2D` (étape 7), inscrite dans `DemoScenes`. À la main
 ## Questions restantes
 - Étape 4 (répondue) : `TweakFile` réapplique une valeur à un groupe recréé sous le même nom, mais il n'existe qu'avec un dossier de joueur en mode `DEBUG`. Donc **reprise explicite** : le nouveau groupe reprend de l'ancien chaque valeur changée (même nom, même type) avant que l'ancien soit fermé ; le fichier suit ensuite comme d'habitude.
 
+- Étapes 5-6 (répondue) : les fonctions de module Java ne prennent ni table imbriquée ni fonction, ni ne rendent de table. Donc **fonctions de module écrites en Lua** : le registre les déclare pour la doc (`scriptFunction`, type `FUNCTION`, résultat `TABLE` permis pour elles seules), une colle du moteur en donne le corps et parle à Java par appels plats ; même mécanisme pour `tweaks` et `commands`.
+
 ## Modèles recommandés
 - Discussion A, étapes 1-3 : Claude Opus 5.5, effort `high` (modèle de type durable, colle Lua délicate, ordre des rappels).
 - Discussion A, étapes 4-6 : Claude Opus 5.5, effort `high` (API publique des réglables et des commandes, cycle de vie par propriétaire).
