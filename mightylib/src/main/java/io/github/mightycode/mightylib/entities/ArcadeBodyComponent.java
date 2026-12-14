@@ -15,6 +15,10 @@ import java.util.Objects;
  * <p>
  * While the body is out of the physics world (an object picked up: {@link ArcadeWorld2D#remove}), nothing is copied:
  * the entity can be carried ({@link Entity#attachTo}).
+ * <p>
+ * By default the body is the box of the entity: its position and its size are copied. With an offset
+ * ({@link #setOffset}), the body is a box of its own at that offset from the top left corner of the entity, which keeps
+ * its size and follows the body minus the offset.
  */
 public final class ArcadeBodyComponent extends EntityComponent {
     private final ArcadeWorld2D physics;
@@ -22,6 +26,10 @@ public final class ArcadeBodyComponent extends EntityComponent {
     private ArcadeBody body;
     // In the physics world while the entity is in its world
     private boolean solid = true;
+    // The body is a box of its own at this offset from the entity (units), or the box of the entity
+    private boolean offset;
+    private float offsetX;
+    private float offsetY;
 
     /**
      * A body of this role, created at the box of the entity when it enters its world (each side at least one pixel of
@@ -44,6 +52,26 @@ public final class ArcadeBodyComponent extends EntityComponent {
         return body;
     }
 
+    /**
+     * Makes the body a box of its own at this offset from the top left corner of the entity (units): the entity
+     * keeps its size and follows the body minus the offset. Set it before the entity enters its world.
+     */
+    public ArcadeBodyComponent setOffset(float offsetX, float offsetY) {
+        offset = true;
+        this.offsetX = offsetX;
+        this.offsetY = offsetY;
+        return this;
+    }
+
+    /** The offset of the body from the entity, units; 0 for a body that is the box of the entity. */
+    public float offsetX() {
+        return offsetX;
+    }
+
+    public float offsetY() {
+        return offsetY;
+    }
+
     /** The physics world of the body. */
     public ArcadeWorld2D physics() {
         return physics;
@@ -52,9 +80,11 @@ public final class ArcadeBodyComponent extends EntityComponent {
     @Override
     protected void onAdded(Entity entity) {
         if (body == null) {
+            float x = entity.x() + offsetX;
+            float y = entity.y() + offsetY;
             body = role == EArcadeRole.ACTOR
-                    ? physics.createActor(entity.x(), entity.y(), entity.width(), entity.height())
-                    : physics.createKinematic(entity.x(), entity.y(), entity.width(), entity.height());
+                    ? physics.createActor(x, y, entity.width(), entity.height())
+                    : physics.createKinematic(x, y, entity.width(), entity.height());
         } else if (!body.isInWorld() && solid) {
             physics.add(body);
         }
@@ -80,7 +110,7 @@ public final class ArcadeBodyComponent extends EntityComponent {
         if (body == null || entity() == null || entity().world() == null)
             return this;
         if (solid && !body.isInWorld()) {
-            body.setPosition(entity().x(), entity().y());
+            body.setPosition(entity().x() + offsetX, entity().y() + offsetY);
             physics.add(body);
         } else if (!solid && body.isInWorld()) {
             physics.remove(body);
@@ -93,8 +123,17 @@ public final class ArcadeBodyComponent extends EntityComponent {
         return solid;
     }
 
+    /** Copies the place of the body into the entity now (after a move of the body between two updates). */
+    public void follow() {
+        if (body != null && body.isInWorld() && entity() != null)
+            copyBox();
+    }
+
     private void copyBox() {
-        entity().setBox(body.x(), body.y(), body.width(), body.height());
+        if (offset)
+            entity().setPosition(body.x() - offsetX, body.y() - offsetY);
+        else
+            entity().setBox(body.x(), body.y(), body.width(), body.height());
     }
 
     @Override

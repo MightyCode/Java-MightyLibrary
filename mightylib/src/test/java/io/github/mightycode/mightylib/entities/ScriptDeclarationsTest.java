@@ -1,40 +1,20 @@
 package io.github.mightycode.mightylib.entities;
 
-import io.github.mightycode.mightylib.TestFiles;
-import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
-import io.github.mightycode.mightylib.main.MainThreadTestAccess;
-import io.github.mightycode.mightylib.registry.EngineRegistry;
-import io.github.mightycode.mightylib.registry.IPlugin;
-import io.github.mightycode.mightylib.registry.Identifier;
-import io.github.mightycode.mightylib.registry.Registrations;
-import io.github.mightycode.mightylib.resources.ResourceReaders;
-import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
-import io.github.mightycode.mightylib.resources.script.ScriptDataLoader;
-import io.github.mightycode.mightylib.resources.source.FolderSource;
-import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
-import io.github.mightycode.mightylib.scripting.HostModule;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
-import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
-import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
-import io.github.mightycode.mightylib.utils.ILogListener;
-import io.github.mightycode.mightylib.utils.LogEntry;
-import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
 import java.util.List;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,8 +25,6 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 @ExtendWith(BareEngineExtension.class)
 class ScriptDeclarationsTest {
-    private static final long TIMEOUT_MILLISECONDS = 10_000;
-
     // The component of the test a script declares as "marker", seen as the sub-object marker
     static final class Marker extends EntityComponent {
         final DeclaredFields fields;
@@ -58,34 +36,12 @@ class ScriptDeclarationsTest {
 
     static final class Other extends EntityComponent {}
 
-    private final List<LogEntry> logs = new CopyOnWriteArrayList<>();
-    private final ILogListener listener = logs::add;
-    private LuaScriptService service;
-    private EntityScripts scripts;
-    private Resources resources;
+    private ScriptedWorldFixture fixture;
     private EntityWorld world;
-
-    private static IPlugin plugin(String namespace, java.util.function.Consumer<EngineRegistry> register) {
-        return new IPlugin() {
-            @Override
-            public String namespace() {
-                return namespace;
-            }
-
-            @Override
-            public void register(EngineRegistry registry) {
-                register.accept(registry);
-            }
-        };
-    }
 
     @BeforeEach
     void setUp() throws InterruptedException {
-        Logger.AddListener(listener);
-        MainThreadTestAccess.setCurrentAsMain();
-        IPlugin engine = plugin(Identifier.ENGINE_NAMESPACE,
-                registry -> EngineEntityScripting.Register(registry.scripting()));
-        IPlugin test = plugin("test", registry -> registry.scripting()
+        fixture = new ScriptedWorldFixture("declared", registry -> registry.scripting()
                 .declarable("marker", ScriptFields.of("A marker of the test")
                                 .field("count", EScriptFieldType.INTEGER, "A count")
                                 .field("scale", EScriptFieldType.NUMBER, "A scale")
@@ -108,47 +64,20 @@ class ScriptDeclarationsTest {
                 .component(Marker.class, "marker")
                 .function("count", ScriptSignature.of("The count").returns("count", EScriptType.INTEGER),
                         (marker, call) -> call.result(marker.fields.integer("count", -1))));
-        Registrations registrations = EngineRegistry.Collect(engine, List.of(test));
-        service = ScriptTestAccess.open(registrations.scriptModules().toArray(new HostModule[0]));
-        scripts = new EntityScripts(service, EntityScriptsTest.Glue(), registrations.entityScripting());
-        resources = new Resources(new Resources.AllResourcesMethod(), 1, ResourceSources.builder()
-                .add(ResourceSources.GAME_OWNER, new FolderSource(TestFiles.path("declared"))).build(),
-                List.of(new ScriptDataLoader(() -> service)), ResourceReaders.of(List.of()));
-        resources.init();
-        resources.load();
-        long end = System.currentTimeMillis() + TIMEOUT_MILLISECONDS;
-        while (!resources.finishedCurrentLoading()) {
-            if (System.currentTimeMillis() > end)
-                fail("Scripts still loading after " + TIMEOUT_MILLISECONDS + " ms");
-            resources.process(2);
-            MainThreadTestAccess.processAll();
-            Thread.sleep(1);
-        }
-        MainThreadTestAccess.processAll();
-        world = new EntityWorld();
-        world.setScriptSource(new ScriptSource(resources, scripts));
+        world = fixture.world;
     }
 
     @AfterEach
     void tearDown() {
-        world.clear();
-        resources.unload();
-        service.terminate();
-        Logger.RemoveListener(listener);
+        fixture.close();
     }
 
     private List<String> messages(ELogLevel level) {
-        return logs.stream().filter(entry -> entry.level() == level).map(LogEntry::message)
-                .collect(Collectors.toList());
+        return fixture.messages(level);
     }
 
     private Entity scripted(String script, MapProperties properties, EntityComponent... components) {
-        Entity entity = new Entity(script).setBox(0, 0, 8, 8);
-        for (EntityComponent component : components)
-            entity.add(component);
-        entity.add(new ScriptComponent("declare/" + script, properties));
-        world.add(entity);
-        return entity;
+        return fixture.scripted("declare/" + script, 0, 0, 8, 8, properties, components);
     }
 
     private Entity scripted(String script, EntityComponent... components) {
@@ -157,13 +86,9 @@ class ScriptDeclarationsTest {
 
     // The script of the entity is disabled with a failure that starts so
     private void assertRefused(Entity entity, String failure) {
-        ScriptComponent script = entity.component(ScriptComponent.class);
-        assertTrue(script.isDisabled(), "disabled");
-        assertTrue(script.failure().startsWith(failure), script.failure());
+        fixture.assertDisabled(entity, failure);
         assertNull(entity.component(Marker.class), "no component added");
         assertNull(entity.component(Other.class), "no component added");
-        assertTrue(messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains(failure)),
-                messages(ELogLevel.ERROR).toString());
     }
 
     @Test
@@ -209,7 +134,7 @@ class ScriptDeclarationsTest {
     @Test
     void keysFieldsAndValuesRefusedAtTheLineOfComponents() {
         assertRefused(scripted("unknownkey"), "scripts/declare/unknownkey.lua:2: components.markr: no component of "
-                + "this name can be declared (declarable: marker, other)");
+                + "this name can be declared (declarable: body, marker, other)");
         assertRefused(scripted("unknownfield"), "scripts/declare/unknownfield.lua:3: components.marker.cuont: "
                 + "unknown field (fields: count, scale, on, label, tags, box)");
         assertRefused(scripted("wrongtype"), "scripts/declare/wrongtype.lua:2: components.marker.count: an integer "

@@ -521,6 +521,7 @@ public final class ArcadeWorld2D {
                     .put("mask", new JSONArray(collisionCategories.names(body.mask)))
                     .put("pushable", body.pushable)
                     .put("oneWay", body.oneWay)
+                    .put("passesOneWayCells", body.passesOneWayCells)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
                     .put("restitution", body.restitution)

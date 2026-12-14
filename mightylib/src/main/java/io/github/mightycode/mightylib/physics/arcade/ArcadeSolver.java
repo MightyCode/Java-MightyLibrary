@@ -244,6 +244,40 @@ final class ArcadeSolver {
         }
     }
 
+    // A move of an actor asked by the game between the steps (ArcadeBody.move): x then y, pixel by pixel with the
+    // rules of a step (pushes, riders); its velocity stays, no hit event. Returns whether an axis was blocked.
+    boolean move(ArcadeBody body, float dx, float dy) {
+        grid = world.grid();
+        pixelsPerUnit = world.pixelsPerUnit();
+        syncHash();
+        body.remainderX += dx * pixelsPerUnit;
+        int moveX = Math.round(body.remainderX);
+        body.remainderX -= moveX;
+        boolean blocked = false;
+        if (moveNow(body, X, moveX)) {
+            body.remainderX = 0;
+            blocked = true;
+        }
+        body.remainderY += dy * pixelsPerUnit;
+        int moveY = Math.round(body.remainderY);
+        body.remainderY -= moveY;
+        if (moveNow(body, Y, moveY)) {
+            body.remainderY = 0;
+            blocked = true;
+        }
+        return blocked;
+    }
+
+    private boolean moveNow(ArcadeBody body, int axis, int pixels) {
+        int sign = Integer.signum(pixels);
+        for (int left = pixels; left != 0; left -= sign) {
+            ++moveMark;
+            if (!movePixel(body, axis, sign))
+                return true;
+        }
+        return false;
+    }
+
     // Moves the actor pixel by pixel; returns whether it was blocked (hit, speed of the axis stopped or bounced)
     private boolean moveActor(ArcadeBody body, int axis, int pixels) {
         int sign = Integer.signum(pixels);
@@ -675,7 +709,8 @@ final class ArcadeSolver {
         int local = Math.floorMod(entered, size);
         int firstColumn = Math.floorDiv(body.x - cells.originX(), size);
         int lastColumn = Math.floorDiv(body.x + body.width - 1 - cells.originX(), size);
-        boolean oneWayBlocks = sign > 0 && !(body.dropGrid && body.y + body.height == body.dropLine);
+        boolean oneWayBlocks = sign > 0 && !body.passesOneWayCells
+                && !(body.dropGrid && body.y + body.height == body.dropLine);
         for (int column = firstColumn; column <= lastColumn; ++column) {
             EArcadeCell kind = cells.cell(column, row);
             if ((kind == EArcadeCell.SOLID || (oneWayBlocks && kind == EArcadeCell.ONE_WAY))

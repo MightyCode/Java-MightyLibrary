@@ -1,17 +1,26 @@
 package io.github.mightycode.mightylib.entities.internal;
 
 import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
+import io.github.mightycode.mightylib.entities.DeclaredFields;
 import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
+import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
 import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+
+import java.util.List;
 
 /**
  * What the engine declares for the scripts of the entities (its plugin), as a game would: the methods of every
@@ -147,7 +156,153 @@ public final class EngineEntityScripting {
                 .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
                                 + "longer follows it) or back at the place of the entity")
                                 .argument("solid", EScriptType.BOOLEAN),
-                        (body, call) -> body.setSolid(call.bool(0)));
+                        (body, call) -> body.setSolid(call.bool(0)))
+                .function("move", ScriptSignature.of("Moves now an actor, units, stopped by what it collides with "
+                                + "(a kinematic solid moves at the next step, never blocked): the place of the entity "
+                                + "after it, and whether something stopped it")
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
+                                .returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER)
+                                .returns("blocked", EScriptType.BOOLEAN),
+                        EngineEntityScripting::Move)
+                .function("setCategory", ScriptSignature.of("Puts the body in a category of collision, or takes it "
+                                + "out").argument("name", EScriptType.SYMBOL).argument("active", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            int bit = Bit(arcade, call, "setCategory");
+                            arcade.setCategories(call.bool(1) ? arcade.categories() | bit : arcade.categories() & ~bit);
+                        })
+                .function("setMask", ScriptSignature.of("Whether the body collides with a category (blocked, carried "
+                                + "and pushed by it)").argument("name", EScriptType.SYMBOL)
+                                .argument("active", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            int bit = Bit(arcade, call, "setMask");
+                            arcade.setMask(call.bool(1) ? arcade.mask() | bit : arcade.mask() & ~bit);
+                        })
+                .function("inCategory", ScriptSignature.of("Whether the body is in a category of collision")
+                                .argument("name", EScriptType.SYMBOL).returns("in", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((arcade.categories() & Bit(arcade, call, "inCategory")) != 0);
+                        })
+                .function("collidesWith", ScriptSignature.of("Whether the body collides with a category")
+                                .argument("name", EScriptType.SYMBOL).returns("collides", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((arcade.mask() & Bit(arcade, call, "collidesWith")) != 0);
+                        });
+
+        scripting.declarable("body", ScriptFields.of("A body of the arcade physics in the physics world of the scene: "
+                                + "the entity follows it")
+                        .field("role", EScriptFieldType.STRING, "actor (moved by the physics, the default) or "
+                                + "kinematic (moved by the code, blocks the actors)")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("gravity", EScriptFieldType.NUMBER, "The scale of the gravity of an actor, 1 by default")
+                        .field("categories", EScriptFieldType.STRINGS, "The categories of collision of the body: "
+                                + "{\"actor\"} for an actor, {\"solid\"} for a kinematic solid by default")
+                        .field("collidesWith", EScriptFieldType.STRINGS, "The categories that block, carry and push "
+                                + "the body: {\"solid\"} by default")
+                        .field("pushable", EScriptFieldType.BOOLEAN, "The actors push it (a crate); adds solid to its "
+                                + "categories unless categories is written")
+                        .field("oneWay", EScriptFieldType.BOOLEAN, "Blocks from above only; adds solid to its "
+                                + "categories unless categories is written")
+                        .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
+                                + "the map"),
+                EngineEntityScripting::ReadBody);
+    }
+
+    // The body a script declares (components.body): created at once, kept out of the physics world until the
+    // component enters the entity (a declaration refused later leaves nothing in the physics)
+    private static EntityComponent ReadBody(Entity entity, DeclaredFields fields) {
+        EntityWorld world = entity.world();
+        ArcadeWorld2D physics = world == null ? null : world.physics();
+        if (physics == null)
+            throw new ScriptException("no physics world: the scene gives one to the world of the entities "
+                    + "(EntityWorld.setPhysics)");
+        String roleName = fields.string("role", "actor");
+        EArcadeRole role;
+        if ("actor".equals(roleName))
+            role = EArcadeRole.ACTOR;
+        else if ("kinematic".equals(roleName))
+            role = EArcadeRole.KINEMATIC;
+        else
+            throw new ScriptException("role: actor or kinematic, not '" + roleName + "'");
+
+        double[] box = fields.numbers("box");
+        if (box != null && box.length != 4)
+            throw new ScriptException("box: 4 numbers {x, y, width, height}, got " + box.length);
+        float x = box == null ? 0 : (float) box[0];
+        float y = box == null ? 0 : (float) box[1];
+        float width = box == null ? entity.width() : (float) box[2];
+        float height = box == null ? entity.height() : (float) box[3];
+
+        ArcadeBody body;
+        try {
+            body = role == EArcadeRole.ACTOR
+                    ? physics.createActor(entity.x() + x, entity.y() + y, width, height)
+                    : physics.createKinematic(entity.x() + x, entity.y() + y, width, height);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("box: " + e.getMessage());
+        }
+        physics.remove(body);
+
+        if (fields.has("gravity"))
+            body.setGravityScale((float) fields.number("gravity", 1));
+        body.setPushable(fields.bool("pushable", false))
+                .setOneWay(fields.bool("oneWay", false))
+                .setPassesOneWayCells(fields.bool("dropThrough", false));
+        CollisionCategories categories = physics.collisionCategories();
+        if (fields.has("categories"))
+            body.setCategories(Mask(categories, fields.strings("categories"), "categories"));
+        if (fields.has("collidesWith"))
+            body.setMask(Mask(categories, fields.strings("collidesWith"), "collidesWith"));
+
+        ArcadeBodyComponent component = new ArcadeBodyComponent(body);
+        if (box != null)
+            component.setOffset(x, y);
+        return component;
+    }
+
+    private static int Mask(CollisionCategories categories, List<String> names, String field) {
+        int mask = 0;
+        for (String name : names) {
+            if (!categories.has(name))
+                throw new ScriptException(field + ": unknown collision category '" + name + "' (categories: "
+                        + String.join(", ", categories.names()) + ")");
+            mask |= categories.bit(name);
+        }
+        return mask;
+    }
+
+    // body:move: an actor now, a kinematic solid at the next step; the entity follows the body at once
+    private static void Move(ArcadeBodyComponent body, IHostCall call) {
+        ArcadeBody arcade = Body(body);
+        float dx = (float) call.number(0);
+        float dy = (float) call.number(1);
+        boolean blocked = false;
+        if (arcade.role() == EArcadeRole.KINEMATIC) {
+            arcade.moveBy(dx, dy);
+        } else {
+            if (!arcade.isInWorld())
+                throw new ScriptException("body:move: the body is out of the physics world (setSolid(false))");
+            blocked = arcade.move(dx, dy);
+            body.follow();
+        }
+        Entity entity = body.entity();
+        call.result((double) entity.x());
+        call.result((double) entity.y());
+        call.result(blocked);
+    }
+
+    // The bit of the category named by the first argument, or an error of the script that lists them
+    private static int Bit(ArcadeBody body, IHostCall call, String function) {
+        CollisionCategories categories = body.world().collisionCategories();
+        String name = call.service().symbolName(call.symbol(0));
+        if (!categories.has(name))
+            throw new ScriptException("body:" + function + ": unknown collision category '" + name
+                    + "' (categories: " + String.join(", ", categories.names()) + ")");
+        return categories.bit(name);
     }
 
     private static ArcadeBody Body(ArcadeBodyComponent component) {

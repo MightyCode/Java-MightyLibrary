@@ -52,6 +52,7 @@ public final class ArcadeBody {
     boolean pushable;
     boolean incompressible;
     boolean oneWay;
+    boolean passesOneWayCells;
 
     // Kinematic: displacement asked by moveBy or moveTo for the next step, in physics pixels
     float pendingX;
@@ -234,6 +235,25 @@ public final class ArcadeBody {
         return this;
     }
 
+    /**
+     * Actor: moves now by this displacement, in units, x then y, pixel by pixel as in a step: what its mask sees
+     * stops it, the pushable bodies in front are pushed, its riders carried, the cells of the grid block. Its velocity
+     * stays and no hit is reported; its contacts are those of the last step until the next one. For the moves the
+     * code gives (a patrol) rather than a velocity.
+     *
+     * @return whether something stopped it on an axis
+     * @throws IllegalStateException for a kinematic solid ({@link #moveBy}), or a body out of its world
+     */
+    public boolean move(float dx, float dy) {
+        if (role != EArcadeRole.ACTOR)
+            throw new IllegalStateException("move moves an actor, not a kinematic solid (moveBy): " + this);
+        if (!inWorld)
+            throw new IllegalStateException("move of a body out of its world: " + this);
+        if (!Float.isFinite(dx) || !Float.isFinite(dy))
+            throw new IllegalArgumentException("Move not finite: " + dx + ", " + dy);
+        return world.solver().move(this, dx, dy);
+    }
+
     private void requireKinematic(String method) {
         if (role != EArcadeRole.KINEMATIC)
             throw new IllegalStateException(method + " moves a kinematic solid, not an actor: " + this);
@@ -396,6 +416,19 @@ public final class ArcadeBody {
         this.oneWay = oneWay;
         if (oneWay)
             categories |= CollisionCategories.SOLID_BIT;
+        return this;
+    }
+
+    /**
+     * Whether the body always goes through the one-way cells of the grid (a ghost, an enemy that ignores the
+     * platforms), as if it dropped through them at each step. False by default.
+     */
+    public boolean passesOneWayCells() {
+        return passesOneWayCells;
+    }
+
+    public ArcadeBody setPassesOneWayCells(boolean passes) {
+        this.passesOneWayCells = passes;
         return this;
     }
 
