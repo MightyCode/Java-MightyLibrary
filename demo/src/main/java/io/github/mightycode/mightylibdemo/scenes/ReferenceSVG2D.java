@@ -13,8 +13,8 @@ import java.util.List;
 /**
  * Reference scene of the image tests (ReferenceImagesGLTest): the SVG files of the demo drawn by SVGRenderer. The coin
  * at three sizes, hearts tinted by their currentColor, buttons faded, a turned gear, mirrored and stretched files, a
- * dashed outline whose cross keeps its width in pixels. Still: no help text, no animation. Do not change it without
- * generating its references again (tools/references.py --update).
+ * dashed outline whose cross keeps its width in pixels, a row of linear and radial gradients. Still: no help text, no
+ * animation. Do not change it without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
@@ -48,6 +48,7 @@ public class ReferenceSVG2D extends Scene {
         file("outline", 140, 240).setSize(200, 110);
         file("outline", 360, 240).setSize(120, 72).setAntialiasing(false);
         file("button", 500, 250).setSize(120, 40).setRotationZ(-0.4f);
+        file("gradients", 492, 306).setSize(140, 42);
 
         files.forEach(SVGRenderer::prepare);
     }
