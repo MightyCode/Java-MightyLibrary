@@ -80,7 +80,7 @@ public final class OpenALSoundService implements ISoundService {
     // The sounds are data of this Resources
     private final Resources resources;
     // The sounds played once: their voices, made at the first one
-    private int oneShotVoices = OneShotPool.DEFAULT_VOICES;
+    private int oneShotVoices = DEFAULT_ONE_SHOT_VOICES;
     private OneShotPool oneShots;
     private int[] voiceSources;
 

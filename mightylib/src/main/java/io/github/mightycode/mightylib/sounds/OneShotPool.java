@@ -9,9 +9,6 @@ import io.github.mightycode.mightylib.utils.Logger;
  * themselves are behind IVoices (OpenAL), so that the logic is tested without a device. Main thread of the engine.
  */
 final class OneShotPool {
-    /** The default number of voices. */
-    static final int DEFAULT_VOICES = 16;
-
     // The sources of the voices, by index
     interface IVoices {
         void play(int voice, int buffer, float gain);

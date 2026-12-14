@@ -13,6 +13,9 @@ import java.util.List;
  * the device.
  */
 public interface ISoundService extends IEngineService, ISoundBuffers {
+    /** The voices of the sounds played once and forgotten, unless the configuration of the engine gives others. */
+    int DEFAULT_ONE_SHOT_VOICES = 16;
+
     /**
      * A source playing the sound of the info, once its delay ended (ISoundSource.isReady). Not owned: deleted when it
      * stops; owned: deleted once released.
@@ -21,9 +24,9 @@ public interface ISoundService extends IEngineService, ISoundBuffers {
 
     /**
      * Plays a sound once and forgets it: no source to keep, nothing allocated; a voice of a pool made once
-     * ({@link io.github.mightycode.mightylib.main.EngineConfig#setOneShotSoundVoices}, 16 by default), given back
-     * when the sound ends; every voice busy, the oldest sound is cut. Not positional. A sound not loaded is not played
-     * (a DEBUG line). Main thread.
+     * ({@link io.github.mightycode.mightylib.main.EngineConfig#setOneShotSoundVoices},
+     * {@link #DEFAULT_ONE_SHOT_VOICES} by default), given back when the sound ends; every voice busy, the oldest sound
+     * is cut. Not positional. A sound not loaded is not played (a DEBUG line). Main thread.
      *
      * @param gainNode the node of the gain tree whose gain multiplies the volume, {@code null} for none
      * @param volume   from 0 to 1

@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.resources.texture.ETextureUpload;
 import io.github.mightycode.mightylib.scenes.DefaultLoadingScene;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
+import io.github.mightycode.mightylib.sounds.ISoundService;
 import org.joml.Vector2i;
 
 import java.util.ArrayList;
@@ -60,7 +61,7 @@ public final class EngineConfig {
 
     // Null: no gain tree, every sound keeps a gain of 1
     private String gainTreePath;
-    private int oneShotSoundVoices = 16;
+    private int oneShotSoundVoices = ISoundService.DEFAULT_ONE_SHOT_VOICES;
 
     private EEngineMode mode = EEngineMode.RELEASE;
     private boolean strictResources;
@@ -215,7 +216,8 @@ public final class EngineConfig {
 
     /**
      * The voices of the sounds played once and forgotten ({@code ISoundService.playOnce}, {@code sound.play} of the
-     * scripts): as many play together, the oldest is cut beyond. 16 by default.
+     * scripts): as many play together, the oldest is cut beyond. {@code ISoundService.DEFAULT_ONE_SHOT_VOICES} by
+     * default.
      */
     public EngineConfig setOneShotSoundVoices(int voices) {
         if (voices < 1)
@@ -606,6 +608,7 @@ public final class EngineConfig {
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
     public String getGainTreePath() { return gainTreePath; }
 
+    /** The voices of the sounds played once and forgotten ({@link #setOneShotSoundVoices}). */
     public int getOneShotSoundVoices() { return oneShotSoundVoices; }
     public EEngineMode getMode() { return mode; }
 
