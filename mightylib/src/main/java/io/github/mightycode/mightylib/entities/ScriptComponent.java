@@ -660,52 +660,62 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     // A call of the game: the entity is the calling one while the function runs
 
     private final class GameCall implements IScriptCall {
+        // Null when the script no longer defines the function: the call fails with this message
         private IScriptCall inner;
+        private String missing;
 
-        GameCall begin(IScriptCall call) {
+        GameCall begin(IScriptCall call, String missing) {
             inner = call;
+            this.missing = missing;
             return this;
         }
 
         @Override
         public IScriptCall arg(double value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(long value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(boolean value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall arg(String value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall argSymbol(int symbol) {
-            inner.argSymbol(symbol);
+            if (inner != null)
+                inner.argSymbol(symbol);
             return this;
         }
 
         @Override
         public IScriptCall arg(IScriptRef value) {
-            inner.arg(value);
+            if (inner != null)
+                inner.arg(value);
             return this;
         }
 
         @Override
         public IScriptCall argNone() {
-            inner.argNone();
+            if (inner != null)
+                inner.argNone();
             return this;
         }
 
@@ -718,6 +728,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         public boolean invoke(int results) {
             scripts.enter(entity());
             try {
+                if (inner == null) {
+                    Logger.Error(Logger.CATEGORY_SCRIPTS, missing);
+                    return false;
+                }
                 return inner.invoke(results);
             } finally {
                 scripts.leave();
@@ -726,32 +740,32 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public boolean isNone(int index) {
-            return inner.isNone(index);
+            return inner == null ? true : inner.isNone(index);
         }
 
         @Override
         public double number(int index) {
-            return inner.number(index);
+            return inner == null ? 0 : inner.number(index);
         }
 
         @Override
         public long integer(int index) {
-            return inner.integer(index);
+            return inner == null ? 0 : inner.integer(index);
         }
 
         @Override
         public boolean bool(int index) {
-            return inner.bool(index);
+            return inner == null ? false : inner.bool(index);
         }
 
         @Override
         public String string(int index) {
-            return inner.string(index);
+            return inner == null ? null : inner.string(index);
         }
 
         @Override
         public IScriptRef ref(int index) {
-            return inner.ref(index);
+            return inner == null ? null : inner.ref(index);
         }
     }
 
@@ -763,28 +777,34 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
             this.name = name;
         }
 
-        // The function of the current version of the script
+        // The function of the current version of the script, null when it no longer defines it (reloaded)
         private IScriptFunction inner() {
             newestVersion();
-            IScriptFunction inner = type.function(name);
-            if (inner == null)
-                throw new IllegalStateException(context + ": the script no longer defines the function '" + name
-                        + "' (reloaded)");
-            return inner;
+            return type.function(name);
+        }
+
+        private String missing() {
+            return context + ": the script no longer defines the function '" + name + "' (reloaded)";
         }
 
         @Override
         public IScriptCall call() {
             if (gameCall == null)
                 gameCall = new GameCall();
-            return gameCall.begin(inner().call());
+            IScriptFunction inner = inner();
+            return inner == null ? gameCall.begin(null, missing()) : gameCall.begin(inner.call(), null);
         }
 
         @Override
         public boolean invoke() {
+            IScriptFunction inner = inner();
+            if (inner == null) {
+                Logger.Error(Logger.CATEGORY_SCRIPTS, missing());
+                return false;
+            }
             scripts.enter(entity());
             try {
-                return inner().invoke();
+                return inner.invoke();
             } finally {
                 scripts.leave();
             }
@@ -804,7 +824,8 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
 
         @Override
         public IScriptFunction function(String name) {
-            return inner().function(name);
+            IScriptFunction inner = inner();
+            return inner == null ? null : inner.function(name);
         }
     }
 

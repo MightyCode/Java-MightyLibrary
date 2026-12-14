@@ -171,6 +171,22 @@ class ScriptReloadTest {
     }
 
     @Test
+    void aFunctionGoneAfterTheReloadFailsWithAnError() throws Exception {
+        Entity mover = start();
+        ScriptComponent script = mover.component(ScriptComponent.class);
+        IScriptFunction old = script.function("old");
+
+        reload(SECOND);
+
+        assertTrue(old.isReleased());
+        assertFalse(old.call().arg(script.self()).invoke());
+        assertFalse(old.invoke());
+        assertTrue(fixture.messages(ELogLevel.ERROR).stream().anyMatch(line -> line.contains("'old'")),
+                fixture.errors());
+        assertFalse(script.isDisabled(), "the script keeps running");
+    }
+
+    @Test
     void aWaitArmedBeforeTheReloadRunsTheNewCode() throws Exception {
         Entity mover = start();
         IScriptCall wait = fixture.call(mover, "wait");
