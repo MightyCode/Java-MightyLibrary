@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylibdemo.scenes.combat;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.test.MightyEngineTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
@@ -95,7 +97,7 @@ class CombatLevelTest {
     }
 
     @Test
-    void aStrikeHitsOncePerActivationAndKnocksBack(TestEngine engine) {
+    void aStrikeKnocksTheEnemyBackAndMakesItInvincible(TestEngine engine) {
         // Stepped until the first strike on the enemy, then one step at a time
         List<Float> velocities = new ArrayList<>();
         int end = level.script().phaseEnd("enemy");
@@ -106,10 +108,8 @@ class CombatLevelTest {
                 int taken = level.enemyStats()[0];
                 if (taken != before) {
                     before = taken;
-                    velocities.add(level.enemy().component(
-                            io.github.mightycode.mightylib.entities.ArcadeBodyComponent.class).body().velocityX());
-                    assertTrue(level.enemy().component(io.github.mightycode.mightylib.entities.combat.Hurtbox.class)
-                            .isInvincible());
+                    velocities.add(level.enemy().component(ArcadeBodyComponent.class).body().velocityX());
+                    assertTrue(level.enemy().component(Hurtbox.class).isInvincible());
                 }
             }
         });
