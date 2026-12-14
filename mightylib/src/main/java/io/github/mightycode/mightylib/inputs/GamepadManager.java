@@ -9,13 +9,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Queue;
 
-import static org.lwjgl.glfw.GLFW.GLFW_JOYSTICK_LAST;
-
 /**
  * All the gamepads, shared by every context (gamepads don't belong to a window).
  *
- * <p>Slots : one per GLFW joystick id (0 to GLFW_JOYSTICK_LAST), then the virtual gamepads (commands, tests,
- * several players with a single real gamepad).
+ * <p>Slots : the real gamepads (0 to REAL_SLOTS - 1), then the virtual gamepads (commands, tests, several players
+ * with a single real gamepad).
  * Players : a connected mapped gamepad takes the lowest free player (auto assignment, can be disabled for a
  * "press a button to join" screen, then assignPlayer). A gamepad that reconnects takes back its player if it
  * is still free. A disconnected gamepad keeps its last player in getPlayer() but frees the player slot.
@@ -33,7 +31,8 @@ public final class GamepadManager {
      * highest source that has it: not merged, the SDL format is already a whole base). The engine provides one.
      */
     public static final String MAPPINGS_FILE = EngineResources.GAMEPAD_MAPPINGS;
-    public static final int REAL_SLOTS = GLFW_JOYSTICK_LAST + 1;
+    /** Slots of the real gamepads (ids 0 to REAL_SLOTS - 1); the virtual ones come after. */
+    public static final int REAL_SLOTS = 16;
     public static final int VIRTUAL_SLOTS = 8;
 
     private static class ConnectionEvent {
@@ -288,7 +287,7 @@ public final class GamepadManager {
         return false;
     }
 
-    // Add SDL_GameControllerDB mappings (lines of gamecontrollerdb.txt), for gamepads unknown to GLFW
+    // Add SDL_GameControllerDB mappings (lines of gamecontrollerdb.txt), for gamepads unknown to the source
     public boolean addMappings(String mappings) {
         boolean added = source.addMappings(mappings);
         if (!added)

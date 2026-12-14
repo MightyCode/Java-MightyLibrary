@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.lwjgl.glfw.GLFW.*;
 
 // Axes bound to a gamepad (the mouse and the keyboard need a window ; perSecond needs the game time)
 class AxisTest {
@@ -38,22 +37,22 @@ class AxisTest {
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
         inputManager.init(new ActionInput[0], new AxisInput[]{
-                new AxisInput(STICK, new AxisGamepad(GLFW_GAMEPAD_AXIS_RIGHT_X)),
-                new AxisInput(CURVED, new AxisGamepad(GLFW_GAMEPAD_AXIS_RIGHT_X).curve(2).scale(10)),
-                new AxisInput(INVERTED, new AxisGamepad(GLFW_GAMEPAD_AXIS_RIGHT_X).scale(-1)),
+                new AxisInput(STICK, new AxisGamepad(Gamepad.AXIS_RIGHT_X)),
+                new AxisInput(CURVED, new AxisGamepad(Gamepad.AXIS_RIGHT_X).curve(2).scale(10)),
+                new AxisInput(INVERTED, new AxisGamepad(Gamepad.AXIS_RIGHT_X).scale(-1)),
                 new AxisInput(BUTTONS, new AxisButtons(
-                        new InputGamepadButton(GLFW_GAMEPAD_BUTTON_DPAD_LEFT),
-                        new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.POSITIVE))),
+                        new InputGamepadButton(Gamepad.BUTTON_DPAD_LEFT),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE))),
                 new AxisInput(SUM, new AxisSum(
-                        new AxisGamepad(GLFW_GAMEPAD_AXIS_RIGHT_X),
-                        new AxisGamepad(GLFW_GAMEPAD_AXIS_LEFT_X)).scale(2)),
+                        new AxisGamepad(Gamepad.AXIS_RIGHT_X),
+                        new AxisGamepad(Gamepad.AXIS_LEFT_X)).scale(2)),
         });
     }
 
     // Raw values, 0.2 dead zone : 0.6 gives 0.5, -0.6 gives -0.5
     private void axes(float rightX, float leftX) {
-        source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_X] = rightX;
-        source.axes.get(0)[GLFW_GAMEPAD_AXIS_LEFT_X] = leftX;
+        source.axes.get(0)[Gamepad.AXIS_RIGHT_X] = rightX;
+        source.axes.get(0)[Gamepad.AXIS_LEFT_X] = leftX;
         gamepads.updateInputs();
     }
 
@@ -77,7 +76,7 @@ class AxisTest {
         axes(0, 0.6f);
         assertEquals(0.5f, inputManager.getAxis(BUTTONS), 1e-6, "Positive : the stick value");
 
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] = true;
+        source.buttons.get(0)[Gamepad.BUTTON_DPAD_LEFT] = true;
         gamepads.updateInputs();
         assertEquals(-0.5f, inputManager.getAxis(BUTTONS), 1e-6, "Negative held : 0.5 - 1");
     }
@@ -117,6 +116,6 @@ class AxisTest {
 
     @Test
     void invalidCurveIsRefused() {
-        assertThrows(IllegalArgumentException.class, () -> new AxisGamepad(GLFW_GAMEPAD_AXIS_LEFT_X).curve(0));
+        assertThrows(IllegalArgumentException.class, () -> new AxisGamepad(Gamepad.AXIS_LEFT_X).curve(0));
     }
 }

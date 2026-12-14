@@ -53,6 +53,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - `main/internal/WindowPlatform.Parse`/`LibdecorHint` (libdecor au seul premier `glfwInit`)
 - `inputs/KeyNames` (`KeyNamesTest` : chaque touche de GLFW lue et nommée, Menu comprise, hors bornes refusée)
 - `inputs/GamepadManager`/`Gamepad`/`InputRegistry`/`InputManager` (dont `simulateReleaseAll` des manettes)
+- constantes des manettes (`GlfwGamepadSourceTest` : chaque bouton GLFW donne le bouton du moteur de même position, axes dans le même ordre, noms par position relus par `parseButton`, étiquette `A` refusée comme nom)
 - `InputFocus` (pile de focus, appuis non transmis)
 - `registry/Identifier` (hash sans allocation)
 - `registry/EngineRegistry` (ordre des plugins, collisions, `replace`, espaces, gel, sources de ressources et leur ordre)

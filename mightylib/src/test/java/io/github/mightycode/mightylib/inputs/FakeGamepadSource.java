@@ -3,9 +3,7 @@ package io.github.mightycode.mightylib.inputs;
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.lwjgl.glfw.GLFW.*;
-
-// Gamepads plugged by the test, read like GLFW would
+// Gamepads plugged by the test, in the format of the engine (triggers from 0 to 1)
 class FakeGamepadSource implements IGamepadSource {
     final Map<Integer, boolean[]> buttons = new HashMap<>();
     final Map<Integer, float[]> axes = new HashMap<>();
@@ -14,10 +12,7 @@ class FakeGamepadSource implements IGamepadSource {
 
     void plug(int id, boolean isMapped) {
         buttons.put(id, new boolean[Gamepad.BUTTONS]);
-        float[] values = new float[Gamepad.AXES];
-        values[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = -1;
-        values[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = -1;
-        axes.put(id, values);
+        axes.put(id, new float[Gamepad.AXES]);
         mapped.put(id, isMapped);
         if (callback != null)
             callback.changed(id, true);

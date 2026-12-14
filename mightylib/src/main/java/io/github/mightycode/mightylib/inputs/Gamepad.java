@@ -3,26 +3,70 @@ package io.github.mightycode.mightylib.inputs;
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
 import org.joml.Vector2f;
 
-import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.lwjgl.glfw.GLFW.*;
-
 /**
  * State of one gamepad slot, seen by a whole tick (computed by GamepadManager.updateInputs, at its start).
- * Buttons and axes use the GLFW ids (GLFW_GAMEPAD_BUTTON_A, GLFW_GAMEPAD_AXIS_LEFT_X...), with the standard
- * layout of an Xbox pad whatever the real pad is (mapping of GLFW / SDL_GameControllerDB).
+ * Buttons and axes are the constants of this class ({@link #BUTTON_SOUTH}, {@link #AXIS_LEFT_X}...), the same for
+ * every pad (mapping of SDL_GameControllerDB): the face buttons are named by their position, not by what is printed
+ * on them.
  * Sticks : -1 to 1, y positive downward (like the window coordinates), radial dead zone applied.
  * Triggers : 0 (released) to 1 (fully pressed), dead zone applied.
  * Main thread only.
  */
 public final class Gamepad {
-    public static final int BUTTONS = GLFW_GAMEPAD_BUTTON_LAST + 1;
-    public static final int AXES = GLFW_GAMEPAD_AXIS_LAST + 1;
+    // The order of the buttons and axes of SDL3 (SDL_GAMEPAD_BUTTON_*, SDL_GAMEPAD_AXIS_*), so that the SDL source
+    // copies them; another source translates its own order
+
+    /** Bottom face button: A on an Xbox pad, B on a Nintendo pad, cross on a PlayStation pad. */
+    public static final int BUTTON_SOUTH = 0;
+    /** Right face button: B on an Xbox pad, A on a Nintendo pad, circle on a PlayStation pad. */
+    public static final int BUTTON_EAST = 1;
+    /** Left face button: X on an Xbox pad, Y on a Nintendo pad, square on a PlayStation pad. */
+    public static final int BUTTON_WEST = 2;
+    /** Top face button: Y on an Xbox pad, X on a Nintendo pad, triangle on a PlayStation pad. */
+    public static final int BUTTON_NORTH = 3;
+    public static final int BUTTON_BACK = 4;
+    public static final int BUTTON_GUIDE = 5;
+    public static final int BUTTON_START = 6;
+    public static final int BUTTON_LEFT_STICK = 7;
+    public static final int BUTTON_RIGHT_STICK = 8;
+    public static final int BUTTON_LEFT_SHOULDER = 9;
+    public static final int BUTTON_RIGHT_SHOULDER = 10;
+    public static final int BUTTON_DPAD_UP = 11;
+    public static final int BUTTON_DPAD_DOWN = 12;
+    public static final int BUTTON_DPAD_LEFT = 13;
+    public static final int BUTTON_DPAD_RIGHT = 14;
+    /** Extra button of some pads: share (Xbox Series), microphone (DualSense), capture (Switch Pro). */
+    public static final int BUTTON_MISC_1 = 15;
+    /** Back paddles of some pads (Xbox Elite, PS5 Edge...), upper (1) and lower (2). */
+    public static final int BUTTON_RIGHT_PADDLE_1 = 16;
+    public static final int BUTTON_LEFT_PADDLE_1 = 17;
+    public static final int BUTTON_RIGHT_PADDLE_2 = 18;
+    public static final int BUTTON_LEFT_PADDLE_2 = 19;
+    /** Click of the touchpad (PlayStation pads). */
+    public static final int BUTTON_TOUCHPAD = 20;
+    public static final int BUTTON_MISC_2 = 21;
+    public static final int BUTTON_MISC_3 = 22;
+    public static final int BUTTON_MISC_4 = 23;
+    public static final int BUTTON_MISC_5 = 24;
+    public static final int BUTTON_MISC_6 = 25;
+    /** Number of buttons: the ids go from 0 to BUTTONS - 1. */
+    public static final int BUTTONS = 26;
+
+    public static final int AXIS_LEFT_X = 0;
+    public static final int AXIS_LEFT_Y = 1;
+    public static final int AXIS_RIGHT_X = 2;
+    public static final int AXIS_RIGHT_Y = 3;
+    public static final int AXIS_LEFT_TRIGGER = 4;
+    public static final int AXIS_RIGHT_TRIGGER = 5;
+    /** Number of axes: the ids go from 0 to AXES - 1. */
+    public static final int AXES = 6;
 
     public static final float DEFAULT_STICK_DEAD_ZONE = 0.2f;
     public static final float DEFAULT_TRIGGER_DEAD_ZONE = 0.1f;
@@ -30,12 +74,13 @@ public final class Gamepad {
     // No player assigned
     public static final int NO_PLAYER = -1;
 
-    // Names of the GLFW_GAMEPAD_BUTTON_ / GLFW_GAMEPAD_AXIS_ constants without their prefix, indexed by id
+    // Names of the BUTTON_ / AXIS_ constants without their prefix, indexed by id
     private static final String[] BUTTON_NAMES = {
-            "A", "B", "X", "Y", "LEFT_BUMPER", "RIGHT_BUMPER", "BACK", "START", "GUIDE",
-            "LEFT_THUMB", "RIGHT_THUMB", "DPAD_UP", "DPAD_RIGHT", "DPAD_DOWN", "DPAD_LEFT"
+            "SOUTH", "EAST", "WEST", "NORTH", "BACK", "GUIDE", "START", "LEFT_STICK", "RIGHT_STICK",
+            "LEFT_SHOULDER", "RIGHT_SHOULDER", "DPAD_UP", "DPAD_DOWN", "DPAD_LEFT", "DPAD_RIGHT", "MISC_1",
+            "RIGHT_PADDLE_1", "LEFT_PADDLE_1", "RIGHT_PADDLE_2", "LEFT_PADDLE_2", "TOUCHPAD",
+            "MISC_2", "MISC_3", "MISC_4", "MISC_5", "MISC_6"
     };
-    private static final String[] PLAYSTATION_BUTTON_NAMES = { "CROSS", "CIRCLE", "SQUARE", "TRIANGLE" };
     private static final String[] AXIS_NAMES = {
             "LEFT_X", "LEFT_Y", "RIGHT_X", "RIGHT_Y", "LEFT_TRIGGER", "RIGHT_TRIGGER"
     };
@@ -50,25 +95,18 @@ public final class Gamepad {
 
     // Every name accepted by parseButton
     public static List<String> buttonNames() {
-        List<String> names = new ArrayList<>(Arrays.asList(BUTTON_NAMES));
-        names.addAll(Arrays.asList(PLAYSTATION_BUTTON_NAMES));
-        return names;
+        return Collections.unmodifiableList(Arrays.asList(BUTTON_NAMES));
     }
 
     public static List<String> axisNames() {
-        return Arrays.asList(AXIS_NAMES);
+        return Collections.unmodifiableList(Arrays.asList(AXIS_NAMES));
     }
 
-    // Name of buttonName (case-insensitive), CROSS/CIRCLE/SQUARE/TRIANGLE, or the id
+    // Name of buttonName (case-insensitive) or the id
     public static int parseButton(String text) {
         String upper = text.toUpperCase(Locale.ROOT);
         for (int button = 0; button < BUTTONS; ++button) {
             if (BUTTON_NAMES[button].equals(upper))
-                return button;
-        }
-
-        for (int button = 0; button < PLAYSTATION_BUTTON_NAMES.length; ++button) {
-            if (PLAYSTATION_BUTTON_NAMES[button].equals(upper))
                 return button;
         }
 
@@ -132,7 +170,7 @@ public final class Gamepad {
         this.guid = "";
     }
 
-    // Id of the slot : GLFW joystick id (GLFW_JOYSTICK_1...) or above GLFW_JOYSTICK_LAST for a virtual gamepad
+    // Id of the slot : below GamepadManager.REAL_SLOTS for a real gamepad, above for a virtual one
     public int getId() { return id; }
     public boolean isVirtual() { return virtual; }
 
@@ -188,7 +226,7 @@ public final class Gamepad {
     /**
      * Compute the state of the next tick.
      * @param rawButtons buttons read from the device, null if nothing is read (disconnected, unmapped, virtual)
-     * @param rawAxes axes read from the device (GLFW ranges : triggers from -1 to 1), null if nothing is read
+     * @param rawAxes axes read from the device (sticks from -1 to 1, triggers from 0 to 1), null if nothing is read
      */
     void update(boolean[] rawButtons, float[] rawAxes) {
         System.arraycopy(buttons, 0, oldButtons, 0, BUTTONS);
@@ -204,25 +242,21 @@ public final class Gamepad {
         for (int button = 0; button < BUTTONS; ++button)
             buttons[button] = (readable && rawButtons[button]) || buttonSimulation.getState(button);
 
-        if (readable) {
+        if (readable)
             System.arraycopy(rawAxes, 0, source, 0, AXES);
-        } else {
+        else
             Arrays.fill(source, 0);
-            // Released triggers
-            source[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = -1;
-            source[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = -1;
-        }
 
-        // Simulated values replace the real ones, given in the ranges of the getters (triggers from 0 to 1)
+        // Simulated values replace the real ones
         for (int axis = 0; axis < AXES; ++axis) {
             if (axisSimulation.getState(axis))
-                source[axis] = isTrigger(axis) ? simulatedAxisValues[axis] * 2 - 1 : simulatedAxisValues[axis];
+                source[axis] = simulatedAxisValues[axis];
         }
 
-        applyStickDeadZone(source, GLFW_GAMEPAD_AXIS_LEFT_X, GLFW_GAMEPAD_AXIS_LEFT_Y);
-        applyStickDeadZone(source, GLFW_GAMEPAD_AXIS_RIGHT_X, GLFW_GAMEPAD_AXIS_RIGHT_Y);
-        axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER] = applyTriggerDeadZone(source[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER]);
-        axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = applyTriggerDeadZone(source[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER]);
+        applyStickDeadZone(source, AXIS_LEFT_X, AXIS_LEFT_Y);
+        applyStickDeadZone(source, AXIS_RIGHT_X, AXIS_RIGHT_Y);
+        axes[AXIS_LEFT_TRIGGER] = applyTriggerDeadZone(source[AXIS_LEFT_TRIGGER]);
+        axes[AXIS_RIGHT_TRIGGER] = applyTriggerDeadZone(source[AXIS_RIGHT_TRIGGER]);
     }
 
     // Radial dead zone, the rest rescaled to start from 0 : no jump at the border, diagonals kept
@@ -242,9 +276,9 @@ public final class Gamepad {
         axes[axisY] = y / length * scaled;
     }
 
-    // GLFW trigger from -1 to 1, returned from 0 to 1
+    // Trigger from 0 to 1, the dead zone removed
     private float applyTriggerDeadZone(float raw) {
-        float value = Math.max(0, Math.min(1, (raw + 1) / 2));
+        float value = Math.max(0, Math.min(1, raw));
         if (value <= triggerDeadZone)
             return 0;
 
@@ -252,7 +286,7 @@ public final class Gamepad {
     }
 
     public static boolean isTrigger(int axis) {
-        return axis == GLFW_GAMEPAD_AXIS_LEFT_TRIGGER || axis == GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER;
+        return axis == AXIS_LEFT_TRIGGER || axis == AXIS_RIGHT_TRIGGER;
     }
 
     public boolean getButton(int button) {
@@ -278,11 +312,11 @@ public final class Gamepad {
     }
 
     public Vector2f getLeftStick(Vector2f result) {
-        return result.set(axes[GLFW_GAMEPAD_AXIS_LEFT_X], axes[GLFW_GAMEPAD_AXIS_LEFT_Y]);
+        return result.set(axes[AXIS_LEFT_X], axes[AXIS_LEFT_Y]);
     }
 
     public Vector2f getRightStick(Vector2f result) {
-        return result.set(axes[GLFW_GAMEPAD_AXIS_RIGHT_X], axes[GLFW_GAMEPAD_AXIS_RIGHT_Y]);
+        return result.set(axes[AXIS_RIGHT_X], axes[AXIS_RIGHT_Y]);
     }
 
     // True if any button is held or any axis is out of its dead zone : "press any button to join"

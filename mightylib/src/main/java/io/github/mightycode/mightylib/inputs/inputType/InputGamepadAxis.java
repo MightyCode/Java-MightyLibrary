@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 
 /**
- * A gamepad axis (GLFW_GAMEPAD_AXIS_...) used as a button : held while it is pushed beyond a threshold in a
+ * A gamepad axis ({@code Gamepad.AXIS_...}) used as a button : held while it is pushed beyond a threshold in a
  * direction (stick up : LEFT_Y with NEGATIVE, y is positive downward ; trigger : POSITIVE).
  * The analog value is read with GamepadManager.getAxis or Gamepad.getAxis.
  */

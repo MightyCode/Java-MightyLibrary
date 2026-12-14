@@ -9,7 +9,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
  * per second (multiplied by the duration of the tick : a speed becomes a movement for this tick).
  *
  * <p>Example, look of a camera in degrees for this tick, the mouse and the right stick at the same sensitivity :
- * new AxisSum(new AxisMouse(AxisMouse.X), new AxisGamepad(GLFW_GAMEPAD_AXIS_RIGHT_X).curve(2).scale(1500).perSecond())
+ * new AxisSum(new AxisMouse(AxisMouse.X), new AxisGamepad(Gamepad.AXIS_RIGHT_X).curve(2).scale(1500).perSecond())
  *         .scale(0.1f)
  * (the stick fully pushed turns like the mouse moved 1500 pixels per second, 0.1 degree per pixel).
  */

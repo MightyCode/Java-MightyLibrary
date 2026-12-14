@@ -134,9 +134,10 @@ public final class GamepadGenCom extends BaseCommand {
                 // gamepad ID ... : buttons and axes, -1 to 1 for a stick (y positive downward), 0 to 1 for a trigger
                 .then(argument("id", id, "Id of the gamepad, to simulate its buttons and axes")
                         .then(literal("button", "Press a button during some ticks (1 by default)")
-                                .then(argument("button", buttons, "A, B, X, Y, LEFT_BUMPER, RIGHT_BUMPER, BACK, START, GUIDE,"
-                                        + " LEFT_THUMB, RIGHT_THUMB, DPAD_UP, DPAD_RIGHT, DPAD_DOWN, DPAD_LEFT (or CROSS,"
-                                        + " CIRCLE, SQUARE, TRIANGLE)")
+                                .then(argument("button", buttons, "By position: SOUTH, EAST, WEST, NORTH, BACK, GUIDE, START,"
+                                        + " LEFT_STICK, RIGHT_STICK, LEFT_SHOULDER, RIGHT_SHOULDER, DPAD_UP, DPAD_DOWN,"
+                                        + " DPAD_LEFT, DPAD_RIGHT, MISC_1 to MISC_6, LEFT_PADDLE_1, RIGHT_PADDLE_1,"
+                                        + " LEFT_PADDLE_2, RIGHT_PADDLE_2, TOUCHPAD")
                                         .executes(guarded(context -> pressButton(context, 1)))
                                         .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
                                                 .executes(guarded(context -> pressButton(context, context.get("ticks")))))))

@@ -10,7 +10,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.lwjgl.glfw.GLFW.*;
 
 // Values of the actions bound to a gamepad (no keyboard nor mouse : they need a window)
 class ActionValueTest {
@@ -36,20 +35,20 @@ class ActionValueTest {
         gamepads.updateInputs();
 
         inputManager = new InputManager(null, null, gamepads, REGISTRY);
-        IAction right = new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.POSITIVE);
-        IAction a = new InputGamepadButton(GLFW_GAMEPAD_BUTTON_A);
+        IAction right = new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE);
+        IAction a = new InputGamepadButton(Gamepad.BUTTON_SOUTH);
         inputManager.init(new ActionInput[]{
                 new ActionInput(RIGHT, right),
-                new ActionInput(LEFT, new InputGamepadAxis(GLFW_GAMEPAD_AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)),
+                new ActionInput(LEFT, new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)),
                 new ActionInput(RIGHT_OR_A, new InputOr(right, a)),
                 new ActionInput(A_AND_RIGHT, new InputAnd(a, right)),
-                new ActionInput(TRIGGER, new InputGamepadAxis(GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)),
+                new ActionInput(TRIGGER, new InputGamepadAxis(Gamepad.AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)),
         });
     }
 
     // Raw stick value, 0.2 dead zone : 0.6 gives 0.5
     private void stick(float rawX) {
-        source.axes.get(0)[GLFW_GAMEPAD_AXIS_LEFT_X] = rawX;
+        source.axes.get(0)[Gamepad.AXIS_LEFT_X] = rawX;
         gamepads.updateInputs();
     }
 
@@ -69,7 +68,7 @@ class ActionValueTest {
     @Test
     void triggerValueGoesFromZeroToOne() {
         assertEquals(0, inputManager.getValue(TRIGGER));
-        source.axes.get(0)[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER] = 1;
+        source.axes.get(0)[Gamepad.AXIS_RIGHT_TRIGGER] = 1;
         gamepads.updateInputs();
         assertEquals(1, inputManager.getValue(TRIGGER), 1e-6);
     }
@@ -80,7 +79,7 @@ class ActionValueTest {
         assertEquals(0.5f, inputManager.getValue(RIGHT_OR_A), 1e-6, "Or : the strongest");
         assertEquals(0, inputManager.getValue(A_AND_RIGHT), "And : the weakest, A is released");
 
-        source.buttons.get(0)[GLFW_GAMEPAD_BUTTON_A] = true;
+        source.buttons.get(0)[Gamepad.BUTTON_SOUTH] = true;
         gamepads.updateInputs();
         assertEquals(1, inputManager.getValue(RIGHT_OR_A), 1e-6);
         assertEquals(0.5f, inputManager.getValue(A_AND_RIGHT), 1e-6);
