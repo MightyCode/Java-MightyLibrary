@@ -1,9 +1,12 @@
 package io.github.mightycode.mightylib.entities.internal;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.SpriteComponent;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
@@ -13,7 +16,7 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 /**
  * What the engine declares for the scripts of the entities (its plugin), as a game would: the methods of every
  * entity, those its glue makes itself (declared for the documentation), the fields props and saved, the callbacks it
- * calls.
+ * calls, its components seen as sub-objects (sprite, body).
  */
 public final class EngineEntityScripting {
     private EngineEntityScripting() {}
@@ -99,6 +102,59 @@ public final class EngineEntityScripting {
                                 + "update").argument("name", EScriptType.STRING).optional("value", EScriptType.VALUE)
                         .optional("sender", EScriptType.ENTITY))
                 .callback("onRemoved", ScriptSignature.of("The entity leaves its world"));
+
+        scripting.component(SpriteComponent.class, "sprite")
+                .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
+                        (sprite, call) -> call.result(sprite.isVisible()))
+                .function("setVisible", ScriptSignature.of("Draws the sprite or not")
+                                .argument("visible", EScriptType.BOOLEAN),
+                        (sprite, call) -> sprite.setVisible(call.bool(0)))
+                .function("flipX", ScriptSignature.of("Mirrored left to right")
+                        .returns("flipped", EScriptType.BOOLEAN), (sprite, call) -> call.result(sprite.isFlippedX()))
+                .function("setFlipX", ScriptSignature.of("Mirrors the texture left to right, or back (a textured "
+                                + "rectangle only)").argument("flipped", EScriptType.BOOLEAN),
+                        (sprite, call) -> {
+                            if (!sprite.canFlip())
+                                throw new ScriptException("sprite:setFlipX: the renderer "
+                                        + sprite.renderer().getClass().getSimpleName() + " cannot be mirrored");
+                            sprite.setFlipX(call.bool(0));
+                        })
+                .function("setColor", ScriptSignature.of("The color, each component from 0 to 1, the texture kept")
+                                .argument("red", EScriptType.NUMBER).argument("green", EScriptType.NUMBER)
+                                .argument("blue", EScriptType.NUMBER).optional("alpha", EScriptType.NUMBER),
+                        (sprite, call) -> sprite.setColor((float) call.number(0), (float) call.number(1),
+                                (float) call.number(2), (float) call.number(3, 1)))
+                .function("setOffset", ScriptSignature.of("Draws at the top left corner of the entity plus this "
+                                + "offset, units").argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                        (sprite, call) -> sprite.setOffset((float) call.number(0), (float) call.number(1)));
+
+        scripting.component(ArcadeBodyComponent.class, "body")
+                .function("velocity", ScriptSignature.of("The velocity, units per second")
+                                .returns("vx", EScriptType.NUMBER).returns("vy", EScriptType.NUMBER),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((double) arcade.velocityX());
+                            call.result((double) arcade.velocityY());
+                        })
+                .function("setVelocity", ScriptSignature.of("Sets the velocity, units per second")
+                                .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
+                        (body, call) -> Body(body).setVelocity((float) call.number(0), (float) call.number(1)))
+                .function("impulse", ScriptSignature.of("Adds to the velocity, units per second")
+                                .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
+                        (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
+                .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
+                        .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
+                .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
+                                + "longer follows it) or back at the place of the entity")
+                                .argument("solid", EScriptType.BOOLEAN),
+                        (body, call) -> body.setSolid(call.bool(0)));
+    }
+
+    private static ArcadeBody Body(ArcadeBodyComponent component) {
+        ArcadeBody body = component.body();
+        if (body == null)
+            throw new ScriptException("body: the entity has no body yet");
+        return body;
     }
 
     private static EntityWorld InWorld(Entity entity) {

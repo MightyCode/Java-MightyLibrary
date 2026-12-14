@@ -20,6 +20,8 @@ public final class ArcadeBodyComponent extends EntityComponent {
     private final ArcadeWorld2D physics;
     private final EArcadeRole role;
     private ArcadeBody body;
+    // In the physics world while the entity is in its world
+    private boolean solid = true;
 
     /**
      * A body of this role, created at the box of the entity when it enters its world (each side at least one pixel of
@@ -53,9 +55,11 @@ public final class ArcadeBodyComponent extends EntityComponent {
             body = role == EArcadeRole.ACTOR
                     ? physics.createActor(entity.x(), entity.y(), entity.width(), entity.height())
                     : physics.createKinematic(entity.x(), entity.y(), entity.width(), entity.height());
-        } else if (!body.isInWorld()) {
+        } else if (!body.isInWorld() && solid) {
             physics.add(body);
         }
+        if (!solid && body.isInWorld())
+            physics.remove(body);
         body.setUserData(entity);
         copyBox();
     }
@@ -64,6 +68,29 @@ public final class ArcadeBodyComponent extends EntityComponent {
     protected void update(float seconds) {
         if (body.isInWorld())
             copyBox();
+    }
+
+    /**
+     * Takes the body out of the physics world (an open door that nothing hits any more, an object picked up) or puts
+     * it back at the top left corner of the entity, which then follows the body again. Kept while the entity leaves
+     * its world and comes back.
+     */
+    public ArcadeBodyComponent setSolid(boolean solid) {
+        this.solid = solid;
+        if (body == null || entity() == null || entity().world() == null)
+            return this;
+        if (solid && !body.isInWorld()) {
+            body.setPosition(entity().x(), entity().y());
+            physics.add(body);
+        } else if (!solid && body.isInWorld()) {
+            physics.remove(body);
+        }
+        return this;
+    }
+
+    /** True unless {@link #setSolid} took the body out of the physics world. */
+    public boolean isSolid() {
+        return solid;
     }
 
     private void copyBox() {
