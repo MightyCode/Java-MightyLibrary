@@ -13,6 +13,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   remembers.
 - [Entity scripts](entity-scripts.md): drive the entities of a map with Lua scripts named by the map, without a Java
   class.
+- [Combat](combat.md): hit and be hit with boxes, once per blow, with a knockback, an invincibility and a hit stop,
+  in Java or in Lua.
 - [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
   read the boxes of a sword in the world, choose the clip with a state machine.
 - [The time of the game](game-time.md): pause the game under its menu, stop it on a hit, slow it down, pause a world
