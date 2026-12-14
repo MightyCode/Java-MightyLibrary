@@ -135,7 +135,8 @@ public final class SVGGradientTable implements IGLSharedState {
             } else {
                 glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, PARAM_TEXELS, count, GL_RGBA, GL_FLOAT, paramFloats);
             }
-            Logger.CheckOpenGLError("Send the SVG gradient table");
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("Send the SVG gradient table");
         } finally {
             MemoryUtil.memFree(rampBytes);
             MemoryUtil.memFree(paramFloats);
