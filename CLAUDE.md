@@ -11,7 +11,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.4.3 : OpenGL 3.3 core, GLFW, SDL3 pour l
 - `docs/tests.md` : **ce que couvrent les tests** (liste par système), couverture, bancs, tests du manuel, références d'images, détails du build (nouvelle machine, `-am`, `MIGHTY_*`).
 - `docs/architecture/` : l'état présent, un fichier par système (structure, boucle, scènes, ressources CPU/GPU, rendu, entrées, temps, scripts, API publique…) ; lire `docs/architecture/index.md` (une ligne par fichier), puis le seul fichier du système touché.
 - `docs/debug-tools.md` : commandes, `tweak`, serveurs de debug, simulation d'entrées, fuites, profilage, `scenario.py`.
-- `docs/decisions.md` (décisions durables), `docs/bonnes-pratiques.md` (points et vérifications, `/revue-pratiques`), `docs/manuel.md` (écriture du manuel), `docs/futur-discussion.md` (sujets à discuter, l'utilisateur décide), `licence.md` (licences, à mettre à jour à chaque dépendance ou ressource), `docs/plan/` (plans des gros points, supprimés à la fusion).
+- `docs/decisions.md` (décisions durables, une section par système), `docs/bonnes-pratiques.md` (points et vérifications, `/revue-pratiques`), `docs/manuel.md` (écriture du manuel), `docs/futur-discussion.md` (sujets à discuter, l'utilisateur décide), `licence.md` (licences, à mettre à jour à chaque dépendance ou ressource), `docs/plan/` (plans des gros points, supprimés à la fusion).
 - Skills (`.claude/skills/`) : `/planification-ml <sujet>`, `/implement-next-objective [objectif]`, `/pr-ml [branche]`, `/revue-pratiques`, `/analyse-intellij`.
 
 ## Priorités
