@@ -57,7 +57,7 @@ class DemoScenesTest {
                 + "the one of the services must not open.");
         separate.put("LuaScripts2D", "The script service (require, functions of Java, errors, budget, memory): a "
                 + "system of its own, with its test.");
-        separate.put("CollisionGridScene2D", "A grid of obstacles tested near the mouse: nothing shared with the "
+        separate.put("CollisionGrid2D", "A grid of obstacles tested near the mouse: nothing shared with the "
                 + "graphs of the pathfinding.");
         separate.put("WaveFunctionCollapse2D", "A map generated from the rules of a tile set: nothing shared with "
                 + "the graphs of the pathfinding.");
@@ -97,7 +97,7 @@ class DemoScenesTest {
                 // Removed
                 "DocumentationScene",
                 // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
-                "CollisionGridScene2D", "AnimationEvents2D");
+                "AnimationEvents2D");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

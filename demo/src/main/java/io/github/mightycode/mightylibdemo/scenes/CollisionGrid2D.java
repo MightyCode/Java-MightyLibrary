@@ -25,7 +25,7 @@ import java.util.Set;
  * cells touched by the moving rectangle (it follows the mouse) are tested against it. Gray : obstacles ignored by the
  * grid, blue : tested, red : tested and colliding.
  */
-public class CollisionGridScene2D extends Scene {
+public class CollisionGrid2D extends Scene {
     private static final float WIDTH = 1280f;
     private static final float HEIGHT = 720f;
     private static final float CELL = 80f;

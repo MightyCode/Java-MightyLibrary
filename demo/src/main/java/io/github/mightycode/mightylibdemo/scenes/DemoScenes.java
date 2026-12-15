@@ -148,7 +148,7 @@ public final class DemoScenes {
                     "The inspector window of the tweaks: global settings on several levels and bouncing squares, "
                             + "each with its group of values, monitors (position, velocity, bounces) and buttons "
                             + "(respawn, freeze)."),
-            scene(CollisionGridScene2D.class, CollisionGridScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+            scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
             scene(CommandsScene2D.class, CommandsScene2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
