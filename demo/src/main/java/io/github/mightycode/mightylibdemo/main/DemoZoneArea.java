@@ -89,8 +89,12 @@ public final class DemoZoneArea {
             text.display();
     }
 
+    // Also for a zone not launched yet: the launch of an earlier zone failed
     public void unload() {
-        background.unload();
+        if (background != null) {
+            background.unload();
+            background = null;
+        }
         for (Text text : texts)
             text.unload();
         texts.clear();
