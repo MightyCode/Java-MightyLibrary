@@ -2,7 +2,7 @@
 """Run a scenario on the game in one call: compile, launch, send commands, summarize, exit.
 
 Usage:
-    python tools/scenario.py "scene Scene2D" wait-loaded gl "input ENTER" stats
+    python tools/scenario.py "scene Sprites2D" wait-loaded gl "input key T" stats
     python tools/scenario.py --attach "stats"          # use an already running game
     python tools/scenario.py --no-compile "scene" ...  # skip compilation
     python tools/scenario.py --modulepath "scene" ...  # run the game as a Java module (default: classpath)

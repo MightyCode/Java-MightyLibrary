@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 /**
  * The scenes of the demo, registered by DemoPlugin like the scenes of a real game: what the command scene and the
  * menu offer. A new scene of the demo is added here (a test checks that none is missing).
- * Identifier: the class name relative to this package, in lower case (demo:scene2d, demo:sub.myscene for a scene
+ * Identifier: the class name relative to this package, in lower case (demo:sprites2d, demo:sub.myscene for a scene
  * sub.MyScene of a sub-package), so "scene Sprites2D" and "scene sub.MyScene" work.
  */
 public final class DemoScenes {
@@ -128,10 +128,6 @@ public final class DemoScenes {
                     "The arcade 2D physics, the display at the pixel and the follow camera together, in a window of "
                             + "480 x 270 pixels. The scenario of the acceptance test replays (crates, platforms, "
                             + "a press, a fast player), then the scene is a sandbox of edited tiles."),
-            scene(BatchRenderers2D.class, BatchRenderers2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The renderers that go through the 2D batch: wrapped texts, animations, the debug renderers "
-                            + "(nodes, graph, matrix) and a tile map larger than the screen under a camera that "
-                            + "follows a path. The mode of the batch changes to compare the pictures."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
                             + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
@@ -251,7 +247,12 @@ public final class DemoScenes {
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The main 2D test scene: tile map, animations and texts."),
+                    "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
+                            + "animated sprites, texts and the debug renderers. A camera moves freely over them.")
+                    .zone("tiles", "Tiles: a tile map with animated tiles and a texture atlas packed at the init")
+                    .zone("animations", "Animations: slimes of one animation set, scaled, flipped and turned")
+                    .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes")
+                    .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
             scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
@@ -280,8 +281,6 @@ public final class DemoScenes {
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
-            scene(TextPaddingScene.class, TextPaddingScene::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The padding of a Text, and a long text wrapped at the spaces with setMaxWidth."),
             scene(TiledMapScene2D.class, TiledMapScene2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
                             + "of its object layer between them, falling on half tiles, quarters and thin one-way "

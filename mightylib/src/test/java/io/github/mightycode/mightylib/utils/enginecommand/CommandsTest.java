@@ -652,7 +652,7 @@ class CommandsTest {
 
         @Override
         protected void syntax(CommandNode root) {
-            root.then(argument("scene", suggest(() -> List.of("Scene2D", "Scene3D", "scene3DBis", "Menu Scene")))
+            root.then(argument("scene", suggest(() -> List.of("Scene1D", "Scene3D", "scene3DBis", "Menu Scene")))
                     .optional().executes(context -> CommandResult.ok("")));
         }
     }
@@ -716,7 +716,7 @@ class CommandsTest {
         TestCommands.add(commands, new ChoiceCommand("zzchoice"));
 
         CommandCompletion completion = commands.complete("zzchoice sce");
-        assertEquals(List.of("Scene2D", "Scene3D", "scene3DBis"), completion.getCandidates());
+        assertEquals(List.of("Scene1D", "Scene3D", "scene3DBis"), completion.getCandidates());
         assertEquals("Scene", completion.replacement());
         assertEquals(9, completion.getStart());
 

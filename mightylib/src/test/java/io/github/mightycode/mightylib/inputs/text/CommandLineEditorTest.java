@@ -97,13 +97,13 @@ class CommandLineEditorTest {
     @Test
     void replaceBeforeCursorKeepsTheEnd() {
         CommandLineEditor editor = new CommandLineEditor();
-        editor.insert("sce Scene2D");
+        editor.insert("sce Sprites2D");
         editor.home();
         editor.right();
         editor.right();
         editor.right();
         editor.replaceBeforeCursor(0, "scene");
-        assertEquals("scene Scene2D", editor.getText());
+        assertEquals("scene Sprites2D", editor.getText());
         assertEquals(5, editor.getCursor());
     }
 

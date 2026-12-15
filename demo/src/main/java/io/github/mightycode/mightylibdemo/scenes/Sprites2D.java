@@ -1,68 +1,52 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
-import io.github.mightycode.mightylib.graphics.game.LayersTileMapRenderer;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EllipseRenderer;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.HexagonRenderer;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.PolygonRenderer;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
-import io.github.mightycode.mightylib.resources.map.TileMap;
-import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
-import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
-import io.github.mightycode.mightylib.resources.animation.Animator;
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.texture.Texture;
 import io.github.mightycode.mightylib.resources.texture.TextureDataAtlas;
-import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.color.ColorList;
-import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
-import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
-import io.github.mightycode.mightylib.utils.math.MightyMath;
-import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import org.joml.*;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.sprites.AnimationsZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.DebugZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.TextsZone;
+import io.github.mightycode.mightylibdemo.scenes.sprites.TilesZone;
 
+/**
+ * The first things a 2D game draws, zones of one world (DemoZones), a class each in scenes/sprites: a tile map and a
+ * texture atlas packed at the init (the one P of Resources2D preloads), animated sprites, texts (padding, wrapping,
+ * sizes) and the debug renderers. Everything goes through the 2D batch. ESCAPE goes back to the menu.
+ * Check: python tools/scenario.py "scene Sprites2D" wait-loaded "zone tiles" "input key T" "?gl summary"
+ */
 public class Sprites2D extends Scene {
-    private Animation2DRenderer slimeRenderer;
-    private Vector2fTweening slimeTextureTweening;
-    private Text text;
-    private TileMap map;
-    private LayersTileMapRenderer mapRenderer;
-    private RectangleRenderer atlasRenderer;
-
-    private FloatTweening rotation;
-
-    private HexagonRenderer hexagonRenderer1, hexagonRenderer2;
-
-    private EllipseRenderer testEllipseRenderer;
-
-    // The same concave polygon, the second one with its vertices in clockwise order
-    private PolygonRenderer polygonRenderer, clockwisePolygonRenderer;
-    private int indexVertexReference = 0;
-
+    // The rectangles of the zones in the world: {left, top, width, height}
+    private static final float[] TILES = {40, 90, 640, 560};
+    private static final float[] ANIMATIONS = {720, 90, 1180, 360};
+    private static final float[] TEXTS = {40, 1000, 1260, 700};
+    private static final float[] DEBUG = {720, 500, 760, 440};
+    private static final String ATLAS = "atlas1";
 
     private TextureDataAtlas atlas;
 
+    private TilesZone tiles;
+    private AnimationsZone animations;
+    private TextsZone texts;
+    private DebugZone debug;
+
+    private DemoHelp demoHelp;
+    private DemoZones zones;
+
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{
-                "anim", "map-assets"
-        };
+        return new String[]{"anim", "map-assets"};
     }
 
+    // The atlas is packed on the workers with the resources of the scene, freed by release
     @Override
     public void init(String[] args) {
-        atlas = new TextureDataAtlas("atlas1");
-
+        atlas = new TextureDataAtlas(ATLAS);
         atlas.addTexture("tileset");
         atlas.addTexture("painting");
         atlas.setPreloaded();
@@ -72,235 +56,81 @@ public class Sprites2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        setClearColor(52, 189, 235, 1f);
-        /// SCENE INFORMATION ///
-        Camera2D hudCamera = screenCamera2D();
+        zones = DemoZones.of(this, DemoCamera.free(this));
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                        demoHelp.key(TilesZone.CHANGE_TILE) + " changes the first tile of the tile map (tiles)")
+                .commands("gl summary",
+                        "batch");
+        setClearColor(225, 225, 232, 1f);
 
-        atlasRenderer = new RectangleRenderer("texture2D");
-        atlasRenderer.setMainTextureChannel(glResources().addElementOrReturnIfPresent(Texture.class, new Texture(atlas), atlas.getDataName()));
-        atlasRenderer.setSizePix(atlas.getWidth(), atlas.getHeight());
-        atlasRenderer.setPosition(new Vector2f(500, 10));
+        tiles = new TilesZone(TILES);
+        animations = new AnimationsZone(ANIMATIONS);
+        texts = new TextsZone(TEXTS);
+        debug = new DebugZone(DEBUG);
+        place("tiles", TILES);
+        place("animations", ANIMATIONS);
+        place("texts", TEXTS);
+        place("debug", DEBUG);
 
+        Texture atlasTexture = glResources().addElementOrReturnIfPresent(Texture.class, new Texture(atlas),
+                atlas.getDataName());
+        tiles.launch(resources().getResource(TileMap.class, "map"), atlasTexture, atlas.getWidth(),
+                atlas.getHeight());
+        animations.launch(resources().getResource(AnimationSetData.class, "slime"));
+        texts.launch();
+        debug.launch(camera2D());
+    }
 
-        //setClearColor(0, 0, 0, 0f);
-
-        /// RENDERERS ///
-
-        slimeRenderer = new Animation2DRenderer("texture2D");
-        slimeRenderer.setMainTextureChannel("slime");
-        //slimeRenderer.setVerticalFlip(true);
-
-        Animator animator = new Animator(resources().getResource(AnimationSetData.class, "slime"));
-
-        slimeRenderer.init(animator);
-        slimeRenderer.setShiftRotation(EDirection.None);
-
-        float scale = 720.f / 30.f / 2;
-        slimeRenderer.setScale(new Vector2f(scale));
-        slimeRenderer.setPosition(new Vector2f(400, context().getWindow().getInfo().getSizeCopy().y));
-        slimeRenderer.setVerticalFlip(false);
-
-        slimeTextureTweening = new Vector2fTweening();
-
-        slimeTextureTweening.setTweeningValues(ETweeningType.Back, ETweeningBehaviour.InOut)
-                .initTwoValue(1, new Vector2f(400, 400), new Vector2f(400 + 150, 400 - 150))
-                .setTweeningOption(ETweeningOption.LoopReversed).setAdditionalArguments(3f,  null);
-
-
-        text = new Text();
-
-        Vector2i size = context().getWindow().getInfo().getSizeRef();
-
-        text.setFontSize(60)
-                .setReference(EDirection.RightDown)
-                .setAlignment(ETextAlignment.Right)
-                .setPosition(new Vector2f(size.x, size.y))
-                .setColor(new Color4f(0.5f, 0.4f, 0.3f, 1))
-                .setText("Test d'écriture de texte c'est super cool");
-
-        map = resources().getResource(TileMap.class, "map");
-
-        mapRenderer = new LayersTileMapRenderer("texture2D", false);
-        mapRenderer.setTileMap(map);
-
-        rotation = new FloatTweening();
-        rotation.setTweeningOption(ETweeningOption.LoopReversed)
-                .setTweeningValues(ETweeningType.Sinusoidal, ETweeningBehaviour.InOut)
-                .initTwoValue(2, 0f, MightyMath.PI_FLOAT * 2f);
-
-        DemoCamera.free(this);
-
-        addUpdatableAndDisplayable(
-                new DebugInfoCamera2D(hudCamera).init(camera2D(), new Vector2f(5, 5))
-                        .addInfo("position")
-                        .addInfo("rotation")
-                        .addInfo("zoom")
-        );
-
-        camera2D().setZoomLevel(0.5f);
-
-        hexagonRenderer1 = new HexagonRenderer();
-        hexagonRenderer1.setColorMode(ColorList.Gold());
-        hexagonRenderer1.setSizePix(200, 100);
-        hexagonRenderer1.setPosition(new Vector2f(-100, 400));
-
-        hexagonRenderer2 = new HexagonRenderer();
-        hexagonRenderer2.setMainTextureChannel("hexagon");
-        hexagonRenderer2.setSizePix(100, 100 * HexagonRenderer.STRETCH_RATIO);
-        hexagonRenderer2.setPosition(new Vector2f(0,0));
-        //ellipseRenderer.setReference(EDirection.Right);
-
-        testEllipseRenderer = new EllipseRenderer();
-        testEllipseRenderer.setColorMode(ColorList.DarkBlue());
-        testEllipseRenderer.setSizePix(200, 300);
-        testEllipseRenderer.setPosition(new Vector2f(-200, 0));
-
-        polygonRenderer = new PolygonRenderer(
-                Polygon.CreateBuilder()
-                        .addVertex(new Vector2f(0, 0))
-                        .addVertex(new Vector2f(0.5f, -0.5f))
-                        .addVertex(new Vector2f(0.5f, 0.5f))
-                        .addVertex(new Vector2f(1.5f, 0.5f))
-                        .addVertex(new Vector2f(1f, 1f))
-                        .addVertex(new Vector2f(0f, 1f))
-                        .build()
-        );
-
-        polygonRenderer.setMainTextureChannel("error");
-        polygonRenderer.setSizePix(100, 100);
-        polygonRenderer.setPosition(new Vector2f(1500, 300));
-        polygonRenderer.setReferenceVertex(indexVertexReference);
-
-        clockwisePolygonRenderer = new PolygonRenderer(
-                Polygon.CreateBuilder()
-                        .addVertex(new Vector2f(0f, 1f))
-                        .addVertex(new Vector2f(1f, 1f))
-                        .addVertex(new Vector2f(1.5f, 0.5f))
-                        .addVertex(new Vector2f(0.5f, 0.5f))
-                        .addVertex(new Vector2f(0.5f, -0.5f))
-                        .addVertex(new Vector2f(0, 0))
-                        .build()
-        );
-
-        clockwisePolygonRenderer.setMainTextureChannel("error");
-        clockwisePolygonRenderer.setSizePix(100, 100);
-        clockwisePolygonRenderer.setPosition(new Vector2f(1500, 500));
+    private void place(String name, float[] rect) {
+        zones.place(name, rect[0], rect[1], rect[2], rect[3]);
     }
 
     @Override
     public void update() {
         super.update();
 
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
+        if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
             DemoScenes.OpenMenu(sceneManager());
-
-        IInputManager inputManager = context().getInputManager();
-
-        if (inputManager.inputPressed(ActionId.MOVE_LEFT_2D)) {
-            map.setTileType(0, 0, 0, 78);
+            return;
         }
 
-        rotation.update();
-        slimeRenderer.setRotation(rotation.value(), new Vector3f(0, 0, 1));
-        slimeTextureTweening.update();
-        slimeRenderer.update();
-
-        //map.setTileType(0, 0, 0, 560);
-
-        testEllipseRenderer.setRotationZ(rotation.value());
-
-        polygonRenderer.setRotationZ(rotation.value());
-        clockwisePolygonRenderer.setRotationZ(rotation.value());
-
-        mapRenderer.update();
+        tiles.update(context().getKeyboardManager());
+        animations.update();
     }
-
 
     @Override
     public void display() {
-        super.setVirtualScene();
+        setVirtualScene();
         clear();
 
-        if (mapRenderer.containsCategory("Foreground"))
-            mapRenderer.getTileMapRenderer("Foreground").setPosition(new Vector3f(0, 0, 0));
-
-        mapRenderer.getTileMapRenderer("Background").setPosition(new Vector3f(0, 0, 0));
-
-        atlasRenderer.display();
-
-        mapRenderer.display();
-
-        slimeRenderer.display();
-
-        if (context().getInputManager().inputPressed(ActionId.ENTER)){
-            if (testEllipseRenderer.getReferenceDirection() == EDirection.None){
-                testEllipseRenderer.setReferenceDirection(EDirection.Up);
-            } else if (testEllipseRenderer.getReferenceDirection() == EDirection.Up){
-                testEllipseRenderer.setReferenceDirection(EDirection.Down);
-            } else if (testEllipseRenderer.getReferenceDirection() == EDirection.Down){
-                testEllipseRenderer.setReferenceDirection(EDirection.None);
-            }
-
-            if (indexVertexReference + 1 >= polygonRenderer.numberVertex())
-                indexVertexReference = 0;
-            else
-                ++indexVertexReference;
-
-            polygonRenderer.setReferenceVertex(indexVertexReference);
-        }
-
-        if (mapRenderer.containsCategory("Foreground"))
-            mapRenderer.getTileMapRenderer("Foreground").setPosition(new Vector3f(200, 200, 0));
-
-        mapRenderer.getTileMapRenderer("Background").setPosition(new Vector3f(200, 200, 0));
-
-        mapRenderer.display();
-
-        text.display();
-
-        hexagonRenderer1.display();
-
-        Vector2f hexagonOrigin = new Vector2f(-500, 500);
-
-        for (int x = 0; x < 4; ++x){
-            for (int y = 0; y < 4; ++y){
-                hexagonRenderer2.setPosition(
-                        new Vector2f(hexagonOrigin.x + x * 150 + (y % 2) * 75,
-                                hexagonOrigin.y + y * 50 * HexagonRenderer.STRETCH_RATIO)
-                );
-                hexagonRenderer2.display();
-            }
-        }
-
-        testEllipseRenderer.display();
-
-        polygonRenderer.display();
-        clockwisePolygonRenderer.display();
+        tiles.display();
+        animations.display();
+        texts.display();
+        debug.display();
+        zones.display();
 
         super.display();
-        super.setAndDisplayRealScene();
+        demoHelp.display();
+        setAndDisplayRealScene();
     }
 
     @Override
     public void unload() {
         super.unload();
-        slimeRenderer.unload();
 
-        text.unload();
+        if (tiles == null)
+            return;
 
-        atlasRenderer.unload();
-        hexagonRenderer1.unload();
-        hexagonRenderer2.unload();
-
-        testEllipseRenderer.unload();
-        polygonRenderer.unload();
-        clockwisePolygonRenderer.unload();
-
-        mapRenderer.unload();
+        // The tile changed by the zone tiles is set back: the tile map is shared
+        tiles.unload();
+        animations.unload();
+        texts.unload();
+        debug.unload();
     }
 
     @Override
     public void release() {
-        resources().deleteResource(TextureDataAtlas.class, "atlas1");
+        resources().deleteResource(TextureDataAtlas.class, ATLAS);
     }
 }
