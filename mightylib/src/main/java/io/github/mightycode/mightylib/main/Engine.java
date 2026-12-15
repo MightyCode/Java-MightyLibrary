@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
 import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
 import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputRegistry;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -335,7 +336,7 @@ public final class Engine implements IView {
     // What the plugins registered, frozen (null before the start)
     public Registrations registrations() { return registrations; }
     // The actions and axes declared by the plugins (null before the start)
-    public InputRegistry inputs() { return registrations != null ? registrations.inputs() : null; }
+    public InputRegistry inputRegistry() { return registrations != null ? registrations.inputs() : null; }
     // The hooks of the plugins on the life of the engine (none before the registration), called by the engine
     public LifecycleHooks lifecycle() { return registrations != null ? registrations.lifecycle() : NO_HOOKS; }
     private static final LifecycleHooks NO_HOOKS = new LifecycleHooks();
@@ -543,6 +544,13 @@ public final class Engine implements IView {
     @Override
     public WindowContext context() { return contexts.getMainWindow(); }
 
+    /** Those of the main window; without window, those of the engine (simulated actions and axes only). */
+    @Override
+    public IInputManager inputs() {
+        WindowContext main = contexts.getMainWindow();
+        return main != null ? main.getInputManager() : contexts.headlessInputs();
+    }
+
     @Override
     public Camera2D camera2D() {
         throw new IllegalStateException("The engine has no camera: create it from a scene");
@@ -622,8 +630,8 @@ public final class Engine implements IView {
 
     /**
      * The engine without window nor GL (test kit, later a dedicated server): the core, then the loading of the
-     * resources, whose GL elements go to the given sink. No scene manager, no console, no inputs (they read a
-     * window), no debug server.
+     * resources, whose GL elements go to the given sink. No scene manager, no console, no debug server; inputs
+     * without device (inputs()), reached by the simulated actions and axes only.
      */
     int setupHeadless(IGLElementSink sink) {
         if (sink == null)
@@ -634,6 +642,8 @@ public final class Engine implements IView {
             int status = setupCore(sink);
             if (status != ListError.NO_ERROR)
                 return status;
+
+            contexts.createHeadlessInputs();
 
             loadResources();
             startTime();

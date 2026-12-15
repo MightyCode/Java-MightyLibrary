@@ -2,14 +2,11 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.utils.KitGraphicsAccess;
-import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.Simulation;
-import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.Window;
-import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.KitStatsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -264,50 +261,36 @@ public final class SceneRunner {
         return engine.engine().contexts().requireMainWindow().getInputManager();
     }
 
-    private InputAction action(String name) {
-        List<ActionInput> matches = inputs().matchActions(name);
-        if (matches.size() != 1)
-            throw new IllegalArgumentException((matches.isEmpty() ? "No action " : "Ambiguous action ") + name
-                    + ": " + matches.stream().map(match -> match.action().toString()).collect(Collectors.toList()));
-        return matches.get(0).action();
-    }
-
-    /** Presses the action during ticks (from the next tick). */
+    /** Presses the action during ticks (from the next tick): TestEngine.press. */
     public SceneRunner press(InputAction action, int ticks) {
-        engine.enter();
-        try {
-            inputs().simulatePress(action, ticks);
-            return this;
-        } finally {
-            engine.exit();
-        }
+        engine.press(action, ticks);
+        return this;
     }
 
     /** By its identifier or unique name, as the input command. */
     public SceneRunner press(String action, int ticks) {
-        return press(action(action), ticks);
+        engine.press(action, ticks);
+        return this;
     }
 
     public SceneRunner hold(InputAction action) {
-        return press(action, Simulation.UNTIL_RELEASE);
+        engine.hold(action);
+        return this;
     }
 
     public SceneRunner hold(String action) {
-        return hold(action(action));
+        engine.hold(action);
+        return this;
     }
 
     public SceneRunner release(InputAction action) {
-        engine.enter();
-        try {
-            inputs().simulateRelease(action);
-            return this;
-        } finally {
-            engine.exit();
-        }
+        engine.release(action);
+        return this;
     }
 
     public SceneRunner release(String action) {
-        return release(action(action));
+        engine.release(action);
+        return this;
     }
 
     /** A key (GLFW code) during ticks. */
@@ -340,16 +323,8 @@ public final class SceneRunner {
      * test held (keyHold, mouseHold, hold) never reaches the next one. Called by the scene extension before each test.
      */
     public SceneRunner releaseInputs() {
-        engine.enter();
-        try {
-            for (Context context : engine.engine().contexts().getContexts()) {
-                for (WindowContext window : context.getWindows())
-                    window.getInputManager().simulateReleaseAll();
-            }
-            return this;
-        } finally {
-            engine.exit();
-        }
+        engine.releaseInputs();
+        return this;
     }
 
     /** Typed text, read by KeyboardManager.getTypedText at the next tick. */

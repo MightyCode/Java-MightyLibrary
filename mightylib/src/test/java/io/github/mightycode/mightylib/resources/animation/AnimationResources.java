@@ -24,18 +24,18 @@ import static org.junit.jupiter.api.Assertions.fail;
  * of 0.25, 0.5 and 1 s (exact in binary, origins (1, 2), (3, 4), (5, 6)); "run": 2 frames of 0.5 s, looping. Only the
  * fallbacks are loaded at first; load() loads the set and the sheet.
  */
-final class AnimationResources {
-    static final String SET = "hero";
-    static final String WALK = "walk";
-    static final String WALK_LOOP = "walkLoop";
-    static final String RUN = "run";
-    static final int SHEET_WIDTH = 32;
-    static final int SHEET_HEIGHT = 16;
+public final class AnimationResources {
+    public static final String SET = "hero";
+    public static final String WALK = "walk";
+    public static final String WALK_LOOP = "walkLoop";
+    public static final String RUN = "run";
+    public static final int SHEET_WIDTH = 32;
+    public static final int SHEET_HEIGHT = 16;
     // Times of the frames of walk
-    static final float FIRST = 0.25f;
-    static final float SECOND = 0.5f;
-    static final float THIRD = 1f;
-    static final float WALK_TIME = FIRST + SECOND + THIRD;
+    public static final float FIRST = 0.25f;
+    public static final float SECOND = 0.5f;
+    public static final float THIRD = 1f;
+    public static final float WALK_TIME = FIRST + SECOND + THIRD;
 
     private static final long TIMEOUT_MILLISECONDS = 10_000;
 
@@ -45,12 +45,12 @@ final class AnimationResources {
         this.resources = resources;
     }
 
-    static AnimationResources create(Path folder) throws IOException {
+    public static AnimationResources create(Path folder) throws IOException {
         return create(folder, "");
     }
 
     // With more clips in the set: "name": {...} separated by commas, written in the object of the clips
-    static AnimationResources create(Path folder, String moreClips) throws IOException {
+    public static AnimationResources create(Path folder, String moreClips) throws IOException {
         MainThreadTestAccess.setCurrentAsMain();
         WorkersTestAccess.ensureThreads(2);
 
@@ -89,16 +89,16 @@ final class AnimationResources {
         Files.write(file, content.getBytes(StandardCharsets.UTF_8));
     }
 
-    Resources resources() {
+    public Resources resources() {
         return resources;
     }
 
-    AnimationSetData set() {
+    public AnimationSetData set() {
         return resources.getResource(AnimationSetData.class, SET);
     }
 
     // Loads the set and its sheet, plays the main loop until done
-    AnimationResources load() throws InterruptedException {
+    public AnimationResources load() throws InterruptedException {
         resources.loadBatch("animations");
         long end = System.currentTimeMillis() + TIMEOUT_MILLISECONDS;
         while (!resources.finishedCurrentLoading() || !set().isLoaded()) {
@@ -113,7 +113,7 @@ final class AnimationResources {
     }
 
     // A player of this clip of the set
-    Animation animation(String clip) {
+    public Animation animation(String clip) {
         Animation animation = new Animation(resources);
         animation.init(set(), clip);
         return animation;

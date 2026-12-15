@@ -1,11 +1,17 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
+import io.github.mightycode.mightylib.main.Context;
 import io.github.mightycode.mightylib.main.EWindowMode;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.ListError;
+import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.main.utils.KitTimeAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -35,6 +41,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * An engine driven by a test: started from the configuration of the game (same plugins), it only runs when the test
@@ -361,6 +368,89 @@ public final class TestEngine implements AutoCloseable {
 
     public Resources resources() {
         return engine().resources();
+    }
+
+    // ---- Simulated inputs (with or without window) ----
+
+    /**
+     * The inputs the game reads (Engine.inputs): those of the main window; without window, those of the engine, which
+     * no device reaches (only the simulated actions and axes).
+     */
+    public IInputManager inputs() {
+        IInputManager inputs = engine().inputs();
+        if (inputs == null)
+            throw new IllegalStateException("The engine has no inputs yet");
+        return inputs;
+    }
+
+    // By its identifier or its unique path, as the input command
+    InputAction action(String name) {
+        List<ActionInput> matches = inputs().matchActions(name);
+        if (matches.size() != 1)
+            throw new IllegalArgumentException((matches.isEmpty() ? "No action " : "Ambiguous action ") + name
+                    + ": " + matches.stream().map(match -> match.action().toString()).collect(Collectors.toList()));
+        return matches.get(0).action();
+    }
+
+    /** Presses the action during ticks, from the next tick: inputPressed at its first tick, held until the last one. */
+    public TestEngine press(InputAction action, int ticks) {
+        enter();
+        try {
+            inputs().simulatePress(action, ticks);
+            return this;
+        } finally {
+            exit();
+        }
+    }
+
+    /** By its identifier or unique path, as the input command. */
+    public TestEngine press(String action, int ticks) {
+        return press(action(action), ticks);
+    }
+
+    /** Holds the action from the next tick until {@link #release(InputAction)}. */
+    public TestEngine hold(InputAction action) {
+        return press(action, Simulation.UNTIL_RELEASE);
+    }
+
+    public TestEngine hold(String action) {
+        return hold(action(action));
+    }
+
+    /** Releases the simulated action from the next tick (inputReleased then). */
+    public TestEngine release(InputAction action) {
+        enter();
+        try {
+            inputs().simulateRelease(action);
+            return this;
+        } finally {
+            exit();
+        }
+    }
+
+    public TestEngine release(String action) {
+        return release(action(action));
+    }
+
+    /**
+     * Releases every simulated input from the next tick (IInputManager.simulateReleaseAll): those of every window, or
+     * those of the engine without window.
+     */
+    public TestEngine releaseInputs() {
+        enter();
+        try {
+            if (headless) {
+                inputs().simulateReleaseAll();
+                return this;
+            }
+            for (Context context : engine.contexts().getContexts()) {
+                for (WindowContext window : context.getWindows())
+                    window.getInputManager().simulateReleaseAll();
+            }
+            return this;
+        } finally {
+            exit();
+        }
     }
 
     /**

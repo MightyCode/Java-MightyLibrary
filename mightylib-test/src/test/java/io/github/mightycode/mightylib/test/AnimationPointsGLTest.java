@@ -107,6 +107,50 @@ class AnimationPointsGLTest {
         });
     }
 
+    // An entity drawn and one without renderer (an engine without window) read the same points and boxes, mirrored
+    // or not, at the place of their entity plus their offset
+    @Test
+    void thePointsAndBoxesAreTheSameWithoutRenderer(SceneRunner runner) {
+        inScene(runner, scene -> {
+            AnimationSetData data = set();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().resources().addPreLoadedResource(data);
+            }
+            runner.engine().loadUntilDone();
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                EntityWorld world = new EntityWorld();
+                Entity drawn = new Entity("drawn").setBox(10, 20, 1, 1);
+                Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
+                renderer.init(new Animator(data));
+                AnimationComponent withRenderer = drawn.add(new AnimationComponent(renderer).setOffset(3, -1));
+                Entity bare = new Entity("bare").setBox(10, 20, 1, 1);
+                AnimationComponent without = bare.add(new AnimationComponent(new Animator(data)).setOffset(3, -1));
+                world.add(drawn);
+                world.add(bare);
+                try {
+                    Vector2f expectedPoint = new Vector2f();
+                    Vector2f point = new Vector2f();
+                    Vector4f expectedBox = new Vector4f();
+                    Vector4f box = new Vector4f();
+                    for (boolean flipped : new boolean[]{false, true}) {
+                        withRenderer.setFlipX(flipped);
+                        without.setFlipX(flipped);
+                        assertTrue(withRenderer.point("corner", expectedPoint));
+                        assertTrue(without.point("corner", point));
+                        assertEquals(expectedPoint, point, flipped ? "flipped" : "not flipped");
+                        assertTrue(withRenderer.box("body", expectedBox));
+                        assertTrue(without.box("body", box));
+                        assertEquals(expectedBox, box, flipped ? "flipped" : "not flipped");
+                    }
+                } finally {
+                    world.clear();
+                    Views.engine().resources().deleteResource(data);
+                }
+            }
+        });
+    }
+
     // Hears the events of its animation by the hook and by the signals
     private static final class Walker extends Entity {
         private final List<String> heard = new ArrayList<>();

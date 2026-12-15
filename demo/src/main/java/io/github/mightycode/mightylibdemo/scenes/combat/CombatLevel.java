@@ -45,10 +45,7 @@ public final class CombatLevel implements AutoCloseable {
     private long step;
     private boolean replaying = true;
 
-    /**
-     * @param withDummy the dummy, whose animation needs GL (false in the tests)
-     */
-    public CombatLevel(boolean withDummy, IDecor decor) {
+    public CombatLevel(IDecor decor) {
         physics = new ArcadeWorld2D("combat").setPixelsPerUnit(PIXELS_PER_UNIT).setGravity(0, GRAVITY);
         world = new EntityWorld("combat");
         world.setPhysics(physics);
@@ -67,8 +64,7 @@ public final class CombatLevel implements AutoCloseable {
         door = new CombatDoor(physics, 20, FLOOR - 4, 1, 4);
         decor.decorate(door, "door");
         world.add(door);
-        dummy = withDummy ? scripted("dummy", 24, FLOOR - 1, 1, 1, "demo/combatdummy", MapProperties.EMPTY, decor)
-                : null;
+        dummy = scripted("dummy", 24, FLOOR - 1, 1, 1, "demo/combatdummy", MapProperties.EMPTY, decor);
     }
 
     private void solid(String name, float x, float y, float width, float height, IDecor decor) {
@@ -152,7 +148,6 @@ public final class CombatLevel implements AutoCloseable {
         return door;
     }
 
-    /** The dummy, null without it. */
     public Entity dummy() {
         return dummy;
     }
@@ -165,9 +160,9 @@ public final class CombatLevel implements AutoCloseable {
         return new int[]{(int) call.number(0), (int) call.number(1)};
     }
 
-    /** The damage the dummy took (its script), 0 without dummy or while its script does not run. */
+    /** The damage the dummy took (its script), 0 while its script does not run. */
     public int dummyTaken() {
-        IScriptCall call = dummy == null ? null : call(dummy, "stats");
+        IScriptCall call = call(dummy, "stats");
         return call != null && call.invoke(1) ? (int) call.number(0) : 0;
     }
 

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.inputs.IInputManager;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
@@ -18,6 +19,15 @@ public interface IView {
 
     // Window and inputs of the view
     WindowContext context();
+
+    /**
+     * The inputs the view reads: those of its window; for the engine without window, its inputs without device
+     * (simulated actions and axes only). Null when the view has neither (before the engine opens its window).
+     */
+    default IInputManager inputs() {
+        WindowContext context = context();
+        return context == null ? null : context.getInputManager();
+    }
 
     // Throw when the view has no camera yet (the engine itself, a scene before its launch)
     Camera2D camera2D();

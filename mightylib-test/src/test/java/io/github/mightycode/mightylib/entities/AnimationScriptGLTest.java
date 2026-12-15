@@ -149,7 +149,7 @@ class AnimationScriptGLTest {
                 AnimationComponent animation = entity.component(AnimationComponent.class);
                 assertNotNull(animation);
                 assertEquals("once", invoke(script, "seenClip", 1).string(0), "a sub-object in init");
-                assertTrue(animation.renderer().isHorizontalFlip());
+                assertTrue(animation.isFlipX());
                 assertEquals(2f, animation.animator().getCurrentAnimationSpeed());
                 world.update(0.15f);
                 assertEquals(1, animation.animator().getCurrentAnimation().getCurrentFrame(), "at twice the speed");

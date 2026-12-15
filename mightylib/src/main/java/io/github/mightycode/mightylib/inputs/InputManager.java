@@ -48,7 +48,9 @@ public final class InputManager implements IInputManager {
 
 
     /**
-     * Without binding: bindDefaults or init binds the actions and axes.
+     * Without binding: bindDefaults or init binds the actions and axes. The keyboard, the mouse and the gamepads are
+     * null in an engine without window: a binding never sees an absent device pressed, only the simulated actions and
+     * axes answer.
      */
     public InputManager(KeyboardManager keyManager, MouseManager mouseManager, GamepadManager gamepadManager,
                         InputRegistry registry){
@@ -394,18 +396,23 @@ public final class InputManager implements IInputManager {
         simulation.releaseAll();
         axisSimulation.releaseAll();
         pendingAxisValues.clear();
-        keyManager.simulateReleaseAll();
-        mouseManager.simulateReleaseAll();
-        gamepadManager.simulateReleaseAll();
+        if (keyManager != null)
+            keyManager.simulateReleaseAll();
+        if (mouseManager != null)
+            mouseManager.simulateReleaseAll();
+        if (gamepadManager != null)
+            gamepadManager.simulateReleaseAll();
     }
 
 
-    // The inputs of the tick that starts
+    // The inputs of the tick that starts (without window: the simulation only)
     @Override
     public void updateInputs(){
         resetDroppedEdges();
-        keyManager.updateInputs();
-        mouseManager.updateInputs();
+        if (keyManager != null)
+            keyManager.updateInputs();
+        if (mouseManager != null)
+            mouseManager.updateInputs();
         simulation.update();
         updateAxisSimulation();
     }

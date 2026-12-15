@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.entities.combat;
 
 import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.Entity;
-import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import org.joml.Vector4f;
 
@@ -49,8 +48,7 @@ final class BoxSource {
         @Override
         public boolean flipX(Entity entity) {
             AnimationComponent animation = entity.component(AnimationComponent.class);
-            Animation2DRenderer renderer = animation != null ? animation.renderer() : null;
-            return renderer != null && renderer.isHorizontalFlip();
+            return animation != null && animation.isFlipX();
         }
 
         private Animator animator(Entity entity) {

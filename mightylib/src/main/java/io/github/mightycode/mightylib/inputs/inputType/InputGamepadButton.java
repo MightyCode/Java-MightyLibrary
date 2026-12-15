@@ -24,16 +24,19 @@ public final class InputGamepadButton implements IAction {
 
     @Override
     public boolean getState(IInputManager inputManager) {
-        return inputManager.getGamepadManager().getButton(button, player);
+        GamepadManager gamepads = inputManager.getGamepadManager();
+        return gamepads != null && gamepads.getButton(button, player);
     }
 
     @Override
     public boolean actionPressed(IInputManager inputManager) {
-        return inputManager.getGamepadManager().buttonPressed(button, player);
+        GamepadManager gamepads = inputManager.getGamepadManager();
+        return gamepads != null && gamepads.buttonPressed(button, player);
     }
 
     @Override
     public boolean actionReleased(IInputManager inputManager) {
-        return inputManager.getGamepadManager().buttonReleased(button, player);
+        GamepadManager gamepads = inputManager.getGamepadManager();
+        return gamepads != null && gamepads.buttonReleased(button, player);
     }
 }

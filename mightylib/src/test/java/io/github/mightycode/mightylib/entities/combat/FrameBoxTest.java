@@ -1,15 +1,26 @@
 package io.github.mightycode.mightylib.entities.combat;
 
+import io.github.mightycode.mightylib.entities.AnimationComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.resources.animation.AnimationResources;
+import io.github.mightycode.mightylib.resources.animation.Animator;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.file.Path;
 
 import static io.github.mightycode.mightylib.entities.combat.EntityCombatTest.TICK;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The boxes of the frames: present while the frame has them, a box that appears or a clip launched starts a new
-// activation, the direction flipped with the frames (frames given by the test: an AnimationComponent needs GL)
+// activation, the direction flipped with the frames (frames given by the test); the frames of a real animation played
+// without renderer
+// A bare engine: the animations read their resources from the engine of the thread
+@ExtendWith(BareEngineExtension.class)
 class FrameBoxTest {
     // The frames of one entity, moved by the test: a box relative to the entity, or none
     private static final class Frames implements BoxSource.IFrames {
@@ -166,6 +177,43 @@ class FrameBoxTest {
         frames.x = 40;
         world.update(TICK);
         assertEquals(1, target.received);
+    }
+
+    // An attacker with an AnimationComponent without renderer (BoxSource.ANIMATION): its box "hit" covers the 8 units
+    // at the right of its corner, at its left once mirrored
+    private Fighter animatedAttacker(AnimationResources resources, float x, boolean flipX) {
+        Animator animator = new Animator(resources.resources(), resources.set());
+        animator.play("attack");
+        Fighter attacker = new Fighter("attacker", null);
+        attacker.setBox(x, 0, 8, 8);
+        attacker.add(new AnimationComponent(animator)).setFlipX(flipX);
+        attacker.add(new Hitbox().setFrameBox("hit"));
+        world.add(attacker);
+        return attacker;
+    }
+
+    private Fighter targetAt(float x) {
+        Fighter fighter = new Fighter("target", null);
+        fighter.setBox(x, 0, 8, 8);
+        fighter.add(new Hurtbox());
+        world.add(fighter);
+        return fighter;
+    }
+
+    @Test
+    void theBoxOfTheFramesOfARealAnimation(@TempDir Path folder) throws Exception {
+        AnimationResources resources = AnimationResources.create(folder, "\"attack\": {\"frames\": [{\"rect\": "
+                + "[0, 0, 8, 8], \"duration\": 1, \"boxes\": {\"hit\": [8, 0, 8, 8]}}]}").load();
+        animatedAttacker(resources, 0, false);
+        Fighter right = targetAt(10);
+        animatedAttacker(resources, 100, true);
+        Fighter left = targetAt(86);
+        Fighter behind = targetAt(110);
+
+        world.update(TICK);
+        assertEquals(1, right.received, "the box at the right of the attacker");
+        assertEquals(1, left.received, "the mirrored box at the left of the other");
+        assertEquals(0, behind.received);
     }
 
     @Test

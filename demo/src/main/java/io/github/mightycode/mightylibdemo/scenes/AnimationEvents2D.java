@@ -134,7 +134,7 @@ public class AnimationEvents2D extends Scene {
         moving = direction != 0;
         AnimationComponent animation = knight.component(AnimationComponent.class);
         if (direction != 0 && !"attack".equals(machine.current())) {
-            animation.renderer().setHorizontalFlip(direction < 0);
+            animation.setFlipX(direction < 0);
             float x = Math.max(100, Math.min(1180, knight.x() + direction * SPEED * GameTime.DeltaTime()));
             knight.setPosition(x, knight.y());
         }
@@ -165,7 +165,7 @@ public class AnimationEvents2D extends Scene {
     }
 
     boolean isTurnedLeft() {
-        return knight.component(AnimationComponent.class).renderer().isHorizontalFlip();
+        return knight.component(AnimationComponent.class).isFlipX();
     }
 
     @Override

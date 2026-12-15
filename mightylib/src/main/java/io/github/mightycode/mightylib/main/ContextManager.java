@@ -41,6 +41,8 @@ public final class ContextManager {
     private IInputManagerFactory inputManagerFactory = InputManager::new;
     // Hidden context that every window shares its objects with, created with the first window
     private GLContext rootGLContext;
+    // The inputs of an engine without window: no device, only the simulated actions and axes (null with windows)
+    private IInputManager headlessInputs;
 
     ContextManager() {}
 
@@ -122,6 +124,19 @@ public final class ContextManager {
         window.setRedrawAction(() -> owner.redrawWindow(windowContext));
         return windowContext;
     }
+
+    // The engine without window: one input manager without device, the defaults of the game bound (its scripts and its
+    // code read the actions of the game, the tests simulate them)
+    void createHeadlessInputs() {
+        if (headlessInputs != null)
+            throw new IllegalStateException("The inputs without window already exist");
+
+        headlessInputs = inputManagerFactory.create(null, null, null, inputRegistry);
+        headlessInputs.bindDefaults(true);
+    }
+
+    // Null with windows
+    IInputManager headlessInputs() { return headlessInputs; }
 
     // Screen of a window created without one: the one of its parent, else the one of the main window (null: primary)
     private MonitorInfo defaultMonitor(long parentWindowId) {
@@ -243,10 +258,13 @@ public final class ContextManager {
         return false;
     }
 
-    // At the start of a tick: gamepads, then the inputs of all the windows, the "pressed" states of the tick renewed
+    // At the start of a tick: gamepads, then the inputs of all the windows (or those without window), the "pressed"
+    // states of the tick renewed
     void updateInputs() {
         if (gamepadManager != null)
             gamepadManager.updateInputs();
+        if (headlessInputs != null)
+            headlessInputs.updateInputs();
 
         for (Context context : contexts) {
             for (WindowContext window : context.getWindows())

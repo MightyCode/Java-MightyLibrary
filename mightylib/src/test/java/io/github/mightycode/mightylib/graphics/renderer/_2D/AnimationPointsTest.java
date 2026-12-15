@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D;
 
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.animation.internal.FramePlacement;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.joml.Vector4i;
@@ -24,14 +25,14 @@ class AnimationPointsTest {
 
     private static Vector2f point(float scale, float unit, boolean horizontalFlip, boolean verticalFlip) {
         Vector2f out = new Vector2f();
-        assertTrue(Animation2DRenderer.PointOf(FRAME, HAND, 100f, 50f, scale, scale, unit, horizontalFlip,
+        assertTrue(FramePlacement.PointOf(FRAME, HAND, 100f, 50f, scale, scale, unit, horizontalFlip,
                 verticalFlip, out));
         return out;
     }
 
     private static Vector4f box(float scale, float unit, boolean horizontalFlip, boolean verticalFlip) {
         Vector4f out = new Vector4f();
-        assertTrue(Animation2DRenderer.BoxOf(FRAME, HURT, 100f, 50f, scale, scale, unit, horizontalFlip,
+        assertTrue(FramePlacement.BoxOf(FRAME, HURT, 100f, 50f, scale, scale, unit, horizontalFlip,
                 verticalFlip, new Vector4i(), out));
         return out;
     }
@@ -77,7 +78,7 @@ class AnimationPointsTest {
         AnimationClip offCenter = AnimationClip.builder("hit").frame(0, 0, 16, 16, 0.1f).box("hit", 2, -6, 8, 4)
                 .build();
         Vector4f out = new Vector4f();
-        assertTrue(Animation2DRenderer.BoxOf(offCenter.frame(0), 0, 0f, 0f, 1f, 1f, 1f, true, true, new Vector4i(),
+        assertTrue(FramePlacement.BoxOf(offCenter.frame(0), 0, 0f, 0f, 1f, 1f, 1f, true, true, new Vector4i(),
                 out));
         assertEquals(new Vector4f(-10f, 2f, 8f, 4f), out);
     }
@@ -86,11 +87,11 @@ class AnimationPointsTest {
     void aFrameWithoutThePointOrTheBoxLeavesOutUnchanged() {
         FrameData second = CLIP.frame(1);
         Vector2f point = new Vector2f(7f, 7f);
-        assertFalse(Animation2DRenderer.PointOf(second, HAND, 0f, 0f, 1f, 1f, 1f, false, false, point));
+        assertFalse(FramePlacement.PointOf(second, HAND, 0f, 0f, 1f, 1f, 1f, false, false, point));
         assertEquals(new Vector2f(7f, 7f), point);
         Vector4f box = new Vector4f(1f);
-        assertFalse(Animation2DRenderer.BoxOf(second, HURT, 0f, 0f, 1f, 1f, 1f, false, false, new Vector4i(), box));
+        assertFalse(FramePlacement.BoxOf(second, HURT, 0f, 0f, 1f, 1f, 1f, false, false, new Vector4i(), box));
         assertEquals(new Vector4f(1f), box);
-        assertFalse(Animation2DRenderer.PointOf(FRAME, -1, 0f, 0f, 1f, 1f, 1f, false, false, point), "no such name");
+        assertFalse(FramePlacement.PointOf(FRAME, -1, 0f, 0f, 1f, 1f, 1f, false, false, point), "no such name");
     }
 }

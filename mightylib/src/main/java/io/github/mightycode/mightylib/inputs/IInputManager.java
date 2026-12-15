@@ -9,14 +9,17 @@ import java.util.List;
 /**
  * The actions and axes of a window, read from its keyboard, mouse and the gamepads (WindowContext.getInputManager). One
  * per window, created by the factory of the registry (registry.services().inputManager); the engine gives
- * InputManager::new.
+ * InputManager::new. The engine without window has one too (Engine.inputs), without device: only the simulated actions
+ * and axes reach it.
  */
 public interface IInputManager {
+    /** The keyboard of the window, null without window. */
     KeyboardManager getKeyboardManager();
 
+    /** The mouse of the window, null without window. */
     MouseManager getMouseManager();
 
-    // Shared by all the windows
+    /** The gamepads, shared by all the windows; null without window. */
     GamepadManager getGamepadManager();
 
     // The declared actions and axes, shared by all the windows of the engine
