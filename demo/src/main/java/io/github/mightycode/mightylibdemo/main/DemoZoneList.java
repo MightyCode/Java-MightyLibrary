@@ -8,11 +8,12 @@ import java.util.List;
 
 /**
  * The zones of a scene of the demo made of several, without GL: the zones the scene declares in DemoScenes, in their
- * order, the rectangle of the world each one is placed at, the next and the previous one, and the camera framed on
- * one. DemoZones draws their titles and gives them a command and two keys.
+ * order, the rectangle each one is placed at (in the world, or on the screen for a scene with a fixed interface), the
+ * next and the previous one, the camera framed on one and the frame drawn around one. DemoZones draws their titles
+ * and gives them a command and two keys.
  */
 public final class DemoZoneList {
-    /** A zone and its place in the world, in units. */
+    /** A zone and its place: in the world in units, or on the screen in virtual pixels. */
     public static final class Zone {
         private final String name;
         private final String line;
@@ -50,6 +51,14 @@ public final class DemoZoneList {
 
     private final List<Zone> zones = new ArrayList<>();
 
+    // The virtual window the zones of a scene with a fixed interface stay in, with the room of their title above them
+    // and their frame; no limit for the zones of a world
+    private boolean limited;
+    private float windowWidth;
+    private float windowHeight;
+    private float titleRoom;
+    private float frameThickness;
+
     /** @param declared the zones of the scene (DemoScenes.ZonesOf), in the order of the keys next and previous */
     public DemoZoneList(List<DemoScenes.Zone> declared) {
         for (DemoScenes.Zone zone : declared)
@@ -57,9 +66,24 @@ public final class DemoZoneList {
     }
 
     /**
-     * Places a declared zone: its rectangle in the world, in units (left, top, size).
+     * Keeps the zones placed from now on in a virtual window of this size (zones on the screen): each one with the room
+     * of its title above it and a frame of this thickness around both (BoundsOf).
+     */
+    public DemoZoneList limitTo(float windowWidth, float windowHeight, float titleRoom, float frameThickness) {
+        this.limited = true;
+        this.windowWidth = windowWidth;
+        this.windowHeight = windowHeight;
+        this.titleRoom = titleRoom;
+        this.frameThickness = frameThickness;
+        return this;
+    }
+
+    /**
+     * Places a declared zone: its rectangle (left, top, size) in the world in units, or on the screen in virtual
+     * pixels.
      *
-     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice or an empty size
+     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, an empty size, or
+     * a zone that leaves the window it is limited to (limitTo)
      */
     public Zone place(String name, float x, float y, float width, float height) {
         int index = indexOf(name);
@@ -71,6 +95,14 @@ public final class DemoZoneList {
             throw new IllegalArgumentException("Zone " + name + " is placed twice");
         if (!(width > 0) || !(height > 0))
             throw new IllegalArgumentException("Zone " + name + " has no size: " + width + " x " + height);
+        if (limited) {
+            float[] bounds = Bounds(x, y, width, height, titleRoom, frameThickness);
+            if (bounds[0] < 0 || bounds[1] < 0 || bounds[0] + bounds[2] > windowWidth
+                    || bounds[1] + bounds[3] > windowHeight)
+                throw new IllegalArgumentException("Zone " + name + " leaves the window of " + windowWidth + " x "
+                        + windowHeight + " with its title and its frame: left " + bounds[0] + ", top " + bounds[1]
+                        + ", " + bounds[2] + " x " + bounds[3]);
+        }
 
         zone.x = x;
         zone.y = y;
@@ -157,5 +189,39 @@ public final class DemoZoneList {
         camera.setRotation(0f);
         camera.setZoomLevel(zoom);
         camera.setViewCenter(zone.x + zone.width * 0.5f, zone.y - above + height * 0.5f);
+    }
+
+    /**
+     * The rectangle a placed zone takes with this much room of its title above it and a frame of this thickness
+     * around both, in its units: {left, top, width, height}.
+     */
+    public static float[] BoundsOf(Zone zone, float above, float thickness) {
+        return Bounds(zone.x, zone.y, zone.width, zone.height, above, thickness);
+    }
+
+    private static float[] Bounds(float x, float y, float width, float height, float above, float thickness) {
+        return new float[] {
+                x - thickness, y - above - thickness, width + 2f * thickness, height + above + 2f * thickness
+        };
+    }
+
+    /**
+     * The four rectangles of the frame around a placed zone and the room of its title above it, each one
+     * {left, top, width, height} in the units of the zone: top, bottom, left, right. The frame is outside them, its
+     * corners in the top and the bottom sides.
+     */
+    public static float[][] OutlineOf(Zone zone, float above, float thickness) {
+        float[] bounds = BoundsOf(zone, above, thickness);
+        float left = bounds[0];
+        float top = bounds[1];
+        float width = bounds[2];
+        float height = bounds[3];
+        float side = height - 2f * thickness;
+        return new float[][] {
+                {left, top, width, thickness},
+                {left, top + height - thickness, width, thickness},
+                {left, top + thickness, thickness, side},
+                {left + width - thickness, top + thickness, thickness, side}
+        };
     }
 }
