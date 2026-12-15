@@ -13,8 +13,9 @@ import io.github.mightycode.mightylibdemo.scenes.windows.WindowsZone;
 /**
  * The windows, the contexts and the engines of one process, zones of one world (DemoZones), a class each in
  * scenes/windows: the display modes of a window, more windows and a second context, a second engine on the same
- * thread. The display of the main window is set back as it was at the launch when the scene is unloaded, and the
- * windows and the contexts it opened close with it; the second engine runs on. ESCAPE goes back to the menu.
+ * thread. When the keys of the zone of the modes changed the display of the main window, it is set back as it was at
+ * the launch when the scene is unloaded (a display set by the command window is not); the windows and the contexts
+ * the scene opened close with it, the second engine runs on. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Windows2D" wait-loaded "input key T" "input key C" "input key M" sleep:1
  * "?windows"
  */
@@ -105,8 +106,10 @@ public class Windows2D extends Scene {
         if (modes == null)
             return;
 
-        // The windows the scene opened are closed by the engine; only the display of the main window is set back
-        if (modes.mainChanged())
+        // The windows the scene opened are closed by the engine; only the display of the main window is set back, and
+        // not when it closes: the engine stops
+        boolean closing = context().getWindow().wantExit() || engine().sceneManager().isExitRequested();
+        if (modes.mainChanged() && !closing)
             context().setDisplay(launchDisplay);
         modes.unload();
         windows.unload();
