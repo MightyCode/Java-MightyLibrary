@@ -47,10 +47,9 @@ class DemoScenesTest {
                 + "bench of the shapes.");
         separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "
                 + "with the five zones of DevTools2D the world would hold seven benches.");
-        separate.put("GamepadFeatures2D", "A fixed interface per gamepad (capabilities, rumble, sensors, light, "
-                + "touchpad) that needs a gamepad: too big for the bench of the keyboard and the actions.");
-        separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
-                + "widgets to look at.");
+        separate.put("Gamepads2D", "Needs a gamepad, a fixed interface per gamepad: apart from the actions and "
+                + "the keyboard.");
+        separate.put("Sound2D", "A scene to listen to, apart from the widgets to look at.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
         separate.put("Network2D", "Opens a TCP server and its client: sockets the scene of the windows and "
@@ -70,7 +69,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String INPUT_AND_GUI = "Entrées et interface";
     private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
     private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
     private static final String RENDERING_2D = "Rendu 2D";
@@ -91,15 +89,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, INPUT_AND_GUI,
-                // Inputs2D
-                "InputSimulationScene", "KeyboardLayoutScene",
-                // Gamepads2D (GamepadScene removed, its four players a zone)
-                "GamepadFeatures2D", "GamepadScene",
-                // GUIWidgets2D
-                "GUIWidgetsScene", "TextFieldScene2D",
-                // Sound2D
-                "SoundFormatsScene");
         pending(pending, RESOURCES_AND_LOADING,
                 // Resources2D
                 "FallbackScene", "LayeredTexture2D", "ResourceSourcesScene2D",
@@ -317,8 +306,10 @@ class DemoScenesTest {
                 + "SEPARATE: " + crowded);
     }
 
-    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)": the field that keeps the help or the zones
-    private static final Pattern HELP_OR_ZONES = Pattern.compile("(?:(\\w+)\\s*=\\s*)?(Demo(?:Help|Zones)\\.of)\\(");
+    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)", "zones = DemoZones.screen(this)": the field
+    // that keeps the help or the zones
+    private static final Pattern HELP_OR_ZONES =
+            Pattern.compile("(?:(\\w+)\\s*=\\s*)?(DemoHelp\\.of|DemoZones\\.(?:of|screen))\\(");
 
     // The DemoHelp and the DemoZones a source creates and never draws: the name of the field without
     // "field.display()", or the call whose result is not kept
@@ -352,6 +343,9 @@ class DemoScenesTest {
     void theDrawingRuleFindsAHelpNeverDrawn() {
         assertEquals(Set.of("demoHelp"), neverDrawn("demoHelp = DemoHelp.of(this).keys(\"E\");\nhelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of(this, camera);\ndemoHelp.display();"));
+        assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.screen(this);\ndemoHelp.display();"));
+        assertEquals(Set.of("DemoZones.screen not kept"),
+                neverDrawn("DemoZones.screen(this).place(\"a\", 0, 0, 1, 1);"));
         assertEquals(Set.of("DemoHelp.of not kept"), neverDrawn("DemoHelp.of(this).keys(\"E\");"));
         assertEquals(Set.of(), neverDrawn("help = DemoHelp.of(this);\nif (shown)\n    help.display();"));
     }

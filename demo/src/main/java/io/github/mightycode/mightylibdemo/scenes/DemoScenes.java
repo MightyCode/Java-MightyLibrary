@@ -193,25 +193,34 @@ public final class DemoScenes {
                             + "replaced by fallbacks instead of crashing the game."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
-            scene(GamepadFeatures2D.class, GamepadFeatures2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+            scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "What SDL gives of each gamepad: model, capabilities, the buttons held by their label, rumble "
-                            + "presets that combine, the sensors and a crosshair moved by the gyroscope, the "
-                            + "color of the light, the fingers of a touchpad. Fixed interface, no camera."),
-            scene(GamepadScene.class, GamepadScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "One square per player, moved by the sticks of up to four gamepads, with the list of the "
-                            + "buttons and axes."),
+                            + "presets that combine, the sensors, the light, the touchpad. Up to four players "
+                            + "move their square with the sticks, on a fixed interface.")
+                    .zone("pads", "Gamepads: model, capabilities, buttons held by their label, rumble, sensors")
+                    .zone("sensors", "Sensors: a crosshair moved by the gyroscope, the fingers of the touchpad")
+                    .zone("players", "Players: one square per player, moved by the sticks, bigger with the right "
+                            + "trigger"),
             scene(GLLoading.class, GLLoading::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "Loads several big generated textures, sent to the GPU by strips with the time left in each "
                             + "frame, so the game keeps running."),
-            scene(GUIWidgetsScene.class, GUIWidgetsScene::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
-                    "Sliders, a selector, a shaking effect and a positional sound that follows a moving square."),
-            scene(InputSimulationScene.class, InputSimulationScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The state of each action of the game tick by tick (held, presses, releases, value, simulated) "
-                            + "and of each axis, from the keys, the gamepads or the simulated inputs, listed on "
-                            + "the screen."),
-            scene(KeyboardLayoutScene.class, KeyboardLayoutScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The keys held, each with its position and its label in the layout of the system (they differ "
-                            + "on an AZERTY keyboard), and the text typed."),
+            scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
+                            + "forth and shakes. A text field shows how it takes the focus of the window from "
+                            + "the scene.")
+                    .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
+                            + "a moving square")
+                    .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
+                            + "focus back"),
+            scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+                    "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
+                            + "held with their label in the layout of the system and the text typed. Real keys, "
+                            + "gamepads and simulated inputs all show on this fixed interface.")
+                    .zone("actions", "Actions: each action tick by tick, held, presses and releases with their "
+                            + "tick, value, simulated")
+                    .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
+                    .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
+                            + "the system, the text typed"),
             scene(LayeredTexture2D.class, LayeredTexture2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "A data read from several files with its own fallback: a character made of stacked layers, an "
                             + "unknown layered picture (blue stripes, not the checkerboard) and an unknown texture."),
@@ -277,17 +286,19 @@ public final class DemoScenes {
                     "The defines of the shaders: two entries of shaders.json on the same files, one tinted by a "
                             + "define of its entry, and a global define that inverts the colors (every shader is "
                             + "read again)."),
-            scene(SoundFormatsScene.class, SoundFormatsScene::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
-                    "The same sound in each supported format (ogg, wav, mp3, flac), played when the mouse enters "
-                            + "its line."),
+            scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
+                            + "positional chime that follows a moving square. Use headphones to hear it go from "
+                            + "one side to the other.")
+                    .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
+                            + "enters its line")
+                    .zone("positional", "Positional sound: a looping chime follows a square, the listener in the "
+                            + "middle, its volume"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
-            scene(TextFieldScene2D.class, TextFieldScene2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The TextField and the focus of the window: while the field has the focus, the scene sees no "
-                            + "key."),
             scene(TextPaddingScene.class, TextPaddingScene::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The padding of a Text, and a long text wrapped at the spaces with setMaxWidth."),
             scene(TiledMapScene2D.class, TiledMapScene2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,

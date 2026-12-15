@@ -17,15 +17,15 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// What the buttons of GamepadFeatures2D do, without GL: a virtual gamepad on an engine of the kit (no real gamepad)
-class GamepadFeatures2DTest {
+// What the buttons of Gamepads2D do, without GL: a virtual gamepad on an engine of the kit (no real gamepad)
+class Gamepads2DTest {
     @TempDir
     Path game;
 
     private TestEngine engine;
     private GamepadManager gamepads;
     private Gamepad gamepad;
-    private GamepadFeatures2D.Controls controls;
+    private Gamepads2D.Controls controls;
 
     @BeforeEach
     void setUp() {
@@ -34,7 +34,7 @@ class GamepadFeatures2DTest {
         gamepads.init();
         gamepad = gamepads.connectVirtual(EGamepadType.PS5);
         gamepads.updateInputs();
-        controls = new GamepadFeatures2D.Controls(100, 100);
+        controls = new Gamepads2D.Controls(100, 100);
     }
 
     @AfterEach
@@ -101,6 +101,21 @@ class GamepadFeatures2DTest {
 
         press(Gamepad.BUTTON_LEFT_STICK);
         assertEquals(100, controls.aim.x);
+    }
+
+    @Test
+    void theCrosshairStaysInItsRegion() {
+        // Far to the left and below: brought back to the left and bottom edges
+        controls.update(gamepads, -500, 500);
+        controls.clamp(50, 60, 150, 140);
+        assertEquals(50, controls.aim.x);
+        assertEquals(140, controls.aim.y);
+
+        // Inside: unchanged
+        press(Gamepad.BUTTON_LEFT_STICK);
+        controls.clamp(50, 60, 150, 140);
+        assertEquals(100, controls.aim.x);
+        assertEquals(100, controls.aim.y);
     }
 
     @Test

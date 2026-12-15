@@ -10,12 +10,14 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone.
+// The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone,
+// frame around a zone on the screen and zones that leave the window refused.
 // The zones are those SharedMaterial2D declares in DemoScenes, the first scene made of zones.
 class DemoZonesTest {
     private static final float EPSILON = 1e-3f;
@@ -178,5 +180,47 @@ class DemoZonesTest {
         Vector2f center = camera.getViewCenter(new Vector2f());
         assertEquals(10, center.x, 0.01f);
         assertEquals(10, center.y, 0.01f);
+    }
+
+    // The frame of a zone on the screen goes around the zone and the room of its title, outside both
+    @Test
+    void theFrameGoesAroundTheZoneAndItsTitle() {
+        DemoZoneList.Zone zone = declared().place("grid", 100, 200, 300, 150);
+
+        assertArrayEquals(new float[] {98, 162, 304, 190}, DemoZoneList.BoundsOf(zone, 36, 2), EPSILON);
+        float[][] sides = DemoZoneList.OutlineOf(zone, 36, 2);
+        assertEquals(4, sides.length);
+        // Top and bottom over the whole width, corners included; left and right between them
+        assertArrayEquals(new float[] {98, 162, 304, 2}, sides[0], EPSILON);
+        assertArrayEquals(new float[] {98, 350, 304, 2}, sides[1], EPSILON);
+        assertArrayEquals(new float[] {98, 164, 2, 186}, sides[2], EPSILON);
+        assertArrayEquals(new float[] {400, 164, 2, 186}, sides[3], EPSILON);
+    }
+
+    @Test
+    void aZoneThatLeavesTheWindowIsRefused() {
+        // 1280 x 720, 36 pixels of title above each zone, a frame of 2
+        DemoZoneList zones = declared().limitTo(1280, 720, 36, 2);
+
+        // The zone fits, its title above the top of the window: refused
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> zones.place("grid", 10, 20, 100, 100));
+        assertTrue(error.getMessage().contains("grid"), error.getMessage());
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", 1, 50, 100, 100));
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", 1200, 50, 100, 100));
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", 10, 650, 100, 100));
+        assertEquals(zones.names(), zones.missing());
+
+        // Exactly the window, the title and the frame included
+        zones.place("grid", 2, 38, 1276, 680);
+        assertEquals(List.of("colors", "mesh", "blend"), zones.missing());
+    }
+
+    @Test
+    void theZonesOfAWorldHaveNoLimit() {
+        DemoZoneList zones = declared();
+
+        zones.place("grid", -5000, -5000, 100000, 100000);
+        assertEquals(-5000, zones.get(0).x(), EPSILON);
     }
 }
