@@ -13,13 +13,13 @@ import java.util.List;
  * and axes reach it.
  */
 public interface IInputManager {
-    // Null without window
+    /** The keyboard of the window, null without window. */
     KeyboardManager getKeyboardManager();
 
-    // Null without window
+    /** The mouse of the window, null without window. */
     MouseManager getMouseManager();
 
-    // Shared by all the windows; null without window
+    /** The gamepads, shared by all the windows; null without window. */
     GamepadManager getGamepadManager();
 
     // The declared actions and axes, shared by all the windows of the engine

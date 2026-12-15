@@ -1,11 +1,19 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.inputs.EGyroAxis;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.InputAxis;
 import io.github.mightycode.mightylib.inputs.InputManager;
 import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
+import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
+import io.github.mightycode.mightylib.inputs.inputType.AxisGamepadGyro;
+import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
 import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.inputType.IAxis;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
 import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
@@ -52,6 +60,34 @@ class HeadlessInputsTest {
 
     private static EngineConfig config() {
         return HeadlessTestEngineTest.config(Paths.get("target", "no-game-folder")).addPlugin(new Game());
+    }
+
+    // Each kind of binding reads its own device: none without window, so never pressed, 0, and no exception
+    @Test
+    void theBindingsOfAbsentDevicesAreNeverPressed() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            IInputManager inputs = engine.inputs();
+            engine.step();
+
+            List<IAction> actions = Arrays.asList(
+                    new InputSimple(GLFW.GLFW_KEY_A, EInputType.Keyboard),
+                    new InputSimple(GLFW.GLFW_MOUSE_BUTTON_LEFT, EInputType.Mouse),
+                    new InputSimple(GLFW.GLFW_GAMEPAD_BUTTON_A, EInputType.Controller),
+                    new InputGamepadButton(GLFW.GLFW_GAMEPAD_BUTTON_A),
+                    new InputGamepadAxis(GLFW.GLFW_GAMEPAD_AXIS_LEFT_X, 1));
+            for (IAction action : actions) {
+                String name = action.getClass().getSimpleName();
+                assertFalse(action.getState(inputs), name);
+                assertFalse(action.actionPressed(inputs), name);
+                assertFalse(action.actionReleased(inputs), name);
+                assertEquals(0f, action.getValue(inputs), name);
+            }
+
+            List<IAxis> axes = Arrays.asList(new AxisMouse(AxisMouse.X), new AxisMouse(AxisMouse.SCROLL_Y),
+                    new AxisGamepad(GLFW.GLFW_GAMEPAD_AXIS_LEFT_X), new AxisGamepadGyro(EGyroAxis.YAW, 1f));
+            for (IAxis axis : axes)
+                assertEquals(0f, axis.getAxis(inputs), axis.getClass().getSimpleName());
+        }
     }
 
     // Pressed at its first tick, held while the simulation lasts, released the tick after
