@@ -14,8 +14,8 @@ public final class AnimationComponents {
 
     // Main thread; the clip to play is chosen after
     public static AnimationComponent Make(Animator animator) {
-        Engine engine = Engine.currentOrNull();
-        if (engine == null || MainAccess.engine().isHeadless(engine))
+        // Without engine the choice can't be made: a mistake of the caller, not a component silently without drawing
+        if (MainAccess.engine().isHeadless(Engine.current()))
             return new AnimationComponent(animator);
 
         Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
