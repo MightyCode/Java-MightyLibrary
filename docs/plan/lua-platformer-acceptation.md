@@ -225,6 +225,37 @@ Branche `feature/headless-inputs-animation`. Modèle : Opus 5.5 pour toute la pa
 - `Combat2D` : le mannequin frappe vers la gauche avec ses boîtes de frame, reçoit les coups.
 - Après la fusion : `python tools/install.py` pour Historia.
 
+## Bilan partie 2
+
+Branche `feature/lua-platformer`. Modèle : Opus 5.5 pour toute la partie (2.1 à 2.3 comme recommandé, puis 2.4 à 2.6 confirmés par l'utilisateur à la place de Sonnet 5.5).
+
+**Fait**
+- 2.1 : vérification d'abord (`ScriptComponentTest.aScriptCallsTheCallbackOfAnotherEntity` : `target:onPoke(...)` d'un script à l'autre, rappel non défini = `nil`). Salle `luaPlatformerRoom.tmj` (classes `LuaPlayer`, `LuaLever`, `LuaDoor`, `LuaEnemy`, `LuaExit` du projet Tiled de la démo), batch `luaplatformer`, scripts `resources/scripts/demo/platformer/` (`player`, `lever`, `door`, `enemy`, `exit`), `PlatformerLevel`, `PlatformerScripting`, scène `LuaPlatformer2D` (caméra qui suit le joueur, R, G, états dans `luaPlatformer.json`), actions `demo:jump`, `demo:strike`, `demo:interact` (E, K).
+- 2.2 : `LuaPlatformerTest`, sept parcours (salle de départ, levier tiré, leviers frappés `toggle`/`once`, rechargement de `lever.lua` puis version qui ne compile pas, retour avec et sans `Saved`, `resetMap`, même parcours = mêmes pas), aucune ERROR ni WARNING.
+- 2.3 : tourelle et tirs, caisse, zone (déclarable `counter` de la démo), levier cassé créé par la commande `demo:brokenlever` du script du joueur, version de `lever.lua` et scripts désactivés affichés.
+- 2.4 : `LuaEntities2D`, `LuaApi2D`, `LuaAnimations2D`, `LuaReload2D`, leurs scripts, batchs, carte et le package `luaapi` supprimés (`CounterComponent` déplacé dans `scenes/platformer`) ; chaînes des tests de la bibliothèque vers des scripts existants ; `licence.md`.
+- 2.5 : `LuaLevers` du manuel en forme définitive (animations déclarées, script du joueur qui appelle `onInteract`, action `scripted:use`, `Saved` sans réactivation, fin de transition publiée), `LuaLeversTest` (dont la région `headless`) ; guide `entity-scripts.md` (forme d'un script, scripts qui s'appellent, salle retrouvée) ; section « Test without a window » de `getting-started/test-your-game.md`.
+- 2.6 : règle de la démo (`CLAUDE.md`, `bonnes-pratiques.md` point 5, skill `/planification-ml`, `decisions.md`), `current.md` (regroupement des scènes), `limites.md`, `tests.md`, `entites.md`, `scripts.md`, `animations.md`, `combat.md`, `debug-tools.md` ; note pour Historia (« Scripts Lua »).
+
+**Écarts au plan et raisons**
+- Moteur : `camera.shake` ne fait rien dans un moteur sans fenêtre (choix de l'utilisateur) : sans caméra il levait une erreur qui désactivait la porte pendant le test ; `camera.position()` reste refusé (`decisions.md`).
+- Classes Tiled préfixées `Lua` (choix de l'utilisateur) : `Lever`, `Door`, `Enemy`, `Exit` portent les fabriques Java d'`EntitiesScene2D`, un `LuaScript` par défaut leur aurait donné un script.
+- Bus plutôt que `emit` et fonction de module (choix de l'utilisateur) : la porte publie la fin de sa transition sur le sujet de sa propriété `Topic`, l'ennemi s'y abonne dans `init` ; la sortie publie `exit`, que `PlatformerLevel` écoute. Le test compte les publications du sujet par un auditeur Java (aucun compteur dans les scripts).
+- Tourelle : sa cadence est un réglable (`tweaks.watch` exige un `tweaks.declare` avant lui, relevé par le test).
+- Actions `actor_*` gardées : `Combat2D` les lit.
+- Test : ressources non strictes (`allowResourceFailures`) pour la version qui ne compile pas ; effets comptés près du sol seulement (les étincelles des tirs de la tourelle sont en l'air) ; sortie par le joueur placé dans la boîte de la sortie (le parcours jusqu'à elle passe l'ennemi).
+- Manuel : pas de page à part du kit ; la section sans fenêtre va dans `test-your-game.md`. L'exemple `LuaLevers` n'a ni étincelle ni fumée (couvertes par `TorchScripts`).
+- Relevé en écrivant le test : les résultats d'un `IScriptCall` sont effacés par tout autre appel des scripts avant leur lecture (`limites.md`, « Scripts »).
+
+**Vérifié**
+- Tests ciblés de chaque étape (`ScriptComponentTest`, `HeadlessTestEngineTest`, `ScriptCameraModuleTest`, `LuaPlatformerTest`, `CombatLevelTest`, `DemoScenesTest`, tests de fumée, `ScriptTweaksTest`, `CommandsTest`, `LuaLeversTest`), puis suite complète `mvn -o -q test`.
+- En jeu : `python tools/scenario.py "scene LuaPlatformer2D" wait-loaded "?entities list" … "leakcheck LuaPlatformer2D"` (aucune fuite, aucun problème) ; une capture (placement du chevalier, des leviers, des portes, du slime) ; `demo:brokenlever` puis interaction : levier désactivé avec son erreur à la ligne (ERROR voulue).
+- `python tools/manual.py build`, `python -m unittest discover -s tools/tests`.
+
+**À vérifier à la main**
+- `LuaPlatformer2D` : aller au levier de la grille et interagir (E), le frapper (X), regarder la transition de la porte (fumée, étincelle, secousse), l'ennemi qui patrouille une fois la porte ouverte ; sortir par la droite (levier `once` puis la herse qui se referme après 4 s) et revenir : grille et levier posés sans animation, levier `once` et herse à l'état de départ ; R ; modifier `lever.lua` pendant le jeu (état gardé, version affichée) ; tourelle, caisse, zone (compte affiché) ; `tweak window` (période, moniteur, bouton de la tourelle) ; `demo:brokenlever` ; menu de la démo sans les quatre scènes.
+- Après la fusion : `python tools/install.py` pour Historia.
+
 ## Hors périmètre
 
 - Sons à variantes, son positionnel : `later.md`, « Son ».
