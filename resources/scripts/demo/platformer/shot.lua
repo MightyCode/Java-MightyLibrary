@@ -6,9 +6,10 @@ Shot.components = {
     animation = { set = "demoTurret", clip = "fly" },
 }
 
+-- self.owner was written by the turret before this init
 function Shot:init()
     self.left = self.props.range
-    self.madeBy = self.owner ~= nil and self.owner:name() or "nobody"
+    log.debug("a shot of " .. (self.owner ~= nil and self.owner:name() or "nobody"))
 end
 
 function Shot:update(dt)
