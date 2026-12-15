@@ -3,6 +3,7 @@ package io.github.mightycode.mightylibdemo.scenes.resources;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -24,12 +25,12 @@ public final class SourcesZone {
             "batchs/resourceSources.batch"
     };
 
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private final List<RectangleRenderer> squares = new ArrayList<>();
 
     // rect = {left, top, width, height} in units of the world
     public SourcesZone(float[] rect) {
-        area = new ZoneArea(rect);
+        area = new DemoZoneArea(rect);
     }
 
     /** The batch the textures of the zone are in, loaded with the scene. */
@@ -40,13 +41,13 @@ public final class SourcesZone {
     // The textures of the batch are loaded: the sources of the scene's resources
     public void launch(ResourceSources sources) {
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 26).setText("Sources of the resources");
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Sources of the resources");
         square("sourcesReplaced", 0, "Replaced by the demo: green");
         square("sourcesOnlyDemo", 1, "Only in the demo: blue");
 
         float y = 70 + SIZE + 60;
         for (String file : FILES) {
-            area.text(ZoneArea.MARGIN, y, 18).setText(file + " : " + layers(sources, file));
+            area.text(DemoZoneArea.MARGIN, y, 18).setText(file + " : " + layers(sources, file));
             y += 30;
         }
     }
@@ -63,11 +64,11 @@ public final class SourcesZone {
     }
 
     private void square(String texture, int index, String label) {
-        float x = ZoneArea.MARGIN + index * (SIZE + 40);
+        float x = DemoZoneArea.MARGIN + index * (SIZE + 40);
         RectangleRenderer renderer = new RectangleRenderer("texture2D");
         renderer.setMainTextureChannel(texture);
         renderer.setSizePix(SIZE, SIZE);
-        renderer.setPosition(new Vector2f(area.x + x, area.y + 70));
+        renderer.setPosition(new Vector2f(area.x() + x, area.y() + 70));
         squares.add(renderer);
 
         area.text(x, 70 + SIZE + 12, 20).setText(label);

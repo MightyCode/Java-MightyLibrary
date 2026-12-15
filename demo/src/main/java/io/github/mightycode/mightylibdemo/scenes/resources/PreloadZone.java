@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneManagerInterface;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.json.JSONObject;
 
 import java.util.function.Supplier;
@@ -31,7 +32,7 @@ public final class PreloadZone {
     }
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private final String name;
     private final Supplier<Next> factory;
     private SceneManagerInterface manager;
@@ -43,7 +44,7 @@ public final class PreloadZone {
     // rect = {left, top, width, height} in units of the world; name: the one of the scene the factory builds
     public PreloadZone(Scene scene, float[] rect, String name, Supplier<Next> factory) {
         this.scene = scene;
-        area = new ZoneArea(rect);
+        area = new DemoZoneArea(rect);
         this.name = name;
         this.factory = factory;
     }
@@ -52,8 +53,8 @@ public final class PreloadZone {
         manager = sceneManager;
         next = null;
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 26).setText("Preload of the next scene");
-        status = area.text(ZoneArea.MARGIN, 56, 18);
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Preload of the next scene");
+        status = area.text(DemoZoneArea.MARGIN, 56, 18);
         showStatus();
     }
 

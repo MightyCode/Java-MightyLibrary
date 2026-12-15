@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -43,7 +44,7 @@ public final class FallbacksZone {
     private static final float TOP = 120;
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private Text status;
 
     // The data created on B (removed on B again), empty while the fallbacks are hidden
@@ -56,13 +57,13 @@ public final class FallbacksZone {
     // rect = {left, top, width, height} in units of the world
     public FallbacksZone(Scene scene, float[] rect) {
         this.scene = scene;
-        area = new ZoneArea(rect);
+        area = new DemoZoneArea(rect);
     }
 
     public void launch() {
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 26).setText("Fallbacks");
-        status = area.text(ZoneArea.MARGIN, 56, 18);
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Fallbacks");
+        status = area.text(DemoZoneArea.MARGIN, 56, 18);
         showStatus();
     }
 
@@ -134,7 +135,7 @@ public final class FallbacksZone {
         unknownAnimation = new Animation2DRenderer("texture2D");
         unknownAnimation.init(animator);
         unknownAnimation.setScale(new Vector2f(12));
-        unknownAnimation.setPosition(new Vector2f(area.x + x(3), area.y + y(0)));
+        unknownAnimation.setPosition(new Vector2f(area.x() + x(3), area.y() + y(0)));
         label(3, 0, "Unknown animation");
 
         RectangleRenderer layers = place(new RectangleRenderer("texture2D"), 0, 1, "Unknown layers: stripes");
@@ -149,12 +150,12 @@ public final class FallbacksZone {
                 .setFontSize(40)
                 .setReference(EDirection.LeftUp)
                 .setColor(new Color4f(1, 1, 1, 1))
-                .setPosition(new Vector2f(area.x + ZoneArea.MARGIN, area.y + y(2)))
+                .setPosition(new Vector2f(area.x() + DemoZoneArea.MARGIN, area.y() + y(2)))
                 .setText("Unknown font: boxes");
     }
 
     private static float x(int column) {
-        return ZoneArea.MARGIN + column * STEP;
+        return DemoZoneArea.MARGIN + column * STEP;
     }
 
     private static float y(int row) {
@@ -172,7 +173,7 @@ public final class FallbacksZone {
 
     private RectangleRenderer place(RectangleRenderer renderer, int column, int row, String label) {
         renderer.setSizePix(SIZE, SIZE);
-        renderer.setPosition(new Vector2f(area.x + x(column), area.y + y(row)));
+        renderer.setPosition(new Vector2f(area.x() + x(column), area.y() + y(row)));
         squares.add(renderer);
         label(column, row, label);
         return renderer;
@@ -183,7 +184,7 @@ public final class FallbacksZone {
         text.setFontSize(18)
                 .setReference(EDirection.LeftUp)
                 .setColor(new Color4f(0.95f, 0.95f, 0.95f, 1f))
-                .setPosition(new Vector2f(area.x + x(column), area.y + y(row) + SIZE + 8))
+                .setPosition(new Vector2f(area.x() + x(column), area.y() + y(row) + SIZE + 8))
                 .setText(content);
         labels.add(text);
     }

@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,7 +40,7 @@ public final class CommandsZone {
     private static final int MAX_SPAWNED = 100;
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private final Random random = new Random();
     private final List<Spawned> shapes = new ArrayList<>();
     private Text text;
@@ -47,7 +48,7 @@ public final class CommandsZone {
     /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
     public CommandsZone(Scene scene, float[] rect) {
         this.scene = scene;
-        this.area = new ZoneArea(rect);
+        this.area = new DemoZoneArea(rect);
     }
 
     /** The command spawn, to add to the scene in its init. */
@@ -58,7 +59,7 @@ public final class CommandsZone {
     /** Creates the background and the text: launch of the scene. */
     public void launch() {
         area.launch();
-        text = area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 18);
+        text = area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 18);
         text.setText(describe());
     }
 
@@ -119,10 +120,10 @@ public final class CommandsZone {
             color = new Color4f(0.3f, 0.4f, 1f, 1f);
 
         // Random: the center in the zone, below its text, the shape inside when it fits
-        float top = area.y + ZoneArea.MARGIN * 4;
+        float top = area.y() + DemoZoneArea.MARGIN * 4;
         Vector2f position = at != null ? new Vector2f(at.x + rank * 12f, at.y + rank * 12f)
-                : new Vector2f(area.x + width / 2 + random.nextFloat() * Math.max(0f, area.width - width),
-                        top + height / 2 + random.nextFloat() * Math.max(0f, area.y + area.height - top - height));
+                : new Vector2f(area.x() + width / 2 + random.nextFloat() * Math.max(0f, area.width() - width),
+                        top + height / 2 + random.nextFloat() * Math.max(0f, area.y() + area.height() - top - height));
 
         RectangleRenderer renderer = new RectangleRenderer("colorShape2D");
         renderer.setColorMode(color);

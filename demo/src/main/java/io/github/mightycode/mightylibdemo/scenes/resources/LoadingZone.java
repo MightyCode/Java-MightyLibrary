@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 
 import java.awt.Color;
@@ -33,7 +34,7 @@ public final class LoadingZone {
     private static final float TURNS_PER_SECOND = 0.5f;
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private Text status;
     private Text frames;
     private RectangleRenderer witness;
@@ -54,7 +55,7 @@ public final class LoadingZone {
     // rect = {left, top, width, height} in units of the world
     public LoadingZone(Scene scene, float[] rect) {
         this.scene = scene;
-        area = new ZoneArea(rect);
+        area = new DemoZoneArea(rect);
     }
 
     private static String textureName(int index) {
@@ -63,16 +64,16 @@ public final class LoadingZone {
 
     public void launch() {
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 26).setText("Loading in game");
-        status = area.text(ZoneArea.MARGIN, 56, 18);
-        frames = area.text(ZoneArea.MARGIN + 3 * CELL + 20, TOP + WITNESS + 40, 18);
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Loading in game");
+        status = area.text(DemoZoneArea.MARGIN, 56, 18);
+        frames = area.text(DemoZoneArea.MARGIN + 3 * CELL + 20, TOP + WITNESS + 40, 18);
 
         witness = new RectangleRenderer("colorShape2D");
         witness.setColorMode(new Color4f(1f, 0.75f, 0.2f, 1f));
         witness.setSizePix(WITNESS, WITNESS);
         witness.setReferenceDirection(EDirection.None);
-        witness.setPosition(new Vector2f(area.x + ZoneArea.MARGIN + 3 * CELL + 30 + WITNESS / 2f,
-                area.y + TOP + 10 + WITNESS / 2f));
+        witness.setPosition(new Vector2f(area.x() + DemoZoneArea.MARGIN + 3 * CELL + 30 + WITNESS / 2f,
+                area.y() + TOP + 10 + WITNESS / 2f));
         showStatus();
     }
 
@@ -151,8 +152,8 @@ public final class LoadingZone {
         RectangleRenderer square = new RectangleRenderer("texture2D");
         square.setMainTextureChannel(textureName(index));
         square.setSizePix(CELL - 10, CELL - 10);
-        square.setPosition(new Vector2f(area.x + ZoneArea.MARGIN + (index % 3) * CELL,
-                area.y + TOP + (index / 3) * CELL));
+        square.setPosition(new Vector2f(area.x() + DemoZoneArea.MARGIN + (index % 3) * CELL,
+                area.y() + TOP + (index / 3) * CELL));
         squares[index] = square;
     }
 
