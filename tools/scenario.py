@@ -170,7 +170,7 @@ def game_classpath(game, classpath_text):
 
 # Jars that stay on the class path when the game runs as a module: the natives of Lua and the loader that extracts
 # them. LuaJava reads the library as a resource through the class of that loader, which only sees its own module once
-# it is a named one (docs/architecture.md, "Scripts").
+# it is a named one (docs/architecture/scripts.md).
 CLASS_PATH_ONLY = ("lua54-platform-", "jnigen-loader-", "jnigen-commons-")
 
 

@@ -18,7 +18,7 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Si la dernière revue de bonnes pratiques date de 7 jours ou plus (`CLAUDE.md`), le rappeler en une ligne.
 
 ## 2. Cadrer (rien n'est modifié)
-- Lire les extraits utiles : la ligne de `current.md`, la section de `later.md`, `limites.md` ou `architecture.md` qui la concerne, `decisions.md` s'il y a une décision proche, puis le code concerné (Grep, Read avec offset/limit, pas de fichiers entiers).
+- Lire les extraits utiles : la ligne de `current.md`, la section de `later.md` ou `limites.md` et le fichier de `architecture/` (choisi dans `architecture/index.md`) qui la concernent, `decisions.md` s'il y a une décision proche, puis le code concerné (Grep, Read avec offset/limit, pas de fichiers entiers).
 - **Le point est-il « simple » ?** Oui si : peu de fichiers, aucune décision de conception ouverte, aucune API publique à choisir ou casser sans accord, pas de nouveau système. Sinon : le dire, dire pourquoi, proposer `/planification-ml <sujet>` et **s'arrêter** (jamais de gros point sans plan, règle de `CLAUDE.md`).
 - Écrire un cadrage de quelques lignes : fichiers touchés, approche, tests à ajouter, comment vérifier, ce qui reste hors périmètre. `current.md` demande de **valider les propositions avec l'utilisateur avant de les appliquer** : attendre son accord dès qu'un choix existe (nom, signature, comportement) ; pour une correction purement mécanique (renommage, suppression de code mort), l'annoncer et continuer.
 
@@ -36,7 +36,7 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Noter ce qui n'a pas pu être vérifié et comment le vérifier à la main (quelle scène, quoi observer).
 
 ## 5. Docs (commit séparé sur la même branche)
-- Règle « Fin de chaque objectif » de `CLAUDE.md` : supprimer la ligne de l'objectif dans `current.md` (ou la réduire à son reste), sans « fait » ni historique (un objectif donné en texte libre et absent du fichier : rien à retirer) ; décrire le nouvel état dans `architecture.md` au présent ; relire les fichiers modifiés.
+- Règle « Fin de chaque objectif » de `CLAUDE.md` : supprimer la ligne de l'objectif dans `current.md` (ou la réduire à son reste), sans « fait » ni historique (un objectif donné en texte libre et absent du fichier : rien à retirer) ; décrire le nouvel état au présent dans le fichier du système de `architecture/` ; relire les fichiers modifiés.
 - Si besoin : `debug-tools.md` (commande, outil, étape de `scenario.py`), `decisions.md` (décision durable), `docs/tests.md` (liste du code couvert par les tests), `CLAUDE.md` (conventions), `licence.md` (dépendance ou ressource).
 - `current.md` devenu vide : le dire, c'est le moment de discuter du point suivant de `later.md`.
 

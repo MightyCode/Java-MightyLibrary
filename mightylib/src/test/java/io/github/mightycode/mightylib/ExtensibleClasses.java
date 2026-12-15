@@ -3,7 +3,7 @@ package io.github.mightycode.mightylib;
 import java.util.List;
 
 /**
- * The classes of mightylib chosen to be inherited by the projects (docs/architecture.md, "API publique"): their
+ * The classes of mightylib chosen to be inherited by the projects (docs/architecture/api-publique.md): their
  * hooks are documented, they have no protected field (ExtensionFieldsTest). Every other public concrete class is
  * final. The only list of them, shared by the guard tests.
  */

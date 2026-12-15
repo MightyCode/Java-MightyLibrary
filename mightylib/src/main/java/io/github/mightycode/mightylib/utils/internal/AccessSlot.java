@@ -1,7 +1,7 @@
 package io.github.mightycode.mightylib.utils.internal;
 
 /**
- * The access of the engine to the package-private members of an exported type (docs/architecture.md, "API publique"),
+ * The access of the engine to the package-private members of an exported type (docs/architecture/api-publique.md),
  * as the SharedSecrets of the JDK: the owner sets it once, from its static block, with a private nested class that
  * sees its package-private members; the access classes of the internal packages (MainAccess...) hold one slot per
  * owner. Reading it initializes the owner first if needed (a static utility not used yet). No state of its own.
