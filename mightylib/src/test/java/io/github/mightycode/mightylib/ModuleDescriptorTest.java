@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Guard of the module descriptor of mightylib (module-info.java, docs/architecture.md, "API publique"), read from the
+ * Guard of the module descriptor of mightylib (module-info.java, docs/architecture/api-publique.md), read from the
  * compiled classes while the tests run on the classpath.
  */
 class ModuleDescriptorTest {

@@ -1,6 +1,6 @@
 # Manuel : règles d'écriture
 
-Le manuel (`manual/`) est le site de l'utilisateur du jar : comment se servir du moteur, et pourquoi il est construit ainsi. `docs/` reste les notes internes. Fonctionnement de la construction : `architecture.md`, « Manuel » ; commandes : `debug-tools.md`, « Manuel ».
+Le manuel (`manual/`) est le site de l'utilisateur du jar : comment se servir du moteur, et pourquoi il est construit ainsi. `docs/` reste les notes internes. Fonctionnement de la construction : `architecture/manuel.md` ; commandes : `debug-tools.md`, « Manuel ».
 
 ## Langues
 - **Anglais d'abord** : `manual/en/` est la référence, écrite au fil de l'eau (une page par système à la fin de son gros point).

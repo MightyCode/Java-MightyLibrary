@@ -28,7 +28,7 @@ final class SmokeCases {
         String[] args = {};
         boolean lenient;
         boolean demoAssets;
-        // Not null: the scene is skipped with this reason (the bug is written in docs/later.md)
+        // Not null: the scene is skipped with this reason (the bug is written in docs/limites.md)
         String knownBug;
         final List<ELogLevel> expectedLevels = new ArrayList<>();
         final List<String> expectedPatterns = new ArrayList<>();

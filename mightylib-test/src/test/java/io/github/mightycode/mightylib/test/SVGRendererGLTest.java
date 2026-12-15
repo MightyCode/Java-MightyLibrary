@@ -503,7 +503,7 @@ class SVGRendererGLTest {
 
     // Drawn alone, a file that turns at each draw sends its models again without allocating
     @Disabled("Any renderer drawn alone (RectangleRenderer included) allocates about 64 bytes per draw when the whole"
-            + " kit runs (not alone: it depends on the JIT): docs/later.md, Bugs relevés en passant")
+            + " kit runs (not alone: it depends on the JIT): docs/limites.md, Rendu 2D")
     @Test
     void aMovingFileDrawnAloneAllocatesNothing(SceneRunner runner) {
         inScene(runner, scene -> {

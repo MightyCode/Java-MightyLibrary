@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Guard of the extension contract (docs/architecture.md, "API publique"): only the classes chosen to be inherited
+ * Guard of the extension contract (docs/architecture/api-publique.md): only the classes chosen to be inherited
  * (ExtensibleClasses) are open, every other public concrete class is final; the open ones (chosen or extended by
  * the library) have no protected field, their state is reached through chosen and documented methods (a subclass cannot break their invariants,
  * and the fields can change without breaking the subclasses of other projects).

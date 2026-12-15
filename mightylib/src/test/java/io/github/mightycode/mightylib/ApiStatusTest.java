@@ -45,7 +45,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Guard of the API statuses (docs/architecture.md, "API publique"): every package of mightylib declares its status
+ * Guard of the API statuses (docs/architecture/api-publique.md): every package of mightylib declares its status
  * in its package-info (@API of apiguardian), and a type or a member only declares a status less stable than the one
  * around it. INTERNAL types live in the packages named "internal", which the module does not export
  * (ModuleDescriptorTest): the compiler keeps any other module (the demo, a game) away from them. The compiler does
