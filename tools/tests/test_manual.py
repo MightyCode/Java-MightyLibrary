@@ -629,18 +629,43 @@ class CommandsPageTest(unittest.TestCase):
 
 
 class DemoScenesPageTest(unittest.TestCase):
-    DATA = {"scenes": [
-        {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "description": "Tiles | texts"},
-        {"id": "demo:arcade2d", "source": "demo/src/main/java/demo/Arcade2D.java", "description": "Physics <arcade>"}]}
+    DATA = {"groups": ["Games", "2D rendering", "Empty <group>"], "scenes": [
+        {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "group": "2D rendering",
+         "kind": "Testbed", "description": "Tiles | texts", "zones": []},
+        {"id": "demo:materials2d", "source": "demo/src/main/java/demo/Materials2D.java", "group": "2D rendering",
+         "kind": "Testbed", "description": "Materials", "zones": [
+             {"name": "grid", "line": "Sprites on one material"},
+             {"name": "blend", "line": "Blend modes: the five <modes>"}]},
+        {"id": "demo:arcade2d", "source": "demo/src/main/java/demo/Arcade2D.java", "group": "Games",
+         "kind": "Sample game", "description": "Physics <arcade>", "zones": []}]}
 
     def test_one_line_per_scene_sorted_with_its_source_on_github(self):
         page = manual.render_demo_scenes(self.DATA)
         self.assertTrue(page.startswith("# Demo scenes\n"))
         self.assertIn("These scenes belong to the demo of the repository, not to the engine.", page)
-        self.assertLess(page.index("demo:arcade2d"), page.index("demo:scene2d"))
-        self.assertIn("| `demo:scene2d` | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
+        self.assertLess(page.index("demo:materials2d"), page.index("demo:scene2d"))
+        self.assertIn("| `demo:scene2d` | Testbed | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
                       "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
-        self.assertIn("| `demo:arcade2d` | Physics &lt;arcade&gt; |", page)
+        self.assertIn("| `demo:arcade2d` | Sample game | Physics &lt;arcade&gt; |", page)
+
+    def test_one_section_per_group_in_the_order_of_the_groups(self):
+        page = manual.render_demo_scenes(self.DATA)
+        self.assertLess(page.index("## Games\n"), page.index("## 2D rendering\n"))
+        self.assertLess(page.index("## Games\n"), page.index("demo:arcade2d"))
+        self.assertLess(page.index("demo:arcade2d"), page.index("## 2D rendering\n"))
+        # A group without scene has no section
+        self.assertNotIn("Empty", page)
+
+    def test_zones_listed_under_the_description(self):
+        page = manual.render_demo_scenes(self.DATA)
+        self.assertIn("| Materials<br>`grid`: Sprites on one material<br>`blend`: Blend modes: the five "
+                      "&lt;modes&gt; |", page)
+
+    def test_scene_of_an_unknown_group_refused(self):
+        data = {"groups": ["Games"], "scenes": [dict(self.DATA["scenes"][0])]}
+        with self.assertRaises(manual.ManualError) as error:
+            manual.render_demo_scenes(data)
+        self.assertIn("2D rendering", str(error.exception))
 
 
 class LuaApiPageTest(unittest.TestCase):

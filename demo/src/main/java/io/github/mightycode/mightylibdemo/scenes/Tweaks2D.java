@@ -16,13 +16,15 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 /**
  * Tweakable values in game: a square moved by the scene, whose speed, size, color and motion are global tweaks
  * ({@code demo:tweaks.*}) and whose label is a tweak of its own group ({@code mover.label}). Change them with the
  * command tweak in the console (key left of 1, debug mode); the values changed are written to data/tweaks.txt with the
- * line of their declaration, and are back at the next start. ESCAPE goes back to the menu.
+ * line of their declaration, and are back at the next start. ESCAPE goes back to the menu; F1 opens the help (the
+ * keys and the commands to try), which the tweak demo:tweaks.show_help hides.
  * Check: python tools/scenario.py "scene Tweaks2D" wait-loaded "?tweak list demo:tweaks"
  * "tweak set demo:tweaks.motion circle" "tweak set mover.label Hello" "?tweak changes"
  */
@@ -39,22 +41,16 @@ public class Tweaks2D extends Scene {
     private static final EnumTweak<EMotion> MOTION = Tweaks.enumValue("demo:tweaks.motion", EMotion.BOUNCE)
             .describe("How the square moves");
     private static final BoolTweak SHOW_HELP = Tweaks.boolValue("demo:tweaks.show_help", true)
-            .describe("Shows the help on the screen");
+            .describe("Shows the help of the scene (its reminder, its panel)");
 
     // Half the width of the bounce and the radius of the circle, pixels
     private static final float RANGE = 400f;
-
-    private static final String HELP = "Tweakable values: open the console (key left of 1) and type\n"
-            + "  tweak list demo:tweaks          tweak set demo:tweaks.speed 600\n"
-            + "  tweak set demo:tweaks.motion circle      tweak set demo:tweaks.color #ff8800\n"
-            + "  tweak set mover.label Hello     tweak reset --all     tweak changes\n"
-            + "The values changed go to data/tweaks.txt and are back at the next start (debug mode). ESCAPE: menu";
 
     private TweakGroup mover;
     private StringTweak label;
     private RectangleRenderer square;
     private Text name;
-    private Text help;
+    private DemoHelp help;
     private String shownLabel;
 
     private final Color4f color = new Color4f();
@@ -81,10 +77,16 @@ public class Tweaks2D extends Scene {
         name = new Text();
         name.setFontSize(28).setReference(EDirection.Down).setAlignment(ETextAlignment.Center)
                 .setColor(new Color4f(1f)).setText(" ");
-        help = new Text();
-        help.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
-                .setPosition(new Vector2f(20, 20)).setColor(new Color4f(0.9f, 0.9f, 0.9f, 1f)).setText(HELP);
-        help.setReferenceCamera(screenCamera2D());
+        help = DemoHelp.of(this)
+                .keys("ESCAPE goes back to the menu")
+                .commands("tweak list demo:tweaks",
+                        "tweak set demo:tweaks.speed 600",
+                        "tweak set demo:tweaks.motion circle",
+                        "tweak set demo:tweaks.color #ff8800",
+                        "tweak set mover.label Hello",
+                        "tweak set demo:tweaks.show_help false",
+                        "tweak reset --all",
+                        "tweak changes");
     }
 
     @Override
@@ -151,6 +153,5 @@ public class Tweaks2D extends Scene {
         mover.close();
         square.unload();
         name.unload();
-        help.unload();
     }
 }

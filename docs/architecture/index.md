@@ -29,6 +29,7 @@
 - `camera-2d.md` (`scenes/camera`) : projection, unités, suivi, tremblement.
 - `animations.md` (`resources/animation`) : clips, Aseprite, machine à états.
 - `gui.md` (`graphics/gui`) : GUI, menu de la démo.
+- `demo.md` (`demo/`) : scènes de la démo par groupe et sorte, aide `DemoHelp`, zones `DemoZones`.
 - `physique-arcade.md` (`physics/arcade`) : acteurs, grille, plateformes.
 - `entites.md` (`entities`) : mondes, entités, composants.
 - `combat.md` (`entities/combat`) : hitbox, hurtbox, coups.

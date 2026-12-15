@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -121,8 +122,17 @@ public class GamepadFeatures2D extends Scene {
     private final Vector2f touchpadCorner = new Vector2f();
     private final Vector3f vector = new Vector3f();
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("SOUTH tap, EAST explosion that fades, WEST purr with NORTH impacts",
+                        "The shoulders rumble the triggers, DPAD changes the scale",
+                        "START shows the sensors and a crosshair moved by the gyroscope",
+                        "RIGHT_STICK changes the color of the light")
+                .commands("gamepad connect --type ps5 (a virtual gamepad)");
+
         setClearColor(0.12f, 0.12f, 0.16f);
         Vector2i size = context().getWindow().getInfo().getVirtualSizeCopy();
         controls = new Controls(size.x * 0.75f, size.y * 0.4f);
@@ -267,6 +277,7 @@ public class GamepadFeatures2D extends Scene {
             break;
         }
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

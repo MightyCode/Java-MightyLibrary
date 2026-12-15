@@ -8,6 +8,8 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SceneChoicesTest {
@@ -119,6 +121,79 @@ class SceneChoicesTest {
         assertEquals(List.of("A", "B", "C", "D"), labels(choices.entries()));
     }
 
+    private static SceneChoices grouped() {
+        SceneChoices choices = new SceneChoices(List.of("Zebra2D", "Sprites2D", "Gamepads2D", "Arcade2D",
+                "ReferenceSprites2D", "Materials2D", "plugin.Other"), Set.of());
+        choices.setCategories(Map.of(
+                        "Zebra2D", EDemoGroup.GAMES,
+                        "Arcade2D", EDemoGroup.GAMES,
+                        "Sprites2D", EDemoGroup.RENDERING_2D,
+                        "Materials2D", EDemoGroup.RENDERING_2D,
+                        "Gamepads2D", EDemoGroup.INPUT,
+                        "ReferenceSprites2D", EDemoGroup.REFERENCES),
+                Map.of(
+                        "Zebra2D", EDemoKind.SAMPLE_GAME,
+                        "Arcade2D", EDemoKind.TESTBED,
+                        "Sprites2D", EDemoKind.TESTBED,
+                        "Materials2D", EDemoKind.TESTBED,
+                        "Gamepads2D", EDemoKind.TESTBED,
+                        "ReferenceSprites2D", EDemoKind.REFERENCE));
+        return choices;
+    }
+
+    @Test
+    void sortsByGroupThenByNameByDefault() {
+        SceneChoices choices = grouped();
+
+        assertEquals(SceneChoices.ESort.GROUP, choices.sort());
+        // The order of EDemoGroup, a scene without group last
+        assertEquals(List.of("Arcade2D", "Zebra2D", "Materials2D", "Sprites2D", "Gamepads2D", "Other"),
+                labels(choices.entries()));
+        assertEquals(EDemoGroup.GAMES, choices.entries().get(0).group());
+        assertEquals(EDemoKind.SAMPLE_GAME, choices.entries().get(1).kind());
+        assertNull(choices.entries().get(5).group());
+        assertNull(choices.entries().get(5).kind());
+
+        choices.setSort(SceneChoices.ESort.NAME);
+        assertEquals(List.of("Arcade2D", "Gamepads2D", "Materials2D", "Other", "Sprites2D", "Zebra2D"),
+                labels(choices.entries()));
+    }
+
+    @Test
+    void withoutCategoriesTheGroupSortIsTheNameSort() {
+        SceneChoices choices = new SceneChoices(List.of("B", "A"), Set.of());
+
+        assertEquals(SceneChoices.ESort.GROUP, choices.sort());
+        assertEquals(List.of("A", "B"), labels(choices.entries()));
+    }
+
+    @Test
+    void filterLooksAtTheLabelOfTheGroupToo() {
+        SceneChoices choices = grouped();
+
+        // "2D rendering": the group; Gamepads2D: the name
+        assertEquals(List.of("Materials2D", "Sprites2D"), labels(choices.filter("rendering")));
+        assertEquals(List.of("Gamepads2D"), labels(choices.filter(" INPUT ")));
+        assertEquals(List.of("Arcade2D", "Zebra2D", "Gamepads2D"), labels(choices.filter("ga")));
+        // A scene without group is found by its name
+        assertEquals(List.of("Other"), labels(choices.filter("oth")));
+    }
+
+    @Test
+    void imageReferencesAreListedOnlyWhenTheFilterNamesThem() {
+        SceneChoices choices = grouped();
+
+        assertFalse(labels(choices.entries()).contains("ReferenceSprites2D"));
+        assertFalse(labels(choices.filter("  ")).contains("ReferenceSprites2D"));
+        // By its name, by its group
+        assertEquals(List.of("ReferenceSprites2D"), labels(choices.filter("reference")));
+        assertEquals(List.of("ReferenceSprites2D"), labels(choices.filter("image ref")));
+        assertEquals(List.of("Sprites2D", "ReferenceSprites2D"), labels(choices.filter("sprites")));
+        // Every sort leaves them out without filter
+        choices.setSort(SceneChoices.ESort.NAME);
+        assertFalse(labels(choices.entries()).contains("ReferenceSprites2D"));
+    }
+
     @Test
     void theFilterKeepsTheSort() {
         SceneChoices choices = new SceneChoices(List.of("Scene2D", "Arcade2D", "Scene3D"), Set.of());
@@ -139,8 +214,9 @@ class SceneChoicesTest {
 
     @Test
     void sortCycles() {
+        assertEquals(SceneChoices.ESort.NAME, SceneChoices.ESort.GROUP.next());
         assertEquals(SceneChoices.ESort.ADDED, SceneChoices.ESort.NAME.next());
         assertEquals(SceneChoices.ESort.MODIFIED, SceneChoices.ESort.ADDED.next());
-        assertEquals(SceneChoices.ESort.NAME, SceneChoices.ESort.MODIFIED.next());
+        assertEquals(SceneChoices.ESort.GROUP, SceneChoices.ESort.MODIFIED.next());
     }
 }

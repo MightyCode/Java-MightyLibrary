@@ -1,0 +1,64 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import java.util.List;
+
+/**
+ * The text of the help panel of a scene of the demo (DemoHelp), without GL: its keys, the keys every such scene
+ * shares (free camera, zones), its commands, then how to close the panel.
+ */
+public final class DemoHelpText {
+    static final String KEYS_TITLE = "Keys";
+    static final String COMMANDS_TITLE = "Commands (in the console: key left of 1)";
+    static final String CLOSE = "F1 closes this help";
+    static final String HINT = "F1: help";
+    static final String ZONES = "Page Down and Page Up go to the next and the previous zone (command zone <name>)";
+
+    private static final String INDENT = "  ";
+
+    private DemoHelpText() {}
+
+    /**
+     * The lines of the panel, one "\n" between them: the section of the keys (the lines of the scene, then the line
+     * of the free camera, then the line of the zones), the section of the commands, the closing line. A section
+     * without line is left out with its title.
+     *
+     * @param cameraLine null for a scene without free camera
+     * @param zonesLine  null for a scene without zones
+     */
+    public static String Build(List<String> keys, String cameraLine, String zonesLine, List<String> commands) {
+        StringBuilder text = new StringBuilder();
+        boolean hasKeys = !keys.isEmpty() || cameraLine != null || zonesLine != null;
+        if (hasKeys) {
+            text.append(KEYS_TITLE).append('\n');
+            for (String key : keys)
+                text.append(INDENT).append(key).append('\n');
+            if (cameraLine != null)
+                text.append(INDENT).append(cameraLine).append('\n');
+            if (zonesLine != null)
+                text.append(INDENT).append(zonesLine).append('\n');
+        }
+
+        if (!commands.isEmpty()) {
+            if (hasKeys)
+                text.append('\n');
+            text.append(COMMANDS_TITLE).append('\n');
+            for (String command : commands)
+                text.append(INDENT).append(command).append('\n');
+        }
+
+        if (text.length() > 0)
+            text.append('\n');
+        return text.append(CLOSE).toString();
+    }
+
+    /** The line of the free camera of the demo, the world dragged with this button ("right", "middle"). */
+    public static String CameraLine(String dragButton) {
+        return "Z Q S D or the arrows move the camera (Shift: faster), the " + dragButton
+                + " button drags it, the wheel zooms";
+    }
+
+    /** The title of the panel: the name of the scene, then its group when it declares one (null: none). */
+    public static String Title(String sceneName, String groupLabel) {
+        return groupLabel == null ? sceneName : sceneName + " - " + groupLabel;
+    }
+}

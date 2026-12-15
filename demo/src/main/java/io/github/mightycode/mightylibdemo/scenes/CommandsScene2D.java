@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.json.JSONArray;
@@ -66,8 +67,13 @@ public class CommandsScene2D extends Scene {
         return loading;
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .commands("spawn 3 --color red");
+
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f);
 
@@ -101,6 +107,7 @@ public class CommandsScene2D extends Scene {
         setVirtualScene();
         clear();
         super.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

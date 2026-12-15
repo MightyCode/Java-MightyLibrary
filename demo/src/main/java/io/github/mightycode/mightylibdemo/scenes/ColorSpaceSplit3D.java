@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.AxisId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -35,8 +36,13 @@ public class ColorSpaceSplit3D extends Scene {
         return new String[]{ "litcrates3d" };
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("WASD and the mouse move the camera");
+
         context().getMouseManager().setCursor(false);
         setClearColor(ColorList.DarkGrey().getR(), ColorList.DarkGrey().getG(), ColorList.DarkGrey().getB(), 1f);
 
@@ -120,6 +126,7 @@ public class ColorSpaceSplit3D extends Scene {
         clearScissor();
         setColorSpace(viewMode);
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

@@ -14,6 +14,8 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.json.JSONObject;
@@ -27,7 +29,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * A Material shared by renderers: a grid of sprites drawing with one material (T changes its texture, B its blend
  * mode: all the sprites follow), colored rectangles sharing one material with a color of their own each (a value of
  * the renderer wins over the one of the material), two renderers on one Mesh, and the five blend modes over a
- * colored background. The counters are those of the command stats; gl materials lists what is shared.
+ * colored background: four zones of one world (DemoZones), declared in DemoScenes and framed by Page Down, Page Up
+ * and the command zone. The counters are those of the command stats; gl materials lists what is shared.
  */
 public class SharedMaterial2D extends Scene {
     private static final String[] TEXTURES = {"painting", "hexagon", "slime"};
@@ -60,9 +63,21 @@ public class SharedMaterial2D extends Scene {
     private Text counters;
     private float counterTimer;
 
+    private DemoHelp demoHelp;
+    private DemoZones zones;
+
     @Override
     public void launch(String[] args) {
-        DemoCamera.free(this);
+        demoHelp = DemoHelp.of(this)
+                .keys("T changes the texture of the material of the grid",
+                        "B changes its blend mode");
+
+        // The places of the zones declared in DemoScenes: Page Down, Page Up and the command zone frame them
+        zones = DemoZones.of(this, DemoCamera.free(this));
+        zones.place("grid", 40, 90, 555, 270)
+                .place("colors", 40, 420, 365, 30)
+                .place("mesh", 40, 510, 135, 80)
+                .place("blend", 660, 90, 580, 190);
         setClearColor(225, 225, 232, 1f);
 
         // The grid of sprites: one material, retained by each of them
@@ -83,7 +98,7 @@ public class SharedMaterial2D extends Scene {
         for (int i = 0; i < colors.length; ++i) {
             RectangleRenderer rectangle = new RectangleRenderer(colorMaterial);
             rectangle.setSizePix(80, 30);
-            rectangle.setPosition(new Vector2f(40 + i * 95, 390));
+            rectangle.setPosition(new Vector2f(40 + i * 95, 420));
             rectangle.setColorMode(colors[i]);
             colored.add(rectangle);
         }
@@ -95,11 +110,11 @@ public class SharedMaterial2D extends Scene {
         sharedMesh.setEbo(new int[]{0, 1, 2, 0, 2, 3});
         leftOfMesh = new MeshRenderer(sharedMesh, "colorShape2D");
         leftOfMesh.setColorMode(new Color4f(0.9f, 0.5f, 0.9f, 1f));
-        leftOfMesh.setPosition(new Vector3f(40, 440, 0));
+        leftOfMesh.setPosition(new Vector3f(40, 510, 0));
         leftOfMesh.setScale(new Vector3f(80, 50, 1));
         rightOfMesh = new MeshRenderer(sharedMesh, "colorShape2D");
         rightOfMesh.setColorMode(new Color4f(0.4f, 0.9f, 0.9f, 1f));
-        rightOfMesh.setPosition(new Vector3f(135, 440, 0));
+        rightOfMesh.setPosition(new Vector3f(135, 510, 0));
         rightOfMesh.setScale(new Vector3f(40, 80, 1));
 
         // The five blend modes over the same background
@@ -192,11 +207,13 @@ public class SharedMaterial2D extends Scene {
             sample.display();
         for (Text label : blendLabels)
             label.display();
+        zones.display();
 
         help.display();
         counters.display();
 
         super.display();
+        demoHelp.display();
     }
 
     @Override

@@ -15,7 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The data of the page Demo scenes of the manual (reference/demo-scenes.md): every scene of DemoScenes, its
- * identifier, the path of its source from the root of the repository and its description, written to
+ * identifier, the path of its source from the root of the repository, its group, its kind, its description and
+ * its zones, with the groups in the order of the page, written to
  * demo-scenes.json of the folder given by -Dmightylib.manual.out (tools/manual.py build). Off without it.
  */
 @EnabledIfSystemProperty(named = ManualDemoScenesTest.OUT_PROPERTY, matches = ".+")
@@ -34,15 +35,25 @@ class ManualDemoScenesTest {
             String source = directory + name.substring(scenesPackage.length()).replace('.', '/') + ".java";
             // The tests run from the folder of the module, the paths are from the root of the repository
             assertTrue(Files.isRegularFile(Paths.get("..", source)), source);
+            JSONArray zones = new JSONArray();
+            for (DemoScenes.Zone zone : entry.zones())
+                zones.put(new JSONObject().put("name", zone.name()).put("line", zone.line()));
             scenes.put(new JSONObject()
                     .put("id", DemoScenes.IdOf(entry.type()).toString())
                     .put("source", source)
-                    .put("description", entry.description()));
+                    .put("group", entry.group().label())
+                    .put("kind", entry.kind().label())
+                    .put("description", entry.description())
+                    .put("zones", zones));
         }
+
+        JSONArray groups = new JSONArray();
+        for (EDemoGroup group : EDemoGroup.values())
+            groups.put(group.label());
 
         Path out = Paths.get(System.getProperty(OUT_PROPERTY));
         Files.createDirectories(out);
         Files.write(out.resolve("demo-scenes.json"),
-                new JSONObject().put("scenes", scenes).toString(2).getBytes(StandardCharsets.UTF_8));
+                new JSONObject().put("groups", groups).put("scenes", scenes).toString(2).getBytes(StandardCharsets.UTF_8));
     }
 }

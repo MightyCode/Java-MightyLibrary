@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.Arrays;
@@ -27,8 +28,15 @@ public class SceneArguments2D extends Scene {
 
     private Text text;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("Tab completes the words in the console")
+                .commands("scene SceneArguments2D 3 menuscene",
+                        "scene SceneArguments2D 12 (refused before the scene changes)");
+
         DemoCamera.free(this);
         setClearColor(0.12f, 0.16f, 0.2f);
 
@@ -84,6 +92,7 @@ public class SceneArguments2D extends Scene {
 
         text.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

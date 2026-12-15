@@ -1,0 +1,182 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import io.github.mightycode.mightylib.main.EScaleMode;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.test.TestCameras;
+import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
+import io.github.mightycode.mightylibdemo.scenes.SharedMaterial2D;
+import org.joml.Vector2f;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone.
+// The zones are those SharedMaterial2D declares in DemoScenes, the first scene made of zones.
+class DemoZonesTest {
+    private static final float EPSILON = 1e-3f;
+
+    private static DemoZoneList declared() {
+        return new DemoZoneList(DemoScenes.ZonesOf(SharedMaterial2D.class));
+    }
+
+    private static Camera2D camera() {
+        return TestCameras.camera2D(1280, 720, EScaleMode.FIT);
+    }
+
+    @Test
+    void zonesKeepTheOrderAndTheLinesOfDemoScenes() {
+        DemoZoneList zones = declared();
+        List<DemoScenes.Zone> source = DemoScenes.ZonesOf(SharedMaterial2D.class);
+
+        assertEquals(List.of("grid", "colors", "mesh", "blend"), zones.names());
+        assertEquals(source.size(), zones.count());
+        for (int i = 0; i < source.size(); ++i) {
+            assertEquals(source.get(i).name(), zones.get(i).name());
+            assertEquals(source.get(i).line(), zones.get(i).line());
+            assertEquals(i, zones.indexOf(source.get(i).name()));
+        }
+        assertEquals(-1, zones.indexOf("unknown"));
+    }
+
+    // "Blend modes: the five modes over the same background": zones side by side have room for "Blend modes" only
+    @Test
+    void theTitleOfAZoneIsItsLineUpToTheColon() {
+        assertEquals("Blend modes", DemoZoneList.TitleOf("Blend modes: the five modes: all of them"));
+        assertEquals("A line without colon", DemoZoneList.TitleOf("A line without colon"));
+        assertEquals("Blend modes", declared().get(3).title());
+    }
+
+    @Test
+    void nextAndPreviousLoop() {
+        DemoZoneList zones = declared();
+        int last = zones.count() - 1;
+
+        // From no zone: the first one, or the last one
+        assertEquals(0, zones.next(-1));
+        assertEquals(last, zones.previous(-1));
+        assertEquals(1, zones.next(0));
+        assertEquals(0, zones.next(last));
+        assertEquals(last, zones.previous(0));
+        assertEquals(last - 1, zones.previous(last));
+    }
+
+    @Test
+    void aSceneWithoutZonesHasNoNextOne() {
+        DemoZoneList none = new DemoZoneList(List.of());
+
+        assertEquals(0, none.count());
+        assertEquals(-1, none.next(-1));
+        assertEquals(-1, none.previous(-1));
+        assertTrue(none.missing().isEmpty());
+    }
+
+    @Test
+    void aNameNotDeclaredIsRefused() {
+        DemoZoneList zones = declared();
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> zones.place("unknown", 0, 0, 10, 10));
+        assertTrue(error.getMessage().contains("unknown"), error.getMessage());
+        assertTrue(error.getMessage().contains("grid"), error.getMessage());
+    }
+
+    @Test
+    void aZonePlacedTwiceOrWithoutSizeIsRefused() {
+        DemoZoneList zones = declared();
+        zones.place("grid", 0, 0, 10, 10);
+
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", 0, 0, 10, 10));
+        assertThrows(IllegalArgumentException.class, () -> zones.place("colors", 0, 0, 0, 10));
+        assertThrows(IllegalArgumentException.class, () -> zones.place("colors", 0, 0, 10, -1));
+        assertThrows(IllegalArgumentException.class, () -> zones.place("colors", 0, 0, Float.NaN, 10));
+    }
+
+    @Test
+    void theZonesNeverPlacedAreMissing() {
+        DemoZoneList zones = declared();
+        assertEquals(zones.names(), zones.missing());
+
+        zones.place("grid", 0, 0, 10, 10);
+        zones.place("blend", 0, 0, 10, 10);
+        assertEquals(List.of("colors", "mesh"), zones.missing());
+
+        zones.place("colors", 0, 0, 10, 10);
+        zones.place("mesh", 0, 0, 10, 10);
+        assertTrue(zones.missing().isEmpty());
+    }
+
+    @Test
+    void theCameraIsFramedOnAWideZone() {
+        DemoZoneList zones = declared();
+        DemoZoneList.Zone zone = zones.place("grid", 100, 200, 640, 90);
+        Camera2D camera = camera();
+        camera.setPos(-3000, 5000);
+        camera.setZoomLevel(0.3f);
+        camera.setRotation(1.2f);
+
+        DemoZoneList.Frame(camera, zone);
+
+        // Straight, the zone in the middle
+        assertEquals(0f, camera.getRotation(), EPSILON);
+        Vector2f center = camera.getViewCenter(new Vector2f());
+        assertEquals(100 + 320, center.x, EPSILON);
+        assertEquals(200 + 45, center.y, EPSILON);
+        // The same zoom on both axes; the width is the tight side: the zone and a margin on each side
+        assertEquals(camera.getZoomLevelX(), camera.getZoomLevelY(), EPSILON);
+        assertEquals(640 / (1f - 2f * DemoZoneList.MARGIN), camera.getViewWidth(), 0.01f);
+        assertTrue(camera.getViewHeight() > 90, "view height " + camera.getViewHeight());
+    }
+
+    @Test
+    void theCameraIsFramedOnATallZone() {
+        DemoZoneList zones = declared();
+        DemoZoneList.Zone zone = zones.place("mesh", -50, -400, 60, 300);
+        Camera2D camera = camera();
+
+        DemoZoneList.Frame(camera, zone);
+
+        Vector2f center = camera.getViewCenter(new Vector2f());
+        assertEquals(-20, center.x, EPSILON);
+        assertEquals(-250, center.y, EPSILON);
+        assertEquals(300 / (1f - 2f * DemoZoneList.MARGIN), camera.getViewHeight(), 0.01f);
+        assertTrue(camera.getViewWidth() > 60, "view width " + camera.getViewWidth());
+    }
+
+    @Test
+    void theRoomOfTheTitleIsFramedWithTheZone() {
+        DemoZoneList zones = declared();
+        DemoZoneList.Zone zone = zones.place("mesh", 0, 100, 10, 80);
+        Camera2D camera = camera();
+
+        DemoZoneList.Frame(camera, zone, 20);
+
+        // 20 units above the zone: the view is centered on the zone and that room together
+        Vector2f center = camera.getViewCenter(new Vector2f());
+        assertEquals(5, center.x, EPSILON);
+        assertEquals(80 + 50, center.y, EPSILON);
+        assertEquals(100 / (1f - 2f * DemoZoneList.MARGIN), camera.getViewHeight(), 0.01f);
+        // The top of that room is in the view
+        assertTrue(center.y - camera.getViewHeight() * 0.5f < 80);
+    }
+
+    @Test
+    void theZoomStaysWithinTheLevelsOfTheCamera() {
+        DemoZoneList zones = declared();
+        // So small that the zoom asked is over the highest level of the camera
+        DemoZoneList.Zone zone = zones.place("mesh", 10, 10, 0.001f, 0.001f);
+        Camera2D camera = camera();
+
+        DemoZoneList.Frame(camera, zone);
+
+        assertFalse(Float.isInfinite(camera.getZoomLevelX()));
+        assertTrue(camera.getZoomLevelX() <= 1000f, "zoom " + camera.getZoomLevelX());
+        Vector2f center = camera.getViewCenter(new Vector2f());
+        assertEquals(10, center.x, 0.01f);
+        assertEquals(10, center.y, 0.01f);
+    }
+}

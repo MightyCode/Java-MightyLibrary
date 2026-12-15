@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -63,8 +64,17 @@ public class ViewCulling2D extends Scene {
         return new String[]{"anim", "map-assets"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("+ and - zoom, Q and E turn the camera",
+                        "C turns the culling off and on",
+                        "I reduces its test zone by 200 pixels",
+                        "B draws the box of each draw",
+                        "F freezes the boxes of the views");
+
         setClearColor(40, 44, 60, 1f);
         hudCamera = screenCamera2D();
         culling = engine().isViewCulling2D();
@@ -292,6 +302,7 @@ public class ViewCulling2D extends Scene {
         counters.display();
 
         super.display();
+        demoHelp.display();
     }
 
     @Override

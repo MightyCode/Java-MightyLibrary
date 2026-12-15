@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
@@ -17,7 +18,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 /**
  * Shows how to draw custom geometry with a custom shader: a star (triangle fan with a color per vertex)
  * built by a MeshRenderer subclass, and a second one drawing a Mesh created by the scene.
- * Key D: toggles the depth test (the stars are at different depths and overlap).
+ * Key P: toggles the depth test (the stars are at different depths and overlap).
  */
 public class CustomRenderer2D extends Scene {
     private static final String SHADER = "customStar2D";
@@ -48,8 +49,13 @@ public class CustomRenderer2D extends Scene {
     private float secondTime;
     private boolean depthTest;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("P toggles the depth test");
+
         DemoCamera.free(this);
         setClearColor(20, 20, 40, 1f);
 
@@ -141,6 +147,7 @@ public class CustomRenderer2D extends Scene {
         second.display();
 
         super.display();
+        demoHelp.display();
     }
 
     @Override

@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -57,8 +58,14 @@ public class TweakInspector2D extends Scene {
     private RectangleRenderer box;
     private Text help;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("Choose a node in the hierarchy, fold, search, drag the sliders, press the buttons")
+                .commands("tweak window");
+
         DemoCamera.free(this);
         setClearColor(0.1f, 0.1f, 0.14f);
         center.set(context().getWindow().getInfo().getVirtualSizeRef()).mul(0.5f);
@@ -111,6 +118,7 @@ public class TweakInspector2D extends Scene {
         for (Mover mover : movers)
             mover.display();
         help.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

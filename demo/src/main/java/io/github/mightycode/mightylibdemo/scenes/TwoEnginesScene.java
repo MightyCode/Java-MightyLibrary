@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.Main;
 import org.joml.Vector2f;
 
@@ -39,8 +40,13 @@ public class TwoEnginesScene extends Scene {
     private static CompletableFuture<Integer> second;
     private String shownState;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("L launches a second engine of the demo in its own window");
+
         DemoCamera.free(this);
         setClearColor(0.1f, 0.12f, 0.18f);
         Camera2D hud = screenCamera2D();
@@ -115,6 +121,7 @@ public class TwoEnginesScene extends Scene {
         help.display();
         state.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

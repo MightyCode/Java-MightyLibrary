@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesCamera;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesInput;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesLevel;
@@ -58,8 +59,22 @@ public class PhysicsCratesScene extends Scene {
 
     private Text help;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("R replays the scenario, the arrows take the hand: then a sandbox",
+                        "In the window of the game: the arrows or WASD run and jump, Down drops through",
+                        "E picks up and drops, K knockback, F grabs the grating",
+                        "Click a solid tile, right click a one-way tile, Shift to empty",
+                        "C and P add a crate and a platform",
+                        "Tab changes the target of the camera, X shakes it",
+                        "G draws the follow and the physics")
+                .commands("physics",
+                        "camera follow",
+                        "tweak list demo:crates");
+
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
         help.setReferenceCamera(screenCamera2D());
@@ -98,6 +113,7 @@ public class PhysicsCratesScene extends Scene {
         setVirtualScene();
         clear();
         help.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

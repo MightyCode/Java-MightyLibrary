@@ -34,7 +34,7 @@ class BatchStress2DGLTest {
         for (int i = 0; i < modes; ++i)
             runner.key(GLFW_KEY_F, 1).frames(2);
         for (int i = 0; i < Math.abs(doublings); ++i)
-            runner.key(doublings > 0 ? GLFW_KEY_PAGE_UP : GLFW_KEY_PAGE_DOWN, 1).frames(2);
+            runner.key(doublings > 0 ? GLFW_KEY_K : GLFW_KEY_J, 1).frames(2);
         runner.frames(3);
         // The geometries of the SVG files asked by the frames built
         runner.engine().loadUntilDone();
@@ -134,7 +134,7 @@ class BatchStress2DGLTest {
         start(runner, 3, -2);
         long atN = allocatedBy(runner, 20);
 
-        runner.key(GLFW_KEY_PAGE_UP, 1).frames(2).key(GLFW_KEY_PAGE_UP, 1).frames(2);
+        runner.key(GLFW_KEY_K, 1).frames(2).key(GLFW_KEY_K, 1).frames(2);
         runner.engine().loadUntilDone();
         assertEquals(1000, ((BatchStress2D) runner.scene()).objectCount());
         long at4N = allocatedBy(runner, 20);
@@ -150,7 +150,7 @@ class BatchStress2DGLTest {
         start(runner, 2, 1);
         long atN = allocatedBy(runner, 60);
 
-        runner.key(GLFW_KEY_PAGE_UP, 1).frames(2).key(GLFW_KEY_PAGE_UP, 1).frames(2);
+        runner.key(GLFW_KEY_K, 1).frames(2).key(GLFW_KEY_K, 1).frames(2);
         assertEquals(8000, ((BatchStress2D) runner.scene()).objectCount());
         long at4N = allocatedBy(runner, 60);
 

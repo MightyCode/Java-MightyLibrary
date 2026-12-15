@@ -210,6 +210,9 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.STRIKE_RIGHT, new InputSimple(GLFW_KEY_H, EInputType.Keyboard))
 
                 .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
+                .action(ActionId.HELP, new InputSimple(GLFW_KEY_F1, EInputType.Keyboard))
+                .action(ActionId.ZONE_NEXT, new InputSimple(GLFW_KEY_PAGE_DOWN, EInputType.Keyboard))
+                .action(ActionId.ZONE_PREVIOUS, new InputSimple(GLFW_KEY_PAGE_UP, EInputType.Keyboard))
                 .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))
                 .action(ActionId.ENTER, new InputOr(
                         new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard),

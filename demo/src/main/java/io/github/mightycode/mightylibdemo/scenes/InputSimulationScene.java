@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -49,8 +50,15 @@ public class InputSimulationScene extends Scene {
     private Text[] columns;
     private final String[] shown = {"", ""};
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .commands("input key hold D",
+                        "input scroll 3",
+                        "input ENTER");
+
         setClearColor(0.1f, 0.12f, 0.15f);
 
         IInputManager input = context().getInputManager();
@@ -143,6 +151,7 @@ public class InputSimulationScene extends Scene {
         for (Text column : columns)
             column.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

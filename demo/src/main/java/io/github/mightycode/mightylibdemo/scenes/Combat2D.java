@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.combat.CombatInput;
 import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
 import org.joml.Vector2f;
@@ -38,8 +39,19 @@ public class Combat2D extends Scene {
         return new String[]{CombatLevel.BATCH};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("A tour replays at the start, a key of the player takes the hand",
+                        "J L run, I jumps",
+                        "T F G H strike up, left, down and right",
+                        "Tab draws the boxes")
+                .commands("combat",
+                        "combat hit <entity> [damage] [dx dy]",
+                        "entities list");
+
         DemoCamera.free(this);
         setClearColor(22, 24, 32, 1f);
         camera2D().setPixelsPerUnit(PIXELS_PER_UNIT);
@@ -161,6 +173,7 @@ public class Combat2D extends Scene {
         level.world().draw();
         help.display();
         status.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

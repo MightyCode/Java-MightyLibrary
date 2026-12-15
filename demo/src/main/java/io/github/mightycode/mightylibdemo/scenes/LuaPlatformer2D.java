@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamer
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerLevel;
 import org.joml.Vector2f;
@@ -57,8 +58,22 @@ public class LuaPlatformer2D extends Scene {
         return new String[]{PlatformerLevel.BATCH};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("A D or the arrows run, Space jumps, E pulls a lever, X strikes",
+                        "R makes the room new",
+                        "G draws the entities and the bodies",
+                        "Edit scripts/demo/platformer/lever.lua while it runs: the levers keep their state and run "
+                                + "the new code (its version shown)")
+                .commands("brokenlever (makes a lever whose script fails when pulled)",
+                        "lua reload demo/platformer/lever",
+                        "tweak window",
+                        "entities list",
+                        "lua info");
+
         // Not DemoCamera.free: the camera follows the player, who uses the arrows
         setClearColor(24, 26, 36, 1f);
 
@@ -193,6 +208,7 @@ public class LuaPlatformer2D extends Scene {
         level.world().draw(slices);
         help.display();
         status.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 
