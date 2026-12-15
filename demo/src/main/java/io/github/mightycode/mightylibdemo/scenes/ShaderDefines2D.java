@@ -17,10 +17,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
 
 /**
  * The defines of the shaders. Two entries of resources/shaders/shaders.json on the same files: definesDemo2D without
- * define (left), definesDemoTinted2D with "defines": {"TINT": ...} (right, tinted blue). Key D sets or removes the
+ * define (left), definesDemoTinted2D with "defines": {"TINT": ...} (right, tinted blue). Key I sets or removes the
  * global define DEMO_INVERT (shaders().setDefine): every shader is read again, the colors of both squares are inverted.
  * The define is removed when the scene is left if the scene set it. ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene ShaderDefines2D" wait-loaded "input key D" sleep:1 "?shaders"
+ * Check: python tools/scenario.py "scene ShaderDefines2D" wait-loaded "input key I" sleep:1 "?shaders"
  */
 public class ShaderDefines2D extends Scene {
     private static final String INVERT = "DEMO_INVERT";
@@ -29,7 +29,7 @@ public class ShaderDefines2D extends Scene {
     private RectangleRenderer tinted;
     private Text help;
     private boolean shownInverted;
-    // DEMO_INVERT set by this scene (key D): removed when it is left
+    // DEMO_INVERT set by this scene (key I): removed when it is left
     private boolean setHere;
 
     private DemoHelp demoHelp;
@@ -37,7 +37,7 @@ public class ShaderDefines2D extends Scene {
     @Override
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
-                .keys("D sets or removes a global define that inverts the colors");
+                .keys("I sets or removes a global define that inverts the colors");
 
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f);

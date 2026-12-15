@@ -45,8 +45,7 @@ public class DebugDrawing2D extends Scene {
         demoHelp = DemoHelp.of(this)
                 .keys("Space held draws a line",
                         "C draws a circle for 120 frames",
-                        "R adds a rectangle, kept until removed",
-                        "Up and Down zoom")
+                        "R adds a rectangle, kept until removed")
                 .commands("debugdraw (switches the drawings off and counts them)");
 
         setClearColor(30, 34, 44, 1f);
