@@ -51,7 +51,7 @@ class DemoScenesTest {
                 + "touchpad) that needs a gamepad: too big for the bench of the keyboard and the actions.");
         separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
                 + "widgets to look at.");
-        separate.put("SaveSlotsScene2D", "Writes the save slots in the folder of the player, with a fixed "
+        separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
         separate.put("NetworkScene2D", "Opens a TCP server and its client: sockets the scene of the windows and "
                 + "the one of the services must not open.");
@@ -97,7 +97,7 @@ class DemoScenesTest {
                 // Removed
                 "DocumentationScene",
                 // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
-                "SaveSlotsScene2D", "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
+                "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

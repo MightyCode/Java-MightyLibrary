@@ -290,7 +290,7 @@ public final class DemoScenes {
                             + "its line."),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
-            scene(SaveSlotsScene2D.class, SaveSlotsScene2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
+            scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
             scene(TextFieldScene2D.class, TextFieldScene2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
