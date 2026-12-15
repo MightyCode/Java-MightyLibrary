@@ -250,3 +250,47 @@ Aucune nouvelle scène. `Tweaks2D` reçoit le premier panneau `DemoHelp`, `Share
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-groups`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (2026-12-15, branche `feature/demo-groups`)
+Implémenté sur `claude-fable-5-2`, effort `high` (confirmé par l'utilisateur au lieu de `claude-opus-5-5`), toutes les étapes. Question restante tranchée : **lignes visibles** (le menu coupe le résumé avec `TextWrap.Wrap` et ne donne au `Text` que les lignes qui tiennent).
+
+### Fait
+- Étape 1 : `current.md` réécrit (cadrage, critère de fin, objectifs).
+- Étape 2 : `EDemoGroup`, `EDemoKind`, `DemoScenes.Entry` (groupe, sorte, `zone(nom, ligne)`), `DemoScenesTest` (tables `SEPARATE` : 14 raisons, `PENDING` : 52 scènes par objectif), `demo-scenes.json` et page du manuel par groupe.
+- Étape 3 : `SceneChoices.ESort.GROUP` par défaut, filtre sur l'étiquette du groupe, références hors de la liste sans filtre, ligne « groupe - sorte » dans le panneau.
+- Étape 4 : `DemoHelp` / `DemoHelpText` (F1, `ActionId.HELP`), `Tweaks2D` converti.
+- Étape 5 : 67 descriptions (249 caractères au plus), test du plafond, des deux phrases et des noms de touche ; touches et commandes déplacées dans un `DemoHelp` de 33 scènes ; `SummaryScroll` et molette sur le panneau du menu.
+- Étape 6 : `DemoZones` / `DemoZoneList`, commande `zone`, Page Down et Page Up (`ZONE_NEXT`, `ZONE_PREVIOUS`), quatre zones dans `SharedMaterial2D`, `BatchStress2D` sur K et J.
+- Étape 7 : docs (`architecture/demo.md` nouveau, `gui.md`, `manuel.md`, `index.md`, `decisions.md`, `debug-tools.md`, `limites.md` « Démo », `tests.md`, `bonnes-pratiques.md`, `CLAUDE.md`, `current.md` sans « Socle »).
+
+### Écarts au plan et raison
+- **`EngineServices2D` dans `ENGINE`**, pas `DEV_TOOLS` comme le tableau de l'inventaire : l'étiquette du groupe dit « services » et l'objectif « Fenêtres, services, graphes » la réunit à `DiscordPresence2D` dans `Services2D`. `DEV_TOOLS` et `ENGINE` ont 7 scènes chacun.
+- **Une scène peut être dans `SEPARATE` et dans `PENDING`** : la raison des 14 scènes que le plan garde seules est écrite dès maintenant quand la scène existe déjà sous une forme (`PhysicsCratesScene`, `SaveSlotsScene2D`…) ; son objectif renomme la clé. Les scènes qui naîtront de plusieurs (`DevTools2D`, `Inputs2D`, `Resources2D`, `Loading2D`, `Windows2D`, `Services2D`, `Pathfinding2D`, `Sprites2D`, `Stress2D`) reçoivent leur raison à leur objectif : le test l'exige dès que deux scènes du même groupe sortent de `PENDING`. **Raisons à relire** (elles sont de moi).
+- **Scènes `REFERENCE` hors de la règle « une par groupe et par sorte »** (écrit dans le test) plutôt que six lignes identiques dans `SEPARATE`.
+- **Test du nom `<Groupe>2D`/`<Groupe>3D` ajouté** (hors `PENDING`) : il fait partie du critère de fin de `current.md`.
+- **`Reference3D` sans `DemoHelp`** : le rappel « F1: help » entrerait dans les images de référence ; ses touches restent dans sa Javadoc. Aucune autre scène `Reference*` ne citait de touche.
+- **`demoHelp.display()` appelé par la scène**, en dernier dessin : toutes les scènes n'appellent pas `super.display()` au même endroit. La caméra libre d'une scène est connue par un registre faible de `DemoCamera` (`DragOf`).
+- **Commande `zone` enregistrée par `DemoZones.of`** (`Commands.register` avec `CommandOwner.Of(scene, "scene")`) : `Scene.addCommand` est protégé.
+- **Titre d'une zone = début de sa ligne, avant « : »** (`DemoZoneList.TitleOf`) : une ligne entière de 100 caractères chevauchait le titre de la zone voisine (vu en jeu).
+- **Panneau du menu : police 28 → 22** (12 lignes visibles au lieu de 9 : le résumé de `SharedMaterial2D` en fait 15).
+- **`BatchStress2D` : K double N, J le divise** ; `BatchStress2DGLTest`, `tools/stress.py`, l'exemple de `tools/scenario.py` et `debug-tools.md` suivent.
+- **Scénarios `menu-*.txt`** : fichiers locaux non versionnés de `tools/scripts/`, écrits pour l'ancien menu à boutons ; non touchés.
+- **Aide de `InputSimulationScene`** : la description disait « the commands input » sans exemple ; l'aide donne `input key hold D`, `input scroll 3`, `input ENTER`.
+- **Scènes à seconde fenêtre** (`EntitiesScene2D`, `PhysicsCratesScene`, `PixelPerfect2D`) : le panneau est dans la fenêtre principale (noté dans `limites.md`, « Démo »).
+- **`SVGScene`** reçoit trois lignes (`DemoHelp` sans touche propre : la ligne de la caméra) ; ni renommée ni fusionnée, le plan `svg-decoupe-contours` reste applicable.
+
+### Vérifié et comment
+- Tests du système touché à chaque étape (`DemoScenesTest`, `SceneChoicesTest`, `SummaryScrollTest`, `DemoHelpTest`, `DemoZonesTest`), test de fumée GL (65 scènes + 2 tolérantes), `ReferenceImagesGLTest` (7), `BatchStress2DGLTest` (5) : verts après les étapes 4, 5 et 6.
+- Suite complète `mvn -o -q test` : 3 616 tests, **un échec hors sujet** : `LuaPlatformerTest.aLeverChangedDuringTheVisitKeepsItsState` cherche des lignes en `\n` dans `lever.lua`, extrait en CRLF sur cette machine (fichier et test non touchés par la branche ; noté *(bug relevé)* dans `limites.md`, « Kit de test »).
+- `python -m unittest discover -s tools/tests` : 160 tests verts.
+- En jeu (`scenario.py`) : `scene SharedMaterial2D`, `zone` (4 zones), `zone blend` (zoom 1,854, zone centrée), Page Down (retour à `grid`), Page Up, F1 (panneau), menu trié par groupe avec le résumé et « Lines 1-12 of 15 (wheel) », `scene ReferenceSVG2D`, `leakcheck` de `SharedMaterial2D`, `Tweaks2D` et `BatchStress2D` : aucune fuite, 0 erreur.
+- `python tools/manual.py build` : construit (anglais et français) ; la page `reference/demo-scenes.md` a ses 13 sections de groupe et les zones de `SharedMaterial2D` sous sa description.
+- Après le dernier commit de code : tests de la démo relancés (fumée, références, menu, aide, zones), verts.
+- Non fait : `python tools/coverage.py` (plancher non relevé).
+
+### À vérifier à la main
+- Menu : tri par groupe (bouton « Sort » ou Tab pour les autres), filtre `reference` (les six références apparaissent), filtre `input` (groupe), zones de `SharedMaterial2D` listées sous sa description, molette sur le panneau quand « Lines … (wheel) » s'affiche.
+- `Tweaks2D` : F1 ouvre et ferme le panneau ; `tweak set demo:tweaks.show_help false` le cache.
+- `SharedMaterial2D` : Page Down, Page Up, commande `zone blend`, titres des quatre zones.
+- `BatchStress2D` : K double N, J le divise.
+- Une scène 480 × 270 (`PhysicsCratesScene`) et une scène 3D (`ColorSpaceSplit3D`) : le panneau F1 se lit dans la fenêtre principale.
