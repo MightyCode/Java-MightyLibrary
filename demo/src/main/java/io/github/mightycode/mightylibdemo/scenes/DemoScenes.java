@@ -218,7 +218,7 @@ public final class DemoScenes {
             scene(MultiWindowScene.class, MultiWindowScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Several windows: a dialog that blocks the main one, a tool window and a second context with "
                             + "its own scene."),
-            scene(NetworkScene2D.class, NetworkScene2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+            scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),
             scene(PathfindingScene2D.class, PathfindingScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,

@@ -53,7 +53,7 @@ class DemoScenesTest {
                 + "widgets to look at.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
-        separate.put("NetworkScene2D", "Opens a TCP server and its client: sockets the scene of the windows and "
+        separate.put("Network2D", "Opens a TCP server and its client: sockets the scene of the windows and "
                 + "the one of the services must not open.");
         separate.put("LuaScripts2D", "The script service (require, functions of Java, errors, budget, memory): a "
                 + "system of its own, with its test.");
@@ -97,7 +97,7 @@ class DemoScenesTest {
                 // Removed
                 "DocumentationScene",
                 // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
-                "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
+                "CollisionGridScene2D", "AnimationEvents2D");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

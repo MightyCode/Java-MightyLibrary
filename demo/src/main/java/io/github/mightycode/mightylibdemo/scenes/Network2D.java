@@ -23,9 +23,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * A TCP server and its client in the same game, on localhost and a free port (0: the system chooses, ServerTcp gives
  * it): C sends a message from the client, V from the server, each side reads the whole messages that arrived at each
  * update, without blocking, and the log shows them. Both sockets are closed when the scene ends.
- * Check: python tools/scenario.py "scene NetworkScene2D" wait-loaded "input key C" "input key V" "?gl summary"
+ * Check: python tools/scenario.py "scene Network2D" wait-loaded "input key C" "input key V" "?gl summary"
  */
-public class NetworkScene2D extends Scene {
+public class Network2D extends Scene {
     private static final int LOG_LINES = 14;
 
     private ServerTcp server;
