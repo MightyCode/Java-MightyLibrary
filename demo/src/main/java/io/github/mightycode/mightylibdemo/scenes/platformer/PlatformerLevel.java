@@ -30,6 +30,8 @@ public final class PlatformerLevel implements AutoCloseable {
     public static final String MAP = "luaPlatformerRoom";
     /** The topic the exit publishes when the player reaches it. */
     public static final String EXIT_TOPIC = "exit";
+    /** The tile layer of the map that gives the ground of the physics. */
+    public static final String GROUND = "Ground";
     // Units per second squared
     private static final float GRAVITY = 40;
 
@@ -48,23 +50,35 @@ public final class PlatformerLevel implements AutoCloseable {
      *
      * @param map    the map of the room, {@link #MAP}
      * @param states what the entities keep (their property Saved); read now, written while the level runs
+     * @throws IllegalArgumentException when the map has no tile layer {@link #GROUND}
      */
     public PlatformerLevel(TileMap map, EntityStates states) {
         this.map = map;
         this.states = states;
+        int ground = GroundLayer(map);
         physics = new ArcadeWorld2D("platformer").setPixelsPerUnit(map.pixelsPerUnit()).setGravity(0, GRAVITY);
-        int ground = 0;
-        for (MapLayer layer : map.layers()) {
-            if (layer instanceof TileLayer && "Ground".equals(layer.name()))
-                ground = ((TileLayer) layer).tileLayerNumber();
-        }
-        physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
-                PlatformerLevel::kind, ground).setOutside(EArcadeCell.SOLID));
         world = new EntityWorld("platformer").setStates(states);
-        // The bodies the scripts declare go to this physics world
-        world.setPhysics(physics);
-        world.signals().subscribe(EXIT_TOPIC, exit);
-        enter();
+        try {
+            physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
+                    PlatformerLevel::kind, ground).setOutside(EArcadeCell.SOLID));
+            // The bodies the scripts declare go to this physics world
+            world.setPhysics(physics);
+            world.signals().subscribe(EXIT_TOPIC, exit);
+            enter();
+        } catch (RuntimeException e) {
+            // No level to close for the caller: the worlds are closed here
+            close();
+            throw e;
+        }
+    }
+
+    // The number of the tile layer of the ground, the grid of the physics
+    private static int GroundLayer(TileMap map) {
+        for (MapLayer layer : map.layers()) {
+            if (layer instanceof TileLayer && GROUND.equals(layer.name()))
+                return ((TileLayer) layer).tileLayerNumber();
+        }
+        throw new IllegalArgumentException("The map has no tile layer " + GROUND + ": no ground for the physics");
     }
 
     // The rule of the grid: the classes of the project give Solid to the blocks, OneWay to the platforms
