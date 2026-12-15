@@ -348,9 +348,10 @@ class LuaPlatformerTest {
     void aLeverChangedDuringTheVisitKeepsItsState() throws IOException {
         openTheGate();
 
-        // The new version: the same lever that counts its pulls and marks a new init
+        // The new version: the same lever that counts its pulls and marks a new init. Git checks the file out with
+        // the line ending of the platform (CRLF on Windows): the lines searched below end with \n
         String source = new String(Files.readAllBytes(Paths.get("..", "resources").resolve(LEVER_FILE)),
-                StandardCharsets.UTF_8);
+                StandardCharsets.UTF_8).replace("\r\n", "\n");
         String counting = replaceOnce(replaceOnce(replaceOnce(source,
                         "    self.on = not self.on\n", "    self.on = not self.on\n    self.pullCount = (self.pullCount or 0) + 1\n"),
                 "function Lever:init()\n", "function Lever:init()\n    self.fresh = true\n"),
