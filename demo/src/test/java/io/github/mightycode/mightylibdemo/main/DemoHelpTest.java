@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylibdemo.main;
 
 import org.junit.jupiter.api.Test;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
 
@@ -41,6 +42,15 @@ class DemoHelpTest {
     void theCameraLineNamesTheKeysByTheirLabelsInTheLayout() {
         assertTrue(DemoHelpText.CameraLine("Z", "Q", "S", "D", "right").startsWith("Z Q S D or the arrows"));
         assertTrue(CAMERA.startsWith("W A S D or the arrows"), CAMERA);
+    }
+
+    @Test
+    void aKeyOfTheRowOfTheDigitsIsNamedByItsDigitAnyOtherByItsLabel() {
+        assertEquals("1", DemoHelpText.KeyName(GLFW.GLFW_KEY_1, "&"));
+        assertEquals("0", DemoHelpText.KeyName(GLFW.GLFW_KEY_0, "à"));
+        assertEquals("9", DemoHelpText.KeyName(GLFW.GLFW_KEY_9, "9"));
+        assertEquals("Z", DemoHelpText.KeyName(GLFW.GLFW_KEY_W, "Z"));
+        assertEquals(")", DemoHelpText.KeyName(GLFW.GLFW_KEY_MINUS, ")"));
     }
 
     @Test

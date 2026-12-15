@@ -37,9 +37,10 @@ public class Services2D extends Scene {
                         demoHelp.key(DiscordZone.MENU) + " (or keypad) shows the menu activity, "
                                 + demoHelp.key(DiscordZone.LEVEL) + " a level with its elapsed time and a party, "
                                 + demoHelp.key(DiscordZone.BOSS) + " a boss with a small image (discord)",
-                        demoHelp.key(DiscordZone.PARTY_UP) + " and " + demoHelp.key(DiscordZone.PARTY_DOWN)
-                                + " (or " + demoHelp.key(GLFW_KEY_KP_ADD) + " and "
-                                + demoHelp.key(GLFW_KEY_KP_SUBTRACT) + ") change the size of the party (discord)",
+                        // The keypad first: its signs are the same in every layout
+                        demoHelp.key(GLFW_KEY_KP_ADD) + " and " + demoHelp.key(GLFW_KEY_KP_SUBTRACT)
+                                + " of the keypad (or " + demoHelp.key(DiscordZone.PARTY_UP) + " and "
+                                + demoHelp.key(DiscordZone.PARTY_DOWN) + ") change the size of the party (discord)",
                         demoHelp.key(DiscordZone.CLEAR) + " clears the activity (discord)",
                         demoHelp.key(DiscordZone.SWITCH)
                                 + " switches the presence off and on, the option of a player (discord)")
