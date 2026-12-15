@@ -3,21 +3,19 @@ package io.github.mightycode.mightylibdemo.scenes.luaapi;
 import io.github.mightycode.mightylib.registry.ScriptingSection;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 
 /**
- * What the demo gives to the scripts (LuaApi2D), as a game does: the callback onInteract, the component
- * CounterComponent as self.counter, the method speed of its actor; the category of collision {@link #ENEMY}
- * (declared by DemoPlugin).
+ * What the demo gives to the scripts (LuaApi2D), as a game does: the component CounterComponent as self.counter, the
+ * method speed of its actor (the callback onInteract and the category {@link #ENEMY}: PlatformerScripting).
  */
 public final class LuaApiScripting {
-    /** The category of collision of the enemies (its script declares its body in it). */
-    public static final String ENEMY = "enemy";
+    /** The category of collision of the enemies (its script declares its body in it), PlatformerScripting's. */
+    public static final String ENEMY = PlatformerScripting.ENEMY;
 
     private LuaApiScripting() {}
 
     public static void Register(ScriptingSection scripting) {
-        scripting.callback("onInteract", ScriptSignature.of("The actor interacts with the entity (key K)")
-                .argument("who", EScriptType.ENTITY).returns("done", EScriptType.BOOLEAN));
         scripting.component(CounterComponent.class, "counter")
                 .function("value", ScriptSignature.of("The number kept").returns("value", EScriptType.INTEGER),
                         (counter, call) -> call.result(counter.value()))

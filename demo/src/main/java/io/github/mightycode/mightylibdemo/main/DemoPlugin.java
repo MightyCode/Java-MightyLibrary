@@ -40,6 +40,7 @@ import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.MenuScene;
 import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
+import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
 
 /**
@@ -111,10 +112,10 @@ public class DemoPlugin implements IPlugin {
                 ScriptSignature.of("Tells the demo that a square of LuaScripts2D starts a new turn")
                         .argument("index", EScriptType.INTEGER),
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
-        // What the scripts of LuaApi2D see of the demo: a callback, a component, a method of its actor
+        // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the category enemy
+        PlatformerScripting.Register(registry);
+        // What the scripts of LuaApi2D see of the demo: a component, a method of its actor
         LuaApiScripting.Register(registry.scripting());
-        // The category of collision of the enemy of LuaApi2D, declared by its script
-        registry.physics().category(LuaApiScripting.ENEMY);
         // The things of Combat2D the player strikes and the enemy does not (lever, dummy)
         registry.physics().category(CombatLevel.PROP);
         registerLifecycle(registry);
@@ -196,7 +197,12 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.ACTOR_LEFT, new InputSimple(GLFW_KEY_J, EInputType.Keyboard))
                 .action(ActionId.ACTOR_RIGHT, new InputSimple(GLFW_KEY_L, EInputType.Keyboard))
                 .action(ActionId.ACTOR_JUMP, new InputSimple(GLFW_KEY_I, EInputType.Keyboard))
-                .action(ActionId.INTERACT, new InputSimple(GLFW_KEY_K, EInputType.Keyboard))
+                .action(ActionId.JUMP, new InputOr(new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
+                .action(ActionId.INTERACT, new InputOr(keys(GLFW_KEY_E, GLFW_KEY_K),
+                        new InputGamepadButton(Gamepad.BUTTON_NORTH)))
+                .action(ActionId.STRIKE, new InputOr(new InputSimple(GLFW_KEY_X, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_WEST)))
                 .action(ActionId.STRIKE_UP, new InputSimple(GLFW_KEY_T, EInputType.Keyboard))
                 .action(ActionId.STRIKE_LEFT, new InputSimple(GLFW_KEY_F, EInputType.Keyboard))
                 .action(ActionId.STRIKE_DOWN, new InputSimple(GLFW_KEY_G, EInputType.Keyboard))

@@ -1,0 +1,25 @@
+{
+    "batchs": [
+        {
+            "type": "TileSet",
+            "files": [
+                "entitiesTiles"
+            ],
+            "regex": []
+        },
+        {
+            "type": "TileMap",
+            "files": [
+                "luaPlatformerRoom"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "chime"
+            ],
+            "regex": []
+        }
+    ]
+}

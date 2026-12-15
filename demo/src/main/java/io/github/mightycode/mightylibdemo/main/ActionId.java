@@ -31,7 +31,11 @@ public class ActionId {
     public static final InputAction ACTOR_LEFT = InputAction.of("demo:actor_left");
     public static final InputAction ACTOR_RIGHT = InputAction.of("demo:actor_right");
     public static final InputAction ACTOR_JUMP = InputAction.of("demo:actor_jump");
+    // The player of LuaPlatformer2D, read by its script (it runs with MOVE_LEFT_2D, MOVE_RIGHT_2D): space or the south
+    // button to jump, E or K or the north button to interact, X or the west button to strike
+    public static final InputAction JUMP = InputAction.of("demo:jump");
     public static final InputAction INTERACT = InputAction.of("demo:interact");
+    public static final InputAction STRIKE = InputAction.of("demo:strike");
 
     // The strikes of the player of Combat2D: T up, F left, G down, H right (it runs with J L, jumps with I)
     public static final InputAction STRIKE_UP = InputAction.of("demo:strike_up");

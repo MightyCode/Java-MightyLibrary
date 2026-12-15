@@ -1,0 +1,161 @@
+package io.github.mightycode.mightylibdemo.scenes.platformer;
+
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityGroup;
+import io.github.mightycode.mightylib.entities.EntityStates;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.IEntitySignalListener;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptFunction;
+
+/**
+ * The room of LuaPlatformer2D without GL: a map of Tiled (luaPlatformerRoom.tmj) whose every object is an entity of a
+ * Lua script named by its class (scripts/demo/platformer), the player included; the ground of the map is the grid of
+ * the physics. The exit of the room publishes the topic {@link #EXIT_TOPIC}: at the end of that step the room is taken
+ * out of the world and made again from its map, as a game leaves a room and comes back; what the entities of the
+ * property Saved keep is in the states. One step of the level: the physics, then the entities. Made on the main thread
+ * of an engine whose resources hold the batch {@link #BATCH}.
+ */
+public final class PlatformerLevel implements AutoCloseable {
+    public static final String BATCH = "luaplatformer";
+    public static final String MAP = "luaPlatformerRoom";
+    /** The topic the exit publishes when the player reaches it. */
+    public static final String EXIT_TOPIC = "exit";
+    /** One step of the level, seconds. */
+    public static final float STEP = 1f / 60f;
+    // Units per second squared
+    private static final float GRAVITY = 40;
+
+    private final TileMap map;
+    private final EntityStates states;
+    private final ArcadeWorld2D physics;
+    private final EntityWorld world;
+    private final IEntitySignalListener exit = (topic, value, sender) -> leaving = true;
+    private EntityGroup group;
+    private boolean leaving;
+    private int visits = 1;
+    private long steps;
+
+    /**
+     * The room entered for the first time.
+     *
+     * @param map    the map of the room, {@link #MAP}
+     * @param states what the entities keep (their property Saved); read now, written while the level runs
+     */
+    public PlatformerLevel(TileMap map, EntityStates states) {
+        this.map = map;
+        this.states = states;
+        physics = new ArcadeWorld2D("platformer").setPixelsPerUnit(map.pixelsPerUnit()).setGravity(0, GRAVITY);
+        int ground = 0;
+        for (MapLayer layer : map.layers()) {
+            if (layer instanceof TileLayer && "Ground".equals(layer.name()))
+                ground = ((TileLayer) layer).tileLayerNumber();
+        }
+        physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
+                PlatformerLevel::kind, ground).setOutside(EArcadeCell.SOLID));
+        world = new EntityWorld("platformer").setStates(states);
+        // The bodies the scripts declare go to this physics world
+        world.setPhysics(physics);
+        world.signals().subscribe(EXIT_TOPIC, exit);
+        enter();
+    }
+
+    // The rule of the grid: the classes of the project give Solid to the blocks, OneWay to the platforms
+    private static EArcadeCell kind(MapProperties tile) {
+        if (tile.getBool("Solid", false))
+            return EArcadeCell.SOLID;
+        return tile.getBool("OneWay", false) ? EArcadeCell.ONE_WAY : EArcadeCell.EMPTY;
+    }
+
+    // The room made from its map: init of each script runs at the update
+    private void enter() {
+        group = world.spawnMap(MAP, map, 0, 0);
+        world.update(0);
+    }
+
+    /** One step: the physics, the entities, then the exit asked during it. Main thread. */
+    public void step() {
+        physics.step(STEP);
+        world.update(STEP);
+        ++steps;
+        if (leaving) {
+            leaving = false;
+            leaveAndReturn();
+        }
+    }
+
+    /** The room taken out of the world and made again from its map: the entities of the property Saved find their state. */
+    public void leaveAndReturn() {
+        world.removeGroup(group);
+        ++visits;
+        enter();
+    }
+
+    /** The room as new: what it kept is forgotten, its entities made again. */
+    public void resetMap() {
+        world.removeGroup(group);
+        states.resetMap(MAP);
+        enter();
+    }
+
+    /** The entity of this name in the room, {@code null} for none. */
+    public Entity find(String name) {
+        return world.find(name);
+    }
+
+    /**
+     * What a function of the script of the entity of this name answers, called with self (isOn, isOpen...): false when
+     * there is no such entity, its script does not run or does not define the function, or the answer is not true.
+     */
+    public boolean ask(String name, String function) {
+        Entity entity = world.find(name);
+        ScriptComponent script = entity == null ? null : entity.component(ScriptComponent.class);
+        IScriptFunction defined = script == null || script.isDisabled() ? null : script.function(function);
+        if (defined == null)
+            return false;
+        IScriptCall call = defined.call().arg(script.self());
+        return call.invoke(1) && call.bool(0);
+    }
+
+    /** How many times the room was entered, the first one included. */
+    public int visits() {
+        return visits;
+    }
+
+    public long steps() {
+        return steps;
+    }
+
+    public EntityWorld world() {
+        return world;
+    }
+
+    public ArcadeWorld2D physics() {
+        return physics;
+    }
+
+    public EntityStates states() {
+        return states;
+    }
+
+    public TileMap map() {
+        return map;
+    }
+
+    /** Main thread: the entities leave (what they write in self.saved at their onRemoved is kept), the worlds close. */
+    @Override
+    public void close() {
+        world.signals().unsubscribe(EXIT_TOPIC, exit);
+        world.clear();
+        world.unregister();
+        physics.unregister();
+    }
+}
