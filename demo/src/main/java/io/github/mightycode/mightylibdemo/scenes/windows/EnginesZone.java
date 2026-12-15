@@ -52,10 +52,16 @@ public final class EnginesZone {
 
     public void update(KeyboardManager keyboard) {
         // A second engine unless one runs
-        if (keyboard.keyPressed(LAUNCH) && (second == null || second.isDone()))
-            second = MainLoop.launch(secondConfig());
+        if (keyboard.keyPressed(LAUNCH))
+            launchSecond();
 
         showState();
+    }
+
+    // Static as the engine it keeps, which outlives the zone
+    private static void launchSecond() {
+        if (second == null || second.isDone())
+            second = MainLoop.launch(secondConfig());
     }
 
     // Written again only when it changes

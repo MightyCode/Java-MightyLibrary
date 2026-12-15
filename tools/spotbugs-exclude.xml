@@ -61,10 +61,10 @@
         <Class name="io.github.mightycode.mightylib.utils.internal.AccessSlot"/>
         <Bug pattern="UG_SYNC_SET_UNSYNC_GET"/>
     </Match>
-    <!-- The second engine of the demo scene is static to outlive the visits of the scene, read and written on the GLFW
-         thread only, where every engine with windows runs (comment of the field). -->
+    <!-- The second engine of the zone of the demo is static to outlive the visits of its scene, read and written on the
+         GLFW thread only, where every engine with windows runs (comment of the field). -->
     <Match>
-        <Class name="io.github.mightycode.mightylibdemo.scenes.TwoEnginesScene"/>
+        <Class name="io.github.mightycode.mightylibdemo.scenes.windows.EnginesZone"/>
         <Field name="second"/>
         <Bug pattern="LI_LAZY_INIT_STATIC"/>
     </Match>
