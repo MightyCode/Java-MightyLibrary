@@ -54,7 +54,7 @@ the virtual scene exist. Create your renderers, texts and objects here. The load
 GL objects you created are sent to the GPU, so the first frame of your scene is complete. Neither `init` nor `launch`
 needs `super`.
 
-The file of the batch configures the scene; change it and the scene changes, without a new build:
+The file of the batch configures the scene; change it and the scene changes, without touching the code:
 
 [[example:lifecycle/data/sceneLifeCycle.json]]
 
