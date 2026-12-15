@@ -44,8 +44,10 @@ public final class PathsZone {
     private final WallBrush brush;
     private final GridPainter painter = new GridPainter();
 
-    private int startX = 2, startY = 2;
-    private int endX = COLUMNS - 3, endY = ROWS - 3;
+    private int startX = 2;
+    private int startY = 2;
+    private int endX = COLUMNS - 3;
+    private int endY = ROWS - 3;
     private final List<Vector2f> path = new ArrayList<>();
 
     private Text result;

@@ -87,7 +87,8 @@ class WallGridTest {
 
         Node node = grid.node(2, 1);
         assertEquals(new Vector2f(125, 65), node.getPosition());
-        assertEquals(1 * 4 + 2, node.getId());
+        // y * columns + x
+        assertEquals(6, node.getId());
     }
 
     @Test
