@@ -100,7 +100,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module 
 - Limites liées (`limites.md`) : « Physique arcade » (friction, masses, pentes, zones de déclenchement, interpolation du rendu).
 
 ## Manuel : pages des systèmes existants et générateur
-- Rendu 2D, ressources, scènes (dont les arguments déclarés `SceneArguments` et la commande `scene`), entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont la page `getting-started/test-your-game.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md`, sans traduction).
+- Rendu 2D, ressources, scènes (les arguments déclarés `SceneArguments` et la commande `scene` ; la vie d'une scène est dans `concepts/scene-life-cycle.md`), entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont les pages `getting-started/test-your-game.md` et `concepts/index.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md` et la page `concepts/scene-life-cycle.md`, sans traduction).
 - **Passage à Zensical** (successeur de Material for MkDocs, même équipe) quand il a l'i18n (ou en gardant une construction par langue), avant la fin des correctifs de Material (5 mai 2027) : changer la commande de construction de `tools/manual.py`, vérifier `INHERIT`, la surcharge `partials/alternate.html` et la recherche par langue (`decisions.md`).
 - Limites liées (`limites.md`) : « Manuel » (`{@snippet}`, descriptions des commandes traduisibles, balises `hreflang`, Javadoc périmée).
 
