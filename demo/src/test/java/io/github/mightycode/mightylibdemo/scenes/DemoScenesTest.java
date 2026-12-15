@@ -45,8 +45,8 @@ class DemoScenesTest {
                 + "renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
                 + "bench of the shapes.");
-        separate.put("Tweaks2D", "The tweaks, their file and their inspector window: a system of its own, too big "
-                + "for a zone of the development tools.");
+        separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "
+                + "with the five zones of DevTools2D the world would hold seven benches.");
         separate.put("GamepadFeatures2D", "A fixed interface per gamepad (capabilities, rumble, sensors, light, "
                 + "touchpad) that needs a gamepad: too big for the bench of the keyboard and the actions.");
         separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String DEV_TOOLS = "Outils de développement";
     private static final String INPUT_AND_GUI = "Entrées et interface";
     private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
     private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
@@ -92,11 +91,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, DEV_TOOLS,
-                // DevTools2D
-                "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",
-                // Into Tweaks2D
-                "TweakInspector2D");
         pending(pending, INPUT_AND_GUI,
                 // Inputs2D
                 "InputSimulationScene", "KeyboardLayoutScene",

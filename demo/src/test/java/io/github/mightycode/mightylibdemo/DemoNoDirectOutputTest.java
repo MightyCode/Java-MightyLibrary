@@ -28,7 +28,7 @@ class DemoNoDirectOutputTest {
 
     // File (relative to the sources) -> why it writes to System.err or System.out itself
     private static final Map<String, String> EXCEPTIONS = Map.of(
-            "io/github/mightycode/mightylibdemo/scenes/ConsoleFeedScene.java",
+            "io/github/mightycode/mightylibdemo/scenes/devtools/ConsoleFeedZone.java",
             "shows how the console shows the raw program output: some of its lines are raw System.out and System.err"
                     + " lines");
 

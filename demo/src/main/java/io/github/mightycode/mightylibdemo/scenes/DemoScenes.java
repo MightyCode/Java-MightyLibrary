@@ -140,22 +140,29 @@ public final class DemoScenes {
                     "The view culling of the 2D draws: a world twenty screens large filled with every batched "
                             + "renderer, under a camera that moves, zooms and turns. The counters show the draws "
                             + "tested, culled and without box; the box of each draw can be drawn."),
+            scene(DevTools2D.class, DevTools2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
+                    "The development tools in one world: a command of the scene, a feed of the console, the "
+                            + "arguments a scene declares, the debug drawings of a view and the screenshots. Each "
+                            + "tool is a zone, with what it writes in it.", DevTools2D.ARGUMENTS)
+                    .zone("commands", "Scene command: spawn creates shapes in the zone, at a place of the world or "
+                            + "at random")
+                    .zone("console", "Console feed: lines of every type written in the console at a regular pace")
+                    .zone("arguments", "Scene arguments: the words a scene declares, completed and checked by the "
+                            + "command scene")
+                    .zone("debugdraw", "Debug drawings: each lifetime of a drawing, in the world and on the screen")
+                    .zone("screenshot", "Screenshots: the whole window, or the region under a frame of the world at "
+                            + "half its size"),
             scene(Tweaks2D.class, Tweaks2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "Tweakable values in game: a square whose speed, size, color and motion are global tweaks and "
-                            + "whose label is a tweak of its group. The values changed are written to "
-                            + "data/tweaks.txt and are back at the next start."),
-            scene(TweakInspector2D.class, TweakInspector2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "The inspector window of the tweaks: global settings on several levels and bouncing squares, "
-                            + "each with its group of values, monitors (position, velocity, bounces) and buttons "
-                            + "(respawn, freeze)."),
+                    "Tweakable values in game: a square whose values are global tweaks written to data/tweaks.txt, "
+                            + "and bouncing squares with their groups of values, monitors and buttons. The inspector "
+                            + "window of the tweaks shows them all.")
+                    .zone("values", "Values: a square whose speed, size, color, motion and label are tweaks, saved "
+                            + "for the next start")
+                    .zone("inspector", "Inspector: settings on several levels, squares with values, monitors and "
+                            + "buttons"),
             scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
-            scene(CommandsScene2D.class, CommandsScene2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "A scene with its own command, spawn, that creates shapes."),
-            scene(ConsoleFeedScene.class, ConsoleFeedScene::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "Writes a line of every type in the console at a regular pace, to try scrolling, filters and "
-                            + "selection while the log moves."),
             scene(SharedMaterial2D.class, SharedMaterial2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Materials shared by renderers: a grid of sprites on one material whose texture and blend mode "
                             + "change, rectangles with a color of their own on one material, two renderers on one "
@@ -171,10 +178,6 @@ public final class DemoScenes {
             scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
                             + "lighting is softer on the left."),
-            scene(DebugDrawing2D.class, DebugDrawing2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "The debug drawings of a view, each lifetime: a cross and an arrow redrawn at each frame, a "
-                            + "trail kept 3 seconds, a line while a key is held, a circle for 120 frames, a "
-                            + "rectangle until removed, texts on the screen."),
             scene(DisplayModesScene.class, DisplayModesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Windowed, exclusive fullscreen and borderless modes, a second window, the border and the "
                             + "resizing."),
@@ -262,18 +265,10 @@ public final class DemoScenes {
                     "A rope simulation driven by the mouse."),
             scene(Scene2D.class, Scene2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The main 2D test scene: tile map, animations and texts."),
-            scene(SceneArguments2D.class, SceneArguments2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "The arguments a scene declares for the command scene (SceneArguments): its words are "
-                            + "completed, a wrong one is refused before the scene changes, and the words received "
-                            + "are shown as typed.", SceneArguments2D.ARGUMENTS),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
             scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A second 3D test scene with cubes and lights."),
-            scene(ScreenshotScene2D.class, ScreenshotScene2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "Screenshot.request: the whole window, or the region of the yellow frame at half its size, "
-                            + "saved in screenshots/ of the folder of the player. The state of each request "
-                            + "(waiting, written, failed) and its file are shown."),
             scene(SVGScene.class, SVGScene::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, a dashed "
                             + "outline that keeps its width in pixels, gradients computed per pixel. The geometry "
