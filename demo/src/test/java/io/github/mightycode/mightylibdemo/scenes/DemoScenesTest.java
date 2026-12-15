@@ -158,19 +158,25 @@ class DemoScenesTest {
         return DemoScenes.ALL.stream().map(DemoScenesTest::nameOf).collect(Collectors.toSet());
     }
 
-    // The concrete scenes of the sources of the demo, loading screens excepted (reflection is fine in a test)
-    private static Set<Class<?>> sceneClasses() throws IOException {
+    private static Path scenesRoot() {
         // The tests run from the folder of the module, SceneHistory from the root of the repository
         assertTrue(SceneHistory.SCENES_DIRECTORY.startsWith(MODULE), SceneHistory.SCENES_DIRECTORY);
-        Path root = Paths.get(SceneHistory.SCENES_DIRECTORY.substring(MODULE.length()));
+        return Paths.get(SceneHistory.SCENES_DIRECTORY.substring(MODULE.length()));
+    }
+
+    private static List<Path> sceneSources(Path root) throws IOException {
+        try (Stream<Path> files = Files.walk(root)) {
+            return files.filter(file -> file.toString().endsWith(".java")).collect(Collectors.toList());
+        }
+    }
+
+    // The concrete scenes of the sources of the demo, loading screens excepted (reflection is fine in a test)
+    private static Set<Class<?>> sceneClasses() throws IOException {
+        Path root = scenesRoot();
         String scenesPackage = DemoScenes.class.getPackageName();
         Set<Class<?>> scenes = new HashSet<>();
-        List<Path> sources;
-        try (Stream<Path> files = Files.walk(root)) {
-            sources = files.filter(file -> file.toString().endsWith(".java")).collect(Collectors.toList());
-        }
 
-        for (Path source : sources) {
+        for (Path source : sceneSources(root)) {
             String relative = root.relativize(source).toString().replace('\\', '/');
             String className = scenesPackage + "." + relative.substring(0, relative.length() - ".java".length())
                     .replace('/', '.');
@@ -321,6 +327,45 @@ class DemoScenesTest {
         }
         assertTrue(crowded.isEmpty(), "Scenes of the same group and kind, to merge or to give a reason in "
                 + "SEPARATE: " + crowded);
+    }
+
+    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)": the field that keeps the help or the zones
+    private static final Pattern HELP_OR_ZONES = Pattern.compile("(?:(\\w+)\\s*=\\s*)?(Demo(?:Help|Zones)\\.of)\\(");
+
+    // The DemoHelp and the DemoZones a source creates and never draws: the name of the field without
+    // "field.display()", or the call whose result is not kept
+    private static Set<String> neverDrawn(String source) {
+        Set<String> missing = new TreeSet<>();
+        Matcher created = HELP_OR_ZONES.matcher(source);
+        while (created.find()) {
+            String field = created.group(1);
+            if (field == null)
+                missing.add(created.group(2) + " not kept");
+            else if (!Pattern.compile("\\b" + field + "\\.display\\(\\)").matcher(source).find())
+                missing.add(field);
+        }
+        return missing;
+    }
+
+    // Neither is a displayable of its scene: the scene draws the titles of its zones with its world and its help
+    // panel last
+    @Test
+    void scenesDrawTheHelpAndTheZonesTheyCreate() throws IOException {
+        Set<String> wrong = new TreeSet<>();
+        Path root = scenesRoot();
+        for (Path source : sceneSources(root)) {
+            for (String missing : neverDrawn(Files.readString(source)))
+                wrong.add(root.relativize(source) + ": " + missing);
+        }
+        assertTrue(wrong.isEmpty(), "DemoHelp or DemoZones created and never drawn (display()): " + wrong);
+    }
+
+    @Test
+    void theDrawingRuleFindsAHelpNeverDrawn() {
+        assertEquals(Set.of("demoHelp"), neverDrawn("demoHelp = DemoHelp.of(this).keys(\"E\");\nhelp.display();"));
+        assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of(this, camera);\ndemoHelp.display();"));
+        assertEquals(Set.of("DemoHelp.of not kept"), neverDrawn("DemoHelp.of(this).keys(\"E\");"));
+        assertEquals(Set.of(), neverDrawn("help = DemoHelp.of(this);\nif (shown)\n    help.display();"));
     }
 
     // <Group>2D or <Group>3D: no prefix Test, no suffix Scene before the dimension (Scene3D is the scene of the 3D)
