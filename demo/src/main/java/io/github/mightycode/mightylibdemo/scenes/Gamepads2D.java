@@ -9,37 +9,61 @@ import io.github.mightycode.mightylib.inputs.Gamepad;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.inputType.AxisGamepadGyro;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
 import org.joml.Vector2f;
-import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * What SDL gives of each gamepad: model, source, capabilities, buttons by their label, rumble, sensors, light and
- * touchpad. Fixed interface (no camera to move: an exception to the demo camera, like the menus).
+ * The gamepads, three zones of a fixed interface (DemoZones.screen; no camera to move: an exception to the demo
+ * camera, like the menus). pads: what SDL gives of each gamepad (model, source, capabilities, buttons by their label,
+ * rumble, sensors); sensors: a crosshair moved by the gyroscope and the fingers of a touchpad; players: one square per
+ * player (up to 4), moved by the sticks.
  * Buttons of any gamepad: SOUTH a short tap, EAST an explosion that fades, WEST a purr on or off with NORTH an impact
  * over it (the effects combine), the shoulders the triggers, DPAD up and down the rumble scale, START the sensors (the
- * crosshair follows the gyroscope, LEFT_STICK centers it), RIGHT_STICK the color of the light. BACK or ESCAPE: menu.
+ * crosshair follows the gyroscope, LEFT_STICK centers it), RIGHT_STICK the color of the light. The square of a
+ * player: left stick moves it, right stick faster, right trigger makes it bigger, SOUTH turns it white (and taps).
+ * ESCAPE: menu. Several players with one real gamepad: the command gamepad connect.
+ * Check: python tools/scenario.py "scene Gamepads2D" wait-loaded "gamepad connect --type ps5" "zone players"
  */
-public class GamepadFeatures2D extends Scene {
+public class Gamepads2D extends Scene {
+    // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
+    private static final float[] PADS = {20, 60, 600, 640};
+    private static final float[] SENSORS = {660, 60, 600, 280};
+    private static final float[] PLAYERS = {660, 420, 600, 280};
+
+    private static final float TEXT_SIZE = 16f;
+    private static final Color4f AREA_COLOR = new Color4f(0.18f, 0.18f, 0.24f, 1f);
+
     // Pixels of the crosshair per radian turned
     private static final float AIM_PIXELS_PER_RADIAN = 900;
     private static final float CROSSHAIR = 14;
     private static final float TOUCHPAD_WIDTH = 240;
     private static final float TOUCHPAD_HEIGHT = 120;
+    // The gap between the area of the crosshair and the touchpad, and around them in the zone
+    private static final float SENSORS_GAP = 20;
     private static final float FINGER = 12;
     private static final int SHOWN_FINGERS = 4;
 
+    private static final int PLAYER_COUNT = 4;
+    private static final float SQUARE_SPEED = 400;
+    private static final float SQUARE_SIZE = 60;
+    private static final Color4f[] PLAYER_COLORS = {
+            ColorList.Red(), ColorList.Green(), ColorList.Blue(), ColorList.Yellow()
+    };
+
     /*
      * What the buttons do, without GL: the rumble presets, the scale, the sensors, the colors and the crosshair moved
-     * by the gyroscope (tested by GamepadFeatures2DTest with a virtual gamepad).
+     * by the gyroscope (tested by Gamepads2DTest with a virtual gamepad).
      */
     static final class Controls {
         static final float[][] COLORS = {{1, 0, 0}, {0, 1, 0}, {0, 0.4f, 1}, {1, 0.6f, 0}, {1, 1, 1}};
@@ -101,10 +125,10 @@ public class GamepadFeatures2D extends Scene {
             }
         }
 
-        // Kept on the screen
-        void clamp(float width, float height) {
-            aim.x = Math.max(0, Math.min(width, aim.x));
-            aim.y = Math.max(0, Math.min(height, aim.y));
+        // Kept in this rectangle of the screen
+        void clamp(float left, float top, float right, float bottom) {
+            aim.x = Math.max(left, Math.min(right, aim.x));
+            aim.y = Math.max(top, Math.min(bottom, aim.y));
         }
     }
 
@@ -116,13 +140,22 @@ public class GamepadFeatures2D extends Scene {
     private float previousScale;
     private Text info;
     private String shownInfo;
+    // The rectangle the crosshair stays in: {left, top, right, bottom}
+    private final float[] aimArea = new float[4];
+    private RectangleRenderer aimBackground;
     private RectangleRenderer crosshair;
     private RectangleRenderer touchpad;
     private RectangleRenderer[] fingers;
     private final Vector2f touchpadCorner = new Vector2f();
     private final Vector3f vector = new Vector3f();
 
+    private RectangleRenderer[] squares;
+    private Text[] labels;
+    private final Vector2f[] positions = new Vector2f[PLAYER_COUNT];
+    private final Vector2f stick = new Vector2f();
+
     private DemoHelp demoHelp;
+    private DemoZones zones;
 
     @Override
     public void launch(String[] args) {
@@ -130,28 +163,56 @@ public class GamepadFeatures2D extends Scene {
                 .keys("SOUTH tap, EAST explosion that fades, WEST purr with NORTH impacts",
                         "The shoulders rumble the triggers, DPAD changes the scale",
                         "START shows the sensors and a crosshair moved by the gyroscope",
-                        "RIGHT_STICK changes the color of the light")
+                        "RIGHT_STICK changes the color of the light",
+                        "The square of a player: left stick moves it, right stick faster, right trigger makes it "
+                                + "bigger, SOUTH turns it white",
+                        "ESCAPE goes back to the menu")
                 .commands("gamepad connect --type ps5 (a virtual gamepad)");
 
         setClearColor(0.12f, 0.12f, 0.16f);
-        Vector2i size = context().getWindow().getInfo().getVirtualSizeCopy();
-        controls = new Controls(size.x * 0.75f, size.y * 0.4f);
+        zones = DemoZones.screen(this)
+                .place("pads", PADS[0], PADS[1], PADS[2], PADS[3])
+                .place("sensors", SENSORS[0], SENSORS[1], SENSORS[2], SENSORS[3])
+                .place("players", PLAYERS[0], PLAYERS[1], PLAYERS[2], PLAYERS[3]);
         previousScale = gamepads().getRumbleScale();
 
         info = new Text();
-        info.setFontSize(18)
+        info.setFontSize(TEXT_SIZE)
                 .setReference(EDirection.LeftUp)
                 .setColor(ColorList.White())
-                .setPosition(new Vector2f(16, 16));
+                .setPosition(new Vector2f(PADS[0], PADS[1]))
+                .setMaxWidth(PADS[2]);
+        info.setReferenceCamera(screenCamera2D());
         shownInfo = null;
+
+        launchSensors();
+        launchPlayers();
+    }
+
+    // The crosshair in the left part of the zone sensors, the touchpad in its right part
+    private void launchSensors() {
+        aimArea[0] = SENSORS[0];
+        aimArea[1] = SENSORS[1];
+        aimArea[2] = SENSORS[0] + SENSORS[2] - TOUCHPAD_WIDTH - 2 * SENSORS_GAP;
+        aimArea[3] = SENSORS[1] + SENSORS[3];
+        controls = new Controls((aimArea[0] + aimArea[2]) * 0.5f, (aimArea[1] + aimArea[3]) * 0.5f);
+
+        aimBackground = new RectangleRenderer("colorShape2D");
+        aimBackground.setColorMode(AREA_COLOR);
+        aimBackground.setReferenceCamera(screenCamera2D());
+        aimBackground.setPosition(new Vector2f(aimArea[0], aimArea[1]));
+        aimBackground.setSizePix(aimArea[2] - aimArea[0], aimArea[3] - aimArea[1]);
 
         crosshair = new RectangleRenderer("colorShape2D");
         crosshair.setColorMode(ColorList.Yellow());
+        crosshair.setReferenceCamera(screenCamera2D());
         crosshair.setSizePix(CROSSHAIR, CROSSHAIR);
 
-        touchpadCorner.set(size.x * 0.75f - TOUCHPAD_WIDTH / 2, size.y * 0.75f);
+        touchpadCorner.set(SENSORS[0] + SENSORS[2] - TOUCHPAD_WIDTH - SENSORS_GAP,
+                SENSORS[1] + (SENSORS[3] - TOUCHPAD_HEIGHT) * 0.5f);
         touchpad = new RectangleRenderer("colorShape2D");
         touchpad.setColorMode(ColorList.DarkGrey());
+        touchpad.setReferenceCamera(screenCamera2D());
         touchpad.setSizePix(TOUCHPAD_WIDTH, TOUCHPAD_HEIGHT);
         touchpad.setPosition(new Vector2f(touchpadCorner));
 
@@ -159,8 +220,38 @@ public class GamepadFeatures2D extends Scene {
         for (int i = 0; i < SHOWN_FINGERS; ++i) {
             fingers[i] = new RectangleRenderer("colorShape2D");
             fingers[i].setColorMode(ColorList.Cyan());
+            fingers[i].setReferenceCamera(screenCamera2D());
             fingers[i].setSizePix(FINGER, FINGER);
         }
+    }
+
+    // One square per player, side by side in the zone players, its number written on it
+    private void launchPlayers() {
+        squares = new RectangleRenderer[PLAYER_COUNT];
+        labels = new Text[PLAYER_COUNT];
+        for (int player = 0; player < PLAYER_COUNT; ++player) {
+            positions[player] = new Vector2f(PLAYERS[0] + PLAYERS[2] * (player + 1) / (PLAYER_COUNT + 1f),
+                    PLAYERS[1] + PLAYERS[3] * 0.5f);
+
+            squares[player] = new RectangleRenderer("colorShape2D");
+            squares[player].setColorMode(PLAYER_COLORS[player]);
+            squares[player].setReferenceCamera(screenCamera2D());
+            labels[player] = new Text();
+            labels[player].setFontSize(TEXT_SIZE)
+                    .setReference(EDirection.None)
+                    .setColor(ColorList.White())
+                    .setText("P" + player);
+            labels[player].setReferenceCamera(screenCamera2D());
+            placeSquare(player, 1f);
+        }
+    }
+
+    // The square of a player at its position, scaled, and its label over it
+    private void placeSquare(int player, float scale) {
+        float size = SQUARE_SIZE * scale;
+        squares[player].setSizePix(size, size);
+        squares[player].setPosition(new Vector2f(positions[player]).sub(size / 2, size / 2));
+        labels[player].setPosition(new Vector2f(positions[player]));
     }
 
     private GamepadManager gamepads() {
@@ -177,10 +268,12 @@ public class GamepadFeatures2D extends Scene {
             return;
         }
 
-        Vector2i size = context().getWindow().getInfo().getVirtualSizeCopy();
         controls.update(gamepads(), aimX.getAxis(inputs), aimY.getAxis(inputs));
-        controls.clamp(size.x, size.y);
+        controls.clamp(aimArea[0] + CROSSHAIR / 2, aimArea[1] + CROSSHAIR / 2, aimArea[2] - CROSSHAIR / 2,
+                aimArea[3] - CROSSHAIR / 2);
         crosshair.setPosition(new Vector2f(controls.aim).sub(CROSSHAIR / 2, CROSSHAIR / 2));
+
+        updatePlayers(gamepads());
 
         String text = describe(gamepads());
         if (!text.equals(shownInfo)) {
@@ -189,13 +282,38 @@ public class GamepadFeatures2D extends Scene {
         }
     }
 
+    // The squares moved by the sticks of the gamepad of their player, kept whole in the zone players
+    private void updatePlayers(GamepadManager gamepads) {
+        for (int player = 0; player < PLAYER_COUNT; ++player) {
+            Gamepad gamepad = gamepads.getPlayerGamepad(player);
+            if (gamepad == null)
+                continue;
+
+            gamepad.getLeftStick(stick).mul(SQUARE_SPEED * GameTime.DeltaTime());
+            positions[player].add(stick);
+            gamepad.getRightStick(stick).mul(SQUARE_SPEED * 3 * GameTime.DeltaTime());
+            positions[player].add(stick);
+
+            float scale = 1 + 2 * gamepad.getAxis(Gamepad.AXIS_RIGHT_TRIGGER);
+            float half = SQUARE_SIZE * scale / 2;
+            positions[player].x = Math.max(PLAYERS[0] + half, Math.min(PLAYERS[0] + PLAYERS[2] - half,
+                    positions[player].x));
+            positions[player].y = Math.max(PLAYERS[1] + half, Math.min(PLAYERS[1] + PLAYERS[3] - half,
+                    positions[player].y));
+            placeSquare(player, scale);
+
+            if (gamepad.buttonPressed(Gamepad.BUTTON_SOUTH))
+                squares[player].setColorMode(ColorList.White());
+            else if (gamepad.buttonReleased(Gamepad.BUTTON_SOUTH))
+                squares[player].setColorMode(PLAYER_COLORS[player]);
+        }
+    }
+
     private String describe(GamepadManager gamepads) {
         StringBuilder builder = new StringBuilder();
         builder.append("Gamepads read through ").append(gamepads.getBackend().name().toLowerCase(Locale.ROOT))
                 .append(", rumble scale ").append(Math.round(gamepads.getRumbleScale() * 100)).append(" %")
-                .append(gamepads.isSensorsEnabled() ? ", sensors on" : ", sensors off").append('\n');
-        builder.append("SOUTH tap, EAST explosion, WEST purr, NORTH impact, shoulders triggers, DPAD scale,\n")
-                .append("START sensors, LEFT_STICK center, RIGHT_STICK light color, BACK menu\n\n");
+                .append(gamepads.isSensorsEnabled() ? ", sensors on" : ", sensors off").append("\n\n");
         if (gamepads.getConnectedGamepads().isEmpty())
             builder.append("No gamepad connected (gamepad connect --type ps5 for a virtual one)");
 
@@ -259,6 +377,7 @@ public class GamepadFeatures2D extends Scene {
         clear();
 
         info.display();
+        aimBackground.display();
         crosshair.display();
 
         // The fingers of the first touchpad of the first gamepad that has one
@@ -277,6 +396,15 @@ public class GamepadFeatures2D extends Scene {
             break;
         }
 
+        // A square for each player who has a gamepad; the label of every player, at the place of its square
+        GamepadManager gamepads = gamepads();
+        for (int player = 0; player < PLAYER_COUNT; ++player) {
+            if (gamepads.getPlayerGamepad(player) != null)
+                squares[player].display();
+            labels[player].display();
+        }
+
+        zones.display();
         demoHelp.display();
         setAndDisplayRealScene();
     }
@@ -293,10 +421,15 @@ public class GamepadFeatures2D extends Scene {
 
         if (info != null) {
             info.unload();
+            aimBackground.unload();
             crosshair.unload();
             touchpad.unload();
             for (RectangleRenderer finger : fingers)
                 finger.unload();
+            for (int player = 0; player < PLAYER_COUNT; ++player) {
+                squares[player].unload();
+                labels[player].unload();
+            }
         }
     }
 }

@@ -47,8 +47,8 @@ class DemoScenesTest {
                 + "bench of the shapes.");
         separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "
                 + "with the five zones of DevTools2D the world would hold seven benches.");
-        separate.put("GamepadFeatures2D", "A fixed interface per gamepad (capabilities, rumble, sensors, light, "
-                + "touchpad) that needs a gamepad: too big for the bench of the keyboard and the actions.");
+        separate.put("Gamepads2D", "Needs a gamepad, a fixed interface per gamepad: apart from the actions and "
+                + "the keyboard.");
         separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
                 + "widgets to look at.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
@@ -92,8 +92,6 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, INPUT_AND_GUI,
-                // Gamepads2D (GamepadScene removed, its four players a zone)
-                "GamepadFeatures2D", "GamepadScene",
                 // GUIWidgets2D
                 "GUIWidgetsScene", "TextFieldScene2D",
                 // Sound2D

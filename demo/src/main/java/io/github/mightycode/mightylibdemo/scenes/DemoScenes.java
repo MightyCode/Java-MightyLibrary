@@ -193,13 +193,14 @@ public final class DemoScenes {
                             + "replaced by fallbacks instead of crashing the game."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
-            scene(GamepadFeatures2D.class, GamepadFeatures2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+            scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "What SDL gives of each gamepad: model, capabilities, the buttons held by their label, rumble "
-                            + "presets that combine, the sensors and a crosshair moved by the gyroscope, the "
-                            + "color of the light, the fingers of a touchpad. Fixed interface, no camera."),
-            scene(GamepadScene.class, GamepadScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "One square per player, moved by the sticks of up to four gamepads, with the list of the "
-                            + "buttons and axes."),
+                            + "presets that combine, the sensors, the light, the touchpad. Up to four players "
+                            + "move their square with the sticks, on a fixed interface.")
+                    .zone("pads", "Gamepads: model, capabilities, buttons held by their label, rumble, sensors")
+                    .zone("sensors", "Sensors: a crosshair moved by the gyroscope, the fingers of the touchpad")
+                    .zone("players", "Players: one square per player, moved by the sticks, bigger with the right "
+                            + "trigger"),
             scene(GLLoading.class, GLLoading::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "Loads several big generated textures, sent to the GPU by strips with the time left in each "
                             + "frame, so the game keeps running."),

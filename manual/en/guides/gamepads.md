@@ -120,4 +120,4 @@ strongly it rumbles. See the [commands](../reference/commands.md).
 ## See also
 
 - [Tweak values in game](tweak-values.md): try rumble scales and aiming speeds while the game runs.
-- [Demo scenes](../reference/demo-scenes.md): `GamepadFeatures2D` shows all of this with your own pads.
+- [Demo scenes](../reference/demo-scenes.md): `Gamepads2D` shows all of this with your own pads.
