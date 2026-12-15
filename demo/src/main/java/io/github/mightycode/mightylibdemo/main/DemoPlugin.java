@@ -50,6 +50,8 @@ import org.json.JSONObject;
  */
 public class DemoPlugin implements IPlugin {
     public static final String NAMESPACE = "demo";
+    /** The category of collision the enemies of the scripts of the demo declare (LuaPlatformer2D, Combat2D). */
+    public static final String ENEMY = "enemy";
     // Category of the messages of the demo in the Logger channel
     public static final String CATEGORY = NAMESPACE;
 
@@ -111,8 +113,10 @@ public class DemoPlugin implements IPlugin {
                 ScriptSignature.of("Tells the demo that a square of LuaScripts2D starts a new turn")
                         .argument("index", EScriptType.INTEGER),
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
-        // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the category enemy
+        // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the component counter
         PlatformerScripting.Register(registry);
+        // The enemies of the scripts, in LuaPlatformer2D and Combat2D
+        registry.physics().category(ENEMY);
         // The things of Combat2D the player strikes and the enemy does not (lever, dummy)
         registry.physics().category(CombatLevel.PROP);
         registerLifecycle(registry);

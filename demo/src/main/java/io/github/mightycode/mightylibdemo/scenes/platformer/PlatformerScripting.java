@@ -9,13 +9,9 @@ import io.github.mightycode.mightylib.scripting.ScriptSignature;
 /**
  * What the demo gives to the scripts of its entities (LuaPlatformer2D), as a game does: the callback onInteract, which
  * the player calls on what it reaches (Lua to Lua) and a game may call from Java; its component {@link CounterComponent},
- * seen as self.counter and declared by a script (components.counter); the category of collision {@link #ENEMY} its
- * enemies declare their body and hurtbox in.
+ * seen as self.counter and declared by a script (components.counter).
  */
 public final class PlatformerScripting {
-    /** The category of collision of the enemies. */
-    public static final String ENEMY = "enemy";
-
     private PlatformerScripting() {}
 
     public static void Register(EngineRegistry registry) {
@@ -29,6 +25,5 @@ public final class PlatformerScripting {
         registry.scripting().declarable("counter", ScriptFields.of("A number kept by the entity, self.counter")
                         .field("start", EScriptFieldType.INTEGER, "The number at first, 0 by default"),
                 (entity, fields) -> new CounterComponent().set(fields.integer("start", 0)));
-        registry.physics().category(ENEMY);
     }
 }
