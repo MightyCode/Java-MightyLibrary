@@ -164,17 +164,17 @@ public final class DemoScenes {
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
             scene(Materials2D.class, Materials2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "Materials shared by renderers: a grid of sprites on one material whose texture and blend mode "
-                            + "change, rectangles with a color of their own on one material, two renderers on one "
-                            + "mesh, the five blend modes, and the stats counters.")
+                    "What is under the renderers: materials and meshes shared by several renderers, the blend "
+                            + "modes, custom renderers on a custom shader and the defines of the shaders. The "
+                            + "counters show what the sharing saves.")
                     .zone("grid", "Shared material: a grid of sprites on one material, its texture and blend "
                             + "mode changed once")
                     .zone("colors", "Renderer values: rectangles on one material, each with its own color")
                     .zone("mesh", "Shared mesh: two renderers draw the same vertices")
-                    .zone("blend", "Blend modes: the five modes over the same background"),
-            scene(CustomRenderer2D.class, CustomRenderer2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "Custom geometry with a custom shader: stars drawn by a MeshRenderer subclass and by a Mesh of "
-                            + "the scene, with or without the depth test."),
+                    .zone("blend", "Blend modes: the five modes over the same background")
+                    .zone("custom", "Custom renderers: stars of a custom shader, with or without the depth test")
+                    .zone("defines", "Shader defines: a define of an entry of shaders.json, a global define for "
+                            + "every shader"),
             scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
                             + "lighting is softer on the left."),
@@ -271,10 +271,6 @@ public final class DemoScenes {
                     "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, a dashed "
                             + "outline that keeps its width in pixels, gradients computed per pixel. The geometry "
                             + "of a file is built at the level of detail of its size on screen."),
-            scene(ShaderDefines2D.class, ShaderDefines2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The defines of the shaders: two entries of shaders.json on the same files, one tinted by a "
-                            + "define of its entry, and a global define that inverts the colors (every shader is "
-                            + "read again)."),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
                             + "positional chime that follows a moving square. Use headphones to hear it go from "

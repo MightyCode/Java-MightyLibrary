@@ -42,8 +42,8 @@ class DemoScenesTest {
         separate.put("PhysicsCratesScene", "Replays the scenario of the acceptance test of the physics, then a "
                 + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera: not a world of "
                 + "zones.");
-        separate.put("Materials2D", "Materials, custom renderers and defines of shaders: what is under the "
-                + "renderers, too much for the scene of the sprites, the texts and the tile maps.");
+        separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
+                + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
                 + "bench of the shapes.");
         separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "
@@ -91,8 +91,6 @@ class DemoScenesTest {
         pending(pending, RENDERING_2D,
                 // Sprites2D
                 "Scene2D", "BatchRenderers2D", "TextPaddingScene",
-                // Materials2D
-                "Materials2D", "CustomRenderer2D", "ShaderDefines2D",
                 // Stress2D
                 "BatchStress2D", "ViewCulling2D");
         pending(pending, VECTOR,

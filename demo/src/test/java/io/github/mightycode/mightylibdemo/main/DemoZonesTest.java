@@ -35,7 +35,7 @@ class DemoZonesTest {
         DemoZoneList zones = declared();
         List<DemoScenes.Zone> source = DemoScenes.ZonesOf(Materials2D.class);
 
-        assertEquals(List.of("grid", "colors", "mesh", "blend"), zones.names());
+        assertEquals(List.of("grid", "colors", "mesh", "blend", "custom", "defines"), zones.names());
         assertEquals(source.size(), zones.count());
         for (int i = 0; i < source.size(); ++i) {
             assertEquals(source.get(i).name(), zones.get(i).name());
@@ -105,10 +105,12 @@ class DemoZonesTest {
 
         zones.place("grid", 0, 0, 10, 10);
         zones.place("blend", 0, 0, 10, 10);
-        assertEquals(List.of("colors", "mesh"), zones.missing());
+        assertEquals(List.of("colors", "mesh", "custom", "defines"), zones.missing());
 
         zones.place("colors", 0, 0, 10, 10);
         zones.place("mesh", 0, 0, 10, 10);
+        zones.place("custom", 0, 0, 10, 10);
+        zones.place("defines", 0, 0, 10, 10);
         assertTrue(zones.missing().isEmpty());
     }
 
@@ -213,7 +215,7 @@ class DemoZonesTest {
 
         // Exactly the window, the title and the frame included
         zones.place("grid", 2, 38, 1276, 680);
-        assertEquals(List.of("colors", "mesh", "blend"), zones.missing());
+        assertEquals(List.of("colors", "mesh", "blend", "custom", "defines"), zones.missing());
     }
 
     @Test
