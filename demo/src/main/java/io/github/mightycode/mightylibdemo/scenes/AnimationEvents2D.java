@@ -186,8 +186,8 @@ public class AnimationEvents2D extends Scene {
         world.draw();
         help.display();
         status.display();
-        demoHelp.display();
         super.display();
+        demoHelp.display();
     }
 
     @Override

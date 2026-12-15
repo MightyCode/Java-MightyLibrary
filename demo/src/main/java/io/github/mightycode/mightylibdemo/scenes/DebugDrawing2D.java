@@ -130,7 +130,7 @@ public class DebugDrawing2D extends Scene {
     @Override
     public void display() {
         clear();
-        demoHelp.display();
         super.display();
+        demoHelp.display();
     }
 }

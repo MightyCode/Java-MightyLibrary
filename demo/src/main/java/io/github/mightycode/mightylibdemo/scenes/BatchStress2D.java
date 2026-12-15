@@ -419,8 +419,8 @@ public class BatchStress2D extends Scene {
         help.display();
         counters.display();
 
-        demoHelp.display();
         super.display();
+        demoHelp.display();
     }
 
     @Override

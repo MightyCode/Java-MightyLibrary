@@ -146,8 +146,8 @@ public class CustomRenderer2D extends Scene {
         first.display();
         second.display();
 
-        demoHelp.display();
         super.display();
+        demoHelp.display();
     }
 
     @Override
