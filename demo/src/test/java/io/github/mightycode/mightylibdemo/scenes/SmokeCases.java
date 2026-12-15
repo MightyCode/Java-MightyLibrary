@@ -16,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The scenes of the demo the smoke test (DemoScenesSmokeGLTest) treats in a particular way, each with its reason. A
- * scene without entry is loaded twice with the default steps, strict resources, no input and no problem announced.
+ * scene without entry is loaded twice with the default steps, strict resources, no input and no problem announced. A
+ * scene may have several cases: its default one (no variant, implicit when not declared) and variants, each run as
+ * its own test named Scene#variant.
  */
 final class SmokeCases {
     static final int DEFAULT_STEPS = 30;
@@ -24,6 +26,8 @@ final class SmokeCases {
     static final class Case {
         final Class<? extends Scene> type;
         final String reason;
+        // Null: the default case of the scene
+        String variant;
         int steps = DEFAULT_STEPS;
         String[] args = {};
         boolean lenient;
@@ -38,6 +42,12 @@ final class SmokeCases {
         private Case(Class<? extends Scene> type, String reason) {
             this.type = type;
             this.reason = reason;
+        }
+
+        // Another case of the same scene, run as its own test named Scene#name
+        Case variant(String name) {
+            variant = name;
+            return this;
         }
 
         Case steps(int steps) {
@@ -104,12 +114,27 @@ final class SmokeCases {
 
     private SmokeCases() {}
 
-    /** The case of the scene, or the default one (reason empty). */
-    static Case of(Class<? extends Scene> type) {
+    /** The cases of the scene, its default one first (declared, or implicit with an empty reason). */
+    static List<Case> of(Class<? extends Scene> type) {
+        List<Case> cases = new ArrayList<>();
         for (Case smokeCase : ALL) {
-            if (smokeCase.type == type)
-                return smokeCase;
+            if (smokeCase.type == type) {
+                if (smokeCase.variant == null)
+                    cases.add(0, smokeCase);
+                else
+                    cases.add(smokeCase);
+            }
         }
-        return new Case(type, "");
+        if (cases.isEmpty() || cases.get(0).variant != null)
+            cases.add(0, new Case(type, ""));
+        return cases;
     }
+
+    /** The name of the test of the case: the relative name of its scene, then #variant for a variant. */
+    static String NameOf(Case smokeCase) {
+        String scene = DemoScenes.RelativeName(smokeCase.type);
+        return smokeCase.variant == null ? scene : scene + VARIANT_SEPARATOR + smokeCase.variant;
+    }
+
+    static final char VARIANT_SEPARATOR = '#';
 }

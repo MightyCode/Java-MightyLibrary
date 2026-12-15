@@ -12,19 +12,36 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 final class SmokeRun {
     private SmokeRun() {}
 
+    // The name of a test per case (Scene or Scene#variant)
     static List<String> Scenes(boolean lenient) {
         return DemoScenes.ALL.stream()
-                .filter(entry -> SmokeCases.of(entry.type()).lenient == lenient)
-                .map(entry -> DemoScenes.RelativeName(entry.type()))
+                .flatMap(entry -> SmokeCases.of(entry.type()).stream())
+                .filter(smokeCase -> smokeCase.lenient == lenient)
+                .map(SmokeCases::NameOf)
                 .collect(Collectors.toList());
     }
 
-    private static Class<? extends Scene> TypeOf(String name) {
+    // The relative name of the scene of a test name, without its variant
+    static String SceneOf(String name) {
+        int separator = name.indexOf(SmokeCases.VARIANT_SEPARATOR);
+        return separator < 0 ? name : name.substring(0, separator);
+    }
+
+    static Class<? extends Scene> TypeOf(String name) {
+        String scene = SceneOf(name);
         for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
-            if (DemoScenes.RelativeName(entry.type()).equals(name))
+            if (DemoScenes.RelativeName(entry.type()).equals(scene))
                 return entry.type();
         }
-        throw new IllegalArgumentException("No scene " + name + " in DemoScenes");
+        throw new IllegalArgumentException("No scene " + scene + " in DemoScenes");
+    }
+
+    static SmokeCases.Case CaseOf(String name) {
+        for (SmokeCases.Case smokeCase : SmokeCases.of(TypeOf(name))) {
+            if (SmokeCases.NameOf(smokeCase).equals(name))
+                return smokeCase;
+        }
+        throw new IllegalArgumentException("No smoke case " + name);
     }
 
     /**
@@ -32,7 +49,8 @@ final class SmokeRun {
      * extension of the kit goes back to the empty scene and checks the leaks and the errors.
      */
     static void Run(SceneRunner runner, String name) {
-        SmokeCases.Case smokeCase = SmokeCases.of(TypeOf(name));
+        SmokeCases.Case smokeCase = CaseOf(name);
+        String scene = SceneOf(name);
         assumeTrue(smokeCase.knownBug == null, () -> "Known bug: " + smokeCase.knownBug);
         if (smokeCase.demoAssets)
             DemoAssets.assumePresent();
@@ -44,7 +62,7 @@ final class SmokeRun {
         for (int round = 0; round < 2; ++round) {
             if (round > 0)
                 runner.toEmptyScene();
-            runner.start(name, smokeCase.args).untilLoaded();
+            runner.start(scene, smokeCase.args).untilLoaded();
             runner.frames(smokeCase.steps);
             if (smokeCase.afterSteps != null)
                 smokeCase.afterSteps.accept(runner);

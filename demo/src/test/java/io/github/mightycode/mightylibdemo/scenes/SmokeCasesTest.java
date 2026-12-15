@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,11 +18,16 @@ class SmokeCasesTest {
         for (DemoScenes.Entry<?> entry : DemoScenes.ALL)
             scenes.add(entry.type());
 
-        Set<Class<? extends Scene>> seen = new HashSet<>();
+        Set<String> seen = new HashSet<>();
         for (SmokeCases.Case smokeCase : SmokeCases.ALL) {
             String name = smokeCase.type.getSimpleName();
             assertTrue(scenes.contains(smokeCase.type), name + " is not in DemoScenes.ALL");
-            assertTrue(seen.add(smokeCase.type), name + " has two cases");
+            assertTrue(seen.add(SmokeCases.NameOf(smokeCase)), SmokeCases.NameOf(smokeCase) + " is declared twice");
+            if (smokeCase.variant != null) {
+                assertFalse(smokeCase.variant.isEmpty(), name + " has an empty variant");
+                assertTrue(smokeCase.variant.indexOf(SmokeCases.VARIANT_SEPARATOR) < 0
+                        && !smokeCase.variant.matches(".*\\s.*"), name + ": variant " + smokeCase.variant);
+            }
             assertFalse(smokeCase.reason.trim().isEmpty(), name + " has no reason");
             assertTrue(smokeCase.steps > 0, name);
             assertTrue(smokeCase.knownBug == null || !smokeCase.knownBug.trim().isEmpty(), name);
@@ -31,7 +37,11 @@ class SmokeCasesTest {
 
     @Test
     void aSceneWithoutCaseHasTheDefaultOne() {
-        SmokeCases.Case smokeCase = SmokeCases.of(Scene2D.class);
+        List<SmokeCases.Case> cases = SmokeCases.of(Scene2D.class);
+        assertEquals(1, cases.size());
+        SmokeCases.Case smokeCase = cases.get(0);
+        assertNull(smokeCase.variant);
+        assertEquals("Scene2D", SmokeCases.NameOf(smokeCase));
         assertEquals(SmokeCases.DEFAULT_STEPS, smokeCase.steps);
         assertFalse(smokeCase.lenient);
         assertFalse(smokeCase.demoAssets);
@@ -39,13 +49,37 @@ class SmokeCasesTest {
         assertEquals(0, smokeCase.args.length);
     }
 
-    // Each scene of the demo runs in exactly one of the two smoke classes
+    // Each scene of the demo has exactly one default case, first in its list
     @Test
-    void strictAndLenientScenesCoverTheDemo() {
+    void everySceneHasOneDefaultCase() {
+        for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
+            List<SmokeCases.Case> cases = SmokeCases.of(entry.type());
+            assertNull(cases.get(0).variant, entry.type().getSimpleName());
+            for (int i = 1; i < cases.size(); ++i)
+                assertNotNull(cases.get(i).variant, entry.type().getSimpleName() + " has two default cases");
+        }
+    }
+
+    // Each case of the demo runs in exactly one of the two smoke classes, and its name gives it back
+    @Test
+    void strictAndLenientCasesCoverTheDemo() {
+        int count = 0;
+        for (DemoScenes.Entry<?> entry : DemoScenes.ALL)
+            count += SmokeCases.of(entry.type()).size();
+
         Set<String> all = new HashSet<>(SmokeRun.Scenes(false));
         for (String lenient : SmokeRun.Scenes(true))
             assertTrue(all.add(lenient), lenient);
-        assertEquals(DemoScenes.ALL.size(), all.size());
+        assertEquals(count, all.size());
+        for (String name : all)
+            assertEquals(name, SmokeCases.NameOf(SmokeRun.CaseOf(name)));
+    }
+
+    @Test
+    void theVariantIsCutFromTheNameOfTheScene() {
+        assertEquals("Scene2D", SmokeRun.SceneOf("Scene2D#keys"));
+        assertEquals("Scene2D", SmokeRun.SceneOf("Scene2D"));
+        assertSame(Scene2D.class, SmokeRun.TypeOf("Scene2D#keys"));
     }
 
     @Test
