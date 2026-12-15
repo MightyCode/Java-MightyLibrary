@@ -119,7 +119,10 @@ public class LuaPlatformer2D extends Scene {
             level.physics().setDebugDrawEnabled(drawing);
         }
 
-        level.step();
+        // A step when the time of the game grants one (none in a pause), at most one per tick: an action pressed is
+        // seen once by the scripts, so a speed above 1 is not followed
+        if (level.physics().stepsDue() > 0)
+            level.step();
         // A room left and entered again: what it keeps is written
         if (level.visits() != savedVisits) {
             savedVisits = level.visits();

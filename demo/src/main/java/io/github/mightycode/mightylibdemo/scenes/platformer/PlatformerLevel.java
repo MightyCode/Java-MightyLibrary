@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.IEntitySignalListener;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
@@ -29,8 +30,6 @@ public final class PlatformerLevel implements AutoCloseable {
     public static final String MAP = "luaPlatformerRoom";
     /** The topic the exit publishes when the player reaches it. */
     public static final String EXIT_TOPIC = "exit";
-    /** One step of the level, seconds. */
-    public static final float STEP = 1f / 60f;
     // Units per second squared
     private static final float GRAVITY = 40;
 
@@ -81,10 +80,14 @@ public final class PlatformerLevel implements AutoCloseable {
         world.update(0);
     }
 
-    /** One step: the physics, the entities, then the exit asked during it. Main thread. */
+    /**
+     * One step of the fixed duration of a tick of the engine ({@link GameTime#FixedDeltaTime()}): the physics, the
+     * entities, then the exit asked during it. Main thread.
+     */
     public void step() {
-        physics.step(STEP);
-        world.update(STEP);
+        float seconds = GameTime.FixedDeltaTime();
+        physics.step(seconds);
+        world.update(seconds);
         ++steps;
         if (leaving) {
             leaving = false;
