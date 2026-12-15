@@ -34,7 +34,10 @@ public final class ConsoleFeedZone {
     private final Scene scene;
     private final ZoneArea area;
     private Text text;
-    private String shown = "";
+    // What the text shows: written again only when one of them changes
+    private boolean shownRunning;
+    private int shownInterval = -1;
+    private int shownLines = -1;
 
     private boolean running;
     private int intervalMilliseconds = 500;
@@ -80,12 +83,13 @@ public final class ConsoleFeedZone {
 
     // The text changes only when the state does
     private void showState() {
-        String state = (running ? "Feed running" : "Feed stopped") + ": one line every " + intervalMilliseconds
-                + " ms\n" + lines + " line(s) written\nOpen the console to watch it";
-        if (!state.equals(shown)) {
-            shown = state;
-            text.setText(state);
-        }
+        if (running == shownRunning && intervalMilliseconds == shownInterval && lines == shownLines)
+            return;
+        shownRunning = running;
+        shownInterval = intervalMilliseconds;
+        shownLines = lines;
+        text.setText((running ? "Feed running" : "Feed stopped") + ": one line every " + intervalMilliseconds
+                + " ms\n" + lines + " line(s) written\nOpen the console to watch it");
     }
 
     // One line of a type, the type changes at each line

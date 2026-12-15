@@ -39,11 +39,17 @@ public final class ScreenshotZone {
     private static final Color4f FRAME_COLOR = new Color4f(0.95f, 0.85f, 0.3f, 1f);
     private static final float FRAME_LINE = 3f;
     private static final int SQUARES = 10;
+    private static final Color4f[] SQUARE_COLORS = new Color4f[SQUARES];
+
+    static {
+        for (int i = 0; i < SQUARES; ++i)
+            SQUARE_COLORS[i] = new Color4f(0.2f + 0.07f * i, 0.8f - 0.06f * i, 0.4f + (i % 3) * 0.2f, 1f);
+    }
 
     private static final class Request {
         final String what;
+        // Both null for a request refused before being asked: no file written
         final File file;
-        // null for a request refused before being asked
         final CompletableFuture<File> result;
         // Once done: the state does not change any more (the size of the file read once)
         private String finalState;
@@ -74,7 +80,10 @@ public final class ScreenshotZone {
     private final float[] frame;
 
     private final List<Request> requests = new ArrayList<>();
-    private String shownStates = "";
+    // True when a request is added: the states are written again, then while one of them is waiting
+    private boolean statesChanged = true;
+    // Given to the renderer at each frame, without allocation
+    private final Vector2f place = new Vector2f();
     private RectangleRenderer rectangle;
     private Text states;
 
@@ -104,7 +113,7 @@ public final class ScreenshotZone {
             int[] region = frameRegion(window.getInfo());
             if (region == null) {
                 Logger.Warn(DemoPlugin.CATEGORY, "The yellow frame is off the screen: no screenshot of its region");
-                keep(new Request("region x0.5", file("region"), null));
+                keep(new Request("region x0.5", null, null));
             } else {
                 request("region x0.5", region, 0.5f, window);
             }
@@ -161,24 +170,30 @@ public final class ScreenshotZone {
     }
 
     private void keep(Request request) {
+        statesChanged = true;
         requests.add(request);
         while (requests.size() > SHOWN_REQUESTS)
             requests.remove(0);
     }
 
-    // The text changes only when a state does
+    // The text is written again when a request is added, and while one of them is waiting
     private void showStates() {
+        boolean waiting = false;
+        for (Request request : requests)
+            waiting |= request.finalState == null;
+        if (!statesChanged && !waiting)
+            return;
+        statesChanged = false;
+
         StringBuilder text = new StringBuilder(requests.isEmpty() ? "No screenshot asked yet" : "");
         for (Request request : requests) {
             if (text.length() > 0)
                 text.append('\n');
-            text.append(request.what).append(": ").append(request.state()).append("\n    ")
-                    .append(request.file.getPath());
+            text.append(request.what).append(": ").append(request.state());
+            if (request.file != null)
+                text.append("\n    ").append(request.file.getPath());
         }
-        if (!text.toString().equals(shownStates)) {
-            shownStates = text.toString();
-            states.setText(shownStates);
-        }
+        states.setText(text.toString());
     }
 
     /** Draws the zone, a row of colored squares to capture and the yellow frame, in the world. */
@@ -188,8 +203,8 @@ public final class ScreenshotZone {
         float gap = 10f;
         float size = (area.width - 2 * ZoneArea.MARGIN) / SQUARES - gap;
         for (int i = 0; i < SQUARES; ++i) {
-            rectangle.setColorMode(new Color4f(0.2f + 0.07f * i, 0.8f - 0.06f * i, 0.4f + (i % 3) * 0.2f, 1f));
-            rectangle.setPosition(new Vector2f(area.x + ZoneArea.MARGIN + i * (size + gap), frame[1] + frame[3] * 0.3f));
+            rectangle.setColorMode(SQUARE_COLORS[i]);
+            rectangle.setPosition(place.set(area.x + ZoneArea.MARGIN + i * (size + gap), frame[1] + frame[3] * 0.3f));
             rectangle.setSizePix(size, frame[3] * 0.4f);
             rectangle.display();
         }
@@ -207,7 +222,7 @@ public final class ScreenshotZone {
 
     private void bar(float x, float y, float width, float height) {
         rectangle.setColorMode(FRAME_COLOR);
-        rectangle.setPosition(new Vector2f(x, y));
+        rectangle.setPosition(place.set(x, y));
         rectangle.setSizePix(width, height);
         rectangle.display();
     }
