@@ -176,3 +176,31 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-windows-services-graphs`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Fait, un commit par étape sur `feature/demo-windows-services-graphs` :
+1. **Aide** : `DemoHelpText.CameraLine(up, left, down, right, bouton)` reçoit les étiquettes des touches ; `DemoHelp` les lit par `keyLabel` sur le clavier de la scène, et `DemoHelp.key(GLFW_KEY_…)` nomme toute autre touche d'une aide. `DemoHelpTest` couvre « Z Q S D » et « W A S D ».
+2. **`Pathfinding2D`** (zones `paths`, `reduced`) : `WallGrid` (sans GL, `WallGridTest`), `WallBrush` (pinceau des murs commun), `GridPainter` (cases, barres, carrés), `PathsZone`, `ReducedZone`. `SceneChoicesTest` filtre « Pathfinding2D ».
+3. **`Services2D`** (zones `services`, `discord`) : `ServicesZone` montre l'overlay de `tick_counter` à son `launch` et le cache à son `unload` ; `DiscordZone` lit l'état activé au `launch`, efface l'activité et remet cet état à l'`unload`.
+4. **`Windows2D`** (groupe `WINDOWS`, zones `modes`, `windows`, `engines`) : `ModesZone` (N, seconde fenêtre et ses touches), `WindowsZone` (M, T, C), `EnginesZone` (E, `static CompletableFuture` gardé). Cas de fumée `Windows2D`, étiquette « Windows2D » de `ProblemsKitTest`, raison de `Network2D` dans `SEPARATE` avec les nouveaux noms.
+5. **Docs** : `demo.md`, `contextes-fenetres.md`, `discord.md`, `services.md`, `boucle.md`, `debug-tools.md`, `decisions.md`, `limites.md`, `tests.md`, `current.md` (51 scènes).
+
+Écarts au plan, et pourquoi :
+- **Affichage de la fenêtre principale remis seulement si les touches de `modes` l'ont changé** (`ModesZone.mainChanged()`), et non à chaque `unload` : `DisplaySettings` n'a pas d'égalité, et réappliquer le même affichage replace la fenêtre (position retenue, vsync) à chaque sortie de la scène, y compris à l'arrêt du moteur. Un mode changé par la commande `window mode …` n'est donc pas rendu : c'est le scénario qui le pose qui le reprend.
+- **Les zones reçoivent `this::openWindow`** de la scène : `Scene.openWindow` est protégée, l'API n'est pas élargie pour la démo.
+- **La fenêtre d'outils dessine le carré avec sa propre caméra**, centrée sur lui (`setReferenceCamera` le temps du dessin, puis la caméra de la scène rendue) : le carré est maintenant dans le monde de la zone `windows`, hors de la vue par défaut de la fenêtre d'outils.
+- **Les gestes de souris de `Pathfinding2D`** ne sont pas des touches : l'aide les écrit en toutes lettres (« Left click », « Shift + left click », « Right click »).
+- **Sélecteur Dijkstra/A* fixé en haut à droite de la fenêtre**, pas dans la zone `paths` : `ValueSelector` dessine toujours sur `screenCamera2D()` (choix de la GUI, `architecture/gui.md`), il ne peut pas suivre la caméra du monde. Un clic sur ses flèches au-dessus d'une grille peint aussi la case dessous.
+- **Pinceau des murs (`WallBrush`) et dessin (`GridPainter`)** en deux petites classes du package au lieu d'une méthode de `WallGrid`, qui reste sans GL et sans entrées.
+
+Vérifié :
+- tests des systèmes touchés à chaque étape (`DemoHelpTest`, `WallGridTest`, `SceneChoicesTest`, `DemoScenesTest`, `DemoScenesSmokeGLTest` (les trois scènes chargées deux fois sans fuite, cas `Windows2D` avec T, C, M), `SmokeCasesTest`, `ManualDemoScenesTest`, `ProblemsKitTest`) ;
+- suite complète `mvn -o -q test` : passe ; `python tools/manual.py build` : passe ;
+- `scenario.py` : `Windows2D` (3 zones ; touche 3 → sans bordure 1920 × 1080, retour au menu → 1280 × 720 fenêtré ; T, C, M → 2 contextes, 4 fenêtres), `Services2D` (`?services`, `?discord` : connecté au tube de Discord, `zone discord`), `Pathfinding2D` (2 zones, `zone reduced`), `leakcheck` des trois scènes sans fuite, 0 erreur et 0 avertissement ;
+- une capture cadrée de la zone `paths` : grille, murs, chemin, départ, arrivée et sélecteur à leur place.
+
+À vérifier à la main :
+- `Windows2D` : 1, 2, 3 (modes), B, Z, L dans la fenêtre principale, N (seconde fenêtre, mêmes touches, Échap la ferme), M, T (le carré dans la fenêtre d'outils), C, E (second moteur, qui continue après la scène) ; retour au menu en fenêtré après 2 ou 3 ;
+- `Services2D` : Discord lancé, touches 1, 2, 3, +, −, C, E sur le profil, puis activité effacée en quittant la scène ;
+- `Pathfinding2D` : murs dans les deux grilles, Maj + clic et clic droit dans `paths`, sélecteur Dijkstra/A*, glisser au clic du milieu ;
+- aide (F1) en AZERTY : « Z Q S D » sur la ligne de la caméra, et les étiquettes des touches des trois scènes (1, 2, 3 s'affichent « & É " » en AZERTY : ce sont les étiquettes de ces positions sans Maj).
