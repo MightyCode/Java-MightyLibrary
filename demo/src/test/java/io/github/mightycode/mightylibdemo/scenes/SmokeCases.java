@@ -124,7 +124,7 @@ final class SmokeCases {
                             .key(GLFW.GLFW_KEY_B, 1).frames(3).key(GLFW.GLFW_KEY_B, 1).frames(2)
                             .key(GLFW.GLFW_KEY_B, 1).frames(2).key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded()
                             .frames(5)),
-            scene(MultiWindowScene.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
+            scene(Windows2D.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
                     + " modal dialog (M), closed with the scene (windows and contexts are in the leak check)")
                     .afterSteps(runner -> {
                         runner.key(GLFW.GLFW_KEY_T, 1).frames(2).key(GLFW.GLFW_KEY_C, 1).frames(2)

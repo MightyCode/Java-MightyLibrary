@@ -12,7 +12,9 @@ public enum EDemoGroup {
     INPUT("Input"),
     GUI_SOUND("GUI and sound"),
     RESOURCES("Resources"),
-    // Windows, services, network, scripts
+    // Windows, contexts and engines of one process
+    WINDOWS("Windows"),
+    // Services, network, scripts
     ENGINE("Engine"),
     ALGORITHMS("Algorithms"),
     STRESS("Stress tests"),
