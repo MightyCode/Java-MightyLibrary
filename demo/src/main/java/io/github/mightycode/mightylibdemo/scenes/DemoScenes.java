@@ -221,17 +221,15 @@ public final class DemoScenes {
             scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),
-            scene(PathfindingScene2D.class, PathfindingScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "Graph, Dijkstra and A*: paint walls with the mouse, move the start and the end, and see the "
-                            + "shortest path."),
+            scene(Pathfinding2D.class, Pathfinding2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+                    "The graphs of a grid of walls painted with the mouse: the shortest path between two cells, and "
+                            + "the graph reduced to its intersections.")
+                    .zone("paths", "Shortest path: Dijkstra or A* between a start and an end, around the walls")
+                    .zone("reduced", "Reduced graph: the intersections of the corridors and the links between them"),
             scene(PixelPerfect2D.class, PixelPerfect2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
                             + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
                             + "pixel, the camera rounded to the pixel, the cursor in units."),
-            scene(ReducedGraphScene2D.class, ReducedGraphScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "ReducedGraph: the graph of the free cells of a grid reduced to its intersections (white), the "
-                            + "cells between two of them drawn as one colored link. Walls are painted or erased "
-                            + "with the mouse, and the reduced graph is built again."),
             scene(Reference3D.class, Reference3D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "lit cubes, a Phong material and a texture, still."),

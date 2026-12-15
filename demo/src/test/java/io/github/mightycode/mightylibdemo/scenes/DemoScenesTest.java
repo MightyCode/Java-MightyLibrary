@@ -93,9 +93,7 @@ class DemoScenesTest {
                 // Windows2D
                 "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene",
                 // Services2D
-                "EngineServices2D", "DiscordPresence2D",
-                // Pathfinding2D
-                "PathfindingScene2D", "ReducedGraphScene2D");
+                "EngineServices2D", "DiscordPresence2D");
         pending(pending, RENDERING_2D,
                 // Sprites2D
                 "Scene2D", "BatchRenderers2D", "TextPaddingScene",
