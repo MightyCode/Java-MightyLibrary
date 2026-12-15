@@ -116,3 +116,32 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-removals-renames`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/demo-removals-renames`, un commit par étape) :
+- Étapes 1 à 3 : `WorldUnits2D` (avec `worldunits.batch`, `worldUnitsLow.png`, `worldUnitsHigh.png`, leurs entrées de `textures.json` et de `licence.md`), `TileMapReferences2D` et `ColorSpaceSplit2D` supprimées ; renvois de `camera-2d.md`, `rendu-formes-2d.md` et `debug-tools.md` mis à jour (l'exemple `?resources TextureData worldUnitsHigh` devient `entitiesTiles`, qui déclare aussi `pixelsPerUnit`).
+- Étape 4 : `DemoScenes.OpenMenu(SceneManagerInterface)` ; 64 appels remplacés (63 scènes et `LoadingSceneImplementation`, qui importe `DemoScenes`). `DemoPlugin` et `Main` gardent leur `Menu2D`.
+- Étapes 5 à 9 : cinq renommages par `git mv`, un commit chacun ; `git log -M --name-status` montre une ligne `R` (97 à 99 %) par scène. Tests suivis : `SaveSlots2DTest`, `Animations2DTest`.
+- Étape 10 : exemple `SceneLifeCycle` (lot `assets/lifecycle/batchs/lifecycle.batch`, `assets/lifecycle/data/sceneLifeCycle.json`, texture calculée dans `init`, textes par `addDisplayable` et carrés gardés à la main pour montrer les deux façons de libérer), `SceneLifeCycleTest` (trois cas : lancée, quittée après lancement, quittée pendant le chargement), page `concepts/scene-life-cycle.md`, ajoutée à `NAV` et à `concepts/index.md`.
+- Étape 11 : `DocumentationScene`, `documentation.batch` et `documentationScene.json` supprimés ; `PENDING` ne garde plus rien de l'objectif (constante `REMOVALS_AND_RENAMES` retirée).
+- Étape 12 : documents de la liste ; démo à 63 scènes.
+
+**Écarts au plan**
+- Commit en plus : `SceneArguments2D` (aide, Javadoc, `debug-tools.md`) donnait en exemple le mot `menuscene`, chemin de scène en minuscules que la commande `scene` refuse depuis le renommage ; remplacé par `menu2d`. Le Grep de l'étape 5 cherchait la casse exacte.
+- Bug relevé de `TileMapBatchGLTest` (`System.out.println`) noté dans la section « Démo » de `limites.md` : il n'y a pas de section « Tests ».
+- La page de l'exemple montre `postUpdate` qui n'appelle que `super` (voulu par le plan) : IntelliJ peut le signaler ; pas de `//noinspection`, qui apparaîtrait dans le code inclus dans la page.
+- `concepts/index.md` en français est maintenant en retard sur l'anglais (bandeau), comme prévu pour les traductions en lot ; noté dans `later.md`.
+- Couverture (`tools/coverage.py`) non relancée : les tests ajoutés sont ceux des exemples du manuel.
+
+**Vérifié**
+- Après chaque étape : compilation, Grep de l'ancien nom (aucun résultat hors du plan et de `current.md`, aussi sans casse), `DemoScenesTest` et les tests du système touché (`Scene2DTest`, `SceneChoicesTest`, `SaveSlots2DTest`, `Animations2DTest`, `SceneHistoryTest`, tests de fumée de la démo).
+- `SceneLifeCycleTest` vert ; il échoue (deux cas sur trois) quand `release` ne supprime pas la texture.
+- `mvn -o -q test` complet : vert. `python tools/manual.py build` : vert ; `python -m unittest discover -s tools/tests` : 160 tests verts ; `manual.py affected --base dev` : seule `concepts/scene-life-cycle.md`.
+- En jeu (`scenario.py`) : `scene Menu2D` sans ERROR ; `Animations2D` puis Échap → `demo:menu2d` ; `leakcheck Animations2D` : aucune fuite (via `Menu2D`) ; `scene SceneArguments2D 3 menu2d` accepté.
+
+**À vérifier à la main**
+- Menu trié par date : `Menu2D`, `SaveSlots2D`, `Network2D`, `CollisionGrid2D` et `Animations2D` gardent leur date d'ajout.
+- Échap ramène au menu depuis quelques scènes (dont un écran de chargement, `GLLoading`).
+- Page « Scene life cycle » relue avec `python tools/manual.py serve`.
+- Scripts locaux `tools/scripts/menu-hover-drag.txt` et `menu-mouse.txt` : corrigés sur place (`scene Menu2D`), non commités.
+- Dépôt d'Historia : `docs/notes-moteur.md`, note « Animations », nomme maintenant `Animations2D` ; modifié mais **non commité** (à commiter dans ce dépôt).
