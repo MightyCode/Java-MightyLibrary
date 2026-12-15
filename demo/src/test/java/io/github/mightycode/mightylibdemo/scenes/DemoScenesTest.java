@@ -93,8 +93,6 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, DEV_TOOLS,
-                // DevTools2D
-                "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",
                 // Into Tweaks2D
                 "TweakInspector2D");
         pending(pending, INPUT_AND_GUI,

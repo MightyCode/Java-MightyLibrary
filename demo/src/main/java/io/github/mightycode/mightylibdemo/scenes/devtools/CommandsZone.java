@@ -1,11 +1,9 @@
-package io.github.mightycode.mightylibdemo.scenes;
+package io.github.mightycode.mightylibdemo.scenes.devtools;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -13,13 +11,9 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandConditio
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
-import org.joml.Vector2i;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -35,80 +29,56 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
 /**
- * A command of the scene: demo:spawn (level CHEAT) creates shapes in the scene (spawn count --color --size --at x y,
- * spawn clear, spawn list for the developer), so it runs under the scene (its view,
- * its OpenGL context). Added in init: it exists during the loading and answers "Scene still loading" until launch.
- * The scene argument "slow" keeps the loading screen 3 seconds, to leave the scene during its loading.
- * ESCAPE goes back to the menu, like the game command demo:menu.
- * Check with: scene CommandsScene2D, wait-loaded, spawn 3 --color red, resources, scene Menu2D, help.
+ * The zone "commands" of DevTools2D: a command of the scene, demo:spawn (level CHEAT), creates shapes in the zone
+ * (spawn count --color --size --at x y --shape, spawn clear, spawn list for the developer). It runs under the scene (its
+ * view, its OpenGL context) and is added in the init of the scene: during the loading it answers "Scene still
+ * loading", its condition being the launch of the scene.
  */
-public class CommandsScene2D extends Scene {
+public final class CommandsZone {
     private static final List<String> SHAPES = Arrays.asList("square", "wide", "tall");
-    private static final long SLOW_LOADING_MILLISECONDS = 3000;
     private static final int MAX_SPAWNED = 100;
 
+    private final Scene scene;
+    private final ZoneArea area;
     private final Random random = new Random();
-    private Text text;
     private final List<Spawned> shapes = new ArrayList<>();
+    private Text text;
 
-    @Override
-    public void init(String[] args) {
-        addCommand(new SpawnCommand());
+    /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
+    public CommandsZone(Scene scene, float[] rect) {
+        this.scene = scene;
+        this.area = new ZoneArea(rect);
     }
 
-    @Override
-    protected TemplateSceneLoading createLoadingScene(String[] args) {
-        TemplateSceneLoading loading = super.createLoadingScene(args);
-        if (loading != null && args != null && Arrays.asList(args).contains("slow")) {
-            long end = System.currentTimeMillis() + SLOW_LOADING_MILLISECONDS;
-            loading.addElementToLoad(() -> System.currentTimeMillis() >= end);
-        }
-
-        return loading;
+    /** The command spawn, to add to the scene in its init. */
+    public BaseCommand command() {
+        return new SpawnCommand();
     }
 
-    private DemoHelp demoHelp;
-
-    @Override
-    public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .commands("spawn 3 --color red");
-
-        DemoCamera.free(this);
-        setClearColor(0.12f, 0.12f, 0.16f);
-
-        Vector2i windowSize = context().getWindow().getInfo().getSizeCopy();
-        text = new Text();
-        text.setAlignment(ETextAlignment.Center)
-                .setColor(ColorList.White())
-                .setReference(EDirection.None)
-                .setPosition(new Vector2f(windowSize.x * 0.5f, windowSize.y * 0.08f))
-                .setFontSize(26)
-                .setText(describe());
-        addDisplayable(text);
+    /** Creates the background and the text: launch of the scene. */
+    public void launch() {
+        area.launch();
+        text = area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 18);
+        text.setText(describe());
     }
 
     private String describe() {
-        return "Console (²): cheats on, then spawn 5 --color red\n"
-                + "spawn --help (" + shapes.size() + " shapes)\n"
-                + "ESCAPE: menu";
+        return shapes.size() + " shape(s) created by the command spawn (cheats on first)";
     }
 
-    @Override
-    public void update() {
-        super.update();
-
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            DemoScenes.OpenMenu(sceneManager());
-    }
-
-    @Override
+    /** Draws the zone and its shapes, in the world. */
     public void display() {
-        setVirtualScene();
-        clear();
-        super.display();
-        demoHelp.display();
-        setAndDisplayRealScene();
+        area.display();
+        for (Spawned shape : shapes)
+            shape.renderer.display();
+    }
+
+    /** Frees what the launch and the command created. */
+    public void unload() {
+        for (Spawned shape : shapes)
+            shape.renderer.unload();
+        shapes.clear();
+        area.unload();
     }
 
     // A shape created by spawn, kept to be listed and removed
@@ -120,7 +90,8 @@ public class CommandsScene2D extends Scene {
         private final float width;
         private final float height;
 
-        private Spawned(RectangleRenderer renderer, String shape, String color, Vector2f position, float width, float height) {
+        private Spawned(RectangleRenderer renderer, String shape, String color, Vector2f position, float width,
+                        float height) {
             this.renderer = renderer;
             this.shape = shape;
             this.color = color;
@@ -130,9 +101,8 @@ public class CommandsScene2D extends Scene {
         }
     }
 
-    // A shape at a random place (or at a given one, shifted by its rank): a renderer of the scene, unloaded with it
+    // A shape at a random place of the zone (or at a given one of the world, shifted by its rank)
     private Spawned spawn(String shape, String colorName, float sizeFactor, Vector2f at, int rank) {
-        Vector2i windowSize = context().getWindow().getInfo().getSizeCopy();
         float size = (40 + random.nextInt(40)) * sizeFactor;
         float width = shape.equals("wide") ? size * 2.5f : size;
         float height = shape.equals("tall") ? size * 2.5f : size;
@@ -148,26 +118,24 @@ public class CommandsScene2D extends Scene {
         else
             color = new Color4f(0.3f, 0.4f, 1f, 1f);
 
+        // Random: the center in the zone, below its text, the shape inside when it fits
+        float top = area.y + ZoneArea.MARGIN * 4;
         Vector2f position = at != null ? new Vector2f(at.x + rank * 12f, at.y + rank * 12f)
-                : new Vector2f(width + random.nextFloat() * Math.max(1f, windowSize.x - 2 * width),
-                        windowSize.y * 0.2f + random.nextFloat() * (windowSize.y * 0.7f));
+                : new Vector2f(area.x + width / 2 + random.nextFloat() * Math.max(0f, area.width - width),
+                        top + height / 2 + random.nextFloat() * Math.max(0f, area.y + area.height - top - height));
 
         RectangleRenderer renderer = new RectangleRenderer("colorShape2D");
         renderer.setColorMode(color);
         renderer.setReferenceDirection(EDirection.None);
         renderer.setSizePix(width, height);
         renderer.setPosition(position);
-        addDisplayable(renderer);
 
         return new Spawned(renderer, shape, colorName == null ? "random" : colorName, position, width, height);
     }
 
     private void clearSpawned() {
-        for (Spawned shape : shapes) {
-            removeDisplayable(shape.renderer);
+        for (Spawned shape : shapes)
             shape.renderer.unload();
-        }
-
         shapes.clear();
         text.setText(describe());
     }
@@ -176,15 +144,15 @@ public class CommandsScene2D extends Scene {
      * demo:spawn: the example of a command with a declared syntax: a typed argument with bounds, options with values,
      * a branch for the developer only, and a condition (the scene must be launched).
      */
-    private class SpawnCommand extends BaseCommand {
+    private final class SpawnCommand extends BaseCommand {
         SpawnCommand() {
-            super(Identifier.of("demo", "spawn"), ECommandLevel.CHEAT, "Create shapes in the scene");
+            super(Identifier.of(DemoPlugin.NAMESPACE, "spawn"), ECommandLevel.CHEAT, "Create shapes in the scene");
         }
 
         @Override
         protected void syntax(CommandNode root) {
-            // The renderers of the scene only exist from launch() on
-            root.requires(CommandCondition.launched(CommandsScene2D.this))
+            // The renderers of the zone only exist from the launch of the scene on
+            root.requires(CommandCondition.launched(scene))
                     .then(literal("clear", "Remove the shapes created").executes(context -> {
                         int count = shapes.size();
                         clearSpawned();
@@ -205,8 +173,9 @@ public class CommandsScene2D extends Scene {
                                     .value("color", choice("red", "green", "blue")))
                             .option(Option.of("size", "Size of the shapes, from half to four times the usual one")
                                     .value("factor", decimal(0.5, 4)).defaultValue(1.0))
-                            .option(Option.of("at", "Where, in pixels of the window (random by default, each shape"
-                                    + " shifted from the previous one)").value("x", decimal()).value("y", decimal()))
+                            .option(Option.of("at", "Center of the first shape, in units of the world (random in the"
+                                    + " zone by default), each shape shifted from the previous one")
+                                    .value("x", decimal()).value("y", decimal()))
                             .option(Option.of("shape", "Proportions of the shapes")
                                     .value("shape", choice(SHAPES.toArray(new String[0]))).defaultValue("square"))
                             .executes("Create shapes in the scene", context -> {
