@@ -167,9 +167,6 @@ public final class DemoScenes {
             scene(CustomRenderer2D.class, CustomRenderer2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Custom geometry with a custom shader: stars drawn by a MeshRenderer subclass and by a Mesh of "
                             + "the scene, with or without the depth test."),
-            scene(ColorSpaceSplit2D.class, ColorSpaceSplit2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The same 2D picture in linear (left half) and gamma (right half): a control ramp, alpha "
-                            + "blends, a filtered texture and anti-aliased text."),
             scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
                             + "lighting is softer on the left."),
