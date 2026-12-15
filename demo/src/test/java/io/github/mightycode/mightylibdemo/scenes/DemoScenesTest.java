@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String REMOVALS_AND_RENAMES = "Suppressions et renommages";
     private static final String DEV_TOOLS = "Outils de développement";
     private static final String INPUT_AND_GUI = "Entrées et interface";
     private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
@@ -93,9 +92,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, REMOVALS_AND_RENAMES,
-                // Removed
-                "DocumentationScene");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

@@ -178,9 +178,6 @@ public final class DemoScenes {
             scene(DisplayModesScene.class, DisplayModesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Windowed, exclusive fullscreen and borderless modes, a second window, the border and the "
                             + "resizing."),
-            scene(DocumentationScene.class, DocumentationScene::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "The reference scene: read its source code, each step of the life of a scene and of its "
-                            + "resources is explained."),
             scene(EngineServices2D.class, EngineServices2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "The services of the engine and their plugins, the sound in use (OpenAL or silent) and the "
                             + "overlay of the tick_counter service of the demo, under the console."),
