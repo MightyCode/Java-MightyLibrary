@@ -1,107 +1,97 @@
-package io.github.mightycode.mightylibdemo.scenes;
+package io.github.mightycode.mightylibdemo.scenes.services;
 
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.integrations.discord.DiscordActivity;
 import io.github.mightycode.mightylib.integrations.discord.DiscordPlugin;
 import io.github.mightycode.mightylib.integrations.discord.EActivityType;
 import io.github.mightycode.mightylib.integrations.discord.IDiscordService;
-import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import io.github.mightycode.mightylibdemo.main.Main;
-import org.joml.Vector2f;
 
 import java.time.Instant;
 import java.util.Locale;
 
-import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_EQUAL;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_1;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_3;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ADD;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_KP_SUBTRACT;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_MINUS;
 
 /**
  * The presence of the player on Discord (DiscordPlugin added by Main with the application of the demo): the state of
- * the service on screen, three activities to choose. 1 menu, 2 level with the elapsed time and a party of 1 to 4,
- * 3 boss with a small image; + and - change the size of the party, C clears the activity, E switches the presence off
- * and on (the option of a player). Discord must run on this computer to see the profile change. ESCAPE: menu.
- * Check: python tools/scenario.py "scene DiscordPresence2D" wait-loaded "input key 2" "?discord"
+ * the service and three activities to choose, a menu, a level with the elapsed time and a party of 1 to 4, a boss
+ * with a small image. Discord must run on this computer to see the profile change; off under the test kit. The
+ * activity is cleared and the presence switched back as it was when the zone is unloaded.
  */
-public class DiscordPresence2D extends Scene {
+public final class DiscordZone {
+    /** The keys of the zone (GLFW_KEY_..., positions), for the help of the scene. */
+    public static final int MENU = GLFW_KEY_1;
+    public static final int LEVEL = GLFW_KEY_2;
+    public static final int BOSS = GLFW_KEY_3;
+    public static final int PARTY_UP = GLFW_KEY_EQUAL;
+    public static final int PARTY_DOWN = GLFW_KEY_MINUS;
+    public static final int CLEAR = GLFW_KEY_C;
+    public static final int SWITCH = GLFW_KEY_E;
+
     private static final int PARTY_MAX = 4;
 
+    private final Engine engine;
+    private final DemoZoneArea area;
+
     private IDiscordService presence;
+    // The presence switched on or off when the zone was launched: set back at its unload
+    private boolean wasEnabled;
     private Text status;
-    private Text help;
     private String shownStatus = "";
     private int chosen;
     private int partySize = 1;
     // The start of the level, kept while its party changes: Discord counts from it
     private Instant levelStart;
 
-    private DemoHelp demoHelp;
+    // rect = {left, top, width, height} in units of the world
+    public DiscordZone(Engine engine, float[] rect) {
+        this.engine = engine;
+        area = new DemoZoneArea(rect);
+    }
 
-    @Override
-    public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("1 menu",
-                        "2 level with the elapsed time and a party of 1 to 4 (+ and - change its size)",
-                        "3 boss with a small image",
-                        "C clears the activity",
-                        "E switches the presence off and on (the option of a player)")
-                .commands("discord");
+    public void launch() {
+        area.launch();
+        presence = DiscordPlugin.service(engine);
+        if (presence != null)
+            wasEnabled = presence.isEnabled();
 
-        DemoCamera.free(this);
-        setClearColor(0.18f, 0.2f, 0.32f);
-
-        presence = DiscordPlugin.service(engine());
-        status = text(new Vector2f(30, 30), 24);
-        help = text(new Vector2f(30, 330), 22).setText("1: menu   2: level (elapsed time, party)   3: boss (small image)"
-                + "\n+ / -: size of the party   C: clear   E: presence on / off"
-                + "\nApplication of the demo: " + Main.DISCORD_APPLICATION_ID
-                + "\nCommand: discord (state, set, clear, enable, disable)   ESCAPE: menu");
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Presence on Discord");
+        area.text(DemoZoneArea.MARGIN, 60, 18).setText("Application of the demo: " + Main.DISCORD_APPLICATION_ID);
+        status = area.text(DemoZoneArea.MARGIN, 100, 22);
         showStatus();
     }
 
-    private Text text(Vector2f position, float size) {
-        Text text = new Text();
-        text.setReferenceCamera(screenCamera2D());
-        text.setFontSize(size)
-                .setReference(EDirection.LeftUp)
-                .setAlignment(ETextAlignment.Left)
-                .setPosition(position)
-                .setColor(new Color4f(1f))
-                .setText(" ");
-        return text;
-    }
-
-    @Override
-    public void update() {
-        super.update();
-
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
-            DemoScenes.OpenMenu(sceneManager());
-            return;
-        }
-
+    public void update(KeyboardManager keyboard) {
         if (presence != null) {
-            KeyboardManager keyboard = context().getKeyboardManager();
-            if (keyboard.keyPressed(GLFW_KEY_1) || keyboard.keyPressed(GLFW_KEY_KP_1))
+            if (keyboard.keyPressed(MENU) || keyboard.keyPressed(GLFW_KEY_KP_1))
                 choose(1);
-            if (keyboard.keyPressed(GLFW_KEY_2) || keyboard.keyPressed(GLFW_KEY_KP_2))
+            if (keyboard.keyPressed(LEVEL) || keyboard.keyPressed(GLFW_KEY_KP_2))
                 choose(2);
-            if (keyboard.keyPressed(GLFW_KEY_3) || keyboard.keyPressed(GLFW_KEY_KP_3))
+            if (keyboard.keyPressed(BOSS) || keyboard.keyPressed(GLFW_KEY_KP_3))
                 choose(3);
-            if (keyboard.keyPressed(GLFW_KEY_KP_ADD) || keyboard.keyPressed(GLFW_KEY_EQUAL))
+            if (keyboard.keyPressed(PARTY_UP) || keyboard.keyPressed(GLFW_KEY_KP_ADD))
                 changeParty(1);
-            if (keyboard.keyPressed(GLFW_KEY_KP_SUBTRACT) || keyboard.keyPressed(GLFW_KEY_MINUS))
+            if (keyboard.keyPressed(PARTY_DOWN) || keyboard.keyPressed(GLFW_KEY_KP_SUBTRACT))
                 changeParty(-1);
-            if (keyboard.keyPressed(GLFW_KEY_C)) {
+            if (keyboard.keyPressed(CLEAR)) {
                 chosen = 0;
                 presence.clearActivity();
             }
-            if (keyboard.keyPressed(GLFW_KEY_E))
+            if (keyboard.keyPressed(SWITCH))
                 presence.setEnabled(!presence.isEnabled());
         }
 
@@ -146,7 +136,7 @@ public class DiscordPresence2D extends Scene {
         } else {
             DiscordActivity activity = presence.activity();
             text = "Discord: " + presence.state().name().toLowerCase(Locale.ROOT)
-                    + (presence.isEnabled() ? "" : " (switched off: E)")
+                    + (presence.isEnabled() ? "" : " (switched off)")
                     + "\nActivity wanted: " + (activity == null ? "none" : describe(activity));
         }
         if (!text.equals(shownStatus)) {
@@ -167,23 +157,17 @@ public class DiscordPresence2D extends Scene {
         return text.toString();
     }
 
-    @Override
     public void display() {
-        setVirtualScene();
-        clear();
-
-        status.display();
-        help.display();
-
-        demoHelp.display();
-        setAndDisplayRealScene();
+        area.display();
     }
 
-    @Override
+    // The activity cleared and the presence switched back as it was at the launch
     public void unload() {
-        super.unload();
-
-        status.unload();
-        help.unload();
+        area.unload();
+        if (presence != null) {
+            presence.clearActivity();
+            presence.setEnabled(wasEnabled);
+            presence = null;
+        }
     }
 }

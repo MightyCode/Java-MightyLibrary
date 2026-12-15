@@ -178,16 +178,6 @@ public final class DemoScenes {
             scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
                             + "lighting is softer on the left."),
-            scene(DisplayModesScene.class, DisplayModesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "Windowed, exclusive fullscreen and borderless modes, a second window, the border and the "
-                            + "resizing."),
-            scene(EngineServices2D.class, EngineServices2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "The services of the engine and their plugins, the sound in use (OpenAL or silent) and the "
-                            + "overlay of the tick_counter service of the demo, under the console."),
-            scene(DiscordPresence2D.class, DiscordPresence2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "The presence of the player on Discord (DiscordPlugin, application of the demo): the state of "
-                            + "the service, a menu, a level with its elapsed time and a party, a boss with a "
-                            + "small image. Discord must run on this computer; off under the test kit."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -215,23 +205,18 @@ public final class DemoScenes {
                     .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
                     .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
                             + "the system, the text typed"),
-            scene(MultiWindowScene.class, MultiWindowScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "Several windows: a dialog that blocks the main one, a tool window and a second context with "
-                            + "its own scene."),
             scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),
-            scene(PathfindingScene2D.class, PathfindingScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "Graph, Dijkstra and A*: paint walls with the mouse, move the start and the end, and see the "
-                            + "shortest path."),
+            scene(Pathfinding2D.class, Pathfinding2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+                    "The graphs of a grid of walls painted with the mouse: the shortest path between two cells, and "
+                            + "the graph reduced to its intersections.")
+                    .zone("paths", "Shortest path: Dijkstra or A* between a start and an end, around the walls")
+                    .zone("reduced", "Reduced graph: the intersections of the corridors and the links between them"),
             scene(PixelPerfect2D.class, PixelPerfect2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
                             + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
                             + "pixel, the camera rounded to the pixel, the cursor in units."),
-            scene(ReducedGraphScene2D.class, ReducedGraphScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "ReducedGraph: the graph of the free cells of a grid reduced to its intersections (white), the "
-                            + "cells between two of them drawn as one colored link. Walls are painted or erased "
-                            + "with the mouse, and the reduced graph is built again."),
             scene(Reference3D.class, Reference3D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "lit cubes, a Phong material and a texture, still."),
@@ -275,6 +260,13 @@ public final class DemoScenes {
                     "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
             scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A second 3D test scene with cubes and lights."),
+            scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+                    "The services of the engine in one world: each service and its plugin, the sound in use, a "
+                            + "service of the demo, then the presence of the player on Discord.")
+                    .zone("services", "Services: the services in their order of creation, their plugins, the sound "
+                            + "and the ticks counted")
+                    .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
+                            + "a small image"),
             scene(SVGScene.class, SVGScene::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, a dashed "
                             + "outline that keeps its width in pixels, gradients computed per pixel. The geometry "
@@ -302,10 +294,6 @@ public final class DemoScenes {
                     "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
                             + "of its object layer between them, falling on half tiles, quarters and thin one-way "
                             + "planks. The zones of the tiles are the boxes of the arcade grid."),
-            scene(TwoEnginesScene.class, TwoEnginesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "Two engines with windows on one thread: a second engine of the demo runs in its own window "
-                            + "(menu with sounds); each window gets its own inputs, closing the second one stops "
-                            + "it only."),
             scene(VectorPaths2D.class, VectorPaths2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The vector paths: letters with holes, a ring, a star under both fill rules, overlapping "
                             + "circles, a spiral of curves flattened finer at each zoom, thick strokes with each "
@@ -315,7 +303,15 @@ public final class DemoScenes {
                             + "outside, in world units or screen pixels, filled with a color or a texture. The "
                             + "mouse over a shape names its renderer."),
             scene(WaveFunctionCollapse2D.class, WaveFunctionCollapse2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "A map generated by the Wave Function Collapse algorithm from the rules of a tile set."));
+                    "A map generated by the Wave Function Collapse algorithm from the rules of a tile set."),
+            scene(Windows2D.class, Windows2D::new, EDemoGroup.WINDOWS, EDemoKind.TESTBED,
+                    "The windows of one process in one world: the display modes of a window, a dialog, a tool "
+                            + "window and a second context, then a second engine on the same thread.")
+                    .zone("modes", "Display modes: windowed, exclusive fullscreen, borderless, border, resizing, a "
+                            + "second window")
+                    .zone("windows", "Windows: a modal dialog, a tool window drawing the same square, a second "
+                            + "context")
+                    .zone("engines", "Engines: a second engine of the demo in its own window, on the same thread"));
 
     private DemoScenes() {}
 

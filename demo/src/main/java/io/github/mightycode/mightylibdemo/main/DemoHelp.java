@@ -17,12 +17,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
+
 /**
  * The help panel of a scene of the demo: its keys and its commands (the description of a scene only says what it
  * shows). Closed at the start, with the reminder "F1: help" in the bottom right corner; F1 (ActionId.HELP) opens and
  * closes it. Drawn on the screen camera of the scene, over what the scene draws: the scene calls display() last, in
  * its own display. Updated and unloaded with the scene.
- * {@code help = DemoHelp.of(this).keys("E pulls a lever").commands("entities list");}
+ * {@code help = DemoHelp.of(this); help.keys(help.key(GLFW_KEY_E) + " pulls a lever").commands("entities list");}
  * The line of the free camera is added when the scene called DemoCamera.free, the line of the zones when the scene
  * declares zones in DemoScenes.
  */
@@ -133,8 +138,7 @@ public final class DemoHelp implements IUpdatable {
         title.setText(DemoHelpText.Title(DemoScenes.RelativeName(type), group == null ? null : group.label()));
 
         InputAction drag = DemoCamera.DragOf(scene);
-        String cameraLine = drag == null ? null
-                : DemoHelpText.CameraLine(drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
+        String cameraLine = drag == null ? null : cameraLine(drag);
         String zonesLine = DemoScenes.ZonesOf(type).isEmpty() ? null : DemoHelpText.ZONES;
         text.setText(DemoHelpText.Build(keys, cameraLine, zonesLine, commands));
 
@@ -152,6 +156,22 @@ public final class DemoHelp implements IUpdatable {
         panel.setSizePix(width + 2 * padding, height + 2 * padding);
         title.setPosition(new Vector2f(left, top));
         text.setPosition(new Vector2f(left, top + titleSize.y + gap));
+    }
+
+    /**
+     * The label of a key (GLFW_KEY_..., a position) in the layout of the keyboard of the scene, the name the lines of
+     * the keys give it: "Z" for GLFW_KEY_W on an AZERTY keyboard; a key of the row of the digits by its digit
+     * (DemoHelpText.KeyName).
+     */
+    public String key(int glfwKey) {
+        return DemoHelpText.KeyName(glfwKey,
+                scene.context().getInputManager().getKeyboardManager().keyLabel(glfwKey));
+    }
+
+    // The keys of the free camera named by their labels in the layout of the keyboard of the scene
+    private String cameraLine(InputAction drag) {
+        return DemoHelpText.CameraLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
+                drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
     }
 
     @Override

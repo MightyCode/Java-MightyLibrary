@@ -53,8 +53,8 @@ class DemoScenesTest {
         separate.put("Sound2D", "A scene to listen to, apart from the widgets to look at.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
-        separate.put("Network2D", "Opens a TCP server and its client: sockets the scene of the windows and "
-                + "the one of the services must not open.");
+        separate.put("Network2D", "Opens a TCP server and its client: sockets Services2D and Windows2D must "
+                + "not open.");
         separate.put("LuaScripts2D", "The script service (require, functions of Java, errors, budget, memory): a "
                 + "system of its own, with its test.");
         separate.put("CollisionGrid2D", "A grid of obstacles tested near the mouse: nothing shared with the "
@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
     private static final String RENDERING_2D = "Rendu 2D";
     private static final String VECTOR = "Vecteurs";
     private static final String PHYSICS_AND_JAVA_GAME = "Physique et jeu Java";
@@ -89,13 +88,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, WINDOWS_SERVICES_GRAPHS,
-                // Windows2D
-                "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene",
-                // Services2D
-                "EngineServices2D", "DiscordPresence2D",
-                // Pathfinding2D
-                "PathfindingScene2D", "ReducedGraphScene2D");
         pending(pending, RENDERING_2D,
                 // Sprites2D
                 "Scene2D", "BatchRenderers2D", "TextPaddingScene",

@@ -339,8 +339,8 @@ class ProblemsKitTest {
         AssertionError failure = new AssertionError("Leak: gl.Texture 1->2", new IllegalStateException("cause"));
         failure.addSuppressed(new AssertionError("other"));
 
-        AssertionError named = MightySceneExtension.Named("MultiWindowScene", failure);
-        assertEquals("After MultiWindowScene: Leak: gl.Texture 1->2", named.getMessage());
+        AssertionError named = MightySceneExtension.Named("Windows2D", failure);
+        assertEquals("After Windows2D: Leak: gl.Texture 1->2", named.getMessage());
         assertSame(failure.getCause(), named.getCause());
         assertEquals(1, named.getSuppressed().length);
     }
