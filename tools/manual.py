@@ -1075,16 +1075,35 @@ def render_commands(data):
 DEMO_SOURCES_URL = "https://github.com/MightyCode/Java-MightyLibrary/blob/dev/"
 
 
+def _demo_scene_summary(scene):
+    """The cell of a scene: its description, then one line per zone (a scene made of several)."""
+    summary = markdown_text(scene.get("description", ""))
+    for zone in scene.get("zones", []):
+        summary += "<br>%s: %s" % (markdown_code(zone["name"]), markdown_text(zone["line"]))
+    return summary
+
+
 def render_demo_scenes(data):
-    """reference/demo-scenes.md from demo-scenes.json ({"scenes": [{id, source, description}]})."""
+    """reference/demo-scenes.md from demo-scenes.json: {"groups": [label, in the order of the page], "scenes":
+    [{id, source, group, kind, description, zones: [{name, line}]}]}, one section per group."""
     lines = ["# Demo scenes", "", GENERATED_WARNING % "the scenes of the demo", "",
-             "These scenes belong to the demo of the repository, not to the engine. Each one tries a part of the "
-             "engine and its source shows how to use it; run one with `scene <identifier>` in the console of the "
-             "demo.", ""]
-    rows = [[markdown_code(scene["id"]), markdown_text(scene.get("description", "")),
-             "[%s](%s%s)" % (markdown_text(scene["source"].rsplit("/", 1)[-1]), DEMO_SOURCES_URL, scene["source"])]
-            for scene in sorted(data["scenes"], key=lambda s: s["id"])]
-    lines += _table(["Scene", "Description", "Source"], rows)
+             "These scenes belong to the demo of the repository, not to the engine. Each one tries a group of "
+             "features of the engine and its source shows how to use them; run one with `scene <identifier>` in "
+             "the console of the demo. A scene made of several zones lists them under its description: the "
+             "command `zone <name>` of the scene frames one.", ""]
+    unknown = sorted({scene["group"] for scene in data["scenes"]} - set(data["groups"]))
+    if unknown:
+        raise ManualError("demo-scenes.json: scenes of groups that are not listed: %s" % ", ".join(unknown))
+    for group in data["groups"]:
+        scenes = sorted((s for s in data["scenes"] if s["group"] == group), key=lambda s: s["id"])
+        if not scenes:
+            continue
+        lines += ["## %s" % markdown_text(group), ""]
+        rows = [[markdown_code(scene["id"]), markdown_text(scene["kind"]), _demo_scene_summary(scene),
+                 "[%s](%s%s)" % (markdown_text(scene["source"].rsplit("/", 1)[-1]), DEMO_SOURCES_URL,
+                                 scene["source"])]
+                for scene in scenes]
+        lines += _table(["Scene", "Kind", "Description", "Source"], rows)
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
