@@ -97,3 +97,29 @@ Aucun exemple ni page du manuel sur ces sujets (la page des scènes de la démo 
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-resources`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : zones `fallbacks` (B), `loading` (L), `preload` (P, Entrée), navigation entre zones, aide F1.
+
+## Bilan (discussion A, 2026-12-15)
+### Fait
+- Étape 1 : `SmokeCases` à variantes (`Case.variant`, `SmokeCases.of` → liste, défaut implicite en tête, `NameOf` → `Scène#variante`) ; `SmokeRun.Scenes` rend un nom par cas, `SceneOf`/`TypeOf`/`CaseOf` retrouvent le cas ; `SmokeCasesTest` : nom de variante unique sans `#` ni espace, un seul cas par défaut par scène, nom rendu par son test, coupure du suffixe.
+- Étape 2 : `main/DemoLoadingScene` (final, javadoc), paquet `loadingScenes` supprimé.
+- Étapes 3 et 4 : `Resources2D` et `scenes/resources/{Sources,Layers,Fallbacks,Loading,Preload}Zone` + `ZoneArea` ; cinq scènes retirées ; `PENDING` sans l'objectif ; deux cas de fumée (`Resources2D` strict : L, attente des 6 textures sur le GPU, P, Entrée vers `Scene2D` textures encore chargées ; `Resources2D#fallbacks` tolérant : B, B, B).
+- Étape 5 : documents de la liste ; `current.md` sans l'objectif.
+
+### Écarts au plan et raisons
+- `ZoneArea` est copiée de `scenes/devtools/` dans `scenes/resources/` (classe package-private, comme le plan le prévoyait « si besoin »). **Proposition de refactor** (à valider) : une seule `main/DemoZoneArea` publique pour les deux scènes.
+- `devtools.CommandsZone` remplace `LoadingSceneImplementation` dans `DemoScenesTest.identifierIsTheRelativeClassName` comme exemple de classe d'un sous-paquet (plus aucune scène n'est dans un sous-paquet), et `DemoLoadingScene` y montre le nom complet d'une classe hors de `scenes`. `SceneChoicesTest.hiddenScenesAreNotOffered` prend un nom fictif `loading.LoadingScreen`.
+- Zone `loading` : le rappel posté par un worker sur le thread principal n'a pas de vue (`MainThread.execute` capture la vue de l'appelant), donc pas de caméra pour créer un renderer. La zone range l'image et la transforme en donnée et en renderer à son `update`. Le test de fumée attend les textures pendant 30 s au plus, sur une durée et non un nombre de frames.
+- `Resources2D.loadedTextures()` (package-private) sert seulement au cas de fumée, pour savoir quand les textures sont sur le GPU (`GLElement.isLoaded()`, sans nouvelle API du moteur : la question restante est réglée ainsi).
+- Le banc des replis remplace les deux damiers (`FallbackScene`, `LayeredTexture2D`) par un seul ; le son inconnu joue sur B.
+- `ResourcesManualTest:66` : commentaire réécrit (la zone ne supprime puis ne recrée plus dans la même frame).
+
+### Vérifié
+- Tests du système à chaque étape ; suite complète `mvn -o -q test` passée ; `python -m unittest discover -s tools/tests` (160 OK) ; `python tools/manual.py build` passé.
+- `scenario.py` : B → 76 données au lieu de 72 et quatre replis annoncés (`brokenTexture`, `brokenShader`, `missingIncludeShader`, `Shader notCompilingShader` en échec), second B → 72, 0 erreur ; L → 6 `resources2DLoading*`, second L → 0 ; P → `resources batch anim` 15/15, Entrée → `Scene2D` chargée, 0 erreur ni avertissement ; `leakcheck Resources2D` : aucune fuite.
+- Fluidité de L : `maxFrameMsSinceReset` vaut 7,4 ms. `maxFrameIntervalMsSinceReset` vaut 30 ms avec L, mais 54 ms sans L : ces pics ne viennent pas du chargement (`debug-tools.md` le dit).
+
+### À vérifier à la main (`scene Resources2D`)
+- Zone `fallbacks` : B montre des carrés magenta, un damier, des rayures bleues, la police en boîtes et un bip ; B de nouveau efface tout.
+- Zone `loading` : L, le carré orange tourne sans à-coup pendant l'envoi ; avancement 6/6 ; L de nouveau retire les textures.
+- Zone `preload` : P montre l'avancement ; Entrée sans P le rappelle ; P puis Entrée donne un écran de chargement court vers `Scene2D`.
+- Page Down/Up entre les cinq zones (titres lisibles, rien qui déborde), F1 (touches B, L, P, Entrée et commandes).
