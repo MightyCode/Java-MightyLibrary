@@ -25,10 +25,14 @@ import java.util.List;
 public final class PathsZone {
     // The space above the grid in the zone, for its texts, in units of the world
     static final float GRID_TOP = 80f;
-    // The columns, the rows and the size of a cell of the grids of both zones: a zone is 1312 x 696 around them
+    // The columns, the rows and the size of a cell of the grids of both zones
     static final int COLUMNS = 32;
     static final int ROWS = 15;
     static final float CELL = 40f;
+
+    /** The size of each zone of the grids (paths, reduced), around its grid and its texts, in units of the world. */
+    public static final float ZONE_WIDTH = COLUMNS * CELL + 2 * DemoZoneArea.MARGIN;
+    public static final float ZONE_HEIGHT = GRID_TOP + ROWS * CELL + DemoZoneArea.MARGIN;
 
     private static final String DIJKSTRA = "Dijkstra";
     private static final String ASTAR = "A*";

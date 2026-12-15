@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
+import io.github.mightycode.mightylibdemo.scenes.windows.WindowsZone;
 import org.json.JSONArray;
 import org.lwjgl.glfw.GLFW;
 
@@ -127,8 +128,8 @@ final class SmokeCases {
             scene(Windows2D.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
                     + " modal dialog (M), closed with the scene (windows and contexts are in the leak check)")
                     .afterSteps(runner -> {
-                        runner.key(GLFW.GLFW_KEY_T, 1).frames(2).key(GLFW.GLFW_KEY_C, 1).frames(2)
-                                .key(GLFW.GLFW_KEY_M, 1).frames(5);
+                        runner.key(WindowsZone.TOOLS, 1).frames(2).key(WindowsZone.CONTEXT, 1).frames(2)
+                                .key(WindowsZone.DIALOG, 1).frames(5);
                         JSONArray contexts = runner.execute("windows").getData().getJSONArray("contexts");
                         assertEquals(2, contexts.length(), contexts::toString);
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);

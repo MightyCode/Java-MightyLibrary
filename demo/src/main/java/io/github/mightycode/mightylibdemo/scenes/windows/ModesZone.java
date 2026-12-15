@@ -16,6 +16,8 @@ import org.joml.Vector2i;
 
 import java.util.function.BiFunction;
 
+import static io.github.mightycode.mightylibdemo.scenes.windows.ZoneWindows.VIRTUAL_HEIGHT;
+import static io.github.mightycode.mightylibdemo.scenes.windows.ZoneWindows.VIRTUAL_WIDTH;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_1;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_2;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_3;
@@ -39,10 +41,6 @@ public final class ModesZone {
     public static final int RESIZABLE = GLFW_KEY_Z;
     public static final int RESOLUTION = GLFW_KEY_L;
     public static final int SECOND_WINDOW = GLFW_KEY_N;
-
-    // The virtual size of the windows the zone opens
-    private static final int VIRTUAL_WIDTH = 1280;
-    private static final int VIRTUAL_HEIGHT = 720;
 
     private final Scene scene;
     // Scene.openWindow, which only the scene can call: the window closes with the scene
@@ -74,18 +72,13 @@ public final class ModesZone {
 
     public void update() {
         WindowContext main = scene.context();
-        if (main.getKeyboardManager().keyPressed(SECOND_WINDOW) && !isOpen(second)) {
+        if (main.getKeyboardManager().keyPressed(SECOND_WINDOW) && !ZoneWindows.IsOpen(scene, second)) {
             second = openWindow.apply(new WindowConfig("Second window").setSize(640, 360)
                     .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT), new SecondView());
         }
 
         if (ChangeDisplay(main))
             mainChanged = true;
-    }
-
-    // A closed window is not in the list of the context anymore
-    private boolean isOpen(WindowContext window) {
-        return window != null && scene.context().getContext().getWindows().contains(window);
     }
 
     // The keys of the zone, read in the given window; true when one of them changed its display

@@ -16,9 +16,10 @@ import org.joml.Vector2f;
  * drags with the middle button, the right one moving the end of the path. ESCAPE goes back to the menu.
  */
 public class Pathfinding2D extends Scene {
-    // The rectangles of the zones in the world, from left to right: {left, top, width, height}
-    private static final float[] PATHS = {40, 90, 1312, 696};
-    private static final float[] REDUCED = {1412, 90, 1312, 696};
+    // The rectangles of the zones in the world, from left to right with a gap of 60: {left, top, width, height}
+    private static final float[] PATHS = {40, 90, PathsZone.ZONE_WIDTH, PathsZone.ZONE_HEIGHT};
+    private static final float[] REDUCED = {PATHS[0] + PathsZone.ZONE_WIDTH + 60, 90, PathsZone.ZONE_WIDTH,
+            PathsZone.ZONE_HEIGHT};
 
     private PathsZone paths;
     private ReducedZone reduced;

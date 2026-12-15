@@ -23,6 +23,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.BiFunction;
 
+import static io.github.mightycode.mightylibdemo.scenes.windows.ZoneWindows.VIRTUAL_HEIGHT;
+import static io.github.mightycode.mightylibdemo.scenes.windows.ZoneWindows.VIRTUAL_WIDTH;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
@@ -39,9 +41,6 @@ public final class WindowsZone {
     public static final int TOOLS = GLFW_KEY_T;
     public static final int CONTEXT = GLFW_KEY_C;
 
-    // The virtual size of the windows the zone opens
-    private static final int VIRTUAL_WIDTH = 1280;
-    private static final int VIRTUAL_HEIGHT = 720;
     // The side of the square and its top in the zone, in units of the world
     private static final float SQUARE = 360f;
     private static final float SQUARE_TOP = 140f;
@@ -84,13 +83,13 @@ public final class WindowsZone {
         showStatus();
 
         KeyboardManager keyboard = scene.context().getKeyboardManager();
-        if (keyboard.keyPressed(DIALOG) && !isOpen(dialog)) {
+        if (keyboard.keyPressed(DIALOG) && !ZoneWindows.IsOpen(scene, dialog)) {
             dialog = openWindow.apply(new WindowConfig("Dialog").setSize(640, 360)
                     .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT).setModal(true), new MessageView("Modal dialog"));
             Logger.Info(DemoPlugin.CATEGORY, "Windows2D: dialog opened");
         }
 
-        if (keyboard.keyPressed(TOOLS) && !isOpen(tools)) {
+        if (keyboard.keyPressed(TOOLS) && !ZoneWindows.IsOpen(scene, tools)) {
             tools = openWindow.apply(new WindowConfig("Tools").setSize(480, 270)
                     .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT), new SharedSquareView(square, scene.camera2D(),
                     new Vector2f(area.centerX(), area.y() + SQUARE_TOP + SQUARE / 2f)));
@@ -123,11 +122,6 @@ public final class WindowsZone {
         while (used.contains("second-" + index))
             ++index;
         return "second-" + index;
-    }
-
-    // A closed window is not in the list of the context anymore
-    private boolean isOpen(WindowContext window) {
-        return window != null && scene.context().getContext().getWindows().contains(window);
     }
 
     public void display() {
