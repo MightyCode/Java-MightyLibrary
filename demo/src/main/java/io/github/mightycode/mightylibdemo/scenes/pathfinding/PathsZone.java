@@ -19,11 +19,11 @@ import java.util.List;
 
 /**
  * Graph, Dijkstra and A*: the free cells of a grid make a Graph (WallGrid), and the algorithm chosen in the selector
- * looks for the shortest path between the start (green) and the end (red). Left click paints or erases walls, shift
+ * (fixed in the top right corner of the window) looks for the shortest path between the start (green) and the end (red). Left click paints or erases walls, shift
  * + left click moves the start, right click moves the end.
  */
 public final class PathsZone {
-    // The space above the grid in the zone, for its texts and the selector, in units of the world
+    // The space above the grid in the zone, for its texts, in units of the world
     static final float GRID_TOP = 80f;
     // The columns, the rows and the size of a cell of the grids of both zones: a zone is 1312 x 696 around them
     static final int COLUMNS = 32;
@@ -67,9 +67,10 @@ public final class PathsZone {
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Shortest path: Dijkstra or A*");
         result = area.text(DemoZoneArea.MARGIN, 48, 20).setColor(PATH);
 
+        // A selector is always drawn on the screen camera: fixed in the top right corner of the window
+        Vector2i window = scene.context().getWindow().getInfo().getVirtualSizeRef();
         selector = new StrSelector(new String[]{DIJKSTRA, ASTAR}, scene.context(),
-                new Vector2f(area.x() + area.width() - DemoZoneArea.MARGIN - SELECTOR_WIDTH, area.y() + 10),
-                SELECTOR_WIDTH);
+                new Vector2f(window.x - DemoZoneArea.MARGIN - SELECTOR_WIDTH, DemoZoneArea.MARGIN), SELECTOR_WIDTH);
         selector.init(ActionId.LEFT_CLICK);
 
         // A few walls to make the path bend
