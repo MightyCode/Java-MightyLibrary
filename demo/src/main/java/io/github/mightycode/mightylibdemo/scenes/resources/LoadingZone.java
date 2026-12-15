@@ -32,6 +32,8 @@ public final class LoadingZone {
     private static final float TOP = 110;
     private static final float WITNESS = 90;
     private static final float TURNS_PER_SECOND = 0.5f;
+    // The times of the frames change each frame: written every few ticks, not to make the mesh of the text each frame
+    private static final int REFRESH_TICKS = 20;
 
     private final Scene scene;
     private final DemoZoneArea area;
@@ -51,6 +53,7 @@ public final class LoadingZone {
     private long lastFrame;
     private double lastFrameMs;
     private double longestFrameMs;
+    private int ticks;
 
     // rect = {left, top, width, height} in units of the world
     public LoadingZone(Scene scene, float[] rect) {
@@ -75,6 +78,7 @@ public final class LoadingZone {
         witness.setPosition(new Vector2f(area.x() + DemoZoneArea.MARGIN + 3 * CELL + 30 + WITNESS / 2f,
                 area.y() + TOP + 10 + WITNESS / 2f));
         showStatus();
+        showFrames();
     }
 
     public void update() {
@@ -89,6 +93,8 @@ public final class LoadingZone {
         float seconds = (System.nanoTime() - start) / 1e9f;
         witness.setRotationZ((float) (seconds * TURNS_PER_SECOND * 2 * Math.PI));
         showStatus();
+        if (++ticks % REFRESH_TICKS == 0)
+            showFrames();
     }
 
     private void showStatus() {
@@ -99,6 +105,9 @@ public final class LoadingZone {
             status.setText("Generated on the workers: " + generatedCount() + " / " + TEXTURE_COUNT
                     + ", on the GPU: " + readyCount() + " / " + TEXTURE_COUNT + ". L removes them");
         }
+    }
+
+    private void showFrames() {
         frames.setText(String.format(Locale.ROOT, "Last frame %.1f ms\nLongest since L %.1f ms",
                 lastFrameMs, longestFrameMs));
     }
