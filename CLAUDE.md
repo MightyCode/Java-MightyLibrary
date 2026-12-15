@@ -6,11 +6,12 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.4.3 : OpenGL 3.3 core, GLFW, SDL3 pour l
 
 ## Documentation (à lire seulement quand la tâche le demande)
 - `docs/current.md` : le gros point en cours (un `/planification-ml` par objectif).
-- `docs/later.md` : format de `current.md`, puis feuille de route dans l'ordre (guidée par Historia).
+- `docs/later.md` : réserve des gros points à venir, dans l'ordre (guidée par Historia) ; rien de conditionnel.
+- `docs/limites.md` : limites connues, suites « si un jeu le demande » et bugs relevés, par système, sans ordre (à lire par section).
 - `docs/tests.md` : **ce que couvrent les tests** (liste par système), couverture, bancs, tests du manuel, références d'images, détails du build (nouvelle machine, `-am`, `MIGHTY_*`).
 - `docs/architecture.md` : structure, démarrage, boucle, scènes, ressources CPU/GPU, rendu, entrées, temps, API publique, pièges.
 - `docs/debug-tools.md` : commandes, `tweak`, serveurs de debug, simulation d'entrées, fuites, profilage, `scenario.py`.
-- `docs/decisions.md` (décisions durables), `docs/bonnes-pratiques.md` (points et vérifications, `/revue-pratiques`), `docs/manuel.md` (écriture du manuel), `docs/techniquegraphique.md` (techniques de rendu à venir), `docs/futur-discussion.md` (sujets à discuter, l'utilisateur décide), `licence.md` (licences, à mettre à jour à chaque dépendance ou ressource), `docs/plan/` (plans des gros points, supprimés à la fusion).
+- `docs/decisions.md` (décisions durables), `docs/bonnes-pratiques.md` (points et vérifications, `/revue-pratiques`), `docs/manuel.md` (écriture du manuel), `docs/futur-discussion.md` (sujets à discuter, l'utilisateur décide), `licence.md` (licences, à mettre à jour à chaque dépendance ou ressource), `docs/plan/` (plans des gros points, supprimés à la fusion).
 - Skills (`.claude/skills/`) : `/planification-ml <sujet>`, `/implement-next-objective [objectif]`, `/pr-ml [branche]`, `/revue-pratiques`, `/analyse-intellij`.
 
 ## Priorités
@@ -32,7 +33,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.4.3 : OpenGL 3.3 core, GLFW, SDL3 pour l
 ## Règles pour Claude
 - **Toujours répondre en français** (messages, questions, récapitulatifs, réflexions visibles), quelle que soit la langue des outils, des journaux ou des consignes du système ; le code, ses commentaires et le manuel anglais gardent leur langue.
 - **Philosophie du moteur** (`docs/decisions.md`) : classes de base simples + implémentations concrètes + injection ; usage courant facile (niveau Processing), réimplémentation (presque) complète possible ; bases sans hypothèse sur un jeu précis, rien de propre à la démo dans la bibliothèque ; signaler tout système qui impose une implémentation en dur.
-- **Penser à l'échelle d'un vrai jeu** (milliers de ressources, chargement continu, mods, projets tiers) : une solution qui ne suffit qu'à la démo est signalée avec sa cible durable, inscrite dans `current.md` ou `later.md`. Corriger le modèle qui produit les bugs plutôt qu'empiler des pansements.
+- **Penser à l'échelle d'un vrai jeu** (milliers de ressources, chargement continu, mods, projets tiers) : une solution qui ne suffit qu'à la démo est signalée avec sa cible durable, inscrite dans `current.md`, `later.md` (gros point) ou `limites.md` (limite connue). Corriger le modèle qui produit les bugs plutôt qu'empiler des pansements.
 - **Économiser les tokens** (tout résultat lu est relu à chaque appel suivant) :
   - lire des extraits (Grep, `head_limit`, Read avec offset/limit), compter avant de lister (`grep -c`/`-l`), `git diff --stat` avant le diff puis fichier par fichier ; filtrer les journaux ;
   - déléguer à un sous-agent (Explore, `cavecrew-investigator`, `cavecrew-reviewer`) une recherche dans de nombreux fichiers ou la relecture d'un gros diff : seule sa conclusion entre dans le contexte ;
@@ -43,8 +44,8 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.4.3 : OpenGL 3.3 core, GLFW, SDL3 pour l
 - Ressource GL d'une scène libérée dans `unload()` (ce que `launch` a créé) ou `release()` (ce que `init` a créé) ; vérifier avec la commande `resources` et l'étape `leakcheck <Scène>` de `scenario.py`.
 - Fins de ligne LF par `.gitattributes` ; ne pas réécrire de source avec `sed` (utiliser Edit).
 - Git : `dev` = branche de travail ; une branche de sujet depuis `dev`, fusionnée par `/pr-ml` (PR GitHub, commit de fusion, pas de squash). `dev` → `master` seulement sur demande explicite d'une nouvelle version (« commite », « livre », « pousse » ne suffisent pas), en demandant d'abord le numéro : `git merge --no-ff dev -m "Merge branch 'dev' for version X.Y.Z"`, tag annoté `git tag -a vX.Y.Z -m "Version X.Y.Z"`, push `--follow-tags`. Un commit par changement logique, avec la ligne `Co-Authored-By` du système. Jamais `target/` ni `.idea/workspace.xml` ; les autres fichiers de `.idea/` modifiés : commit à part (`IDE: …`) sur la branche en cours, sans en parler.
-- **Fin de chaque objectif : docs nettoyées dans le même commit ou un commit de docs de la branche.** Pages du manuel du système en anglais à la fin d'un gros point (`docs/manuel.md`). `current.md`/`later.md` = ce qui reste, jamais l'historique (ligne de l'objectif supprimée ou réduite, sans « fait ») ; nouvel état décrit au présent dans `architecture.md` ; relire : plus aucune trace de ce qui est fini.
-- Bug découvert hors du sujet : le noter dans `docs/later.md` ou `docs/futur-discussion.md` et le signaler, pas le corriger en douce.
+- **Fin de chaque objectif : docs nettoyées dans le même commit ou un commit de docs de la branche.** Pages du manuel du système en anglais à la fin d'un gros point (`docs/manuel.md`). `current.md`/`later.md`/`limites.md` = ce qui reste, jamais l'historique (ligne de l'objectif supprimée ou réduite, sans « fait ») ; nouvel état décrit au présent dans `architecture.md` ; relire : plus aucune trace de ce qui est fini.
+- Bug découvert hors du sujet : le noter dans `docs/limites.md` (section de son système, marqué *(bug relevé)*) ou `docs/futur-discussion.md` et le signaler, pas le corriger en douce.
 - Avant un gros point (passage de `later.md` à `current.md`) : en discuter (`/planification-ml`).
 - **Point hebdomadaire** : `/revue-pratiques` une fois par semaine (avec `python tools/analyse.py` et `python tools/coverage.py`). Dernière revue : **2026-12-14**. Au début de toute discussion, si elle date de 7 jours ou plus, le rappeler en une ligne. Mettre la date à jour après chaque revue.
 - Décrire comment vérifier manuellement ce qui n'a pas pu l'être (scène, quoi observer).

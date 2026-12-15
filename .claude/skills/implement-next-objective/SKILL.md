@@ -18,7 +18,7 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Si la dernière revue de bonnes pratiques date de 7 jours ou plus (`CLAUDE.md`), le rappeler en une ligne.
 
 ## 2. Cadrer (rien n'est modifié)
-- Lire les extraits utiles : la ligne de `current.md`, la section de `later.md` ou `architecture.md` qui la concerne, `decisions.md` s'il y a une décision proche, puis le code concerné (Grep, Read avec offset/limit, pas de fichiers entiers).
+- Lire les extraits utiles : la ligne de `current.md`, la section de `later.md`, `limites.md` ou `architecture.md` qui la concerne, `decisions.md` s'il y a une décision proche, puis le code concerné (Grep, Read avec offset/limit, pas de fichiers entiers).
 - **Le point est-il « simple » ?** Oui si : peu de fichiers, aucune décision de conception ouverte, aucune API publique à choisir ou casser sans accord, pas de nouveau système. Sinon : le dire, dire pourquoi, proposer `/planification-ml <sujet>` et **s'arrêter** (jamais de gros point sans plan, règle de `CLAUDE.md`).
 - Écrire un cadrage de quelques lignes : fichiers touchés, approche, tests à ajouter, comment vérifier, ce qui reste hors périmètre. `current.md` demande de **valider les propositions avec l'utilisateur avant de les appliquer** : attendre son accord dès qu'un choix existe (nom, signature, comportement) ; pour une correction purement mécanique (renommage, suppression de code mort), l'annoncer et continuer.
 
@@ -28,7 +28,7 @@ Le travail d'un développeur qui prend la prochaine ligne de `docs/current.md`, 
 - Respecter `CLAUDE.md` : Java 11, conventions, commandes déclarées avec syntaxe et niveau, thread principal pour le GL, ressources libérées dans `unload`/`release`, jamais d'import de `mightylibdemo` depuis `mightylib`, 3D seulement au strict nécessaire (mais jamais cassée).
 - Éditer avec Edit (jamais `sed` sur un fichier source) ; à la fin de chaque changement, relire son diff comme l'analyseur IntelliJ (`bonnes-pratiques.md`, point 14 : imports devenus inutiles, diamant, `isEmpty()`, redondances).
 - Compiler après chaque modification (commande de `CLAUDE.md` selon l'OS).
-- Rien en douce : un bug existant hors sujet est noté dans `later.md` ou `futur-discussion.md` et signalé, pas corrigé ; pas de refactor non demandé (en proposer, avec autorisation, voir la mémoire « refactors sur demande »). Si une vraie question de conception apparaît en cours de route : s'arrêter et demander.
+- Rien en douce : un bug existant hors sujet est noté dans `limites.md` (section de son système) ou `futur-discussion.md` et signalé, pas corrigé ; pas de refactor non demandé (en proposer, avec autorisation, voir la mémoire « refactors sur demande »). Si une vraie question de conception apparaît en cours de route : s'arrêter et demander.
 
 ## 4. Vérifier
 - Tests : se demander si le changement touche du code couvert (liste de `docs/tests.md`, par Grep) ou couvrable (logique sans GL) ; ajouter ou compléter le test, et pour un bug un test qui le reproduit (vérifier qu'il échoue sans le correctif). `mvn -o -q test` doit être vert.
