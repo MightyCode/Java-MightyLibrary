@@ -46,7 +46,10 @@ does above: a new activation starts, and everything may be hit again. `activate(
 nothing.
 
 With `setFrameBox`, the frame decides: a box that appears in a frame, or a clip launched again, starts a new
-activation by itself.
+activation by itself; so does each turn of a clip that loops.
+
+An attacker out of the [active area](entities.md) hits nothing, and keeps its activation: back in, it does not hit
+again what it already hit.
 
 A contact damage is the opposite case, a body that hurts whatever it touches as long as it touches it:
 `setRepeat(true)` makes the hitbox hit at each tick instead. What spaces the hits out is the invincibility of the
@@ -104,7 +107,7 @@ A script declares its boxes like its body ([Entity scripts](entity-scripts.md#de
 
 [[example:goblin.lua]]
 
-Its fields are the ones of the Java setters. In `onHit`, `time.freeze(0.06)` is the hit stop; `onHitLanded` is the
+Its fields are the ones of the Java setters, except `repeats` for `setRepeat` (`repeat` is a word of Lua). In `onHit`, `time.freeze(0.06)` is the hit stop; `onHitLanded` is the
 other side. Java places the goblin and gives nothing more:
 
 [[example:LuaGoblin#goblin]]
@@ -115,7 +118,7 @@ other side. Java places the goblin and gives nothing more:
 |---|---|
 | `combat` | the hitboxes and hurtboxes of each world, the invincibilities and knockbacks in progress |
 | `combat hit <entity> [damage] [dx dy]` | a hit without attacker on an entity, delivered at the next update of its world |
-| `entities draw on` | the boxes drawn: the hitboxes in red (thick while active), the hurtboxes in yellow (dim while invincible), an arrow along the last hit while the knockback lasts |
+| `entities draw on` | the boxes drawn: the hitboxes in red (thick while active), the hurtboxes in yellow (dim while invincible or disabled), an arrow along the last hit while the knockback lasts |
 
 `combat hit` is how you try a reaction without an attacker: `onHit` is called with a `null` attacker. Call
 [[api:EntityWorld#debugDraw|debugDraw]] in the `postUpdate` of your scene to see the boxes

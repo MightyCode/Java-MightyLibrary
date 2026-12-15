@@ -17,8 +17,8 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 
 /**
- * The example of the page about combat: a knight made in Java that strikes with a hitbox, a slime that walks, is
- * knocked back and blinks its invincibility, a hit stop when a blow lands.
+ * The example of the page about combat: a knight made in Java that strikes with a hitbox, a slime that walks and is
+ * knocked back, then invincible for a while, a hit stop when a blow lands.
  */
 public final class SwordFight {
     private SwordFight() {}
