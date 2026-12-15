@@ -117,6 +117,37 @@ for number, line in enumerate(current, 1):
     if re.search(r"si les mesures|si un vrai jeu|seulement si|si besoin", line, re.I):
         print(f"  conditionnel l.{number}: {line.strip()[:110]}")
 
+section("[2][6] Taille et forme des documents")
+
+
+def doc_lines(path):
+    with open(path, encoding="utf-8") as doc:
+        return doc.read().splitlines()
+
+
+def kilobytes(path):
+    return os.path.getsize(path) / 1024
+
+
+print("lus en entier (Ko):", ", ".join(f"{name} {kilobytes(name):.0f}" for name in (
+    "CLAUDE.md", "docs/current.md", "docs/bonnes-pratiques.md", "docs/futur-discussion.md", "docs/architecture/index.md")))
+print("lus par extraits (Ko):", ", ".join(f"{name} {kilobytes('docs/' + name):.0f}" for name in (
+    "later.md", "limites.md", "decisions.md", "debug-tools.md", "tests.md")))
+ARCHITECTURE = "docs/architecture"
+too_big = [f"{name} {kilobytes(os.path.join(ARCHITECTURE, name)):.0f}" for name in sorted(os.listdir(ARCHITECTURE))
+           if name.endswith(".md") and kilobytes(os.path.join(ARCHITECTURE, name)) > 30]
+print("fichiers de architecture/ au-dessus de 30 Ko:", ", ".join(too_big) or "aucun")
+if kilobytes(ARCHITECTURE + "/index.md") > 4:
+    print("  architecture/index.md au-dessus de 4 Ko")
+not_points = [line for line in doc_lines("docs/later.md") if re.match(r"## .*(suites \(|si un)", line, re.I)]
+print("titres de later.md qui ne sont pas des points:", "; ".join(not_points) or "aucun")
+in_section, outside = False, 0
+for line in doc_lines("docs/decisions.md"):
+    in_section = in_section or line.startswith("## ")
+    outside += line.startswith("- ") and not in_section
+print("décisions hors d'une section:", outside)
+print("lignes de debug-tools.md au-dessus de 1500 caractères:", sum(1 for line in doc_lines("docs/debug-tools.md") if len(line) > 1500))
+
 section("[9][10] Code")
 stack_traces, opened, empty_catches = [], [], []
 open_call = re.compile(r"new (FileInputStream|FileReader|FileWriter|FileOutputStream)\(|new Scanner\(new File")
