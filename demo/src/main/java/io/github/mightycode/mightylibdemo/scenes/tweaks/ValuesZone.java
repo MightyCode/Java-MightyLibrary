@@ -35,8 +35,11 @@ public final class ValuesZone {
             .describe("Shows the help of the scene (its reminder, its panel)");
 
     private static final Color4f BACKGROUND = new Color4f(0.1f, 0.1f, 0.14f, 1f);
-    // Half the width of the bounce and the radius of the circle, units of the world
+    // Largest half width of the bounce and twice the largest radius of the circle, units of the world
     private static final float RANGE = 400f;
+    // Space kept between the square (and its label) and the sides of the zone, units of the world
+    private static final float MARGIN = 16f;
+    private static final float LABEL_SPACE = 36f;
 
     private final float[] rect;
     private final Vector2f center = new Vector2f();
@@ -86,22 +89,30 @@ public final class ValuesZone {
 
     /** Moves the square as the tweaks say. */
     public void update(float seconds) {
+        // The square and its label stay in the zone whatever their size
+        float half = SIZE.get() / 2f;
+        float halfWidth = Math.max(0f, Math.min(RANGE, rect[2] / 2f - half - MARGIN));
         switch (MOTION.get()) {
             case BOUNCE:
                 offset += direction * SPEED.get() * seconds;
-                if (Math.abs(offset) > RANGE) {
-                    offset = Math.copySign(RANGE, offset);
+                if (Math.abs(offset) > halfWidth) {
+                    offset = Math.copySign(halfWidth, offset);
                     direction = -direction;
                 }
                 position.set(center.x + offset, center.y);
                 break;
-            case CIRCLE:
+            case CIRCLE: {
+                float above = center.y - rect[1] - half - LABEL_SPACE - MARGIN;
+                float below = rect[1] + rect[3] - center.y - half - MARGIN;
+                float radius = Math.max(0f, Math.min(Math.min(RANGE * 0.5f, halfWidth), Math.min(above, below)));
                 angle += SPEED.get() / RANGE * seconds;
-                position.set(center.x + (float) Math.cos(angle) * RANGE * 0.5f,
-                        center.y + (float) Math.sin(angle) * RANGE * 0.5f);
+                position.set(center.x + (float) Math.cos(angle) * radius,
+                        center.y + (float) Math.sin(angle) * radius);
                 break;
+            }
             case STILL:
             default:
+                offset = Math.copySign(Math.min(Math.abs(offset), halfWidth), offset);
                 position.set(center.x + offset, center.y);
                 break;
         }
