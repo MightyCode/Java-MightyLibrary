@@ -48,6 +48,8 @@ class LuaPlatformerTest {
     // More than the cooldown of a lever (0.3 s) and the strike of the player (0.25 s)
     private static final int REST_STEPS = 30;
     private static final String LEVER_FILE = "scripts/demo/platformer/lever.lua";
+    // The row of the levers and the doors starts at 14, units; the turret shoots at 9
+    private static final float EFFECTS_FROM_Y = 12;
 
     @TempDir
     Path above;
@@ -188,11 +190,12 @@ class LuaPlatformerTest {
         return engine.supply(() -> entity(name).component(AnimationComponent.class).animator().getCurrentName());
     }
 
-    // The entities without script: the effects of the clips (spark, smoke)
+    // The entities without script near the floor: the effects of the clips of the levers and doors (spark, smoke), not
+    // the sparks of the shots of the turret, in the air
     private int effects() {
         int count = 0;
         for (Entity entity : level.world().entities()) {
-            if (entity.component(ScriptComponent.class) == null)
+            if (entity.component(ScriptComponent.class) == null && entity.y() >= EFFECTS_FROM_Y)
                 ++count;
         }
         return count;

@@ -670,7 +670,7 @@
       {
        "name": "LuaScript",
        "type": "string",
-       "value": "demo/brokenLever"
+       "value": "demo/platformer/brokenLever"
       },
       {
        "name": "target",

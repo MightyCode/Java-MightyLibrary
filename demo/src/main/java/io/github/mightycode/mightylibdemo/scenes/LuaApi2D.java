@@ -20,9 +20,9 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.scenes.luaapi.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiActor;
 import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
+import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;

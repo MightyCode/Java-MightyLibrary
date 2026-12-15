@@ -294,6 +294,51 @@
      "value": "demo/platformer/exit"
     }
    ]
+  },
+  {
+   "id": 18,
+   "name": "LuaTurret",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/turret"
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "LuaCrate",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/crate"
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "LuaZone",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/zone"
+    }
+   ]
   }
  ]
 }

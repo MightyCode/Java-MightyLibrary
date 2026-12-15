@@ -1,6 +1,6 @@
 -- The player of LuaPlatformer2D, written only in Lua: its body, its sword (a hitbox it activates), its hurtbox and its
 -- animation are declared; it reads the actions of the demo (module input). It interacts with what it reaches by
--- calling onInteract of that entity, a callback of the demo: Lua calls Lua.
+-- calling onInteract of that entity, a callback of the demo: Lua calls Lua. It declares the command demo:brokenlever.
 local Player = {}
 local T = tweaks.declare {
     speed = { 6, min = 0, max = 20, step = 0.5, description = "Running speed, units per second" },
@@ -26,6 +26,19 @@ Player.components = {
 
 -- The table of the results of entities.findIn, kept: nothing allocated per interaction
 local near = {}
+
+-- The command demo:brokenlever asks for broken levers, the player makes them at its next update (a command runs
+-- outside of any entity: an entity creates them)
+local asked = 0
+commands.declare {
+    name = "brokenlever",
+    level = "cheat",
+    description = "Makes a broken lever next to the player of LuaPlatformer2D: pulled, its script fails",
+    run = function(args, out)
+        asked = asked + 1
+        out.message = "A broken lever next to the player"
+    end,
+}
 
 function Player:init()
     self.striking = false
@@ -58,6 +71,10 @@ function Player:update(dt)
     end
     if not self.striking then
         self.animation:play(direction ~= 0 and "walk" or "idle")
+    end
+    while asked > 0 do
+        asked = asked - 1
+        self:spawn("demo/platformer/brokenLever", 1, -0.125, { width = 1, height = 1 })
     end
 end
 
