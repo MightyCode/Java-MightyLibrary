@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.Main;
 import org.joml.Vector2f;
 
@@ -39,8 +40,18 @@ public class DiscordPresence2D extends Scene {
     // The start of the level, kept while its party changes: Discord counts from it
     private Instant levelStart;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("1 menu",
+                        "2 level with the elapsed time and a party of 1 to 4 (+ and - change its size)",
+                        "3 boss with a small image",
+                        "C clears the activity",
+                        "E switches the presence off and on (the option of a player)")
+                .commands("discord");
+
         DemoCamera.free(this);
         setClearColor(0.18f, 0.2f, 0.32f);
 
@@ -164,6 +175,7 @@ public class DiscordPresence2D extends Scene {
         status.display();
         help.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

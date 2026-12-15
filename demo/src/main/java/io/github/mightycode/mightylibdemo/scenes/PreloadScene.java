@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.json.JSONObject;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -22,8 +23,13 @@ public class PreloadScene extends Scene {
     private Text text;
     private int ticks;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("Enter switches to the next scene");
+
         setClearColor(0.1f, 0.1f, 0.1f);
 
         Vector2i windowSize = context().getWindow().getInfo().getSizeCopy();
@@ -79,6 +85,7 @@ public class PreloadScene extends Scene {
         setVirtualScene();
         clear();
         super.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 }

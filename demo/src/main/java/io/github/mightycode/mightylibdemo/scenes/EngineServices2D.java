@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.TickCounterService;
 import org.joml.Vector2f;
 
@@ -24,8 +25,13 @@ public class EngineServices2D extends Scene {
     private TickCounterService tickCounter;
     private long shownTicks;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .commands("services");
+
         DemoCamera.free(this);
         setClearColor(0.12f, 0.16f, 0.2f);
         Vector2f windowSize = new Vector2f(context().getWindow().getInfo().getVirtualSizeRef());
@@ -95,6 +101,7 @@ public class EngineServices2D extends Scene {
         services.display();
         counter.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

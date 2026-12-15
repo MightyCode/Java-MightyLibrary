@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.BounceCounterService;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.luascripts.LuaOrbits;
 import org.joml.Vector2f;
 
@@ -58,8 +59,19 @@ public class LuaScripts2D extends Scene {
         return new String[]{LuaOrbits.BATCH};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("F calls a script that fails",
+                        "L calls a script that never ends, stopped by the budget of instructions of a call (tweak "
+                                + "scripting.budget)")
+                .commands("lua info",
+                        "lua eval",
+                        "lua gc",
+                        "reload ScriptData demo/orbits");
+
         DemoCamera.free(this);
         setClearColor(0.08f, 0.09f, 0.13f);
         center.set(context().getWindow().getInfo().getVirtualSizeRef()).mul(0.5f);
@@ -142,6 +154,7 @@ public class LuaScripts2D extends Scene {
         help.display();
         status.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

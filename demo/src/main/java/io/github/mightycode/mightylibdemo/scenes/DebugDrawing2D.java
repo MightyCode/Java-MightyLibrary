@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.List;
@@ -37,8 +38,17 @@ public class DebugDrawing2D extends Scene {
     private final Vector2f previous = new Vector2f();
     private DebugDrawHandle rectangle = DebugDrawHandle.NONE;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("Space held draws a line",
+                        "C draws a circle for 120 frames",
+                        "R adds a rectangle, kept until removed",
+                        "Up and Down zoom")
+                .commands("debugdraw (switches the drawings off and counts them)");
+
         setClearColor(30, 34, 44, 1f);
         DemoCamera.free(this);
         computePoint(0f, previous);
@@ -121,6 +131,7 @@ public class DebugDrawing2D extends Scene {
     @Override
     public void display() {
         clear();
+        demoHelp.display();
         super.display();
     }
 }

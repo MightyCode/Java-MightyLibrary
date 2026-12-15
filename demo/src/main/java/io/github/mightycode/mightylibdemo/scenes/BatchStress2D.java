@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
@@ -116,8 +117,16 @@ public class BatchStress2D extends Scene {
         return new String[]{"stress", "svg"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("F changes the content: rectangles, the seven vector shapes, a mix like in a game",
+                        "Page Up doubles N, Page Down halves it",
+                        "M changes the mode of the 2D batch",
+                        "O sorts the draws by state");
+
         setClearColor(30, 30, 40, 1f);
         area = context().getWindow().getInfo().getVirtualSizeCopy();
         Camera2D hud = screenCamera2D();
@@ -409,6 +418,7 @@ public class BatchStress2D extends Scene {
         help.display();
         counters.display();
 
+        demoHelp.display();
         super.display();
     }
 

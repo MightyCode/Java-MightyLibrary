@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
@@ -48,8 +49,13 @@ public class CustomRenderer2D extends Scene {
     private float secondTime;
     private boolean depthTest;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("D toggles the depth test");
+
         DemoCamera.free(this);
         setClearColor(20, 20, 40, 1f);
 
@@ -140,6 +146,7 @@ public class CustomRenderer2D extends Scene {
         first.display();
         second.display();
 
+        demoHelp.display();
         super.display();
     }
 

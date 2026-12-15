@@ -22,6 +22,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
@@ -58,8 +59,15 @@ public class TiledMapScene2D extends Scene {
         return new String[]{"tiled"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("R drops the crates again",
+                        "G draws the physics and the point objects")
+                .commands("map info tiledRoom");
+
         DemoCamera.free(this);
         setClearColor(24, 22, 32, 1f);
 
@@ -177,6 +185,7 @@ public class TiledMapScene2D extends Scene {
         }
         help.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

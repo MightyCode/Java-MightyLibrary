@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -211,10 +213,45 @@ class DemoScenesTest {
         assertEquals(String.class.getName(), DemoScenes.RelativeName(String.class));
     }
 
+    // A letter alone (but the article A), a function key, a named key, or the list of the commands
+    private static final Pattern KEY_OR_COMMAND = Pattern.compile("\\b[B-Z]\\b|\\bF\\d{1,2}\\b"
+            + "|\\b(Tab|TAB|Space|SPACE|Esc|ESC|Escape|ESCAPE|Enter|ENTER|Shift|Ctrl|Alt|Delete|WASD|ZQSD|Page Up"
+            + "|Page Down)\\b|Commands?:");
+    private static final Pattern SENTENCE_END = Pattern.compile("[.!?](?=\\s|$)");
+
+    // What the scene shows, in two sentences and MAX_DESCRIPTION characters at most: the menu and the manual list
+    // them. Its keys and its commands are in its help panel (DemoHelp).
     @Test
-    void everySceneHasADescription() {
-        for (DemoScenes.Entry<?> entry : DemoScenes.ALL)
-            assertFalse(entry.description().isEmpty(), entry.type().getName());
+    void descriptionsAreShortAndNameNoKeyNorCommand() {
+        Set<String> wrong = new TreeSet<>();
+        for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
+            String description = entry.description();
+            String name = nameOf(entry);
+            assertFalse(description.isEmpty(), name);
+            if (description.length() > DemoScenes.MAX_DESCRIPTION)
+                wrong.add(name + ": " + description.length() + " characters");
+
+            // "LeftUp, Up, None...": an ellipsis ends no sentence
+            long sentences = SENTENCE_END.matcher(description.replace("...", "")).results().count();
+            if (sentences > 2)
+                wrong.add(name + ": " + sentences + " sentences");
+
+            Matcher key = KEY_OR_COMMAND.matcher(description);
+            if (key.find())
+                wrong.add(name + ": names a key or a command (" + key.group() + ")");
+        }
+
+        assertTrue(wrong.isEmpty(), "Descriptions to shorten (keys and commands go to DemoHelp): " + wrong);
+    }
+
+    @Test
+    void theDescriptionRuleFindsKeysAndCommands() {
+        for (String wrong : List.of("E pulls a lever.", "Press F5 to save.", "Tab draws the boxes.",
+                "Commands: entities list.", "Command: discord.", "Page Up doubles it."))
+            assertTrue(KEY_OR_COMMAND.matcher(wrong).find(), wrong);
+        for (String right : List.of("A map made with Tiled.", "Graph, Dijkstra and A*.", "A 3D scene in 2D.",
+                "A window of 480 x 270 pixels.", "The color space of the scene.", "A TCP server."))
+            assertFalse(KEY_OR_COMMAND.matcher(right).find(), right);
     }
 
     @Test

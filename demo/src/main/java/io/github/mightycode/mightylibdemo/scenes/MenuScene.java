@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.gui.TextField;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.graphics.text.TextWrap;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyRepeat;
 import io.github.mightycode.mightylib.inputs.MouseManager;
@@ -31,8 +32,10 @@ import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +55,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
  * focus back (InputFocus). Tab, or a click on the button beside the field, changes the sort: by group (the one
  * each scene declares in DemoScenes, shown with its kind in the panel), by name, last added, last modified (dates
  * read from git by SceneHistory, in a worker). The filter looks at the names and at the groups; an image reference
- * is listed only when it names it.
+ * is listed only when it names it. The panel lists the zones of a scene under its description; the wheel over it
+ * scrolls a summary too long for it (SummaryScroll).
  */
 public class MenuScene extends Scene {
     private static final SoundSourceCreationInfo CREATION_INFO_SELECT = new SoundSourceCreationInfo();
@@ -77,8 +81,8 @@ public class MenuScene extends Scene {
     private static SceneChoices.ESort lastSort = SceneChoices.ESort.GROUP;
 
     private SceneChoices choices;
-    // By relative class name (SceneChoices.Entry.name)
-    private Map<String, String> descriptions;
+    // By relative class name (SceneChoices.Entry.name): the description, then one line per zone
+    private Map<String, String> summaries;
     private Map<String, Identifier> identifiers;
     // The scenes of the list now (the filter applied)
     private List<SceneChoices.Entry> shown;
@@ -92,6 +96,14 @@ public class MenuScene extends Scene {
     // The group and the kind of the scene, under its name
     private Text panelGroup;
     private Text panelText;
+    // "Lines 1-14 of 20 (wheel)" when the summary is longer than the panel
+    private Text panelPosition;
+    private float panelTextWidth;
+    private SummaryScroll panelScroll;
+    // Left, top, right, bottom of the panel: the wheel over it scrolls the summary
+    private final Vector4f panelBounds = new Vector4f();
+    // What the panel says now, before the wrapping
+    private String panelContent;
     private Text title;
 
     private FloatTweening rotation;
@@ -132,7 +144,7 @@ public class MenuScene extends Scene {
 
         // The scenes registered by the plugins, but this one: nothing to maintain here when one is added
         List<String> names = new ArrayList<>();
-        descriptions = new HashMap<>();
+        summaries = new HashMap<>();
         identifiers = new HashMap<>();
         // Declared by the demo for its scenes: a scene of another plugin has none
         Map<String, EDemoGroup> groups = new HashMap<>();
@@ -140,9 +152,10 @@ public class MenuScene extends Scene {
         for (SceneRegistry.Entry entry : engine().scenes().entries()) {
             String name = DemoScenes.RelativeName(entry.type());
             names.add(name);
-            descriptions.put(name, entry.description());
             identifiers.put(name, entry.identifier());
             DemoScenes.Entry<?> declared = DemoScenes.Find(entry.type());
+            summaries.put(name, SummaryScroll.Summary(entry.description(),
+                    declared == null ? Collections.emptyList() : declared.zones()));
             if (declared != null) {
                 groups.put(name, declared.group());
                 kinds.put(name, declared.kind());
@@ -219,13 +232,27 @@ public class MenuScene extends Scene {
                 .setColor(GROUP_COLOR)
                 .setPosition(new Vector2f(panelLeft + padding, top + padding + 48f));
 
+        // Wrapped here (panelTextWidth), and only the lines that fit are given to the text: the wheel moves them
+        float panelTextTop = top + padding + 92f;
+        panelTextWidth = panelWidth - 2 * padding;
         panelText = new Text();
         panelText.setFontSize(28)
                 .setReference(EDirection.LeftUp)
                 .setAlignment(ETextAlignment.Left)
                 .setColor(TEXT_COLOR)
-                .setMaxWidth(panelWidth - 2 * padding)
-                .setPosition(new Vector2f(panelLeft + padding, top + padding + 92f));
+                .setPosition(new Vector2f(panelLeft + padding, panelTextTop));
+
+        panelPosition = new Text();
+        panelPosition.setFontSize(22)
+                .setReference(EDirection.RightDown)
+                .setAlignment(ETextAlignment.Right)
+                .setColor(GROUP_COLOR)
+                .setPosition(new Vector2f(panelLeft + panelWidth - padding, bottom - padding * 0.5f));
+
+        float positionHeight = 34f;
+        panelScroll = new SummaryScroll(
+                (int) ((bottom - padding - positionHeight - panelTextTop) / panelText.lineHeight()));
+        panelBounds.set(panelLeft, top, panelLeft + panelWidth, bottom);
 
         buttonQuit = new BackgroundlessButton(context());
         buttonQuit.text().setAlignment(ETextAlignment.Center)
@@ -336,6 +363,12 @@ public class MenuScene extends Scene {
 
         if (input.inputPressed(ActionId.ESCAPE))
             quit();
+
+        // Positive y: wheel up, so the summary goes toward its start (like the list)
+        float wheel = mouse.getMouseScroll().y;
+        if (wheel != 0 && mouse.posX() >= panelBounds.x && mouse.posX() <= panelBounds.z
+                && mouse.posY() >= panelBounds.y && mouse.posY() <= panelBounds.w)
+            panelScroll.scroll(-Math.round(wheel * 2f));
 
         setSelected(field, zone == EZone.FIELD);
         setSelected(buttonQuit, zone == EZone.QUIT);
@@ -451,19 +484,28 @@ public class MenuScene extends Scene {
             panelText.setColor(inError ? ERROR_COLOR : TEXT_COLOR);
         }
 
+        String content;
         if (inError) {
             panelTitle.setText("Error");
             panelGroup.setText("");
-            panelText.setText(error);
+            content = error;
         } else if (entry == null) {
             panelTitle.setText("No scene");
             panelGroup.setText("");
-            panelText.setText("No scene matches the filter.");
+            content = "No scene matches the filter.";
         } else {
             panelTitle.setText(entry.label());
             panelGroup.setText(GroupLine(entry));
-            panelText.setText(descriptions.get(entry.name()));
+            content = summaries.get(entry.name());
         }
+
+        // Wrapped again only when the panel says something else
+        if (!content.equals(panelContent)) {
+            panelContent = content;
+            panelScroll.setText(TextWrap.Wrap(content, panelTextWidth, panelText::measureWidth));
+        }
+        panelText.setText(panelScroll.visibleText());
+        panelPosition.setText(panelScroll.position());
     }
 
     // "2D rendering - Testbed"; empty for a scene of another plugin, which declares neither
@@ -486,6 +528,7 @@ public class MenuScene extends Scene {
         panelTitle.display();
         panelGroup.display();
         panelText.display();
+        panelPosition.display();
         field.display();
         sceneList.display();
         buttonQuit.display();
@@ -507,6 +550,8 @@ public class MenuScene extends Scene {
             panelGroup.unload();
         if (panelText != null)
             panelText.unload();
+        if (panelPosition != null)
+            panelPosition.unload();
         // Gives the focus back if the scene is left while typing
         if (field != null)
             field.unload();

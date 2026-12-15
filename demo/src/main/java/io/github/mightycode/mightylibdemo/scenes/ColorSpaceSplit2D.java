@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
@@ -34,8 +35,13 @@ public class ColorSpaceSplit2D extends Scene {
         return new String[]{ "litcrates3d" };
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("F7 has no effect here");
+
         DemoCamera.free(this);
         setClearColor(0.5f);
 
@@ -109,6 +115,7 @@ public class ColorSpaceSplit2D extends Scene {
         clearScissor();
         setColorSpace(viewMode);
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

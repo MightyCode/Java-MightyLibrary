@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -72,8 +73,22 @@ public class GameTime2D extends Scene {
         return new String[]{"gametime"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("ESC opens the pause menu",
+                        "A click on a crate freezes the game for 0.1 s and rumbles",
+                        "1 2 3 4 set the scale of the game to 0.25, 0.5, 1, 2",
+                        "P pauses the green row alone")
+                .commands("time",
+                        "time pause",
+                        "time step 3",
+                        "time scale 0.5",
+                        "time freeze 0.5",
+                        "physics");
+
         DemoCamera.free(this);
         setClearColor(20, 24, 30, 1f);
         camera2D().setPixelsPerUnit(PIXELS_PER_UNIT);
@@ -230,6 +245,7 @@ public class GameTime2D extends Scene {
         status.display();
         if (engine().time().game().isPaused())
             pauseMenu.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

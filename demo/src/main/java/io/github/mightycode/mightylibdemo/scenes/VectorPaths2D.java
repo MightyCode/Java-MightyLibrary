@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -49,8 +50,12 @@ public class VectorPaths2D extends Scene {
     private int shownLevel = Integer.MIN_VALUE;
     private int shownTriangles = -1;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this);
+
         Camera2D hudCamera = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f, 1f);
@@ -244,6 +249,7 @@ public class VectorPaths2D extends Scene {
         }
         info.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

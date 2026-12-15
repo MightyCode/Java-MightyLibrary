@@ -19,6 +19,7 @@ import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera2
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.json.JSONObject;
@@ -63,8 +64,14 @@ public class BatchRenderers2D extends Scene {
         return new String[]{"anim", "map-assets"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("M changes the mode of the batch, to compare the pictures",
+                        "Space stops the camera that follows its path (moving it stops it too)");
+
         setClearColor(52, 189, 235, 1f);
         modeAtLaunch = engine().batch2DMode();
         hudCamera = screenCamera2D();
@@ -207,6 +214,7 @@ public class BatchRenderers2D extends Scene {
         help.display();
         counters.display();
 
+        demoHelp.display();
         super.display();
     }
 

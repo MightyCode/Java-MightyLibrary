@@ -20,6 +20,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesCamera;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesInput;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesLevel;
@@ -48,8 +49,21 @@ public class EntitiesScene2D extends Scene {
         return new String[]{"entities"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("In the window of the game: the arrows or WASD run and jump",
+                        "E pulls a lever or picks up and drops a box",
+                        "R makes the room new again",
+                        "G draws the entities, the bodies and the camera")
+                .commands("entities list",
+                        "entities info",
+                        "entities state",
+                        "entities signal",
+                        "entities draw");
+
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
         help.setReferenceCamera(screenCamera2D());
@@ -85,6 +99,7 @@ public class EntitiesScene2D extends Scene {
         setVirtualScene();
         clear();
         help.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

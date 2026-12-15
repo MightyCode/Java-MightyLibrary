@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -39,8 +40,12 @@ public class SVGScene extends Scene {
         return new String[]{"svg"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this);
+
         Camera2D hudCamera = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.1f, 0.11f, 0.14f, 1f);
@@ -123,6 +128,7 @@ public class SVGScene extends Scene {
         }
         info.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

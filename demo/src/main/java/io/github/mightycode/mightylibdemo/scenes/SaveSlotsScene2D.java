@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -86,8 +87,13 @@ public class SaveSlotsScene2D extends Scene {
         }
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("F5 writes the slot, F9 reads it again, Delete deletes it");
+
         Camera2D hud = screenCamera2D();
         DemoCamera.free(this);
         setClearColor(0.15f, 0.17f, 0.2f);
@@ -234,6 +240,7 @@ public class SaveSlotsScene2D extends Scene {
         help.display();
         state.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

@@ -29,6 +29,7 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
@@ -54,8 +55,15 @@ public class PixelPerfect2D extends Scene {
         return new String[]{"anim", "map-assets"};
     }
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("In the window of the game: M fit / integer",
+                        "P rounding auto / off",
+                        "B border color");
+
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
         help.setReferenceCamera(screenCamera2D());
@@ -86,6 +94,7 @@ public class PixelPerfect2D extends Scene {
         setVirtualScene();
         clear();
         help.display();
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

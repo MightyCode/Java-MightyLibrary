@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
@@ -108,8 +109,16 @@ public class VectorShapes2D extends Scene {
     private boolean screenUnits;
     private boolean antialiasing = true;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("Wheel, Ctrl and Shift zoom, Alt + wheel turns the camera",
+                        "Z Q S D or the right button move it, R resets it",
+                        "X changes the unit of the strokes",
+                        "W switches the anti-aliasing");
+
         setClearColor(30, 30, 36, 1f);
 
         Camera2D hudCamera = screenCamera2D();
@@ -588,6 +597,7 @@ public class VectorShapes2D extends Scene {
 
         super.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

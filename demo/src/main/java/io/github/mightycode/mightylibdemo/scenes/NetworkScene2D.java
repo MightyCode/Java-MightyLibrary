@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayDeque;
@@ -35,8 +36,14 @@ public class NetworkScene2D extends Scene {
     private Text help;
     private Text logText;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("C sends a message from the client",
+                        "V sends a message from the server");
+
         DemoCamera.free(this);
         setClearColor(0.1f, 0.13f, 0.17f);
         Camera2D hud = screenCamera2D();
@@ -143,6 +150,7 @@ public class NetworkScene2D extends Scene {
         help.display();
         logText.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 

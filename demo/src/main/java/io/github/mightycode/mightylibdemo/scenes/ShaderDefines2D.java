@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
@@ -31,8 +32,13 @@ public class ShaderDefines2D extends Scene {
     // DEMO_INVERT set by this scene (key D): removed when it is left
     private boolean setHere;
 
+    private DemoHelp demoHelp;
+
     @Override
     public void launch(String[] args) {
+        demoHelp = DemoHelp.of(this)
+                .keys("D sets or removes a global define that inverts the colors");
+
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f);
         Vector2f size = new Vector2f(context().getWindow().getInfo().getVirtualSizeRef());
@@ -103,6 +109,7 @@ public class ShaderDefines2D extends Scene {
         tinted.display();
         help.display();
 
+        demoHelp.display();
         setAndDisplayRealScene();
     }
 
