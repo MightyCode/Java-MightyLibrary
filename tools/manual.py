@@ -42,6 +42,7 @@ import sys
 import textwrap
 import threading
 import time
+import unicodedata
 import urllib.parse
 from xml.etree import ElementTree
 
@@ -151,7 +152,7 @@ NAV = (
     Section("guides/index.md", pages=("guides/pixel-perfect-display.md", "guides/arcade-physics.md",
                                       "guides/follow-camera.md", "guides/tiled-maps.md",
                                       "guides/entities.md", "guides/entity-scripts.md",
-                                      "guides/animations.md", "guides/game-time.md",
+                                      "guides/combat.md", "guides/animations.md", "guides/game-time.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
                                       "guides/discord-presence.md", "guides/gamepads.md")),
     "extending/index.md",
@@ -296,6 +297,79 @@ def translation_notices(manual_dir):
         url = _page_url(page.path)
         href = "../" * (url.count("/") + 1) + REFERENCE_LANGUAGE + "/" + url
         return _insert_notice(text, "warning", STALE_NOTICES[page.lang].format(href=href))
+
+    return transform
+
+
+_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+# A Markdown link to a page of the manual with an anchor: ](guides/page.md#anchor)
+_PAGE_ANCHOR_LINK = re.compile(r"\]\(([^()\s#:]+\.md)#([^()\s]+)\)")
+
+
+def heading_slug(title):
+    """The anchor MkDocs gives a title (slugify of the toc extension of Python-Markdown, without its markup)."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", title)
+    text = re.sub(r"[`*_]", "", text)
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+    text = re.sub(r"[^\w\s-]", "", text).strip().lower()
+    return re.sub(r"[-\s]+", "-", text)
+
+
+def page_headings(text):
+    """[(level, anchor)] of the titles of a page outside its blocks of code, an anchor met again suffixed _1, _2...
+    as MkDocs does."""
+    lines = text.split("\n")
+    headings = []
+    seen = set()
+    for i, line in outside_code(lines[_front_matter_end(lines):]):
+        match = _HEADING.match(line)
+        if not match:
+            continue
+        slug = base = heading_slug(match.group(2))
+        count = 0
+        while slug in seen:
+            count += 1
+            slug = "%s_%d" % (base, count)
+        seen.add(slug)
+        headings.append((len(match.group(1)), slug))
+    return headings
+
+
+def fallback_anchors(manual_dir):
+    """The transform of the links with an anchor of an untranslated page (the page of the reference language shown in
+    another language) to a page translated in that language, whose titles, so anchors, are translated: the anchor of
+    the title at the same place in the translation when both pages have the same titles (levels), else none (the link
+    opens the page)."""
+
+    def headings(lang, rel):
+        path = os.path.join(manual_dir, lang, *rel.split("/"))
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8") as f:
+            return page_headings(f.read())
+
+    def transform(text, page):
+        if not page.fallback:
+            return text
+
+        def replace(match):
+            target, anchor = match.group(1), match.group(2)
+            rel = posixpath.normpath(posixpath.join(posixpath.dirname(page.path), target))
+            translated = headings(page.lang, rel)
+            reference = headings(REFERENCE_LANGUAGE, rel)
+            if translated is None or reference is None:
+                return match.group(0)
+            anchors = [slug for _, slug in reference]
+            if anchor not in anchors or anchor in (slug for _, slug in translated):
+                return match.group(0)
+            if [level for level, _ in reference] == [level for level, _ in translated]:
+                return "](%s#%s)" % (target, translated[anchors.index(anchor)][1])
+            return "](%s)" % target
+
+        lines = text.split("\n")
+        for i, line in outside_code(lines):
+            lines[i] = _PAGE_ANCHOR_LINK.sub(replace, line)
+        return "\n".join(lines)
 
     return transform
 
@@ -672,9 +746,10 @@ TRANSFORMS = [fallback_notice]
 
 def page_transforms(links=None):
     """The transforms of the build: the examples included first (their blocks of code are not read by the next
-    ones), the links to the API (an ApiLinks), the fingerprints of the translations, then TRANSFORMS."""
+    ones), the links to the API (an ApiLinks), the fingerprints of the translations, the anchors of the untranslated
+    pages, then TRANSFORMS."""
     return [include_examples(EXAMPLE_ROOTS, MANUAL_DIR)] + ([links] if links is not None else []) \
-        + [translation_notices(MANUAL_DIR)] + TRANSFORMS
+        + [translation_notices(MANUAL_DIR), fallback_anchors(MANUAL_DIR)] + TRANSFORMS
 
 
 def apply_transforms(text, page, transforms=None):

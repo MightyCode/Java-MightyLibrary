@@ -4,7 +4,7 @@ Le manuel (`manual/`) est le site de l'utilisateur du jar : comment se servir du
 
 ## Langues
 - **Anglais d'abord** : `manual/en/` est la référence, écrite au fil de l'eau (une page par système à la fin de son gros point).
-- **Français ensuite, en lot** : `manual/fr/` traduit `manual/en/`, avant chaque version publiée (`python tools/manual.py translations` : aucune page en retard ni manquante). Même arborescence, mêmes noms de fichiers. Une page peut manquer : le site français montre alors la page anglaise, avec un bandeau.
+- **Français ensuite, en lot** : `manual/fr/` traduit `manual/en/`, avant chaque version publiée (`python tools/manual.py translations` : aucune page en retard ni manquante). Même arborescence, mêmes noms de fichiers. Une page peut manquer : le site français montre alors la page anglaise, avec un bandeau. Ses liens à ancre vers une page traduite prennent l'ancre du titre à la même place dans la traduction (mêmes titres, mêmes niveaux), sinon aucune ancre (`fallback_anchors` de `tools/manual.py`).
 - Une page n'existe jamais en français seulement (test `RealManualTest`).
 - **Empreinte** : toute page traduite porte dans son en-tête YAML `translation_of:`, l'empreinte de la page anglaise qu'elle traduit, écrite par `python tools/manual.py stamp manual/fr/<page>` une fois la traduction faite ou relue (jamais à la main, jamais sans relecture). Sans empreinte, la construction échoue ; quand la page anglaise change, la traduction reste affichée avec un bandeau qui renvoie vers l'anglais, jusqu'à sa mise à jour et un nouveau `stamp`.
 

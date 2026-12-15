@@ -131,6 +131,51 @@ class FallbackNoticeTest(unittest.TestCase):
         self.assertEqual("# Title\n", self.notice("# Title\n", lang="en"))
 
 
+class FallbackAnchorsTest(TempDirTest):
+    def anchors(self, text, fallback=True, path="guides/combat.md"):
+        transform = manual.fallback_anchors(self.manual_dir)
+        return transform(text, manual.Page("fr", path, fallback))
+
+    def test_slugs_of_the_titles_as_mkdocs_makes_them(self):
+        self.assertEqual("points-and-boxes-in-the-world", manual.heading_slug("Points and boxes in the world"))
+        self.assertEqual("points-et-boites-dans-le-monde", manual.heading_slug("Points et boîtes dans le monde"))
+        self.assertEqual("the-hitbox-class", manual.heading_slug("The `Hitbox` [class](x.md)"))
+        self.assertEqual([(1, "page"), (2, "same"), (2, "same_1")],
+                         manual.page_headings("# Page\n```\n# not a title\n```\n## Same\n## Same\n"))
+
+    def test_the_anchor_of_the_title_at_the_same_place_in_the_translation(self):
+        self.source("en", "guides/animations.md", "# Animations\n## Play\n## Points and boxes\n")
+        self.source("fr", "guides/animations.md", "# Animations\n## Jouer\n## Points et boîtes\n")
+        self.assertEqual("See [boxes](animations.md#points-et-boites) here.",
+                         self.anchors("See [boxes](animations.md#points-and-boxes) here."))
+
+    def test_no_anchor_when_the_titles_of_the_translation_differ(self):
+        self.source("en", "guides/scripts.md", "# Scripts\n## Bodies\n## Boxes\n")
+        self.source("fr", "guides/scripts.md", "# Scripts\n## Corps\n")
+        self.assertEqual("[boxes](scripts.md)", self.anchors("[boxes](scripts.md#boxes)"))
+
+    def test_links_left_as_they_are(self):
+        self.source("en", "guides/animations.md", "# Animations\n## Play\n")
+        self.source("fr", "guides/animations.md", "# Animations\n## Jouer\n")
+        self.source("en", "guides/entities.md", "# Entities\n## Tick\n")
+        cases = [
+            "[a](entities.md#tick)",  # target untranslated: its English anchors are there
+            "[a](animations.md#unknown)",  # an anchor the English page lacks: MkDocs reports it
+            "[a](#play)",  # an anchor of the page itself
+            "```\n[a](animations.md#play)\n```",  # code
+        ]
+        for text in cases:
+            self.assertEqual(text, self.anchors(text), text)
+        self.assertEqual("[a](animations.md#play)", self.anchors("[a](animations.md#play)", fallback=False),
+                         "a translated page")
+
+    def test_a_target_relative_to_the_page(self):
+        self.source("en", "guides/animations.md", "# Animations\n## Play\n")
+        self.source("fr", "guides/animations.md", "# Animations\n## Jouer\n")
+        self.assertEqual("[a](../guides/animations.md#jouer)",
+                         self.anchors("[a](../guides/animations.md#play)", path="concepts/index.md"))
+
+
 class IncludeExamplesTest(TempDirTest):
     SCENE = ("package demo;\n"
              "\n"
