@@ -95,7 +95,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, REMOVALS_AND_RENAMES,
                 // Removed
-                "WorldUnits2D", "TileMapReferences2D", "ColorSpaceSplit2D", "DocumentationScene",
+                "TileMapReferences2D", "ColorSpaceSplit2D", "DocumentationScene",
                 // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
                 "MenuScene", "SaveSlotsScene2D", "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
         pending(pending, DEV_TOOLS,

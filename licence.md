@@ -98,7 +98,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
 | `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
-| `textures/world/worldUnitsLow.png`, `textures/world/worldUnitsHigh.png` ; `manual/examples/src/main/resources/assets/units/*` (exemple des unités du monde) ; `mightylib-test/src/test/resources/world-units/*` | images générées par programme pour le projet (un même emblème dessiné à deux résolutions) | aucune |
+| `manual/examples/src/main/resources/assets/units/*` (exemple des unités du monde) ; `mightylib-test/src/test/resources/world-units/*` | images générées par programme pour le projet (un même emblème dessiné à deux résolutions) | aucune |
 | `assets/demo/svg/*` (source de la démo : pièce, cœur, bouton, engrenage, contour) | écrits à la main pour le projet | aucune |
 | `textures/world/knight.png`, `animations/knight.aseprite.json` (chevalier de `AnimationEvents2D` et de `LuaPlatformer2D`) ; `manual/examples/src/main/resources/assets/knight/*` (exemple du guide des animations) ; fichiers Aseprite des tests (`mightylib/src/test/resources/aseprite/*`) | images générées par programme pour le projet (`tools/generate_knight.py`), fichiers JSON écrits pour le projet au format de l'export d'Aseprite (aucun fichier d'Aseprite inclus) | aucune |
 | `manual/examples/src/main/resources/assets/torch/*` (torche du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers écrits pour le projet | aucune |
