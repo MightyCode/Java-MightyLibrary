@@ -35,8 +35,8 @@ public final class CommandOwner {
     }
 
     /**
-     * A script file ({@code scripts/demo/lever.lua}): its commands are registered at any time and removed at each
-     * new version of the file and when it is unloaded.
+     * A script file ({@code scripts/demo/platformer/lever.lua}): its commands are registered at any time and removed
+     * at each new version of the file and when it is unloaded.
      */
     public static CommandOwner Script(String file) {
         if (file == null || file.isEmpty())

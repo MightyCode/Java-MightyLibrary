@@ -39,7 +39,6 @@ import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.MenuScene;
 import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
-import io.github.mightycode.mightylibdemo.scenes.luaapi.LuaApiScripting;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
 
@@ -114,8 +113,6 @@ public class DemoPlugin implements IPlugin {
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
         // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the category enemy
         PlatformerScripting.Register(registry);
-        // What the scripts of LuaApi2D see of the demo: a component, a method of its actor
-        LuaApiScripting.Register(registry.scripting());
         // The things of Combat2D the player strikes and the enemy does not (lever, dummy)
         registry.physics().category(CombatLevel.PROP);
         registerLifecycle(registry);

@@ -81,7 +81,8 @@ public final class ScriptTweaks {
         }
     }
 
-    /** The name of the group of a script file: {@code scripts/demo/lever.lua} gives {@code script.demo.lever}. */
+    /** The name of the group of a script file: {@code scripts/demo/platformer/lever.lua} gives
+     * {@code script.demo.platformer.lever}. */
     public static String GroupName(String file) {
         String name = file;
         if (name.startsWith("scripts/"))
