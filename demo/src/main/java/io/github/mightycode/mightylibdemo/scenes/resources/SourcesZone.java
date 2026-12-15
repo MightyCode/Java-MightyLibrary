@@ -1,14 +1,8 @@
-package io.github.mightycode.mightylibdemo.scenes;
+package io.github.mightycode.mightylibdemo.scenes.resources;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.resources.source.IResourceSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
-import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.main.ActionId;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -20,37 +14,40 @@ import java.util.Optional;
  * demo/src/main/resources/assets/demo), above the folder of the game, as a mod would be. From left to right: a texture
  * of the game folder replaced by the demo (same path textures/sources/replaced.png: green stripes, the red ones of the
  * game folder are hidden), a texture only in the demo (blue stripes), added to textures.json by the textures.json of
- * the demo (merged by entry). The batch of the scene is in the demo source too. Below: the sources that have each file,
- * the highest serving it. Check: "resources sources textures/sources/replaced.png".
+ * the demo (merged by entry). The batch of the zone (resourceSources) is in the demo source too. Below: the sources
+ * that have each file, the highest serving it.
  */
-public class ResourceSourcesScene2D extends Scene {
-    private static final int SIZE = 256;
+public final class SourcesZone {
+    private static final float SIZE = 256;
     private static final String[] FILES = {
             "textures/sources/replaced.png", "textures/sources/onlyDemo.png", "textures/textures.json",
             "batchs/resourceSources.batch"
     };
 
+    private final ZoneArea area;
     private final List<RectangleRenderer> squares = new ArrayList<>();
-    private final List<Text> texts = new ArrayList<>();
 
-    @Override
-    protected String[] getInvolvedBatch() {
-        return new String[]{ "resourceSources" };
+    // rect = {left, top, width, height} in units of the world
+    public SourcesZone(float[] rect) {
+        area = new ZoneArea(rect);
     }
 
-    @Override
-    public void launch(String[] args) {
-        DemoCamera.free(this);
-        setClearColor(0.2f, 0.2f, 0.25f);
+    /** The batch the textures of the zone are in, loaded with the scene. */
+    public static String batch() {
+        return "resourceSources";
+    }
 
+    // The textures of the batch are loaded: the sources of the scene's resources
+    public void launch(ResourceSources sources) {
+        area.launch();
+        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 26).setText("Sources of the resources");
         square("sourcesReplaced", 0, "Replaced by the demo: green");
         square("sourcesOnlyDemo", 1, "Only in the demo: blue");
 
-        ResourceSources sources = resources().sources();
-        float y = 80 + SIZE + 80;
+        float y = 70 + SIZE + 60;
         for (String file : FILES) {
-            text(40, y, 20, file + " : " + layers(sources, file));
-            y += 32;
+            area.text(ZoneArea.MARGIN, y, 18).setText(file + " : " + layers(sources, file));
+            y += 30;
         }
     }
 
@@ -66,55 +63,26 @@ public class ResourceSourcesScene2D extends Scene {
     }
 
     private void square(String texture, int index, String label) {
+        float x = ZoneArea.MARGIN + index * (SIZE + 40);
         RectangleRenderer renderer = new RectangleRenderer("texture2D");
         renderer.setMainTextureChannel(texture);
         renderer.setSizePix(SIZE, SIZE);
-        renderer.setPosition(new Vector2f(index * (SIZE + 50) + 40, 80));
+        renderer.setPosition(new Vector2f(area.x + x, area.y + 70));
         squares.add(renderer);
 
-        text(index * (SIZE + 50) + 40, 80 + SIZE + 20, 24, label);
+        area.text(x, 70 + SIZE + 12, 20).setText(label);
     }
 
-    private void text(float x, float y, float size, String content) {
-        Text text = new Text();
-        text.setFontSize(size)
-                .setReference(EDirection.LeftUp)
-                .setColor(new Color4f(1, 1, 1, 1))
-                .setPosition(new Vector2f(x, y))
-                .setText(content);
-        texts.add(text);
-    }
-
-    @Override
-    public void update() {
-        super.update();
-
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            DemoScenes.OpenMenu(sceneManager());
-    }
-
-    @Override
     public void display() {
-        setVirtualScene();
-        clear();
-
+        area.display();
         for (RectangleRenderer square : squares)
             square.display();
-        for (Text text : texts)
-            text.display();
-
-        setAndDisplayRealScene();
     }
 
-    @Override
     public void unload() {
-        super.unload();
-
+        area.unload();
         for (RectangleRenderer square : squares)
             square.unload();
         squares.clear();
-        for (Text text : texts)
-            text.unload();
-        texts.clear();
     }
 }

@@ -91,9 +91,7 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, RESOURCES_AND_LOADING,
-                // Resources2D
-                "FallbackScene", "LayeredTexture2D", "ResourceSourcesScene2D",
-                // Loading2D
+                // Resources2D, zones loading and preload
                 "GLLoading", "PreloadScene");
         pending(pending, WINDOWS_SERVICES_GRAPHS,
                 // Windows2D

@@ -94,9 +94,12 @@ final class SmokeCases {
     }
 
     static final List<Case> ALL = Collections.unmodifiableList(List.of(
-            scene(FallbackScene.class, "Its resources fail on purpose to show their fallbacks").lenient(),
-            scene(LayeredTexture2D.class, "Shows the fallback of an unknown layered picture and of an unknown texture")
-                    .lenient(),
+            scene(Resources2D.class, "B creates the resources of the fallbacks zone, which fail on purpose; B "
+                    + "removes them, B creates them again, then they leave with the scene")
+                    .variant("fallbacks").lenient()
+                    .afterSteps(runner -> runner.key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded().frames(5)
+                            .key(GLFW.GLFW_KEY_B, 1).frames(3).key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded()
+                            .frames(5)),
             scene(MultiWindowScene.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
                     + " modal dialog (M), closed with the scene (windows and contexts are in the leak check)")
                     .afterSteps(runner -> {
