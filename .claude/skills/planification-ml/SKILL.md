@@ -30,7 +30,7 @@ Le plan **se lit seul** : une discussion neuve, sans cet historique, doit pouvoi
 3. **Contexte : ce qui existe**, avec les classes et fichiers concernés (chemins), le défaut précis, les sources et modèles à réutiliser, les tests existants.
 4. **Décisions** : une ligne par décision, avec son pourquoi quand il n'est pas évident.
 5. **Étapes** numérotées, une par commit : fichiers touchés, comportement attendu, tests JUnit à écrire (logique sans GL), vérification en jeu. Dire si une étape peut être fusionnée seule.
-6. **Démo** : scène de démo ou exemple à ajouter (nouvelle scène inscrite dans `MenuScene` plutôt qu'une existante modifiée).
+6. **Démo** : la scène du groupe de fonctionnalités à compléter (une par groupe, `docs/decisions.md`), une nouvelle scène (inscrite dans `DemoScenes`) seulement pour un groupe nouveau, trop gros ou trop différent ; exemple du manuel à ajouter.
 7. **Documents à mettre à jour à la fin** : le fichier du système dans `architecture/` (nouvel état, au présent ; un nouveau système = un nouveau fichier et sa ligne dans `architecture/index.md`), `debug-tools.md`, `decisions.md`, `limites.md` (ce que le point laisse : limites, suites conditionnelles ; lignes prises par le point retirées), `later.md` (seulement un gros point nouveau ou modifié), `futur-discussion.md`, `docs/tests.md` (tests couverts), `CLAUDE.md` (nouvelle règle), `current.md`. Et : « supprimer ce plan ».
 8. **Hors périmètre** : ce qui est volontairement laissé à plus tard, avec l'endroit où c'est noté.
 9. **Questions restantes** à trancher au début de l'implémentation (idéalement une ou zéro).

@@ -1,8 +1,11 @@
-package io.github.mightycode.mightylibdemo.scenes.luaapi;
+package io.github.mightycode.mightylibdemo.scenes.platformer;
 
 import io.github.mightycode.mightylib.entities.EntityComponent;
 
-/** A number kept by an entity, seen by the scripts as self.counter (LuaApi2D: the entities in the zone). */
+/**
+ * A number kept by an entity, seen by the scripts as self.counter and declared by them (components.counter):
+ * LuaPlatformer2D, the entities in the zone.
+ */
 public final class CounterComponent extends EntityComponent {
     private long value;
 

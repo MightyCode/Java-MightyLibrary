@@ -110,6 +110,17 @@ class HeadlessTestEngineTest {
         }
     }
 
+    // A headless engine has no camera: a shake, only seen, does nothing (the scripts of a game run on in its tests)
+    @Test
+    void aShakeOfTheCameraDoesNothingWithoutWindow(@TempDir Path game) {
+        try (TestEngine engine = MightyTest.headless(config(game).setMaxCommandAccess(ECommandLevel.DEV)
+                .setCommandAccess(ECommandLevel.DEV)).start()) {
+            CommandResult shake = engine.execute("lua eval camera.shake(0.3, 2)");
+            assertTrue(shake.isSuccess(), shake.toString());
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
     // A headless engine has no scenes: exit --all leaves it to its owner (here the test) and says so
     @Test
     void exitAllLeavesAHeadlessEngineToItsOwner(@TempDir Path game) {

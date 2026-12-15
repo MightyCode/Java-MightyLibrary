@@ -215,6 +215,10 @@ public final class EngineScriptModules {
         float amplitudeX = (float) call.number(1);
         float amplitudeY = (float) call.number(2, amplitudeX);
         IView view = view();
+        // An engine without window has no camera: a shake is only seen, so it does nothing there (a test of the
+        // scripts of a game runs on)
+        if (view instanceof Engine && MainAccess.engine().isHeadless((Engine) view))
+            return;
         Camera2D camera = camera(view);
         FollowCamera2DComponent follow = CameraFollowers.find(camera);
         if (follow != null) {

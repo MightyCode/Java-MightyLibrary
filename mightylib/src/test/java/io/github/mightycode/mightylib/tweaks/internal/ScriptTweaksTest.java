@@ -300,8 +300,10 @@ class ScriptTweaksTest {
 
     @Test
     void theNameOfTheGroupOfAFile() {
-        assertEquals("script.demo.lever", ScriptTweaks.GroupName("scripts/demo/lever.lua"));
-        assertEquals("script.demo.brokenlever", ScriptTweaks.GroupName("scripts/demo/brokenLever.lua"));
+        assertEquals("script.demo.platformer.lever",
+                ScriptTweaks.GroupName("scripts/demo/platformer/lever.lua"));
+        assertEquals("script.demo.platformer.brokenlever",
+                ScriptTweaks.GroupName("scripts/demo/platformer/brokenLever.lua"));
         assertEquals("script.a_b", ScriptTweaks.GroupName("scripts/a b.lua"));
     }
 }

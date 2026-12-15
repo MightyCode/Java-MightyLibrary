@@ -15,6 +15,7 @@ import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
 import io.github.mightycode.mightylib.scripting.ScriptSignature;
 import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
 import io.github.mightycode.mightylib.scripting.internal.ScriptTestAccess;
@@ -459,6 +460,31 @@ class ScriptComponentTest {
         assertTrue(undeclared.getMessage().contains("declared: init, update, draw, onSignal, onAnimationEvent, "
                 + "onAnimationEnd, onHit, onHitLanded, onRemoved, onReload, onPoke, onTap"), undeclared.getMessage());
         assertNotNull(script.function("onPokd"), "any function of the script by function(name)");
+    }
+
+    // A script calls the callback of another entity as a function of its table (a player and onInteract); a
+    // callback declared but not defined by the other script reads as nil
+    @Test
+    void aScriptCallsTheCallbackOfAnotherEntity() {
+        Entity poke = new Entity("poke");
+        poke.add(new ScriptComponent("test/poke"));
+        world.add(poke);
+        Entity presser = new Entity("presser");
+        presser.add(new ScriptComponent("test/presser"));
+        world.add(presser);
+
+        ScriptComponent script = presser.component(ScriptComponent.class);
+        IScriptRef target = script.tableOf(poke);
+        assertNotNull(target);
+        try {
+            IScriptCall call = script.function("press").call().arg(script.self()).arg(target);
+            assertTrue(call.invoke(3), messages(ELogLevel.ERROR).toString());
+            assertEquals(10.0, call.number(0));
+            assertTrue(call.bool(1), "onTap declared, not defined: nil");
+            assertTrue(call.bool(2));
+        } finally {
+            target.release();
+        }
     }
 
     @Test

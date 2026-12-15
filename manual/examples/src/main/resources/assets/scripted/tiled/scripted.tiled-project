@@ -19,7 +19,12 @@
      "value": "toggle"
     },
     {
-     "name": "target",
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "Door",
      "type": "object",
      "value": 0
     }
@@ -37,6 +42,31 @@
      "name": "LuaScript",
      "type": "string",
      "value": "door"
+    },
+    {
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "Topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "ScriptedPlayer",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "player"
     }
    ]
   }

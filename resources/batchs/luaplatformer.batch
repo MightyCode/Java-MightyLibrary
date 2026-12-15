@@ -10,7 +10,14 @@
         {
             "type": "TileMap",
             "files": [
-                "luaEntitiesRoom"
+                "luaPlatformerRoom"
+            ],
+            "regex": []
+        },
+        {
+            "type": "SoundData",
+            "files": [
+                "chime"
             ],
             "regex": []
         }

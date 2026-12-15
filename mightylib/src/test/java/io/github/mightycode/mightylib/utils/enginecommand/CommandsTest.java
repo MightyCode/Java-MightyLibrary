@@ -394,19 +394,20 @@ class CommandsTest {
         Commands commands = newCommands();
         commands.freezePluginCommands();
 
-        commands.register(new EchoCommand("scriptcommand"), CommandOwner.Script("scripts/demo/lever.lua"));
-        assertEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Script("scripts/demo/lever.lua"));
-        assertEquals(CommandOwner.Script("scripts/demo/lever.lua").hashCode(),
-                CommandOwner.Script("scripts/demo/lever.lua").hashCode());
-        assertNotEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Script("scripts/demo/door.lua"));
-        assertNotEquals(CommandOwner.Script("scripts/demo/lever.lua"), CommandOwner.Plugin("demo"));
-        assertEquals("scripts/demo/lever.lua", CommandOwner.Script("scripts/demo/lever.lua").script());
+        String lever = "scripts/demo/platformer/lever.lua";
+        String door = "scripts/demo/platformer/door.lua";
+        commands.register(new EchoCommand("scriptcommand"), CommandOwner.Script(lever));
+        assertEquals(CommandOwner.Script(lever), CommandOwner.Script(lever));
+        assertEquals(CommandOwner.Script(lever).hashCode(), CommandOwner.Script(lever).hashCode());
+        assertNotEquals(CommandOwner.Script(lever), CommandOwner.Script(door));
+        assertNotEquals(CommandOwner.Script(lever), CommandOwner.Plugin("demo"));
+        assertEquals(lever, CommandOwner.Script(lever).script());
         assertNull(CommandOwner.ENGINE.script());
         assertThrows(IllegalArgumentException.class, () -> CommandOwner.Script(""));
 
-        commands.removeOwnedBy(CommandOwner.Script("scripts/demo/door.lua"));
+        commands.removeOwnedBy(CommandOwner.Script(door));
         assertNotNull(commands.findCommand("scriptcommand"));
-        commands.removeOwnedBy(CommandOwner.Script("scripts/demo/lever.lua"));
+        commands.removeOwnedBy(CommandOwner.Script(lever));
         assertNull(commands.findCommand("scriptcommand"));
     }
 
