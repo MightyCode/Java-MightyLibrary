@@ -16,9 +16,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The tour of Combat2D replayed without GL (no dummy: its animation needs GL): the lever struck opens the door, the
-// enemy struck is knocked back and invincible, its contact hurts the player spaced by its invincibility, the same
-// tour gives the same steps
+// The tour of Combat2D replayed without GL: the lever struck opens the door, the enemy struck is knocked back and
+// invincible, its contact hurts the player spaced by its invincibility, the dummy hits the player with the box of its
+// frames (its animation without renderer), the same tour gives the same steps
 @MightyEngineTest(config = DemoTestConfig.class)
 class CombatLevelTest {
     private CombatLevel level;
@@ -27,7 +27,7 @@ class CombatLevelTest {
     void loadTheScripts(TestEngine engine) {
         engine.run(() -> engine.resources().loadBatch(CombatLevel.BATCH));
         engine.loadUntilDone();
-        level = engine.supply(() -> new CombatLevel(false, (entity, kind) -> { }));
+        level = engine.supply(() -> new CombatLevel((entity, kind) -> { }));
     }
 
     @AfterEach
@@ -61,7 +61,7 @@ class CombatLevelTest {
 
     private void assertScriptsRun(TestEngine engine) {
         engine.run(() -> {
-            for (Entity entity : new Entity[]{level.enemy(), level.lever()}) {
+            for (Entity entity : new Entity[]{level.enemy(), level.lever(), level.dummy()}) {
                 ScriptComponent script = entity.component(ScriptComponent.class);
                 assertFalse(script.isDisabled(), entity + ": " + script.failure());
             }
@@ -119,10 +119,21 @@ class CombatLevelTest {
     }
 
     @Test
+    void theDummyHitsThePlayerWithTheBoxOfItsFrames(TestEngine engine) {
+        runThrough(engine, "left");
+        int before = engine.supply(() -> level.player().hitsTaken());
+        runThrough(engine, "dummy");
+        assertScriptsRun(engine);
+        String state = state(engine);
+        assertTrue(engine.supply(() -> level.player().hitsTaken()) > before, "the jab of the dummy: " + state);
+        assertEquals("dummy", engine.supply(() -> level.player().lastAttacker()), state);
+    }
+
+    @Test
     void theSameTourGivesTheSameSteps(TestEngine engine) {
         List<String> first = trace(engine);
         engine.run(() -> level.close());
-        level = engine.supply(() -> new CombatLevel(false, (entity, kind) -> { }));
+        level = engine.supply(() -> new CombatLevel((entity, kind) -> { }));
         assertEquals(first, trace(engine));
     }
 

@@ -183,6 +183,11 @@ public final class Animation {
         return resources.usable(TextureData.class, texture);
     }
 
+    /** Image pixels per world unit of the texture of the set (TextureData.getPixelsPerUnit), 0 when it declares none. */
+    public float texturePixelsPerUnit() {
+        return texture().getPixelsPerUnit();
+    }
+
 
     /** Told of the events and the end of the clips played (null: nobody). */
     public void setListener(IAnimationListener listener){

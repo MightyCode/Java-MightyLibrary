@@ -151,8 +151,9 @@ public final class AnimGenCom extends BaseCommand {
                     .put("finished", animation.isAnimationFinished())
                     .put("timeScale", animation.getTimeScale())
                     .put("speed", component.animator().getCurrentAnimationSpeed())
-                    .put("flipH", component.renderer().isHorizontalFlip())
-                    .put("flipV", component.renderer().isVerticalFlip());
+                    .put("flipH", component.isFlipX())
+                    // No vertical flip without renderer
+                    .put("flipV", component.renderer() != null && component.renderer().isVerticalFlip());
             message.append("\n").append(component.animator().getCurrentName()).append(": clip ").append(clip.name())
                     .append(", frame ").append(animation.getCurrentFrame() + 1).append("/").append(clip.frameCount())
                     .append(", progress ").append(Math.round(animation.progress() * 100)).append(" %")

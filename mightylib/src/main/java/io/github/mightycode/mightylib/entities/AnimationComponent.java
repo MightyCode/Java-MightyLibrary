@@ -2,12 +2,15 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.animation.IAnimationListener;
+import io.github.mightycode.mightylib.resources.animation.internal.FramePlacement;
 import org.joml.Vector2f;
 import org.joml.Vector4f;
+import org.joml.Vector4i;
 
 import java.util.Objects;
 
@@ -21,10 +24,17 @@ import java.util.Objects;
  * {@link #setSignalEvents}. The end of a clip can remove the entity ({@link #setRemoveEntityWhenFinished}). A state
  * machine chooses its clip if given ({@link #setStateMachine}). The points and boxes of the frames are read in units of
  * the world ({@link #point}, {@link #box}). The component owns the renderer: it unloads it when the entity leaves its
- * world, unless told otherwise. Main thread.
+ * world, unless told otherwise. Without renderer ({@link #AnimationComponent(Animator)}: an engine without window, a
+ * server), everything but the drawing works the same: frames, events, ends, points, boxes and mirror. Main thread.
  */
 public final class AnimationComponent extends EntityComponent {
+    // Null without drawing
     private final Animation2DRenderer renderer;
+    // The animator played without renderer (null with one: the renderer's)
+    private final Animator ownAnimator;
+    // Without renderer: the frames mirrored left to right (with one: its horizontal flip)
+    private boolean flipX;
+    private final Vector4i frameBox = new Vector4i();
     private final Vector2f place = new Vector2f();
     private float placedX = Float.NaN;
     private float placedY = Float.NaN;
@@ -42,16 +52,39 @@ public final class AnimationComponent extends EntityComponent {
     /** @param renderer the renderer of the animation, {@code init(animator)} called by the game */
     public AnimationComponent(Animation2DRenderer renderer) {
         this.renderer = Objects.requireNonNull(renderer, "renderer");
+        ownAnimator = null;
     }
 
-    /** The renderer drawn. */
+    /**
+     * Plays the animator without drawing it (no GL needed: an engine without window); the points and boxes are read at
+     * the pixels per unit of the texture of the set, else of the project (EngineConfig.setPixelsPerUnit), scale 1.
+     */
+    public AnimationComponent(Animator animator) {
+        renderer = null;
+        ownAnimator = Objects.requireNonNull(animator, "animator");
+    }
+
+    /** The renderer drawn; null for a component without drawing ({@link #AnimationComponent(Animator)}). */
     public Animation2DRenderer renderer() {
         return renderer;
     }
 
-    /** The animator of the renderer: the animation played, its speed. */
+    /** The animator played (the renderer's when there is one; null until the game inits it): the clip, its speed. */
     public Animator animator() {
-        return renderer.getAnimator();
+        return renderer != null ? renderer.getAnimator() : ownAnimator;
+    }
+
+    /** Mirrors the frames left to right, or back: the drawing (the renderer's horizontal flip), the points and boxes. */
+    public AnimationComponent setFlipX(boolean flipX) {
+        this.flipX = flipX;
+        if (renderer != null)
+            renderer.setHorizontalFlip(flipX);
+        return this;
+    }
+
+    /** The frames are mirrored left to right (with a renderer: its horizontal flip). */
+    public boolean isFlipX() {
+        return renderer != null ? renderer.isHorizontalFlip() : flipX;
     }
 
     /** Draws the animation at the top left corner of the entity plus this offset, units (0, 0 by default). */
@@ -100,7 +133,7 @@ public final class AnimationComponent extends EntityComponent {
      * @param frame the index of the frame in the clip, -1 for its last one
      */
     public void show(String clip, int frame) {
-        renderer.getAnimator().show(clip, frame);
+        animator().show(clip, frame);
     }
 
     /**
@@ -123,14 +156,19 @@ public final class AnimationComponent extends EntityComponent {
      * @return false (out unchanged) when the frame has not that point
      */
     public boolean point(String name, Vector2f out) {
-        placeRenderer();
-        return renderer.point(name, out);
+        return point(animator().getCurrentAnimation().clipPlayed().pointIndex(name), out);
     }
 
     /** {@link #point(String, Vector2f)} by the index of the point in the clip played. */
     public boolean point(int index, Vector2f out) {
-        placeRenderer();
-        return renderer.point(index, out);
+        if (renderer != null) {
+            placeRenderer();
+            return renderer.point(index, out);
+        }
+        Entity entity = entity();
+        Animation animation = animator().getCurrentAnimation();
+        return FramePlacement.PointOf(animation.currentFrameData(), index, entity.x() + offsetX, entity.y() + offsetY,
+                1f, 1f, unit(animation), flipX, false, out);
     }
 
     /**
@@ -139,19 +177,34 @@ public final class AnimationComponent extends EntityComponent {
      * @return false (out unchanged) when the frame has not that box
      */
     public boolean box(String name, Vector4f out) {
-        placeRenderer();
-        return renderer.box(name, out);
+        return box(animator().getCurrentAnimation().clipPlayed().boxIndex(name), out);
     }
 
     /** {@link #box(String, Vector4f)} by the index of the box in the clip played. */
     public boolean box(int index, Vector4f out) {
-        placeRenderer();
-        return renderer.box(index, out);
+        if (renderer != null) {
+            placeRenderer();
+            return renderer.box(index, out);
+        }
+        Entity entity = entity();
+        Animation animation = animator().getCurrentAnimation();
+        return FramePlacement.BoxOf(animation.currentFrameData(), index, entity.x() + offsetX, entity.y() + offsetY,
+                1f, 1f, unit(animation), flipX, false, frameBox, out);
+    }
+
+    // Units of the world per pixel of the frames without renderer: by the pixels per unit of the texture of the set,
+    // else of the project (the renderer reads its camera, which the engine gives those of the project)
+    private static float unit(Animation animation) {
+        float pixelsPerUnit = animation.texturePixelsPerUnit();
+        if (pixelsPerUnit > 0f)
+            return 1f / pixelsPerUnit;
+        Engine engine = Engine.currentOrNull();
+        return engine != null ? 1f / engine.config().getPixelsPerUnit() : 1f;
     }
 
     @Override
     protected void update(float seconds) {
-        Animator animator = renderer.getAnimator();
+        Animator animator = animator();
         if (animator != null && animator.getListener() != relay) {
             // The animator was given (or its listener set) by the game since: the relay goes first
             gameListener = animator.getListener();
@@ -159,17 +212,28 @@ public final class AnimationComponent extends EntityComponent {
         }
         if (stateMachine != null)
             stateMachine.update();
-        renderer.update(seconds);
+        if (renderer != null) {
+            renderer.update(seconds);
+        } else {
+            ownAnimator.update(seconds);
+            ownAnimator.lateUpdate();
+        }
     }
 
-    // The points and boxes of the current frame, at the place of the entity (EntityWorld.debugDraw)
+    // The points and boxes of the current frame, at the place of the entity (EntityWorld.debugDraw); nothing without
+    // renderer
     void debugDraw(DebugDraw2D draw) {
+        if (renderer == null)
+            return;
         placeRenderer();
         renderer.debugDraw(draw);
     }
 
+    // Nothing without renderer
     @Override
     protected void draw() {
+        if (renderer == null)
+            return;
         placeRenderer();
         SpriteComponent.OrderRenderer(renderer, entity());
         renderer.display();
@@ -189,10 +253,10 @@ public final class AnimationComponent extends EntityComponent {
 
     @Override
     protected void onRemoved() {
-        Animator animator = renderer.getAnimator();
+        Animator animator = animator();
         if (animator != null && animator.getListener() == relay)
             animator.setListener(gameListener);
-        if (ownsRenderer)
+        if (ownsRenderer && renderer != null)
             renderer.unload();
     }
 

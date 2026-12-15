@@ -202,7 +202,7 @@ public final class EngineEntityScripting {
                         })
                 .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
                                 .argument("flipped", EScriptType.BOOLEAN),
-                        (animation, call) -> animation.renderer().setHorizontalFlip(call.bool(0)))
+                        (animation, call) -> animation.setFlipX(call.bool(0)))
                 .function("point", ScriptSignature.of("The point of this name of the current frame, units of the "
                                 + "world; nil when the frame has not that point").argument("name", EScriptType.SYMBOL)
                                 .returnsOptional("x", EScriptType.NUMBER).returnsOptional("y", EScriptType.NUMBER),

@@ -11,7 +11,7 @@ import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.Animation;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.Animator;
-import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.animation.internal.FramePlacement;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -317,7 +317,7 @@ public final class Animation2DRenderer extends MeshRenderer {
      */
     public boolean point(int index, Vector2f out) {
         Animation animation = animator.getCurrentAnimation();
-        return PointOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
+        return FramePlacement.PointOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
                 animationScale.x, animationScale.y, unit(), horizontalFlip, verticalFlip, out);
     }
 
@@ -337,7 +337,7 @@ public final class Animation2DRenderer extends MeshRenderer {
      */
     public boolean box(int index, Vector4f out) {
         Animation animation = animator.getCurrentAnimation();
-        return BoxOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
+        return FramePlacement.BoxOf(animation.currentFrameData(), index, referencePosition.x, referencePosition.y,
                 animationScale.x, animationScale.y, unit(), horizontalFlip, verticalFlip, frameBox, out);
     }
 
@@ -398,30 +398,6 @@ public final class Animation2DRenderer extends MeshRenderer {
     // camera
     private float unit() {
         return 1f / imagePixelsPerUnit(getMainTexture());
-    }
-
-    // A point of a frame (pixels from its origin, y downwards) placed at x, y, in units
-    static boolean PointOf(FrameData frame, int index, float x, float y, float scaleX, float scaleY, float unit,
-                           boolean horizontalFlip, boolean verticalFlip, Vector2f out) {
-        if (!frame.hasPoint(index))
-            return false;
-
-        float px = frame.pointX(index), py = frame.pointY(index);
-        out.set(x + (horizontalFlip ? -px : px) * scaleX * unit, y + (verticalFlip ? -py : py) * scaleY * unit);
-        return true;
-    }
-
-    // A box of a frame (pixels from its origin) placed at x, y, in units, mirrored around the origin by the flips
-    static boolean BoxOf(FrameData frame, int index, float x, float y, float scaleX, float scaleY, float unit,
-                         boolean horizontalFlip, boolean verticalFlip, Vector4i work, Vector4f out) {
-        if (!frame.hasBox(index))
-            return false;
-
-        Vector4i box = frame.box(index, work);
-        float left = horizontalFlip ? -(box.x + box.z) : box.x;
-        float top = verticalFlip ? -(box.y + box.w) : box.y;
-        out.set(x + left * scaleX * unit, y + top * scaleY * unit, box.z * scaleX * unit, box.w * scaleY * unit);
-        return true;
     }
 
     public Animator getAnimator() {

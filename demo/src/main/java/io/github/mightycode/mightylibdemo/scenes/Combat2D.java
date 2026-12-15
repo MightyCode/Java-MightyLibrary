@@ -45,7 +45,7 @@ public class Combat2D extends Scene {
         camera2D().setPixelsPerUnit(PIXELS_PER_UNIT);
         camera2D().setPos(-1f, -1f);
 
-        level = new CombatLevel(true, this::decorate);
+        level = new CombatLevel(this::decorate);
         level.world().setDebugDrawEnabled(true);
 
         Color4f white = new Color4f(1f, 1f, 1f, 1f);

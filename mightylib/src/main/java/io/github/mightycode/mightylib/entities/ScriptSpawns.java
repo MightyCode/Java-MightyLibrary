@@ -1,8 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.internal.AnimationComponents;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
-import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
-import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
@@ -97,14 +96,13 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
                     + "that ends");
 
         Animator animator = new Animator(resources, data);
-        Animation2DRenderer renderer = new Animation2DRenderer(EngineResources.TEXTURE_2D);
-        renderer.init(animator);
+        AnimationComponent component = AnimationComponents.Make(animator);
         animator.play(clip);
         Entity entity = new Entity();
         entity.setPosition(x, y);
         entity.setLayer(caller.layer());
         entity.setDepth(caller.depth());
-        entity.add(new AnimationComponent(renderer).setRemoveEntityWhenFinished(true));
+        entity.add(component.setRemoveEntityWhenFinished(true));
         JoinGroup(entity, caller);
         world.add(entity);
     }
