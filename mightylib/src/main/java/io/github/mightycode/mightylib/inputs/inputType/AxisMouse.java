@@ -27,6 +27,9 @@ public final class AxisMouse extends AxisBinding {
     @Override
     protected float raw(IInputManager inputManager) {
         MouseManager mouse = inputManager.getMouseManager();
+        // No mouse without window
+        if (mouse == null)
+            return 0;
         switch (source) {
             case X:
                 return mouse.deltaX();

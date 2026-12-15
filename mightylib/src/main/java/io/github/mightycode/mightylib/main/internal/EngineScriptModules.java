@@ -386,7 +386,7 @@ public final class EngineScriptModules {
 
     private static IInputManager ViewInputs() {
         IView view = Views.currentOrNull();
-        return view == null || view.context() == null ? null : view.context().getInputManager();
+        return view == null ? null : view.inputs();
     }
 
     // The action of the identifier, known by the inputs of the project: refused at the line of the script else

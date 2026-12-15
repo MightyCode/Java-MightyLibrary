@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.inputs.Simulation;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.InputAction;
@@ -49,11 +50,19 @@ public final class InputGenCom extends BaseCommand {
     public InputGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "Simulate inputs of the target window (actions, axes, mouse, keyboard, text), applied when the inputs of"
-                        + " the next tick are computed");
+                        + " the next tick are computed; without window, the actions and axes only");
     }
 
+    // Those of the target window; without window, those of the engine (actions and axes only)
     private static IInputManager inputManager() {
-        return Views.engine().targetWindow().getInputManager();
+        Engine engine = Views.engine();
+        if (engine.contexts().getMainWindow() == null) {
+            IInputManager inputs = engine.inputs();
+            if (inputs == null)
+                throw new IllegalStateException("No inputs: the engine is not started");
+            return inputs;
+        }
+        return engine.targetWindow().getInputManager();
     }
 
     // A handler whose mistakes (unknown key or button...) are errors of the command
@@ -123,8 +132,8 @@ public final class InputGenCom extends BaseCommand {
         ArgumentType<Integer> key = keyType();
         ArgumentType<Integer> button = mouseButtonType();
 
-        root.requires(CommandCondition.window())
-                .then(literal("list", "List the actions with their id, then the axes")
+        // Without window: the actions and axes only (no keyboard, mouse nor text to simulate)
+        root.then(literal("list", "List the actions with their id, then the axes")
                         .executes(context -> list(inputManager())))
                 .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions)")
                         .executes(context -> state(inputManager())))
@@ -138,6 +147,7 @@ public final class InputGenCom extends BaseCommand {
                                 release(inputManager(), context.get("action"))))))
                 // Mouse : positions in window pixels, origin at the top left (like screenshots)
                 .then(literal("mouse", "Move the cursor (kept until the real cursor moves), or hold and release a button")
+                        .requires(CommandCondition.window())
                         .then(literal("hold", "Hold a button (drag)")
                                 .executes(guarded(context -> holdButton(GLFW.GLFW_MOUSE_BUTTON_LEFT, true)))
                                 .then(argument("button", button, "left, right, middle or a number")
@@ -156,6 +166,7 @@ public final class InputGenCom extends BaseCommand {
                                                     + ") from the next tick, until the real cursor moves");
                                         })))))
                 .then(literal("click", "Click (one tick), after moving the cursor if x y are given")
+                        .requires(CommandCondition.window())
                         .executes(guarded(context -> click(GLFW.GLFW_MOUSE_BUTTON_LEFT, null, null)))
                         .then(argument("x", decimal(), "Pixels of the window, from the left")
                                 .then(argument("y", decimal(), "Pixels of the window, from the top")
@@ -171,6 +182,7 @@ public final class InputGenCom extends BaseCommand {
                                                         context.<Double>get("x").floatValue(),
                                                         context.<Double>get("y").floatValue())))))))
                 .then(literal("scroll", "Scroll, positive y is up")
+                        .requires(CommandCondition.window())
                         .then(argument("y", decimal(), "Vertical scroll")
                                 .executes(guarded(context -> scroll(context.<Double>get("y").floatValue(), 0)))
                                 .then(argument("x", decimal(), "Horizontal scroll")
@@ -178,6 +190,7 @@ public final class InputGenCom extends BaseCommand {
                                                 context.<Double>get("x").floatValue()))))))
                 // Keyboard
                 .then(literal("key", "Press a key during ticks (1 by default), hold it or release it")
+                        .requires(CommandCondition.window())
                         .then(literal("hold", "Hold a key until it is released")
                                 .then(argument("key", key, "The key").executes(guarded(context -> {
                                     int code = context.get("key");
@@ -195,6 +208,7 @@ public final class InputGenCom extends BaseCommand {
                                 .then(argument("ticks", integer(1, Integer.MAX_VALUE), "Number of ticks")
                                         .executes(guarded(context -> pressKey(context.get("key"), context.get("ticks")))))))
                 .then(literal("text", "Type a text, read by KeyboardManager.getTypedText() at the next tick")
+                        .requires(CommandCondition.window())
                         .then(argument("text", text(), "The text, between quotes if it has spaces")
                                 .executes(guarded(context -> {
                                     String typed = context.get("text");
@@ -333,30 +347,18 @@ public final class InputGenCom extends BaseCommand {
         MouseManager mouse = inputManager.getMouseManager();
         KeyboardManager keyboard = inputManager.getKeyboardManager();
         JSONObject data = new JSONObject();
-
-        JSONObject mouseData = new JSONObject();
-        mouseData.put("position", new JSONArray().put(mouse.posX()).put(mouse.posY()));
-        mouseData.put("simulated", mouse.isCursorSimulated());
-        // Asked by the game (shown or captured), then what GLFW really does (no capture during the tests)
-        mouseData.put("cursorShown", mouse.getCursorState());
-        int cursorMode = GLFW.glfwGetInputMode(Views.engine().targetWindow().getWindow().getInfo().getWindowId(), GLFW.GLFW_CURSOR);
-        mouseData.put("cursorMode", cursorMode == GLFW.GLFW_CURSOR_DISABLED ? "captured" : cursorMode == GLFW.GLFW_CURSOR_HIDDEN ? "hidden" : "normal");
-        JSONArray buttons = new JSONArray();
-        for (int button = 0; button < MouseManager.MOUSE_BUTTONS; ++button) {
-            if (mouse.getButton(button))
-                buttons.put(button);
+        // Without window: the actions and axes only
+        if (mouse != null)
+            data.put("mouse", mouseState(mouse));
+        if (keyboard != null) {
+            JSONArray keys = new JSONArray();
+            for (int key = 0; key <= GLFW.GLFW_KEY_LAST; ++key) {
+                if (keyboard.getKeyState(key))
+                    keys.put(keyName(key));
+            }
+            data.put("keys", keys);
+            data.put("text", keyboard.getTypedText());
         }
-        mouseData.put("buttons", buttons);
-        mouseData.put("scroll", new JSONArray().put(mouse.getMouseScroll().x).put(mouse.getMouseScroll().y));
-        data.put("mouse", mouseData);
-
-        JSONArray keys = new JSONArray();
-        for (int key = 0; key <= GLFW.GLFW_KEY_LAST; ++key) {
-            if (keyboard.getKeyState(key))
-                keys.put(keyName(key));
-        }
-        data.put("keys", keys);
-        data.put("text", keyboard.getTypedText());
 
         JSONArray actions = new JSONArray();
         for (ActionInput action : inputManager.getActions()) {
@@ -374,6 +376,24 @@ public final class InputGenCom extends BaseCommand {
         data.put("axes", axes);
 
         return CommandResult.ok("Inputs of the current tick (mouse position in virtual coordinates)", data);
+    }
+
+    private static JSONObject mouseState(MouseManager mouse) {
+        JSONObject mouseData = new JSONObject();
+        mouseData.put("position", new JSONArray().put(mouse.posX()).put(mouse.posY()));
+        mouseData.put("simulated", mouse.isCursorSimulated());
+        // Asked by the game (shown or captured), then what GLFW really does (no capture during the tests)
+        mouseData.put("cursorShown", mouse.getCursorState());
+        int cursorMode = GLFW.glfwGetInputMode(Views.engine().targetWindow().getWindow().getInfo().getWindowId(), GLFW.GLFW_CURSOR);
+        mouseData.put("cursorMode", cursorMode == GLFW.GLFW_CURSOR_DISABLED ? "captured" : cursorMode == GLFW.GLFW_CURSOR_HIDDEN ? "hidden" : "normal");
+        JSONArray buttons = new JSONArray();
+        for (int button = 0; button < MouseManager.MOUSE_BUTTONS; ++button) {
+            if (mouse.getButton(button))
+                buttons.put(button);
+        }
+        mouseData.put("buttons", buttons);
+        mouseData.put("scroll", new JSONArray().put(mouse.getMouseScroll().x).put(mouse.getMouseScroll().y));
+        return mouseData;
     }
 
     // left, right, middle or the GLFW number of the button

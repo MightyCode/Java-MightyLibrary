@@ -25,6 +25,8 @@ public final class AxisGamepad extends AxisBinding {
 
     @Override
     protected float raw(IInputManager inputManager) {
-        return inputManager.getGamepadManager().getAxis(axis, player);
+        // No gamepad without window
+        GamepadManager gamepads = inputManager.getGamepadManager();
+        return gamepads == null ? 0 : gamepads.getAxis(axis, player);
     }
 }

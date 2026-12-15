@@ -2,9 +2,11 @@ package io.github.mightycode.mightylib.inputs.inputType;
 
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.GamepadManager;
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 
 /**
- * One key, mouse button or gamepad button, by its code and its device.
+ * One key, mouse button or gamepad button, by its code and its device. An absent device (no window) is never pressed.
  */
 public final class InputSimple implements IAction {
     private final int inputId;
@@ -22,11 +24,11 @@ public final class InputSimple implements IAction {
     public boolean getState(IInputManager inputManager) {
        switch (inputType){
            case Keyboard:
-               return inputManager.getKeyboardManager().getKeyState(inputId);
+               return keyboard(inputManager) != null && keyboard(inputManager).getKeyState(inputId);
            case Mouse:
-               return inputManager.getMouseManager().getState(inputId);
+               return mouse(inputManager) != null && mouse(inputManager).getState(inputId);
            case Controller:
-               return inputManager.getGamepadManager().getButton(inputId, GamepadManager.ANY_PLAYER);
+               return gamepads(inputManager) != null && gamepads(inputManager).getButton(inputId, GamepadManager.ANY_PLAYER);
            default:
                // Nothing to do for the other values
                break;
@@ -39,11 +41,11 @@ public final class InputSimple implements IAction {
     public boolean actionPressed(IInputManager inputManager) {
         switch (inputType){
             case Keyboard:
-                return inputManager.getKeyboardManager().keyPressed(inputId);
+                return keyboard(inputManager) != null && keyboard(inputManager).keyPressed(inputId);
             case Mouse:
-                return inputManager.getMouseManager().buttonPressed(inputId);
+                return mouse(inputManager) != null && mouse(inputManager).buttonPressed(inputId);
             case Controller:
-                return inputManager.getGamepadManager().buttonPressed(inputId, GamepadManager.ANY_PLAYER);
+                return gamepads(inputManager) != null && gamepads(inputManager).buttonPressed(inputId, GamepadManager.ANY_PLAYER);
             default:
                 // Nothing to do for the other values
                 break;
@@ -56,16 +58,28 @@ public final class InputSimple implements IAction {
     public boolean actionReleased(IInputManager inputManager) {
         switch (inputType){
             case Keyboard:
-                return inputManager.getKeyboardManager().keyReleased(inputId);
+                return keyboard(inputManager) != null && keyboard(inputManager).keyReleased(inputId);
             case Mouse:
-                return inputManager.getMouseManager().buttonReleased(inputId);
+                return mouse(inputManager) != null && mouse(inputManager).buttonReleased(inputId);
             case Controller:
-                return inputManager.getGamepadManager().buttonReleased(inputId, GamepadManager.ANY_PLAYER);
+                return gamepads(inputManager) != null && gamepads(inputManager).buttonReleased(inputId, GamepadManager.ANY_PLAYER);
             default:
                 // Nothing to do for the other values
                 break;
         }
 
         return false;
+    }
+
+    private static KeyboardManager keyboard(IInputManager inputManager) {
+        return inputManager.getKeyboardManager();
+    }
+
+    private static MouseManager mouse(IInputManager inputManager) {
+        return inputManager.getMouseManager();
+    }
+
+    private static GamepadManager gamepads(IInputManager inputManager) {
+        return inputManager.getGamepadManager();
     }
 }

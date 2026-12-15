@@ -36,6 +36,8 @@ public final class AxisGamepadGyro extends AxisBinding {
 
     @Override
     protected float raw(IInputManager inputManager) {
-        return inputManager.getGamepadManager().getGyroDelta(axis, player) * scale;
+        // No gamepad without window
+        GamepadManager gamepads = inputManager.getGamepadManager();
+        return gamepads == null ? 0 : gamepads.getGyroDelta(axis, player) * scale;
     }
 }
