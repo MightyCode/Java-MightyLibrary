@@ -24,6 +24,9 @@ public class ActionId {
     public static final InputAction ENTER = InputAction.of("demo:enter");
     public static final InputAction TAB = InputAction.of("demo:tab");
 
+    // F1: opens and closes the help panel of a scene (DemoHelp)
+    public static final InputAction HELP = InputAction.of("demo:help");
+
     // F7: switch the color space of the current scene (ColorSpaceToggleService)
     public static final InputAction TOGGLE_COLOR_SPACE = InputAction.of("demo:toggle_color_space");
 

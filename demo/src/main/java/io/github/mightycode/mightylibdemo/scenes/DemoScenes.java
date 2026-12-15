@@ -217,6 +217,18 @@ public final class DemoScenes {
         return null;
     }
 
+    /** The group a scene of the demo declares, null for another class. */
+    public static EDemoGroup GroupOf(Class<?> type) {
+        Entry<?> entry = Find(type);
+        return entry == null ? null : entry.group();
+    }
+
+    /** The zones a scene of the demo declares, in their order; empty for a scene without zones or another class. */
+    public static List<Zone> ZonesOf(Class<?> type) {
+        Entry<?> entry = Find(type);
+        return entry == null ? Collections.emptyList() : entry.zones();
+    }
+
     // The description of the scene of this path (case ignored), null if none
     static String Description(String path) {
         for (Entry<?> entry : ALL) {
