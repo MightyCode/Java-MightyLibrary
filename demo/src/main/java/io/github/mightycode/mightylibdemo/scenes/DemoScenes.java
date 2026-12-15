@@ -205,13 +205,15 @@ public final class DemoScenes {
                             + "frame, so the game keeps running."),
             scene(GUIWidgetsScene.class, GUIWidgetsScene::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "Sliders, a selector, a shaking effect and a positional sound that follows a moving square."),
-            scene(InputSimulationScene.class, InputSimulationScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The state of each action of the game tick by tick (held, presses, releases, value, simulated) "
-                            + "and of each axis, from the keys, the gamepads or the simulated inputs, listed on "
-                            + "the screen."),
-            scene(KeyboardLayoutScene.class, KeyboardLayoutScene::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The keys held, each with its position and its label in the layout of the system (they differ "
-                            + "on an AZERTY keyboard), and the text typed."),
+            scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+                    "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
+                            + "held with their label in the layout of the system and the text typed. Real keys, "
+                            + "gamepads and simulated inputs all show on this fixed interface.")
+                    .zone("actions", "Actions: each action tick by tick, held, presses and releases with their "
+                            + "tick, value, simulated")
+                    .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
+                    .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
+                            + "the system, the text typed"),
             scene(LayeredTexture2D.class, LayeredTexture2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "A data read from several files with its own fallback: a character made of stacked layers, an "
                             + "unknown layered picture (blue stripes, not the checkerboard) and an unknown texture."),

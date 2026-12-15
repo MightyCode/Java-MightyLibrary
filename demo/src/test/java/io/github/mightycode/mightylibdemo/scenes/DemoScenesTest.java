@@ -92,8 +92,6 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, INPUT_AND_GUI,
-                // Inputs2D
-                "InputSimulationScene", "KeyboardLayoutScene",
                 // Gamepads2D (GamepadScene removed, its four players a zone)
                 "GamepadFeatures2D", "GamepadScene",
                 // GUIWidgets2D
