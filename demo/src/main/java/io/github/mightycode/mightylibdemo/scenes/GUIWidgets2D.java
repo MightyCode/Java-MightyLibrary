@@ -71,6 +71,7 @@ public class GUIWidgets2D extends Scene {
     private int enterSeenByScene;
     private String lastSubmitted = "";
     private String leftWith = "";
+    private boolean hadFocus;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -207,8 +208,12 @@ public class GUIWidgets2D extends Scene {
             ++submissions;
             lastSubmitted = field.getText();
         }
+        // A key gives the focus back, or else a click elsewhere
         if (field.getLeftWith() != -1)
             leftWith = KeyName(field.getLeftWith());
+        else if (hadFocus && !field.hasFocus())
+            leftWith = "a click elsewhere";
+        hadFocus = field.hasFocus();
 
         // While the field has the focus, the scene sees none of these
         if (input.inputPressed(ActionId.ENTER)) {
