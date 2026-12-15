@@ -58,7 +58,7 @@ public class PreloadScene extends Scene {
             sceneManager().setNewScene(next, new String[]{});
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     // Loaded data / data of the batches of the next scene

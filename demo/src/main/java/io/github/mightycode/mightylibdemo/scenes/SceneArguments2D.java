@@ -82,7 +82,7 @@ public class SceneArguments2D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[0]);
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     @Override

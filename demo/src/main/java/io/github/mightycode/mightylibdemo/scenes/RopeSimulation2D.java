@@ -297,7 +297,7 @@ public class RopeSimulation2D extends Scene {
         KeyboardManager keyboardManager = context().getKeyboardManager();
 
         if (inputManager.inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         if (keyboardManager.keyPressed(GLFW_KEY_SPACE)) {
             simulationWorking = !simulationWorking;

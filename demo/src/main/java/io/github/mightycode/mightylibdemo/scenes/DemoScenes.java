@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.SceneManagerInterface;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 
 import java.util.ArrayList;
@@ -322,6 +323,11 @@ public final class DemoScenes {
     public static void Register(EngineRegistry registry) {
         for (Entry<?> entry : ALL)
             entry.register(registry);
+    }
+
+    // Asks the scene manager for the menu of the demo, like setNewScene: the only place a scene names the menu
+    public static void OpenMenu(SceneManagerInterface sceneManager) {
+        sceneManager.setNewScene(new MenuScene(), new String[]{});
     }
 
     /**

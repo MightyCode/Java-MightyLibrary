@@ -55,7 +55,7 @@ public class DisplayModesScene extends Scene {
 
         KeyboardManager keyboard = context().getKeyboardManager();
         if (keyboard.keyPressed(GLFW_KEY_ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

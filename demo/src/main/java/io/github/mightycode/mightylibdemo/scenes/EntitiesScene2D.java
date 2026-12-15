@@ -91,7 +91,7 @@ public class EntitiesScene2D extends Scene {
     }
 
     void backToMenu() {
-        sceneManager().setNewScene(new MenuScene(), new String[]{});
+        DemoScenes.OpenMenu(sceneManager());
     }
 
     @Override

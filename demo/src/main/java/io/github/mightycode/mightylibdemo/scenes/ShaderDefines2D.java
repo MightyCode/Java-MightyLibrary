@@ -80,7 +80,7 @@ public class ShaderDefines2D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         IShaderService shaders = engine().shaders();
         if (context().getKeyboardManager().keyPressed(GLFW_KEY_I)) {

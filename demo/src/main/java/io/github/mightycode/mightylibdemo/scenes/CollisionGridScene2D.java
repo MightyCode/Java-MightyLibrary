@@ -84,7 +84,7 @@ public class CollisionGridScene2D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
         player.setPosition(mouse.x - player.w() / 2f, mouse.y - player.h() / 2f);

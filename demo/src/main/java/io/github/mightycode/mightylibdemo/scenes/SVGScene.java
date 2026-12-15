@@ -105,7 +105,7 @@ public class SVGScene extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         gearAngle = (gearAngle + GEAR_SPEED * GameTime.DeltaTime()) % (float) (2 * Math.PI);
         gear.setRotationZ(gearAngle);

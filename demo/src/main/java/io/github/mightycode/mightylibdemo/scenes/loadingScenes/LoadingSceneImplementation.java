@@ -6,7 +6,7 @@ import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.scenes.MenuScene;
+import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
@@ -51,7 +51,7 @@ public class LoadingSceneImplementation extends TemplateSceneLoading {
 
         // The scene being loaded is left (unloaded or released) when the menu is set
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     @Override

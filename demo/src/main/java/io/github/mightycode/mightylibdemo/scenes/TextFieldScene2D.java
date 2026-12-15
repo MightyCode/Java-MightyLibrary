@@ -64,7 +64,7 @@ public class TextFieldScene2D extends Scene {
             ++enterSeenByScene;
 
         if (input.inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     private static String KeyName(int key) {

@@ -181,7 +181,7 @@ public class DocumentationScene extends Scene {
         // inputPressed: true only during the tick where the key goes down (getState: as long as it is held)
         if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
             // The current scene is unloaded and released, then MenuScene is initialized
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

@@ -129,7 +129,7 @@ public class AnimationEvents2D extends Scene {
         IInputManager inputs = context().getInputManager();
         KeyboardManager keyboard = context().getKeyboardManager();
         if (inputs.inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
         if (keyboard.keyPressed(GLFW_KEY_G))
