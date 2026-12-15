@@ -108,3 +108,26 @@ Une étape = un commit. Chacune compile et laisse `DemoScenesTest` vert.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-dev-tools`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : `DevTools2D` (groupe `DEV_TOOLS`, `TESTBED`, arguments `lines` et `scene`), zones `commands`, `console`, `arguments`, `debugdraw`, `screenshot` de gauche à droite, une classe par zone dans `scenes/devtools/` (`CommandsZone`, `ConsoleFeedZone`, `ArgumentsZone`, `DebugDrawZone`, `ScreenshotZone`, plus `ZoneArea` package-private : rectangle, fond sombre et textes d'une zone). Les cinq anciennes scènes et l'argument `slow` supprimés. Nouvelle commande `demo:feed` ; flux arrêté au départ, touche F. `spawn --at` en unités du monde, au hasard dans la zone sans lui. Cadre jaune = objet du monde, sa région calculée par `worldToScreen` (quatre coins) puis mise en pixels de la fenêtre par l'image de la scène virtuelle (`WindowInfo.getImageRect`) et coupée à ses bords (`ScreenshotZone.WindowRegion`, testée par `ScreenshotZoneTest`) ; hors de l'image : `Logger.Warn` et « refused: frame off screen ».
+- Étape 2 : `Tweaks2D` à deux zones (`values`, `inspector`), classes `ValuesZone` et `InspectorZone` dans `scenes/tweaks/` ; identifiants des tweaks et groupes inchangés ; `TweakInspector2D` supprimée ; `PENDING` sans ligne de l'objectif (constante `DEV_TOOLS` retirée), ligne `SEPARATE` de `Tweaks2D` remplacée.
+- Étape 3 : docs (`demo.md`, `commandes.md`, `console.md`, `journal.md`, `plugins-registre.md`, `rendu-debug.md`, `valeurs-reglables.md`, `debug-tools.md` dont la commande `feed`, `tests.md`, `limites.md`, `current.md`).
+
+### Écarts au plan
+- Classes de zones `public final` au lieu de package-private : `DevTools2D` et `Tweaks2D` restent dans `scenes/` (identifiants inchangés), et un type package-private d'un sous-package ne s'y voit pas. Seul `ZoneArea`, partagé dans `devtools/`, reste package-private.
+- `ArgumentsZone` reçoit `DemoScenes::Description` en paramètre (méthode package-private de `scenes/`) plutôt que de l'appeler.
+- Les zones de commandes sont construites dans `init` (pour `addCommand`), toutes les zones de `DevTools2D` avec elles ; chacune a un `launch` appelé par celui de la scène.
+- Fond clair du monde (celui de `SharedMaterial2D`, où se lisent les titres bleus de `DemoZones`) et fond sombre propre à chaque zone ; textes blancs dans les zones.
+- Le texte de debug fixé à l'écran de la zone `debugdraw` garde le nombre de dessins vivants ; le cadre bleu fixé à l'écran est retiré (seuls les textes restent à l'écran, comme décidé).
+- Hors plan : `leakcheck Tweaks2D` lancé après `tweak window` signale une « fuite » (compteurs en baisse) ; seul, il ne trouve rien. Noté dans `limites.md` (*bug relevé*, section des valeurs réglables).
+
+### Vérifié
+- `DemoScenesTest`, `DemoNoDirectOutputTest`, `DemoHelpTest`, `ScreenshotZoneTest`, `ManualDemoScenesTest` à chaque étape.
+- Suite complète `mvn -o -q test` verte (test de fumée compris) ; `python tools/manual.py build` sans erreur, page `reference/demo-scenes.md` relue (entrées `demo:devtools2d` et `demo:tweaks2d` avec leurs zones, plus aucune ancienne scène).
+- En jeu (`scenario.py`) : `scene DevTools2D 3 menu2d`, `zone` (cinq zones), `spawn 3 --color red --at 100 300` puis `spawn list` (positions du monde), `feed 250` puis `feed` (7 lignes en 2 s), `feed off`, P et O dans la zone `screenshot` (région de 284 × 114 pixels = moitié du cadre vu au zoom de la zone), R posé puis retiré (`debugdraw` : `untilRemoved x1` puis rien), `leakcheck DevTools2D` sans fuite ; `scene Tweaks2D`, `tweak tree entities`, `tweak press entities.mover#2.freeze` → `frozen = true`, `tweak press level.reload` → `movers = 3`, `zone inspector`, `tweak window`, `leakcheck Tweaks2D` sans fuite.
+
+### À vérifier à la main
+- `DevTools2D` : parcourir les cinq zones à la caméra et par Page Up/Down ; F et `feed 250`, puis console ouverte (²) pendant que le journal défile ; Espace/C/R dans la zone `debugdraw` (le texte en bas à gauche de l'écran reste fixe) ; P, puis O avec le cadre jaune à cheval sur un bord (région coupée) et hors de l'écran (ligne « refused ») ; `spawn 5 --color red` (en mode release, après `cheats on`) ; `scene DevTools2D 3 menu2d` et Tab.
+- `Tweaks2D` : zones `values` et `inspector` (lisibilité des textes, carrés dans la boîte), `tweak window`, boutons `freeze`/`respawn`/`reload`, valeur changée puis relance pour la retrouver dans `data/tweaks.txt`.

@@ -115,6 +115,7 @@ Le combat générique (`entities/combat` : `architecture/combat.md`) laisse :
 - **composant d'animation nommé** : une boîte de frame se lit sur le premier `AnimationComponent` de l'entité ; nommer le composant pour une entité qui en a plusieurs ; un même clip d'une seule frame relancé sans absence de la boîte n'ouvre pas de nouvelle activation (relance vue par le retour en arrière de la frame).
 
 ## Valeurs réglables et serveur HTTP de debug (`architecture/valeurs-reglables.md`, `serveur-http-debug.md`)
+- *(bug relevé)* **`leakcheck` après `tweak window`** (relevé le 2026-12-15) : avec la fenêtre de l'inspecteur ouverte avant le premier relevé, les compteurs baissent pendant les allers-retours (objets de la fenêtre libérés en route, cause à confirmer), et `scenario.py` signale cette baisse comme une fuite (`LEAK … Shader.coloredText 86->74`). En attendant : `leakcheck` sans la fenêtre ouverte.
 - **Suites de l'inspecteur des valeurs réglables** : graphes des moniteurs (un nombre dans le temps) ; édition de plusieurs instances à la fois (toutes les `entities.enemy#n`) ; annuler/refaire des changements ; choisir un objet dans la scène pour choisir son nœud (avec les entités).
 - **Autres pages du serveur HTTP de debug** : console (journal suivi, commandes, complétion), profilage (compteurs de `stats`), scènes (liste, changement, ressources) ; chacune un dossier `web/<nom>/` de la source du moteur.
 
@@ -216,6 +217,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - **Aide en double** : les scènes qui affichaient déjà leurs touches gardent ce texte à côté du panneau `DemoHelp` ; chaque texte est retiré à la fusion de sa scène (objectifs de `current.md`).
 - **Libellés des touches dans l'aide** : la ligne de la caméra libre nomme les touches par leur étiquette AZERTY (« Z Q S D »), d'autres aides par la position QWERTY du code GLFW (`LuaPlatformer2D` « A D », `EntitiesScene2D` « WASD », `ViewCulling2D` « Q and E turn » : sur un clavier AZERTY, ces touches portent A et E, et Q déplace la caméra). Une seule convention à choisir (étiquette de la disposition lue du clavier, ou position), appliquée à la fusion de chaque scène (objectifs de `current.md`).
 - *(bug relevé)* **`TileMapBatchGLTest` écrit sur la sortie standard** (relevé le 2026-12-15) : `System.out.println` du nombre de pixels de la carte par vue, au lieu du `Logger` (règle de `CLAUDE.md`, journal) ; `DemoNoDirectOutputTest` ne regarde que les sources de la démo, pas ses tests.
+- **Zone courante non exposée aux scènes** (si une zone en a besoin) : `DemoZones` ne dit pas quelle zone la caméra cadre ; les zones de `DevTools2D` et `Tweaks2D` travaillent toutes à chaque image (dessins de debug, flux de la console, touches Espace, C, R, P, O, F actives même hors de vue).
 - **Liste du menu sans intertitre de groupe** : la liste triée par groupe n'affiche pas d'intertitre de groupe (le groupe est dans le panneau) ; à ajouter à `ScrollList` (rangée non sélectionnable) si la liste se lit mal après les fusions.
 
 ## Manuel (`architecture/manuel.md`)
