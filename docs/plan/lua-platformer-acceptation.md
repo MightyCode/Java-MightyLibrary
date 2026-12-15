@@ -197,6 +197,34 @@ Levier et porte d'Historia comme cas concret, dans la forme de script donnée en
 | Historia, `docs/notes-moteur.md` | section « Scripts Lua » : tests sans fenêtre des entités scriptées (entrées, animations), marqué « (moteur, branche `feature/headless-inputs-animation`) » | forme définitive de `Lever`/`Door` (à copier de `resources/scripts/demo/platformer/`), règle « sans réactivation », exemples du GDD à réécrire, marqué « (moteur, branche `feature/lua-platformer`) » |
 | Ce plan | « Bilan partie 1 » ; **ne pas le supprimer** | supprimé à la fusion de la partie 2 |
 
+## Bilan partie 1
+
+Branche `feature/headless-inputs-animation`. Modèle : Opus 5.5 pour toute la partie (confirmé par l'utilisateur à la place de Fable 5.2, puis de Sonnet 5.5 pour 1.3). Question restante tranchée : `IView.inputs()`.
+
+**Fait**
+- 1.1 : le moteur sans fenêtre crée un gestionnaire d'entrées par la fabrique du registre (clavier, souris, manettes `null`, défauts du jeu liés), mis à jour à chaque tick ; `IView.inputs()` (défaut : fenêtre de la vue ; `Engine` : fenêtre principale, sinon le sien) ; module Lua `input` par cet accès ; commande `input` sans fenêtre (`list`, `state` sans souris ni touches, `press`, `hold`, `release`, `axis`, raccourci), `mouse`/`click`/`scroll`/`key`/`text` gardent « No window » ; kit : `TestEngine.inputs`, `press`, `hold`, `release`, `releaseInputs` (avec ou sans fenêtre), `SceneRunner` délègue.
+- 1.2 : `AnimationComponent(Animator)` sans renderer (frames, événements, fins, `show`, machine à états, `point`/`box`, miroir `setFlipX`/`isFlipX`) ; calcul partagé `resources/animation/internal/FramePlacement` ; `Animation.texturePixelsPerUnit()` ; fabrique interne unique `entities/internal/AnimationComponents.Make` (déclarable et effets) ; `BoxSource`, `setFlipX` du script et `anim` passent par le composant ; `CombatLevel` sans `withDummy`, `AnimationEvents2D` par `setFlipX`/`isFlipX`.
+- 1.3 : `entrees.md`, `kit-de-test.md`, `animations.md`, `entites.md`, `combat.md`, `moteur-et-vue.md`, `demarrage.md`, `debug-tools.md`, `decisions.md`, `limites.md`, `tests.md` ; note dans `notes-moteur.md` d'Historia (« Scripts Lua »).
+
+**Écarts au plan et raisons**
+- `Engine.inputs()` existait (il rendait l'`InputRegistry`) : renommé `Engine.inputRegistry()`, sans alias (règle « pas de changement cassant »), pour que `Engine` implémente `IView.inputs()`.
+- Périphériques absents : d'abord un drapeau du gestionnaire qui ne lisait plus aucune liaison si un périphérique manquait ; trop large (des tests construisent des gestionnaires avec une partie des périphériques et des liaisons factices). Modèle retenu : chaque liaison lit son périphérique et un périphérique absent n'est jamais pressé (`InputSimple`, `InputGamepadButton`, `InputGamepadAxis`, `AxisMouse`, `AxisGamepad`, `AxisGamepadGyro`).
+- Unité de `point`/`box` sans renderer quand la texture n'en déclare pas : pixels par unité du projet (`EngineConfig.setPixelsPerUnit`, ceux que la caméra du monde reçoit), là où le renderer lit sa caméra ; égaux tant que le jeu ne change pas le PPU de sa caméra.
+- Avec renderer, `animator()` reste celui du renderer (le jeu peut l'`init` après) ; le composant ne possède l'`Animator` que sans renderer.
+- `AnimationComponentTest` est dans le kit (moteur sans fenêtre, sans GL) : il couvre aussi le déclarable, les rappels du script et l'effet sans fenêtre ; `AnimationResources` (tests de la bibliothèque) rendue publique pour `FrameBoxTest`.
+
+**Vérifié**
+- Tests ciblés de chaque étape, puis suite complète `mvn -o -q test` : verte.
+- Nouveaux tests : `HeadlessInputsTest`, `AnimationComponentTest` (kit), `FrameBoxTest.theBoxOfTheFramesOfARealAnimation`, `AnimationPointsGLTest.thePointsAndBoxesAreTheSameWithoutRenderer`, `CombatLevelTest.theDummyHitsThePlayerWithTheBoxOfItsFrames`.
+- En jeu : `python tools/scenario.py "scene InputSimulationScene" wait-loaded "input hold demo:move_right_2d" "wait 2" "?input state" …` : action tenue puis relâchée, souris et touches présentes avec fenêtre, 0 erreur.
+- `python tools/manual.py build` et `python -m unittest discover -s tools/tests`.
+
+**À vérifier à la main**
+- `InputSimulationScene` : entrées réelles (clavier, souris, manette) et simulées inchangées.
+- `AnimationEvents2D` : le chevalier se retourne avec la marche (miroir par le composant), événements et boîtes (`G`) à leur place.
+- `Combat2D` : le mannequin frappe vers la gauche avec ses boîtes de frame, reçoit les coups.
+- Après la fusion : `python tools/install.py` pour Historia.
+
 ## Hors périmètre
 
 - Sons à variantes, son positionnel : `later.md`, « Son ».
