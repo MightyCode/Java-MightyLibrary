@@ -198,9 +198,6 @@ public final class DemoScenes {
                     .zone("sensors", "Sensors: a crosshair moved by the gyroscope, the fingers of the touchpad")
                     .zone("players", "Players: one square per player, moved by the sticks, bigger with the right "
                             + "trigger"),
-            scene(GLLoading.class, GLLoading::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "Loads several big generated textures, sent to the GPU by strips with the time left in each "
-                            + "frame, so the game keeps running."),
             scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
                             + "forth and shakes. A text field shows how it takes the focus of the window from "
@@ -231,9 +228,6 @@ public final class DemoScenes {
                     "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
                             + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
                             + "pixel, the camera rounded to the pixel, the cursor in units."),
-            scene(PreloadScene.class, PreloadScene::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "Loads the next scene in advance while this one runs, so the switch only shows a short loading "
-                            + "screen."),
             scene(ReducedGraphScene2D.class, ReducedGraphScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "ReducedGraph: the graph of the free cells of a grid reduced to its intersections (white), the "
                             + "cells between two of them drawn as one colored link. Walls are painted or erased "
@@ -262,13 +256,17 @@ public final class DemoScenes {
                             + "textures, animations on a fixed frame and a tile map, still."),
             scene(Resources2D.class, Resources2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The resources and their loading in one world: the sources a file is served from, a picture "
-                            + "read from several files, and the fallbacks of resources that can't be used. Each part "
-                            + "is a zone.")
+                            + "read from several files, the fallbacks of resources that can't be used. Big textures "
+                            + "load while the scene runs, and the next scene is preloaded.")
                     .zone("sources", "Sources: a texture of the game replaced by the demo, one only in the demo, the "
                             + "sources of files")
                     .zone("layers", "Layered picture: a character made of stacked layers, each read from its own file")
                     .zone("fallbacks", "Fallbacks: unknown or broken texture, shader, animation, font and sound, "
-                            + "created on demand"),
+                            + "created on demand")
+                    .zone("loading", "Loading in game: six big generated textures sent to the GPU by strips while a "
+                            + "square keeps turning")
+                    .zone("preload", "Preload: the batches of the next scene loaded in advance, its loading screen "
+                            + "then short"),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
             scene(Scene2D.class, Scene2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,

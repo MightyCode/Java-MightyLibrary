@@ -93,7 +93,22 @@ final class SmokeCases {
         return new Case(type, reason);
     }
 
+    // Time given to the zone loading of Resources2D: pictures made on the workers, then sent by strips
+    private static final long LOADING_TIMEOUT_NANOS = 30_000_000_000L;
+
     static final List<Case> ALL = Collections.unmodifiableList(List.of(
+            scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Scene2D, then Enter "
+                    + "switches to it with the textures still loaded: the change of a preloaded scene")
+                    .afterSteps(runner -> {
+                        runner.key(GLFW.GLFW_KEY_L, 1).frames(2);
+                        long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
+                        while (LoadedTextures(runner) < 6 && System.nanoTime() - end < 0)
+                            runner.frames(1);
+                        assertEquals(6, LoadedTextures(runner), "Textures of the zone loading on the GPU");
+                        runner.key(GLFW.GLFW_KEY_P, 1).frames(2).untilLoaded().frames(2)
+                                .press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5);
+                        assertEquals(Scene2D.class, runner.scene().getClass());
+                    }),
             scene(Resources2D.class, "B creates the resources of the fallbacks zone, which fail on purpose; B "
                     + "removes them, B creates them again, then they leave with the scene")
                     .variant("fallbacks").lenient()
@@ -110,12 +125,14 @@ final class SmokeCases {
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);
                     }),
             scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py)")
-                    .demoAssets(),
-            scene(PreloadScene.class, "Enter switches to the preloaded Scene2D: the change of a preloaded scene")
-                    .afterSteps(runner -> runner.press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5))
+                    .demoAssets()
     ));
 
     private SmokeCases() {}
+
+    private static int LoadedTextures(SceneRunner runner) {
+        return ((Resources2D) runner.scene()).loadedTextures();
+    }
 
     /** The cases of the scene, its default one first (declared, or implicit with an empty reason). */
     static List<Case> of(Class<? extends Scene> type) {

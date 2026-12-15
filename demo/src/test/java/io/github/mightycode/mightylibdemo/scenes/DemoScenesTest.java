@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
     private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
     private static final String RENDERING_2D = "Rendu 2D";
     private static final String VECTOR = "Vecteurs";
@@ -90,9 +89,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, RESOURCES_AND_LOADING,
-                // Resources2D, zones loading and preload
-                "GLLoading", "PreloadScene");
         pending(pending, WINDOWS_SERVICES_GRAPHS,
                 // Windows2D
                 "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene",

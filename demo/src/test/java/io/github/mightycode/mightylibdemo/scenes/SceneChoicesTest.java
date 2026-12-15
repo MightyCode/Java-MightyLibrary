@@ -29,10 +29,10 @@ class SceneChoicesTest {
 
     @Test
     void sortsByTheShortNameIgnoringTheCase() {
-        SceneChoices choices = new SceneChoices(List.of("Scene3D", "GLLoading", "Arcade2D", "gamepadScene", "crates2d.CratesScene"),
+        SceneChoices choices = new SceneChoices(List.of("Scene3D", "Resources2D", "Arcade2D", "gamepadScene", "crates2d.CratesScene"),
                 Set.of());
 
-        assertEquals(List.of("Arcade2D", "CratesScene", "gamepadScene", "GLLoading", "Scene3D"), labels(choices.entries()));
+        assertEquals(List.of("Arcade2D", "CratesScene", "gamepadScene", "Resources2D", "Scene3D"), labels(choices.entries()));
     }
 
     @Test

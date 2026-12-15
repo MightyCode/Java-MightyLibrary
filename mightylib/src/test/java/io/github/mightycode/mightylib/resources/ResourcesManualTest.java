@@ -63,7 +63,7 @@ class ResourcesManualTest extends ResourcesTestBase {
         assertEquals(1, manual.unloads.get());
     }
 
-    // GLLoading: data deleted and created again with the same name in the same frame
+    // A data deleted then created again with the same name (zone loading of Resources2D), here in the same frame
     @Test
     void deleteThenAddSameNameKeepsTheNewOne() throws Exception {
         start();
