@@ -104,6 +104,21 @@ class Gamepads2DTest {
     }
 
     @Test
+    void theCrosshairStaysInItsRegion() {
+        // Far to the left and below: brought back to the left and bottom edges
+        controls.update(gamepads, -500, 500);
+        controls.clamp(50, 60, 150, 140);
+        assertEquals(50, controls.aim.x);
+        assertEquals(140, controls.aim.y);
+
+        // Inside: unchanged
+        press(Gamepad.BUTTON_LEFT_STICK);
+        controls.clamp(50, 60, 150, 140);
+        assertEquals(100, controls.aim.x);
+        assertEquals(100, controls.aim.y);
+    }
+
+    @Test
     void theRightStickCyclesTheColorOfTheLight() {
         press(Gamepad.BUTTON_RIGHT_STICK);
         Vector3f color = new Vector3f();

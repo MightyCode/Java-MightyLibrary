@@ -344,7 +344,8 @@ class DemoScenesTest {
         assertEquals(Set.of("demoHelp"), neverDrawn("demoHelp = DemoHelp.of(this).keys(\"E\");\nhelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of(this, camera);\ndemoHelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.screen(this);\ndemoHelp.display();"));
-        assertEquals(Set.of("DemoZones.screen not kept"), neverDrawn("DemoZones.screen(this).place(\"a\", 0, 0, 1, 1);"));
+        assertEquals(Set.of("DemoZones.screen not kept"),
+                neverDrawn("DemoZones.screen(this).place(\"a\", 0, 0, 1, 1);"));
         assertEquals(Set.of("DemoHelp.of not kept"), neverDrawn("DemoHelp.of(this).keys(\"E\");"));
         assertEquals(Set.of(), neverDrawn("help = DemoHelp.of(this);\nif (shown)\n    help.display();"));
     }
