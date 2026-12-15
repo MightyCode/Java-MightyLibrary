@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -16,6 +17,11 @@ import org.joml.Vector2i;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The help panel of a scene of the demo: its keys and its commands (the description of a scene only says what it
@@ -133,8 +139,7 @@ public final class DemoHelp implements IUpdatable {
         title.setText(DemoHelpText.Title(DemoScenes.RelativeName(type), group == null ? null : group.label()));
 
         InputAction drag = DemoCamera.DragOf(scene);
-        String cameraLine = drag == null ? null
-                : DemoHelpText.CameraLine(drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
+        String cameraLine = drag == null ? null : cameraLine(drag);
         String zonesLine = DemoScenes.ZonesOf(type).isEmpty() ? null : DemoHelpText.ZONES;
         text.setText(DemoHelpText.Build(keys, cameraLine, zonesLine, commands));
 
@@ -152,6 +157,14 @@ public final class DemoHelp implements IUpdatable {
         panel.setSizePix(width + 2 * padding, height + 2 * padding);
         title.setPosition(new Vector2f(left, top));
         text.setPosition(new Vector2f(left, top + titleSize.y + gap));
+    }
+
+    // The keys of the free camera named by their labels in the layout of the keyboard of the scene
+    private String cameraLine(InputAction drag) {
+        KeyboardManager keyboard = scene.context().getInputManager().getKeyboardManager();
+        return DemoHelpText.CameraLine(keyboard.keyLabel(GLFW_KEY_W), keyboard.keyLabel(GLFW_KEY_A),
+                keyboard.keyLabel(GLFW_KEY_S), keyboard.keyLabel(GLFW_KEY_D),
+                drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
     }
 
     @Override

@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The text of the help panel of a scene of the demo: sections in order, common lines, nothing for an empty section
 class DemoHelpTest {
-    private static final String CAMERA = DemoHelpText.CameraLine("right");
+    private static final String CAMERA = DemoHelpText.CameraLine("W", "A", "S", "D", "right");
 
     @Test
     void keysThenCommonLinesThenCommandsThenTheClosingLine() {
@@ -34,7 +34,13 @@ class DemoHelpTest {
     @Test
     void theCameraLineNamesTheButtonThatDrags() {
         assertTrue(CAMERA.contains("the right button drags"), CAMERA);
-        assertTrue(DemoHelpText.CameraLine("middle").contains("the middle button drags"));
+        assertTrue(DemoHelpText.CameraLine("W", "A", "S", "D", "middle").contains("the middle button drags"));
+    }
+
+    @Test
+    void theCameraLineNamesTheKeysByTheirLabelsInTheLayout() {
+        assertTrue(DemoHelpText.CameraLine("Z", "Q", "S", "D", "right").startsWith("Z Q S D or the arrows"));
+        assertTrue(CAMERA.startsWith("W A S D or the arrows"), CAMERA);
     }
 
     @Test

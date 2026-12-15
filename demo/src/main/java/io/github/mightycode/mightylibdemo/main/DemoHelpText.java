@@ -51,10 +51,13 @@ public final class DemoHelpText {
         return text.append(CLOSE).toString();
     }
 
-    /** The line of the free camera of the demo, the world dragged with this button ("right", "middle"). */
-    public static String CameraLine(String dragButton) {
-        return "Z Q S D or the arrows move the camera (Shift: faster), the " + dragButton
-                + " button drags it, the wheel zooms";
+    /**
+     * The line of the free camera of the demo: the labels of its four keys in the layout of the keyboard (up, left,
+     * down, right: "Z Q S D" on an AZERTY keyboard), the world dragged with this button ("right", "middle").
+     */
+    public static String CameraLine(String up, String left, String down, String right, String dragButton) {
+        return up + " " + left + " " + down + " " + right + " or the arrows move the camera (Shift: faster), the "
+                + dragButton + " button drags it, the wheel zooms";
     }
 
     /** The title of the panel: the name of the scene, then its group when it declares one (null: none). */
