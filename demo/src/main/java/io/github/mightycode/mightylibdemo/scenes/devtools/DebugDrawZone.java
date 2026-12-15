@@ -53,9 +53,12 @@ public final class DebugDrawZone {
         this.area = new ZoneArea(rect);
     }
 
-    /** Creates the background: launch of the scene. */
+    /** Creates the background and the text: launch of the scene. */
     public void launch() {
         area.launch();
+        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 18).setText("Lifetimes: cross, arrow and star one frame;"
+                + " blue trail 3 seconds; green line while Space is held; red circle 120 frames (C); green rectangle"
+                + " until removed (R)");
         computePoint(0f, previous);
     }
 

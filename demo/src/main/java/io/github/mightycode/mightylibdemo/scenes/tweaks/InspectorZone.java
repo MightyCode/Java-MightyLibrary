@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes.tweaks;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
+import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.tweaks.ColorTweak;
 import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
@@ -8,6 +10,7 @@ import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -33,6 +36,11 @@ public final class InspectorZone {
             .describe("Squares made by the button reload of the group level");
 
     private static final Color4f BOX_COLOR = new Color4f(0.16f, 0.16f, 0.21f, 1f);
+    private static final Color4f TEXT_COLOR = new Color4f(0.95f, 0.95f, 0.95f, 1f);
+    private static final float MARGIN = 16f;
+    private static final String HINT = "In the inspector (command tweak window): the settings under demo > inspector"
+            + " (physics, look, level), these squares under entities > mover, mover#2... (buttons respawn, freeze)"
+            + " and the group level (button reload)";
 
     // The box the squares bounce in: the rectangle of the zone, the positions from its center
     private final float[] rect;
@@ -43,6 +51,7 @@ public final class InspectorZone {
     private final List<Mover> movers = new ArrayList<>();
     private TweakGroup level;
     private RectangleRenderer box;
+    private Text hint;
 
     /** rect = {left, top, width, height} in units of the world: the box of the squares. */
     public InspectorZone(float[] rect) {
@@ -62,6 +71,14 @@ public final class InspectorZone {
         box.setColorMode(BOX_COLOR);
         box.setSizePix(rect[2], rect[3]);
         box.setPosition(new Vector2f(rect[0], rect[1]));
+        hint = new Text();
+        hint.setFontSize(18)
+                .setReference(EDirection.LeftUp)
+                .setAlignment(ETextAlignment.Left)
+                .setPosition(new Vector2f(rect[0] + MARGIN, rect[1] + MARGIN))
+                .setColor(TEXT_COLOR)
+                .setMaxWidth(rect[2] - 2 * MARGIN)
+                .setText(HINT);
 
         reload();
     }
@@ -81,11 +98,12 @@ public final class InspectorZone {
             mover.update(seconds);
     }
 
-    /** Draws the box and the squares, in the world. */
+    /** Draws the box, the squares, then the text over them, in the world. */
     public void display() {
         box.display();
         for (Mover mover : movers)
             mover.display();
+        hint.display();
     }
 
     /** Closes the groups and frees what the launch created. */
@@ -95,6 +113,7 @@ public final class InspectorZone {
         movers.clear();
         level.close();
         box.unload();
+        hint.unload();
     }
 
     // A square that bounces in the box, its values, monitors and buttons in its own group
