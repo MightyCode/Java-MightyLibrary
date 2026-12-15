@@ -120,7 +120,7 @@ public final class DemoScenes {
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "
                             + "shown and logged; the calls, the time and the memory of the state are shown."),
-            scene(AnimationEvents2D.class, AnimationEvents2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
+            scene(Animations2D.class, Animations2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The animations read from an export of Aseprite: clips from the tags, origin, points and boxes "
                             + "from the slices, events of the frames. A knight plays them through a state machine "
                             + "(idle, walk, attack), its events listed with their frame."),

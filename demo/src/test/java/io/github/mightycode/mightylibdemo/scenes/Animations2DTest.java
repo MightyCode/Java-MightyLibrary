@@ -14,11 +14,11 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 // The knight of the export of Aseprite: walks and turns with the arrows, attacks on Space, back to idle; the events of
 // the frames reach the entity in their order
 @MightySceneTest(config = DemoTestConfig.class)
-class AnimationEvents2DTest {
+class Animations2DTest {
     @Test
     void theStateMachineAndTheEventsFollowTheInputs(SceneRunner runner) {
-        runner.start("AnimationEvents2D").untilLoaded();
-        AnimationEvents2D scene = assertInstanceOf(AnimationEvents2D.class, runner.scene());
+        runner.start("Animations2D").untilLoaded();
+        Animations2D scene = assertInstanceOf(Animations2D.class, runner.scene());
         runner.frames(2);
         assertEquals("idle", scene.state());
         float start = scene.knightX();

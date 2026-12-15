@@ -1,4 +1,4 @@
-# Writes resources/textures/world/knight.png and resources/animations/knight.aseprite.json (demo AnimationEvents2D,
+# Writes resources/textures/world/knight.png and resources/animations/knight.aseprite.json (demo Animations2D,
 # copied in manual/examples/.../assets/knight with the image path ../textures/knight.png): a knight of 10 frames of
 # 16 x 16 pixels in the JSON export format of Aseprite (tags, slices, layer of events), written for the project
 import json, struct, zlib
