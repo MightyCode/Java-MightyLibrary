@@ -144,3 +144,19 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-rendering-2d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+*(étapes 1 à 3 ; l'étape 4 complète cette section)*
+
+Fait : `Materials2D` (six zones dans `scenes/materials/`), `Stress2D` (mode `culling`, touches du culling dans tous les modes, monde dans `scenes/stress/CullingWorld`), `Sprites2D` (quatre zones dans `scenes/sprites/`) ; huit scènes deviennent trois ; `Windows2D` ouvre `Stress2D` dans son second contexte.
+
+Écarts au plan et raison :
+- `SharedMaterial2D` n'avait pas de touche M : rien à retirer. Son texte d'aide en double est retiré ; les compteurs de l'écran ne gardent que les stats du moteur, l'état du matériau et du mesh passe dans les textes des zones `grid` et `mesh`. Un panneau gris sous la grille : sur le fond sombre des zones, les modes additif et multiplication ne se voyaient pas.
+- `Stress2D` ne rend pas la clé de tri à l'`unload` : elle appartient au lot de la scène (`Scene.batch2D()`, un par scène), qui part avec elle ; l'appeler à l'`unload` pourrait recréer un lot. Mode du lot, culling du moteur et outils `batch cull` (retrait, boîtes, gel) sont rendus.
+- `Sprites2D` : T alterne la première tuile entre 78 et son type d'origine, rendu à l'`unload` (la carte `map` est une ressource partagée, aussi lue par le mode `culling`). Carte à l'échelle 1. Les tailles de texte de `BatchRenderers2D` passent en couleurs claires (fond sombre des zones).
+- `CommandsTest` : nom fictif `Scene1D` au lieu de `Sprites2D` (le test complète trois noms qui commencent par « Sce ») ; `SceneChoicesTest` : le filtre « scene » ne trouve plus `Sprites2D`. `VectorShapes2D` ne nomme plus `Scene2D` (« polygone concave texturé »). Exemples de `CLAUDE.md` et `scenario.py` : `"input key T"` au lieu de `"input ENTER"`.
+
+Vérifié :
+- tests ciblés de chaque étape (`DemoScenesTest`, `DemoZonesTest`, `SummaryScrollTest`, `DemoScenesSmokeGLTest`, `Stress2DGLTest` avec ses deux nouveaux cas, `Sprites2DTest` avec T, `TileMapBatchGLTest`, `SmokeCasesTest`, `SceneChoicesTest`, `SceneHistoryTest`, `CommandsTest`, `CommandLineEditorTest`, `python -m unittest discover -s tools/tests`) ;
+- en jeu : scénarios du plan pour les trois scènes, `leakcheck` sans fuite, 0 erreur ; retour au menu après M et C : mode `orphan` et culling rendus ; `Windows2D` C ouvre `Stress2D` sans erreur ; captures de la mise en page de `Materials2D` et `Sprites2D` ;
+- `tools/stress.py` : `rect-16k-sorted` et `shapes-16k-sorted` dépassent leur seuil de temps CPU (3,7 et 8,0 ms pour 2,2 et 6,2), à l'identique sur `dev` mesuré juste après (3,69 et 8,81) : machine plus lente ce jour, pas le changement ; nombres de draw calls dans les seuils.
