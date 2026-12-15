@@ -17,6 +17,7 @@
  * <li>{@link io.github.mightycode.mightylib.algorithms.wavefunctioncollapse}</li>
  * <li>{@link io.github.mightycode.mightylib.console}</li>
  * <li>{@link io.github.mightycode.mightylib.entities}</li>
+ * <li>{@link io.github.mightycode.mightylib.entities.combat}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.color}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.debug}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting}</li>
@@ -95,6 +96,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.algorithms.wavefunctioncollapse;
     exports io.github.mightycode.mightylib.console;
     exports io.github.mightycode.mightylib.entities;
+    exports io.github.mightycode.mightylib.entities.combat;
     exports io.github.mightycode.mightylib.graphics;
     exports io.github.mightycode.mightylib.graphics.color;
     exports io.github.mightycode.mightylib.graphics.debug;

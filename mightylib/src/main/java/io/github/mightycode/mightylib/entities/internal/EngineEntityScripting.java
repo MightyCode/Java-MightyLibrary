@@ -9,6 +9,8 @@ import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
+import io.github.mightycode.mightylib.entities.combat.Hitbox;
+import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
@@ -154,6 +156,15 @@ public final class EngineEntityScripting {
                         .argument("frame", EScriptType.INTEGER))
                 .callback("onAnimationEnd", ScriptSignature.of("A clip that does not loop is over")
                         .argument("clip", EScriptType.STRING))
+                .callback("onHit", ScriptSignature.of("A hitbox hit a hurtbox of the entity (after the update of the "
+                                + "entities, before the signals): its knockback is set, its invincibility started")
+                        .argument("attacker", EScriptType.ENTITY).argument("damage", EScriptType.NUMBER)
+                        .argument("attack", EScriptType.STRING).argument("dx", EScriptType.NUMBER)
+                        .argument("dy", EScriptType.NUMBER))
+                .callback("onHitLanded", ScriptSignature.of("The hitbox of the entity hit another entity, right after "
+                                + "its onHit").argument("target", EScriptType.ENTITY)
+                        .argument("damage", EScriptType.NUMBER).argument("attack", EScriptType.STRING)
+                        .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER))
                 .callback("onRemoved", ScriptSignature.of("The entity leaves its world"))
                 .callback("onReload", ScriptSignature.of("The script was reloaded: the entity keeps its fields and "
                         + "runs the new version from now on, before its next update (init is not run again)"));
@@ -304,6 +315,159 @@ public final class EngineEntityScripting {
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
         scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
+
+        RegisterCombat(scripting);
+    }
+
+    // The hitbox and the hurtbox: sub-objects and declarations
+    private static void RegisterCombat(ScriptingSection scripting) {
+        scripting.component(Hitbox.class, "hitbox")
+                .function("activate", ScriptSignature.of("Activates the box: when it was inactive, the entities it hit "
+                        + "may be hit again"), (hitbox, call) -> hitbox.activate())
+                .function("deactivate", ScriptSignature.of("Deactivates the box: it hits nothing"),
+                        (hitbox, call) -> hitbox.deactivate())
+                .function("isActive", ScriptSignature.of("The box hits").returns("active", EScriptType.BOOLEAN),
+                        (hitbox, call) -> call.result(hitbox.isActive()))
+                .function("setDirection", ScriptSignature.of("The direction of the hits (y down), 0, 0 for none: away "
+                                + "from the attacker").argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setDirection((float) call.number(0), (float) call.number(1));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setDirection: " + e.getMessage());
+                            }
+                        })
+                .function("setDamage", ScriptSignature.of("The damage of the hits").argument("damage",
+                                EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setDamage((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setDamage: " + e.getMessage());
+                            }
+                        })
+                .function("setAttack", ScriptSignature.of("The name of the attack of the hits")
+                                .argument("attack", EScriptType.SYMBOL),
+                        (hitbox, call) -> hitbox.setAttack(Name(call, 0)));
+
+        scripting.component(Hurtbox.class, "hurtbox")
+                .function("setInvincible", ScriptSignature.of("Invincible for this time from now, seconds (0 ends "
+                        + "it)").argument("seconds", EScriptType.NUMBER),
+                        (hurtbox, call) -> {
+                            try {
+                                hurtbox.setInvincible((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hurtbox:setInvincible: " + e.getMessage());
+                            }
+                        })
+                .function("isInvincible", ScriptSignature.of("No hit reaches it for now")
+                                .returns("invincible", EScriptType.BOOLEAN),
+                        (hurtbox, call) -> call.result(hurtbox.isInvincible()))
+                .function("knockbackRemaining", ScriptSignature.of("The time left of the knockback received last, "
+                                + "seconds: a script that sets the velocity waits for 0")
+                                .returns("seconds", EScriptType.NUMBER),
+                        (hurtbox, call) -> call.result((double) hurtbox.knockbackRemaining()))
+                .function("setEnabled", ScriptSignature.of("Whether the box can be hit")
+                                .argument("enabled", EScriptType.BOOLEAN),
+                        (hurtbox, call) -> hurtbox.setEnabled(call.bool(0)));
+
+        scripting.declarable("hitbox", ScriptFields.of("The box of an attack of the entity: it hits the hurtboxes "
+                                + "it overlaps, each entity once per activation")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("frame", EScriptFieldType.STRING, "The name of a box of the frames of the animation of "
+                                + "the entity (hit), in place of box: present while the frame has it")
+                        .field("mask", EScriptFieldType.STRINGS, "The categories of collision it hits: every one by "
+                                + "default")
+                        .field("damage", EScriptFieldType.NUMBER, "The damage of its hits, 1 by default")
+                        .field("attack", EScriptFieldType.STRING, "The name of its attack, given to onHit")
+                        .field("direction", EScriptFieldType.NUMBERS, "{x, y}: the direction of its hits (y down); "
+                                + "away from the attacker by default")
+                        .field("knockback", EScriptFieldType.NUMBER, "The speed of the knockback along the direction, "
+                                + "units per second, 0 by default")
+                        .field("lift", EScriptFieldType.NUMBER, "The speed of the knockback upward, units per second")
+                        .field("knockbackTime", EScriptFieldType.NUMBER, "How long the target is under the knockback, "
+                                + "seconds")
+                        .field("repeats", EScriptFieldType.BOOLEAN, "Hits an entity again as soon as it can (damage "
+                                + "on contact: its invincibility spaces the hits)")
+                        .field("active", EScriptFieldType.BOOLEAN, "Hits from the start, true by default"),
+                EngineEntityScripting::ReadHitbox);
+
+        scripting.declarable("hurtbox", ScriptFields.of("The box where the entity can be hit by a hitbox")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("frame", EScriptFieldType.STRING, "The name of a box of the frames of the animation of "
+                                + "the entity (hurt), in place of box")
+                        .field("categories", EScriptFieldType.STRINGS, "Its categories of collision: {\"actor\"} by "
+                                + "default")
+                        .field("knockbackScale", EScriptFieldType.NUMBER, "The factor of the knockbacks it receives, 1 "
+                                + "by default, 0: never moved")
+                        .field("invincibleTime", EScriptFieldType.NUMBER, "The invincibility after each hit, seconds, "
+                                + "0 by default")
+                        .field("enabled", EScriptFieldType.BOOLEAN, "Can be hit, true by default"),
+                EngineEntityScripting::ReadHurtbox);
+    }
+
+    private static EntityComponent ReadHitbox(Entity entity, DeclaredFields fields) {
+        Hitbox hitbox = new Hitbox();
+        try {
+            double[] box = Box(fields);
+            if (box != null)
+                hitbox.setBox((float) box[0], (float) box[1], (float) box[2], (float) box[3]);
+            else if (fields.has("frame"))
+                hitbox.setFrameBox(fields.string("frame", null));
+            if (fields.has("mask"))
+                hitbox.setMask(Mask(InWorld(entity).combat().categories(), fields.strings("mask"), "mask"));
+            hitbox.setDamage((float) fields.number("damage", 1));
+            hitbox.setAttack(fields.string("attack", ""));
+            double[] direction = fields.numbers("direction");
+            if (direction != null) {
+                if (direction.length != 2)
+                    throw new ScriptException("direction: 2 numbers {x, y}, got " + direction.length);
+                hitbox.setDirection((float) direction[0], (float) direction[1]);
+            }
+            hitbox.setKnockback((float) fields.number("knockback", 0), (float) fields.number("lift", 0),
+                    (float) fields.number("knockbackTime", 0));
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException(e.getMessage());
+        }
+        hitbox.setRepeat(fields.bool("repeats", false));
+        if (!fields.bool("active", true))
+            hitbox.deactivate();
+        return hitbox;
+    }
+
+    private static EntityComponent ReadHurtbox(Entity entity, DeclaredFields fields) {
+        Hurtbox hurtbox = new Hurtbox();
+        try {
+            double[] box = Box(fields);
+            if (box != null)
+                hurtbox.setBox((float) box[0], (float) box[1], (float) box[2], (float) box[3]);
+            else if (fields.has("frame"))
+                hurtbox.setFrameBox(fields.string("frame", null));
+            if (fields.has("categories"))
+                hurtbox.setCategories(Mask(InWorld(entity).combat().categories(), fields.strings("categories"),
+                        "categories"));
+            hurtbox.setKnockbackScale((float) fields.number("knockbackScale", 1))
+                    .setInvincibleTime((float) fields.number("invincibleTime", 0));
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException(e.getMessage());
+        }
+        hurtbox.setEnabled(fields.bool("enabled", true));
+        return hurtbox;
+    }
+
+    // The box {x, y, width, height} of a hitbox or a hurtbox, null for none; refused with a frame
+    private static double[] Box(DeclaredFields fields) {
+        double[] box = fields.numbers("box");
+        if (box == null)
+            return null;
+        if (box.length != 4)
+            throw new ScriptException("box: 4 numbers {x, y, width, height}, got " + box.length);
+        if (fields.has("frame"))
+            throw new ScriptException("box or frame, not both");
+        return box;
     }
 
     // The body a script declares (components.body): created at once, kept out of the physics world until the

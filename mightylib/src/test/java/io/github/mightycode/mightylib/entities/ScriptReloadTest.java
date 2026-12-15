@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.combat.Hitbox;
+import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -416,5 +418,34 @@ class ScriptReloadTest {
         reload(SECOND);
         fixture.world.update(TICK);
         assertNull(mover.component(ArcadeBodyComponent.class));
+    }
+
+    @Test
+    void theBoxesDeclaredKeptKeepTheirStateTheBoxesMadeAgainLoseIt() throws Exception {
+        String boxes = "Mover.components = { hurtbox = { invincibleTime = 5 }, hitbox = { box = {8, 0, 8, 8} } }";
+        Entity mover = start(First(boxes));
+        Hurtbox hurtbox = mover.component(Hurtbox.class);
+        Hitbox hitbox = mover.component(Hitbox.class);
+        assertNotNull(hurtbox);
+        assertNotNull(hitbox);
+        hurtbox.setInvincible(5);
+
+        // The same boxes: kept, their invincibility going on
+        reload(Second(boxes));
+        fixture.world.update(TICK);
+        assertSame(hurtbox, mover.component(Hurtbox.class));
+        assertSame(hitbox, mover.component(Hitbox.class));
+        assertTrue(hurtbox.isInvincible());
+
+        // Changed: made again, the invincibility lost, the hitbox listed once
+        reload(Second("Mover.components = { hurtbox = { invincibleTime = 2 }, hitbox = { box = {8, 0, 8, 8} } }"));
+        fixture.world.update(TICK);
+        Hurtbox made = mover.component(Hurtbox.class);
+        assertNotSame(hurtbox, made);
+        assertFalse(made.isInvincible());
+        assertEquals(2, made.invincibleTime(), 1e-6);
+        assertEquals(1, fixture.world.combat().hurtboxes().size());
+        assertEquals(1, fixture.world.combat().hitboxes().size());
+        assertRunning(mover);
     }
 }

@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
@@ -27,7 +28,9 @@ import java.util.Objects;
  * those of the engine ({@code self:x()}, {@code self:send(...)}...). The callbacks the script defines are called:
  * {@code init(self)} once every entity of the map is in the world, {@code update(self, dt)} (seconds),
  * {@code draw(self)}, {@code onSignal(self, name, value, sender)}, {@code onAnimationEvent(self, name, frame)} and
- * {@code onAnimationEnd(self, clip)} (an {@link AnimationComponent} of the entity), {@code onRemoved(self)}.
+ * {@code onAnimationEnd(self, clip)} (an {@link AnimationComponent} of the entity),
+ * {@code onHit(self, attacker, damage, attack, dx, dy)} and {@code onHitLanded(self, target, damage, attack, dx, dy)}
+ * (a hitbox and a hurtbox of the combat of the world), {@code onRemoved(self)}.
  * <p>
  * {@code self.props} holds the properties of the map object, read-only (a property of type object is the entity it
  * links, read at each access); {@code self.saved} reads and writes the persistent state of the entity at once.
@@ -516,6 +519,34 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         scripts.enter(entity());
         try {
             if (!type.onAnimationEnd.call().arg(self).argSymbol(service.symbol(clip)).invoke())
+                failed();
+        } finally {
+            scripts.leave();
+            service.setErrorContext(null);
+        }
+    }
+
+    @Override
+    protected void onHit(Hit hit) {
+        newestVersion();
+        if (!disabled && type.onHit != null)
+            callHit(type.onHit, hit.attacker(), hit);
+    }
+
+    @Override
+    protected void onHitLanded(Hit hit) {
+        newestVersion();
+        if (!disabled && type.onHitLanded != null)
+            callHit(type.onHitLanded, hit.target(), hit);
+    }
+
+    // onHit(self, attacker, damage, attack, dx, dy) or onHitLanded(self, target, ...)
+    private void callHit(IScriptFunction callback, Entity other, Hit hit) {
+        service.setErrorContext(failureContext);
+        scripts.enter(entity());
+        try {
+            if (!scripts.hit(callback, self, other, hit.damage(), service.symbol(hit.attack()), hit.directionX(),
+                    hit.directionY()))
                 failed();
         } finally {
             scripts.leave();

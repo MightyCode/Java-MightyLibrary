@@ -1,0 +1,13 @@
+{
+    "batchs": [
+        {
+            "type": "ScriptData",
+            "files": [
+                "demo/combatenemy",
+                "demo/combatlever",
+                "demo/combatdummy"
+            ],
+            "regex": []
+        }
+    ]
+}

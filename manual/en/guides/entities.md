@@ -43,7 +43,8 @@ world you step yourself, as here). A tick:
 1. every entity and its components are updated, in their order of addition;
 2. the additions and removals asked during the pass are applied (`onAdded` for all, then `onAwake` for all): an entity
    can add or remove entities, even itself, without disturbing the loop;
-3. the queued signals are delivered, then the changes they caused are applied again.
+3. the hits of the [combat](combat.md) are resolved, when the world has boxes;
+4. the queued signals are delivered, then the changes they caused are applied again.
 
 An entity that throws is reported as an ERROR and removed; the rest of the world goes on.
 

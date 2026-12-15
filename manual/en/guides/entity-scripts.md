@@ -48,6 +48,8 @@ added a [[api:ScriptComponent]] itself.
 | `draw(self)` | each draw of the world |
 | `onSignal(self, name, value, sender)` | a signal sent to the entity, through a link or the bus |
 | `onRemoved(self)` | the entity leaves its world |
+| `onHit(self, attacker, damage, attack, dx, dy)` | a hitbox hit this entity ([Declaring a hitbox and a hurtbox](#declaring-a-hitbox-and-a-hurtbox)) |
+| `onHitLanded(self, target, damage, attack, dx, dy)` | the hitbox of this entity hit another one |
 | `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
 
 The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
@@ -127,6 +129,50 @@ and whether something stopped it: the thief turns back at a wall. A kinematic bo
 A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
 your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
 declare components of its own the same way, with `registry.scripting().declarable(...)`.
+
+## Declaring a hitbox and a hurtbox
+
+`components` also makes the boxes of the [combat](combat.md): `hitbox` says where the entity hits, `hurtbox` where it
+can be hit. A script has one of each at most. The goblin of that page declares both, next to its body:
+
+[[example:goblin.lua]]
+
+| Field of `hitbox` | What it sets |
+|---|---|
+| `box` | `{x, y, width, height}` from the top left corner of the entity, in units; the box of the entity by default |
+| `frame` | the name of a box of the current frame of the [animation](animations.md) (instead of `box`) |
+| `mask` | the categories it hits, by name; all by default |
+| `damage` | a number the game gives a meaning to, 1 by default |
+| `attack` | a name for the kind of blow (`"light"`), empty by default |
+| `direction` | `{x, y}` of the push; away from the attacker by default |
+| `knockback`, `lift`, `knockbackTime` | the speed, the upward speed and the duration of the push |
+| `repeats` | hits at each tick instead of once per activation (a contact damage) |
+| `active` | `false` to start deactivated, for a strike that the script starts |
+
+| Field of `hurtbox` | What it sets |
+|---|---|
+| `box` or `frame` | as above |
+| `categories` | the categories of the box, by name; `actor` by default |
+| `knockbackScale` | multiplies the push it receives, 1 by default, 0 for an entity that is never moved |
+| `invincibleTime` | seconds of invincibility after each hit received |
+| `enabled` | `false` to start disabled |
+
+`box` and `frame` together, an unknown field or an unknown category disable the script with an error at the line of
+`components`, as for a body. `components` can be a function of `self.props` too.
+
+The boxes are sub-objects of `self`:
+
+| Function | Effect |
+|---|---|
+| `self.hitbox:activate()`, `deactivate()`, `isActive()` | a strike: deactivate then activate to hit again what was hit |
+| `self.hitbox:setDirection(x, y)`, `setDamage(n)`, `setAttack(name)` | change the blow while the game runs |
+| `self.hurtbox:setInvincible(seconds)`, `isInvincible()` | an invincibility of your own, and whether one is in progress |
+| `self.hurtbox:knockbackRemaining()` | the seconds of push left: do not set the velocity of the body while it is above 0 |
+| `self.hurtbox:setEnabled(on)` | a disabled hurtbox is hit by nothing |
+
+In `onHit`, `attacker` is `nil` for a hit made by the command `combat hit`, and `attack` is `""` when the hitbox names
+none; `dx, dy` is the direction of the blow. `time.freeze(seconds)` there stops the game for a hit stop. The page
+[Combat](combat.md) explains what the engine does with these values.
 
 ## Animate, create and wait
 
@@ -288,7 +334,8 @@ again. Before its next `update`, on the main thread, the entity takes the new ve
 the calls of the game, already run the new code):
 
 - a disabled entity runs again, and one whose `init` failed runs `init` again;
-- the `components` it declares are made again only when the declaration changed (a body keeps its velocity);
+- the `components` it declares are made again only when the declaration changed (a body keeps its velocity; a
+  hurtbox kept keeps its invincibility, one made again starts without);
 - then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
 
 The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
