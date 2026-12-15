@@ -5,7 +5,7 @@
  "width": 10,
  "infinite": false,
  "nextlayerid": 2,
- "nextobjectid": 5,
+ "nextobjectid": 6,
  "orientation": "orthogonal",
  "properties": [
   {
@@ -28,6 +28,17 @@
    "name": "Logic",
    "objects": [
     {
+     "id": 5,
+     "name": "player",
+     "type": "ScriptedPlayer",
+     "x": 0,
+     "y": 32,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true
+    },
+    {
      "id": 1,
      "name": "lever",
      "type": "ScriptedLever",
@@ -39,9 +50,14 @@
      "visible": true,
      "properties": [
       {
-       "name": "target",
+       "name": "Door",
        "type": "object",
        "value": 3
+      },
+      {
+       "name": "Saved",
+       "type": "bool",
+       "value": true
       }
      ]
     },
@@ -49,7 +65,7 @@
      "id": 2,
      "name": "once",
      "type": "ScriptedLever",
-     "x": 48,
+     "x": 64,
      "y": 32,
      "width": 16,
      "height": 16,
@@ -57,7 +73,7 @@
      "visible": true,
      "properties": [
       {
-       "name": "target",
+       "name": "Door",
        "type": "object",
        "value": 4
       },
@@ -78,7 +94,18 @@
      "height": 32,
      "rotation": 0,
      "visible": true,
-     "properties": []
+     "properties": [
+      {
+       "name": "Saved",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "Topic",
+       "type": "string",
+       "value": "door"
+      }
+     ]
     },
     {
      "id": 4,

@@ -18,14 +18,19 @@ A script is a file under `scripts/` that returns a table: `scripts/lever.lua` is
 
 [[example:door.lua]]
 
-The lever never sees the door: it sends a signal along the link `target` of its map object, and the door receives it
-in `onSignal`, after the update, as a Java entity would ([Entities](entities.md#signals)).
+This is the shape of a whole script: `components` declares what the entity is made of (here its animation,
+[below](#animate-create-and-wait)), `init` poses its state, then the callbacks change it. The lever never sees the
+door: it sends a signal along the link `Door` of its map object, and the door receives it in `onSignal`, after the
+update, as a Java entity would ([Entities](entities.md#signals)). The door plays its transition, and once it is over
+(`onAnimationEnd`) it publishes the end on the topic its property `Topic` names: whoever waits for it (an enemy behind
+the door, a sound) subscribes to the topic, and the door never knows who listens.
 
 ## The map names the script
 
 An object whose text property `LuaScript` names a script becomes an entity with that script. Give the property to a
 class of your Tiled project, and every object of that class has its script. Here the class `ScriptedLever` gives
-`LuaScript = lever` and `Kind = toggle`, and one object overrides `Kind` with `once`.
+`LuaScript = lever` and `Kind = toggle`, and one object overrides `Kind` with `once`; `ScriptedPlayer` gives the player
+its script.
 
 [[example:LuaLevers#plugin]]
 
@@ -80,7 +85,8 @@ Every script also reads the modules of the engine: `log.info(message)` (and `deb
 the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
 by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
 height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
-forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` and `camera.position()`, and at the top of the file
+forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
+and `camera.position()`, and at the top of the file
 `tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
 lists all of them with their arguments; `lua api` lists those of your game too.
 
@@ -238,6 +244,30 @@ that says so.
 of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
+
+## Scripts that call each other
+
+A callback of your game, like `onInteract` ([below](#give-your-game-to-the-scripts)), is a function of the table of
+the entity: another script calls it directly and gets its answer at once. The player uses the first thing in its
+reach that answers:
+
+[[example:player.lua]]
+
+A callback a script does not define is `nil`: test it before calling it. Call when the caller needs an answer (did
+the lever move?); send a signal when the sender must not know its receivers. A call runs now, inside the update of
+the caller; a signal waits for the end of the update and reaches whoever is linked or subscribed.
+
+## A room found again
+
+A room left and entered again is made again from its map ([Entities](entities.md#what-the-world-remembers)): what an
+entity wrote in `self.saved` comes back, and its `init` poses it. Pose the state, do not replay it: `show` instead of
+`play` for the animation, the body solid or not, and nothing else, no sound, no effect, no signal (sending one from
+`init` is an error anyway). The player finds the room as it left it, not the lever being pulled again. Here the lever
+and the door keep their state only when their object has `Saved`, a property of the game: without it they start
+again, and so does every entity in a room made new by [[api:EntityStates#resetMap|resetMap]].
+
+An entity that depends on another reads its state in `init` through its link (`self.props.Door:isOpen()`) instead of
+waiting for a signal that a room entered again never sends: the entities before it in the map have run their `init`.
 
 ## Values shared by the entities of a script
 
@@ -416,3 +446,6 @@ A command runs outside of any entity, so it has no `self`: it changes the state 
 - [Animations](animations.md): the sets, their clips, events, points and boxes.
 - [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.
 - [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.
+- [Test your game](../getting-started/test-your-game.md#test-without-a-window): scripts and their animations driven by
+  simulated actions, without window.
+- [Demo scenes](../reference/demo-scenes.md): `LuaPlatformer2D`, a whole room in this form, the player included.

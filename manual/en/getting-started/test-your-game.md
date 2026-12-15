@@ -97,6 +97,21 @@ with `@Isolated` (from JUnit).
 To go further, Surefire can also start several JVMs (`forkCount`), each running a part of the classes: it adds to
 the parallel execution inside each JVM.
 
+## Test without a window
+
+A test of your scripts or of a level needs no window: `MightyTest.headless(config).start()` gives a
+[[api:TestEngine]] without window nor OpenGL, quicker to start and run. Its inputs belong to the engine and no device
+reaches them: [[api:TestEngine#press(InputAction,int)|press(action, ticks)]], `hold`, `release` and `releaseInputs`
+simulate the actions of your game, read by your code and by the module `input` of the scripts. The animations the
+scripts declare run as with a window (frames, events, the end of a clip, points and boxes) and are just not drawn; a
+sound plays silently and `camera.shake` does nothing.
+
+[[example:LuaLeversTest#headless]]
+
+An action pressed holds for its whole tick: update your world once per tick, as the game does, or the script sees it
+again at each update. The keys, the mouse and the text are not simulated without a window: test them with
+[[api:MightySceneTest]].
+
 ## Several engines in one test
 
 A test may start several engines, a server and its client for example. The kit gives each call its engine: a call

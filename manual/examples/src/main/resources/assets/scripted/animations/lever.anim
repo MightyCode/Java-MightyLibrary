@@ -1,0 +1,33 @@
+{
+    "texture": "levers",
+    "clips": {
+        "off": {
+            "frames": [
+                {"rect": [0, 0, 16, 16], "duration": 1}
+            ]
+        },
+        "switch_on": {
+            "repeat": 1,
+            "frames": [
+                {"rect": [0, 0, 16, 16], "duration": 0.08},
+                {"rect": [16, 0, 16, 16], "duration": 0.08},
+                {"rect": [32, 0, 16, 16], "duration": 0.08},
+                {"rect": [48, 0, 16, 16], "duration": 0.08}
+            ]
+        },
+        "on": {
+            "frames": [
+                {"rect": [48, 0, 16, 16], "duration": 1}
+            ]
+        },
+        "switch_off": {
+            "repeat": 1,
+            "frames": [
+                {"rect": [48, 0, 16, 16], "duration": 0.08},
+                {"rect": [32, 0, 16, 16], "duration": 0.08},
+                {"rect": [16, 0, 16, 16], "duration": 0.08},
+                {"rect": [0, 0, 16, 16], "duration": 0.08}
+            ]
+        }
+    }
+}
