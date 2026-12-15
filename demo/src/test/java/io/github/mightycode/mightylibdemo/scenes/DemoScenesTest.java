@@ -92,8 +92,6 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, INPUT_AND_GUI,
-                // GUIWidgets2D
-                "GUIWidgetsScene", "TextFieldScene2D",
                 // Sound2D
                 "SoundFormatsScene");
         pending(pending, RESOURCES_AND_LOADING,

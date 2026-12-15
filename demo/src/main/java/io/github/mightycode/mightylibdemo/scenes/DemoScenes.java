@@ -204,8 +204,14 @@ public final class DemoScenes {
             scene(GLLoading.class, GLLoading::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "Loads several big generated textures, sent to the GPU by strips with the time left in each "
                             + "frame, so the game keeps running."),
-            scene(GUIWidgetsScene.class, GUIWidgetsScene::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
-                    "Sliders, a selector, a shaking effect and a positional sound that follows a moving square."),
+            scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
+                            + "forth and shakes. A text field shows how it takes the focus of the window from "
+                            + "the scene.")
+                    .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
+                            + "a moving square")
+                    .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
+                            + "focus back"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
                     "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
                             + "held with their label in the layout of the system and the text typed. Real keys, "
@@ -288,9 +294,6 @@ public final class DemoScenes {
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
-            scene(TextFieldScene2D.class, TextFieldScene2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
-                    "The TextField and the focus of the window: while the field has the focus, the scene sees no "
-                            + "key."),
             scene(TextPaddingScene.class, TextPaddingScene::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The padding of a Text, and a long text wrapped at the spaces with setMaxWidth."),
             scene(TiledMapScene2D.class, TiledMapScene2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
