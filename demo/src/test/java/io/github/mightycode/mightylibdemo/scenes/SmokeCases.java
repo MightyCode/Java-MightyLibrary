@@ -111,11 +111,18 @@ final class SmokeCases {
                                 .press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5);
                         assertEquals(Scene2D.class, runner.scene().getClass());
                     }),
+            scene(Resources2D.class, "L, L, L two frames apart: the pictures of a removed request arrive late and "
+                    + "are dropped, then the scene is left with pictures still on the workers or textures still sent")
+                    .variant("loading")
+                    .afterSteps(runner -> runner.key(GLFW.GLFW_KEY_L, 1).frames(2).key(GLFW.GLFW_KEY_L, 1).frames(2)
+                            .key(GLFW.GLFW_KEY_L, 1).frames(2)),
             scene(Resources2D.class, "B creates the resources of the fallbacks zone, which fail on purpose; B "
-                    + "removes them, B creates them again, then they leave with the scene")
+                    + "removes them, B creates them again; B, B two frames apart remove and create them while they "
+                    + "are read, then they leave with the scene")
                     .variant("fallbacks").lenient()
                     .afterSteps(runner -> runner.key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded().frames(5)
-                            .key(GLFW.GLFW_KEY_B, 1).frames(3).key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded()
+                            .key(GLFW.GLFW_KEY_B, 1).frames(3).key(GLFW.GLFW_KEY_B, 1).frames(2)
+                            .key(GLFW.GLFW_KEY_B, 1).frames(2).key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded()
                             .frames(5)),
             scene(MultiWindowScene.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
                     + " modal dialog (M), closed with the scene (windows and contexts are in the leak check)")
