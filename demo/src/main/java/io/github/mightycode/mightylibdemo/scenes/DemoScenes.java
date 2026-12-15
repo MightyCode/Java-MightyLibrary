@@ -158,7 +158,12 @@ public final class DemoScenes {
             scene(SharedMaterial2D.class, SharedMaterial2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Materials shared by renderers: a grid of sprites on one material whose texture and blend mode "
                             + "change, rectangles with a color of their own on one material, two renderers on one "
-                            + "mesh, the five blend modes, and the stats counters."),
+                            + "mesh, the five blend modes, and the stats counters.")
+                    .zone("grid", "Shared material: a grid of sprites on one material, its texture and blend "
+                            + "mode changed once")
+                    .zone("colors", "Renderer values: rectangles on one material, each with its own color")
+                    .zone("mesh", "Shared mesh: two renderers draw the same vertices")
+                    .zone("blend", "Blend modes: the five modes over the same background"),
             scene(CustomRenderer2D.class, CustomRenderer2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Custom geometry with a custom shader: stars drawn by a MeshRenderer subclass and by a Mesh of "
                             + "the scene, with or without the depth test."),

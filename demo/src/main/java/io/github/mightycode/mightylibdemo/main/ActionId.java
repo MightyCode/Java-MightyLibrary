@@ -27,6 +27,10 @@ public class ActionId {
     // F1: opens and closes the help panel of a scene (DemoHelp)
     public static final InputAction HELP = InputAction.of("demo:help");
 
+    // Page Down, Page Up: the camera framed on the next and the previous zone of a scene (DemoZones)
+    public static final InputAction ZONE_NEXT = InputAction.of("demo:zone_next");
+    public static final InputAction ZONE_PREVIOUS = InputAction.of("demo:zone_previous");
+
     // F7: switch the color space of the current scene (ColorSpaceToggleService)
     public static final InputAction TOGGLE_COLOR_SPACE = InputAction.of("demo:toggle_color_space");
 

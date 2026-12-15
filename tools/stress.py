@@ -8,7 +8,7 @@ Usage:
     python tools/stress.py --list              # the cases and their thresholds, without launching the game
     python tools/stress.py --no-compile        # skip the compilation of scenario.py
 
-Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg), a number of objects N (Page Up doubles the 1 000
+Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg), a number of objects N (K doubles the 1 000
 of the start), a view (everything visible, or ~10 % visible with the main 2D camera zoomed x3.2) and a sort (O:
 by state). The game runs with the vsync off and the batch in mode `orphan`; after a warm-up, 3 samples of `stats`
 are taken 1.2 s apart and the median is compared with the thresholds of the case: renderCpuMs (CPU time of the
@@ -69,7 +69,7 @@ def launch_steps(mode, doublings, zoomed, sorts):
     for _ in range(MODES[mode]):
         steps += ["input key F", "sleep:0.3"]
     for _ in range(doublings):
-        steps += ["input key PAGE_UP", "sleep:0.2"]
+        steps += ["input key K", "sleep:0.2"]
     if zoomed:
         steps += ["camera main2D zoom %s" % ZOOM_10_PERCENT]
     steps.append("sleep:2")

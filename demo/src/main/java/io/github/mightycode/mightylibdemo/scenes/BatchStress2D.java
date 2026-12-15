@@ -51,7 +51,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * scale 1 to 2), 4 rectangles of tiles, 3 vector shapes (the last one with a stroke) and a short text that does not
  * turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG files of
  * the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning, the hearts
- * tinted one in two by their currentColor, each file one draw of every vertex of its geometry. Page Up doubles N, Page Down
+ * tinted one in two by their currentColor, each file one draw of every vertex of its geometry. K doubles N, J
  * halves it, M changes the mode of the 2D batch (off, orphan, ring, instanced), O sorts the
  * draws by state (DrawSortKeys.layerThenState: the draws of the same state together). Z Q S D or the arrows move the
  * camera, the right button drags it, the wheel zooms (the texts stay on screen). The counters are those of the
@@ -123,7 +123,7 @@ public class BatchStress2D extends Scene {
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
                 .keys("F changes the content: rectangles, the seven vector shapes, a mix like in a game",
-                        "Page Up doubles N, Page Down halves it",
+                        "K doubles N, J halves it",
                         "M changes the mode of the 2D batch",
                         "O sorts the draws by state");
 
@@ -149,7 +149,7 @@ public class BatchStress2D extends Scene {
 
         help = new Text();
         help.setFontSize(20).setReference(EDirection.LeftUp).setPosition(new Vector2f(10, 10));
-        help.setText("PgUp : N x2   PgDn : N / 2   F : rectangles / shapes / mix / svg   M : mode of the batch   O : sort by state   ZQSD/arrows : move   wheel : zoom   ESC : menu");
+        help.setText("K : N x2   J : N / 2   F : rectangles / shapes / mix / svg   M : mode of the batch   O : sort by state   ZQSD/arrows : move   wheel : zoom   ESC : menu");
         help.setReferenceCamera(hud);
         counters = new Text();
         counters.setReferenceCamera(hud);
@@ -349,9 +349,10 @@ public class BatchStress2D extends Scene {
             return;
         }
 
-        if (keyboard.keyPressed(GLFW_KEY_PAGE_UP))
+        // Page Up and Page Down are the keys of the zones of the demo (DemoZones)
+        if (keyboard.keyPressed(GLFW_KEY_K))
             resize(Math.min(MAX_COUNT, renderers.size() * 2));
-        if (keyboard.keyPressed(GLFW_KEY_PAGE_DOWN))
+        if (keyboard.keyPressed(GLFW_KEY_J))
             resize(Math.max(1, renderers.size() / 2));
         if (keyboard.keyPressed(GLFW_KEY_F))
             nextMode();

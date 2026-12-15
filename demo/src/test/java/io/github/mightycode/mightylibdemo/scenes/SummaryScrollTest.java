@@ -13,6 +13,20 @@ class SummaryScrollTest {
     private static final String SIX_LINES = "1\n2\n3\n4\n5\n6";
 
     @Test
+    void theSummaryIsTheDescriptionThenOneLinePerZone() {
+        // SharedMaterial2D declares its zones: the menu lists them under its description
+        DemoScenes.Entry<?> entry = DemoScenes.Find(SharedMaterial2D.class);
+        assertFalse(entry.zones().isEmpty());
+
+        String[] lines = SummaryScroll.Summary(entry.description(), entry.zones()).split("\n", -1);
+        assertEquals(entry.description(), lines[0]);
+        assertEquals("", lines[1]);
+        assertEquals(entry.zones().size() + 2, lines.length);
+        for (int i = 0; i < entry.zones().size(); ++i)
+            assertEquals("- " + entry.zones().get(i).line(), lines[i + 2]);
+    }
+
+    @Test
     void aSceneWithoutZonesIsItsDescriptionAlone() {
         assertEquals("A scene.", SummaryScroll.Summary("A scene.", List.of()));
     }

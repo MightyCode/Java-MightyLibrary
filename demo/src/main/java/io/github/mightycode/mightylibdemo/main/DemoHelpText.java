@@ -11,7 +11,7 @@ public final class DemoHelpText {
     static final String COMMANDS_TITLE = "Commands (in the console: key left of 1)";
     static final String CLOSE = "F1 closes this help";
     static final String HINT = "F1: help";
-    static final String ZONES = "Page Down and Page Up go to the next and the previous zone";
+    static final String ZONES = "Page Down and Page Up go to the next and the previous zone (command zone <name>)";
 
     private static final String INDENT = "  ";
 

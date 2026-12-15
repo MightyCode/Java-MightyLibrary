@@ -1,0 +1,152 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The zones of a scene of the demo made of several, without GL: the zones the scene declares in DemoScenes, in their
+ * order, the rectangle of the world each one is placed at, the next and the previous one, and the camera framed on
+ * one. DemoZones draws their titles and gives them a command and two keys.
+ */
+public final class DemoZoneList {
+    /** A zone and its place in the world, in units. */
+    public static final class Zone {
+        private final String name;
+        private final String title;
+        private float x;
+        private float y;
+        private float width;
+        private float height;
+        private boolean placed;
+
+        private Zone(String name, String title) {
+            this.name = name;
+            this.title = title;
+        }
+
+        /** The word of the command zone. */
+        public String name() { return name; }
+
+        /** The line of the zone in DemoScenes: its title in the world. */
+        public String title() { return title; }
+
+        public float x() { return x; }
+
+        public float y() { return y; }
+
+        public float width() { return width; }
+
+        public float height() { return height; }
+    }
+
+    // The part of the view left free on each side of a framed zone
+    static final float MARGIN = 0.08f;
+
+    private final List<Zone> zones = new ArrayList<>();
+
+    /** @param declared the zones of the scene (DemoScenes.ZonesOf), in the order of the keys next and previous */
+    public DemoZoneList(List<DemoScenes.Zone> declared) {
+        for (DemoScenes.Zone zone : declared)
+            zones.add(new Zone(zone.name(), zone.line()));
+    }
+
+    /**
+     * Places a declared zone: its rectangle in the world, in units (left, top, size).
+     *
+     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice or an empty size
+     */
+    public Zone place(String name, float x, float y, float width, float height) {
+        int index = indexOf(name);
+        if (index < 0)
+            throw new IllegalArgumentException("Zone " + name + " is not declared in DemoScenes (declared: "
+                    + names() + ")");
+        Zone zone = zones.get(index);
+        if (zone.placed)
+            throw new IllegalArgumentException("Zone " + name + " is placed twice");
+        if (!(width > 0) || !(height > 0))
+            throw new IllegalArgumentException("Zone " + name + " has no size: " + width + " x " + height);
+
+        zone.x = x;
+        zone.y = y;
+        zone.width = width;
+        zone.height = height;
+        zone.placed = true;
+        return zone;
+    }
+
+    /** The declared zones the scene never placed: none once its launch is over. */
+    public List<String> missing() {
+        List<String> missing = new ArrayList<>();
+        for (Zone zone : zones) {
+            if (!zone.placed)
+                missing.add(zone.name);
+        }
+        return missing;
+    }
+
+    public int count() {
+        return zones.size();
+    }
+
+    public Zone get(int index) {
+        return zones.get(index);
+    }
+
+    /** The names of the zones, in their order. */
+    public List<String> names() {
+        List<String> names = new ArrayList<>();
+        for (Zone zone : zones)
+            names.add(zone.name);
+        return names;
+    }
+
+    /** The rank of the zone of this name, -1 for a name the scene does not declare. */
+    public int indexOf(String name) {
+        for (int i = 0; i < zones.size(); ++i) {
+            if (zones.get(i).name.equals(name))
+                return i;
+        }
+        return -1;
+    }
+
+    /** The zone after this one, the first one after the last or from no zone (-1); -1 without zones. */
+    public int next(int current) {
+        if (zones.isEmpty())
+            return -1;
+
+        return current < 0 ? 0 : (current + 1) % zones.size();
+    }
+
+    /** The zone before this one, the last one before the first or from no zone (-1); -1 without zones. */
+    public int previous(int current) {
+        if (zones.isEmpty())
+            return -1;
+
+        return current <= 0 ? zones.size() - 1 : current - 1;
+    }
+
+    /**
+     * Frames the camera on a placed zone: straight, the zone in the middle of the view, at the largest zoom (the
+     * same on both axes) that shows it whole with a margin, within the zoom levels of the camera.
+     */
+    public static void Frame(Camera2D camera, Zone zone) {
+        Frame(camera, zone, 0f);
+    }
+
+    /** The same, with this much of the world above the zone framed with it, in units: the room of its title. */
+    public static void Frame(Camera2D camera, Zone zone, float above) {
+        // The size of the view at zoom 1, in units
+        float viewWidth = camera.getViewWidth() * camera.getZoomLevelX();
+        float viewHeight = camera.getViewHeight() * camera.getZoomLevelY();
+        float room = 1f - 2f * MARGIN;
+        float height = zone.height + above;
+        float zoom = Math.min(viewWidth * room / zone.width, viewHeight * room / height);
+
+        camera.setRotation(0f);
+        camera.setZoomLevel(zoom);
+        camera.setViewCenter(zone.x + zone.width * 0.5f, zone.y - above + height * 0.5f);
+    }
+}
