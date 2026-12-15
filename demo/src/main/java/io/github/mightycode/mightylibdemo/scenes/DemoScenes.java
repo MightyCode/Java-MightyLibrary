@@ -132,14 +132,10 @@ public final class DemoScenes {
                     "The renderers that go through the 2D batch: wrapped texts, animations, the debug renderers "
                             + "(nodes, graph, matrix) and a tile map larger than the screen under a camera that "
                             + "follows a path. The mode of the batch changes to compare the pictures."),
-            scene(BatchStress2D.class, BatchStress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
-                    "Measure of the 2D drawing: thousands of turning rectangles, the seven vector shapes mixed, or "
-                            + "a mix like in a game (slimes, tiles, shapes, texts). The mode of the batch and the "
-                            + "sort by state change; the render time and the draw calls are shown."),
-            scene(ViewCulling2D.class, ViewCulling2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
-                    "The view culling of the 2D draws: a world twenty screens large filled with every batched "
-                            + "renderer, under a camera that moves, zooms and turns. The counters show the draws "
-                            + "tested, culled and without box; the box of each draw can be drawn."),
+            scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
+                    "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
+                            + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
+                            + "The render time, the draw calls and the draws culled are shown."),
             scene(DevTools2D.class, DevTools2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
                     "The development tools in one world: a command of the scene, a feed of the console, the "
                             + "arguments a scene declares, the debug drawings of a view and the screenshots. Each "

@@ -90,9 +90,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, RENDERING_2D,
                 // Sprites2D
-                "Scene2D", "BatchRenderers2D", "TextPaddingScene",
-                // Stress2D
-                "BatchStress2D", "ViewCulling2D");
+                "Scene2D", "BatchRenderers2D", "TextPaddingScene");
         pending(pending, VECTOR,
                 // Into VectorShapes2D
                 "VectorPaths2D",

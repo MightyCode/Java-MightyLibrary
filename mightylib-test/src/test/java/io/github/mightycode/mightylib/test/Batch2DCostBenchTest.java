@@ -157,7 +157,7 @@ class Batch2DCostBenchTest {
         });
     }
 
-    // Three textured for one colored, in this order: the runs of the batch alternate (like BatchStress2D)
+    // Three textured for one colored, in this order: the runs of the batch alternate (like Stress2D)
     @Test
     void benchMixedRectangles(SceneRunner runner) {
         int[] index = {0};

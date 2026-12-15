@@ -30,12 +30,12 @@ import static org.junit.jupiter.api.Assertions.*;
 class TileMapBatchGLTest {
     // The same picture drawn two ways: no channel differs by more than 1 (the rounding of the vertices may differ)
     static final ImageTolerance SAME_PICTURE = ImageTolerance.STRICT.withChannelDifference(1);
-    // A batched draw against the same draw alone: a few pixels of the edges may differ (also BatchStress2DGLTest)
+    // A batched draw against the same draw alone: a few pixels of the edges may differ (also Stress2DGLTest)
     static final ImageTolerance BATCHED_PICTURE = SAME_PICTURE.withDifferentFraction(1 / 2000.0)
             .withReason("the vertices of a batched draw may be rounded otherwise than alone, at the edges");
 
     // Two drawings within the tolerance, their colors and their alpha; the comparison of the colors (also
-    // BatchStress2DGLTest)
+    // Stress2DGLTest)
     static ImageComparison assertSamePicture(CapturedDrawing expected, CapturedDrawing actual, ImageTolerance tolerance,
                                              String what) {
         return actual.assertMatches(expected, tolerance, what);
