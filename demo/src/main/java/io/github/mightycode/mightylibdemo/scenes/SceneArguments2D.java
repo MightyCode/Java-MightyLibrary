@@ -15,11 +15,11 @@ import org.joml.Vector2f;
 import java.util.Arrays;
 
 /**
- * The arguments a registered scene declares (SceneArguments): "scene SceneArguments2D 3 menuscene" gives the words
+ * The arguments a registered scene declares (SceneArguments): "scene SceneArguments2D 3 menu2d" gives the words
  * as typed, a number of lines and the name of a scene of the demo whose description is shown. The command completes
  * them (Tab) and refuses a wrong word before changing the scene: "scene SceneArguments2D 12", "scene SceneArguments2D
  * 3 nothing". ESCAPE goes back to the menu.
- * Check: python tools/scenario.py "scene SceneArguments2D 3 menuscene" wait-loaded "?scene"
+ * Check: python tools/scenario.py "scene SceneArguments2D 3 menu2d" wait-loaded "?scene"
  */
 public class SceneArguments2D extends Scene {
     static final SceneArguments ARGUMENTS = SceneArguments.create()
@@ -34,7 +34,7 @@ public class SceneArguments2D extends Scene {
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
                 .keys("Tab completes the words in the console")
-                .commands("scene SceneArguments2D 3 menuscene",
+                .commands("scene SceneArguments2D 3 menu2d",
                         "scene SceneArguments2D 12 (refused before the scene changes)");
 
         DemoCamera.free(this);
