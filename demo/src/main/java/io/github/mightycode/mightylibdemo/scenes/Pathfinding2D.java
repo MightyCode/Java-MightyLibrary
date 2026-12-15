@@ -57,10 +57,11 @@ public class Pathfinding2D extends Scene {
             return;
         }
 
-        // The mouse in the world: each zone acts when it is over its grid
+        // The mouse in the world: each zone acts when it is over its grid. The selector of paths is fixed on the
+        // screen, over any grid: a click on it is not one on the cell under it
         Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
         paths.update(input, mouse);
-        reduced.update(input, mouse);
+        reduced.update(input, mouse, paths.selectorClicked());
     }
 
     @Override

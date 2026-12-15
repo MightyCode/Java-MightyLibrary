@@ -107,7 +107,8 @@ public final class PathsZone {
         boolean changed = selector.isUpdated();
 
         Vector2i cell = grid.cellAt(mouse.x, mouse.y);
-        boolean press = input.inputPressed(ActionId.LEFT_CLICK);
+        // A click on the selector is its own, not one of the cell under it
+        boolean press = input.inputPressed(ActionId.LEFT_CLICK) && !changed;
         if (cell != null && press && input.getState(ActionId.SHIFT)) {
             // The start moves, never on the end, and its cell becomes free
             press = false;
@@ -127,6 +128,11 @@ public final class PathsZone {
 
         if (brush.update(input, cell, press) || changed)
             search();
+    }
+
+    /** true when the last update took the left click on the selector: the other grids leave it. */
+    public boolean selectorClicked() {
+        return selector.isUpdated();
     }
 
     public void display() {

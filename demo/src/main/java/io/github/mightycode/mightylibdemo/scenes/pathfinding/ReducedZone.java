@@ -99,9 +99,10 @@ public final class ReducedZone {
                 + " links");
     }
 
-    /** The mouse in the world: walls painted on the cell under it. */
-    public void update(IInputManager input, Vector2f mouse) {
-        if (brush.update(input, grid.cellAt(mouse.x, mouse.y), input.inputPressed(ActionId.LEFT_CLICK)))
+    /** The mouse in the world: walls painted on the cell under it, unless clickTaken (the click was another's). */
+    public void update(IInputManager input, Vector2f mouse, boolean clickTaken) {
+        boolean press = input.inputPressed(ActionId.LEFT_CLICK) && !clickTaken;
+        if (brush.update(input, grid.cellAt(mouse.x, mouse.y), press))
             reduce();
     }
 
