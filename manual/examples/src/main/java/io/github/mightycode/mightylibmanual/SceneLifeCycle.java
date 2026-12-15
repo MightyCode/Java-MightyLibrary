@@ -61,8 +61,7 @@ public class SceneLifeCycle extends Scene {
     public static final String GENERATED_TEXTURE = "sceneLifeCycleGenerated";
     private static final int GENERATED_TEXTURE_SIZE = 128;
 
-    // Created in launch, released in unload: null while the scene loads, so release must not use them
-    private Text title, message;
+    // Created in launch, released in unload: empty or null while the scene loads, so release must not use them
     private final List<RectangleRenderer> squares = new ArrayList<>();
     private FloatTweening turn;
 
@@ -122,10 +121,10 @@ public class SceneLifeCycle extends Scene {
         Color4f color = new Color4f(textColor.getFloat(0), textColor.getFloat(1), textColor.getFloat(2), 1f);
 
         // Added with addDisplayable: drawn by super.display(), released by super.unload()
-        title = new Text();
+        Text title = new Text();
         title.setFontSize(48).setReference(EDirection.Up).setAlignment(ETextAlignment.Center)
                 .setPosition(new Vector2f(480, 30)).setColor(color).setText(config.getString("title"));
-        message = new Text();
+        Text message = new Text();
         message.setFontSize(22).setReference(EDirection.Up).setAlignment(ETextAlignment.Center)
                 .setPosition(new Vector2f(480, 100)).setColor(color).setText(config.getString("message"));
         addDisplayable(title);
