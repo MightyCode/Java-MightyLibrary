@@ -29,6 +29,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,8 +38,9 @@ import static org.junit.jupiter.api.Assertions.*;
  * interact, strike, wait until, leave and return), each bounded in steps and failing with the milestone it missed. It
  * asserts the milestones of a run, not the details the tests of the library cover: the levers open and close their
  * doors (pulled and struck, toggle and once), the door says when its transition is over and the enemy patrols, a
- * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, no
- * ERROR nor WARNING, the same run takes the same steps.
+ * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
+ * zone counts what is in it, the broken lever of the command is disabled and the room goes on, no other ERROR nor
+ * WARNING, the same run takes the same steps.
  */
 class LuaPlatformerTest {
     // How far from its center the player stands at an entity it walks to, units
@@ -166,7 +168,22 @@ class LuaPlatformerTest {
         waitUntil("leave and return", () -> level.visits() == visits + 1, 5);
     }
 
+    // The player put at this place, on the floor
+    private void putPlayerAt(float x) {
+        engine.run(() -> {
+            ArcadeBodyComponent body = player().component(ArcadeBodyComponent.class);
+            body.body().setPosition(x, player().y());
+            body.follow();
+        });
+        steps(2);
+    }
+
     // --- What is read
+
+    // What the zone counts, its component of the demo
+    private long inZone() {
+        return engine.supply(() -> entity("zone").component(CounterComponent.class).value());
+    }
 
     private Entity entity(String name) {
         Entity entity = level.find(name);
@@ -284,6 +301,47 @@ class LuaPlatformerTest {
         strike();
         assertTrue(ask("onceLever", "isOn"), "the once lever stays on: " + state());
         assertNoProblem();
+    }
+
+    @Test
+    void theZoneCountsTheEntitiesInItButItself() {
+        steps(2);
+        long before = inZone();
+        assertTrue(before >= 1, "the enemy behind the gate: " + before);
+        float start = engine.supply(() -> player().x());
+        putPlayerAt(15);
+        assertEquals(before + 1, inZone(), "the player in the zone: " + state());
+        putPlayerAt(start);
+        assertEquals(before, inZone(), "the player out of the zone: " + state());
+        assertNoProblem();
+    }
+
+    @Test
+    void theBrokenLeverOfTheCommandIsDisabledAndTheRoomGoesOn() {
+        String file = "scripts/demo/platformer/brokenLever.lua";
+        CommandResult made = engine.execute("demo:brokenlever");
+        assertTrue(made.isSuccess(), made.toString());
+        steps(2);
+        Entity broken = engine.supply(() -> {
+            for (Entity entity : level.world().entities()) {
+                ScriptComponent script = entity.component(ScriptComponent.class);
+                if (script != null && "demo/platformer/brokenLever".equals(script.script()))
+                    return entity;
+            }
+            return null;
+        });
+        assertNotNull(broken, "the broken lever made by the player: " + state());
+
+        engine.expectProblem(ELogLevel.ERROR, Pattern.quote(file));
+        interact();
+        assertTrue(engine.supply(() -> broken.component(ScriptComponent.class).isDisabled()), state());
+        assertTrue(engine.supply(() -> broken.component(ScriptComponent.class).failure()).contains(file + ":18"),
+                state());
+        assertTrue(engine.supply(() -> level.world().entities().contains(broken)), "the entity stays: " + state());
+
+        openTheGate();
+        assertTrue(engine.problems().stream().allMatch(problem -> problem.message().contains(file)),
+                "only the broken lever: " + engine.problems());
     }
 
     @Test
