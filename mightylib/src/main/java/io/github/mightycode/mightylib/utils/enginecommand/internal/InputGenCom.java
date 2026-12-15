@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.inputs.Simulation;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
 
 import io.github.mightycode.mightylib.inputs.InputAction;
@@ -51,6 +52,16 @@ public final class InputGenCom extends BaseCommand {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "Simulate inputs of the target window (actions, axes, mouse, keyboard, text), applied when the inputs of"
                         + " the next tick are computed; without window, the actions and axes only");
+    }
+
+    // "No window" when the engine has windows but no main window: no inputs to simulate (those of the engine without
+    // window exist only when it has no window at all)
+    private static CommandCondition hasInputs() {
+        return CommandCondition.check(context -> {
+            // No view (the commands used without engine): nothing to check here, the command answers for itself
+            IView view = Views.currentOrNull();
+            return view == null || view.engine().inputs() != null;
+        }, CommandCondition.NO_WINDOW);
     }
 
     // Those of the target window; without window, those of the engine (actions and axes only)
@@ -133,7 +144,8 @@ public final class InputGenCom extends BaseCommand {
         ArgumentType<Integer> button = mouseButtonType();
 
         // Without window: the actions and axes only (no keyboard, mouse nor text to simulate)
-        root.then(literal("list", "List the actions with their id, then the axes")
+        root.requires(hasInputs())
+                .then(literal("list", "List the actions with their id, then the axes")
                         .executes(context -> list(inputManager())))
                 .then(literal("state", "Inputs seen by the current tick (mouse, keys, text, actions)")
                         .executes(context -> state(inputManager())))
