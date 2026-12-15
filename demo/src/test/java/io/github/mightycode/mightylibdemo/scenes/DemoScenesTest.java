@@ -32,9 +32,9 @@ class DemoScenesTest {
 
     // The scenes that stay next to the scene of their group and kind: relative class name -> why it is not a zone
     // of that scene (too big, too different). A scene renamed is renamed here too.
-    private static final Map<String, String> SEPARATE = Separate();
+    private static final Map<String, String> SEPARATE = separateScenes();
 
-    private static Map<String, String> Separate() {
+    private static Map<String, String> separateScenes() {
         Map<String, String> separate = new TreeMap<>();
         separate.put("EntitiesScene2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
@@ -84,14 +84,14 @@ class DemoScenesTest {
     // The scenes an objective of docs/current.md still has to merge into another, remove or rename: relative class
     // name -> its objective. They are left out of the rules below (one scene per group and kind, name); each
     // objective removes its lines, and the big point is over when the table is empty.
-    private static final Map<String, String> PENDING = Pending();
+    private static final Map<String, String> PENDING = pendingScenes();
 
     private static void pending(Map<String, String> pending, String objective, String... scenes) {
         for (String scene : scenes)
             assertNull(pending.put(scene, objective), scene + " is pending twice");
     }
 
-    private static Map<String, String> Pending() {
+    private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, REMOVALS_AND_RENAMES,
                 // Removed

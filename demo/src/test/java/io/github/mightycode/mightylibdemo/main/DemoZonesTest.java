@@ -37,10 +37,18 @@ class DemoZonesTest {
         assertEquals(source.size(), zones.count());
         for (int i = 0; i < source.size(); ++i) {
             assertEquals(source.get(i).name(), zones.get(i).name());
-            assertEquals(source.get(i).line(), zones.get(i).title());
+            assertEquals(source.get(i).line(), zones.get(i).line());
             assertEquals(i, zones.indexOf(source.get(i).name()));
         }
         assertEquals(-1, zones.indexOf("unknown"));
+    }
+
+    // "Blend modes: the five modes over the same background": zones side by side have room for "Blend modes" only
+    @Test
+    void theTitleOfAZoneIsItsLineUpToTheColon() {
+        assertEquals("Blend modes", DemoZoneList.TitleOf("Blend modes: the five modes: all of them"));
+        assertEquals("A line without colon", DemoZoneList.TitleOf("A line without colon"));
+        assertEquals("Blend modes", declared().get(3).title());
     }
 
     @Test

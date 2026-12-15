@@ -226,30 +226,30 @@ public class MenuScene extends Scene {
                 .setPosition(new Vector2f(panelLeft + padding, top + padding));
 
         panelGroup = new Text();
-        panelGroup.setFontSize(24)
+        panelGroup.setFontSize(22)
                 .setReference(EDirection.LeftUp)
                 .setAlignment(ETextAlignment.Left)
                 .setColor(GROUP_COLOR)
                 .setPosition(new Vector2f(panelLeft + padding, top + padding + 48f));
 
         // Wrapped here (panelTextWidth), and only the lines that fit are given to the text: the wheel moves them
-        float panelTextTop = top + padding + 92f;
+        float panelTextTop = top + padding + 86f;
         panelTextWidth = panelWidth - 2 * padding;
         panelText = new Text();
-        panelText.setFontSize(28)
+        panelText.setFontSize(22)
                 .setReference(EDirection.LeftUp)
                 .setAlignment(ETextAlignment.Left)
                 .setColor(TEXT_COLOR)
                 .setPosition(new Vector2f(panelLeft + padding, panelTextTop));
 
         panelPosition = new Text();
-        panelPosition.setFontSize(22)
+        panelPosition.setFontSize(18)
                 .setReference(EDirection.RightDown)
                 .setAlignment(ETextAlignment.Right)
                 .setColor(GROUP_COLOR)
                 .setPosition(new Vector2f(panelLeft + panelWidth - padding, bottom - padding * 0.5f));
 
-        float positionHeight = 34f;
+        float positionHeight = 28f;
         panelScroll = new SummaryScroll(
                 (int) ((bottom - padding - positionHeight - panelTextTop) / panelText.lineHeight()));
         panelBounds.set(panelLeft, top, panelLeft + panelWidth, bottom);

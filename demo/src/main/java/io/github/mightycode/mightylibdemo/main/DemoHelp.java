@@ -101,15 +101,6 @@ public final class DemoHelp implements IUpdatable {
         return this;
     }
 
-    public boolean isOpen() {
-        return open;
-    }
-
-    public DemoHelp setOpen(boolean open) {
-        this.open = open;
-        return this;
-    }
-
     @Override
     public void update() {
         if (scene.context().getInputManager().inputPressed(ActionId.HELP))

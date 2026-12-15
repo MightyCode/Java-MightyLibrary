@@ -15,23 +15,26 @@ public final class DemoZoneList {
     /** A zone and its place in the world, in units. */
     public static final class Zone {
         private final String name;
-        private final String title;
+        private final String line;
         private float x;
         private float y;
         private float width;
         private float height;
         private boolean placed;
 
-        private Zone(String name, String title) {
+        private Zone(String name, String line) {
             this.name = name;
-            this.title = title;
+            this.line = line;
         }
 
         /** The word of the command zone. */
         public String name() { return name; }
 
-        /** The line of the zone in DemoScenes: its title in the world. */
-        public String title() { return title; }
+        /** The line of the zone in DemoScenes. */
+        public String line() { return line; }
+
+        /** The title of the zone in the world: its line up to its colon, short enough for zones side by side. */
+        public String title() { return TitleOf(line); }
 
         public float x() { return x; }
 
@@ -101,6 +104,12 @@ public final class DemoZoneList {
         for (Zone zone : zones)
             names.add(zone.name);
         return names;
+    }
+
+    /** The start of a line of zone, before its first colon; the whole line without colon. */
+    public static String TitleOf(String line) {
+        int colon = line.indexOf(':');
+        return colon < 0 ? line : line.substring(0, colon).trim();
     }
 
     /** The rank of the zone of this name, -1 for a name the scene does not declare. */

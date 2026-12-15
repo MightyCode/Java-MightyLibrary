@@ -31,8 +31,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 /**
  * The zones of a scene of the demo made of several: one world moved through with the free camera, one zone per
- * feature, each with its title. The scene declares its zones in DemoScenes (name and line: what the menu and the
- * manual list) and only gives their places here:
+ * feature, each with its title (the start of its line, before the colon). The scene declares its zones in
+ * DemoScenes (name and line: what the menu and the manual list) and only gives their places here:
  * {@code zones = DemoZones.of(this, DemoCamera.free(this)); zones.place("blend", 660, 60, 580, 240);}
  * then calls display() in its own display, with its world. The command zone of the scene (demo:zone) lists the
  * zones or frames the camera on one; Page Down and Page Up (ActionId.ZONE_NEXT, ZONE_PREVIOUS) go to the next and
@@ -50,7 +50,6 @@ public final class DemoZones implements IUpdatable {
     private final Camera2D camera;
     private final DemoZoneList list;
     private final List<Text> titles = new ArrayList<>();
-    private Color4f titleColor = TITLE_COLOR;
 
     // The zone the camera was framed on last, -1 before the first one
     private int current = -1;
@@ -79,12 +78,6 @@ public final class DemoZones implements IUpdatable {
         return zones;
     }
 
-    /** The color of the titles placed from now on (a scene with a dark background). */
-    public DemoZones setTitleColor(Color4f color) {
-        titleColor = color;
-        return this;
-    }
-
     /**
      * Places a zone the scene declares in DemoScenes: its rectangle in the world, in units (left, top, size), what
      * the camera frames. Its title is written above its left top corner.
@@ -97,25 +90,15 @@ public final class DemoZones implements IUpdatable {
         float size = TITLE_SIZE / camera.getPixelsPerUnit();
         Text title = new Text();
         title.setFontSize(size).setReference(EDirection.LeftDown).setAlignment(ETextAlignment.Left)
-                .setColor(titleColor)
+                .setColor(TITLE_COLOR)
                 .setPosition(new Vector2f(x, y - TITLE_GAP / camera.getPixelsPerUnit()))
                 .setText(zone.title());
         titles.add(title);
         return this;
     }
 
-    /** The zones and their places, without GL. */
-    public DemoZoneList list() {
-        return list;
-    }
-
-    /** The zone the camera was framed on last (command or keys), -1 before the first one. */
-    public int current() {
-        return current;
-    }
-
-    /** Frames the camera on a zone, by its rank. */
-    public void goTo(int index) {
+    // Frames the camera on a zone, by its rank
+    private void goTo(int index) {
         current = index;
         // The title above the zone is framed with it
         DemoZoneList.Frame(camera, list.get(index), TITLE_ROOM / camera.getPixelsPerUnit());
@@ -158,12 +141,12 @@ public final class DemoZones implements IUpdatable {
     }
 
     private JSONObject describe(DemoZoneList.Zone zone) {
-        return new JSONObject().put("name", zone.name()).put("title", zone.title())
+        return new JSONObject().put("name", zone.name()).put("title", zone.title()).put("line", zone.line())
                 .put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height());
     }
 
     /** demo:zone: the zones of the scene, or the camera framed on one. */
-    private final class ZoneCommand extends BaseCommand {
+    private class ZoneCommand extends BaseCommand {
         ZoneCommand() {
             super(Identifier.of(DemoPlugin.NAMESPACE, "zone"), ECommandLevel.USER,
                     "List the zones of the scene, or frame the camera on one");
@@ -180,7 +163,7 @@ public final class DemoZones implements IUpdatable {
                             DemoZoneList.Zone zone = list.get(i);
                             zones.put(describe(zone));
                             message.append('\n').append(i == current ? "> " : "  ").append(zone.name())
-                                    .append(": ").append(zone.title());
+                                    .append(": ").append(zone.line());
                         }
                         return CommandResult.ok(message.toString(), new JSONObject().put("zones", zones)
                                 .put("current", current < 0 ? JSONObject.NULL : list.get(current).name()));
@@ -194,7 +177,7 @@ public final class DemoZones implements IUpdatable {
                                             + list.missing());
                                 goTo(index);
                                 DemoZoneList.Zone zone = list.get(index);
-                                return CommandResult.ok("Camera on the zone " + name + ": " + zone.title(),
+                                return CommandResult.ok("Camera on the zone " + name + ": " + zone.line(),
                                         describe(zone));
                             }));
         }
