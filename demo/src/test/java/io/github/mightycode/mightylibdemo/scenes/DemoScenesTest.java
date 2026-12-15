@@ -49,8 +49,7 @@ class DemoScenesTest {
                 + "with the five zones of DevTools2D the world would hold seven benches.");
         separate.put("Gamepads2D", "Needs a gamepad, a fixed interface per gamepad: apart from the actions and "
                 + "the keyboard.");
-        separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
-                + "widgets to look at.");
+        separate.put("Sound2D", "A scene to listen to, apart from the widgets to look at.");
         separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
         separate.put("Network2D", "Opens a TCP server and its client: sockets the scene of the windows and "
@@ -70,7 +69,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String INPUT_AND_GUI = "Entrées et interface";
     private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
     private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
     private static final String RENDERING_2D = "Rendu 2D";
@@ -91,9 +89,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, INPUT_AND_GUI,
-                // Sound2D
-                "SoundFormatsScene");
         pending(pending, RESOURCES_AND_LOADING,
                 // Resources2D
                 "FallbackScene", "LayeredTexture2D", "ResourceSourcesScene2D",

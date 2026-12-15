@@ -286,9 +286,14 @@ public final class DemoScenes {
                     "The defines of the shaders: two entries of shaders.json on the same files, one tinted by a "
                             + "define of its entry, and a global define that inverts the colors (every shader is "
                             + "read again)."),
-            scene(SoundFormatsScene.class, SoundFormatsScene::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
-                    "The same sound in each supported format (ogg, wav, mp3, flac), played when the mouse enters "
-                            + "its line."),
+            scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
+                            + "positional chime that follows a moving square. Use headphones to hear it go from "
+                            + "one side to the other.")
+                    .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
+                            + "enters its line")
+                    .zone("positional", "Positional sound: a looping chime follows a square, the listener in the "
+                            + "middle, its volume"),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,

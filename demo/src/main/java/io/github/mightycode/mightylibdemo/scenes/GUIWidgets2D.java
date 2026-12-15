@@ -76,11 +76,6 @@ public class GUIWidgets2D extends Scene {
     private DemoZones zones;
 
     @Override
-    protected String[] getInvolvedBatch() {
-        return new String[]{ "guiwidgets" };
-    }
-
-    @Override
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
                 .keys("ENTER shakes the square, when the scene has the focus",
