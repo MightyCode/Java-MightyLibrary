@@ -26,7 +26,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
  * real time: a frozen frame shows as a jump, written with the longest frame since L.
  */
 public final class LoadingZone {
-    private static final int TEXTURE_COUNT = 6;
+    /** The textures loaded by L. */
+    public static final int TEXTURE_COUNT = 6;
     private static final int TEXTURE_SIZE = 2048;
     private static final float CELL = 180;
     private static final float TOP = 110;
@@ -175,7 +176,7 @@ public final class LoadingZone {
         return count;
     }
 
-    /** The textures sent to the GPU, out of six. */
+    /** The textures sent to the GPU, out of TEXTURE_COUNT. */
     public int readyCount() {
         int count = 0;
         for (TextureData texture : textures) {

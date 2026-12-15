@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
 import org.json.JSONArray;
 import org.lwjgl.glfw.GLFW;
 
@@ -102,9 +103,10 @@ final class SmokeCases {
                     .afterSteps(runner -> {
                         runner.key(GLFW.GLFW_KEY_L, 1).frames(2);
                         long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
-                        while (LoadedTextures(runner) < 6 && System.nanoTime() - end < 0)
+                        while (LoadedTextures(runner) < LoadingZone.TEXTURE_COUNT && System.nanoTime() - end < 0)
                             runner.frames(1);
-                        assertEquals(6, LoadedTextures(runner), "Textures of the zone loading on the GPU");
+                        assertEquals(LoadingZone.TEXTURE_COUNT, LoadedTextures(runner),
+                                "Textures of the zone loading on the GPU");
                         runner.key(GLFW.GLFW_KEY_P, 1).frames(2).untilLoaded().frames(2)
                                 .press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5);
                         assertEquals(Scene2D.class, runner.scene().getClass());

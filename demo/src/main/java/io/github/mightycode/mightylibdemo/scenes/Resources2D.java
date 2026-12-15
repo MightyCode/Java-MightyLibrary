@@ -81,7 +81,7 @@ public class Resources2D extends Scene {
         preload.launch(sceneManager());
     }
 
-    /** The big textures of the zone loading sent to the GPU, out of six. */
+    /** The big textures of the zone loading sent to the GPU, out of LoadingZone.TEXTURE_COUNT. */
     int loadedTextures() {
         return loading.readyCount();
     }
