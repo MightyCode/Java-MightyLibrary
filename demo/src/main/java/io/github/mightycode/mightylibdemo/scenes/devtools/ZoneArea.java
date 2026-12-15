@@ -12,7 +12,7 @@ import java.util.List;
 
 // The rectangle of a zone in the world (units), its dark background and the texts written in it
 final class ZoneArea {
-    static final Color4f TEXT_COLOR = new Color4f(0.95f, 0.95f, 0.95f, 1f);
+    private static final Color4f TEXT_COLOR = new Color4f(0.95f, 0.95f, 0.95f, 1f);
     private static final Color4f BACKGROUND = new Color4f(0.12f, 0.13f, 0.18f, 1f);
     static final float MARGIN = 16f;
 

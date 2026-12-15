@@ -55,7 +55,8 @@ public class DevTools2D extends Scene {
     @Override
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this)
-                .keys("Space held draws a line",
+                .keys("ESCAPE goes back to the menu",
+                        "Space held draws a line",
                         "C draws a circle for 120 frames",
                         "R adds a rectangle, kept until removed",
                         "P saves the whole window",
