@@ -56,7 +56,7 @@ public class DocumentationScene extends Scene {
     private boolean rotationPaused;
 
     /*
-     * Constructor: called by the code that asks for the scene, e.g. new DocumentationScene() in MenuScene.
+     * Constructor: called by the code that asks for the scene, e.g. new DocumentationScene() in Menu2D.
      * The scene is not active yet and the previous scene is still displayed:
      * only store parameters here, never load or create GL objects.
      * The parent constructor already gives access to resources(), glResources() and context().
@@ -180,7 +180,7 @@ public class DocumentationScene extends Scene {
 
         // inputPressed: true only during the tick where the key goes down (getState: as long as it is held)
         if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
-            // The current scene is unloaded and released, then MenuScene is initialized
+            // The current scene is unloaded and released, then Menu2D is initialized
             DemoScenes.OpenMenu(sceneManager());
             return;
         }

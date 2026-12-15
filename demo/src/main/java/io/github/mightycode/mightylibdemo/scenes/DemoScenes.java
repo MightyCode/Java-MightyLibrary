@@ -98,7 +98,7 @@ public final class DemoScenes {
     }
 
     static final List<Entry<?>> ALL = List.of(
-            scene(MenuScene.class, MenuScene::new, EDemoGroup.MENU, EDemoKind.TESTBED,
+            scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
             scene(EntitiesScene2D.class, EntitiesScene2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
@@ -327,7 +327,7 @@ public final class DemoScenes {
 
     // Asks the scene manager for the menu of the demo, like setNewScene: the only place a scene names the menu
     public static void OpenMenu(SceneManagerInterface sceneManager) {
-        sceneManager.setNewScene(new MenuScene(), new String[]{});
+        sceneManager.setNewScene(new Menu2D(), new String[]{});
     }
 
     /**

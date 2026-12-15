@@ -32,6 +32,6 @@ class Scene2DTest {
     void escapeGoesBackToTheMenu(SceneRunner runner) {
         runner.start("Scene2D").untilLoaded();
         runner.press(ActionId.ESCAPE, 1).frames(2).untilLoaded();
-        assertInstanceOf(MenuScene.class, runner.scene());
+        assertInstanceOf(Menu2D.class, runner.scene());
     }
 }

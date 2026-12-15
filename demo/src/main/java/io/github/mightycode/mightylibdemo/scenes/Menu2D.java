@@ -58,7 +58,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
  * is listed only when it names it. The panel lists the zones of a scene under its description; the wheel over it
  * scrolls a summary too long for it (SummaryScroll).
  */
-public class MenuScene extends Scene {
+public class Menu2D extends Scene {
     private static final SoundSourceCreationInfo CREATION_INFO_SELECT = new SoundSourceCreationInfo();
     static {
         CREATION_INFO_SELECT.name = "selectogg";
@@ -162,7 +162,7 @@ public class MenuScene extends Scene {
             }
         }
 
-        choices = new SceneChoices(names, Set.of(DemoScenes.RelativeName(MenuScene.class)));
+        choices = new SceneChoices(names, Set.of(DemoScenes.RelativeName(Menu2D.class)));
         choices.setCategories(groups, kinds);
         choices.setSort(lastSort);
         if (sceneDates != null) {

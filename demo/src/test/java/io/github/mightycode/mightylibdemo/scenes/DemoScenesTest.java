@@ -97,7 +97,7 @@ class DemoScenesTest {
                 // Removed
                 "DocumentationScene",
                 // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
-                "MenuScene", "SaveSlotsScene2D", "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
+                "SaveSlotsScene2D", "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

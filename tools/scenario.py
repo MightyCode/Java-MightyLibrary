@@ -14,7 +14,7 @@ Usage:
 Steps are game commands (see `help` in the game) plus:
     wait-loaded                     wait until any scene change (command or game) is done and the scene is loaded
     sleep:SECONDS                   wait, for example sleep:0.5
-    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default MenuScene),
+    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default Menu2D),
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
@@ -359,7 +359,7 @@ def leak_check(connection, reader, timeout, words):
         return False
     scene = words[1]
     trips = int(words[2]) if len(words) > 2 else 2
-    via = words[3] if len(words) > 3 else "MenuScene"
+    via = words[3] if len(words) > 3 else "Menu2D"
 
     answer, loaded = change_scene(connection, reader, timeout, scene)
     if not loaded:

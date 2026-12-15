@@ -37,7 +37,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
-import io.github.mightycode.mightylibdemo.scenes.MenuScene;
+import io.github.mightycode.mightylibdemo.scenes.Menu2D;
 import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
@@ -93,7 +93,7 @@ public class DemoPlugin implements IPlugin {
             @Override
             protected void syntax(CommandNode root) {
                 root.executes(context -> {
-                    Views.engine().sceneManager().requestSceneChange(new MenuScene(), new String[]{});
+                    Views.engine().sceneManager().requestSceneChange(new Menu2D(), new String[]{});
                     return CommandResult.ok("Back to the menu");
                 });
             }
