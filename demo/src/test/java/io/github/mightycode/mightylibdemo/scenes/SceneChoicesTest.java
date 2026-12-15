@@ -47,8 +47,8 @@ class SceneChoicesTest {
 
     @Test
     void hiddenScenesAreNotOffered() {
-        SceneChoices choices = new SceneChoices(List.of("MenuScene", "Scene2D", "loadingScenes.LoadingSceneImplementation"),
-                Set.of("MenuScene", "loadingScenes.LoadingSceneImplementation"));
+        SceneChoices choices = new SceneChoices(List.of("Menu2D", "Scene2D", "loadingScenes.LoadingSceneImplementation"),
+                Set.of("Menu2D", "loadingScenes.LoadingSceneImplementation"));
 
         assertEquals(List.of("Scene2D"), commands(choices.entries()));
     }

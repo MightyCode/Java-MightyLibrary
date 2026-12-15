@@ -120,7 +120,7 @@ public class LuaPlatformer2D extends Scene {
     public void update() {
         super.update();
         if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
         KeyboardManager keyboard = context().getKeyboardManager();

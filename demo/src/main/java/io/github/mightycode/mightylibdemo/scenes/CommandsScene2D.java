@@ -40,7 +40,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
  * its OpenGL context). Added in init: it exists during the loading and answers "Scene still loading" until launch.
  * The scene argument "slow" keeps the loading screen 3 seconds, to leave the scene during its loading.
  * ESCAPE goes back to the menu, like the game command demo:menu.
- * Check with: scene CommandsScene2D, wait-loaded, spawn 3 --color red, resources, scene MenuScene, help.
+ * Check with: scene CommandsScene2D, wait-loaded, spawn 3 --color red, resources, scene Menu2D, help.
  */
 public class CommandsScene2D extends Scene {
     private static final List<String> SHAPES = Arrays.asList("square", "wide", "tall");
@@ -99,7 +99,7 @@ public class CommandsScene2D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     @Override

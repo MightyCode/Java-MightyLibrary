@@ -169,7 +169,7 @@ public class GUIWidgetsScene extends Scene {
         IInputManager input = context().getInputManager();
 
         if (input.inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         typeSelector.update();
         sizeSlider.update();

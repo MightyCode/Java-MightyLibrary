@@ -159,7 +159,7 @@ public class ReducedGraphScene2D extends Scene {
 
         IInputManager input = context().getInputManager();
         if (input.inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

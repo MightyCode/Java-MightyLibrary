@@ -115,7 +115,7 @@ public class TerrainGeneration3D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         IInputManager inputManager = context().getInputManager();
 

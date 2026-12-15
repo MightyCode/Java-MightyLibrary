@@ -74,7 +74,7 @@ public class MultiWindowScene extends Scene {
         status.setText(context().getInputManager().isBlocked() ? "This window waits for the dialog" : "This window is free");
 
         if (keyboard.keyPressed(GLFW_KEY_ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

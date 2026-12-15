@@ -148,7 +148,7 @@ NAV = (
     Section("getting-started/index.md",
             pages=("getting-started/create-a-game.md", "getting-started/test-your-game.md",
                    "getting-started/debug-console.md", "getting-started/share-your-game.md")),
-    "concepts/index.md",
+    Section("concepts/index.md", pages=("concepts/scene-life-cycle.md",)),
     Section("guides/index.md", pages=("guides/pixel-perfect-display.md", "guides/arcade-physics.md",
                                       "guides/follow-camera.md", "guides/tiled-maps.md",
                                       "guides/entities.md", "guides/entity-scripts.md",

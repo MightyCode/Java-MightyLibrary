@@ -109,7 +109,7 @@ public class InputSimulationScene extends Scene {
         show();
 
         if (input.inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
     }
 
     // The lines of the actions then of the axes, in two columns; a text changes only when its lines do

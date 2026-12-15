@@ -35,7 +35,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * attack on Space back to idle when its clip ends. The events reach the entity (hook) and are listed; G switches the
  * drawing of the points and boxes (command anim draw), T a tint. The arrows move the knight: no free camera.
  */
-public class AnimationEvents2D extends Scene {
+public class Animations2D extends Scene {
     private static final float SCALE = 8;
     private static final float SPEED = 240;
     private static final int EVENTS_SHOWN = 10;
@@ -129,7 +129,7 @@ public class AnimationEvents2D extends Scene {
         IInputManager inputs = context().getInputManager();
         KeyboardManager keyboard = context().getKeyboardManager();
         if (inputs.inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
         if (keyboard.keyPressed(GLFW_KEY_G))

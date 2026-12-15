@@ -112,7 +112,7 @@ public class Combat2D extends Scene {
         super.update();
         IInputManager inputs = context().getInputManager();
         if (inputs.inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
         if (inputs.inputPressed(ActionId.TAB))

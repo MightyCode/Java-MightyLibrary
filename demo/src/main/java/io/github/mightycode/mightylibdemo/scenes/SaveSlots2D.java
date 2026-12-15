@@ -29,7 +29,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * The text shows what the file holds (or "empty") and the state of the last operation. Check: "?playerdata", and
  * data/saves/ on the disk after quitting the game.
  */
-public class SaveSlotsScene2D extends Scene {
+public class SaveSlots2D extends Scene {
     static final int SLOTS = 3;
     private static final float SQUARE = 60;
 
@@ -125,7 +125,7 @@ public class SaveSlotsScene2D extends Scene {
 
         KeyboardManager keyboard = context().getKeyboardManager();
         if (keyboard.keyPressed(GLFW_KEY_ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

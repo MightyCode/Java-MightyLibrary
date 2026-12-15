@@ -51,13 +51,13 @@ class DemoScenesTest {
                 + "touchpad) that needs a gamepad: too big for the bench of the keyboard and the actions.");
         separate.put("SoundFormatsScene", "A scene to listen to (formats, positional sound), apart from the "
                 + "widgets to look at.");
-        separate.put("SaveSlotsScene2D", "Writes the save slots in the folder of the player, with a fixed "
+        separate.put("SaveSlots2D", "Writes the save slots in the folder of the player, with a fixed "
                 + "interface: not a zone of the resources read.");
-        separate.put("NetworkScene2D", "Opens a TCP server and its client: sockets the scene of the windows and "
+        separate.put("Network2D", "Opens a TCP server and its client: sockets the scene of the windows and "
                 + "the one of the services must not open.");
         separate.put("LuaScripts2D", "The script service (require, functions of Java, errors, budget, memory): a "
                 + "system of its own, with its test.");
-        separate.put("CollisionGridScene2D", "A grid of obstacles tested near the mouse: nothing shared with the "
+        separate.put("CollisionGrid2D", "A grid of obstacles tested near the mouse: nothing shared with the "
                 + "graphs of the pathfinding.");
         separate.put("WaveFunctionCollapse2D", "A map generated from the rules of a tile set: nothing shared with "
                 + "the graphs of the pathfinding.");
@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String REMOVALS_AND_RENAMES = "Suppressions et renommages";
     private static final String DEV_TOOLS = "Outils de développement";
     private static final String INPUT_AND_GUI = "Entrées et interface";
     private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
@@ -93,11 +92,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, REMOVALS_AND_RENAMES,
-                // Removed
-                "WorldUnits2D", "TileMapReferences2D", "ColorSpaceSplit2D", "DocumentationScene",
-                // Renamed: Menu2D, SaveSlots2D, Network2D, CollisionGrid2D, Animations2D
-                "MenuScene", "SaveSlotsScene2D", "NetworkScene2D", "CollisionGridScene2D", "AnimationEvents2D");
         pending(pending, DEV_TOOLS,
                 // DevTools2D
                 "CommandsScene2D", "ConsoleFeedScene", "SceneArguments2D", "DebugDrawing2D", "ScreenshotScene2D",

@@ -1,10 +1,9 @@
 {
     "batchs" : [
         {
-            "type" : "TextureData",
+            "type" : "JSONFile",
             "files" : [
-                "worldUnitsLow",
-                "worldUnitsHigh"
+                "sceneLifeCycle"
             ],
             "regex" : [
             ]

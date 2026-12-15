@@ -105,7 +105,7 @@ public class FallbackScene extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         if (context().getInputManager().inputPressed(ActionId.ENTER))
             engine().sound().createSoundSource(UNKNOWN_SOUND);

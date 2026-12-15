@@ -2,7 +2,7 @@
 
 `init(args)` → (scène de chargement pendant les batchs) → `launch(args)` → `update()`/`postUpdate()`/`display()` → `unload()` → `release()`.
 - Les entités d'une scène (`EntityWorld`) se créent dans `launch` et se retirent des commandes par `unregister()` dans `unload` (« Entités »).
-- Exemple commenté : `mightylibdemo/scenes/DocumentationScene` (batch `documentation`, `resources/data/documentationScene.json`, texture créée dans `init`, supprimée dans `release`).
+- Exemple commenté : `SceneLifeCycle` de `manual/examples` (lot `lifecycle` qui déclare un fichier JSON, texture créée dans `init`, supprimée dans `release` ; test `SceneLifeCycleTest`, dont la scène quittée pendant son chargement), page du manuel `concepts/scene-life-cycle.md`.
 - Paires : `launch` ↔ `unload` (seulement si `launch` a eu lieu, avec `super.unload()`) ; `init` ↔ `release` (toujours, même si quittée pendant le chargement).
 - Champs de `Scene` privés : la scène lit son état par `context()`, `resources()`, `glResources()`, `camera2D()`/`camera3D()` (à partir de `launch`), `sceneManager()` et `args()`. Les aides (`setVirtualScene`, `clear`, `setClearColor`, `addUpdatable`…) sont `final`.
 - `init`/`launch` facultatifs, **sans `super`** : le moteur (`initByManager`/`launchByManager`) crée la scène de chargement, puis caméras et framebuffer virtuel avant `launch`. `init` déclare (ressources préchargées), `launch` crée les renderers.

@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.SceneManagerInterface;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 
 import java.util.ArrayList;
@@ -97,7 +98,7 @@ public final class DemoScenes {
     }
 
     static final List<Entry<?>> ALL = List.of(
-            scene(MenuScene.class, MenuScene::new, EDemoGroup.MENU, EDemoKind.TESTBED,
+            scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
             scene(EntitiesScene2D.class, EntitiesScene2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
@@ -119,7 +120,7 @@ public final class DemoScenes {
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "
                             + "shown and logged; the calls, the time and the memory of the state are shown."),
-            scene(AnimationEvents2D.class, AnimationEvents2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
+            scene(Animations2D.class, Animations2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The animations read from an export of Aseprite: clips from the tags, origin, points and boxes "
                             + "from the slices, events of the frames. A knight plays them through a state machine "
                             + "(idle, walk, attack), its events listed with their frame."),
@@ -147,7 +148,7 @@ public final class DemoScenes {
                     "The inspector window of the tweaks: global settings on several levels and bouncing squares, "
                             + "each with its group of values, monitors (position, velocity, bounces) and buttons "
                             + "(respawn, freeze)."),
-            scene(CollisionGridScene2D.class, CollisionGridScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+            scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
             scene(CommandsScene2D.class, CommandsScene2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
@@ -167,9 +168,6 @@ public final class DemoScenes {
             scene(CustomRenderer2D.class, CustomRenderer2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Custom geometry with a custom shader: stars drawn by a MeshRenderer subclass and by a Mesh of "
                             + "the scene, with or without the depth test."),
-            scene(ColorSpaceSplit2D.class, ColorSpaceSplit2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The same 2D picture in linear (left half) and gamma (right half): a control ramp, alpha "
-                            + "blends, a filtered texture and anti-aliased text."),
             scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
                             + "lighting is softer on the left."),
@@ -180,9 +178,6 @@ public final class DemoScenes {
             scene(DisplayModesScene.class, DisplayModesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Windowed, exclusive fullscreen and borderless modes, a second window, the border and the "
                             + "resizing."),
-            scene(DocumentationScene.class, DocumentationScene::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "The reference scene: read its source code, each step of the life of a scene and of its "
-                            + "resources is explained."),
             scene(EngineServices2D.class, EngineServices2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "The services of the engine and their plugins, the sound in use (OpenAL or silent) and the "
                             + "overlay of the tick_counter service of the demo, under the console."),
@@ -220,7 +215,7 @@ public final class DemoScenes {
             scene(MultiWindowScene.class, MultiWindowScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Several windows: a dialog that blocks the main one, a tool window and a second context with "
                             + "its own scene."),
-            scene(NetworkScene2D.class, NetworkScene2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+            scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
                             + "message, and the log shows what the other one received."),
             scene(PathfindingScene2D.class, PathfindingScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
@@ -292,7 +287,7 @@ public final class DemoScenes {
                             + "its line."),
             scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A generated terrain seen with a free camera."),
-            scene(SaveSlotsScene2D.class, SaveSlotsScene2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
+            scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
             scene(TextFieldScene2D.class, TextFieldScene2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -304,10 +299,6 @@ public final class DemoScenes {
                     "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
                             + "of its object layer between them, falling on half tiles, quarters and thin one-way "
                             + "planks. The zones of the tiles are the boxes of the arcade grid."),
-            scene(TileMapReferences2D.class, TileMapReferences2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The references of a tile map: the same map drawn nine times, one reference each (LeftUp, Up, "
-                            + "None, RightDown...); the cross marks the position of each map, at its corner, the "
-                            + "middle of its side or its center."),
             scene(TwoEnginesScene.class, TwoEnginesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Two engines with windows on one thread: a second engine of the demo runs in its own window "
                             + "(menu with sounds); each window gets its own inputs, closing the second one stops "
@@ -321,11 +312,7 @@ public final class DemoScenes {
                             + "outside, in world units or screen pixels, filled with a color or a texture. The "
                             + "mouse over a shape names its renderer."),
             scene(WaveFunctionCollapse2D.class, WaveFunctionCollapse2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
-                    "A map generated by the Wave Function Collapse algorithm from the rules of a tile set."),
-            scene(WorldUnits2D.class, WorldUnits2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "Units of the world under a camera of 16 pixels per unit, side by side: an emblem of 32 pixels, "
-                            + "the same finer at 32 pixels per unit, a text, an SVG file of 64 pixels and a map "
-                            + "of tiles of 16 pixels, each with a label of 8 pixels."));
+                    "A map generated by the Wave Function Collapse algorithm from the rules of a tile set."));
 
     private DemoScenes() {}
 
@@ -333,6 +320,11 @@ public final class DemoScenes {
     public static void Register(EngineRegistry registry) {
         for (Entry<?> entry : ALL)
             entry.register(registry);
+    }
+
+    // Asks the scene manager for the menu of the demo, like setNewScene: the only place a scene names the menu
+    public static void OpenMenu(SceneManagerInterface sceneManager) {
+        sceneManager.setNewScene(new Menu2D(), new String[]{});
     }
 
     /**

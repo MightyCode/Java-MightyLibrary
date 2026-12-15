@@ -186,7 +186,7 @@ public class GameTime2D extends Scene {
                 game.pause();
         }
         if (game.isPaused() && keyboard.keyPressed(GLFW_KEY_M)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
         for (int i = 0; i < SCALES.length; ++i) {

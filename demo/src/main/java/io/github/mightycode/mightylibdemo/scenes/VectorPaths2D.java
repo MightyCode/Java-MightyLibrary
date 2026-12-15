@@ -224,7 +224,7 @@ public class VectorPaths2D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
 
         // Kept small without a jump: a multiple of the three patterns (28, 34 and 20)
         dashOffset = (dashOffset + DASH_SPEED * GameTime.DeltaTime()) % 2380f;

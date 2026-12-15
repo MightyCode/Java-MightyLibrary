@@ -173,7 +173,7 @@ public class GamepadFeatures2D extends Scene {
 
         IInputManager inputs = context().getInputManager();
         if (inputs.inputPressed(ActionId.ESCAPE)) {
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
             return;
         }
 

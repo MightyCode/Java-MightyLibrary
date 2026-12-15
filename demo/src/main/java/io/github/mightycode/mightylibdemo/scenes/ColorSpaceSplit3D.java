@@ -96,7 +96,7 @@ public class ColorSpaceSplit3D extends Scene {
         super.update();
 
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
-            sceneManager().setNewScene(new MenuScene(), new String[]{});
+            DemoScenes.OpenMenu(sceneManager());
         if (context().getInputManager().inputPressed(ActionId.TAB)) {
             cameraComponent.toggleLookLocked();
             context().getMouseManager().invertCursorState();
