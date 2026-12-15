@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.scenes.resources.LoadingZone;
 import org.json.JSONArray;
 import org.lwjgl.glfw.GLFW;
 
@@ -16,7 +17,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The scenes of the demo the smoke test (DemoScenesSmokeGLTest) treats in a particular way, each with its reason. A
- * scene without entry is loaded twice with the default steps, strict resources, no input and no problem announced.
+ * scene without entry is loaded twice with the default steps, strict resources, no input and no problem announced. A
+ * scene may have several cases: its default one (no variant, implicit when not declared) and variants, each run as
+ * its own test named Scene#variant.
  */
 final class SmokeCases {
     static final int DEFAULT_STEPS = 30;
@@ -24,6 +27,8 @@ final class SmokeCases {
     static final class Case {
         final Class<? extends Scene> type;
         final String reason;
+        // Null: the default case of the scene
+        String variant;
         int steps = DEFAULT_STEPS;
         String[] args = {};
         boolean lenient;
@@ -38,6 +43,12 @@ final class SmokeCases {
         private Case(Class<? extends Scene> type, String reason) {
             this.type = type;
             this.reason = reason;
+        }
+
+        // Another case of the same scene, run as its own test named Scene#name
+        Case variant(String name) {
+            variant = name;
+            return this;
         }
 
         Case steps(int steps) {
@@ -83,10 +94,36 @@ final class SmokeCases {
         return new Case(type, reason);
     }
 
+    // Time given to the zone loading of Resources2D: pictures made on the workers, then sent by strips
+    private static final long LOADING_TIMEOUT_NANOS = 30_000_000_000L;
+
     static final List<Case> ALL = Collections.unmodifiableList(List.of(
-            scene(FallbackScene.class, "Its resources fail on purpose to show their fallbacks").lenient(),
-            scene(LayeredTexture2D.class, "Shows the fallback of an unknown layered picture and of an unknown texture")
-                    .lenient(),
+            scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Scene2D, then Enter "
+                    + "switches to it with the textures still loaded: the change of a preloaded scene")
+                    .afterSteps(runner -> {
+                        runner.key(GLFW.GLFW_KEY_L, 1).frames(2);
+                        long end = System.nanoTime() + LOADING_TIMEOUT_NANOS;
+                        while (LoadedTextures(runner) < LoadingZone.TEXTURE_COUNT && System.nanoTime() - end < 0)
+                            runner.frames(1);
+                        assertEquals(LoadingZone.TEXTURE_COUNT, LoadedTextures(runner),
+                                "Textures of the zone loading on the GPU");
+                        runner.key(GLFW.GLFW_KEY_P, 1).frames(2).untilLoaded().frames(2)
+                                .press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5);
+                        assertEquals(Scene2D.class, runner.scene().getClass());
+                    }),
+            scene(Resources2D.class, "L, L, L two frames apart: the pictures of a removed request arrive late and "
+                    + "are dropped, then the scene is left with pictures still on the workers or textures still sent")
+                    .variant("loading")
+                    .afterSteps(runner -> runner.key(GLFW.GLFW_KEY_L, 1).frames(2).key(GLFW.GLFW_KEY_L, 1).frames(2)
+                            .key(GLFW.GLFW_KEY_L, 1).frames(2)),
+            scene(Resources2D.class, "B creates the resources of the fallbacks zone, which fail on purpose; B "
+                    + "removes them, B creates them again; B, B two frames apart remove and create them while they "
+                    + "are read, then they leave with the scene")
+                    .variant("fallbacks").lenient()
+                    .afterSteps(runner -> runner.key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded().frames(5)
+                            .key(GLFW.GLFW_KEY_B, 1).frames(3).key(GLFW.GLFW_KEY_B, 1).frames(2)
+                            .key(GLFW.GLFW_KEY_B, 1).frames(2).key(GLFW.GLFW_KEY_B, 1).frames(2).untilLoaded()
+                            .frames(5)),
             scene(MultiWindowScene.class, "Its windows open on keys: the tool window (T), a second context (C) and the"
                     + " modal dialog (M), closed with the scene (windows and contexts are in the leak check)")
                     .afterSteps(runner -> {
@@ -97,19 +134,36 @@ final class SmokeCases {
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);
                     }),
             scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py)")
-                    .demoAssets(),
-            scene(PreloadScene.class, "Enter switches to the preloaded Scene2D: the change of a preloaded scene")
-                    .afterSteps(runner -> runner.press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5))
+                    .demoAssets()
     ));
 
     private SmokeCases() {}
 
-    /** The case of the scene, or the default one (reason empty). */
-    static Case of(Class<? extends Scene> type) {
-        for (Case smokeCase : ALL) {
-            if (smokeCase.type == type)
-                return smokeCase;
-        }
-        return new Case(type, "");
+    private static int LoadedTextures(SceneRunner runner) {
+        return ((Resources2D) runner.scene()).loadedTextures();
     }
+
+    /** The cases of the scene, its default one first (declared, or implicit with an empty reason). */
+    static List<Case> of(Class<? extends Scene> type) {
+        List<Case> cases = new ArrayList<>();
+        for (Case smokeCase : ALL) {
+            if (smokeCase.type == type) {
+                if (smokeCase.variant == null)
+                    cases.add(0, smokeCase);
+                else
+                    cases.add(smokeCase);
+            }
+        }
+        if (cases.isEmpty() || cases.get(0).variant != null)
+            cases.add(0, new Case(type, ""));
+        return cases;
+    }
+
+    /** The name of the test of the case: the relative name of its scene, then #variant for a variant. */
+    static String NameOf(Case smokeCase) {
+        String scene = DemoScenes.RelativeName(smokeCase.type);
+        return smokeCase.variant == null ? scene : scene + VARIANT_SEPARATOR + smokeCase.variant;
+    }
+
+    static final char VARIANT_SEPARATOR = '#';
 }

@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylibdemo.scenes.Menu2D;
-import io.github.mightycode.mightylibdemo.scenes.loadingScenes.LoadingSceneImplementation;
 
 /**
  * Main class of the project.
@@ -53,7 +52,7 @@ public class Main {
     private static EngineConfig createBaseConfig() {
         return new EngineConfig()
                 .setStartScene(Menu2D::new)
-                .setLoadingScene(LoadingSceneImplementation::new)
+                .setLoadingScene(DemoLoadingScene::new)
                 // Screen of the window, tools/scenario.py overrides it to open the tests on another screen
                 .setMonitorSelector(MonitorSelectors.Primary())
                 .setDisplay(new DisplaySettings().setResizable(true))

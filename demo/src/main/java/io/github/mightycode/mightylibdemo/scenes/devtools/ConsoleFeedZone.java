@@ -10,6 +10,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandCondition;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.json.JSONObject;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
@@ -32,7 +33,7 @@ public final class ConsoleFeedZone {
             + " that goes on and on until it is surely wider than any panel, even a very wide one.";
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private Text text;
     // What the text shows: written again only when one of them changes
     private boolean shownRunning;
@@ -47,7 +48,7 @@ public final class ConsoleFeedZone {
     /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
     public ConsoleFeedZone(Scene scene, float[] rect) {
         this.scene = scene;
-        this.area = new ZoneArea(rect);
+        this.area = new DemoZoneArea(rect);
     }
 
     /** The command feed, to add to the scene in its init. */
@@ -58,7 +59,7 @@ public final class ConsoleFeedZone {
     /** Creates the background and the text: launch of the scene. */
     public void launch() {
         area.launch();
-        text = area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 20);
+        text = area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 20);
         showState();
     }
 

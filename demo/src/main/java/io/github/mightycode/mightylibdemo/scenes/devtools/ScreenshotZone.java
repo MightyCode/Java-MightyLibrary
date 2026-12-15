@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector4i;
@@ -75,7 +76,7 @@ public final class ScreenshotZone {
     }
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     // The yellow frame in the world: {left, top, width, height}
     private final float[] frame;
 
@@ -90,16 +91,16 @@ public final class ScreenshotZone {
     /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
     public ScreenshotZone(Scene scene, float[] rect) {
         this.scene = scene;
-        this.area = new ZoneArea(rect);
-        this.frame = new float[]{area.x + area.width * 0.2f, area.y + area.height * 0.5f,
-                area.width * 0.6f, area.height * 0.4f};
+        this.area = new DemoZoneArea(rect);
+        this.frame = new float[]{area.x() + area.width() * 0.2f, area.y() + area.height() * 0.5f,
+                area.width() * 0.6f, area.height() * 0.4f};
     }
 
     /** Creates the background, the renderer of the squares and the frame, and the text: launch of the scene. */
     public void launch() {
         area.launch();
         rectangle = new RectangleRenderer("colorShape2D");
-        states = area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 16);
+        states = area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 16);
         showStates();
     }
 
@@ -201,10 +202,10 @@ public final class ScreenshotZone {
         area.display();
 
         float gap = 10f;
-        float size = (area.width - 2 * ZoneArea.MARGIN) / SQUARES - gap;
+        float size = (area.width() - 2 * DemoZoneArea.MARGIN) / SQUARES - gap;
         for (int i = 0; i < SQUARES; ++i) {
             rectangle.setColorMode(SQUARE_COLORS[i]);
-            rectangle.setPosition(place.set(area.x + ZoneArea.MARGIN + i * (size + gap), frame[1] + frame[3] * 0.3f));
+            rectangle.setPosition(place.set(area.x() + DemoZoneArea.MARGIN + i * (size + gap), frame[1] + frame[3] * 0.3f));
             rectangle.setSizePix(size, frame[3] * 0.4f);
             rectangle.display();
         }

@@ -1,6 +1,6 @@
 """
 Generates the layers of the demo character (resources/layered/hero/*.png), drawn by the code: no third-party licence.
-Each layer is a transparent 32x32 pixel art picture; the scene LayeredTexture2D draws them stacked, sorted by name.
+Each layer is a transparent 32x32 pixel art picture; the zone layers of Resources2D draws them stacked, sorted by name.
 
     python tools/generate_layers.py
 """

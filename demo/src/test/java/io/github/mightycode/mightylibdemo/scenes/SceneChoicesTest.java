@@ -29,10 +29,10 @@ class SceneChoicesTest {
 
     @Test
     void sortsByTheShortNameIgnoringTheCase() {
-        SceneChoices choices = new SceneChoices(List.of("Scene3D", "GLLoading", "Arcade2D", "gamepadScene", "crates2d.CratesScene"),
+        SceneChoices choices = new SceneChoices(List.of("Scene3D", "Resources2D", "Arcade2D", "gamepadScene", "crates2d.CratesScene"),
                 Set.of());
 
-        assertEquals(List.of("Arcade2D", "CratesScene", "gamepadScene", "GLLoading", "Scene3D"), labels(choices.entries()));
+        assertEquals(List.of("Arcade2D", "CratesScene", "gamepadScene", "Resources2D", "Scene3D"), labels(choices.entries()));
     }
 
     @Test
@@ -47,8 +47,8 @@ class SceneChoicesTest {
 
     @Test
     void hiddenScenesAreNotOffered() {
-        SceneChoices choices = new SceneChoices(List.of("Menu2D", "Scene2D", "loadingScenes.LoadingSceneImplementation"),
-                Set.of("Menu2D", "loadingScenes.LoadingSceneImplementation"));
+        SceneChoices choices = new SceneChoices(List.of("Menu2D", "Scene2D", "loading.LoadingScreen"),
+                Set.of("Menu2D", "loading.LoadingScreen"));
 
         assertEquals(List.of("Scene2D"), commands(choices.entries()));
     }

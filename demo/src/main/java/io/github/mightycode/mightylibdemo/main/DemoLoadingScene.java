@@ -1,23 +1,21 @@
-package io.github.mightycode.mightylibdemo.scenes.loadingScenes;
+package io.github.mightycode.mightylibdemo.main;
 
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 
-public class LoadingSceneImplementation extends TemplateSceneLoading {
+/**
+ * The loading screen of the demo: the progress of the data the loading brings, Escape goes back to the menu.
+ */
+public final class DemoLoadingScene extends TemplateSceneLoading {
     private Text text;
     // Data already loaded when this screen appears: only what this loading adds is counted
     private int doneAtStart = -1;
-
-    public LoadingSceneImplementation() {
-        super();
-    }
 
     @Override
     public void launch(String[] args) {

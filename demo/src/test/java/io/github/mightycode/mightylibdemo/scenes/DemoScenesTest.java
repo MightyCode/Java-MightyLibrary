@@ -2,7 +2,8 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
-import io.github.mightycode.mightylibdemo.scenes.loadingScenes.LoadingSceneImplementation;
+import io.github.mightycode.mightylibdemo.main.DemoLoadingScene;
+import io.github.mightycode.mightylibdemo.scenes.devtools.CommandsZone;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -69,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String RESOURCES_AND_LOADING = "Ressources et chargement";
     private static final String WINDOWS_SERVICES_GRAPHS = "Fenêtres, services, graphes";
     private static final String RENDERING_2D = "Rendu 2D";
     private static final String VECTOR = "Vecteurs";
@@ -89,11 +89,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, RESOURCES_AND_LOADING,
-                // Resources2D
-                "FallbackScene", "LayeredTexture2D", "ResourceSourcesScene2D",
-                // Loading2D
-                "GLLoading", "PreloadScene");
         pending(pending, WINDOWS_SERVICES_GRAPHS,
                 // Windows2D
                 "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene",
@@ -189,10 +184,9 @@ class DemoScenesTest {
     @Test
     void identifierIsTheRelativeClassName() {
         assertEquals("demo:scene2d", DemoScenes.IdOf(Scene2D.class).toString());
-        assertEquals("demo:loadingscenes.loadingsceneimplementation",
-                DemoScenes.IdOf(LoadingSceneImplementation.class).toString());
-        assertEquals("loadingScenes.LoadingSceneImplementation",
-                DemoScenes.RelativeName(LoadingSceneImplementation.class));
+        assertEquals("demo:devtools.commandszone", DemoScenes.IdOf(CommandsZone.class).toString());
+        assertEquals("devtools.CommandsZone", DemoScenes.RelativeName(CommandsZone.class));
+        assertEquals(DemoLoadingScene.class.getName(), DemoScenes.RelativeName(DemoLoadingScene.class));
         assertEquals(String.class.getName(), DemoScenes.RelativeName(String.class));
     }
 

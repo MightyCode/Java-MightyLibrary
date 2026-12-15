@@ -83,7 +83,7 @@ public class DemoPlugin implements IPlugin {
                 .add(new SVGDataLoader())
                 .add(new LayeredTextureLoader())
                 // The files of the demo in its jar (demo/src/main/resources/assets/demo), above the folder of the
-                // game, as a mod would be: ResourceSourcesScene2D
+                // game, as a mod would be: Resources2D, zone sources
                 .classpath();
         // The files of Tiled (maps, tile sets, templates), completed by the classes of the project of the demo
         Tiled.register(registry, "tiled/demo.tiled-project");

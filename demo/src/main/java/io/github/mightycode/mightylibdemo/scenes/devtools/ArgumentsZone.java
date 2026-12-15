@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes.devtools;
 
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
+
 import java.util.Arrays;
 import java.util.function.UnaryOperator;
 
@@ -9,7 +11,7 @@ import java.util.function.UnaryOperator;
  * and refuses a wrong word before changing the scene; created by code (menu, smoke test), the scene has none.
  */
 public final class ArgumentsZone {
-    private final ZoneArea area;
+    private final DemoZoneArea area;
     private final String usage;
     private final UnaryOperator<String> descriptions;
 
@@ -20,7 +22,7 @@ public final class ArgumentsZone {
      * @param descriptions the description of a scene of the demo by its path, null if none
      */
     public ArgumentsZone(float[] rect, String usage, UnaryOperator<String> descriptions) {
-        this.area = new ZoneArea(rect);
+        this.area = new DemoZoneArea(rect);
         this.usage = usage;
         this.descriptions = descriptions;
     }
@@ -28,7 +30,7 @@ public final class ArgumentsZone {
     /** Creates the background and the text of the arguments received: launch of the scene. */
     public void launch(String[] args) {
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 18).setText(describe(args));
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 18).setText(describe(args));
     }
 
     private String describe(String[] args) {

@@ -188,9 +188,6 @@ public final class DemoScenes {
                     "The presence of the player on Discord (DiscordPlugin, application of the demo): the state of "
                             + "the service, a menu, a level with its elapsed time and a party, a boss with a "
                             + "small image. Discord must run on this computer; off under the test kit."),
-            scene(FallbackScene.class, FallbackScene::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "Resources that can't be used (unknown texture, missing file, unknown font or sound) are "
-                            + "replaced by fallbacks instead of crashing the game."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -201,9 +198,6 @@ public final class DemoScenes {
                     .zone("sensors", "Sensors: a crosshair moved by the gyroscope, the fingers of the touchpad")
                     .zone("players", "Players: one square per player, moved by the sticks, bigger with the right "
                             + "trigger"),
-            scene(GLLoading.class, GLLoading::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "Loads several big generated textures, sent to the GPU by strips with the time left in each "
-                            + "frame, so the game keeps running."),
             scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
                             + "forth and shakes. A text field shows how it takes the focus of the window from "
@@ -221,9 +215,6 @@ public final class DemoScenes {
                     .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
                     .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
                             + "the system, the text typed"),
-            scene(LayeredTexture2D.class, LayeredTexture2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "A data read from several files with its own fallback: a character made of stacked layers, an "
-                            + "unknown layered picture (blue stripes, not the checkerboard) and an unknown texture."),
             scene(MultiWindowScene.class, MultiWindowScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Several windows: a dialog that blocks the main one, a tool window and a second context with "
                             + "its own scene."),
@@ -237,9 +228,6 @@ public final class DemoScenes {
                     "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
                             + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
                             + "pixel, the camera rounded to the pixel, the cursor in units."),
-            scene(PreloadScene.class, PreloadScene::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "Loads the next scene in advance while this one runs, so the switch only shows a short loading "
-                            + "screen."),
             scene(ReducedGraphScene2D.class, ReducedGraphScene2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "ReducedGraph: the graph of the free cells of a grid reduced to its intersections (white), the "
                             + "cells between two of them drawn as one colored link. Walls are painted or erased "
@@ -266,10 +254,19 @@ public final class DemoScenes {
             scene(ReferenceSprites2D.class, ReferenceSprites2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "textures, animations on a fixed frame and a tile map, still."),
-            scene(ResourceSourcesScene2D.class, ResourceSourcesScene2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
-                    "The sources of the resources: a texture of the game folder replaced by the jar of the demo "
-                            + "(same path), a texture added by the demo through its own textures.json, and the "
-                            + "sources that have each file."),
+            scene(Resources2D.class, Resources2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
+                    "The resources and their loading in one world: the sources a file is served from, a picture "
+                            + "read from several files, the fallbacks of resources that can't be used. Big textures "
+                            + "load while the scene runs, and the next scene is preloaded.")
+                    .zone("sources", "Sources: a texture of the game replaced by the demo, one only in the demo, the "
+                            + "sources of files")
+                    .zone("layers", "Layered picture: a character made of stacked layers, each read from its own file")
+                    .zone("fallbacks", "Fallbacks: unknown or broken texture, shader, animation, font and sound, "
+                            + "created on demand")
+                    .zone("loading", "Loading in game: six big generated textures sent to the GPU by strips while a "
+                            + "square keeps turning")
+                    .zone("preload", "Preload: the batches of the next scene loaded in advance, its loading screen "
+                            + "then short"),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
             scene(Scene2D.class, Scene2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,

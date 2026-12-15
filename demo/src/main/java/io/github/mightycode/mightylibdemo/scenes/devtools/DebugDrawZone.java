@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector2f;
 
 import java.util.List;
@@ -35,7 +36,7 @@ public final class DebugDrawZone {
             new Vector2f(-35, 60), new Vector2f(-25, 15), new Vector2f(-60, -10), new Vector2f(-18, -18));
 
     private final Scene scene;
-    private final ZoneArea area;
+    private final DemoZoneArea area;
 
     private float time;
     private float trailTimer;
@@ -50,13 +51,13 @@ public final class DebugDrawZone {
     /** Built in the init of the scene; rect = {left, top, width, height} in units of the world. */
     public DebugDrawZone(Scene scene, float[] rect) {
         this.scene = scene;
-        this.area = new ZoneArea(rect);
+        this.area = new DemoZoneArea(rect);
     }
 
     /** Creates the background and the text: launch of the scene. */
     public void launch() {
         area.launch();
-        area.text(ZoneArea.MARGIN, ZoneArea.MARGIN, 18).setText("Lifetimes: cross, arrow and star one frame;"
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 18).setText("Lifetimes: cross, arrow and star one frame;"
                 + " blue trail 3 seconds; green line while Space is held; red circle 120 frames (C); green rectangle"
                 + " until removed (R)");
         computePoint(0f, previous);
@@ -64,8 +65,8 @@ public final class DebugDrawZone {
 
     // The point on its curve around the center of the zone
     private void computePoint(float at, Vector2f into) {
-        into.set(area.centerX() + (float) Math.sin(at * 1.3) * (area.width / 2 - 50),
-                area.centerY() + (float) Math.sin(at * 2.1) * (area.height / 2 - 40));
+        into.set(area.centerX() + (float) Math.sin(at * 1.3) * (area.width() / 2 - 50),
+                area.centerY() + (float) Math.sin(at * 2.1) * (area.height() / 2 - 40));
     }
 
     /** Asks the drawings of this frame, reads Space, C and R. */
