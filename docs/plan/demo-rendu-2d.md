@@ -146,9 +146,7 @@ Aucune.
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
 
 ## Bilan
-*(étapes 1 à 3 ; l'étape 4 complète cette section)*
-
-Fait : `Materials2D` (six zones dans `scenes/materials/`), `Stress2D` (mode `culling`, touches du culling dans tous les modes, monde dans `scenes/stress/CullingWorld`), `Sprites2D` (quatre zones dans `scenes/sprites/`) ; huit scènes deviennent trois ; `Windows2D` ouvre `Stress2D` dans son second contexte.
+Fait (étapes 1 à 4, toutes dans cette discussion, Opus 5.5) : `Materials2D` (six zones dans `scenes/materials/`), `Stress2D` (mode `culling`, touches du culling dans tous les modes, monde dans `scenes/stress/CullingWorld`), `Sprites2D` (quatre zones dans `scenes/sprites/`) ; huit scènes deviennent trois ; `Windows2D` ouvre `Stress2D` dans son second contexte.
 
 Écarts au plan et raison :
 - `SharedMaterial2D` n'avait pas de touche M : rien à retirer. Son texte d'aide en double est retiré ; les compteurs de l'écran ne gardent que les stats du moteur, l'état du matériau et du mesh passe dans les textes des zones `grid` et `mesh`. Un panneau gris sous la grille : sur le fond sombre des zones, les modes additif et multiplication ne se voyaient pas.
@@ -160,3 +158,10 @@ Vérifié :
 - tests ciblés de chaque étape (`DemoScenesTest`, `DemoZonesTest`, `SummaryScrollTest`, `DemoScenesSmokeGLTest`, `Stress2DGLTest` avec ses deux nouveaux cas, `Sprites2DTest` avec T, `TileMapBatchGLTest`, `SmokeCasesTest`, `SceneChoicesTest`, `SceneHistoryTest`, `CommandsTest`, `CommandLineEditorTest`, `python -m unittest discover -s tools/tests`) ;
 - en jeu : scénarios du plan pour les trois scènes, `leakcheck` sans fuite, 0 erreur ; retour au menu après M et C : mode `orphan` et culling rendus ; `Windows2D` C ouvre `Stress2D` sans erreur ; captures de la mise en page de `Materials2D` et `Sprites2D` ;
 - `tools/stress.py` : `rect-16k-sorted` et `shapes-16k-sorted` dépassent leur seuil de temps CPU (3,7 et 8,0 ms pour 2,2 et 6,2), à l'identique sur `dev` mesuré juste après (3,69 et 8,81) : machine plus lente ce jour, pas le changement ; nombres de draw calls dans les seuils.
+- étape 4 : suite complète `mvn -o -q test` verte ; `python tools/coverage.py` 89 % des lignes (plancher 89) ; `python tools/manual.py build` sans avertissement, la page des scènes de la démo liste `Sprites2D`, `Materials2D`, `Stress2D` ; test de fumée (`DemoScenesSmokeGLTest`, dans la suite) vert. Docs mises à jour : `demo.md`, `rendu-lot-2d.md`, `rendu-texte.md`, `rendu-formes-2d.md`, `rendu-svg.md`, `contextes-fenetres.md`, `kit-de-test.md`, `debug-tools.md`, `later.md`, `decisions.md`, `limites.md` (nouvelle limite « Commandes de scène dans deux contextes d'un moteur »), `tests.md`, `current.md` (puce « Rendu 2D » retirée, 46 scènes), `CLAUDE.md`.
+
+À vérifier à la main :
+- `Sprites2D` : les quatre zones par Page Down ; T dans `tiles` change la première tuile, T la rend ; les slimes animés, le slime qui tourne ; les boîtes bleues suivent les textes à padding.
+- `Materials2D` : P dans `custom` (l'étoile lointaine cachée avec la profondeur) ; I dans `defines` inverse les couleurs, puis Échap : le menu n'a pas les couleurs inversées ; T et B dans `grid`.
+- `Stress2D` : F jusqu'au mode `culling` (compteur 801), B (boîtes), G (gel, puis bouger la caméra), Q et E (rotation), C (culling coupé : plus rien d'éliminé) ; puis Échap et une autre scène dessinée normalement (sans boîtes, culling actif).
+- `Windows2D` : C ouvre `Stress2D` dans le second contexte, sans erreur dans le journal.
