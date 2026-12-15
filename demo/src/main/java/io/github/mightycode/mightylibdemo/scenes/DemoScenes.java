@@ -153,13 +153,13 @@ public final class DemoScenes {
                     .zone("screenshot", "Screenshots: the whole window, or the region under a frame of the world at "
                             + "half its size"),
             scene(Tweaks2D.class, Tweaks2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "Tweakable values in game: a square whose speed, size, color and motion are global tweaks and "
-                            + "whose label is a tweak of its group. The values changed are written to "
-                            + "data/tweaks.txt and are back at the next start."),
-            scene(TweakInspector2D.class, TweakInspector2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
-                    "The inspector window of the tweaks: global settings on several levels and bouncing squares, "
-                            + "each with its group of values, monitors (position, velocity, bounces) and buttons "
-                            + "(respawn, freeze)."),
+                    "Tweakable values in game: a square whose values are global tweaks written to data/tweaks.txt, "
+                            + "and bouncing squares with their groups of values, monitors and buttons. The inspector "
+                            + "window of the tweaks shows them all.")
+                    .zone("values", "Values: a square whose speed, size, color, motion and label are tweaks, saved "
+                            + "for the next start")
+                    .zone("inspector", "Inspector: settings on several levels, squares with values, monitors and "
+                            + "buttons"),
             scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),

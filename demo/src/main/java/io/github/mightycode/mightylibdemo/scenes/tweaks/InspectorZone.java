@@ -1,10 +1,6 @@
-package io.github.mightycode.mightylibdemo.scenes;
+package io.github.mightycode.mightylibdemo.scenes.tweaks;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
-import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.tweaks.ColorTweak;
 import io.github.mightycode.mightylib.tweaks.FloatTweak;
 import io.github.mightycode.mightylib.tweaks.IntTweak;
@@ -12,26 +8,19 @@ import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
-import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The inspector of the tweaks (command tweak window): global settings on several levels
- * ({@code demo:inspector.physics.gravity}, {@code demo:inspector.look.color}...) and squares that bounce in a box, each
- * with its own group {@code entities.mover} ({@code #2}, {@code #3}...): values (start speed, size), monitors (position,
- * velocity, bounces, frozen) and buttons (respawn, freeze); a group {@code level} with the button reload and the
- * monitor of the number of movers. Open the console (key left of 1) and type tweak window. ESCAPE goes back to the
- * menu.
- * Check: python tools/scenario.py "scene TweakInspector2D" wait-loaded "?tweak tree entities"
- * "tweak press entities.mover#2.freeze" "?tweak get entities.mover#2.frozen" "tweak window" "window Tweaks"
+ * The zone "inspector" of Tweaks2D, what the inspector of the tweaks (command tweak window) shows: global settings on
+ * several levels ({@code demo:inspector.physics.gravity}, {@code demo:inspector.look.color}...) and squares that
+ * bounce in the box of the zone, each with its own group {@code entities.mover} ({@code #2}, {@code #3}...): values
+ * (start speed, size), monitors (position, velocity, bounces, frozen) and buttons (respawn, freeze); a group
+ * {@code level} with the button reload and the monitor of the number of movers.
  */
-public class TweakInspector2D extends Scene {
+public final class InspectorZone {
     private static final FloatTweak GRAVITY = Tweaks.floatValue("demo:inspector.physics.gravity", 600f)
             .range(-2000f, 2000f).step(10f).describe("Pull on the squares, pixels per second squared");
     private static final FloatTweak BOUNCE = Tweaks.floatValue("demo:inspector.physics.bounce", 0.85f)
@@ -43,46 +32,36 @@ public class TweakInspector2D extends Scene {
     private static final IntTweak MOVERS = Tweaks.intValue("demo:inspector.level.movers", 3).range(1, 8)
             .describe("Squares made by the button reload of the group level");
 
-    // The box the squares bounce in, pixels from the center of the window
-    private static final float HALF_WIDTH = 500f;
-    private static final float HALF_HEIGHT = 250f;
+    private static final Color4f BOX_COLOR = new Color4f(0.16f, 0.16f, 0.21f, 1f);
 
-    private static final String HELP = "Inspector of the tweaks: open the console (key left of 1) and type tweak window\n"
-            + "Settings: demo > inspector (physics, look, level). Objects: entities > mover, mover#2... and level.\n"
-            + "Each square: start speed and size (values), position, velocity, bounces (monitors), respawn and freeze"
-            + " (buttons). ESCAPE: menu";
-
+    // The box the squares bounce in: the rectangle of the zone, the positions from its center
+    private final float[] rect;
+    private final float halfWidth;
+    private final float halfHeight;
     private final Vector2f center = new Vector2f();
+
     private final List<Mover> movers = new ArrayList<>();
     private TweakGroup level;
     private RectangleRenderer box;
-    private Text help;
 
-    private DemoHelp demoHelp;
+    /** rect = {left, top, width, height} in units of the world: the box of the squares. */
+    public InspectorZone(float[] rect) {
+        this.rect = rect.clone();
+        halfWidth = rect[2] / 2f;
+        halfHeight = rect[3] / 2f;
+        center.set(rect[0] + halfWidth, rect[1] + halfHeight);
+    }
 
-    @Override
-    public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("Choose a node in the hierarchy, fold, search, drag the sliders, press the buttons")
-                .commands("tweak window");
-
-        DemoCamera.free(this);
-        setClearColor(0.1f, 0.1f, 0.14f);
-        center.set(context().getWindow().getInfo().getVirtualSizeRef()).mul(0.5f);
-
+    /** Opens the group level, creates the box and the movers: launch of the scene. */
+    public void launch() {
         level = Tweaks.group("level");
         level.watchInt("movers", movers::size).describe("Squares in the box");
         level.button("reload", this::reload).describe("Makes the squares again: demo:inspector.level.movers of them");
 
         box = new RectangleRenderer("colorShape2D");
-        box.setColorMode(new Color4f(0.16f, 0.16f, 0.21f, 1f));
-        box.setSizePix(2 * HALF_WIDTH, 2 * HALF_HEIGHT);
-        box.setPosition(new Vector2f(center.x - HALF_WIDTH, center.y - HALF_HEIGHT));
-
-        help = new Text();
-        help.setFontSize(18).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
-                .setPosition(new Vector2f(20, 20)).setColor(new Color4f(0.9f, 0.9f, 0.9f, 1f)).setText(HELP);
-        help.setReferenceCamera(screenCamera2D());
+        box.setColorMode(BOX_COLOR);
+        box.setSizePix(rect[2], rect[3]);
+        box.setPosition(new Vector2f(rect[0], rect[1]));
 
         reload();
     }
@@ -96,41 +75,26 @@ public class TweakInspector2D extends Scene {
             movers.add(new Mover(i));
     }
 
-    @Override
-    public void update() {
-        super.update();
-
-        if (context().getInputManager().inputPressed(ActionId.ESCAPE)) {
-            DemoScenes.OpenMenu(sceneManager());
-            return;
-        }
-
-        float seconds = GameTime.DeltaTime();
+    /** Moves the squares that are not frozen. */
+    public void update(float seconds) {
         for (Mover mover : movers)
             mover.update(seconds);
     }
 
-    @Override
+    /** Draws the box and the squares, in the world. */
     public void display() {
-        setVirtualScene();
-        clear();
         box.display();
         for (Mover mover : movers)
             mover.display();
-        help.display();
-        demoHelp.display();
-        setAndDisplayRealScene();
     }
 
-    @Override
+    /** Closes the groups and frees what the launch created. */
     public void unload() {
-        super.unload();
         for (Mover mover : movers)
             mover.unload();
         movers.clear();
         level.close();
         box.unload();
-        help.unload();
     }
 
     // A square that bounces in the box, its values, monitors and buttons in its own group
@@ -158,7 +122,7 @@ public class TweakInspector2D extends Scene {
             group.watchBool("frozen", () -> frozen);
             group.button("respawn", this::respawn).describe("Back to its start with its start speed");
             group.button("freeze", () -> frozen = !frozen).describe("Stops or restarts the square");
-            startX = -HALF_WIDTH * 0.6f + index * 120f;
+            startX = -halfWidth * 0.6f + index * 120f;
             respawn();
         }
 
@@ -176,13 +140,13 @@ public class TweakInspector2D extends Scene {
 
             float half = size.get() / 2f;
             float restitution = BOUNCE.get();
-            if (Math.abs(position.x) > HALF_WIDTH - half) {
-                position.x = Math.copySign(HALF_WIDTH - half, position.x);
+            if (Math.abs(position.x) > halfWidth - half) {
+                position.x = Math.copySign(halfWidth - half, position.x);
                 velocity.x = -velocity.x * restitution;
                 ++bounces;
             }
-            if (Math.abs(position.y) > HALF_HEIGHT - half) {
-                position.y = Math.copySign(HALF_HEIGHT - half, position.y);
+            if (Math.abs(position.y) > halfHeight - half) {
+                position.y = Math.copySign(halfHeight - half, position.y);
                 velocity.y = -velocity.y * restitution;
                 ++bounces;
             }
