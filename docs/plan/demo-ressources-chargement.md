@@ -106,7 +106,7 @@ Aucun exemple ni page du manuel sur ces sujets (la page des scènes de la démo 
 - Étape 5 : documents de la liste ; `current.md` sans l'objectif.
 
 ### Écarts au plan et raisons
-- `ZoneArea` est copiée de `scenes/devtools/` dans `scenes/resources/` (classe package-private, comme le plan le prévoyait « si besoin »). **Proposition de refactor** (à valider) : une seule `main/DemoZoneArea` publique pour les deux scènes.
+- Utilitaire de zone : au lieu d'une copie de `devtools/ZoneArea` dans `scenes/resources/`, une seule `main/DemoZoneArea` publique (accesseurs `x()`, `y()`, `width()`, `height()`) sert aux zones de `DevTools2D` et de `Resources2D` (demandé par l'utilisateur).
 - `devtools.CommandsZone` remplace `LoadingSceneImplementation` dans `DemoScenesTest.identifierIsTheRelativeClassName` comme exemple de classe d'un sous-paquet (plus aucune scène n'est dans un sous-paquet), et `DemoLoadingScene` y montre le nom complet d'une classe hors de `scenes`. `SceneChoicesTest.hiddenScenesAreNotOffered` prend un nom fictif `loading.LoadingScreen`.
 - Zone `loading` : le rappel posté par un worker sur le thread principal n'a pas de vue (`MainThread.execute` capture la vue de l'appelant), donc pas de caméra pour créer un renderer. La zone range l'image et la transforme en donnée et en renderer à son `update`. Le test de fumée attend les textures pendant 30 s au plus, sur une durée et non un nombre de frames.
 - `Resources2D.loadedTextures()` (package-private) sert seulement au cas de fumée, pour savoir quand les textures sont sur le GPU (`GLElement.isLoaded()`, sans nouvelle API du moteur : la question restante est réglée ainsi).
