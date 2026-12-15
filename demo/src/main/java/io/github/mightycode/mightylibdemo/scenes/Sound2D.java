@@ -206,6 +206,9 @@ public class Sound2D extends Scene {
         info.name = SOUNDS[index];
         info.gainNode = "noise";
         info.gain = 0.2f;
+        // At the listener: the listener is moved to the track of the chime, a source at the origin would be ~8 units
+        // away and nearly silent
+        info.relative = true;
         engine().sound().createSoundSource(info);
 
         lastPlayed = index;
