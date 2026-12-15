@@ -208,6 +208,15 @@ public final class DemoScenes {
         return names;
     }
 
+    // The entry of a scene of the demo, null for another class (a scene of another plugin)
+    static Entry<?> Find(Class<?> type) {
+        for (Entry<?> entry : ALL) {
+            if (entry.type == type)
+                return entry;
+        }
+        return null;
+    }
+
     // The description of the scene of this path (case ignored), null if none
     static String Description(String path) {
         for (Entry<?> entry : ALL) {

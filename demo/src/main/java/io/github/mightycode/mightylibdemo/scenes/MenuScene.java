@@ -49,8 +49,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
  * the panel.
  * Keys : up and down (W, S) go from the field to the list then Quit, Enter chooses (in the field: starts typing),
  * Escape quits ; in the field Enter launches the first scene of the list, Escape or a click elsewhere give the
- * focus back (InputFocus). Tab, or a click on the button beside the field, changes the sort: by name, last added,
- * last modified (dates read from git by SceneHistory, in a worker).
+ * focus back (InputFocus). Tab, or a click on the button beside the field, changes the sort: by group (the one
+ * each scene declares in DemoScenes, shown with its kind in the panel), by name, last added, last modified (dates
+ * read from git by SceneHistory, in a worker). The filter looks at the names and at the groups; an image reference
+ * is listed only when it names it.
  */
 public class MenuScene extends Scene {
     private static final SoundSourceCreationInfo CREATION_INFO_SELECT = new SoundSourceCreationInfo();
@@ -63,6 +65,7 @@ public class MenuScene extends Scene {
     private static final Color4f PANEL_COLOR = new Color4f(0.1f, 0.25f, 0.55f, 1f);
     private static final Color4f TEXT_COLOR = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f ERROR_COLOR = new Color4f(1f, 0.4f, 0.35f, 1f);
+    private static final Color4f GROUP_COLOR = new Color4f(0.75f, 0.88f, 1f, 1f);
 
     // The part of the menu the keys act on
     private enum EZone {
@@ -71,7 +74,7 @@ public class MenuScene extends Scene {
 
     // Kept from one visit of the menu to the next: the dates do not change while the demo runs
     private static volatile Map<String, SceneHistory.Dates> sceneDates;
-    private static SceneChoices.ESort lastSort = SceneChoices.ESort.NAME;
+    private static SceneChoices.ESort lastSort = SceneChoices.ESort.GROUP;
 
     private SceneChoices choices;
     // By relative class name (SceneChoices.Entry.name)
@@ -86,6 +89,8 @@ public class MenuScene extends Scene {
     private BackgroundlessButton buttonSort;
     private RectangleRenderer panel;
     private Text panelTitle;
+    // The group and the kind of the scene, under its name
+    private Text panelGroup;
     private Text panelText;
     private Text title;
 
@@ -129,14 +134,23 @@ public class MenuScene extends Scene {
         List<String> names = new ArrayList<>();
         descriptions = new HashMap<>();
         identifiers = new HashMap<>();
+        // Declared by the demo for its scenes: a scene of another plugin has none
+        Map<String, EDemoGroup> groups = new HashMap<>();
+        Map<String, EDemoKind> kinds = new HashMap<>();
         for (SceneRegistry.Entry entry : engine().scenes().entries()) {
             String name = DemoScenes.RelativeName(entry.type());
             names.add(name);
             descriptions.put(name, entry.description());
             identifiers.put(name, entry.identifier());
+            DemoScenes.Entry<?> declared = DemoScenes.Find(entry.type());
+            if (declared != null) {
+                groups.put(name, declared.group());
+                kinds.put(name, declared.kind());
+            }
         }
 
         choices = new SceneChoices(names, Set.of(DemoScenes.RelativeName(MenuScene.class)));
+        choices.setCategories(groups, kinds);
         choices.setSort(lastSort);
         if (sceneDates != null) {
             choices.setDates(sceneDates);
@@ -198,13 +212,20 @@ public class MenuScene extends Scene {
                 .setColor(TEXT_COLOR)
                 .setPosition(new Vector2f(panelLeft + padding, top + padding));
 
+        panelGroup = new Text();
+        panelGroup.setFontSize(24)
+                .setReference(EDirection.LeftUp)
+                .setAlignment(ETextAlignment.Left)
+                .setColor(GROUP_COLOR)
+                .setPosition(new Vector2f(panelLeft + padding, top + padding + 48f));
+
         panelText = new Text();
         panelText.setFontSize(28)
                 .setReference(EDirection.LeftUp)
                 .setAlignment(ETextAlignment.Left)
                 .setColor(TEXT_COLOR)
                 .setMaxWidth(panelWidth - 2 * padding)
-                .setPosition(new Vector2f(panelLeft + padding, top + padding + 70f));
+                .setPosition(new Vector2f(panelLeft + padding, top + padding + 92f));
 
         buttonQuit = new BackgroundlessButton(context());
         buttonQuit.text().setAlignment(ETextAlignment.Center)
@@ -432,14 +453,25 @@ public class MenuScene extends Scene {
 
         if (inError) {
             panelTitle.setText("Error");
+            panelGroup.setText("");
             panelText.setText(error);
         } else if (entry == null) {
             panelTitle.setText("No scene");
+            panelGroup.setText("");
             panelText.setText("No scene matches the filter.");
         } else {
             panelTitle.setText(entry.label());
+            panelGroup.setText(GroupLine(entry));
             panelText.setText(descriptions.get(entry.name()));
         }
+    }
+
+    // "2D rendering - Testbed"; empty for a scene of another plugin, which declares neither
+    private static String GroupLine(SceneChoices.Entry entry) {
+        if (entry.group() == null || entry.kind() == null)
+            return "";
+
+        return entry.group().label() + " - " + entry.kind().label();
     }
 
     @Override
@@ -452,6 +484,7 @@ public class MenuScene extends Scene {
         buttonSort.display();
         panel.display();
         panelTitle.display();
+        panelGroup.display();
         panelText.display();
         field.display();
         sceneList.display();
@@ -470,6 +503,8 @@ public class MenuScene extends Scene {
             panel.unload();
         if (panelTitle != null)
             panelTitle.unload();
+        if (panelGroup != null)
+            panelGroup.unload();
         if (panelText != null)
             panelText.unload();
         // Gives the focus back if the scene is left while typing

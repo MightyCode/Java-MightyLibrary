@@ -12,12 +12,15 @@ import java.util.Set;
 
 /**
  * The scenes the menu offers, without GL: their names (class names relative to the package of the scenes, for example
- * sub.MyScene, see DemoScenes.RelativeName), minus the hidden ones, sorted by the name shown (or by
- * date, see ESort). The name shown is the short one (MyScene), the relative one only when two scenes have the
- * same short name. The relative name stays the key of the scene (dates, descriptions, identifier).
+ * sub.MyScene, see DemoScenes.RelativeName), minus the hidden ones, sorted by group then by the name shown (or by
+ * name alone, or by date, see ESort). The name shown is the short one (MyScene), the relative one only when two
+ * scenes have the same short name. The relative name stays the key of the scene (dates, descriptions, identifier).
+ * An image reference (EDemoKind.REFERENCE) is only listed when the filter names it: nothing to try in it.
  */
 final class SceneChoices {
     enum ESort {
+        // The order of EDemoGroup, then the name; the scenes without group (another plugin) after, by name
+        GROUP("Group"),
         NAME("Name"),
         // The newest first; the scenes without date after, by name
         ADDED("Last added"),
@@ -38,11 +41,20 @@ final class SceneChoices {
     static final class Entry {
         private final String name;
         private final String label;
+        // Null: a scene the demo does not declare (another plugin)
+        private EDemoGroup group;
+        private EDemoKind kind;
 
         private Entry(String name, String label) {
             this.name = name;
             this.label = label;
         }
+
+        /** The group the scene declares in DemoScenes, null for a scene of another plugin. */
+        EDemoGroup group() { return group; }
+
+        /** The kind the scene declares in DemoScenes, null for a scene of another plugin. */
+        EDemoKind kind() { return kind; }
 
         /** The relative class name: the key of the scene. */
         String name() { return name; }
@@ -56,7 +68,7 @@ final class SceneChoices {
 
     private final List<Entry> entries;
     private Map<String, SceneHistory.Dates> dates = Collections.emptyMap();
-    private ESort sort = ESort.NAME;
+    private ESort sort = ESort.GROUP;
 
     /**
      * @param candidates the relative class names of the scenes
@@ -89,6 +101,18 @@ final class SceneChoices {
         resort();
     }
 
+    /**
+     * The group and the kind of the scenes, by relative class name (DemoScenes); a scene missing from a map has
+     * none: listed after the groups, found by its name only.
+     */
+    void setCategories(Map<String, EDemoGroup> groups, Map<String, EDemoKind> kinds) {
+        for (Entry entry : entries) {
+            entry.group = groups.get(entry.name);
+            entry.kind = kinds.get(entry.name);
+        }
+        resort();
+    }
+
     void setSort(ESort newSort) {
         sort = newSort;
         resort();
@@ -106,6 +130,12 @@ final class SceneChoices {
             return;
         }
 
+        if (sort == ESort.GROUP) {
+            entries.sort(Comparator.comparingInt((Entry entry) ->
+                    entry.group == null ? Integer.MAX_VALUE : entry.group.ordinal()).thenComparing(byName));
+            return;
+        }
+
         // Newest first, no date last
         entries.sort(Comparator.comparingLong((Entry entry) -> -time(entry)).thenComparing(byName));
     }
@@ -118,24 +148,29 @@ final class SceneChoices {
         return sort == ESort.ADDED ? entryDates.added() : entryDates.modified();
     }
 
-    /** All the scenes offered, sorted. */
+    /** All the scenes offered without filter, sorted: every scene but the image references. */
     List<Entry> entries() {
-        return entries;
+        return filter("");
     }
 
-    /** The scenes whose short name contains the text, case ignored; all of them if the text is empty. */
+    /**
+     * The scenes whose short name or whose group (its label) contains the text, case ignored; with an empty text,
+     * all of them but the image references.
+     */
     List<Entry> filter(String text) {
         String wanted = text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
-        if (wanted.isEmpty())
-            return entries;
-
         List<Entry> result = new ArrayList<>();
         for (Entry entry : entries) {
-            if (entry.shortName().toLowerCase(Locale.ROOT).contains(wanted))
+            if (wanted.isEmpty() ? entry.kind != EDemoKind.REFERENCE : matches(entry, wanted))
                 result.add(entry);
         }
 
         return result;
+    }
+
+    private static boolean matches(Entry entry, String wanted) {
+        return entry.shortName().toLowerCase(Locale.ROOT).contains(wanted)
+                || (entry.group != null && entry.group.label().toLowerCase(Locale.ROOT).contains(wanted));
     }
 
     private static String ShortName(String relativeName) {
