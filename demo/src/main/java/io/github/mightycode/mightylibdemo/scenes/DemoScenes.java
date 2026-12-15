@@ -304,10 +304,6 @@ public final class DemoScenes {
                     "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
                             + "of its object layer between them, falling on half tiles, quarters and thin one-way "
                             + "planks. The zones of the tiles are the boxes of the arcade grid."),
-            scene(TileMapReferences2D.class, TileMapReferences2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
-                    "The references of a tile map: the same map drawn nine times, one reference each (LeftUp, Up, "
-                            + "None, RightDown...); the cross marks the position of each map, at its corner, the "
-                            + "middle of its side or its center."),
             scene(TwoEnginesScene.class, TwoEnginesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Two engines with windows on one thread: a second engine of the demo runs in its own window "
                             + "(menu with sounds); each window gets its own inputs, closing the second one stops "
