@@ -181,13 +181,6 @@ public final class DemoScenes {
             scene(DisplayModesScene.class, DisplayModesScene::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Windowed, exclusive fullscreen and borderless modes, a second window, the border and the "
                             + "resizing."),
-            scene(EngineServices2D.class, EngineServices2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "The services of the engine and their plugins, the sound in use (OpenAL or silent) and the "
-                            + "overlay of the tick_counter service of the demo, under the console."),
-            scene(DiscordPresence2D.class, DiscordPresence2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
-                    "The presence of the player on Discord (DiscordPlugin, application of the demo): the state of "
-                            + "the service, a menu, a level with its elapsed time and a party, a boss with a "
-                            + "small image. Discord must run on this computer; off under the test kit."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -273,6 +266,13 @@ public final class DemoScenes {
                     "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
             scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A second 3D test scene with cubes and lights."),
+            scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+                    "The services of the engine in one world: each service and its plugin, the sound in use, a "
+                            + "service of the demo, then the presence of the player on Discord.")
+                    .zone("services", "Services: the services in their order of creation, their plugins, the sound "
+                            + "and the ticks counted")
+                    .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
+                            + "a small image"),
             scene(SVGScene.class, SVGScene::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, a dashed "
                             + "outline that keeps its width in pixels, gradients computed per pixel. The geometry "

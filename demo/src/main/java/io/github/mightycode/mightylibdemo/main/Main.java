@@ -66,7 +66,7 @@ public class Main {
                 // Set to true to locate an OpenGL error, it slows down rendering
                 .setOpenGLErrorCheck(false)
                 .addPlugin(new DemoPlugin())
-                // The presence on Discord (scene DiscordPresence2D); off under the test kit and with
+                // The presence on Discord (scene Services2D, zone discord); off under the test kit and with
                 // -Dmightylib.discord=off
                 .addPlugin(new DiscordPlugin(DISCORD_APPLICATION_ID))
                 //.setResourcesLoadingMethod(new Resources.AllResourcesMethod())

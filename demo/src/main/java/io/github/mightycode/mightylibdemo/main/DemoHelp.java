@@ -4,7 +4,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.InputAction;
-import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -28,7 +27,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * shows). Closed at the start, with the reminder "F1: help" in the bottom right corner; F1 (ActionId.HELP) opens and
  * closes it. Drawn on the screen camera of the scene, over what the scene draws: the scene calls display() last, in
  * its own display. Updated and unloaded with the scene.
- * {@code help = DemoHelp.of(this).keys("E pulls a lever").commands("entities list");}
+ * {@code help = DemoHelp.of(this); help.keys(help.key(GLFW_KEY_E) + " pulls a lever").commands("entities list");}
  * The line of the free camera is added when the scene called DemoCamera.free, the line of the zones when the scene
  * declares zones in DemoScenes.
  */
@@ -159,11 +158,17 @@ public final class DemoHelp implements IUpdatable {
         text.setPosition(new Vector2f(left, top + titleSize.y + gap));
     }
 
+    /**
+     * The label of a key (GLFW_KEY_..., a position) in the layout of the keyboard of the scene, the name the lines of
+     * the keys give it: "Z" for GLFW_KEY_W on an AZERTY keyboard.
+     */
+    public String key(int glfwKey) {
+        return scene.context().getInputManager().getKeyboardManager().keyLabel(glfwKey);
+    }
+
     // The keys of the free camera named by their labels in the layout of the keyboard of the scene
     private String cameraLine(InputAction drag) {
-        KeyboardManager keyboard = scene.context().getInputManager().getKeyboardManager();
-        return DemoHelpText.CameraLine(keyboard.keyLabel(GLFW_KEY_W), keyboard.keyLabel(GLFW_KEY_A),
-                keyboard.keyLabel(GLFW_KEY_S), keyboard.keyLabel(GLFW_KEY_D),
+        return DemoHelpText.CameraLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
                 drag.equals(ActionId.MIDDLE_CLICK) ? "middle" : "right");
     }
 

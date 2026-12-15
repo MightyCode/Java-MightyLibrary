@@ -19,7 +19,7 @@ import org.joml.Vector2f;
 
 /**
  * A service of the demo (DemoPlugin): requires the sound, created after the console when there is one; counts the ticks
- * of the engine and, when asked (EngineServices2D), shows them in a small overlay of layer 0, under the console.
+ * of the engine and, when asked (Services2D), shows them in a small overlay of layer 0, under the console.
  */
 public final class TickCounterService implements IEngineService {
     public static final ServiceKey<TickCounterService> KEY =

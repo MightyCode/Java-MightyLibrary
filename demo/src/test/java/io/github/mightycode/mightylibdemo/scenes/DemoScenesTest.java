@@ -91,9 +91,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, WINDOWS_SERVICES_GRAPHS,
                 // Windows2D
-                "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene",
-                // Services2D
-                "EngineServices2D", "DiscordPresence2D");
+                "DisplayModesScene", "MultiWindowScene", "TwoEnginesScene");
         pending(pending, RENDERING_2D,
                 // Sprites2D
                 "Scene2D", "BatchRenderers2D", "TextPaddingScene",
