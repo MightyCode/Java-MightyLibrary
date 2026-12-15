@@ -74,9 +74,19 @@ public final class ReducedZone {
     private void reduce() {
         ReducedGraph reduced = ReducedGraph.constructFrom(grid.graph());
         intersections.clear();
-        links.clear();
-        for (NodeIntersection intersection : reduced.getNodes()) {
+        for (NodeIntersection intersection : reduced.getNodes())
             intersections.add(intersection.getPosition());
+        links.clear();
+        links.addAll(Links(reduced));
+
+        counts.setText(grid.freeCells() + " free cells, " + reduced.size() + " intersections, " + links.size()
+                + " links");
+    }
+
+    // Each link between two intersections once: its positions, from an intersection to the other through its sub-nodes
+    static List<List<Vector2f>> Links(ReducedGraph reduced) {
+        List<List<Vector2f>> links = new ArrayList<>();
+        for (NodeIntersection intersection : reduced.getNodes()) {
             for (NodeIntersectionList link : intersection.getNodes()) {
                 // Each link is known by both of its intersections: drawn once. A loop back to the same intersection
                 // is known twice by it, once each way: kept the way its first sub-node has the smaller id
@@ -94,15 +104,13 @@ public final class ReducedZone {
                 links.add(points);
             }
         }
-
-        counts.setText(grid.freeCells() + " free cells, " + reduced.size() + " intersections, " + links.size()
-                + " links");
+        return links;
     }
 
     /** The mouse in the world: walls painted on the cell under it, unless clickTaken (the click was another's). */
     public void update(IInputManager input, Vector2f mouse, boolean clickTaken) {
         boolean press = input.inputPressed(ActionId.LEFT_CLICK) && !clickTaken;
-        if (brush.update(input, grid.cellAt(mouse.x, mouse.y), press))
+        if (brush.update(grid.cellAt(mouse.x, mouse.y), press, input.inputReleased(ActionId.LEFT_CLICK)))
             reduce();
     }
 

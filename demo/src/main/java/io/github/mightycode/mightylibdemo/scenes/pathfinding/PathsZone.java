@@ -130,7 +130,7 @@ public final class PathsZone {
             changed = true;
         }
 
-        if (brush.update(input, cell, press) || changed)
+        if (brush.update(cell, press, input.inputReleased(ActionId.LEFT_CLICK)) || changed)
             search();
     }
 

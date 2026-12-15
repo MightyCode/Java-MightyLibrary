@@ -1,7 +1,5 @@
 package io.github.mightycode.mightylibdemo.scenes.pathfinding;
 
-import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylibdemo.main.ActionId;
 import org.joml.Vector2i;
 
 // Walls painted with the left button on a WallGrid: the press on a cell chooses to add or to remove walls, the drag
@@ -24,9 +22,10 @@ final class WallBrush {
         this.locked = locked;
     }
 
-    // The cell under the mouse, null out of the grid; true when a wall changed
-    boolean update(IInputManager input, Vector2i cell, boolean press) {
-        if (input.inputReleased(ActionId.LEFT_CLICK))
+    // The cell under the mouse, null out of the grid; press and release of the left button in this frame. true when a
+    // wall changed
+    boolean update(Vector2i cell, boolean press, boolean release) {
+        if (release)
             dragging = false;
         if (cell == null)
             return false;
