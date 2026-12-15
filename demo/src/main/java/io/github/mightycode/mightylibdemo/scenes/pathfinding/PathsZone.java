@@ -19,8 +19,8 @@ import java.util.List;
 
 /**
  * Graph, Dijkstra and A*: the free cells of a grid make a Graph (WallGrid), and the algorithm chosen in the selector
- * (fixed in the top right corner of the window) looks for the shortest path between the start (green) and the end (red). Left click paints or erases walls, shift
- * + left click moves the start, right click moves the end.
+ * (fixed in the top right corner of the window) looks for the shortest path between the start (green) and the end
+ * (red). Left click paints or erases walls, shift + left click moves the start, right click moves the end.
  */
 public final class PathsZone {
     // The space above the grid in the zone, for its texts, in units of the world

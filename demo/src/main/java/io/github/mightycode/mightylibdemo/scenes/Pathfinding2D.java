@@ -14,6 +14,7 @@ import org.joml.Vector2f;
  * The graphs of a grid of walls, zones of one world (DemoZones), a class each in scenes/pathfinding: the shortest path
  * by Dijkstra or A*, and the graph reduced to its intersections. The mouse acts on the grid under it; the free camera
  * drags with the middle button, the right one moving the end of the path. ESCAPE goes back to the menu.
+ * Check: python tools/scenario.py "scene Pathfinding2D" wait-loaded "?zone" "zone reduced" "?camera"
  */
 public class Pathfinding2D extends Scene {
     // The rectangles of the zones in the world, from left to right with a gap of 60: {left, top, width, height}
