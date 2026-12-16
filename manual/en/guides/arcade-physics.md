@@ -52,6 +52,9 @@ A *one-way* tile blocks only a body that comes down on its top: the player jumps
 it. [[api:ArcadeBody#dropThrough|dropThrough()]] lets a body fall through the one-way tile or body it stands on
 (Down on a platform).
 
+Before you put something down or teleport it, [[api:ArcadeWorld2D#fits|fits(x, y, width, height)]] tells whether that
+box would overlap a solid tile (or a solid box of a tile); one-way tiles and the bodies do not count.
+
 ## Solids, crates and platforms
 
 A crate is an actor that others push:

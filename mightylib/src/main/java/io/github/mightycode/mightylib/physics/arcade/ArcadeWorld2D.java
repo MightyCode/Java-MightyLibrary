@@ -93,6 +93,8 @@ public final class ArcadeWorld2D {
     private final ArcadeSolver solver;
     // A box of a cell, for the debug drawing
     private final int[] debugBox = new int[4];
+    // A box of a cell, for fits (on the thread of the steps, the debug drawing on the main thread)
+    private final int[] fitBox = new int[4];
 
     /** A world named {@link #DEFAULT_NAME}. */
     public ArcadeWorld2D() {
@@ -237,6 +239,71 @@ public final class ArcadeWorld2D {
 
         this.grid = grid;
         return this;
+    }
+
+    /**
+     * Whether a box would be free in the grid: it overlaps no {@link EArcadeCell#SOLID} cell, nor a box of such a
+     * cell; {@link EArcadeCell#ONE_WAY} cells and the bodies are ignored. True without a grid. Rounded to the pixels
+     * like {@link ArcadeBody#setPosition} and {@link ArcadeBody#setSize}: a body placed there with that size touches
+     * no solid cell. Read on the thread of the steps.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     * @throws IllegalArgumentException if the position is not finite or a side is below one pixel
+     */
+    public boolean fits(float x, float y, float width, float height) {
+        float pixelX = x * pixelsPerUnit;
+        float pixelY = y * pixelsPerUnit;
+        if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
+            throw new IllegalArgumentException("Position not finite: " + x + ", " + y);
+        int pixelWidth = Math.round(width * pixelsPerUnit);
+        int pixelHeight = Math.round(height * pixelsPerUnit);
+        if (!(width * pixelsPerUnit >= 0.5f) || !(height * pixelsPerUnit >= 0.5f) || pixelWidth < 1
+                || pixelHeight < 1)
+            throw new IllegalArgumentException("A box is at least one pixel wide and high, got " + width + " x "
+                    + height + " units (" + pixelsPerUnit + " pixels per unit)");
+
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return true;
+
+        int left = Math.round(pixelX) - cells.originX();
+        int top = Math.round(pixelY) - cells.originY();
+        int right = left + pixelWidth;
+        int bottom = top + pixelHeight;
+        int size = cells.cellSize();
+        boolean boxes = cells.hasBoxes();
+        int firstColumn = Math.floorDiv(left, size);
+        int lastColumn = Math.floorDiv(right - 1, size);
+        int lastRow = Math.floorDiv(bottom - 1, size);
+        for (int row = Math.floorDiv(top, size); row <= lastRow; ++row) {
+            for (int column = firstColumn; column <= lastColumn; ++column) {
+                if (cells.cell(column, row) == EArcadeCell.SOLID
+                        && solidCellOverlaps(cells, column, row, boxes, left, top, right, bottom))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether a solid cell, or one of its boxes, overlaps the box (pixels from the origin of the grid, right and
+    // bottom excluded)
+    private boolean solidCellOverlaps(IArcadeGrid cells, int column, int row, boolean boxes, int left, int top,
+                                      int right, int bottom) {
+        int count = boxes ? cells.boxCount(column, row) : 0;
+        if (count <= 0)
+            return true;
+
+        int size = cells.cellSize();
+        for (int i = 0; i < count; ++i) {
+            cells.box(column, row, i, fitBox);
+            int boxLeft = column * size + fitBox[0];
+            int boxTop = row * size + fitBox[1];
+            if (boxLeft < right && boxLeft + fitBox[2] > left && boxTop < bottom && boxTop + fitBox[3] > top)
+                return true;
+        }
+        return false;
     }
 
     /** The listener of the events of the steps, {@code null} for none. */
