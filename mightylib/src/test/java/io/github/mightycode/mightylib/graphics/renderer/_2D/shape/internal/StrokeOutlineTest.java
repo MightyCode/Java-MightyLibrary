@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillChecks;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
@@ -12,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,6 +29,7 @@ class StrokeOutlineTest {
     private static final double STEP_AREA = 0.5 * Math.sin(Math.PI / 16);
 
     private final StrokeOutline outline = new StrokeOutline();
+    private final PathStrokes strokes = new PathStrokes();
     private final PathTessellator tessellator = new PathTessellator();
     private final FillGeometry fill = new FillGeometry();
 
@@ -44,8 +47,8 @@ class StrokeOutlineTest {
 
     // The area of the fill of the stroke, checked against the winding of its outline
     private double area(Polylines lines, EStrokeJoin join, EStrokeCap cap, float halfWidth) {
-        outline.fill(lines, join, cap, cap, Stroker.DEFAULT_MITER_LIMIT, halfWidth, Collections.emptyList(),
-                TOLERANCE, "test", tessellator, fill);
+        strokes.fillStroke(lines, null, 0f, join, cap, cap, Stroker.DEFAULT_MITER_LIMIT, halfWidth,
+                Collections.emptyList(), TOLERANCE, "test", tessellator, fill);
         Polylines edges = outline.outline(lines, join, cap, cap, Stroker.DEFAULT_MITER_LIMIT, halfWidth);
         FillChecks.assertConsistent(edges, EFillRule.NON_ZERO, TOLERANCE, fill);
         return fill.area();
@@ -133,9 +136,10 @@ class StrokeOutlineTest {
     @Test
     void aStrokeClipped() {
         Polylines clip = lines(true, new float[]{5, -5, 20, -5, 20, 5, 5, 5});
-        outline.fill(lines(false, new float[]{0, 0, 10, 0}), EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
-                Stroker.DEFAULT_MITER_LIMIT, 1, Collections.singletonList(new PathRegion(clip, EFillRule.NON_ZERO)),
-                TOLERANCE, "test", tessellator, fill);
+        strokes.fillStroke(lines(false, new float[]{0, 0, 10, 0}), null, 0f, EStrokeJoin.MITER, EStrokeCap.BUTT,
+                EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 1,
+                Collections.singletonList(new PathRegion(clip, EFillRule.NON_ZERO)), TOLERANCE, "test", tessellator,
+                fill);
         assertEquals(10, fill.area(), AREA_EPSILON);
     }
 
@@ -180,5 +184,23 @@ class StrokeOutlineTest {
             best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
         }
         return best;
+    }
+
+    // A dashed polyline turned into a fill and clipped: the arrays grown by the first call, the next ones allocate
+    // nothing (miter joins and butt caps: a few hundred points, under the size where the sort of the tessellator
+    // allocates, PathTessellatorTest.aLargeFillAllocatesNothingOnceGrown)
+    @Test
+    void aStrokeAsAFillAllocatesNothingOnceGrown() {
+        Polylines line = lines(false, new float[]{0, 0, 20, 0, 20, 20, 0, 20, 10, -5});
+        float[] dashes = {6, 2};
+        List<PathRegion> clips = Collections.singletonList(new PathRegion(lines(true,
+                new float[]{2, -10, 30, -10, 30, 30, 2, 30}), EFillRule.NON_ZERO));
+        strokes.fillStroke(line, dashes, 0f, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
+                Stroker.DEFAULT_MITER_LIMIT, 1.5f, clips, TOLERANCE, "test", tessellator, fill);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                strokes.fillStroke(line, dashes, 0f, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT,
+                        Stroker.DEFAULT_MITER_LIMIT, 1.5f, clips, TOLERANCE, "test", tessellator, fill);
+        }, 200);
     }
 }

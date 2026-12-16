@@ -5,7 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -123,14 +123,14 @@ class PathGeometryBenchTest {
     // wavy line of short segments (a rope) whose width is several of them
     @Test
     void strokesAsFills() {
-        StrokeOutline outline = new StrokeOutline();
+        PathStrokes strokes = new PathStrokes();
         List<PathRegion> none = Collections.emptyList();
         int level = PathDetail.level(4f);
         float tolerance = PathDetail.tolerance(level);
         Polylines heart = new PathFlattener().flatten(HEART, tolerance);
-        bench("icon heart, stroke as a fill", 2000, 20000, () -> outline.fill(heart, EStrokeJoin.ROUND,
-                EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 1, none, tolerance, "icon",
-                tessellator, fill));
+        bench("icon heart, stroke as a fill", 2000, 20000, () -> strokes.fillStroke(heart, null, 0f,
+                EStrokeJoin.ROUND, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 1, none, tolerance,
+                "icon", tessellator, fill));
 
         for (int points : new int[]{100, 1000}) {
             Polylines rope = new Polylines();
@@ -138,9 +138,9 @@ class PathGeometryBenchTest {
             for (int i = 0; i < points; ++i)
                 rope.addPoint(i * 2f, (float) (50 * Math.sin(i * 0.3)), false);
             rope.endSubpath(false);
-            bench("rope of " + points + " points, stroke as a fill", points < 1000 ? 200 : 10, 200, () -> outline.fill(
-                    rope, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 2, none,
-                    0.25f, "rope", tessellator, fill));
+            bench("rope of " + points + " points, stroke as a fill", points < 1000 ? 200 : 10, 200, () -> strokes.fillStroke(
+                    rope, null, 0f, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT,
+                    2, none, 0.25f, "rope", tessellator, fill));
         }
     }
 

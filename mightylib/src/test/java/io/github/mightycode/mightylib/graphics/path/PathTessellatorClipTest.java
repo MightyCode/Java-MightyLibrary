@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.path;
 
+import io.github.mightycode.mightylib.Allocations;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -234,5 +235,20 @@ class PathTessellatorClipTest {
                 builder.append(polylines.x(i)).append(',').append(polylines.y(i)).append(' ');
         }
         return builder.toString();
+    }
+
+    // The intersection with two clips (one even-odd): the arrays grown by the first call, the next ones allocate
+    // nothing
+    @Test
+    void clippingAllocatesNothingOnceGrown() {
+        Polylines content = polylines(rectangle(0, 0, 10, 10, false), rectangle(3, 3, 4, 4, true));
+        List<PathRegion> clips = Arrays.asList(square(5, -2, 10),
+                region(EFillRule.EVEN_ODD, rectangle(-1, -1, 9, 9, false), rectangle(1, 1, 2, 2, false)));
+        FillGeometry out = new FillGeometry();
+        tessellator.fillClipped(content, EFillRule.NON_ZERO, clips, 0.1f, "test", out);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                tessellator.fillClipped(content, EFillRule.NON_ZERO, clips, 0.1f, "test", out);
+        }, 200);
     }
 }

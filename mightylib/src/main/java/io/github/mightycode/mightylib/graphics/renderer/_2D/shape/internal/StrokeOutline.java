@@ -1,15 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
-import io.github.mightycode.mightylib.graphics.path.EFillRule;
-import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
-import io.github.mightycode.mightylib.graphics.path.PathRegion;
-import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
-
-import java.util.List;
 
 /*
  * A stroke turned into a fill: the outline of the stroke of each subpath at a known half width, filled under NON_ZERO
@@ -82,18 +76,6 @@ public final class StrokeOutline {
             }
         }
         return outline;
-    }
-
-    /*
-     * The stroke of the lines at the half width as a fill into out (cleared first), inside every clip
-     * (PathTessellator.fillClipped, an empty list for none), at the flattening tolerance of the lines; name: what a
-     * WARNING of the fill names, or null.
-     */
-    public void fill(Polylines lines, EStrokeJoin join, EStrokeCap startCap, EStrokeCap endCap, float miterLimit,
-                     float halfWidth, List<PathRegion> clips, float tolerance, String name,
-                     PathTessellator tessellator, FillGeometry out) {
-        tessellator.fillClipped(outline(lines, join, startCap, endCap, miterLimit, halfWidth), EFillRule.NON_ZERO,
-                clips, tolerance, name, out);
     }
 
     /*

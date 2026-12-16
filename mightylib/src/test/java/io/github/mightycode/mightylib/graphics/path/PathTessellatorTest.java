@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.path;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -369,5 +370,42 @@ class PathTessellatorTest {
             bound.addPoint(huge.x(i), huge.y(i), false);
         bound.endSubpath(true);
         assertFalse(tessellator.fill(bound, EFillRule.NON_ZERO, 0.1f, "bound").isEmpty());
+    }
+
+    // A square with a hole and a star that crosses itself: the arrays of the tessellator and of the geometry grown by
+    // the first fill, the next ones allocate nothing
+    @Test
+    void fillingAllocatesNothingOnceGrown() {
+        Polylines holed = polylines(square(0, 0, 10, false), square(3, 3, 4, true));
+        Polylines star = polylines(new float[]{0, 0, 10, 4, 0, 8, 8, -2, 5, 10});
+        FillGeometry out = new FillGeometry();
+        tessellator.fill(holed, EFillRule.EVEN_ODD, 0.1f, "test", out);
+        tessellator.fill(star, EFillRule.NON_ZERO, 0.1f, "test", out);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                tessellator.fill((i & 1) == 0 ? holed : star, EFillRule.NON_ZERO, 0.1f, "test", out);
+        }, 200);
+    }
+
+    // A polygon of 6 000 points: Arrays.sort of the keys of its edges allocates a buffer to merge the runs it finds
+    // past 4 096 keys (JDK 14 and later), at each fill
+    @Disabled("Bug noted in docs/limites.md (Chemins vectoriels): Arrays.sort of the keys allocates past 4 096 keys")
+    @Test
+    void aLargeFillAllocatesNothingOnceGrown() {
+        int points = 6000;
+        float[] ring = new float[points * 2];
+        for (int i = 0; i < points; i++) {
+            double angle = 2 * Math.PI * i / points;
+            double radius = 100 + 10 * Math.sin(angle * 40);
+            ring[i * 2] = (float) (radius * Math.cos(angle));
+            ring[i * 2 + 1] = (float) (radius * Math.sin(angle));
+        }
+        Polylines polygon = polylines(ring);
+        FillGeometry out = new FillGeometry();
+        tessellator.fill(polygon, EFillRule.NON_ZERO, 0.01f, "test", out);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                tessellator.fill(polygon, EFillRule.NON_ZERO, 0.01f, "test", out);
+        }, 20);
     }
 }
