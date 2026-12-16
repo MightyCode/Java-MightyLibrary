@@ -66,9 +66,10 @@ Its settings are [tweakable values](tweak-values.md) of the group `follow_camera
 | `?camera <name>` | the object `follow`: point aimed, goal, center, gap in pixels, settings, bounds |
 
 Your setters give the defaults; `tweaks.txt` cites the line that calls them. The command `camera` finds a camera
-registered by its scene (`registerCamera(camera, "follow")`; `main2D` is the `camera2D()` of a scene). Draw the dead
-zone, the bounds and the goal with [[api:FollowCamera2DComponent#setDebugDrawEnabled|setDebugDrawEnabled(true)]] and
-`follow.debugDraw(debugDraw())` in the `postUpdate` of your scene, after `super.postUpdate()`.
+registered by the view of the targeted window (`registerCamera(camera, "follow")`; `main2D` is the `camera2D()` of a
+scene or of a `WindowView`, unless you register it under another name). Draw the dead zone, the bounds and the goal
+with [[api:FollowCamera2DComponent#setDebugDrawEnabled|setDebugDrawEnabled(true)]] and `follow.debugDraw(debugDraw())`
+in the `postUpdate` of your scene, after `super.postUpdate()`.
 
 ## Test your camera without a window
 

@@ -6,9 +6,12 @@ import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
+import io.github.mightycode.mightylib.inputs.MouseManager;
 import io.github.mightycode.mightylib.main.DisplaySettings;
 import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.main.WindowConfig;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
@@ -20,6 +23,7 @@ import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
 import io.github.mightycode.mightylib.physics.tweenings.type.Vector2fTweening;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
@@ -33,17 +37,25 @@ import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesScript;
 import org.joml.Vector2f;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Random;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_K;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_M;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
 
 /**
@@ -51,10 +63,12 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
  * virtual pixels scaled by a whole factor (INTEGER), the world in tiles of 16 pixels (16 pixels per unit). At the
  * start, a script replays the scenario checked by CratesLevelTest (stacks carried by platforms, a stack pushed, the
  * top crate pushed alone from a step, a one-way platform, a knockback, a crate carried, a press that crushes); R
- * replays it, a key of the player takes the hand: the level is then a sandbox. The camera of that window is
- * registered in the scene as {@code follow} (command {@code camera follow}).
+ * replays it, a key of the player takes the hand: the level is then a sandbox. The display at the pixel is set in
+ * that window: M the scale mode (integer / fit), N the rounding of the camera (auto / off), B the color of the
+ * borders; the cursor is shown in units. The camera of that window is registered in its view as {@code follow}
+ * (command {@code camera follow} once {@code window "Physics crates"} targets it).
  */
-public class PhysicsCratesScene extends Scene {
+public class PhysicsCrates2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
 
     private Text help;
@@ -63,31 +77,37 @@ public class PhysicsCratesScene extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("R replays the scenario, the arrows take the hand: then a sandbox",
-                        "In the window of the game: the arrows or WASD run and jump, Down drops through",
-                        "E picks up and drops, K knockback, F grabs the grating",
+        demoHelp = DemoHelp.of(this);
+        String move = demoHelp.key(GLFW_KEY_W) + " " + demoHelp.key(GLFW_KEY_A) + " " + demoHelp.key(GLFW_KEY_S) + " "
+                + demoHelp.key(GLFW_KEY_D);
+        demoHelp.keys(demoHelp.key(GLFW_KEY_R) + " replays the scenario, a key of the player takes the hand: "
+                                + "then a sandbox",
+                        "In the window of the game: the arrows or " + move + " run and jump, "
+                                + demoHelp.key(GLFW_KEY_SPACE) + " jumps, Down drops through",
+                        demoHelp.key(GLFW_KEY_E) + " picks up and drops, " + demoHelp.key(GLFW_KEY_K)
+                                + " knockback, " + demoHelp.key(GLFW_KEY_F) + " grabs the grating",
                         "Click a solid tile, right click a one-way tile, Shift to empty",
-                        "C and P add a crate and a platform",
-                        "Tab changes the target of the camera, X shakes it",
-                        "G draws the follow and the physics")
+                        demoHelp.key(GLFW_KEY_C) + " and " + demoHelp.key(GLFW_KEY_P)
+                                + " add a crate and a platform at the mouse",
+                        "Tab changes the target of the camera, " + demoHelp.key(GLFW_KEY_X) + " shakes it",
+                        demoHelp.key(GLFW_KEY_M) + " integer / fit scale, " + demoHelp.key(GLFW_KEY_N)
+                                + " rounding of the camera auto / off, " + demoHelp.key(GLFW_KEY_B) + " border color",
+                        demoHelp.key(GLFW_KEY_G) + " draws the follow and the physics")
                 .commands("physics",
+                        "window \"Physics crates\"",
                         "camera follow",
-                        "tweak list demo:crates");
+                        "window scale fit",
+                        "tweak list demo:crates",
+                        "tweak list follow_camera");
 
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
         help.setReferenceCamera(screenCamera2D());
         help.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(20, 20))
-                .setText("Physics crates: see the window \"Physics crates\" (480 x 270, 16 pixels per unit, integer)\n"
-                        + "A script replays the scenario at the start; R replays it, arrows / WASD / Space take the hand\n"
-                        + "In it: arrows / WASD run and jump, Down drops through   E: pick up / drop   K: knockback"
-                        + "   F: grab the grating\n"
-                        + "Click: solid tile, right click: one-way tile, Shift: empty   C / P: crate / platform at the mouse\n"
-                        + "Tab: next target of the camera   X: shake   G: follow and physics drawing\n"
-                        + "Commands: physics, camera follow, tweak list demo:crates, tweak list follow_camera\n"
-                        + "ESC: menu");
+                .setText("Physics crates: see the window \"Physics crates\" (480 x 270, 16 pixels per unit)\n"
+                        + "Resize it, or make it fullscreen (command window mode borderless <window>)\n"
+                        + "F1: keys and commands   ESC: menu");
 
         openWindow(new WindowConfig("Physics crates")
                 .setDisplay(new DisplaySettings().setResizable(true))
@@ -138,7 +158,11 @@ public class PhysicsCratesScene extends Scene {
         private static final Color4f TARGET = new Color4f(1f, 0.9f, 0.3f, 1f);
         private static final Color4f CURSOR = new Color4f(1f, 1f, 1f, 0.25f);
 
-        private final PhysicsCratesScene scene;
+        private static final Color4f[] BORDERS = {
+                new Color4f(0f, 0f, 0f, 1f), new Color4f(0.12f, 0.16f, 0.3f, 1f), new Color4f(0.5f, 0.1f, 0.4f, 1f)
+        };
+
+        private final PhysicsCrates2D scene;
         private final CratesScript script = CratesLevel.script();
         private final CratesInput input = new CratesInput();
         private final Vector2f mouse = new Vector2f();
@@ -155,8 +179,9 @@ public class PhysicsCratesScene extends Scene {
         private RectangleRenderer rectangle;
         private Text status;
         private String statusShown = "";
+        private int border;
 
-        CratesView(PhysicsCratesScene scene) {
+        CratesView(PhysicsCrates2D scene) {
             this.scene = scene;
         }
 
@@ -167,7 +192,8 @@ public class PhysicsCratesScene extends Scene {
             // Not DemoCamera.free: the camera follows its target, the player uses the arrows
             Camera2D camera = camera2D();
             camera.setPixelsPerUnit(PPU);
-            scene.registerCamera(camera, "follow");
+            // Its main camera, renamed: the command camera sees it in this window
+            registerCamera(camera, "follow");
 
             level = new CratesLevel("PhysicsCrates", GameTime.FixedDeltaTime());
             crateCamera = new CratesCamera(level, camera);
@@ -176,7 +202,7 @@ public class PhysicsCratesScene extends Scene {
             replaying = true;
 
             info = new DebugInfoCamera2D(screenCamera2D()).init(camera, new Vector2f(4, 16))
-                    .addInfo("position").addInfo("follow").setPrecision(2);
+                    .addInfo("position").addInfo("pixelsnap").addInfo("follow").setPrecision(2);
             info.text().setFontSize(8).setColor(ColorList.White());
 
             rectangle = new RectangleRenderer("colorShape2D");
@@ -205,11 +231,37 @@ public class PhysicsCratesScene extends Scene {
             } else {
                 text = "Sandbox   R: replay";
             }
-            text += "\nTarget: " + crateCamera.targetName() + " (Tab)";
+            text += "\nTarget: " + crateCamera.targetName() + " (Tab)\n" + displayLine();
             // Written again only when it changes
             if (!text.equals(statusShown)) {
                 statusShown = text;
                 status.setText(text);
+            }
+        }
+
+        // The display at the pixel: scale mode and factor, rounding of the camera, cursor in units or in the borders
+        private String displayLine() {
+            WindowInfo info = window().getWindow().getInfo();
+            Camera2D camera = camera2D();
+            MouseManager mouseManager = window().getMouseManager();
+            return String.format(Locale.ROOT, "%s x%.2f   snap %s (%s)   cursor %.2f, %.2f units%s",
+                    info.getScaleMode().name().toLowerCase(Locale.ROOT), info.getScaleFactor(),
+                    camera.getPixelSnap().name().toLowerCase(Locale.ROOT), camera.isPixelSnapped() ? "on" : "off",
+                    mouse.x, mouse.y, mouseManager.isInView() ? "" : " (borders)");
+        }
+
+        // M, N and B: the scale mode of the window, the rounding of its camera, the color of its borders
+        private void setDisplay(KeyboardManager keyboard) {
+            WindowContext window = window();
+            if (keyboard.keyPressed(GLFW_KEY_M))
+                window.setScaleMode(window.getWindow().getInfo().getScaleMode() == EScaleMode.INTEGER
+                        ? EScaleMode.FIT : EScaleMode.INTEGER);
+            Camera2D camera = camera2D();
+            if (keyboard.keyPressed(GLFW_KEY_N))
+                camera.setPixelSnap(camera.getPixelSnap() == EPixelSnap.AUTO ? EPixelSnap.OFF : EPixelSnap.AUTO);
+            if (keyboard.keyPressed(GLFW_KEY_B)) {
+                border = (border + 1) % BORDERS.length;
+                window.setBorderColor(BORDERS[border]);
             }
         }
 
@@ -229,6 +281,7 @@ public class PhysicsCratesScene extends Scene {
                 crateCamera.nextTarget();
             if (keyboard.keyPressed(GLFW_KEY_X))
                 crateCamera.follow().shake().shake(shake());
+            setDisplay(keyboard);
             if (keyboard.keyPressed(GLFW_KEY_G)) {
                 drawing = !drawing;
                 crateCamera.follow().setDebugDrawEnabled(drawing);
@@ -392,7 +445,6 @@ public class PhysicsCratesScene extends Scene {
         public void unload() {
             // The follow component (an updatable) is unloaded by super.unload()
             super.unload();
-            scene.unregisterCamera(camera2D());
             if (level != null)
                 level.unload();
             if (rectangle == null)

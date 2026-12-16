@@ -27,19 +27,25 @@ import io.github.mightycode.mightylibdemo.scenes.entities.EntitiesLevel;
 import io.github.mightycode.mightylibdemo.scenes.entities.EntityKind;
 import org.joml.Vector2f;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The entities of the engine (EntityWorld) in rooms made with Tiled, in a window of 480 x 270 virtual pixels scaled by
  * a whole factor, tiles of 16 pixels (16 pixels per unit): a lever opens a door, a pressure plate (a box on it) opens a
  * gate through the bus of signals, a box is carried above the head (attached to the player), a walker is made again at
- * each entry, a gem taken is not made again, the exit leads to the next room and back. What the rooms remember is
- * written in the data of the player (entities.json). The camera of that window is registered as {@code follow}.
+ * each entry, a gem taken is not made again, the exits lead to the next room and back; the room C is drawn by slices,
+ * its crates (a Tiled template) on half tiles and quarters, the grass of its layer Front over them and the player.
+ * What the rooms remember is written in the data of the player (entities.json). The sample game in Java, next to
+ * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}.
  */
-public class EntitiesScene2D extends Scene {
+public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
 
     private Text help;
@@ -53,30 +59,35 @@ public class EntitiesScene2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("In the window of the game: the arrows or WASD run and jump",
-                        "E pulls a lever or picks up and drops a box",
-                        "R makes the room new again",
-                        "G draws the entities, the bodies and the camera")
-                .commands("entities list",
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("In the window of the game: the arrows or " + demoHelp.key(GLFW_KEY_W) + " "
+                                + demoHelp.key(GLFW_KEY_A) + " " + demoHelp.key(GLFW_KEY_D) + " run and jump, "
+                                + demoHelp.key(GLFW_KEY_SPACE) + " jumps",
+                        demoHelp.key(GLFW_KEY_E) + " pulls a lever or picks up and drops a box",
+                        "A box on the plate opens the gate; the exits at the right and the left lead to the "
+                                + "next room and back (A, B, C)",
+                        demoHelp.key(GLFW_KEY_R) + " makes the room new again, " + demoHelp.key(GLFW_KEY_T)
+                                + " reads its map again (edited in Tiled): the room as it was, on the new map",
+                        demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera")
+                .commands("window \"Java platformer\"",
+                        "camera follow",
+                        "entities list",
                         "entities info",
                         "entities state",
                         "entities signal",
-                        "entities draw");
+                        "entities draw",
+                        "map info entitiesRoomC",
+                        "reload TileMap entitiesRoomC");
 
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
         help.setReferenceCamera(screenCamera2D());
         help.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(20, 20))
-                .setText("Entities: see the window \"Entities\" (480 x 270, 16 pixels per unit, integer)\n"
-                        + "Arrows / WASD run and jump, Space jumps, E: pull the lever / pick up and drop a box\n"
-                        + "A box on the plate opens the gate; the exit at the right leads to the next room\n"
-                        + "R: the room as new   G: entities, bodies and camera drawing\n"
-                        + "Commands: entities list, entities info <entity>, entities state, entities signal, entities draw on\n"
-                        + "ESC: menu");
+                .setText("Java platformer: see the window \"Java platformer\" (480 x 270, 16 pixels per unit)\n"
+                        + "F1: keys and commands   ESC: menu");
 
-        openWindow(new WindowConfig("Entities")
+        openWindow(new WindowConfig("Java platformer")
                 .setDisplay(new DisplaySettings().setResizable(true))
                 .setSize(1440, 810)
                 .setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT)
@@ -114,7 +125,7 @@ public class EntitiesScene2D extends Scene {
     static final class EntitiesView extends WindowView {
         private static final int PPU = EntitiesLevel.PIXELS_PER_UNIT;
 
-        private final EntitiesScene2D scene;
+        private final JavaPlatformer2D scene;
         private final EntitiesInput input = new EntitiesInput();
         private final Vector2f position = new Vector2f();
 
@@ -127,7 +138,7 @@ public class EntitiesScene2D extends Scene {
         private TileMap shownMap;
         private boolean drawing;
 
-        EntitiesView(EntitiesScene2D scene) {
+        EntitiesView(JavaPlatformer2D scene) {
             this.scene = scene;
         }
 
@@ -137,7 +148,8 @@ public class EntitiesScene2D extends Scene {
             // Not DemoCamera.free: the camera follows the player, who uses the arrows
             Camera2D camera2D = camera2D();
             camera2D.setPixelsPerUnit(PPU);
-            scene.registerCamera(camera2D, "follow");
+            // Its main camera, renamed: the command camera sees it in this window
+            registerCamera(camera2D, "follow");
 
             level = new EntitiesLevel("entities", GameTime.FixedDeltaTime(),
                     name -> scene.resources().getResource(TileMap.class, name), scene.engine().playerData());
@@ -165,6 +177,9 @@ public class EntitiesScene2D extends Scene {
             }
             if (keyboard.keyPressed(GLFW_KEY_R))
                 level.resetRoom();
+            // The level makes the room again at the tick after the reading (the command reload does the same)
+            if (keyboard.keyPressed(GLFW_KEY_T))
+                scene.resources().reload(level.map());
             if (keyboard.keyPressed(GLFW_KEY_G)) {
                 drawing = !drawing;
                 level.world().setDebugDrawEnabled(drawing);
@@ -222,7 +237,6 @@ public class EntitiesScene2D extends Scene {
         public void unload() {
             // The follow component (an updatable) is unloaded by super.unload()
             super.unload();
-            scene.unregisterCamera(camera2D());
             if (level != null) {
                 level.save();
                 level.unload();

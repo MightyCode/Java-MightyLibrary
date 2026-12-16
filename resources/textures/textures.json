@@ -60,10 +60,6 @@
 				"file": "waveCollapseTest.png",
 				"qualityType" : "pixelart"
 			},
-			"tiledDemo" : {
-				"file": "tiledDemo.png",
-				"qualityType" : "pixelart"
-			},
 			"entitiesTiles" : {
 				"file": "entitiesTiles.png",
 				"qualityType" : "pixelart",

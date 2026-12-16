@@ -100,10 +100,10 @@ public final class DemoScenes {
     static final List<Entry<?>> ALL = List.of(
             scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
-            scene(EntitiesScene2D.class, EntitiesScene2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+            scene(JavaPlatformer2D.class, JavaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
-                            + "box on a plate opens a gate, a box is carried and a gem stays taken. What each "
-                            + "room remembers is written in the data of the player."),
+                            + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
+                            + "the grass. What each room remembers is written in the data of the player."),
             scene(Combat2D.class, Combat2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The combat of the entities: strikes in four directions, hitboxes and hurtboxes filtered by "
                             + "category, knockback, an invincibility that blinks. A player of Java against an "
@@ -124,10 +124,10 @@ public final class DemoScenes {
                     "The animations read from an export of Aseprite: clips from the tags, origin, points and boxes "
                             + "from the slices, events of the frames. A knight plays them through a state machine "
                             + "(idle, walk, attack), its events listed with their frame."),
-            scene(PhysicsCratesScene.class, PhysicsCratesScene::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The arcade 2D physics, the display at the pixel and the follow camera together, in a window of "
-                            + "480 x 270 pixels. The scenario of the acceptance test replays (crates, platforms, "
-                            + "a press, a fast player), then the scene is a sandbox of edited tiles."),
+            scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
+                    "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270 "
+                            + "pixels, its scale, rounding and borders switched. The scenario of the acceptance test "
+                            + "replays, then the scene is a sandbox of edited tiles."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
                             + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
@@ -205,10 +205,6 @@ public final class DemoScenes {
                             + "the graph reduced to its intersections.")
                     .zone("paths", "Shortest path: Dijkstra or A* between a start and an end, around the walls")
                     .zone("reduced", "Reduced graph: the intersections of the corridors and the links between them"),
-            scene(PixelPerfect2D.class, PixelPerfect2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
-                            + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
-                            + "pixel, the camera rounded to the pixel, the cursor in units."),
             scene(Reference3D.class, Reference3D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "lit cubes, a Phong material and a texture, still."),
@@ -277,10 +273,6 @@ public final class DemoScenes {
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
-            scene(TiledMapScene2D.class, TiledMapScene2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
-                            + "of its object layer between them, falling on half tiles, quarters and thin one-way "
-                            + "planks. The zones of the tiles are the boxes of the arcade grid."),
             scene(Vector2D.class, Vector2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The vector drawing of the engine in one world: shapes with smooth edges, strokes, points, "
                             + "lines, filled paths, curves and dashes, then SVG files with their gradients and clips. "

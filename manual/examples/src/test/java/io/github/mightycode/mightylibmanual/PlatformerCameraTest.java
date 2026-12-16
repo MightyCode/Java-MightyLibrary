@@ -4,15 +4,19 @@ import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.EPixelSnap;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.test.TestCameras;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The camera of the example follows the player without trembling, checked without window nor engine
+// The camera of the example follows the player without trembling, and its view rounded to the pixel can be turned
+// off, checked without window nor engine
 class PlatformerCameraTest {
     private static final float TICK = 1f / 60f;
 
@@ -20,6 +24,37 @@ class PlatformerCameraTest {
     private static float onScreenX(Camera2D camera, ArcadeBody player) {
         float x = (player.pixelX() + player.pixelWidth() * 0.5f) / Platformer.PIXELS_PER_UNIT;
         return camera.getViewMatrix().transformPosition(new Vector3f(x, 0, 0)).x * Platformer.PIXELS_PER_UNIT;
+    }
+
+    // Where the view puts a point of the world, in pixels of the screen
+    private static float onScreenX(Camera2D camera, float x) {
+        return camera.getViewMatrix().transformPosition(new Vector3f(x, 0, 0)).x * Platformer.PIXELS_PER_UNIT;
+    }
+
+    // Its part below the pixel, from 0 to 0.5
+    private static float belowThePixel(float pixels) {
+        return Math.abs(pixels - Math.round(pixels));
+    }
+
+    @Test
+    void theRoundingOfTheViewCanBeTurnedOff() {
+        // @start region=snap
+        Camera2D camera = TestCameras.camera2D(480, 270, EScaleMode.INTEGER);
+        camera.setPixelsPerUnit(Platformer.PIXELS_PER_UNIT);
+        // A third of a pixel to the right: in INTEGER, AUTO draws the world on whole pixels
+        camera.setPos(new Vector2f(0.3f / Platformer.PIXELS_PER_UNIT, 0));
+        assertTrue(camera.isPixelSnapped());
+        assertEquals(0f, belowThePixel(onScreenX(camera, 0)), 1e-3f);
+
+        // OFF: the view is exactly where the camera is, the world between two pixels
+        camera.setPixelSnap(EPixelSnap.OFF);
+        assertFalse(camera.isPixelSnapped());
+        assertEquals(0.3f, belowThePixel(onScreenX(camera, 0)), 1e-3f);
+
+        // Back to the default for the game
+        camera.setPixelSnap(EPixelSnap.AUTO);
+        // @end
+        assertEquals(0f, belowThePixel(onScreenX(camera, 0)), 1e-3f);
     }
 
     @Test

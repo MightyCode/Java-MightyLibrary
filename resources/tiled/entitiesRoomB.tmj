@@ -508,6 +508,41 @@
      "y": 178,
      "width": 12,
      "height": 12
+    },
+    {
+     "id": 20,
+     "name": "Back",
+     "type": "Spawn",
+     "rotation": 0,
+     "visible": true,
+     "x": 320,
+     "y": 240,
+     "width": 0,
+     "height": 0,
+     "point": true
+    },
+    {
+     "id": 21,
+     "name": "toC",
+     "type": "Exit",
+     "rotation": 0,
+     "visible": true,
+     "x": 352,
+     "y": 176,
+     "width": 16,
+     "height": 64,
+     "properties": [
+      {
+       "name": "room",
+       "type": "string",
+       "value": "entitiesRoomC"
+      },
+      {
+       "name": "spawn",
+       "type": "string",
+       "value": "Entry"
+      }
+     ]
     }
    ],
    "opacity": 1,
@@ -518,7 +553,7 @@
   }
  ],
  "nextlayerid": 3,
- "nextobjectid": 20,
+ "nextobjectid": 22,
  "orientation": "orthogonal",
  "properties": [
   {

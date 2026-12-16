@@ -42,7 +42,8 @@ final class DemoEntities {
         Player(EntitiesLevel level) {
             super(level, "player");
             setSize(0.75f, 1.5f);
-            setLayer(1).setDepth(1);
+            // Its layer is the one of the object layer of the room (EntitiesLevel.enter)
+            setDepth(1);
             add(new ArcadeBodyComponent(level.physics(), EArcadeRole.ACTOR));
         }
 

@@ -24,6 +24,7 @@ import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
+import io.github.mightycode.mightylib.scenes.camera.internal.CameraRegistry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -91,7 +92,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private final Camera3DCreationInfo cameraParameters;
 
     // Cameras reachable by the camera command
-    private final List<Camera> cameras = new CopyOnWriteArrayList<>();
+    private final CameraRegistry cameras = new CameraRegistry();
 
     // A scene belongs to the engine of the view that creates it, and to the window of the scene manager that adopts
     // it (the window of the creator until then: a view of another window may make the next scene)
@@ -260,27 +261,21 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
      * Make a camera reachable by the camera command (by its id or its name), the main cameras are registered.
      */
     public final void registerCamera(Camera camera, String name) {
-        camera.setName(name);
-        if (!cameras.contains(camera))
-            cameras.add(camera);
+        cameras.register(camera, name);
     }
 
     public final void unregisterCamera(Camera camera) {
-        cameras.remove(camera);
+        cameras.unregister(camera);
     }
 
+    /** The cameras registered in this scene, in their order of registration; read only. */
     public final List<Camera> getCameras() {
-        return Collections.unmodifiableList(cameras);
+        return cameras.list();
     }
 
-    // Camera registered in this scene with this id or name, null if none
+    /** The camera registered in this scene with this id or name, {@code null} if none. */
     public final Camera findCamera(String idOrName) {
-        for (Camera camera : cameras) {
-            if (camera.getName().equals(idOrName) || String.valueOf(camera.getCameraId()).equals(idOrName))
-                return camera;
-        }
-
-        return null;
+        return cameras.find(idOrName);
     }
 
     /**
@@ -578,7 +573,7 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     // The 2D cameras whose rounding follows the scale mode of the window (EPixelSnap.AUTO) write their view again
     // when the mode changed: the renderers read the matrix itself, not Camera.getView()
     private void refreshCameras() {
-        for (Camera camera : cameras)
+        for (Camera camera : cameras.list())
             camera.getView();
         if (screen2DCamera != null)
             screen2DCamera.getView();

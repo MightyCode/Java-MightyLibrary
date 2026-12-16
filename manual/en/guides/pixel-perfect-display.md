@@ -58,6 +58,12 @@ so a slow camera still moves, a pixel at a time. This is [[api:EPixelSnap#AUTO|E
 rounded when the window of the camera is in `INTEGER`, not in `FIT`. [[api:Camera2D#setPixelSnap|setPixelSnap]]
 forces it ([[api:EPixelSnap#ON|ON]]) or turns it off ([[api:EPixelSnap#OFF|OFF]]). The rotation is never rounded.
 
+Keep `AUTO` while the game is played. Turn the rounding off when a slow, smooth movement matters more than sharp
+pixels: a pan over a large background on the title screen or in a cutscene, a zoom that grows little by little, art
+that is not pixel art. The world is then drawn between two pixels, as it moves; give `AUTO` back for the game:
+
+[[example:PlatformerCameraTest#snap]]
+
 Draw your bodies at their pixel too: the [arcade physics](arcade-physics.md) gives each body a whole position in
 pixels (`pixelX()`, `pixelY()`), and the [follow camera](follow-camera.md) rounds its own movement so that a body on
 whole pixels never trembles on the screen.

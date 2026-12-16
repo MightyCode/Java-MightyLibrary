@@ -39,21 +39,6 @@
    ]
   },
   {
-   "id": 3,
-   "name": "Crate",
-   "type": "class",
-   "useAs": [
-    "object"
-   ],
-   "members": [
-    {
-     "name": "Bounce",
-     "type": "float",
-     "value": 0
-    }
-   ]
-  },
-  {
    "id": 4,
    "name": "Room",
    "type": "class",
