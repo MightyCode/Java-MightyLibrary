@@ -116,3 +116,40 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-clip-strokes`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-16)
+
+### Fait (un commit par étape, branche `feature/svg-clip-strokes`)
+1. `71bd9854` intersection dans le tessellateur : `PathTessellator.fillClipped(…, List<PathRegion> clips, …)`, `PathRegion` (`graphics/path`, `EXPERIMENTAL`), une source par chemin dans le graphe.
+2. `38d86dd3` contour converti en remplissage : `shape/internal/StrokeOutline` (bord du contour), `PathStrokes.fillStroke`.
+3. `b52899ad` formes géométriques : bascule sous alpha 1 (`StrokeBuild`), tous les contours de la forme et la tête pleine d'une flèche réunis en une zone.
+4. `9d768d31` contours SVG convertis (`KIND_STROKE_FILL`, `KIND_STROKE_FRINGE`), `non-scaling-stroke` non découpé gardé extrudé.
+4 bis. `8e468cf3` frange légère (`Stroker.fringe`) et largeur juste (bord rentré d'un demi-pixel).
+5. `02561b57` clips SVG dessinés (régions par nœud découpé, `objectBoundingBox`, imbrication, `clip-rule`, `non-scaling-stroke` découpé converti), fin du rapport « not drawn yet », clip d'un clip signalé.
+6. `16c6f704` démo et références : `clips.svg` (lot `svg`), `SVGScene`, `ReferenceSVG2D`, `ReferencePaths2D`.
+7. Documents (commit suivant).
+
+### Écarts au plan et raisons
+- **Décision 4 réécrite** (avec l'utilisateur) : le bord du contour en un polygone par sous-chemin au lieu de l'union des triangles du `Stroker`, 6 à 14 fois plus lente (6 ms pour 100 points, 63 ms pour 1 000) et avec des croisements non résolus sur une longue courbe.
+- **Étape 4 bis ajoutée** (avec l'utilisateur, deux questions) : (a) l'étape 4 faisait passer le cas `svg` de `Stress2D` de 58 à 158 ms, 75 % des sommets venant de la frange faite par le `Stroker` → frange à 2 sommets par point pour tous les remplissages ; (b) un contour converti paraissait 1 px plus large qu'extrudé (frange de remplissage centrée un demi-pixel dehors) → bord rentré d'un demi-pixel à la construction.
+- **Bug corrigé dans le sujet** : le rayon de `windingAt` écartait une seule des deux arêtes d'une pointe qui revient sur elle-même (`fill` d'une pointe à côté d'un autre sous-chemin : aire perdue, ou trou orphelin sous `EVEN_ODD`) ; l'intersection ajoute une composante par clip et le déclenchait souvent. Test `aSpikeBackOnItselfBesideAnotherSubpath`.
+- **Bug relevé, non corrigé** : coupes en cascade d'un polygone exact (tolérance 0) à nombreux points colinéaires (`limites.md`, test `@Disabled`) ; le test aléatoire de la découpe prend ses cas grossiers à la tolérance 0,25 (raison écrite dans le test).
+- **`RopeSimulation2D`** dessine ses bâtons avec des `RectangleRenderer` : rien à mesurer ; le banc mesure une corde à la place (0,22 ms pour 100 points, 4,5 ms pour 1 000, reconstruite à chaque frame).
+- **Commandes `svg` et `resources`** : elles ne disaient nulle part que les clips n'étaient pas dessinés ; rien changé.
+- **`SVGExportsTest`** : aucun export réel des fichiers de test n'a un clip qui coupe (Figma : le cadre retiré ; Inkscape : un clip dans un script) ; les clips sont couverts par `SVGGeometryTest` et `clips.svg` de la démo.
+- **Références** : série `windows-nvidia` régénérée (chemins et SVG) ; la série `linux-mesa-llvmpipe` ne se fait que par la CI (`python tools/references.py --from-ci` après un échec de la CI sur la branche).
+
+### Vérifié et comment
+- Suite complète `mvn -o -q test` : 3 599 tests, 0 échec (mightylib 3 014, kit 306, démo 244, manuel 35).
+- `VectorShapeBatchGLTest.semiTransparentStrokesBlendOnce` : intérieur d'une seule couleur (153), le test échoue sans la conversion (204 aux croisements).
+- `SVGRendererGLTest` : un contour SVG de 4 px mesure 4 px (5,07 avant le retrait d'un demi-pixel).
+- En jeu : `python tools/scenario.py "scene SVGScene" wait-loaded "?gl summary" "?svg clips --depth 0" "input scroll 3" "sleep:1" "?svg cache" "leakcheck SVGScene"` : 0 erreur, 0 avertissement, pas de fuite ; `clips.svg` lu sans problème signalé. Capture de la rangée des clips et références `ReferenceSVG2D`/`ReferencePaths2D` regardées : clips justes, aucun croisement plus clair.
+- `python tools/manual.py build`, `python -m unittest discover -s tools/tests` : verts.
+- Bancs (`PathGeometryBenchTest`) : `fill` seul inchangé (icônes, grand chemin) et 4 000 disques 80 → 70 ms ; découpe : cœur 0,047 ms, grand chemin 6,9 ms ; contours convertis : cœur 0,10 ms, corde 0,22 / 4,5 ms.
+- Sommets par icône (niveau 0, avant → après) : pièce 794 → 961, cœur 455 → 535, bouton 403 → 395, engrenage 1 132 → 464, contour à tirets 1 393 → 2 800.
+- `tools/stress.py --case svg` : 58 à 67 ms avant (bruit de ±15 % entre deux lancements), 87,5 ms après (12,4 ms à 10 % visibles, 9 avant) : **les deux seuils de la machine (67 et 11 ms) sont dépassés** ; noté dans `later.md` (géométrie GPU instanciée) et `architecture/rendu-svg.md`. À décider en discussion B : relever les seuils ou réduire encore les sommets (tirets, franges).
+
+### À vérifier à la main
+- `SVGScene` : la rangée des clips à droite des pièces (bandes dans un rectangle tourné, cœur dans un disque, groupes imbriqués, cadre `evenodd`, ovale `objectBoundingBox`, contour en dégradé coupé, étoile et onde semi-transparentes sans croisement plus clair, ligne `non-scaling-stroke` coupée à la bande), sa copie et une pièce à l'opacité 0,5 du renderer ; zoomer (molette, `input scroll`) : bords lisses à chaque niveau, largeurs des traits stables entre deux niveaux.
+- `VectorShapes2D` : l'étoile au contour à α 0,6 (une polyligne fermée) mélangée une fois ; `VectorPaths2D`/`ReferencePaths2D` : polyligne et flèche semi-transparentes d'une seule couleur, au zoom aussi.
+- Fluidité d'une corde semi-transparente animée : aucune scène ne l'a (voir plus haut).
