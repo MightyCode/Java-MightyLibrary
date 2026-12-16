@@ -118,18 +118,22 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
                 addLineStroke(mesh, shaft, false, cap, EStrokeCap.BUTT);
 
             if (headLength > 0f && headWidth > 0f) {
-                List<Vector2f> head = List.of(tip, firstWing, secondWing);
-                mesh.addFill(new float[]{tip.x, tip.y, firstWing.x, firstWing.y, secondWing.x, secondWing.y},
-                        new int[]{0, 1, 2}, StrokeMesh.STROKE_COLOR);
-                mesh.addFillFringe(Stroker.stroke(head, true, EStrokeJoin.MITER, EStrokeCap.BUTT, 20f),
-                        PolygonRenderer.outerSide(head), StrokeMesh.STROKE_COLOR);
+                float[] triangle = {tip.x, tip.y, firstWing.x, firstWing.y, secondWing.x, secondWing.y};
+                if (strokeAsFill()) {
+                    // United with the semi-transparent line: covered once where they meet
+                    addStrokeArea(mesh, triangle);
+                } else {
+                    List<Vector2f> head = List.of(tip, firstWing, secondWing);
+                    mesh.addFill(triangle, new int[]{0, 1, 2}, StrokeMesh.STROKE_COLOR);
+                    mesh.addFillFringe(Stroker.stroke(head, true, EStrokeJoin.MITER, EStrokeCap.BUTT, 20f),
+                            PolygonRenderer.outerSide(head), StrokeMesh.STROKE_COLOR);
+                }
             }
         } else if (withStroke) {
             addLineStroke(mesh, line, false, cap, cap);
             // The head is never dashed
             if (headLength > 0f && headWidth > 0f)
-                mesh.addStroke(Stroker.stroke(List.of(firstWing, tip, secondWing), false, getJoin(), cap,
-                        getMiterLimit()), StrokeMesh.STROKE_COLOR);
+                addSolidLineStroke(mesh, List.of(firstWing, tip, secondWing), false, cap);
         }
     }
 }

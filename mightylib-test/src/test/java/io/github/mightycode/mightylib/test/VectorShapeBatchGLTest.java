@@ -475,6 +475,70 @@ class VectorShapeBatchGLTest {
         return shapes;
     }
 
+    // A semi-transparent line that crosses itself, and an arrow whose filled head meets its line: each blended once,
+    // so the inside of the strokes has a single color (it would be brighter where two triangles overlap); opaque
+    // again, extruded by the shader, the inside has a single color too
+    @Test
+    void semiTransparentStrokesBlendOnce(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<VectorShape2DRenderer> shapes = new ArrayList<>();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                PolylineRenderer cross = new PolylineRenderer().setPoints(List.of(new Vector2f(0, 0),
+                        new Vector2f(120, 120), new Vector2f(120, 0), new Vector2f(0, 120)));
+                cross.setPosition(new Vector2f(100, 100));
+                cross.setStrokeWidth(24);
+                cross.setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
+                shapes.add(cross);
+                ArrowRenderer arrow = new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(220, 0))
+                        .setHead(70, 70, true);
+                arrow.setPosition(new Vector2f(320, 160));
+                arrow.setStrokeWidth(24);
+                arrow.setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
+                shapes.add(arrow);
+            }
+            requestBatchPrograms(runner, scene, shapes);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
+                capture.assertEveryModeDrawsTheSame(drawing);
+                assertOneColorInside(capture.draw(drawing), "semi-transparent");
+
+                // Zoomed in: the same, the strokes in world units grow
+                scene.camera2D().setZoomLevel(1.5f);
+                assertOneColorInside(capture.draw(drawing), "zoomed in");
+                scene.camera2D().setZoomLevel(1f);
+            }
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                shapes.forEach(VectorShape2DRenderer::unload);
+            }
+        });
+    }
+
+    // The most common red among the drawn pixels is the one of the inside of the strokes: none is brighter
+    private static void assertOneColorInside(CapturedDrawing picture, String what) {
+        int[] reds = new int[256];
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                int rgb = picture.image().rgb(x, y);
+                if (rgb != picture.background())
+                    reds[(rgb >> 16) & 0xFF]++;
+            }
+        }
+        int common = 0, brightest = 0;
+        for (int red = 0; red < 256; ++red) {
+            if (reds[red] > reds[common])
+                common = red;
+            if (reds[red] > 0)
+                brightest = red;
+        }
+        assertTrue(reds[common] > 3000, what + ": the inside is not of one color: " + reds[common] + " pixels of red "
+                + common);
+        assertTrue(brightest <= common + 2, what + ": pixels of red " + brightest + " brighter than the inside ("
+                + common + "): blended twice");
+    }
+
     @Test
     void geometricShapesAreDrawnAsAlone(SceneRunner runner) {
         inScene(runner, scene -> {

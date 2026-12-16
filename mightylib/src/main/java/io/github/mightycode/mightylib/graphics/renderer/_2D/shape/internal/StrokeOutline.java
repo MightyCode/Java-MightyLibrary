@@ -14,9 +14,10 @@ import java.util.List;
  * A stroke turned into a fill: the outline of the stroke of each subpath at a known half width, filled under NON_ZERO
  * by the tessellator (as Skia, Cairo and tiny-skia do). An open subpath is one closed outline: its left side forward,
  * the end cap, its left side walking back (the right side), the start cap; a closed one is two, the left side of each
- * direction. Both sides wind the same way whatever the direction of the line: where the stroke covers a point twice
- * (crossings, dashes that meet), the fill covers it once, so a semi-transparent stroke blends once, and it can be
- * clipped like any fill. Its fringe of anti-aliasing is then the one of a fill (PathStrokes.FillOutline).
+ * direction. Both sides wind the same way whatever the direction of the line (negatively: clockwise with y up, the
+ * winding -1 inside the stroke, -2 where it covers itself, AddPolygon for an area to unite with it): where it covers a
+ * point twice (crossings, dashes that meet), the fill covers it once, so a semi-transparent stroke blends once, and it
+ * can be clipped like any fill. Its fringe of anti-aliasing is then the one of a fill (PathStrokes.FillOutline).
  * The joins and caps follow Stroker: miter up to the miter limit then bevel, round fans of steps of pi / 16, a smooth
  * point (inside a curve) a miter for a small turn and a round join for a sharper one, a U-turn round with the round
  * join or at a smooth point; on the inner side of a turn, the meeting point of the two edges while it lies within half
@@ -92,6 +93,28 @@ public final class StrokeOutline {
                      PathTessellator tessellator, FillGeometry out) {
         tessellator.fillClipped(outline(lines, join, startCap, endCap, miterLimit, halfWidth), EFillRule.NON_ZERO,
                 clips, tolerance, name, out);
+    }
+
+    /*
+     * Adds to into the polygon (x, y pairs) as a closed subpath turning as the outlines of the strokes do (negatively:
+     * clockwise with y up), to be filled with them under NON_ZERO as one area (the filled head of an arrow).
+     */
+    public static void AddPolygon(Polylines into, float[] coordinates) {
+        int points = coordinates.length / 2;
+        double area = 0;
+        for (int i = 0; i < points; i++) {
+            int j = (i + 1) % points;
+            area += (double) coordinates[i * 2] * coordinates[j * 2 + 1]
+                    - (double) coordinates[j * 2] * coordinates[i * 2 + 1];
+        }
+        if (area == 0)
+            return;
+        into.beginSubpath();
+        for (int k = 0; k < points; k++) {
+            int i = area < 0 ? k : points - 1 - k;
+            into.addPoint(coordinates[i * 2], coordinates[i * 2 + 1], false);
+        }
+        into.endSubpath(true);
     }
 
     // ---- The points of a subpath, repeated ones dropped, and its segments ----

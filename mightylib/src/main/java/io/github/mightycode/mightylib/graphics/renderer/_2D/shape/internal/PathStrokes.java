@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathDasher;
 import io.github.mightycode.mightylib.graphics.path.PathRegion;
@@ -74,6 +75,17 @@ public final class PathStrokes {
     public void fillStroke(Polylines lines, float[] dashes, float offset, EStrokeJoin join, EStrokeCap startCap,
                            EStrokeCap endCap, float miterLimit, float halfWidth, List<PathRegion> clips,
                            float tolerance, String name, PathTessellator tessellator, FillGeometry out) {
+        tessellator.fillClipped(outlineStroke(lines, dashes, offset, join, startCap, endCap, miterLimit, halfWidth,
+                name), EFillRule.NON_ZERO, clips, tolerance, name, out);
+    }
+
+    /*
+     * The outline of the same stroke (StrokeOutline.outline), to fill under NON_ZERO, alone or with other outlines
+     * turning the same way (StrokeOutline.AddPolygon); valid until the next call.
+     */
+    public Polylines outlineStroke(Polylines lines, float[] dashes, float offset, EStrokeJoin join,
+                                   EStrokeCap startCap, EStrokeCap endCap, float miterLimit, float halfWidth,
+                                   String name) {
         Polylines stroked = lines;
         EStrokeCap dashEndCap = endCap;
         if (dashes != null) {
@@ -81,7 +93,6 @@ public final class PathStrokes {
             stroked = dashed;
             dashEndCap = startCap;
         }
-        outline.fill(stroked, join, startCap, dashEndCap, miterLimit, halfWidth, clips, tolerance, name, tessellator,
-                out);
+        return outline.outline(stroked, join, startCap, dashEndCap, miterLimit, halfWidth);
     }
 }
