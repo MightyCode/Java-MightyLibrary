@@ -32,7 +32,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * colored background: four zones of one world (DemoZones), declared in DemoScenes and framed by Page Down, Page Up
  * and the command zone. The counters are those of the command stats; gl materials lists what is shared.
  */
-public class SharedMaterial2D extends Scene {
+public class Materials2D extends Scene {
     private static final String[] TEXTURES = {"painting", "hexagon", "slime"};
     private static final EBlendMode[] BLENDS = {EBlendMode.ALPHA, EBlendMode.ADDITIVE, EBlendMode.MULTIPLY};
 

@@ -163,7 +163,7 @@ public final class DemoScenes {
             scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
                     "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
                             + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
-            scene(SharedMaterial2D.class, SharedMaterial2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+            scene(Materials2D.class, Materials2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "Materials shared by renderers: a grid of sprites on one material whose texture and blend mode "
                             + "change, rectangles with a color of their own on one material, two renderers on one "
                             + "mesh, the five blend modes, and the stats counters.")
