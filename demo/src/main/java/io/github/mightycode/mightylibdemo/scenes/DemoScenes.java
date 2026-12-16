@@ -242,7 +242,12 @@ public final class DemoScenes {
                     .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes")
                     .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
+                    "The 3D scene: cubes, crates and models lit by directional, point and spot lights, and a "
+                            + "heightmap.")
+                    .zone("cubes", "One light: cubes of a color, a material, a texture, crates with a moving "
+                            + "displacement, a sphere")
+                    .zone("models", "Models: stall.obj and the backpack loaded by Assimp, lit by colored lights")
+                    .zone("terrain", "Terrain: a heightmap colored by its height"),
             scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A second 3D test scene with cubes and lights."),
             scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
