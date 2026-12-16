@@ -251,10 +251,10 @@ class DemoScenesTest {
                 + "SEPARATE: " + crowded);
     }
 
-    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)", "zones = DemoZones.screen(this)": the field
-    // that keeps the help or the zones
+    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)", "zones = DemoZones.of3D(this, camera)",
+    // "zones = DemoZones.screen(this)": the field that keeps the help or the zones
     private static final Pattern HELP_OR_ZONES =
-            Pattern.compile("(?:(\\w+)\\s*=\\s*)?(DemoHelp\\.of|DemoZones\\.(?:of|screen))\\(");
+            Pattern.compile("(?:(\\w+)\\s*=\\s*)?(DemoHelp\\.of|DemoZones\\.(?:of3D|of|screen))\\(");
 
     // The DemoHelp and the DemoZones a source creates and never draws: the name of the field without
     // "field.display()", or the call whose result is not kept
@@ -288,6 +288,7 @@ class DemoScenesTest {
     void theDrawingRuleFindsAHelpNeverDrawn() {
         assertEquals(Set.of("demoHelp"), neverDrawn("demoHelp = DemoHelp.of(this).keys(\"E\");\nhelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of(this, camera);\ndemoHelp.display();"));
+        assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of3D(this, camera);\ndemoHelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.screen(this);\ndemoHelp.display();"));
         assertEquals(Set.of("DemoZones.screen not kept"),
                 neverDrawn("DemoZones.screen(this).place(\"a\", 0, 0, 1, 1);"));
