@@ -13,6 +13,7 @@ import io.github.mightycode.mightylibdemo.main.AxisId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.scene3d.CubesZone3D;
+import io.github.mightycode.mightylibdemo.scenes.scene3d.LightsZone3D;
 import io.github.mightycode.mightylibdemo.scenes.scene3d.ModelsZone3D;
 import io.github.mightycode.mightylibdemo.scenes.scene3d.TerrainZone3D;
 import org.joml.Vector2f;
@@ -30,13 +31,15 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The 3D scene of the demo, zones of one world (DemoZones.of3D: going to a zone puts the camera at its point of view),
- * a class each in scenes/scene3d: cubes lit by one light, models, a heightmap.
+ * a class each in scenes/scene3d: cubes lit by one light, crates lit by directional, point and several lights,
+ * models, a heightmap.
  * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera"
  */
 public class Scene3D extends Scene {
     private static final Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
 
     private CubesZone3D cubes;
+    private LightsZone3D lights;
     private ModelsZone3D models;
     private TerrainZone3D terrain;
 
@@ -92,15 +95,19 @@ public class Scene3D extends Scene {
         );
 
         cubes = new CubesZone3D(camera3D());
+        lights = new LightsZone3D(camera3D());
         models = new ModelsZone3D(camera3D(), resources());
         terrain = new TerrainZone3D(camera3D());
         cubes.launch();
+        lights.launch();
         models.launch();
         terrain.launch(cubes.lightPosition());
 
         zones = DemoZones.of3D(this, cameraComponent);
         // Seen from z < 0: the stall (z > 0) stays behind the cubes; the models from x < 0, out of the sphere
         zones.place("cubes", new Vector3f(-12, 14, -22), new Vector3f(10, 4, -2))
+                .place("lights", new Vector3f(9, 16, 18).add(LightsZone3D.ORIGIN),
+                        new Vector3f(9, 0, -14).add(LightsZone3D.ORIGIN))
                 .place("models", new Vector3f(-14, 7, 9), new Vector3f(0, 4, 9))
                 .place("terrain", new Vector3f(0, 650, 3000), new Vector3f(0, -350, 0));
 
@@ -126,6 +133,7 @@ public class Scene3D extends Scene {
         originLabel.setPosition(camera3D().worldPositionToScreen(new Vector3f(0), camera2D()));
 
         cubes.update();
+        lights.update();
         models.update();
 
         camera3D().updateView();
@@ -137,6 +145,7 @@ public class Scene3D extends Scene {
         clear();
 
         cubes.display();
+        lights.display();
         terrain.display();
         models.display();
 
@@ -156,6 +165,7 @@ public class Scene3D extends Scene {
 
         if (cubes != null) {
             cubes.unload();
+            lights.unload();
             models.unload();
             terrain.unload();
             originLabel.unload();

@@ -93,18 +93,13 @@ public final class CubesZone3D {
         lightMaterial.addTo(cubeColorMaterial, "light");
         PhongMaterial.Emerald().addTo(cubeColorMaterial, "material");
 
-        cubeTexturedMaterial = new CubeRenderer("textureMaterial3D");
+        // Its own light on the textured cube of the demo
+        cubeTexturedMaterial = new CubeRenderer(TexturedCube3D.Material("textureMaterial3D", camera));
         cubeTexturedMaterial.setPosition(new Vector3f(3f, 3.0f, -8f));
         cubeTexturedMaterial.setTexturePosition();
         cubeTexturedMaterial.setNormal();
-        cubeTexturedMaterial.setMainTextureChannel("container2", "material.diffuse");
-        cubeTexturedMaterial.addTextureChannel("container2_specular", "material.specular", 1);
-
-        cubeTexturedMaterial
-                .addShaderValue("viewPos", Vector3f.class, camera.getCamPosRef())
-                .addShaderValue("light.vector", Vector4f.class, RendererUtils.ToLightPosition(light.position()))
-                .addShaderValue("material.shininess", Float.class, 64f);
-
+        cubeTexturedMaterial.addShaderValue("light.vector", Vector4f.class,
+                RendererUtils.ToLightPosition(light.position()));
         lightMaterial.addTo(cubeTexturedMaterial, "light");
 
         displacementTweening = new FloatTweening();
@@ -145,7 +140,7 @@ public final class CubesZone3D {
         cubeColorMaterial.updateShaderValue("viewPos", camera.getCamPosRef());
         cubeColorMaterial.updateShaderValue("light.vector", RendererUtils.ToLightPosition(light.position()));
 
-        cubeTexturedMaterial.updateShaderValue("viewPos", camera.getCamPosRef());
+        // Its material reads the position of the camera
         cubeTexturedMaterial.updateShaderValue("light.vector", RendererUtils.ToLightPosition(light.position()));
     }
 

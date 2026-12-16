@@ -246,10 +246,9 @@ public final class DemoScenes {
                             + "heightmap.")
                     .zone("cubes", "One light: cubes of a color, a material, a texture, crates with a moving "
                             + "displacement, a sphere")
+                    .zone("lights", "Lights: crates lit by a directional light, a point light, then several at once")
                     .zone("models", "Models: stall.obj and the backpack loaded by Assimp, lit by colored lights")
                     .zone("terrain", "Terrain: a heightmap colored by its height"),
-            scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "A second 3D test scene with cubes and lights."),
             scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "The services of the engine in one world: each service and its plugin, the sound in use, a "
                             + "service of the demo, then the presence of the player on Discord.")

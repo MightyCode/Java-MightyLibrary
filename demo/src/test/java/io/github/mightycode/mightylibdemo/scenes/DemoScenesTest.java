@@ -86,7 +86,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, RENDERING_3D,
                 // Into Scene3D
-                "Scene3DBis", "ColorSpaceSplit3D");
+                "ColorSpaceSplit3D");
         return pending;
     }
 
