@@ -165,21 +165,23 @@ public class Vector2D extends Scene {
     public void unload() {
         super.unload();
 
-        if (shapes == null)
-            return;
-
-        shapes.unload();
-        strokes.unload();
-        points.unload();
-        lines.unload();
-        paths.unload();
-        curves.unload();
-        dashes.unload();
-        svg.unload();
-        gradients.unload();
-        clips.unload();
-        style.unload();
-        hover.unload();
+        if (shapes != null) {
+            shapes.unload();
+            strokes.unload();
+            points.unload();
+            lines.unload();
+            paths.unload();
+            curves.unload();
+            dashes.unload();
+            svg.unload();
+            gradients.unload();
+            clips.unload();
+        }
+        // Launched before the zones: unloaded even if a zone failed to be made
+        if (style != null)
+            style.unload();
+        if (hover != null)
+            hover.unload();
     }
 
     // For the tests
