@@ -1,6 +1,7 @@
-# Writes resources/textures/world/knight.png and resources/animations/knight.aseprite.json (demo Animations2D,
-# copied in manual/examples/.../assets/knight with the image path ../textures/knight.png): a knight of 10 frames of
-# 16 x 16 pixels in the JSON export format of Aseprite (tags, slices, layer of events), written for the project
+# Writes resources/textures/world/knight.png and resources/animations/knight.aseprite.json (zone aseprite of the
+# demo Sprites2D, copied in manual/examples/.../assets/knight with the image path ../textures/knight.png): a knight of
+# 10 frames of 16 x 16 pixels in the JSON export format of Aseprite (tags, slices, layer of events), written for the
+# project
 import json, struct, zlib
 W, H, N = 16, 16, 10
 px = [[(0, 0, 0, 0)] * (W * N) for _ in range(H)]
