@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
@@ -16,7 +17,7 @@ import java.util.Locale;
 /*
  * Bench of the CPU cost of the geometry of a path: a typical icon (the heart and the wheel of the gear of the demo,
  * at four times their size), a path of 10 000 segments that crosses itself, 4 000 separate disks, a polyline cut into
- * a hundred dashes, the heart and the large path clipped by a disk.
+ * a hundred dashes, the heart and the large path clipped by a disk, then their strokes turned into fills.
  * Only with -Dmightylib.bench=true: it measures, it checks nothing. One JSON line per case: ms per operation (median
  * of the passes after a warm-up) and bytes allocated per operation. Indicative bounds: an icon under 0.1 ms, the
  * large path under 20 ms.
@@ -116,6 +117,31 @@ class PathGeometryBenchTest {
         List<PathRegion> curveClip = Collections.singletonList(new PathRegion(disk(0, 0, 400), EFillRule.NON_ZERO));
         bench("10000 segments, clipped by a disk", 5, 20, () -> tessellator.fillClipped(curve, EFillRule.EVEN_ODD,
                 curveClip, 0.25f, "curve", fill));
+    }
+
+    // Strokes turned into fills (semi-transparent strokes, strokes of the SVG): the outline of the stroke filled; a
+    // wavy line of short segments (a rope) whose width is several of them
+    @Test
+    void strokesAsFills() {
+        StrokeOutline outline = new StrokeOutline();
+        List<PathRegion> none = Collections.emptyList();
+        int level = PathDetail.level(4f);
+        float tolerance = PathDetail.tolerance(level);
+        Polylines heart = new PathFlattener().flatten(HEART, tolerance);
+        bench("icon heart, stroke as a fill", 2000, 20000, () -> outline.fill(heart, EStrokeJoin.ROUND,
+                EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 1, none, tolerance, "icon",
+                tessellator, fill));
+
+        for (int points : new int[]{100, 1000}) {
+            Polylines rope = new Polylines();
+            rope.beginSubpath();
+            for (int i = 0; i < points; ++i)
+                rope.addPoint(i * 2f, (float) (50 * Math.sin(i * 0.3)), false);
+            rope.endSubpath(false);
+            bench("rope of " + points + " points, stroke as a fill", points < 1000 ? 200 : 10, 200, () -> outline.fill(
+                    rope, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT, 2, none,
+                    0.25f, "rope", tessellator, fill));
+        }
     }
 
     // A Lissajous curve of 10 000 segments: crossings, then filled under both rules and stroked

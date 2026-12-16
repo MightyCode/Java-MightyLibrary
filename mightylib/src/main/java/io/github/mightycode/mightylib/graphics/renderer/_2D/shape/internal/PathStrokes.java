@@ -2,11 +2,15 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathDasher;
+import io.github.mightycode.mightylib.graphics.path.PathRegion;
+import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Stroker;
+
+import java.util.List;
 
 /*
  * The strokes shared by the geometric shapes (PathRenderer, GeometricShape2DRenderer) and the geometry of the SVG
@@ -20,6 +24,7 @@ public final class PathStrokes {
 
     private final PathDasher dasher = new PathDasher();
     private final Polylines dashed = new Polylines();
+    private final StrokeOutline outline = new StrokeOutline();
 
     /*
      * Adds to into the stroke of the outline of the fill (the edges of the filled area, the area on their left), to
@@ -60,5 +65,23 @@ public final class PathStrokes {
             dashEndCap = startCap;
         }
         Stroker.stroke(stroked, join, startCap, dashEndCap, miterLimit, into);
+    }
+
+    /*
+     * The same stroke at the half width turned into a fill into out (cleared first), inside every clip (an empty list
+     * for none), at the flattening tolerance of the lines (StrokeOutline): covered once where it overlaps itself.
+     */
+    public void fillStroke(Polylines lines, float[] dashes, float offset, EStrokeJoin join, EStrokeCap startCap,
+                           EStrokeCap endCap, float miterLimit, float halfWidth, List<PathRegion> clips,
+                           float tolerance, String name, PathTessellator tessellator, FillGeometry out) {
+        Polylines stroked = lines;
+        EStrokeCap dashEndCap = endCap;
+        if (dashes != null) {
+            dasher.dash(lines, dashes, offset, name, dashed);
+            stroked = dashed;
+            dashEndCap = startCap;
+        }
+        outline.fill(stroked, join, startCap, dashEndCap, miterLimit, halfWidth, clips, tolerance, name, tessellator,
+                out);
     }
 }
