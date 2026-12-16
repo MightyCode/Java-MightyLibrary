@@ -37,6 +37,11 @@ function Animated:bodyBox()
     return self.animation:box("body")
 end
 
+function Animated:setShown(visible)
+    self.animation:setVisible(visible)
+    return self.animation:isVisible()
+end
+
 function Animated:playUnknown()
     self.animation:play("jump")
 end
