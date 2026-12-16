@@ -88,7 +88,7 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, VECTOR,
-                // Into VectorShapes2D
+                // Into Vector2D
                 "VectorPaths2D",
                 // SVG2D
                 "SVGScene");
