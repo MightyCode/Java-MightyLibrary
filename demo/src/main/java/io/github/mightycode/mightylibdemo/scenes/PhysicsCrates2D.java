@@ -30,6 +30,7 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoHelpText;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesCamera;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesInput;
 import io.github.mightycode.mightylibdemo.scenes.physicscrates.CratesLevel;
@@ -71,7 +72,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_X;
 public class PhysicsCrates2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
 
-    private Text help;
+    private Text caption;
 
     private DemoHelp demoHelp;
 
@@ -101,13 +102,12 @@ public class PhysicsCrates2D extends Scene {
                         "tweak list follow_camera");
 
         setClearColor(0.1f, 0.12f, 0.16f);
-        help = new Text();
-        help.setReferenceCamera(screenCamera2D());
-        help.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+        caption = new Text();
+        caption.setReferenceCamera(screenCamera2D());
+        caption.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(20, 20))
                 .setText("Physics crates: see the window \"Physics crates\" (480 x 270, 16 pixels per unit)\n"
-                        + "Resize it, or make it fullscreen (command window mode borderless <window>)\n"
-                        + "F1: keys and commands   ESC: menu");
+                        + "Resize it, or make it fullscreen (command window mode borderless <window>)");
 
         openWindow(new WindowConfig("Physics crates")
                 .setDisplay(new DisplaySettings().setResizable(true))
@@ -132,7 +132,7 @@ public class PhysicsCrates2D extends Scene {
     public void display() {
         setVirtualScene();
         clear();
-        help.display();
+        caption.display();
         demoHelp.display();
         setAndDisplayRealScene();
     }
@@ -140,8 +140,8 @@ public class PhysicsCrates2D extends Scene {
     @Override
     public void unload() {
         super.unload();
-        if (help != null)
-            help.unload();
+        if (caption != null)
+            caption.unload();
     }
 
     // The window of 480 x 270 virtual pixels: the level, its camera that follows a target
@@ -229,7 +229,8 @@ public class PhysicsCrates2D extends Scene {
                 text = "Replay " + (phase + 1) + "/" + script.phaseCount() + ": " + script.phaseName(phase)
                         + "   (arrows: take the hand)";
             } else {
-                text = "Sandbox   R: replay";
+                text = "Sandbox   " + DemoHelpText.KeyName(GLFW_KEY_R,
+                        window().getKeyboardManager().keyLabel(GLFW_KEY_R)) + ": replay";
             }
             text += "\nTarget: " + crateCamera.targetName() + " (Tab)\n" + displayLine();
             // Written again only when it changes

@@ -48,7 +48,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
 
-    private Text help;
+    private Text caption;
 
     @Override
     protected String[] getInvolvedBatch() {
@@ -80,12 +80,11 @@ public class JavaPlatformer2D extends Scene {
                         "reload TileMap entitiesRoomC");
 
         setClearColor(0.1f, 0.12f, 0.16f);
-        help = new Text();
-        help.setReferenceCamera(screenCamera2D());
-        help.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+        caption = new Text();
+        caption.setReferenceCamera(screenCamera2D());
+        caption.setFontSize(24).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
                 .setPosition(new Vector2f(20, 20))
-                .setText("Java platformer: see the window \"Java platformer\" (480 x 270, 16 pixels per unit)\n"
-                        + "F1: keys and commands   ESC: menu");
+                .setText("Java platformer: see the window \"Java platformer\" (480 x 270, 16 pixels per unit)");
 
         openWindow(new WindowConfig("Java platformer")
                 .setDisplay(new DisplaySettings().setResizable(true))
@@ -109,7 +108,7 @@ public class JavaPlatformer2D extends Scene {
     public void display() {
         setVirtualScene();
         clear();
-        help.display();
+        caption.display();
         demoHelp.display();
         setAndDisplayRealScene();
     }
@@ -117,8 +116,8 @@ public class JavaPlatformer2D extends Scene {
     @Override
     public void unload() {
         super.unload();
-        if (help != null)
-            help.unload();
+        if (caption != null)
+            caption.unload();
     }
 
     // The window of 480 x 270 virtual pixels: the room, its entities, the camera that follows the player

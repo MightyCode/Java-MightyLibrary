@@ -43,11 +43,15 @@ public class Resources2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("ESCAPE goes back to the menu",
-                        "B creates the broken resources of the fallbacks zone (unknown sound: a beep), B removes them",
-                        "L loads six big textures while the scene runs, L removes them",
-                        "P preloads " + NEXT + ", P cancels the preload",
+        demoHelp = DemoHelp.of(this);
+        String createKey = demoHelp.key(FallbacksZone.CREATE);
+        String loadKey = demoHelp.key(LoadingZone.LOAD);
+        String preloadKey = demoHelp.key(PreloadZone.PRELOAD);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                        createKey + " creates the broken resources of the fallbacks zone (unknown sound: a beep), "
+                                + createKey + " removes them",
+                        loadKey + " loads six big textures while the scene runs, " + loadKey + " removes them",
+                        preloadKey + " preloads " + NEXT + ", " + preloadKey + " cancels the preload",
                         "Enter switches to the preloaded " + NEXT)
                 .commands("resources",
                         "stats",

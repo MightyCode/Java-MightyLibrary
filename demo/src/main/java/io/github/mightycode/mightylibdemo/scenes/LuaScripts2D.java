@@ -36,16 +36,13 @@ public class LuaScripts2D extends Scene {
     // Seconds between two writings of the status
     private static final float STATUS_PERIOD = 0.25f;
 
-    private static final String HELP = "Lua scripts: scripts/demo/orbits.lua gives the position of each square at "
-            + "each tick\n"
-            + "F: call a script that fails   L: call a script that never ends (stopped by scripting.budget)\n"
-            + "Console (key left of 1): lua info, lua eval 1 + 1, lua gc, reload ScriptData demo/orbits\n"
-            + "Z Q S D / arrows, right drag, wheel: camera   ESCAPE: menu";
+    private static final String CAPTION = "Lua scripts: scripts/demo/orbits.lua gives the position of each square at "
+            + "each tick";
 
     private LuaOrbits orbits;
     private BounceCounterService bounces;
     private RectangleRenderer square;
-    private Text help;
+    private Text caption;
     private Text status;
     private String statusShown = "";
     private float statusAge = STATUS_PERIOD;
@@ -63,10 +60,10 @@ public class LuaScripts2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("F calls a script that fails",
-                        "L calls a script that never ends, stopped by the budget of instructions of a call (tweak "
-                                + "scripting.budget)")
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys(demoHelp.key(GLFW_KEY_F) + " calls a script that fails",
+                        demoHelp.key(GLFW_KEY_L) + " calls a script that never ends, stopped by the budget of "
+                                + "instructions of a call (tweak scripting.budget)")
                 .commands("lua info",
                         "lua eval",
                         "lua gc",
@@ -85,10 +82,10 @@ public class LuaScripts2D extends Scene {
             colors[index] = new Color4f(1f - 0.7f * part, 0.45f + 0.4f * part, 0.3f + 0.7f * part, 1f);
         }
 
-        help = new Text();
-        help.setReferenceCamera(screenCamera2D());
-        help.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
-                .setPosition(new Vector2f(20, 20)).setColor(new Color4f(0.9f, 0.9f, 0.9f, 1f)).setText(HELP);
+        caption = new Text();
+        caption.setReferenceCamera(screenCamera2D());
+        caption.setFontSize(20).setReference(EDirection.LeftUp).setAlignment(ETextAlignment.Left)
+                .setPosition(new Vector2f(20, 20)).setColor(new Color4f(0.9f, 0.9f, 0.9f, 1f)).setText(CAPTION);
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
         status.setFontSize(20).setReference(EDirection.LeftDown).setAlignment(ETextAlignment.Left)
@@ -151,7 +148,7 @@ public class LuaScripts2D extends Scene {
             square.display();
         }
 
-        help.display();
+        caption.display();
         status.display();
 
         demoHelp.display();
@@ -167,7 +164,7 @@ public class LuaScripts2D extends Scene {
             return;
         orbits.close();
         square.unload();
-        help.unload();
+        caption.unload();
         status.unload();
     }
 }

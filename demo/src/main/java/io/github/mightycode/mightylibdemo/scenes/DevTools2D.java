@@ -54,14 +54,14 @@ public class DevTools2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("ESCAPE goes back to the menu",
-                        "Space held draws a line",
-                        "C draws a circle for 120 frames",
-                        "R adds a rectangle, kept until removed",
-                        "P saves the whole window",
-                        "O saves the region of the yellow frame at half its size",
-                        "F starts or stops the console feed",
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                        demoHelp.key(DebugDrawZone.LINE) + " held draws a line",
+                        demoHelp.key(DebugDrawZone.CIRCLE) + " draws a circle for 120 frames",
+                        demoHelp.key(DebugDrawZone.RECTANGLE) + " adds a rectangle, kept until removed",
+                        demoHelp.key(ScreenshotZone.WINDOW) + " saves the whole window",
+                        demoHelp.key(ScreenshotZone.REGION) + " saves the region of the yellow frame at half its size",
+                        demoHelp.key(ConsoleFeedZone.FEED) + " starts or stops the console feed",
                         "Tab completes the words in the console")
                 .commands("spawn 3 --color red",
                         "feed 250",

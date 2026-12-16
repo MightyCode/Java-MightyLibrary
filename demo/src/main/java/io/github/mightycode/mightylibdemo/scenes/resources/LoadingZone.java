@@ -26,6 +26,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
  * real time: a frozen frame shows as a jump, written with the longest frame since L.
  */
 public final class LoadingZone {
+    /** Loads the big textures, then removes them. */
+    public static final int LOAD = GLFW_KEY_L;
     /** The textures loaded by L. */
     public static final int TEXTURE_COUNT = 6;
     private static final int TEXTURE_SIZE = 2048;
@@ -83,7 +85,7 @@ public final class LoadingZone {
     }
 
     public void update() {
-        if (scene.context().getKeyboardManager().keyPressed(GLFW_KEY_L)) {
+        if (scene.context().getKeyboardManager().keyPressed(LOAD)) {
             if (loading)
                 free();
             else
