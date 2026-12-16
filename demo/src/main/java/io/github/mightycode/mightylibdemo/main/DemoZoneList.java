@@ -2,18 +2,26 @@ package io.github.mightycode.mightylibdemo.main;
 
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The zones of a scene of the demo made of several, without GL: the zones the scene declares in DemoScenes, in their
- * order, the rectangle each one is placed at (in the world, or on the screen for a scene with a fixed interface), the
- * next and the previous one, the camera framed on one and the frame drawn around one. DemoZones draws their titles
- * and gives them a command and two keys.
+ * order, the place of each one (a rectangle in a 2D world or on the screen for a scene with a fixed interface, or a
+ * point of view in a 3D world), the next and the previous one, the camera framed on one and the frame drawn around
+ * one. The zones of a list are all rectangles or all points of view. DemoZones draws their titles and gives them a
+ * command and two keys.
  */
 public final class DemoZoneList {
-    /** A zone and its place: in the world in units, or on the screen in virtual pixels. */
+    /**
+     * A zone and its place: a rectangle in a 2D world in units, or on the screen in virtual pixels; or a point of view
+     * in a 3D world, the eye of the camera and the point it looks at.
+     */
     public static final class Zone {
         private final String name;
         private final String line;
@@ -21,6 +29,8 @@ public final class DemoZoneList {
         private float y;
         private float width;
         private float height;
+        private final Vector3f eye = new Vector3f();
+        private final Vector3f target = new Vector3f();
         private boolean placed;
 
         private Zone(String name, String line) {
@@ -44,12 +54,22 @@ public final class DemoZoneList {
         public float width() { return width; }
 
         public float height() { return height; }
+
+        /** The position of the camera at a zone of a 3D world: (0, 0, 0) for a rectangle. */
+        public Vector3fc eye() { return eye; }
+
+        /** The point the camera looks at, at a zone of a 3D world: (0, 0, 0) for a rectangle. */
+        public Vector3fc target() { return target; }
     }
+
+    // What the zones of a list are placed at: the first zone placed decides, the others follow
+    private enum EPlace { NONE, RECTANGLE, POINT_OF_VIEW }
 
     // The part of the view left free on each side of a framed zone
     static final float MARGIN = 0.08f;
 
     private final List<Zone> zones = new ArrayList<>();
+    private EPlace places = EPlace.NONE;
 
     // The virtual window the zones of a scene with a fixed interface stay in, with the room of their title above them
     // and their frame; no limit for the zones of a world
@@ -82,17 +102,11 @@ public final class DemoZoneList {
      * Places a declared zone: its rectangle (left, top, size) in the world in units, or on the screen in virtual
      * pixels.
      *
-     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, an empty size, or
-     * a zone that leaves the window it is limited to (limitTo)
+     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, a list of points
+     * of view, an empty size, or a zone that leaves the window it is limited to (limitTo)
      */
     public Zone place(String name, float x, float y, float width, float height) {
-        int index = indexOf(name);
-        if (index < 0)
-            throw new IllegalArgumentException("Zone " + name + " is not declared in DemoScenes (declared: "
-                    + names() + ")");
-        Zone zone = zones.get(index);
-        if (zone.placed)
-            throw new IllegalArgumentException("Zone " + name + " is placed twice");
+        Zone zone = unplaced(name, EPlace.RECTANGLE);
         if (!(width > 0) || !(height > 0))
             throw new IllegalArgumentException("Zone " + name + " has no size: " + width + " x " + height);
         if (limited) {
@@ -109,7 +123,69 @@ public final class DemoZoneList {
         zone.width = width;
         zone.height = height;
         zone.placed = true;
+        places = EPlace.RECTANGLE;
         return zone;
+    }
+
+    /**
+     * Places a declared zone of a 3D world: the position of the camera and the point it looks at, in units of the
+     * world (both copied).
+     *
+     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, a list of
+     * rectangles, a coordinate not finite, or the eye on the target (no direction to look at)
+     */
+    public Zone place(String name, Vector3fc eye, Vector3fc target) {
+        Zone zone = unplaced(name, EPlace.POINT_OF_VIEW);
+        if (!eye.isFinite() || !target.isFinite())
+            throw new IllegalArgumentException("Zone " + name + " has a coordinate that is not finite: eye " + eye
+                    + ", target " + target);
+        if (eye.distanceSquared(target) == 0f)
+            throw new IllegalArgumentException("Zone " + name + " looks at its own eye: " + eye);
+
+        zone.eye.set(eye);
+        zone.target.set(target);
+        zone.placed = true;
+        places = EPlace.POINT_OF_VIEW;
+        return zone;
+    }
+
+    // The declared zone of this name, not placed yet, in a list of zones placed like it
+    private Zone unplaced(String name, EPlace place) {
+        int index = indexOf(name);
+        if (index < 0)
+            throw new IllegalArgumentException("Zone " + name + " is not declared in DemoScenes (declared: "
+                    + names() + ")");
+        Zone zone = zones.get(index);
+        if (zone.placed)
+            throw new IllegalArgumentException("Zone " + name + " is placed twice");
+        if (places != EPlace.NONE && places != place)
+            throw new IllegalArgumentException("Zone " + name + " is placed at a "
+                    + (place == EPlace.RECTANGLE ? "rectangle" : "point of view") + " among zones placed at "
+                    + (places == EPlace.RECTANGLE ? "rectangles" : "points of view"));
+        return zone;
+    }
+
+    // Whether the zones are points of view in a 3D world; false before the first zone is placed
+    boolean pointsOfView() {
+        return places == EPlace.POINT_OF_VIEW;
+    }
+
+    /**
+     * The data of a zone in the command zone: its name, title, line and mode, then its point of view (eye, target:
+     * arrays of three numbers) or its rectangle (x, y, width, height).
+     */
+    public static JSONObject Describe(Zone zone, boolean pointOfView, String mode) {
+        JSONObject data = new JSONObject().put("name", zone.name()).put("title", zone.title())
+                .put("line", zone.line());
+        if (pointOfView)
+            data.put("eye", ArrayOf(zone.eye())).put("target", ArrayOf(zone.target()));
+        else
+            data.put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height());
+        return data.put("mode", mode);
+    }
+
+    private static JSONArray ArrayOf(Vector3fc vector) {
+        return new JSONArray().put(vector.x()).put(vector.y()).put(vector.z());
     }
 
     /** The declared zones the scene never placed: none once its launch is over. */

@@ -159,9 +159,6 @@ public final class DemoScenes {
                     .zone("custom", "Custom renderers: stars of a custom shader, with or without the depth test")
                     .zone("defines", "Shader defines: a define of an entry of shaders.json, a global define for "
                             + "every shader"),
-            scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
-                            + "lighting is softer on the left."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -242,9 +239,13 @@ public final class DemoScenes {
                     .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes")
                     .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "The main 3D test scene: cubes and models lit by several lights, with a free camera."),
-            scene(Scene3DBis.class, Scene3DBis::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "A second 3D test scene with cubes and lights."),
+                    "The 3D scene: cubes, crates and models lit by directional, point and spot lights, and a "
+                            + "heightmap. Linear and gamma lighting compare side by side.")
+                    .zone("cubes", "One light: cubes of a color, a material, a texture, crates with a moving "
+                            + "displacement, a sphere")
+                    .zone("lights", "Lights: crates lit by a directional light, a point light, then several at once")
+                    .zone("models", "Models: stall.obj and the backpack loaded by Assimp, lit by colored lights")
+                    .zone("terrain", "Terrain: a heightmap colored by its height"),
             scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "The services of the engine in one world: each service and its plugin, the sound in use, a "
                             + "service of the demo, then the presence of the player on Discord.")

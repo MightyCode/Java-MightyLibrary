@@ -45,6 +45,12 @@ class DemoHelpTest {
     }
 
     @Test
+    void theCamera3DLineNamesItsKeysByTheirLabelsInTheLayout() {
+        assertEquals("Z Q S D and the mouse move the camera, Space and Left Control up and down, Left Shift faster",
+                DemoHelpText.Camera3DLine("Z", "Q", "S", "D", "Space", "Left Control", "Left Shift"));
+    }
+
+    @Test
     void aKeyOfTheRowOfTheDigitsIsNamedByItsDigitAnyOtherByItsLabel() {
         assertEquals("1", DemoHelpText.KeyName(GLFW.GLFW_KEY_1, "&"));
         assertEquals("0", DemoHelpText.KeyName(GLFW.GLFW_KEY_0, "à"));

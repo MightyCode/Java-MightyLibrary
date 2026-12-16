@@ -68,27 +68,10 @@ class DemoScenesTest {
         return separate;
     }
 
-    // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
-    // scenes
-    private static final String RENDERING_3D = "3D";
-
     // The scenes an objective of docs/current.md still has to merge into another, remove or rename: relative class
     // name -> its objective. They are left out of the rules below (one scene per group and kind, name); each
     // objective removes its lines, and the big point is over when the table is empty.
-    private static final Map<String, String> PENDING = pendingScenes();
-
-    private static void pending(Map<String, String> pending, String objective, String... scenes) {
-        for (String scene : scenes)
-            assertNull(pending.put(scene, objective), scene + " is pending twice");
-    }
-
-    private static Map<String, String> pendingScenes() {
-        Map<String, String> pending = new TreeMap<>();
-        pending(pending, RENDERING_3D,
-                // Into Scene3D
-                "Scene3DBis", "ColorSpaceSplit3D");
-        return pending;
-    }
+    private static final Map<String, String> PENDING = Map.of();
 
     private static String nameOf(DemoScenes.Entry<?> entry) {
         return DemoScenes.RelativeName(entry.type());
@@ -268,10 +251,10 @@ class DemoScenesTest {
                 + "SEPARATE: " + crowded);
     }
 
-    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)", "zones = DemoZones.screen(this)": the field
-    // that keeps the help or the zones
+    // "demoHelp = DemoHelp.of(this)", "zones = DemoZones.of(this, camera)", "zones = DemoZones.of3D(this, camera)",
+    // "zones = DemoZones.screen(this)": the field that keeps the help or the zones
     private static final Pattern HELP_OR_ZONES =
-            Pattern.compile("(?:(\\w+)\\s*=\\s*)?(DemoHelp\\.of|DemoZones\\.(?:of|screen))\\(");
+            Pattern.compile("(?:(\\w+)\\s*=\\s*)?(DemoHelp\\.of|DemoZones\\.(?:of3D|of|screen))\\(");
 
     // The DemoHelp and the DemoZones a source creates and never draws: the name of the field without
     // "field.display()", or the call whose result is not kept
@@ -305,6 +288,7 @@ class DemoScenesTest {
     void theDrawingRuleFindsAHelpNeverDrawn() {
         assertEquals(Set.of("demoHelp"), neverDrawn("demoHelp = DemoHelp.of(this).keys(\"E\");\nhelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of(this, camera);\ndemoHelp.display();"));
+        assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.of3D(this, camera);\ndemoHelp.display();"));
         assertEquals(Set.of("zones"), neverDrawn("zones = DemoZones.screen(this);\ndemoHelp.display();"));
         assertEquals(Set.of("DemoZones.screen not kept"),
                 neverDrawn("DemoZones.screen(this).place(\"a\", 0, 0, 1, 1);"));

@@ -1,78 +1,53 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
-import io.github.mightycode.mightylib.graphics.lighting.MultiLightingManager;
-import io.github.mightycode.mightylib.graphics.lighting.lights.DirectionalLight;
-import io.github.mightycode.mightylib.graphics.lighting.lights.LightDecrease;
-import io.github.mightycode.mightylib.graphics.lighting.lights.PointLight;
-import io.github.mightycode.mightylib.graphics.lighting.lights.SpotLight;
-import io.github.mightycode.mightylib.graphics.renderer.RendererUtils;
-import io.github.mightycode.mightylib.graphics.lighting.materials.BasicPhongMaterial;
-import io.github.mightycode.mightylib.graphics.lighting.materials.PhongMaterial;
-import io.github.mightycode.mightylib.graphics.renderer._3D.heightMap.HeightMapColorFunctions;
-import io.github.mightycode.mightylib.graphics.renderer._3D.heightMap.HeightMapRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
-import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
-import io.github.mightycode.mightylib.inputs.IInputManager;
-import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
-import io.github.mightycode.mightylib.graphics.renderer._3D.ModelRenderer;
-import io.github.mightycode.mightylib.resources.models.Model;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
-import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
-import io.github.mightycode.mightylib.physics.tweenings.type.FloatTweening;
-import io.github.mightycode.mightylib.graphics.renderer._3D.shape.CubeRenderer;
-import io.github.mightycode.mightylib.graphics.renderer.Mesh;
-import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.DebugInfoCamera3D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent;
-import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.AxisId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.scene3d.CubesZone3D;
+import io.github.mightycode.mightylibdemo.scenes.scene3d.LightsZone3D;
+import io.github.mightycode.mightylibdemo.scenes.scene3d.ModelsZone3D;
+import io.github.mightycode.mightylibdemo.scenes.scene3d.TerrainZone3D;
 import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
-import org.joml.Vector4f;
 
-import java.util.ArrayList;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F7;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
 
+/**
+ * The 3D scene of the demo, zones of one world (DemoZones.of3D: going to a zone puts the camera at its point of view),
+ * a class each in scenes/scene3d: cubes lit by one light, crates lit by directional, point and several lights,
+ * models, a heightmap. V splits the view to compare the lighting in linear and in gamma.
+ * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera" "input key V"
+ * "?colorspace"
+ */
 public class Scene3D extends Scene {
-    private final static Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
-    private MeshRenderer sBlock;
-    private MeshRenderer sphere;
+    private static final Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
 
-    private ModelRenderer stand;
-
-    // Model of the demonstration package (not in the repository), behind the stand
-    private static final String BACKPACK_MODEL = "backpack";
-    private ModelRenderer backpack;
-    private MultiLightingManager backpackLights;
-    private CubeRenderer[] backpackLightCubes;
-    private Text missingBackpackLabel;
-
-    private static final int LINE_SIZE = 5;
-    private static final int FACE_SIZE = LINE_SIZE * 6;
-    private static final int BOX_SIZE = FACE_SIZE * 6;
-
-    private CubeRenderer light, cubeColorLighting, cubeColorMaterial;
-
-    private CubeRenderer cubeTexturedMaterial;
-
-    private HeightMapRenderer heightMapRenderer;
-
-    private FloatTweening displacementMapTweening;
-
-    private FloatTweening rotationTweening;
-
-    private ShaderValue timeShaderValue;
+    private CubesZone3D cubes;
+    private LightsZone3D lights;
+    private ModelsZone3D models;
+    private TerrainZone3D terrain;
 
     private Text originLabel;
 
     private FreeCamera3DComponent cameraComponent;
+    private DemoHelp demoHelp;
+    private DemoZones zones;
+    // V: the world drawn twice, linear on the left half of the view, gamma on the right one
+    private boolean split;
 
-    public Scene3D(){
+    public Scene3D() {
         super(SCENE_CCI);
     }
 
@@ -84,9 +59,7 @@ public class Scene3D extends Scene {
     }
 
     @Override
-    public void launch(String[] args){
-        /// SCENE INFORMATION ///
-
+    public void launch(String[] args) {
         // Lit scene: lighting and blending in linear (F7 switches it)
         setColorSpace(ERenderColorSpace.LINEAR);
 
@@ -94,12 +67,20 @@ public class Scene3D extends Scene {
         Color4f clearColor = ColorList.DarkGrey();
         setClearColor(clearColor.getR(), clearColor.getG(), clearColor.getB(), clearColor.getA());
 
-        timeShaderValue = new ShaderValue("time", Float.class, 0f);
         camera3D().setSpeed(new Vector3f(10));
-        // Initial view: toward the lit cubes (z < 0); the stand (z > 0) is large and hides the backpack from here
+        // Initial view: toward the lit cubes (z < 0); the stall (z > 0) is large and hides the backpack from here
         camera3D().lookAt(new Vector3f(1, 3, -8));
-        cameraComponent = new FreeCamera3DComponent(context().getInputManager(), camera3D(), AxisId.freeCamera3DInputs());
+        cameraComponent = new FreeCamera3DComponent(context().getInputManager(), camera3D(),
+                AxisId.freeCamera3DInputs());
         addUpdatable(cameraComponent);
+
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                        demoHelp.camera3DKeys(),
+                        demoHelp.key(GLFW_KEY_TAB) + " locks the view and shows the cursor",
+                        demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma",
+                        demoHelp.key(GLFW_KEY_V) + " splits the view: linear on the left, gamma on the right")
+                .commands("zone", "zone models", "colorspace");
 
         addUpdatableAndDisplayable(
                 new DebugInfoCamera3D().init(camera3D(), new Vector2f(5, 5))
@@ -108,181 +89,29 @@ public class Scene3D extends Scene {
                         .addInfo(DebugInfoCamera3D.SPEED)
         );
 
-        /// RENDERERS ///
-
-        // Cube
-        cubeColorLighting = new CubeRenderer("colorLighting3D");
-        cubeColorLighting.setPosition(new Vector3f(-1f, 3.0f, -4f));
-        cubeColorLighting.setColorMode(ColorList.Red());
-        cubeColorLighting.setNormal();
-
-        light = new CubeRenderer("colorShape3D");
-        light.setPosition(new Vector3f(-1f, 10.0f, -4f));
-        light.setScale(new Vector3f(0.3f));
-        light.setColorMode(ColorList.White());
-        light.setNormal();
-
-        BasicPhongMaterial lightMaterial = new BasicPhongMaterial(
-                new Vector3f(0.2f), new Vector3f(0.5f), new Vector3f(1)
-        );
-
-        cubeColorLighting.addShaderValue("viewPos", Vector3f.class, camera3D().getCamPosRef())
-                .addShaderValue("worldColor", Vector3f.class, new Vector3f( 0.2f, 0.5f, 0.2f))
-                .addShaderValue("lightPos", Vector3f.class, light.position())
-                .addShaderValue("lightColor", Vector3f.class, lightMaterial.Diffuse);
-
-        // Platform of cubes
-        sBlock = new MeshRenderer("textureDisplacement3D", false);
-        float[] cratesInfo = createCrates(10);
-        sBlock.getMesh().addAllVbo(cratesInfo, new int[]{3, 2}, Mesh.STATIC_STORE, Mesh.STATIC_STORE);
-        sBlock.setMainTextureChannel("container");
-        // Displacement texture for cubes/crate
-        sBlock.addTextureChannel("dispMap1", "displacementMap", 1);
-        sBlock.addShaderValue("time", Float.class, timeShaderValue.getObjectTyped(Float.class));
-
-        sphere = new MeshRenderer("colorLighting3D", true);
-        computeSphere(sphere);
-        sphere.setScale(new Vector3f(10, 10, 10));
-        sphere.setPosition(new Vector3f(20, 10, 10));
-
-        cubeColorLighting.copyShaderValuesTo(sphere, false);
-
-        cubeColorMaterial = new CubeRenderer("colorMaterial3D");
-        cubeColorMaterial.setPosition(new Vector3f(-1f, 3.0f, -8f));
-        cubeColorMaterial.setNoColorNoTextureMode();
-        cubeColorMaterial.setNormal();
-
-        cubeColorMaterial.addShaderValue("viewPos", Vector3f.class, camera3D().getCamPosRef())
-                .addShaderValue("light.vector", Vector4f.class, RendererUtils.ToLightPosition(light.position()));
-        lightMaterial.addTo(cubeColorMaterial, "light");
-        PhongMaterial.Emerald().addTo(cubeColorMaterial, "material");
-
-        cubeTexturedMaterial = new CubeRenderer("textureMaterial3D");
-        cubeTexturedMaterial.setPosition(new Vector3f(3f, 3.0f, -8f));
-        cubeTexturedMaterial.setTexturePosition();
-        cubeTexturedMaterial.setNormal();
-        cubeTexturedMaterial.setMainTextureChannel("container2", "material.diffuse");
-        cubeTexturedMaterial.addTextureChannel("container2_specular", "material.specular", 1);
-
-        cubeTexturedMaterial
-                .addShaderValue("viewPos", Vector3f.class, camera3D().getCamPosRef())
-                .addShaderValue("light.vector", Vector4f.class, RendererUtils.ToLightPosition(light.position()))
-                .addShaderValue("material.shininess", Float.class, 64f);
-
-        lightMaterial.addTo(cubeTexturedMaterial, "light");
-
-        // 3D Model
-        // stall.obj has no material: its texture is given here
-        stand = new ModelRenderer("texture3D", "stall");
-        stand.setTextureUniforms("ourTexture", null);
-        stand.setDiffuseOverride("stall");
-        stand.setPosition(new Vector3f(0.0f, 4.0f,5.0f));
-        stand.setScale(new Vector3f(0.75f, 0.75f, 0.75f));
-
-        createBackpack();
-
-        displacementMapTweening = new FloatTweening();
-        displacementMapTweening.setTweeningValues(ETweeningType.Linear, ETweeningBehaviour.InOut)
-                .setTweeningOption(ETweeningOption.LoopMirrored)
-                .initTwoValue(5f, 0f, 1f);
-
-        rotationTweening = new FloatTweening();
-        rotationTweening.setTweeningValues(ETweeningType.Quadratic, ETweeningBehaviour.InOut)
-                .setTweeningOption(ETweeningOption.LoopMirrored)
-                .initTwoValue(5f, 0f, (float)Math.PI * 2);
-
-        heightMapRenderer = new HeightMapRenderer("dispMap1", true);
-        heightMapRenderer.setPosition(new Vector3f(-4140, -920, -4640));
-        heightMapRenderer.setScale(new Vector3f(new Vector3f(10000, 1000, 10000)));
-
-        heightMapRenderer.addShaderValue("viewPos", Vector3f.class, camera3D().getCamPosRef())
-                .addShaderValue("worldColor", Vector3f.class, new Vector3f( 1f, 1f, 1f))
-                .addShaderValue("lightPos", Vector3f.class, light.position())
-                .addShaderValue("lightColor", Vector3f.class, lightMaterial.Diffuse);
-
-        heightMapRenderer.setHeightMapper((height, min, max) -> {
-            height -= timeShaderValue.getObjectTyped(Float.class);
-
-            if (height < 0.7f) {
-                return 0.7f; // Water / flat land
-            } else if (height < 0.9f) {
-                return height;
-            } else {
-                // Steep transition for mountains
-                float t = (height - 0.9f) / 0.1f;
-                return 0.7f + (float)Math.pow(t, 0.5) * 0.6f; // sharper raise, nonlinear
-            }
-        }).setColorMapper(HeightMapColorFunctions.HeightToColorMountain(0.7f, 0.75f, 0.9f));
-        heightMapRenderer.load();
-
         originLabel = new Text();
         originLabel.setText("(0, 0, 0)")
-                        .setFontSize(60);
-
+                .setFontSize(60);
         originLabel.setColor(ColorList.Red());
+
+        // Each zone kept once launched: unload releases the zones launched before a failure
+        cubes = new CubesZone3D(camera3D());
+        cubes.launch();
+        lights = new LightsZone3D(camera3D());
+        lights.launch();
+        models = new ModelsZone3D(camera3D(), resources());
+        models.launch();
+        terrain = new TerrainZone3D(camera3D());
+        terrain.launch(cubes.lightPosition());
+
+        zones = DemoZones.of3D(this, cameraComponent);
+        // Seen from z < 0: the stall (z > 0) stays behind the cubes; the models from x < 0, out of the sphere
+        zones.place("cubes", new Vector3f(-12, 14, -22), new Vector3f(10, 4, -2))
+                .place("lights", new Vector3f(9, 16, 18).add(LightsZone3D.ORIGIN),
+                        new Vector3f(9, 0, -14).add(LightsZone3D.ORIGIN))
+                .place("models", new Vector3f(-14, 7, 9), new Vector3f(0, 4, 9))
+                .place("terrain", new Vector3f(0, 650, 3000), new Vector3f(0, -350, 0));
     }
-
-    // Model loaded by Assimp with its material, lit by three colored point lights and a spotlight following the camera
-    private void createBackpack() {
-        Model data = resources().getResource(Model.class, BACKPACK_MODEL);
-        if (data == null || !data.isLoaded()) {
-            String message = "Model '" + BACKPACK_MODEL + "' missing: run python tools/demo_assets.py";
-            Logger.Warn(Logger.CATEGORY_RESOURCES, "Scene3D : " + message);
-
-            missingBackpackLabel = new Text();
-            missingBackpackLabel.setFontSize(20).setText(message);
-            missingBackpackLabel.setColor(ColorList.Red());
-            missingBackpackLabel.setPosition(new Vector2f(5, 120));
-            return;
-        }
-
-        Vector3f center = new Vector3f(0f, 4f, 13f);
-
-        backpack = new ModelRenderer(BACKPACK_MODEL);
-        backpack.setPosition(center);
-        backpack.addShaderValue("viewPos", Vector3f.class, camera3D().getCamPosRef());
-
-        LightDecrease lightDecrease = new LightDecrease(1.0f, 0.09f, 0.032f);
-
-        backpackLights = new MultiLightingManager("dirLight", "pointLights", "spotLight");
-        backpackLights.setDirectionalLight(new DirectionalLight(new BasicPhongMaterial(
-                new Vector3f(0.05f), new Vector3f(0.3f), new Vector3f(0.3f)))
-                .setDirection(new Vector3f(-0.2f, -1.0f, -0.3f)));
-
-        backpackLights.setSpotLight(new SpotLight(new BasicPhongMaterial(
-                new Vector3f(0f), new Vector3f(0.6f), new Vector3f(0.8f)), lightDecrease)
-                .setPosition(camera3D().getCamPosRef()).setDirection(camera3D().getLookAtVector())
-                .enable());
-
-        Vector3f[] offsets = {
-                new Vector3f(3f, 1f, -2f),
-                new Vector3f(-3f, 1f, -2f),
-                new Vector3f(0f, 3f, 3f)
-        };
-        Vector3f[] colors = {
-                new Vector3f(1f, 0.3f, 0.3f),
-                new Vector3f(0.3f, 1f, 0.3f),
-                new Vector3f(0.3f, 0.3f, 1f)
-        };
-
-        backpackLightCubes = new CubeRenderer[offsets.length];
-        for (int i = 0; i < offsets.length; ++i) {
-            Vector3f position = new Vector3f(center).add(offsets[i]);
-
-            backpackLights.addPointLight(new PointLight(new BasicPhongMaterial(
-                    new Vector3f(colors[i]).mul(0.05f), colors[i], colors[i]), lightDecrease)
-                    .setPosition(position));
-
-            backpackLightCubes[i] = new CubeRenderer("colorShape3D");
-            backpackLightCubes[i].setPosition(position);
-            backpackLightCubes[i].setScale(new Vector3f(0.2f));
-            backpackLightCubes[i].setColorMode(new Color4f(colors[i], 1));
-            backpackLightCubes[i].setNormal();
-        }
-
-        backpackLights.addRenderer(backpack);
-    }
-
 
     @Override
     public void update() {
@@ -291,277 +120,79 @@ public class Scene3D extends Scene {
         if (context().getInputManager().inputPressed(ActionId.ESCAPE))
             DemoScenes.OpenMenu(sceneManager());
 
-        IInputManager inputManager = context().getInputManager();
-
         // The camera has been moved by its component (super.update)
-        if (inputManager.inputPressed(ActionId.TAB)) {
+        if (context().getInputManager().inputPressed(ActionId.TAB)) {
             cameraComponent.toggleLookLocked();
             context().getMouseManager().invertCursorState();
         }
 
+        if (context().getInputManager().inputPressed(ActionId.SPLIT_VIEW))
+            split = !split;
+
         originLabel.setPosition(camera3D().worldPositionToScreen(new Vector3f(0), camera2D()));
 
-        displacementMapTweening.update();
-
-        timeShaderValue.setObject(displacementMapTweening.value());
-        sBlock.updateShaderValue("time", timeShaderValue.getObjectTyped(Float.class));
-
-        rotationTweening.update();
-
-        light.setX(rotationTweening.value() * 2);
-
-        cubeColorLighting.updateShaderValue("viewPos", camera3D().getCamPosRef());
-        cubeColorLighting.updateShaderValue("lightPos", light.position());
-
-        cubeColorMaterial.updateShaderValue("viewPos", camera3D().getCamPosRef());
-        cubeColorMaterial.updateShaderValue("light.vector", RendererUtils.ToLightPosition(light.position()));
-
-        cubeTexturedMaterial.updateShaderValue("viewPos", camera3D().getCamPosRef());
-        cubeTexturedMaterial.updateShaderValue("light.vector", RendererUtils.ToLightPosition(light.position()));
-
-        if (backpack != null) {
-            backpack.updateShaderValue("viewPos", camera3D().getCamPosRef());
-            backpackLights.getSpotLight().setPosition(camera3D().getCamPosRef()).setDirection(camera3D().getLookAtVector());
-            backpackLights.update();
-        }
+        cubes.update();
+        lights.update();
+        models.update();
 
         camera3D().updateView();
     }
 
-
     @Override
     public void display() {
-        super.setVirtualScene();
+        setVirtualScene();
         clear();
 
-        // Better to draw the world here
-        light.display();
+        if (split) {
+            Vector2i size = context().getWindow().getInfo().getVirtualSizeRef();
+            int half = size.x / 2;
 
-        cubeColorLighting.display();
-        cubeColorMaterial.display();
-
-        heightMapRenderer.display();
-
-        cubeTexturedMaterial.display();
-
-        sBlock.display();
-
-        stand.display();
-
-        if (backpack != null) {
-            backpack.display();
-            for (CubeRenderer cube : backpackLightCubes)
-                cube.display();
+            // Each half forces its mode, the mode of the view comes back after (commands colorspace, F7)
+            ERenderColorSpace viewMode = colorSpace();
+            setScissor(0, 0, half, size.y);
+            setColorSpace(ERenderColorSpace.LINEAR);
+            displayWorld();
+            setScissor(half, 0, size.x - half, size.y);
+            setColorSpace(ERenderColorSpace.GAMMA);
+            displayWorld();
+            clearScissor();
+            setColorSpace(viewMode);
+        } else {
+            displayWorld();
         }
 
-        sphere.display();
-
+        // On the whole view
         super.display();
 
         originLabel.display();
+        models.displayLabel();
+        zones.display();
+        demoHelp.display();
 
-        if (missingBackpackLabel != null)
-            missingBackpackLabel.display();
+        setAndDisplayRealScene();
+    }
 
-        super.setAndDisplayRealScene();
+    // The 3D world, in the mode of the view
+    private void displayWorld() {
+        cubes.display();
+        lights.display();
+        terrain.display();
+        models.display();
     }
 
     @Override
-    public void unload(){
+    public void unload() {
         super.unload();
-        sBlock.unload();
-        cubeColorLighting.unload();
-        cubeColorMaterial.unload();
-        cubeTexturedMaterial.unload();
-        light.unload();
-        stand.unload();
 
-        if (backpack != null) {
-            backpack.unload();
-            for (CubeRenderer cube : backpackLightCubes)
-                cube.unload();
-        }
-
-        if (missingBackpackLabel != null)
-            missingBackpackLabel.unload();
-        sphere.unload();
-        heightMapRenderer.unload();
-        originLabel.unload();
-    }
-
-
-    public float [] createCrates(int size){
-        float[] array = new float[size * size * BOX_SIZE];
-
-        for(int i = 0; i < size; ++i) {
-            for(int a = 0; a < size; ++a) {
-                placeCrates(array, a, 1, -i, a, i, size);
-            }
-        }
-
-        return array;
-    }
-
-
-    public void placeCrates(float[] array, float realPosX, float realPosZ, float realPosY, int posX, int posY, int maxSizeY){
-        int index = BOX_SIZE * (posY * maxSizeY + posX);
-        placeCoord(array, realPosX, realPosZ, realPosY, index);
-        placeText(array, index);
-        //placeNormal(array, index);
-    }
-
-
-    public void placeCoord(float[] array, float realPosX, float realPosZ, float realPosY, int index){
-        // Right
-        placeValueToCoords(array, new float[]{realPosX , realPosZ , realPosY  }, index);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ, realPosY}, index  + LINE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY}, index  + 2 * LINE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY}, index  + 3 * LINE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY}, index  + 4 * LINE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY}, index  + 5 * LINE_SIZE);
-
-        // Down
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY + 1}, index + FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ, realPosY + 1}, index  + LINE_SIZE + FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index  + 2 * LINE_SIZE + FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index  + 3 * LINE_SIZE + FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY + 1}, index  + 4 * LINE_SIZE + FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY + 1}, index  + 5 * LINE_SIZE + FACE_SIZE);
-
-        // Left
-        placeValueToCoords(array, new float[]{realPosX, realPosZ , realPosY}, index + 2 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY + 1}, index  + LINE_SIZE + 2 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY + 1}, index  + 2 * LINE_SIZE + 2 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY + 1}, index  + 3 * LINE_SIZE + 2 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY}, index  + 4 * LINE_SIZE + 2 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY}, index  + 5 * LINE_SIZE + 2 * FACE_SIZE);
-
-        // Up
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index + 3 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY}, index  + LINE_SIZE + 3 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ, realPosY}, index  + 2 * LINE_SIZE + 3 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ , realPosY}, index  + 3 * LINE_SIZE + 3 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ, realPosY + 1}, index  + 4 * LINE_SIZE + 3 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index  + 5 * LINE_SIZE + 3 * FACE_SIZE);
-
-        // Bottom
-        placeValueToCoords(array, new float[]{realPosX , realPosZ , realPosY}, index + 4 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ , realPosY}, index  + LINE_SIZE + 4 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ, realPosY + 1}, index  + 2 * LINE_SIZE + 4 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ , realPosY + 1}, index  + 3 * LINE_SIZE + 4 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ, realPosY + 1}, index  + 4 * LINE_SIZE + 4 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX , realPosZ, realPosY}, index  + 5 * LINE_SIZE + 4 * FACE_SIZE);
-
-        // Top
-        placeValueToCoords(array, new float[]{realPosX , realPosZ + 1 , realPosY}, index + 5 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY}, index  + LINE_SIZE + 5 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index  + 2 * LINE_SIZE + 5 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX + 1, realPosZ + 1, realPosY + 1}, index  + 3 * LINE_SIZE + 5 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX, realPosZ + 1, realPosY + 1}, index  + 4 * LINE_SIZE + 5 * FACE_SIZE);
-        placeValueToCoords(array, new float[]{realPosX , realPosZ + 1, realPosY}, index  + 5 * LINE_SIZE + 5 * FACE_SIZE);
-    }
-
-
-    public void placeText(float[] array, int index){
-        for(int i = 0; i < 6; ++i){
-            placeValueToCoords(array, new float[]{0.0f, 1.0f}, index + (i) * FACE_SIZE + 3);
-            placeValueToCoords(array, new float[]{1.0f, 1.0f}, index + (i) * FACE_SIZE + 3 + LINE_SIZE);
-            placeValueToCoords(array, new float[]{1.0f, 0.0f}, index + (i) * FACE_SIZE + 3 + 2 * LINE_SIZE);
-            placeValueToCoords(array, new float[]{1.0f, 0.0f}, index + (i) * FACE_SIZE + 3 + 3 * LINE_SIZE);
-            placeValueToCoords(array, new float[]{0.0f, 0.0f}, index + (i) * FACE_SIZE + 3 + 4 * LINE_SIZE);
-            placeValueToCoords(array, new float[]{0.0f, 1.0f}, index + (i) * FACE_SIZE + 3 + 5 * LINE_SIZE);
-        }
-    }
-
-
-
-    public void placeValueToCoords(float[] array, float[] value, int coordStart){
-        System.arraycopy(value, 0, array, coordStart , value.length);
-    }
-
-    private void computeSphere(MeshRenderer renderer){
-        float radius = 1;
-        int sector = 70;
-        int stack  = 70;
-
-        ArrayList<Integer> tempIndices = new ArrayList<>();
-        ArrayList<Float> tempPosition = new ArrayList<>();
-        ArrayList<Float> tempNormals = new ArrayList<>();
-
-        float x, y, z, xy;
-        float nx, ny, nz;
-        float lengthInv = 3.0f * radius;
-
-        float sectorStep = 2f * (float)Math.PI / sector;
-        float stackStep = (float)Math.PI / stack;
-        float sectorAngle, stackAngle;
-
-        int k1, k2;
-
-        for (int i = 0; i <= stack; ++i){
-            stackAngle = (float)Math.PI * 0.5f - i * stackStep;
-            xy = radius * (float)Math.cos(stackAngle);
-
-
-            z = radius * (float)Math.sin(stackAngle);
-
-            for (int j = 0; j <= sector; ++j){
-                sectorAngle = j * sectorStep;
-
-                x = xy * (float)Math.cos(sectorAngle);
-                y = xy * (float)Math.sin(sectorAngle);
-
-                tempPosition.add(x);
-                tempPosition.add(y);
-                tempPosition.add(z);
-
-                nx = x * lengthInv;
-                ny = y * lengthInv;
-                nz = z * lengthInv;
-
-                tempNormals.add(nx);
-                tempNormals.add(ny);
-                tempNormals.add(nz);
-
-            }
-        }
-
-        for (int i = 0; i < stack; ++i){
-            k1 = i * (sector + 1);
-            k2 = k1 + sector + 1;
-
-            for (int j = 0; j < sector; ++j, ++k1, ++k2){
-                if (i != 0){
-                    tempIndices.add(k1);
-                    tempIndices.add(k2);
-                    tempIndices.add(k1 + 1);
-                }
-
-                if (i != (stack - 1)){
-                    tempIndices.add(k1 + 1);
-                    tempIndices.add(k2);
-                    tempIndices.add(k2 + 1);
-                }
-            }
-        }
-
-        float[] position = new float[tempPosition.size()];
-        float[] normals = new float[tempNormals.size()];
-
-        int i = 0;
-
-        for (Float f : tempPosition) {
-            position[i++] = (f != null ? f : Float.NaN); // Or whatever default you want.
-        }
-
-        i = 0;
-
-        for (Float f : tempNormals) {
-            normals[i++] = (f != null ? f : Float.NaN); // Or whatever default you want.
-        }
-
-        renderer.getMesh().setEbo(tempIndices.stream().mapToInt(j -> j).toArray());
-        renderer.getMesh().addVboFloat(position, 3, Mesh.STATIC_STORE);
-        renderer.getMesh().addVboFloat(normals, 3, Mesh.STATIC_STORE);
+        if (cubes != null)
+            cubes.unload();
+        if (lights != null)
+            lights.unload();
+        if (models != null)
+            models.unload();
+        if (terrain != null)
+            terrain.unload();
+        if (originLabel != null)
+            originLabel.unload();
     }
 }

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The scenes of the demo the smoke test (DemoScenesSmokeGLTest) treats in a particular way, each with its reason. A
@@ -134,8 +135,17 @@ final class SmokeCases {
                         assertEquals(2, contexts.length(), contexts::toString);
                         assertEquals(3, contexts.getJSONObject(0).getJSONArray("windows").length(), contexts::toString);
                     }),
-            scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py)")
+            scene(Scene3D.class, "Draws the backpack model of the demonstration pack (python tools/demo_assets.py); "
+                    + "goes to the zone lights, splits the view in linear and gamma (the mode of the view is given "
+                    + "back after the split drawing), goes to the next zone, joins the view again")
                     .demoAssets()
+                    .afterSteps(runner -> {
+                        assertTrue(runner.execute("zone lights").isSuccess());
+                        runner.press(ActionId.SPLIT_VIEW, 1).frames(3);
+                        assertEquals("linear", runner.execute("colorspace").getData().getString("view"));
+                        runner.press(ActionId.ZONE_NEXT, 1).frames(2).press(ActionId.SPLIT_VIEW, 1).frames(2);
+                        assertEquals("models", runner.execute("zone").getData().getString("current"));
+                    })
     ));
 
     private SmokeCases() {}

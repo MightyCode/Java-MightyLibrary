@@ -19,7 +19,10 @@ import java.util.List;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
@@ -166,6 +169,15 @@ public final class DemoHelp implements IUpdatable {
     public String key(int glfwKey) {
         return DemoHelpText.KeyName(glfwKey,
                 scene.context().getInputManager().getKeyboardManager().keyLabel(glfwKey));
+    }
+
+    /**
+     * The line of the keys of the free 3D camera (AxisId.freeCamera3DInputs), named by their labels, for keys(...):
+     * moving, up and down, faster.
+     */
+    public String camera3DKeys() {
+        return DemoHelpText.Camera3DLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
+                key(GLFW_KEY_SPACE), key(GLFW_KEY_LEFT_CONTROL), key(GLFW_KEY_LEFT_SHIFT));
     }
 
     // The keys of the free camera named by their labels in the layout of the keyboard of the scene

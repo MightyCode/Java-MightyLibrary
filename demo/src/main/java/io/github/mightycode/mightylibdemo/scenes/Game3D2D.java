@@ -21,13 +21,22 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.AxisId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F7;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
+
 public class Game3D2D extends Scene {
     private FreeCamera3DComponent cameraComponent;
+    private DemoHelp demoHelp;
 
     private final static Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
 
@@ -62,6 +71,15 @@ public class Game3D2D extends Scene {
         context().getMouseManager().setCursor(false);
         cameraComponent = new FreeCamera3DComponent(context().getInputManager(), camera3D(), AxisId.freeCamera3DInputs());
         addUpdatable(cameraComponent);
+
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                demoHelp.camera3DKeys(),
+                "The arrows (or " + demoHelp.key(GLFW_KEY_W) + " " + demoHelp.key(GLFW_KEY_A) + " "
+                        + demoHelp.key(GLFW_KEY_S) + " " + demoHelp.key(GLFW_KEY_D)
+                        + ") move the slime of the 2D game drawn on the cube",
+                demoHelp.key(GLFW_KEY_TAB) + " locks the view and shows the cursor",
+                demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma");
         setClearColor(52, 189, 235, 1f);
 
         camera3D().setSpeed(new Vector3f(10));
@@ -195,6 +213,7 @@ public class Game3D2D extends Scene {
         debugView.display();
 
         super.display();
+        demoHelp.display();
 
         super.setAndDisplayRealScene();
     }

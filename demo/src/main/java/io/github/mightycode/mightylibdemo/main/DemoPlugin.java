@@ -207,6 +207,7 @@ public class DemoPlugin implements IPlugin {
                 .action(ActionId.ZONE_NEXT, new InputSimple(GLFW_KEY_PAGE_DOWN, EInputType.Keyboard))
                 .action(ActionId.ZONE_PREVIOUS, new InputSimple(GLFW_KEY_PAGE_UP, EInputType.Keyboard))
                 .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))
+                .action(ActionId.SPLIT_VIEW, new InputSimple(GLFW_KEY_V, EInputType.Keyboard))
                 .action(ActionId.ENTER, new InputOr(
                         new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard),
                         new InputGamepadButton(Gamepad.BUTTON_SOUTH)))

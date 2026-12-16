@@ -34,6 +34,9 @@ public class ActionId {
     // F7: switch the color space of the current scene (ColorSpaceToggleService)
     public static final InputAction TOGGLE_COLOR_SPACE = InputAction.of("demo:toggle_color_space");
 
+    // V: the view of Scene3D split in two, linear on the left, gamma on the right
+    public static final InputAction SPLIT_VIEW = InputAction.of("demo:split_view");
+
     // The player of LuaPlatformer2D, read by its script (it runs with MOVE_LEFT_2D, MOVE_RIGHT_2D and aims its strikes
     // with MOVE_UP_2D, MOVE_DOWN_2D): space or the south button to jump, E or K or the north button to interact, X or
     // the west button to strike

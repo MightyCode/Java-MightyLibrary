@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.test.TestCameras;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Materials2D;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -17,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone,
-// frame around a zone on the screen and zones that leave the window refused.
+// frame around a zone on the screen and zones that leave the window refused, points of view of a 3D world, data of a
+// zone in the command.
 // The zones are those Materials2D declares in DemoScenes, the first scene made of zones.
 class DemoZonesTest {
     private static final float EPSILON = 1e-3f;
@@ -224,5 +227,98 @@ class DemoZonesTest {
 
         zones.place("grid", -5000, -5000, 100000, 100000);
         assertEquals(-5000, zones.get(0).x(), EPSILON);
+    }
+
+    // A zone of a 3D world: the eye of the camera and the point it looks at, copied
+    @Test
+    void aZoneOfA3DWorldIsAPointOfView() {
+        DemoZoneList zones = declared();
+        assertFalse(zones.pointsOfView());
+        Vector3f eye = new Vector3f(1, 2, 3);
+        Vector3f target = new Vector3f(4, 0, -6);
+
+        DemoZoneList.Zone zone = zones.place("blend", eye, target);
+        eye.set(0);
+        target.set(0);
+
+        assertTrue(zones.pointsOfView());
+        assertEquals(new Vector3f(1, 2, 3), new Vector3f(zone.eye()));
+        assertEquals(new Vector3f(4, 0, -6), new Vector3f(zone.target()));
+        assertEquals("Blend modes", zone.title());
+        assertEquals(List.of("grid", "colors", "mesh", "custom", "defines"), zones.missing());
+    }
+
+    @Test
+    void aPointOfViewNotDeclaredPlacedTwiceOrWithoutDirectionIsRefused() {
+        DemoZoneList zones = declared();
+        Vector3f origin = new Vector3f();
+        Vector3f ahead = new Vector3f(0, 0, -1);
+
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> zones.place("unknown", origin, ahead));
+        assertTrue(error.getMessage().contains("grid"), error.getMessage());
+        // The eye on the target: no direction to look at
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", ahead, new Vector3f(ahead)));
+        assertThrows(IllegalArgumentException.class,
+                () -> zones.place("grid", new Vector3f(Float.NaN, 0, 0), ahead));
+        assertThrows(IllegalArgumentException.class,
+                () -> zones.place("grid", origin, new Vector3f(0, Float.POSITIVE_INFINITY, 0)));
+        assertEquals(zones.names(), zones.missing());
+
+        zones.place("grid", origin, ahead);
+        assertThrows(IllegalArgumentException.class, () -> zones.place("grid", origin, ahead));
+    }
+
+    // The zones of a list are all rectangles or all points of view
+    @Test
+    void rectanglesAndPointsOfViewDoNotMix() {
+        DemoZoneList points = declared();
+        points.place("grid", new Vector3f(), new Vector3f(1, 0, 0));
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> points.place("colors", 0, 0, 10, 10));
+        assertTrue(error.getMessage().contains("colors"), error.getMessage());
+
+        DemoZoneList rectangles = declared();
+        rectangles.place("grid", 0, 0, 10, 10);
+        assertThrows(IllegalArgumentException.class,
+                () -> rectangles.place("colors", new Vector3f(), new Vector3f(1, 0, 0)));
+        assertFalse(rectangles.pointsOfView());
+        assertEquals(List.of("colors", "mesh", "blend", "custom", "defines"), rectangles.missing());
+    }
+
+    @Test
+    void nextAndPreviousLoopOverPointsOfView() {
+        DemoZoneList zones = declared();
+        for (int i = 0; i < zones.count(); ++i)
+            zones.place(zones.get(i).name(), new Vector3f(i, 0, 0), new Vector3f(i, 0, -1));
+
+        assertTrue(zones.missing().isEmpty());
+        int last = zones.count() - 1;
+        assertEquals(0, zones.next(-1));
+        assertEquals(0, zones.next(last));
+        assertEquals(last, zones.previous(0));
+        assertEquals(new Vector3f(2, 0, 0), new Vector3f(zones.get(zones.next(1)).eye()));
+    }
+
+    @Test
+    void theDataOfAZoneInTheCommandIsItsPointOfViewOrItsRectangle() {
+        DemoZoneList.Zone view = declared().place("grid", new Vector3f(1, 2, 3), new Vector3f(4, 5, 6));
+        JSONObject data = DemoZoneList.Describe(view, true, "world3d");
+        assertEquals("grid", data.getString("name"));
+        assertEquals(view.title(), data.getString("title"));
+        assertEquals(view.line(), data.getString("line"));
+        assertEquals("world3d", data.getString("mode"));
+        assertEquals("[1,2,3]", data.getJSONArray("eye").toString());
+        assertEquals("[4,5,6]", data.getJSONArray("target").toString());
+        assertFalse(data.has("x"));
+
+        DemoZoneList.Zone rectangle = declared().place("grid", 10, 20, 30, 40);
+        JSONObject world = DemoZoneList.Describe(rectangle, false, "world");
+        assertEquals("world", world.getString("mode"));
+        assertEquals(10, world.getFloat("x"), EPSILON);
+        assertEquals(20, world.getFloat("y"), EPSILON);
+        assertEquals(30, world.getFloat("width"), EPSILON);
+        assertEquals(40, world.getFloat("height"), EPSILON);
+        assertFalse(world.has("eye"));
     }
 }

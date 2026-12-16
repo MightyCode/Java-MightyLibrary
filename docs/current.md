@@ -10,5 +10,4 @@ La démo mêle bancs visuels, jeux échantillons, mesures et références d'imag
 
 Objectifs, dans l'ordre (du moins risqué au plus risqué). Chacun retire ses scènes de `PENDING`, renomme la scène qui reste, suit les noms dans les tests, `SmokeCases`, les outils, les docs et le manuel, et déplace vers un test ce qui ne servait qu'à vérifier.
 
-- **3D** : `Scene3D` ← `Scene3DBis`, `ColorSpaceSplit3D` ; `CLAUDE.md` (« Priorités ») ne nomme plus `Scene3DBis`.
 - **Acceptation** : `PENDING` vide ; relire `SEPARATE` (chaque raison tient encore) ; `docs/architecture/demo.md`, `decisions.md`, `tests.md` et la page du manuel décrivent la démo telle qu'elle est.
