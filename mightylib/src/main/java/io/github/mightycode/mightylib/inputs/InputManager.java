@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +46,12 @@ public final class InputManager implements IInputManager {
 
     // Simulated actions (commands, scripts), combined with the real inputs, by InputRegistry.index
     private final InputSimulation simulation;
+
+    // Memory of the presses: the ticks counted by updateInputs, and the tick of the last press of each bound action
+    // (by InputRegistry.index), NO_PRESS for none or consumed
+    private static final long NO_PRESS = Long.MIN_VALUE;
+    private long tick;
+    private long[] lastPress = new long[0];
 
 
     /**
@@ -158,6 +165,17 @@ public final class InputManager implements IInputManager {
             mouseManager.setCaptured(held);
             if (!mousePressPasses)
                 mouseManager.dropEdges();
+        }
+        forgetHiddenPresses();
+    }
+
+    // The presses remembered at the start of this tick that the focus change hid from the scene are not remembered
+    // either (a press under the console would act when it closes)
+    private void forgetHiddenPresses() {
+        for (InputAction action : actionConfigurations.keySet()) {
+            int index = registry.index(action);
+            if (index < lastPress.length && lastPress[index] == tick && !inputPressed(action))
+                lastPress[index] = NO_PRESS;
         }
     }
 
@@ -326,6 +344,44 @@ public final class InputManager implements IInputManager {
         }
     }
 
+    @Override
+    public boolean pressedWithin(InputAction action, int ticks) {
+        if (ticks < 0)
+            throw new IllegalArgumentException("A number of ticks is positive or zero, not " + ticks);
+
+        int index = registry.index(action);
+        if (hides(action) || index >= lastPress.length || lastPress[index] == NO_PRESS)
+            return false;
+
+        return tick - lastPress[index] <= ticks;
+    }
+
+    @Override
+    public boolean consumePressed(InputAction action, int ticks) {
+        if (!pressedWithin(action, ticks))
+            return false;
+
+        lastPress[registry.index(action)] = NO_PRESS;
+        return true;
+    }
+
+    // The presses of the tick that starts, remembered for pressedWithin
+    private void rememberPresses() {
+        ++tick;
+        for (InputAction action : actionConfigurations.keySet()) {
+            if (!inputPressed(action))
+                continue;
+
+            int index = registry.index(action);
+            if (index >= lastPress.length) {
+                int length = lastPress.length;
+                lastPress = Arrays.copyOf(lastPress, Math.max(index + 1, length * 2));
+                Arrays.fill(lastPress, length, lastPress.length, NO_PRESS);
+            }
+            lastPress[index] = tick;
+        }
+    }
+
     /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
     @Override
     public boolean isInput(InputAction action, EInputState state) {
@@ -394,6 +450,7 @@ public final class InputManager implements IInputManager {
     @Override
     public void simulateReleaseAll() {
         simulation.releaseAll();
+        Arrays.fill(lastPress, NO_PRESS);
         axisSimulation.releaseAll();
         pendingAxisValues.clear();
         if (keyManager != null)
@@ -415,6 +472,7 @@ public final class InputManager implements IInputManager {
             mouseManager.updateInputs();
         simulation.update();
         updateAxisSimulation();
+        rememberPresses();
     }
 
     // Package-private for the tests (no keyboard nor mouse there)

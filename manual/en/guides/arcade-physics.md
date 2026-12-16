@@ -36,6 +36,14 @@ same way (see [The time of the game](game-time.md)). Read
 the positions afterward: [[api:ArcadeBody#x|x()]] and [[api:ArcadeBody#y|y()]] in units,
 [[api:ArcadeBody#pixelX|pixelX()]] and [[api:ArcadeBody#pixelY|pixelY()]] in whole pixels, those to draw.
 
+A platformer often forgives a late or an early jump. A late one, just after walking off an edge (*coyote time*):
+[[api:ArcadeBody#stepsSinceGround|stepsSinceGround()]] counts the steps since the body last stood on the ground, and
+[[api:ArcadeBody#leftGroundRising|leftGroundRising()]] tells a jump from a fall, so that the grace time only follows a
+fall. An early one, pressed just before landing (*jump buffer*):
+[[api:IInputManager#pressedWithin|pressedWithin(action, ticks)]] tells whether the action was pressed in the last
+ticks, and [[api:IInputManager#consumePressed|consumePressed]] forgets the press it answers for, so that it jumps once.
+The rules and their durations stay in your game.
+
 ## The grid
 
 [[api:ArrayArcadeGrid]] holds a kind for each tile, [[api:EArcadeCell]]: `EMPTY`, `SOLID` or `ONE_WAY`;
