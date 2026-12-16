@@ -60,8 +60,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * to the edges disappears: nothing may disappear farther), B draws the box of each tested draw (green drawn, red
  * culled), G freezes the boxes of the views (move the camera to see what the frozen box would cull), Q and E (by
  * position) turn the camera. The camera is the free camera of the demo; the counters stay on the screen, those of the
- * command stats (renderCpuMs: CPU time of the display of the windows, without the buffer swap). What the keys changed
- * in the engine (mode of the batch, view culling, tools of the culling) is set back as it was at the unload.
+ * command stats (renderCpuMs: CPU time of the display of the windows, without the buffer swap). At the unload, the
+ * mode of the batch and the view culling are set back as they were at the launch, and the tools of the culling the keys
+ * turned on (test zone reduced, boxes, frozen boxes) are turned off.
  * Check: python tools/scenario.py "scene Stress2D" wait-loaded "input key F" "input key F" "input key F" "input key F"
  * "input key B" "?stats drawCallsPerFrame"
  */
@@ -150,6 +151,7 @@ public class Stress2D extends Scene {
 
     @Override
     public void launch(String[] args) {
+        DemoCamera.free(this);
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu (the batch and the culling as they were)",
                         demoHelp.key(GLFW_KEY_F) + " changes the load: rectangles, the seven vector shapes, a mix "
@@ -172,7 +174,6 @@ public class Stress2D extends Scene {
         setClearColor(30, 30, 40, 1f);
         area = context().getWindow().getInfo().getVirtualSizeCopy();
         Camera2D hud = screenCamera2D();
-        DemoCamera.free(this);
         launchCameraPosition = camera2D().getCamPosCopy();
 
         spriteMaterial = new Material("texture2D").setMainTexture(TILESET);

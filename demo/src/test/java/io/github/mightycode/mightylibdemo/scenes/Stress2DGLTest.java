@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylibdemo.scenes.TileMapBatchGLTest.*;
@@ -174,7 +175,37 @@ class Stress2DGLTest {
         int culled = scene.batch2D().lastFrameCulled();
         int drawn = scene.batch2D().lastFrameDraws();
         assertTrue(culled > 400, culled + " draws culled");
-        assertTrue(drawn < scene.objectCount() - culled + 20, drawn + " draws, " + culled + " culled");
+
+        // C turns the culling off: nothing culled, the culled draws written again
+        runner.key(GLFW_KEY_C, 1).frames(3);
+        assertFalse(runner.engine().engine().isViewCulling2D());
+        assertEquals(0, scene.batch2D().lastFrameCulled());
+        int drawnWithoutCulling = scene.batch2D().lastFrameDraws();
+        assertTrue(drawnWithoutCulling - drawn > culled / 2,
+                drawn + " draws with the culling (" + culled + " culled), " + drawnWithoutCulling + " without");
+    }
+
+    // I, B and G turn on the tools of the culling (batch cull); back to the menu, they are off again
+    @Test
+    void leavingTheSceneTurnsOffTheToolsOfTheCulling(SceneRunner runner) {
+        start(runner, 0, 0);
+        JSONObject before = runner.execute("batch cull").getData();
+        assertEquals(0, before.getInt("inset"));
+        assertFalse(before.getBoolean("show"));
+        assertFalse(before.getBoolean("frozen"));
+
+        runner.key(GLFW_KEY_I, 1).frames(2).key(GLFW_KEY_B, 1).frames(2).key(GLFW_KEY_G, 1).frames(2);
+        JSONObject on = runner.execute("batch cull").getData();
+        assertTrue(on.getInt("inset") > 0);
+        assertTrue(on.getBoolean("show"));
+        assertTrue(on.getBoolean("frozen"));
+
+        runner.key(GLFW_KEY_ESCAPE, 1).frames(3);
+        assertFalse(runner.scene() instanceof Stress2D);
+        JSONObject after = runner.execute("batch cull").getData();
+        assertEquals(0, after.getInt("inset"));
+        assertFalse(after.getBoolean("show"));
+        assertFalse(after.getBoolean("frozen"));
     }
 
     // M and C change the mode of the batch and the culling of the engine; back to the menu, both are as before
