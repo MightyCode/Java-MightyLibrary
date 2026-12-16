@@ -184,6 +184,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Rendu 3D et matériaux (`architecture/rendu-materiaux.md`)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
 - `Mesh.updateVbo` réutilise le buffer à taille égale (`glBufferSubData`), sinon réalloue ; les `calculate*()` allouent un `float[]` à chaque appel.
+- *(bug relevé)* **`MultiLightingManager.addPointLight` après un renderer** (relevé le 2026-12-16) : la lumière est ajoutée aux renderers déjà inscrits sous `directionalStructName` au lieu de `pointStructName`, et le compte est mis à jour sous `pointStructName + ".numberPointLights"` alors que `addRenderer` le crée sous `"numberPointLights"` : `updateShaderValue` lève `IllegalArgumentException`. Non déclenché dans la démo (`LightsZone3D`, `ModelsZone3D` ajoutent leurs lumières avant leurs renderers). Cible : le nom de structure des lumières ponctuelles et une seule clé du compte, avec un test qui ajoute une lumière après un renderer.
 
 ## Entrées et manettes (`architecture/entrees.md`)
 **Manettes** (lues par SDL3 : `GamepadManager`, joueurs, modèle et étiquettes, vibrations, capteurs, LED, pavés, virtuelles, commande `gamepad`). Reste :
