@@ -17,10 +17,12 @@ import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
 import io.github.mightycode.mightylib.sounds.ISoundSource;
 import io.github.mightycode.mightylib.sounds.SoundSourceCreationInfo;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.scenes.platformer.CounterComponent;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerLevel;
 import org.joml.Vector2f;
@@ -130,7 +132,9 @@ public class LuaPlatformer2D extends Scene {
                 + demoHelp.key(GLFW_KEY_ESCAPE) + ": resume   " + demoHelp.key(GLFW_KEY_M) + ": back to the menu");
 
         // The sounds of the scripts pause with the game, the music goes on
-        engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true);
+        if (!engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, true))
+            Logger.Warn(DemoPlugin.CATEGORY, "LuaPlatformer2D: no gain node '" + SCRIPT_SOUNDS
+                    + "' (sounds.gaintree), the sounds of the scripts do not pause with the game");
         SoundSourceCreationInfo info = new SoundSourceCreationInfo();
         info.name = "chime";
         info.gainNode = "music";
@@ -272,8 +276,10 @@ public class LuaPlatformer2D extends Scene {
         game.setScale(1);
         game.unfreeze();
         engine().sound().setNodeFollowsGameTime(SCRIPT_SOUNDS, false);
-        if (music != null)
+        if (music != null) {
             music.release();
+            music = null;
+        }
         if (level != null) {
             // Closed first: what a script writes in self.saved at its onRemoved is saved too
             level.close();

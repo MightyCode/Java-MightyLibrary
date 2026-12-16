@@ -158,17 +158,6 @@ function Player:blink(dt)
     end
 end
 
--- The direction of the last strike, y down
-function Player:strikeDirection()
-    local x, y = 0, 0
-    if self.strikeY ~= 0 then
-        y = self.strikeY
-    else
-        x = self.facing
-    end
-    return x, y
-end
-
 function Player:sheathe()
     self.hitbox:deactivate()
     self.striking = false

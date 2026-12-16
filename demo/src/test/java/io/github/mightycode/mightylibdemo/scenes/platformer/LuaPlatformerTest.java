@@ -56,6 +56,8 @@ class LuaPlatformerTest {
     private static final int TRANSITION_STEPS = 120;
     // More than the cooldown of a lever (0.3 s) and the strike of the player (0.25 s)
     private static final int REST_STEPS = 30;
+    // More than the time between two jabs of the dummy (EVERY = 1.5 s in dummy.lua)
+    private static final int JAB_STEPS = 120;
     private static final String LEVER_FILE = "scripts/demo/platformer/lever.lua";
     // The row of the levers and the doors starts at 14, units; the turret shoots at 9
     private static final float EFFECTS_FROM_Y = 12;
@@ -433,7 +435,7 @@ class LuaPlatformerTest {
         float x = engine.supply(() -> entity("dummy").x());
         // At the left of the dummy, in reach of its jab and of the sword
         putPlayerAt(x - 0.6f, floor);
-        waitUntil("the jab of the dummy", () -> hurtbox("player").isInvincible(), 120);
+        waitUntil("the jab of the dummy", () -> hurtbox("player").isInvincible(), JAB_STEPS);
         assertEquals("attack", clip("dummy"), state());
 
         // Pushed back by the jab: put again in reach, facing the dummy
