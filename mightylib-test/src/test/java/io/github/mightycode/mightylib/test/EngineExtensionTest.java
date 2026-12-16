@@ -246,6 +246,17 @@ class EngineExtensionTest {
 
     private static final int STUCK_WAIT_MILLISECONDS = 300;
 
+    // A test that expects the expiry of its wait: it passes, nothing is checked on what the blocked loading holds
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    static class CaughtExpiryClass {
+        @Test
+        void catchesTheExpiry(SceneRunner scenes) {
+            scenes.start(NeverLoadedScene::new);
+            assertThrows(AssertionError.class, () -> scenes.untilLoaded(Duration.ofMillis(STUCK_WAIT_MILLISECONDS)));
+        }
+    }
+
     // The scene extension refuses before any engine (no GL needed)
     @MightySceneTest(config = Config.class)
     @EnabledIf(INNER_RUN)
@@ -357,6 +368,15 @@ class EngineExtensionTest {
                 message);
         assertTrue(message.contains("scene loading: true") && message.contains("\"sceneLoading\":true"), message);
         results.testEvents().assertStatistics(stats -> stats.started(2).failed(1).succeeded(1));
+    }
+
+    // Caught by the test, the expiry fails nothing after it (no leak check on the blocked loading)
+    @Test
+    @Tag("gl")
+    void anExpiryCaughtByTheTestFailsNothing() {
+        EngineExecutionResults results = run(false, CaughtExpiryClass.class);
+        assertEquals(List.of(), failures(results));
+        results.testEvents().assertStatistics(stats -> stats.started(1).succeeded(1));
     }
 
     @Test
