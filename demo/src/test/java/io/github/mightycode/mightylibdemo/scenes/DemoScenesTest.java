@@ -32,16 +32,14 @@ class DemoScenesTest {
     private static final String MODULE = "demo/";
 
     // The scenes that stay next to the scene of their group and kind: relative class name -> why it is not a zone
-    // of that scene (too big, too different). A scene renamed is renamed here too.
+    // of that scene (too big, too different). A scene renamed is renamed here too; a scene alone in its group and
+    // kind has no line (separateLinesAreNeeded).
     private static final Map<String, String> SEPARATE = separateScenes();
 
     private static Map<String, String> separateScenes() {
         Map<String, String> separate = new TreeMap<>();
         separate.put("JavaPlatformer2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
-        separate.put("PhysicsCrates2D", "Replays the scenario of the acceptance test of the physics, then a "
-                + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera whose display at "
-                + "the pixel is switched (scale, rounding, borders): not a world of zones.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
@@ -67,11 +65,6 @@ class DemoScenesTest {
                 + "apart from the scene of the 3D lighting.");
         return separate;
     }
-
-    // The scenes an objective of docs/current.md still has to merge into another, remove or rename: relative class
-    // name -> its objective. They are left out of the rules below (one scene per group and kind, name); each
-    // objective removes its lines, and the big point is over when the table is empty.
-    private static final Map<String, String> PENDING = Map.of();
 
     private static String nameOf(DemoScenes.Entry<?> entry) {
         return DemoScenes.RelativeName(entry.type());
@@ -215,7 +208,7 @@ class DemoScenesTest {
         }
     }
 
-    // A table that names a scene removed, merged or renamed is out of date: it follows the objectives
+    // A table that names a scene removed, merged or renamed is out of date
     @Test
     void tablesNameRegisteredScenes() {
         Set<String> registered = registeredNames();
@@ -224,20 +217,35 @@ class DemoScenesTest {
                     separate.getKey() + " of SEPARATE is not a scene of DemoScenes any more");
             assertFalse(separate.getValue().isEmpty(), separate.getKey());
         }
-        for (String scene : PENDING.keySet()) {
-            assertTrue(registered.contains(scene), scene + " of PENDING is not a scene of DemoScenes any more: "
-                    + "remove its line, its objective (" + PENDING.get(scene) + ") is done for it");
-        }
     }
 
-    // One scene per group of features: two scenes of a group and a kind are merged, unless SEPARATE says why not
-    // (or PENDING which objective does it). The image references are one scene per set of pictures, never merged.
+    // A line of SEPARATE is the reason a scene stays next to another of its group and kind: a scene alone there
+    // (image references left out) needs none
+    @Test
+    void separateLinesAreNeeded() {
+        Set<String> alone = new TreeSet<>();
+        for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
+            String name = nameOf(entry);
+            if (!SEPARATE.containsKey(name))
+                continue;
+            boolean shared = DemoScenes.ALL.stream().anyMatch(other -> other != entry
+                    && other.kind() != EDemoKind.REFERENCE && other.group() == entry.group()
+                    && other.kind() == entry.kind());
+            if (!shared)
+                alone.add(name + " (" + entry.group() + " / " + entry.kind() + ")");
+        }
+        assertTrue(alone.isEmpty(), "Lines of SEPARATE to remove, their scene is alone in its group and kind: "
+                + alone);
+    }
+
+    // One scene per group of features: two scenes of a group and a kind are merged, unless SEPARATE says why not.
+    // The image references are one scene per set of pictures, never merged.
     @Test
     void oneScenePerGroupAndKind() {
         Map<String, List<String>> scenes = new TreeMap<>();
         for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
             String name = nameOf(entry);
-            if (entry.kind() == EDemoKind.REFERENCE || SEPARATE.containsKey(name) || PENDING.containsKey(name))
+            if (entry.kind() == EDemoKind.REFERENCE || SEPARATE.containsKey(name))
                 continue;
             scenes.computeIfAbsent(entry.group() + " / " + entry.kind(), key -> new ArrayList<>()).add(name);
         }
@@ -301,8 +309,6 @@ class DemoScenesTest {
     void sceneNamesEndWithTheirDimension() {
         Set<String> wrong = new TreeSet<>();
         for (String name : registeredNames()) {
-            if (PENDING.containsKey(name))
-                continue;
             boolean sceneSuffix = name.matches(".+Scene[23]D");
             if (!name.matches("[A-Z]\\w*[23]D") || name.startsWith("Test") || sceneSuffix)
                 wrong.add(name);
