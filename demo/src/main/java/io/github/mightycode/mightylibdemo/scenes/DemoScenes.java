@@ -124,10 +124,10 @@ public final class DemoScenes {
                     "The animations read from an export of Aseprite: clips from the tags, origin, points and boxes "
                             + "from the slices, events of the frames. A knight plays them through a state machine "
                             + "(idle, walk, attack), its events listed with their frame."),
-            scene(PhysicsCratesScene.class, PhysicsCratesScene::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The arcade 2D physics, the display at the pixel and the follow camera together, in a window of "
-                            + "480 x 270 pixels. The scenario of the acceptance test replays (crates, platforms, "
-                            + "a press, a fast player), then the scene is a sandbox of edited tiles."),
+            scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
+                    "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270 "
+                            + "pixels, its scale, rounding and borders switched. The scenario of the acceptance test "
+                            + "replays, then the scene is a sandbox of edited tiles."),
             scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
                     "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
                             + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
@@ -205,10 +205,6 @@ public final class DemoScenes {
                             + "the graph reduced to its intersections.")
                     .zone("paths", "Shortest path: Dijkstra or A* between a start and an end, around the walls")
                     .zone("reduced", "Reduced graph: the intersections of the corridors and the links between them"),
-            scene(PixelPerfect2D.class, PixelPerfect2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "Pixel-perfect display: a window of 480 x 270 virtual pixels scaled by a whole factor with "
-                            + "borders, a world in tiles of 16 pixels, a slime and a camera that move below the "
-                            + "pixel, the camera rounded to the pixel, the cursor in units."),
             scene(Reference3D.class, Reference3D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
                     "Reference scene of the image tests, do not change it without generating its references again: "
                             + "lit cubes, a Phong material and a texture, still."),

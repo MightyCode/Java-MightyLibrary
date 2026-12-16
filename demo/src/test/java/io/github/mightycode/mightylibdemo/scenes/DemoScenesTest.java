@@ -39,9 +39,9 @@ class DemoScenesTest {
         Map<String, String> separate = new TreeMap<>();
         separate.put("EntitiesScene2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
-        separate.put("PhysicsCratesScene", "Replays the scenario of the acceptance test of the physics, then a "
-                + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera: not a world of "
-                + "zones.");
+        separate.put("PhysicsCrates2D", "Replays the scenario of the acceptance test of the physics, then a "
+                + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera whose display at "
+                + "the pixel is switched (scale, rounding, borders): not a world of zones.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
@@ -87,8 +87,6 @@ class DemoScenesTest {
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, PHYSICS_AND_JAVA_GAME,
-                // PhysicsCrates2D
-                "PhysicsCratesScene", "PixelPerfect2D",
                 // The game of Java
                 "EntitiesScene2D", "TiledMapScene2D");
         pending(pending, LUA_GAME,

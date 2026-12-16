@@ -11,7 +11,7 @@ Ce que le moteur ne fait pas, ou fait mal, **sans date** : limites connues, suit
 - Horloge par entité ou par composant (dilatation d'un seul acteur, comme Unreal) ; contournement aujourd'hui : un monde à horloge fille.
 - Hauteur du son suivant l'échelle du temps (ralenti grave) ; sons `playOnce` sous un nœud qui suit le temps du jeu : pas mis en pause aujourd'hui.
 - Caméras en `FixedDeltaTime` (`FollowCamera2DComponent`, `ShakeCamera2DComponent`) : appelées à chaque tick, elles avancent en pause et en gel (une secousse continue pendant le menu pause) ; à brancher sur une horloge (celle du monde suivi).
-- Une touche pressée pendant un tick sans pas de physique (ralenti) est perdue par un jeu qui lit ses commandes à chaque pas (`PhysicsCratesScene`) : à garder jusqu'au pas suivant si un jeu le demande.
+- Une touche pressée pendant un tick sans pas de physique (ralenti) est perdue par un jeu qui lit ses commandes à chaque pas (`PhysicsCrates2D`) : à garder jusqu'au pas suivant si un jeu le demande.
 
 ## Kit de test (`architecture/kit-de-test.md`)
 - **Tests sur le chemin de modules** : le kit est classpath seulement (ses ponts partagent des packages du moteur) ; un jeu en module teste sur le classpath (`useModulePath=false`, déjà dans `mightylib-base-parent`). Le passage au chemin de modules demanderait des ponts publics `INTERNAL` dans la bibliothèque, ou `--patch-module`.
@@ -223,7 +223,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Démo (`architecture/demo.md`)
 - **Groupe ou catégorie de scène dans le registre du moteur** (si un jeu le demande) : groupe, sorte et zones sont déclarés dans `DemoScenes`, `registry.scenes().register` ne les connaît pas ; le menu d'un jeu tiers qui veut ranger ses scènes porte sa propre table.
 - **Aide et zones dans la bibliothèque** (si un jeu le demande) : `DemoHelp` (panneau F1) et `DemoZones` (zones, commande `zone`, cadrage) vivent dans la démo ; le cadrage d'un rectangle par une `Camera2D` (`DemoZoneList.Frame`) est la partie qu'un jeu reprendrait.
-- **Aide d'une scène à seconde fenêtre** : `EntitiesScene2D`, `PhysicsCratesScene` et `PixelPerfect2D` jouent dans une fenêtre 480 × 270 ; leur panneau `DemoHelp` est dans la fenêtre principale, et F1 n'agit que quand elle a le focus. À revoir à leur fusion (`current.md`, « Physique et jeu Java »).
+- **Aide d'une scène à seconde fenêtre** : `EntitiesScene2D` et `PhysicsCrates2D` jouent dans une fenêtre 480 × 270 ; leur panneau `DemoHelp` est dans la fenêtre principale, et F1 n'agit que quand elle a le focus : un panneau dans la fenêtre du jeu si cela gêne.
 - **Aide en double** : les scènes pas encore fusionnées qui affichaient déjà leurs touches gardent ce texte à côté du panneau `DemoHelp` ; chaque texte est retiré à la fusion de sa scène (objectifs de `current.md`).
 - **Libellés des touches dans l'aide** : la convention est l'étiquette de la disposition du clavier (`DemoHelp.key`, `decisions.md`) ; les scènes pas encore fusionnées nomment encore leurs touches par la position QWERTY du code GLFW (`LuaPlatformer2D` « A D », `EntitiesScene2D` « WASD »), ou « Z Q S D » écrit en dur dans leur texte : chacune y passe à sa fusion (objectifs de `current.md`).
 - *(bug relevé)* **`TileMapBatchGLTest` écrit sur la sortie standard** (relevé le 2026-12-15) : `System.out.println` du nombre de pixels de la carte par vue, au lieu du `Logger` (règle de `CLAUDE.md`, journal) ; `DemoNoDirectOutputTest` ne regarde que les sources de la démo, pas ses tests.

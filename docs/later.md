@@ -93,7 +93,7 @@ Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module 
 - Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
 - Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher par une scène de démo de corps rigides refaite avec chacun.
 - Coexistence avec l'arcade (joueur arcade poussant des caisses simulées) : à prototyper.
-- Au début du point : prototype de `PhysicsCratesScene` avec Box2D v3 pour comparer.
+- Au début du point : prototype de `PhysicsCrates2D` avec Box2D v3 pour comparer.
 - **Unités** : mètres des corps rigides (Box2D : objets mobiles de 0,1 à 10 m), propres à chaque monde comme le PPU de l'arcade (`ArcadeWorld2D.setPixelsPerUnit`) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet).
 - Interface `IPhysicsWorld2D` et injection d'un autre monde : à concevoir avec cette seconde implémentation (l'arcade est la première : `physics/arcade`).
 - **Compatibilité 3D** : interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.
