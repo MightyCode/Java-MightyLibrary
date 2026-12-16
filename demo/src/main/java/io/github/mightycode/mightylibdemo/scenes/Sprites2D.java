@@ -18,7 +18,8 @@ import io.github.mightycode.mightylibdemo.scenes.sprites.TilesZone;
 /**
  * The first things a 2D game draws, zones of one world (DemoZones), a class each in scenes/sprites: a tile map and a
  * texture atlas packed at the init (the one P of Resources2D preloads), animated sprites, a knight of an export of
- * Aseprite on its round, texts (padding, wrapping, sizes) and the debug renderers. Everything goes through the 2D batch. ESCAPE goes back to the menu.
+ * Aseprite on its round, texts (padding, wrapping, sizes) and the debug renderers. Everything goes through the 2D
+ * batch. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Sprites2D" wait-loaded "zone tiles" "input key T" "?gl summary"
  */
 public class Sprites2D extends Scene {
