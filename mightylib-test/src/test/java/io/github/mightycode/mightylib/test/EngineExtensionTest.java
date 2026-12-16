@@ -3,6 +3,8 @@ package io.github.mightycode.mightylib.test;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.TemplateSceneLoading;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
@@ -24,6 +26,7 @@ import org.junit.platform.testkit.engine.EngineExecutionResults;
 import org.junit.platform.testkit.engine.EngineTestKit;
 
 import java.nio.file.Paths;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -207,6 +210,53 @@ class EngineExtensionTest {
         }
     }
 
+    // A scene whose loading never ends: its loading scene waits for an element never loaded
+    public static final class NeverLoadedScene extends Scene {
+        @Override
+        protected TemplateSceneLoading createLoadingScene(String[] args) {
+            TemplateSceneLoading loading = new TemplateSceneLoading() { };
+            loading.addElementToLoad(() -> false);
+            return loading;
+        }
+    }
+
+    private static volatile TestEngine stuckEngine;
+
+    // A test whose wait of the loading expires, then a test of the same class: it runs on a new engine, without
+    // waiting for the loading of the first
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class StuckLoadingClass {
+        @Test
+        @Order(1)
+        void waitsForALoadingThatNeverEnds(SceneRunner scenes) {
+            stuckEngine = scenes.engine();
+            scenes.start(NeverLoadedScene::new).untilLoaded(Duration.ofMillis(STUCK_WAIT_MILLISECONDS));
+        }
+
+        @Test
+        @Order(2)
+        void runsOnANewEngine(SceneRunner scenes) {
+            assertNotSame(stuckEngine, scenes.engine());
+            assertTrue(stuckEngine.isClosed(), "the engine of the expired wait is closed");
+            scenes.toEmptyScene();
+        }
+    }
+
+    private static final int STUCK_WAIT_MILLISECONDS = 300;
+
+    // A test that expects the expiry of its wait: it passes, nothing is checked on what the blocked loading holds
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    static class CaughtExpiryClass {
+        @Test
+        void catchesTheExpiry(SceneRunner scenes) {
+            scenes.start(NeverLoadedScene::new);
+            assertThrows(AssertionError.class, () -> scenes.untilLoaded(Duration.ofMillis(STUCK_WAIT_MILLISECONDS)));
+        }
+    }
+
     // The scene extension refuses before any engine (no GL needed)
     @MightySceneTest(config = Config.class)
     @EnabledIf(INNER_RUN)
@@ -304,6 +354,29 @@ class EngineExtensionTest {
         assertEquals(1, failures.size(), failures.toString());
         assertEquals("failed on purpose before its release", failures.get(0).getMessage());
         results.testEvents().assertStatistics(stats -> stats.started(2).failed(1).succeeded(1));
+    }
+
+    // An expired wait says what the loading waits for, and does not make the next tests wait for it
+    @Test
+    @Tag("gl")
+    void aWaitOfTheLoadingThatExpiresClosesTheEngine() {
+        EngineExecutionResults results = run(false, StuckLoadingClass.class);
+        List<Throwable> failures = failures(results);
+        assertEquals(1, failures.size(), failures.toString());
+        String message = failures.get(0).getMessage();
+        assertTrue(message.startsWith("Scene NeverLoadedScene not loaded after " + STUCK_WAIT_MILLISECONDS + " ms"),
+                message);
+        assertTrue(message.contains("scene loading: true") && message.contains("\"sceneLoading\":true"), message);
+        results.testEvents().assertStatistics(stats -> stats.started(2).failed(1).succeeded(1));
+    }
+
+    // Caught by the test, the expiry fails nothing after it (no leak check on the blocked loading)
+    @Test
+    @Tag("gl")
+    void anExpiryCaughtByTheTestFailsNothing() {
+        EngineExecutionResults results = run(false, CaughtExpiryClass.class);
+        assertEquals(List.of(), failures(results));
+        results.testEvents().assertStatistics(stats -> stats.started(1).succeeded(1));
     }
 
     @Test

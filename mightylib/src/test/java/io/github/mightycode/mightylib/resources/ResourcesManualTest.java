@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources;
 
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.Workers;
 import org.junit.jupiter.api.Test;
 
@@ -129,5 +130,23 @@ class ResourcesManualTest extends ResourcesTestBase {
                 java.util.Collections.singletonList(new FakeLoader()));
         assertThrows(IllegalStateException.class, () -> data.attachTo(other));
         assertSame(resources, data.resources());
+    }
+
+    // A frame whose deadline passed before the loading (its display took the whole frame, a slow driver): the main
+    // context steps still run, one per frame, the loading never stops
+    @Test
+    void aMainContextStepRunsEvenAfterTheDeadline() {
+        start();
+        FakeData late = new FakeData(MAIN_CONTEXT, "late").expectMainThread(Thread.currentThread());
+        all.add(late);
+
+        resources.addResourceAndSetUp(FakeData.class, late);
+        for (int frame = 0; frame < 100 && !resources.finishedCurrentLoading(); ++frame) {
+            resources.processUntil(0);
+            MainThreadTestAccess.processAll();
+        }
+
+        assertTrue(late.isLoaded());
+        assertTrue(resources.finishedCurrentLoading());
     }
 }

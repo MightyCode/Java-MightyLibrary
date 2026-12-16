@@ -110,6 +110,9 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         if (kept.unavailable != null)
             throw unavailable(kept.unavailable, null);
 
+        // Its loading never ended: closed without its checks, they would fail on what the blocked loading holds
+        if (kept.engine != null && !kept.engine.isClosed() && kept.engine.hasLoadingExpired())
+            kept.closeEngine(false);
         boolean same = kept.engine != null && !kept.engine.isClosed() && kept.sameSettings(settings);
         if (!same) {
             kept.closeEngine(true);
@@ -179,11 +182,15 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
 
         SceneRunner runner = kept.engine.scenes();
         boolean testFailed = context.getExecutionException().isPresent();
+        // A wait of the test expired, even one the test caught: no return to the empty scene (a second wait) nor
+        // checks of what the blocked loading holds, the next test starts a new engine
+        boolean expired = kept.engine.hasLoadingExpired();
         AssertionError leak = null;
         try {
-            runner.toEmptyScene();
+            if (!expired)
+                runner.toEmptyScene();
             Map<String, Integer> before = context.getStore(NAMESPACE).remove(Map.class, Map.class);
-            if (before != null && !testFailed)
+            if (before != null && !testFailed && !expired)
                 runner.assertNoLeak(before);
         } catch (AssertionError e) {
             leak = e;
@@ -197,11 +204,12 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         }
 
         // After the return to the empty scene: the unload of the scene of the test is part of it
-        AssertionError problems = kept.engine.endTest(testFailed);
+        // An expired wait: the announces of the test may be unmet because of the blocked loading
+        AssertionError problems = kept.engine.endTest(testFailed || expired);
         // A test that threw (not an assertion) may leave a half-loaded scene whose objects are freed later, in the
         // next test: the next test starts a new engine
         Throwable thrown = context.getExecutionException().orElse(null);
-        if (thrown != null && !(thrown instanceof AssertionError))
+        if ((thrown != null && !(thrown instanceof AssertionError)) || expired)
             kept.closeEngine(false);
         AssertionError failure = Combined(leak, problems);
         if (failure != null)

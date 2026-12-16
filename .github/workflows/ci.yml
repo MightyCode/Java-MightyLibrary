@@ -8,6 +8,9 @@ jobs:
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
+    # A run takes about 15 minutes: a test engine that never ends its loading fails every next test after its wait,
+    # without limit for hours
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -15,6 +18,12 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+          # A cache of its own: with the key of the poms alone, the job manual saved it first, without the plugins of
+          # the tests nor of the coverage, downloaded again at each run (failed on an HTTP 429 of Maven Central). This
+          # file is in the key: the goals and profiles of the Maven command are here
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/ci.yml
       # The tests tagged gl open a hidden window: a virtual screen (Xvfb) and the OpenGL of Mesa (llvmpipe, 3.3 core
       # and more). mightylib.test.requireGL: a test with GL fails without GL instead of being skipped
       - name: Virtual screen and Mesa
@@ -89,6 +98,10 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+          # Its own cache, apart from the one of the tests (see the job test)
+          cache-dependency-path: |
+            **/pom.xml
+            tools/manual.py
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
