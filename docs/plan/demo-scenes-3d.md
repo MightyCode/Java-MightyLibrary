@@ -98,3 +98,17 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-3d`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan » : `Scene3D` (quatre zones, V, F7, sac à dos), F1 dans les trois scènes 3D.
+
+## Bilan
+**Fait** (un commit par étape) : mode 3D de `DemoZones` (`of3D`, `place(nom, œil, cible)`, titre de la zone courante en haut de l'écran, `eye`/`target` dans la commande, mode `world3d`) ; `Scene3D` découpée en `CubesZone3D`, `LightsZone3D`, `ModelsZone3D`, `TerrainZone3D` (`scenes/scene3d/`) avec les zones `cubes`, `lights`, `models`, `terrain` ; `Scene3DBis` et `ColorSpaceSplit3D` supprimées, `PENDING` vide ; V (`ActionId.SPLIT_VIEW`) scinde la vue ; aide F1 dans les trois scènes 3D ; docs.
+
+**Écarts au plan et raisons** :
+- Heightmap abaissé de 250 unités (y = -1170 au lieu de -920) : ses sommets (un tous les 20 unités, jusqu'à y = 105 autour de l'origine) traversaient cubes, caisses et modèles ; chaque zone en était masquée (constaté sur captures). Aucune autre position ne change. Son « height mapper » ne retire plus la valeur du déplacement (elle valait 0 au seul moment où il est appelé, au `load`).
+- Amas de `lights` posés autour de `LightsZone3D.ORIGIN` = (-60, 4, 0) (+4 en y pour rester au-dessus du sol des autres zones).
+- `DemoHelp.camera3DKeys()` ajoutée : la ligne de la caméra libre 3D, commune aux trois scènes (au lieu de la recopier).
+- Le cube texturé commun est `TexturedCube3D.Material(shader, caméra)` (package-private) : utilisé par le cube texturé de `cubes` et par les trois amas de `lights` (les caisses à plusieurs lumières partagent désormais aussi un matériau, leurs lumières restant des valeurs de chaque caisse).
+- Points de vue choisis sur captures réduites : `cubes` vu depuis z < 0 (le stall boucherait la vue), `models` depuis x < 0 (l'œil était dans la sphère de rayon 10).
+
+**Vérifié** : `DemoZonesTest` (18 tests dont 4 sur les zones 3D), `DemoScenesTest`, `SceneChoicesTest`, `DemoHelpTest`, `SmokeCasesTest` ; suite complète `mvn -o -q test` ; `scenario.py` : `zone`, `zone <nom>` sur les quatre zones (captures), V et F7 (`colorspace` : mode de la vue rendu après le dessin scindé, F7 bascule la vue), F1 dans `Game3D2D`, `TerrainGeneration3D`, `Scene3D` (panneau en AZERTY : « Z Q S D »), `leakcheck` de `Scene3D`, `Game3D2D`, `TerrainGeneration3D` sans fuite, 0 erreur ; `manual.py build`.
+
+**À vérifier à la main** : `Scene3D` : Page Down et Page Up sur les quatre zones (titre en haut, caméra placée), V puis F7 (couture au milieu, gauche plus claire en linéaire), le sac à dos avec le paquet de démonstration (zone `models`), la souris et TAB après un saut de zone ; F1 dans `Scene3D`, `Game3D2D`, `TerrainGeneration3D`.
