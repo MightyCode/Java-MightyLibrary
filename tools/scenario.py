@@ -33,12 +33,14 @@ The game is killed after --max-duration seconds whatever it is doing.
 Exit code: 0 if every step succeeded, the engine received no error and the game exited without error, 1 otherwise.
 
 --project FOLDER launches the Maven project of FOLDER (a game on the jar of the engine, installed by tools/install.py)
-instead of the demo: built offline in its folder (compile and its runtime classpath in FOLDER/target/classpath.txt),
-started by the class of the property mightylib.mainClass of its pom (the module of its module-info.java with
---modulepath), FOLDER as working directory. The steps, the summary and the problems are the same.
+instead of the demo: built offline in its folder (compile and its runtime classpath in FOLDER/target/classpath.txt,
+computed again when its pom or the installed engine changes), started by the class of the property
+mightylib.mainClass of its pom (the module of its module-info.java with --modulepath), FOLDER as working directory.
+The steps, the summary and the problems are the same.
 
 Machine specific paths can be changed with the environment variables MIGHTY_JAVA (java used to run the game),
-MIGHTY_MVN (maven executable) and MIGHTY_MAVEN_JDK (JAVA_HOME used by maven).
+MIGHTY_MVN (maven executable), MIGHTY_MAVEN_JDK (JAVA_HOME used by maven) and MIGHTY_MAVEN_REPO (local Maven
+repository, default ~/.m2/repository).
 """
 import argparse
 import dataclasses
@@ -70,6 +72,10 @@ MVN = os.environ.get("MIGHTY_MVN", _DEFAULT_MVN)
 MAVEN_JDK = os.environ.get("MIGHTY_MAVEN_JDK", _DEFAULT_MAVEN_JDK)
 MAIN_CLASS = "io.github.mightycode.mightylibdemo.main.Main"
 MAIN_MODULE = "io.github.mightycode.mightylibdemo"
+# The engine installed by tools/install.py: its group in the local Maven repository (MIGHTY_MAVEN_REPO when it is
+# not the default one, as -Dmaven.repo.local or the localRepository of settings.xml)
+MAVEN_REPO = os.environ.get("MIGHTY_MAVEN_REPO", os.path.expanduser("~/.m2/repository"))
+INSTALLED_ENGINE = os.path.join(MAVEN_REPO, "io", "github", "mightycode")
 # The property of the pom of a game that names its main class (game-parent: mvn exec:java and the complete jar)
 MAIN_CLASS_PROPERTY = "mightylib.mainClass"
 # The launched game writes there the port of its debug server (the first free one from 7777):
@@ -95,6 +101,9 @@ class Game:
     poms: tuple  # the classpath is computed again when one of them is newer
     build_goals: tuple  # compile and write the classpath (into -Dmdep.outputFile)
     compile_goals: tuple  # compile only
+    # The folder of the engine installed in the local Maven repository (None: the demo, built in the reactor): the
+    # classpath is computed again when one of its files is newer (an install changes the dependencies of the game)
+    installed_engine: str = None
 
 
 def demo_game():
@@ -160,7 +169,7 @@ def project_game(folder):
     main_module = module_name(_read(module_info)) if os.path.isfile(module_info) else None
     return Game(folder, main_class, main_module, os.path.join(folder, "target", "classes"),
                 os.path.join(folder, "target", "classpath.txt"), (pom,),
-                ("compile", "dependency:build-classpath"), ("compile",))
+                ("compile", "dependency:build-classpath"), ("compile",), INSTALLED_ENGINE)
 
 
 def game_classpath(game, classpath_text):
@@ -199,10 +208,31 @@ def run_maven(folder, *goals):
         sys.exit(1)
 
 
+def _newest_file(folder):
+    """The last modification time of the newest file under folder, 0 when it has none (or does not exist)."""
+    newest = 0
+    for directory, _, files in os.walk(folder):
+        for name in files:
+            newest = max(newest, os.path.getmtime(os.path.join(directory, name)))
+    return newest
+
+
+def classpath_outdated(game):
+    """Whether the runtime classpath of game must be computed again: missing or empty, older than one of its poms, or
+    older than a file of the installed engine (every file: an install keeps the date of the poms it copies, but
+    writes its maven-metadata-local.xml again)."""
+    classpath_file = game.classpath_file
+    if not os.path.exists(classpath_file) or os.path.getsize(classpath_file) == 0:
+        return True
+    newest = max(map(os.path.getmtime, game.poms))
+    if game.installed_engine:
+        newest = max(newest, _newest_file(game.installed_engine))
+    return os.path.getmtime(classpath_file) < newest
+
+
 def prepare(game, compile_sources):
     classpath_file = game.classpath_file
-    if (not os.path.exists(classpath_file) or os.path.getsize(classpath_file) == 0
-            or os.path.getmtime(classpath_file) < max(map(os.path.getmtime, game.poms))):
+    if classpath_outdated(game):
         # Written to a temporary file, kept only when the whole build succeeded: a failed build would otherwise leave
         # the classpath of another module (empty for the poms), reused by the next scenarios
         temporary = classpath_file + ".tmp"

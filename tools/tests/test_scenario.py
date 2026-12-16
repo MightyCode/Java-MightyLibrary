@@ -172,6 +172,60 @@ class ProjectGameTest(unittest.TestCase):
         self.assertEqual("com.example.coins", game.main_module)
 
 
+class ClasspathOutdatedTest(unittest.TestCase):
+    """When scenario.py computes the classpath of a game again (scenario.classpath_outdated)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="scenario-test-")
+        self.addCleanup(shutil.rmtree, self.tmp)
+        folder = os.path.join(self.tmp, "game")
+        self.pom = os.path.join(folder, "pom.xml")
+        write(self.pom, POM)
+        self.engine = os.path.join(self.tmp, "repository", "io", "github", "mightycode")
+        self.game = scenario.dataclasses.replace(scenario.project_game(folder), installed_engine=self.engine)
+        self.metadata = os.path.join(self.engine, "mightylib-game-parent", "maven-metadata-local.xml")
+        write(self.metadata, "<metadata/>")
+        write(self.game.classpath_file, "a.jar")
+        self.at(self.pom, 100)
+        self.at(self.metadata, 100)
+        self.at(self.game.classpath_file, 200)
+
+    @staticmethod
+    def at(path, mtime):
+        os.utime(path, (mtime, mtime))
+
+    def test_up_to_date(self):
+        self.assertFalse(scenario.classpath_outdated(self.game))
+
+    def test_missing_or_empty(self):
+        write(self.game.classpath_file, "")
+        self.assertTrue(scenario.classpath_outdated(self.game))
+        os.remove(self.game.classpath_file)
+        self.assertTrue(scenario.classpath_outdated(self.game))
+
+    def test_pom_of_the_game_changed(self):
+        self.at(self.pom, 300)
+        self.assertTrue(scenario.classpath_outdated(self.game))
+
+    def test_engine_installed_again(self):
+        # An install keeps the date of the poms it copies (older than the classpath), but writes its metadata again:
+        # the parent pom may have new dependencies (LuaJava)
+        copied_pom = os.path.join(self.engine, "mightylib-game-parent", "1.1", "mightylib-game-parent-1.1.pom")
+        write(copied_pom, POM)
+        self.at(copied_pom, 50)
+        self.assertFalse(scenario.classpath_outdated(self.game))
+        self.at(self.metadata, 300)
+        self.assertTrue(scenario.classpath_outdated(self.game))
+
+    def test_engine_not_installed(self):
+        shutil.rmtree(self.engine)
+        self.assertFalse(scenario.classpath_outdated(self.game))
+
+    def test_demo_ignores_the_installed_engine(self):
+        self.assertIsNone(scenario.demo_game().installed_engine)
+        self.assertEqual(scenario.INSTALLED_ENGINE, scenario.project_game(os.path.dirname(self.pom)).installed_engine)
+
+
 if __name__ == "__main__":
     unittest.main()
 
