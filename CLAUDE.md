@@ -16,7 +16,7 @@ Moteur de jeu 2D/3D en Java 11 (LWJGL 3.4.3 : OpenGL 3.3 core, GLFW, SDL3 pour l
 
 ## Priorités
 - **La 2D est prioritaire** (rendu 2D, tilemaps, texte, GUI, Camera2D, animations, physique 2D).
-- **La 3D est secondaire** : ne pas l'étendre ni la refactorer sans demande, mais ne pas la casser (`Mesh`/`Renderer`/`Shader` sont communs ; `Scene3D`, `Scene3DBis`, `Game3D2D`, `TerrainGeneration3D` restent fonctionnelles).
+- **La 3D est secondaire** : ne pas l'étendre ni la refactorer sans demande, mais ne pas la casser (`Mesh`/`Renderer`/`Shader` sont communs ; `Scene3D`, `Game3D2D`, `TerrainGeneration3D` restent fonctionnelles).
 
 ## Build et vérification
 - Sources en `<module>/src/main/java`, tests JUnit 5 en `<module>/src/test/java` (mêmes packages) ; `mightylib/src/main/java16` et `src/test/java16` en Java 16 (jar multi-release), le reste en Java 11 ; fichiers des tests de la bibliothèque dans `mightylib/src/test/resources` (`TestFiles`). Commandes depuis la racine. **Compiler après chaque modification** :
