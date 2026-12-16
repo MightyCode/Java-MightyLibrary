@@ -176,9 +176,8 @@ public final class DemoHelp implements IUpdatable {
      * moving, up and down, faster.
      */
     public String camera3DKeys() {
-        return key(GLFW_KEY_W) + " " + key(GLFW_KEY_A) + " " + key(GLFW_KEY_S) + " " + key(GLFW_KEY_D)
-                + " and the mouse move the camera, " + key(GLFW_KEY_SPACE) + " and " + key(GLFW_KEY_LEFT_CONTROL)
-                + " up and down, " + key(GLFW_KEY_LEFT_SHIFT) + " faster";
+        return DemoHelpText.Camera3DLine(key(GLFW_KEY_W), key(GLFW_KEY_A), key(GLFW_KEY_S), key(GLFW_KEY_D),
+                key(GLFW_KEY_SPACE), key(GLFW_KEY_LEFT_CONTROL), key(GLFW_KEY_LEFT_SHIFT));
     }
 
     // The keys of the free camera named by their labels in the layout of the keyboard of the scene

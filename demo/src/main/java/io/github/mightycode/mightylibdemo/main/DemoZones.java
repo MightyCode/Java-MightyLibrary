@@ -288,26 +288,15 @@ public final class DemoZones implements IUpdatable {
         return mode.word;
     }
 
-    // A rectangle (x, y, width, height), or a point of view in a 3D world (eye, target: arrays of three numbers)
     private JSONObject describe(DemoZoneList.Zone zone) {
-        JSONObject data = new JSONObject().put("name", zone.name()).put("title", zone.title())
-                .put("line", zone.line());
-        if (mode == EMode.WORLD_3D)
-            data.put("eye", ArrayOf(zone.eye())).put("target", ArrayOf(zone.target()));
-        else
-            data.put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height());
-        return data.put("mode", mode());
+        return DemoZoneList.Describe(zone, mode == EMode.WORLD_3D, mode());
     }
 
-    private static JSONArray ArrayOf(Vector3fc vector) {
-        return new JSONArray().put(vector.x()).put(vector.y()).put(vector.z());
-    }
-
-    /** demo:zone: the zones of the scene, or the camera framed on one, or one highlighted. */
+    /** demo:zone: the zones of the scene, or the camera framed on one or put at it, or one highlighted. */
     private class ZoneCommand extends BaseCommand {
         ZoneCommand() {
             super(Identifier.of(DemoPlugin.NAMESPACE, "zone"), ECommandLevel.USER,
-                    "List the zones of the scene, or go to one (camera framed on it, or zone highlighted)");
+                    "List the zones of the scene, or go to one (camera framed on it or put at it, or zone highlighted)");
         }
 
         @Override
@@ -328,7 +317,7 @@ public final class DemoZones implements IUpdatable {
                                 .put("mode", mode()));
                     })
                     .then(argument("name", choice(list.names().toArray(new String[0])), "The zone to go to")
-                            .executes("Frame the camera on a zone, or highlight it", context -> {
+                            .executes("Frame the camera on a zone or put it at the zone, or highlight it", context -> {
                                 String name = context.get("name");
                                 int index = list.indexOf(name);
                                 if (!list.missing().isEmpty())

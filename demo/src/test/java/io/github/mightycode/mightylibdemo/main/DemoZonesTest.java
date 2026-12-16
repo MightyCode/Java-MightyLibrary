@@ -7,6 +7,7 @@ import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Materials2D;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,7 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone,
-// frame around a zone on the screen and zones that leave the window refused, points of view of a 3D world.
+// frame around a zone on the screen and zones that leave the window refused, points of view of a 3D world, data of a
+// zone in the command.
 // The zones are those Materials2D declares in DemoScenes, the first scene made of zones.
 class DemoZonesTest {
     private static final float EPSILON = 1e-3f;
@@ -296,5 +298,27 @@ class DemoZonesTest {
         assertEquals(0, zones.next(last));
         assertEquals(last, zones.previous(0));
         assertEquals(new Vector3f(2, 0, 0), new Vector3f(zones.get(zones.next(1)).eye()));
+    }
+
+    @Test
+    void theDataOfAZoneInTheCommandIsItsPointOfViewOrItsRectangle() {
+        DemoZoneList.Zone view = declared().place("grid", new Vector3f(1, 2, 3), new Vector3f(4, 5, 6));
+        JSONObject data = DemoZoneList.Describe(view, true, "world3d");
+        assertEquals("grid", data.getString("name"));
+        assertEquals(view.title(), data.getString("title"));
+        assertEquals(view.line(), data.getString("line"));
+        assertEquals("world3d", data.getString("mode"));
+        assertEquals("[1,2,3]", data.getJSONArray("eye").toString());
+        assertEquals("[4,5,6]", data.getJSONArray("target").toString());
+        assertFalse(data.has("x"));
+
+        DemoZoneList.Zone rectangle = declared().place("grid", 10, 20, 30, 40);
+        JSONObject world = DemoZoneList.Describe(rectangle, false, "world");
+        assertEquals("world", world.getString("mode"));
+        assertEquals(10, world.getFloat("x"), EPSILON);
+        assertEquals(20, world.getFloat("y"), EPSILON);
+        assertEquals(30, world.getFloat("width"), EPSILON);
+        assertEquals(40, world.getFloat("height"), EPSILON);
+        assertFalse(world.has("eye"));
     }
 }

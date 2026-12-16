@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -163,9 +165,27 @@ public final class DemoZoneList {
         return zone;
     }
 
-    /** Whether the zones are points of view in a 3D world; false before the first zone is placed. */
-    public boolean pointsOfView() {
+    // Whether the zones are points of view in a 3D world; false before the first zone is placed
+    boolean pointsOfView() {
         return places == EPlace.POINT_OF_VIEW;
+    }
+
+    /**
+     * The data of a zone in the command zone: its name, title, line and mode, then its point of view (eye, target:
+     * arrays of three numbers) or its rectangle (x, y, width, height).
+     */
+    public static JSONObject Describe(Zone zone, boolean pointOfView, String mode) {
+        JSONObject data = new JSONObject().put("name", zone.name()).put("title", zone.title())
+                .put("line", zone.line());
+        if (pointOfView)
+            data.put("eye", ArrayOf(zone.eye())).put("target", ArrayOf(zone.target()));
+        else
+            data.put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height());
+        return data.put("mode", mode);
+    }
+
+    private static JSONArray ArrayOf(Vector3fc vector) {
+        return new JSONArray().put(vector.x()).put(vector.y()).put(vector.z());
     }
 
     /** The declared zones the scene never placed: none once its launch is over. */

@@ -64,6 +64,16 @@ public final class DemoHelpText {
     }
 
     /**
+     * The line of the free 3D camera of the demo (AxisId.freeCamera3DInputs): the labels of its keys in the layout of
+     * the keyboard (forward, left, back, right: "Z Q S D" on an AZERTY keyboard; up, down; faster).
+     */
+    public static String Camera3DLine(String forward, String left, String back, String right, String up, String down,
+                                      String faster) {
+        return forward + " " + left + " " + back + " " + right + " and the mouse move the camera, " + up + " and "
+                + down + " up and down, " + faster + " faster";
+    }
+
+    /**
      * The name a line of the keys gives a key (GLFW_KEY_..., a position) whose label in the layout of the keyboard is
      * this one: the label, but a key of the row of the digits is named by its digit, printed on it in every layout,
      * where an AZERTY label would be the sign typed without Shift ("&amp;" for GLFW_KEY_1).
