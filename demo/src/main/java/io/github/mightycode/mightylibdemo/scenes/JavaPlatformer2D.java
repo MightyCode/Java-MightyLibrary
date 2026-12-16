@@ -33,6 +33,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
@@ -66,7 +67,8 @@ public class JavaPlatformer2D extends Scene {
                         demoHelp.key(GLFW_KEY_E) + " pulls a lever or picks up and drops a box",
                         "A box on the plate opens the gate; the exits at the right and the left lead to the "
                                 + "next room and back (A, B, C)",
-                        demoHelp.key(GLFW_KEY_R) + " makes the room new again",
+                        demoHelp.key(GLFW_KEY_R) + " makes the room new again, " + demoHelp.key(GLFW_KEY_T)
+                                + " reads its map again (edited in Tiled): the room as it was, on the new map",
                         demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera")
                 .commands("window \"Java platformer\"",
                         "camera follow",
@@ -75,7 +77,8 @@ public class JavaPlatformer2D extends Scene {
                         "entities state",
                         "entities signal",
                         "entities draw",
-                        "map info entitiesRoomC");
+                        "map info entitiesRoomC",
+                        "reload TileMap entitiesRoomC");
 
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();
@@ -175,6 +178,9 @@ public class JavaPlatformer2D extends Scene {
             }
             if (keyboard.keyPressed(GLFW_KEY_R))
                 level.resetRoom();
+            // The level makes the room again at the tick after the reading (the command reload does the same)
+            if (keyboard.keyPressed(GLFW_KEY_T))
+                scene.resources().reload(level.map());
             if (keyboard.keyPressed(GLFW_KEY_G)) {
                 drawing = !drawing;
                 level.world().setDebugDrawEnabled(drawing);

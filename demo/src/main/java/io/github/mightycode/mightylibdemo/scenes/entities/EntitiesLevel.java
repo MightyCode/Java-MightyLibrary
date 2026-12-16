@@ -1,13 +1,16 @@
 package io.github.mightycode.mightylibdemo.scenes.entities;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityGroup;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.main.PlayerData;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.IArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
@@ -34,7 +37,8 @@ import java.util.function.Function;
  * of the demo) read as groups of entities of one world, one room at a time. The player goes from a room to the next by
  * an exit and comes back: what the entities remember (a lever, a door, a gem taken) is kept by the states of the world
  * and written in the data of the player, so a room found again is as it was left; a walker is made again at each
- * entry; a key throws away what a room remembers.
+ * entry; a key throws away what a room remembers. A map read again (saved in Tiled, command reload) makes its room
+ * again at the next tick, what it remembers kept, the player where it stood unless a block of the new map is on it.
  * <p>
  * A tick ({@link #tick}): the step of the physics, the update of the entities (their signals delivered after it), then
  * the change of room asked during it.
@@ -61,10 +65,13 @@ public final class EntitiesLevel {
     private final Function<String, TileMap> maps;
     private final EntitiesInput input = new EntitiesInput();
     private final Vector4f box = new Vector4f();
+    private final int[] cellBox = new int[4];
     private final Player player;
 
     private IPainter painter;
     private TileMap map;
+    // The version of the map the room was made from: another one at a tick makes the room again
+    private int mapVersion;
     private EntityGroup group;
     private String room, spawn;
     private String nextRoom, nextSpawn;
@@ -168,13 +175,32 @@ public final class EntitiesLevel {
      * from its map (what it remembers is found again), the player stands at the point {@code spawn}.
      */
     private void enter(String roomName, String spawnName) {
-        if (group != null)
-            world.removeGroup(group);
-        player.drop();
-
         room = roomName;
         spawn = spawnName;
         map = maps.apply(roomName);
+        makeRoom(true);
+    }
+
+    /**
+     * The map of the room read again: the room made again from it, what it remembers kept (a door opened, a gem
+     * taken), the player stopped where it stood, or at its spawn when a solid cell of the new map is on it.
+     */
+    private void reloadRoom() {
+        float footX = player.x() + player.width() / 2, footY = player.y() + player.height();
+        makeRoom(false);
+        player.placeAt(footX, footY);
+        if (touchesSolid(player.component(ArcadeBodyComponent.class).body()))
+            placePlayer();
+    }
+
+    // The room made from its map: the entities of the one before leave the world (the states stay), the grid and the
+    // layer of the player follow the layers of the map
+    private void makeRoom(boolean atSpawn) {
+        if (group != null)
+            world.removeGroup(group);
+        player.drop();
+        mapVersion = map.getVersion();
+
         int ground = 0;
         int objects = -1;
         for (int index = 0; index < map.layers().size(); ++index) {
@@ -190,17 +216,44 @@ public final class EntitiesLevel {
             player.setLayer(objects);
         physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
                 EntitiesLevel::kind, ground).setOutside(EArcadeCell.SOLID));
+
         // At its spawn before the entities of the room update (an exit where the player stood in the room left would
         // send it back at once), and again after (that update gave it the speed of the commands)
-        placePlayer();
-        group = world.spawnMap(roomName, map, 0, 0);
+        if (atSpawn)
+            placePlayer();
+        group = world.spawnMap(room, map, 0, 0);
         world.update(0);
-        placePlayer();
+        if (atSpawn)
+            placePlayer();
     }
 
     private void placePlayer() {
         if (!placePlayerAtSpawn())
             player.placeAt(1, 1);
+    }
+
+    // Whether a solid cell (or a solid box of a cell) of the grid overlaps the body, edges excluded
+    private boolean touchesSolid(ArcadeBody body) {
+        IArcadeGrid grid = physics.grid();
+        int size = grid.cellSize();
+        int left = body.pixelX() - grid.originX(), top = body.pixelY() - grid.originY();
+        int right = left + body.pixelWidth(), bottom = top + body.pixelHeight();
+        for (int row = Math.floorDiv(top, size); row <= Math.floorDiv(bottom - 1, size); ++row) {
+            for (int column = Math.floorDiv(left, size); column <= Math.floorDiv(right - 1, size); ++column) {
+                if (grid.cell(column, row) != EArcadeCell.SOLID)
+                    continue;
+                int boxes = grid.boxCount(column, row);
+                if (boxes == 0)
+                    return true;
+                for (int index = 0; index < boxes; ++index) {
+                    grid.box(column, row, index, cellBox);
+                    int boxLeft = column * size + cellBox[0], boxTop = row * size + cellBox[1];
+                    if (boxLeft < right && boxLeft + cellBox[2] > left && boxTop < bottom && boxTop + cellBox[3] > top)
+                        return true;
+                }
+            }
+        }
+        return false;
     }
 
     // The player stands, its feet at the point named by the current spawn
@@ -229,8 +282,13 @@ public final class EntitiesLevel {
         gem.removeForGood();
     }
 
-    /** The commands of the tick, the step of the physics, the entities, then a room change asked. */
+    /**
+     * The room made again if its map was read again, the commands of the tick, the step of the physics, the entities,
+     * then a room change asked.
+     */
     public void tick(EntitiesInput commands) {
+        if (map.getVersion() != mapVersion)
+            reloadRoom();
         input.set(commands);
         physics.step(tickSeconds);
         world.update(tickSeconds);
