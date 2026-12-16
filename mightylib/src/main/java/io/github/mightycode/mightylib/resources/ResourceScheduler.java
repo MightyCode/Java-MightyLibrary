@@ -151,8 +151,6 @@ class ResourceScheduler {
         boolean first = true;
 
         while (first || System.nanoTime() < deadlineNanos) {
-            first = false;
-
             Runnable fromInbox;
             while ((fromInbox = inbox.poll()) != null) {
                 fromInbox.run();
@@ -169,8 +167,11 @@ class ResourceScheduler {
 
             startWorkerSteps();
 
-            if (System.nanoTime() >= deadlineNanos)
+            // A main context step even when the deadline passed before it: a frame whose display alone takes its time
+            // (a slow driver) would never run one, the loading would stop
+            if (!first && System.nanoTime() >= deadlineNanos)
                 return;
+            first = false;
 
             Step step = mainContextSteps.poll();
             if (step == null)
