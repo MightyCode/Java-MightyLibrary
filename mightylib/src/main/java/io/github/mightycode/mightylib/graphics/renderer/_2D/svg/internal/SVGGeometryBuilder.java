@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
@@ -216,10 +217,13 @@ public final class SVGGeometryBuilder {
         if (type == ESVGPaintType.NONE)
             return;
         if (!style.nonScalingStroke()) {
-            // Turned into a fill in the units of the shape: covered once where it overlaps itself
+            // Turned into a fill in the units of the shape: covered once where it overlaps itself; its outline half a
+            // pixel of the level in, its fringe drawing the rest
+            float pixel = StrokeOutline.LevelPixel(level) / largestScale;
             strokes.fillStroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
                     style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(),
-                    0.5f * style.strokeWidth(), Collections.emptyList(), tolerance, name, tessellator, fill);
+                    StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth(), pixel), Collections.emptyList(),
+                    tolerance, name, tessellator, fill);
             addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
             return;
         }

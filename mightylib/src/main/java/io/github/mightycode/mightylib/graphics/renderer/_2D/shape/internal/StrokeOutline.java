@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
 import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.PathRegion;
 import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
@@ -93,6 +94,25 @@ public final class StrokeOutline {
                      PathTessellator tessellator, FillGeometry out) {
         tessellator.fillClipped(outline(lines, join, startCap, endCap, miterLimit, halfWidth), EFillRule.NON_ZERO,
                 clips, tolerance, name, out);
+    }
+
+    /*
+     * The half width to build the outline at so that the stroke is drawn at halfWidth: the fringe of a fill is centered
+     * half a pixel outside its edge (strokeCoverage.glsl), so the outline goes half a pixel in (pixel: the size of a
+     * pixel in the units of the stroke), no more than half of the half width for a stroke thinner than a pixel (drawn
+     * a little bolder then).
+     */
+    public static float DrawnHalfWidth(float halfWidth, float pixel) {
+        return Math.max(halfWidth - 0.5f * pixel, 0.5f * halfWidth);
+    }
+
+    /*
+     * The size of a pixel, in units, for the geometry of a level of detail (PathDetail): the geometric middle of the
+     * sizes of the level, within a factor of sqrt(2) of the size at every scale of it.
+     */
+    public static float LevelPixel(int level) {
+        return Math.scalb((float) Math.sqrt(2), -Math.max(PathDetail.MIN_LEVEL, Math.min(PathDetail.MAX_LEVEL,
+                level)));
     }
 
     /*

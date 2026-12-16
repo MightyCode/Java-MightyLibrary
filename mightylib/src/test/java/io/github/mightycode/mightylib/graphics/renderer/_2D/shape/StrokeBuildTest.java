@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -31,12 +32,17 @@ class StrokeBuildTest {
     @Test
     void aSemiTransparentStrokeIsAFillOfItsHalfWidth() {
         StrokeBuild build = new StrokeBuild();
+        assertTrue(StrokeBuild.NeedsPixel(4f, 0.5f, EStrokeUnit.WORLD, false));
         assertTrue(build.update(4f, 0.5f, EStrokeUnit.WORLD, false, 1f));
         assertTrue(build.asFill());
-        assertEquals(2f, build.halfWidth());
+        // Half a pixel of the level of the zoom in: its fringe draws the rest
+        assertEquals(StrokeOutline.DrawnHalfWidth(2f, StrokeOutline.LevelPixel(0)), build.halfWidth());
+        assertTrue(build.halfWidth() < 2f && build.halfWidth() > 1f);
         build.built();
-        // Another alpha under 1 or another zoom: the same geometry
-        assertFalse(build.update(4f, 0.8f, EStrokeUnit.WORLD, false, 3f));
+        // Another alpha under 1, or a zoom within the level: the same geometry
+        assertFalse(build.update(4f, 0.8f, EStrokeUnit.WORLD, false, 1.5f));
+        // Zoomed out past a power of 2: another level, another inset
+        assertTrue(build.update(4f, 0.8f, EStrokeUnit.WORLD, false, 3f));
         // Another width
         assertTrue(build.update(6f, 0.8f, EStrokeUnit.WORLD, false, 1f));
         build.built();
@@ -57,12 +63,16 @@ class StrokeBuildTest {
     void inScreenPixelsTheSizeOfAPixelCounts() {
         StrokeBuild build = new StrokeBuild();
         assertTrue(StrokeBuild.NeedsPixel(4f, 0.5f, EStrokeUnit.SCREEN_PIXELS, false));
+        // 2 pixels of half width less half a pixel, in world units
         build.update(4f, 0.5f, EStrokeUnit.SCREEN_PIXELS, false, 0.5f);
-        assertEquals(1f, build.halfWidth());
+        assertEquals(1.5f * 0.5f, build.halfWidth());
         build.built();
         assertFalse(build.update(4f, 0.5f, EStrokeUnit.SCREEN_PIXELS, false, 0.5f));
         assertTrue(build.update(4f, 0.5f, EStrokeUnit.SCREEN_PIXELS, false, 0.25f));
-        assertEquals(0.5f, build.halfWidth());
+        assertEquals(1.5f * 0.25f, build.halfWidth());
+        // Thinner than a pixel: no less than half of its half width
+        build.update(0.5f, 0.5f, EStrokeUnit.SCREEN_PIXELS, false, 1f);
+        assertEquals(0.125f, build.halfWidth());
 
         // Opaque dashes in screen pixels: the size of a pixel scales them
         StrokeBuild dashes = new StrokeBuild();

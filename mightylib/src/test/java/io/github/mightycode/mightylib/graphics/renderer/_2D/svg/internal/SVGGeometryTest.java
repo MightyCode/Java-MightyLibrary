@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
@@ -97,12 +98,21 @@ class SVGGeometryTest {
             SVGGeometry geometry = build("<path d='M0 0 L10 10 M10 0 L0 10' stroke='black' stroke-width='1'"
                     + " fill='none'/>", level);
             assertArrayEquals(new int[][]{{0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE}}, partsOf(geometry));
-            // Its points on a grid of a sixteenth of the tolerance of the level: the area off by a few tolerances
-            assertEquals(2 * Math.sqrt(200) - 1, areaOf(geometry, 0), 4 * PathDetail.tolerance(level));
+            // Its outline half a pixel in (its fringe draws the rest), its points on a grid of a sixteenth of the
+            // tolerance of the level: the area off by a few tolerances
+            double width = 2 * drawnHalfWidth(1, level, 1);
+            assertEquals(2 * Math.sqrt(200) * width - width * width, areaOf(geometry, 0),
+                    4 * PathDetail.tolerance(level));
             assertEquals(KIND_FILL, SVGGeometry.ShaderKind(KIND_STROKE_FILL));
             assertEquals(KIND_FRINGE, SVGGeometry.ShaderKind(KIND_STROKE_FRINGE));
             assertEquals(KIND_STROKE, SVGGeometry.ShaderKind(KIND_STROKE));
         }
+    }
+
+    // The half width of the outline of a stroke of this width at the level, in a shape scaled by scale: half a pixel
+    // of the level less
+    private static float drawnHalfWidth(float width, int level, float scale) {
+        return StrokeOutline.DrawnHalfWidth(0.5f * width, StrokeOutline.LevelPixel(level) / scale);
     }
 
     // The area of the triangles of a part (bases in the space of its shape)
@@ -145,7 +155,8 @@ class SVGGeometryTest {
             }
             assertEquals(new TreeSet<>(List.of(0f, 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f)), xs);
             // The outline of the dashes, its half width scaled by the transformation: butt caps, the last dash at 90
-            assertBox(geometry, 0, -3, 270, 3);
+            float half = 3 * drawnHalfWidth(2, level, 3);
+            assertBox(geometry, 0, -half, 270, half, 3 * grid(level, 3));
         }
     }
 
@@ -164,7 +175,8 @@ class SVGGeometryTest {
         // Turned into a fill: its outline in the box (butt caps)
         SVGGeometry scaling = build("<path d='M10 10 H90' stroke='black' stroke-width='4' fill='none'/>", 0);
         assertFalse(scaling.element(0).nonScalingStroke());
-        assertBox(scaling, 10, 8, 90, 12);
+        float half = drawnHalfWidth(4, 0, 1);
+        assertBox(scaling, 10, 10 - half, 90, 10 + half, grid(0, 1));
     }
 
     @Test
@@ -260,8 +272,9 @@ class SVGGeometryTest {
     void boxWidenedByTheMitersAndBytes() {
         SVGGeometry geometry = build("<rect x='10' y='10' width='20' height='20' fill='none' stroke='black'"
                 + " stroke-width='4'/>", 0);
-        // A square corner: the miter is the corner of the outer edge, half a width out
-        assertBox(geometry, 8, 8, 32, 32);
+        // A square corner: the miter is the corner of the outer edge of the outline
+        float half = drawnHalfWidth(4, 0, 1);
+        assertBox(geometry, 10 - half, 10 - half, 30 + half, 30 + half, grid(0, 1));
         assertTrue(geometry.pixelMargin() >= 1f);
 
         long bytes = geometry.bytes();
@@ -331,10 +344,21 @@ class SVGGeometryTest {
     }
 
     private static void assertBox(SVGGeometry geometry, float minX, float minY, float maxX, float maxY) {
+        assertBox(geometry, minX, minY, maxX, maxY, 1e-3f);
+    }
+
+    // The same within a margin: the points of a fill are rounded to the grid of the tessellator
+    private static void assertBox(SVGGeometry geometry, float minX, float minY, float maxX, float maxY,
+                                  float margin) {
         assertTrue(geometry.hasBox());
         float[] expected = {minX, minY, maxX, maxY};
         float[] actual = {geometry.minX(), geometry.minY(), geometry.maxX(), geometry.maxY()};
-        assertArrayEquals(expected, actual, 1e-3f);
+        assertArrayEquals(expected, actual, margin);
+    }
+
+    // The grid of the fills of a shape scaled by scale at the level: a sixteenth of its tolerance
+    private static float grid(int level, float scale) {
+        return PathDetail.tolerance(level) / scale / 16f + 1e-4f;
     }
 
     // Each part within the arrays, its indices within its vertices

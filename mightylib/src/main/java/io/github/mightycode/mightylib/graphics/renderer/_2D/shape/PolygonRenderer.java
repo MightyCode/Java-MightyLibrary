@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylib.utils.math.geometry.Polygon;
@@ -20,9 +21,6 @@ import java.util.List;
  * Reference point: a point of the bounding box (0..1), at the center by default, or a vertex (setReferenceVertex).
  */
 public final class PolygonRenderer extends GeometricShape2DRenderer {
-    // Miter limit of the fringe of the fill: it follows the sharp corners
-    private static final float FRINGE_MITER_LIMIT = 20f;
-
     private final Polygon polygon;
     private EFillRule fillRule = EFillRule.NON_ZERO;
     private PathTessellator tessellator;
@@ -119,7 +117,7 @@ public final class PolygonRenderer extends GeometricShape2DRenderer {
         FillGeometry fill = tessellator.fill(fillLine, fillRule);
         mesh.addFill(fill.positions(), fill.indices(), StrokeMesh.FILL_COLOR);
         fringe.clear();
-        Stroker.stroke(fill.outline(), EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, FRINGE_MITER_LIMIT, fringe);
+        PathStrokes.FillOutline(fill, fringe);
         mesh.addFillFringe(fringe.build(), -1f, StrokeMesh.FILL_COLOR);
 
         // The stroke along the edges as given
