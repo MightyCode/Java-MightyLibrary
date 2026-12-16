@@ -87,7 +87,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, LUA_GAME,
                 // Into LuaPlatformer2D
-                "Combat2D", "GameTime2D");
+                "GameTime2D");
         pending(pending, RENDERING_3D,
                 // Into Scene3D
                 "Scene3DBis", "ColorSpaceSplit3D");

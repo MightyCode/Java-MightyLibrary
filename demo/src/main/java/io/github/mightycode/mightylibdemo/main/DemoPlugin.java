@@ -38,7 +38,6 @@ import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import io.github.mightycode.mightylibdemo.scenes.Menu2D;
-import io.github.mightycode.mightylibdemo.scenes.combat.CombatLevel;
 import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
 import org.json.JSONObject;
 
@@ -50,8 +49,10 @@ import org.json.JSONObject;
  */
 public class DemoPlugin implements IPlugin {
     public static final String NAMESPACE = "demo";
-    /** The category of collision the enemies of the scripts of the demo declare (LuaPlatformer2D, Combat2D). */
+    /** The category of collision the enemies of the scripts of the demo declare (LuaPlatformer2D). */
     public static final String ENEMY = "enemy";
+    /** The category of collision of what the sword of LuaPlatformer2D strikes and its enemy does not (levers, dummy). */
+    public static final String PROP = "prop";
     // Category of the messages of the demo in the Logger channel
     public static final String CATEGORY = NAMESPACE;
 
@@ -115,10 +116,9 @@ public class DemoPlugin implements IPlugin {
                 call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
         // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the component counter
         PlatformerScripting.Register(registry);
-        // The enemies of the scripts, in LuaPlatformer2D and Combat2D
+        // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
         registry.physics().category(ENEMY);
-        // The things of Combat2D the player strikes and the enemy does not (lever, dummy)
-        registry.physics().category(CombatLevel.PROP);
+        registry.physics().category(PROP);
         registerLifecycle(registry);
     }
 
@@ -195,19 +195,12 @@ public class DemoPlugin implements IPlugin {
                         keys(GLFW_KEY_S, GLFW_KEY_DOWN),
                         gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
 
-                .action(ActionId.ACTOR_LEFT, new InputSimple(GLFW_KEY_J, EInputType.Keyboard))
-                .action(ActionId.ACTOR_RIGHT, new InputSimple(GLFW_KEY_L, EInputType.Keyboard))
-                .action(ActionId.ACTOR_JUMP, new InputSimple(GLFW_KEY_I, EInputType.Keyboard))
                 .action(ActionId.JUMP, new InputOr(new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
                         new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
                 .action(ActionId.INTERACT, new InputOr(keys(GLFW_KEY_E, GLFW_KEY_K),
                         new InputGamepadButton(Gamepad.BUTTON_NORTH)))
                 .action(ActionId.STRIKE, new InputOr(new InputSimple(GLFW_KEY_X, EInputType.Keyboard),
                         new InputGamepadButton(Gamepad.BUTTON_WEST)))
-                .action(ActionId.STRIKE_UP, new InputSimple(GLFW_KEY_T, EInputType.Keyboard))
-                .action(ActionId.STRIKE_LEFT, new InputSimple(GLFW_KEY_F, EInputType.Keyboard))
-                .action(ActionId.STRIKE_DOWN, new InputSimple(GLFW_KEY_G, EInputType.Keyboard))
-                .action(ActionId.STRIKE_RIGHT, new InputSimple(GLFW_KEY_H, EInputType.Keyboard))
 
                 .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
                 .action(ActionId.HELP, new InputSimple(GLFW_KEY_F1, EInputType.Keyboard))

@@ -104,10 +104,6 @@ public final class DemoScenes {
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
                             + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
                             + "the grass. What each room remembers is written in the data of the player."),
-            scene(Combat2D.class, Combat2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The combat of the entities: strikes in four directions, hitboxes and hurtboxes filtered by "
-                            + "category, knockback, an invincibility that blinks. A player of Java against an "
-                            + "enemy, a lever and a dummy of Lua that strikes with the boxes of its frames."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled whose every object, the player "
                             + "included, is the entity of a script (levers, doors, an enemy, a turret, a crate). "

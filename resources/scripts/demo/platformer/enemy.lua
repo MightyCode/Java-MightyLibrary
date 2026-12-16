@@ -1,11 +1,13 @@
 -- The enemy of LuaPlatformer2D: it waits behind the door of its property Door and patrols between props.Left and
 -- props.Right (units) while that door is open. It reads the state of the door in init (a room entered again announces
 -- nothing) and follows the topic on which the door says that its transition is over. Its contact hurts the player;
--- it is knocked back by the sword.
+-- it is knocked back by the sword and blinks while it is invincible.
 local Enemy = {}
 
 -- Units per second
 local SPEED = 2
+-- Seconds the enemy is shown, then hidden, while it blinks
+local BLINK = 0.08
 
 Enemy.components = {
     body = { categories = { "enemy" }, collidesWith = { "solid" } },
@@ -18,6 +20,7 @@ Enemy.components = {
 -- The door is before the enemy in the map: its init has run, its state can be read
 function Enemy:init()
     self.direction = 1
+    self.blinking = 0
     self.patrolling = false
     local door = self.props.Door
     if door ~= nil then
@@ -36,6 +39,7 @@ function Enemy:onSignal(name, value, sender)
 end
 
 function Enemy:update(dt)
+    self:blink(dt)
     -- Pushed back by a hit: the engine moves the body until the end of the push
     if self.hurtbox:knockbackRemaining() > 0 then
         return
@@ -52,6 +56,17 @@ function Enemy:update(dt)
         self.direction = -1
     end
     self.body:setVelocity(self.direction * SPEED, vy)
+end
+
+-- Hidden one moment out of two while invincible, shown otherwise
+function Enemy:blink(dt)
+    if self.hurtbox:isInvincible() then
+        self.blinking = self.blinking + dt
+        self.animation:setVisible(math.floor(self.blinking / BLINK) % 2 == 0)
+    elseif self.blinking > 0 then
+        self.blinking = 0
+        self.animation:setVisible(true)
+    end
 end
 
 function Enemy:isPatrolling()
