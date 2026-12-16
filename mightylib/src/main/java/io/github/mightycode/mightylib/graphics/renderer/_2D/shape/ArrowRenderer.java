@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.shape;
 
+import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import org.joml.Vector2f;
 
@@ -20,6 +22,9 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
     private float headLength;
     private float headWidth;
     private boolean headFilled;
+    // The outline and the fringe of the filled head, opaque (made at the first build)
+    private Polylines headOutline;
+    private StrokeGeometry.Builder headFringe;
 
     public ArrowRenderer() {
         this(EngineResources.STROKE_2D);
@@ -94,6 +99,27 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
         return cap;
     }
 
+    // The fringe of the filled head (x, y pairs of the triangle): the one of a fill, along its outline turned so that
+    // the head is on the left of its edges (Stroker.fringe)
+    private void addHeadFringe(StrokeMesh mesh, float[] triangle) {
+        if (headOutline == null) {
+            headOutline = new Polylines();
+            headFringe = new StrokeGeometry.Builder();
+        }
+        float cross = (triangle[2] - triangle[0]) * (triangle[5] - triangle[1])
+                - (triangle[3] - triangle[1]) * (triangle[4] - triangle[0]);
+        headOutline.clear();
+        headOutline.beginSubpath();
+        for (int k = 0; k < 3; ++k) {
+            int i = cross > 0f ? k : (3 - k) % 3;
+            headOutline.addPoint(triangle[i * 2], triangle[i * 2 + 1], false);
+        }
+        headOutline.endSubpath(true);
+        headFringe.clear();
+        Stroker.fringe(headOutline, PathStrokes.FRINGE_MITER_LIMIT, headFringe);
+        mesh.addFillFringe(headFringe.build(), -1f, StrokeMesh.STROKE_COLOR);
+    }
+
     @Override
     void buildGeometry(StrokeMesh mesh, boolean withStroke) {
         List<Vector2f> line = Stroker.cleanPoints(points, false);
@@ -123,10 +149,8 @@ public final class ArrowRenderer extends GeometricShape2DRenderer {
                     // United with the semi-transparent line: covered once where they meet
                     addStrokeArea(mesh, triangle);
                 } else {
-                    List<Vector2f> head = List.of(tip, firstWing, secondWing);
                     mesh.addFill(triangle, new int[]{0, 1, 2}, StrokeMesh.STROKE_COLOR);
-                    mesh.addFillFringe(Stroker.stroke(head, true, EStrokeJoin.MITER, EStrokeCap.BUTT, 20f),
-                            PolygonRenderer.outerSide(head), StrokeMesh.STROKE_COLOR);
+                    addHeadFringe(mesh, triangle);
                 }
             }
         } else if (withStroke) {

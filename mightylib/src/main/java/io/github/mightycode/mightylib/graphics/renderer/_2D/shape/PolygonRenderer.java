@@ -64,18 +64,6 @@ public final class PolygonRenderer extends GeometricShape2DRenderer {
         setReferencePoint(new Vector2f((vertex.x - box.x) / (box.z - box.x), (vertex.y - box.y) / (box.w - box.y)));
     }
 
-    // The side (1 left, -1 right of the direction of the edges) of the outside of a closed outline
-    static float outerSide(List<Vector2f> outline) {
-        float area = 0f;
-        for (int i = 0; i < outline.size(); ++i) {
-            Vector2f a = outline.get(i);
-            Vector2f b = outline.get((i + 1) % outline.size());
-            area += a.x * b.y - b.x * a.y;
-        }
-        // Positive area: the inside is on the left of the edges
-        return area > 0f ? -1f : 1f;
-    }
-
     @Override
     boolean geometryOutdated() {
         return builtSize.x != scale().x || builtSize.y != scale().y || !builtReference.equals(getReferencePoint());
