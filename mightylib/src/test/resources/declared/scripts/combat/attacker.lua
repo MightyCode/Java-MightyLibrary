@@ -24,6 +24,10 @@ function Attacker:retune(damage, attack)
     self.hitbox:setDirection(0, -1)
 end
 
+function Attacker:place(x, y, width, height)
+    self.hitbox:setBox(x, y, width, height)
+end
+
 function Attacker:last()
     return self.landed or 0, self.target, self.hitbox:isActive()
 end
