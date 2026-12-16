@@ -86,12 +86,15 @@ public final class SVGGeometryBuilder {
     private float largestScale, smallestScale;
 
     // The clip regions of the nodes on the path from the root to the node visited, in the user units of the root: one
-    // per clipped node (its polylines from the pool of the same index)
+    // per clipped node (its polylines from the pool of the same index, its region from the pool of the same index and
+    // rule: [index][rule.ordinal()])
     private final List<PathRegion> rootClips = new ArrayList<>();
     private Polylines[] rootClipLines = new Polylines[0];
+    private PathRegion[][] rootClipRegions = new PathRegion[0][];
     // The same regions in the space of the shape being built, given to its fills
     private final List<PathRegion> shapeClips = new ArrayList<>();
     private Polylines[] shapeClipLines = new Polylines[0];
+    private PathRegion[][] shapeClipRegions = new PathRegion[0][];
     // Scratch of the clips and of the non-scaling strokes clipped
     private final Polylines clipShapeLines = new Polylines();
     private final Polylines rootLines = new Polylines();
@@ -100,7 +103,8 @@ public final class SVGGeometryBuilder {
     private final Matrix3x2f clipMatrix = new Matrix3x2f();
     private final Matrix3x2f shapeMatrix = new Matrix3x2f();
     private final Matrix3x2f inverse = new Matrix3x2f();
-    private final Matrix3x2f boundsMatrix = new Matrix3x2f();
+    // The transformation of each depth of the walk of nodeBounds, from the node whose box it measures
+    private Matrix3x2f[] boundsMatrices = new Matrix3x2f[0];
     private final float[] clipBox = new float[4];
 
     /*
@@ -163,9 +167,10 @@ public final class SVGGeometryBuilder {
     private void addRootClip(SVGClipPath clipPath, SVGNode node, Matrix3x2fc transform) {
         int index = rootClips.size();
         if (rootClipLines.length <= index) {
+            int old = rootClipLines.length;
             rootClipLines = Arrays.copyOf(rootClipLines, index + 4);
-            for (int i = index; i < rootClipLines.length; ++i)
-                rootClipLines[i] = new Polylines();
+            rootClipRegions = Arrays.copyOf(rootClipRegions, index + 4);
+            GrowRegions(rootClipLines, rootClipRegions, old);
         }
         Polylines region = rootClipLines[index];
         region.clear();
@@ -175,8 +180,7 @@ public final class SVGGeometryBuilder {
         if (clipPath.units() == ESVGUnits.OBJECT_BOUNDING_BOX) {
             clipBox[0] = clipBox[1] = Float.POSITIVE_INFINITY;
             clipBox[2] = clipBox[3] = Float.NEGATIVE_INFINITY;
-            boundsMatrix.identity();
-            nodeBounds(node, boundsMatrix);
+            nodeBounds(node, IDENTITY, 0);
             drawn = clipBox[2] > clipBox[0] && clipBox[3] > clipBox[1];
             if (drawn)
                 clipMatrix.translate(clipBox[0], clipBox[1]).scale(clipBox[2] - clipBox[0], clipBox[3] - clipBox[1]);
@@ -197,7 +201,18 @@ public final class SVGGeometryBuilder {
                 }
             }
         }
-        rootClips.add(new PathRegion(region, rule));
+        rootClips.add(rootClipRegions[index][rule.ordinal()]);
+    }
+
+    // Fills the pools from first on: new polylines, and their region under each rule
+    private static void GrowRegions(Polylines[] lines, PathRegion[][] regions, int first) {
+        EFillRule[] rules = EFillRule.values();
+        for (int i = first; i < lines.length; ++i) {
+            lines[i] = new Polylines();
+            regions[i] = new PathRegion[rules.length];
+            for (EFillRule rule : rules)
+                regions[i][rule.ordinal()] = new PathRegion(lines[i], rule);
+        }
     }
 
     // Adds the path of a shape of a clip path, flattened at the level, moved into the root by clipMatrix and its own
@@ -226,7 +241,8 @@ public final class SVGGeometryBuilder {
     }
 
     // Widens clipBox by the box of the node in the space of m: its path for a shape, its drawn descendants for a group
-    private void nodeBounds(SVGNode node, Matrix3x2fc m) {
+    // (depth: the one of the node in this walk, for the matrices of its children)
+    private void nodeBounds(SVGNode node, Matrix3x2fc m, int depth) {
         if (node instanceof SVGShape) {
             VectorPath path = ((SVGShape) node).path();
             if (path.isEmpty())
@@ -241,9 +257,16 @@ public final class SVGGeometryBuilder {
                 clipBox[3] = Math.max(clipBox[3], rootY);
             }
         } else if (node instanceof SVGGroup) {
+            if (depth >= boundsMatrices.length) {
+                int old = boundsMatrices.length;
+                boundsMatrices = Arrays.copyOf(boundsMatrices, Math.max(depth + 1, old * 2));
+                for (int i = old; i < boundsMatrices.length; ++i)
+                    boundsMatrices[i] = new Matrix3x2f();
+            }
+            Matrix3x2f childMatrix = boundsMatrices[depth];
             for (SVGNode child : ((SVGGroup) node).children()) {
                 if (child.displayed())
-                    nodeBounds(child, new Matrix3x2f(m).mul(child.transform()));
+                    nodeBounds(child, childMatrix.set(m).mul(child.transform()), depth + 1);
             }
         }
     }
@@ -256,15 +279,15 @@ public final class SVGGeometryBuilder {
         if (shapeClipLines.length < rootClips.size()) {
             int old = shapeClipLines.length;
             shapeClipLines = Arrays.copyOf(shapeClipLines, rootClips.size() + 4);
-            for (int i = old; i < shapeClipLines.length; ++i)
-                shapeClipLines[i] = new Polylines();
+            shapeClipRegions = Arrays.copyOf(shapeClipRegions, rootClips.size() + 4);
+            GrowRegions(shapeClipLines, shapeClipRegions, old);
         }
         transform.invert(inverse);
         for (int i = 0; i < rootClips.size(); ++i) {
             Polylines lines = shapeClipLines[i];
             lines.clear();
             AppendMoved(rootClips.get(i).polylines(), inverse, lines);
-            shapeClips.add(new PathRegion(lines, rootClips.get(i).rule()));
+            shapeClips.add(shapeClipRegions[i][rootClips.get(i).rule().ordinal()]);
         }
     }
 
