@@ -96,5 +96,46 @@ class ArcadeFitsTest {
         assertThrows(IllegalArgumentException.class, () -> world.fits(0, Float.POSITIVE_INFINITY, 8, 8));
         assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, 0.4f, 8));
         assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, 8, -1));
+        assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, Float.NaN, 8));
+    }
+
+    @Test
+    void boxOutOfThePixelsOfABodyRefused() {
+        // Math.round would clamp these to Integer.MAX_VALUE: refused, with or without a grid
+        for (ArcadeWorld2D world : new ArcadeWorld2D[]{world(), new ArcadeWorld2D()}) {
+            assertThrows(IllegalArgumentException.class, () -> world.fits(1e10f, 0, 8, 8));
+            assertThrows(IllegalArgumentException.class, () -> world.fits(0, -1e10f, 8, 8));
+            assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, 1e30f, 8));
+            assertThrows(IllegalArgumentException.class, () -> world.fits(2147483520f, 0, 256, 8));
+        }
+        // Its right side at Integer.MAX_VALUE: still a box of a body
+        assertTrue(new ArcadeWorld2D().fits(2147483520f, 0, 127, 8));
+        // A box of a body, but its column out of the ints from a far origin
+        ArcadeWorld2D far = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 1)
+                .setOrigin(Integer.MAX_VALUE, 0));
+        assertThrows(IllegalArgumentException.class, () -> far.fits(-2147483648f, 0, 8, 8));
+    }
+
+    @Test
+    void tooManyCellsRefused() {
+        // 16 pixels a cell: 1 024 x 1 024 cells at most
+        ArcadeWorld2D world = world();
+        assertFalse(world.fits(0, 0, 1024 * 16, 1024 * 16));
+        assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, 1024 * 16 + 1, 1024 * 16));
+        assertThrows(IllegalArgumentException.class, () -> world.fits(0, 0, 1e9f, 1e9f));
+        // Without a grid, no cell is read
+        assertTrue(new ArcadeWorld2D().fits(0, 0, 1e9f, 1e9f));
+    }
+
+    @Test
+    void lastCellAtTheEndOfTheIntegers() {
+        // Cells of one pixel moved by -1: the last column is Integer.MAX_VALUE, an int counter would never stop
+        ArcadeWorld2D world = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 1).setOrigin(-1, -1));
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+                () -> assertTrue(world.fits(2147483520f, 0, 127, 2)));
+        ArcadeWorld2D walled = new ArcadeWorld2D().setGrid(new ArrayArcadeGrid(4, 4, 1).setOrigin(-1, -1)
+                .setOutside(EArcadeCell.SOLID));
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(5),
+                () -> assertFalse(walled.fits(2147483520f, 0, 127, 2)));
     }
 }
