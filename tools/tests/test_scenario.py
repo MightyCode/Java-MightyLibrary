@@ -217,6 +217,22 @@ class ClasspathOutdatedTest(unittest.TestCase):
         self.at(self.metadata, 300)
         self.assertTrue(scenario.classpath_outdated(self.game))
 
+    def test_file_removed_during_the_walk(self):
+        # An install running at the same time removes a file between the listing and its date: skipped
+        self.at(self.metadata, 300)
+        real = os.path.getmtime
+
+        def removed(path):
+            if path == self.metadata:
+                raise FileNotFoundError(path)
+            return real(path)
+
+        previous, os.path.getmtime = os.path.getmtime, removed
+        try:
+            self.assertFalse(scenario.classpath_outdated(self.game))
+        finally:
+            os.path.getmtime = previous
+
     def test_engine_not_installed(self):
         shutil.rmtree(self.engine)
         self.assertFalse(scenario.classpath_outdated(self.game))

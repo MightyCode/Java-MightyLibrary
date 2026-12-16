@@ -209,11 +209,15 @@ def run_maven(folder, *goals):
 
 
 def _newest_file(folder):
-    """The last modification time of the newest file under folder, 0 when it has none (or does not exist)."""
+    """The last modification time of the newest file under folder, 0 when it has none (or does not exist). A file
+    removed during the walk (an install running at the same time) is skipped."""
     newest = 0
     for directory, _, files in os.walk(folder):
         for name in files:
-            newest = max(newest, os.path.getmtime(os.path.join(directory, name)))
+            try:
+                newest = max(newest, os.path.getmtime(os.path.join(directory, name)))
+            except OSError:
+                pass
     return newest
 
 
