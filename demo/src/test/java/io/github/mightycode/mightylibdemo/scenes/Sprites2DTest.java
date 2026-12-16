@@ -89,9 +89,10 @@ class Sprites2DTest {
         runner.frames(5);
         assertTrue(knight.knightX() < border);
 
+        float stopped = knight.knightX();
         runner.key(AsepriteZone.ATTACK, 1).frames(2);
         assertEquals("attack", knight.state());
-        float stopped = knight.knightX();
+        assertEquals(stopped, knight.knightX(), "no step on the frame of the key");
         runner.frames(10);
         assertEquals(stopped, knight.knightX(), "no move during the attack");
         until(runner, () -> !"attack".equals(knight.state()), 120, "end of the attack");

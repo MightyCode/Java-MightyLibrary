@@ -121,7 +121,8 @@ public final class AsepriteZone {
             world.setAnimationDebugDrawEnabled(!world.isAnimationDebugDrawEnabled());
         attack = keyboard.keyPressed(ATTACK);
 
-        patrol.update(GameTime.DeltaTime(), "attack".equals(machine.current()));
+        // The machine enters attack in world.update() below: the key stops the round from this frame
+        patrol.update(GameTime.DeltaTime(), attack || "attack".equals(machine.current()));
         AnimationComponent animation = knight.component(AnimationComponent.class);
         animation.setFlipX(patrol.isTurnedLeft());
         knight.setPosition(patrol.x(), knight.y());
