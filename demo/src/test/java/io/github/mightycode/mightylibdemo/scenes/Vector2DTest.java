@@ -1,0 +1,186 @@
+package io.github.mightycode.mightylibdemo.scenes;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeUnit;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
+import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.test.MightySceneTest;
+import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
+import org.joml.Vector2f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+/**
+ * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
+ * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
+ * given back its own), the key of the unit of the strokes; and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
+ */
+@MightySceneTest(config = DemoTestConfig.class)
+class Vector2DTest {
+    private static final float EPSILON = 1e-3f;
+
+    private static Vector2D start(SceneRunner runner) {
+        runner.start("Vector2D").untilLoaded();
+        Vector2D scene = assertInstanceOf(Vector2D.class, runner.scene());
+        runner.frames(2);
+        return scene;
+    }
+
+    // The mouse over this point of the world, the camera framed on a zone first
+    private static void mouseOver(SceneRunner runner, Vector2D scene, String zone, float x, float y) {
+        assertTrue(runner.execute("zone " + zone).isSuccess());
+        runner.frames(2);
+        Vector2f screen = scene.camera2D().worldToScreen(x, y, new Vector2f());
+        runner.mouse(screen.x, screen.y).frames(3);
+    }
+
+    @Test
+    void theTooltipNamesTheRendererAtTheMouse(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The circle filled with a stroke: second column, first row of the zone shapes (left 40, top 90, cells of
+        // 150 by 110 under a text of 56)
+        mouseOver(runner, scene, "shapes", 40 + 16 + 1.5f * 150, 90 + 56 + 55);
+        assertNotNull(scene.hover().hoveredLabel());
+        assertTrue(scene.hover().hoveredLabel().startsWith("CircleRenderer"), scene.hover().hoveredLabel());
+
+        // The box of the text follows the mouse (Text.setPosition), the background around it
+        Vector2f mouse = scene.context().getMouseManager().pos();
+        assertEquals(mouse.x + 18f, scene.hover().tooltipTextPosition().x, EPSILON);
+        assertEquals(mouse.y + 18f, scene.hover().tooltipTextPosition().y, EPSILON);
+        assertEquals(scene.hover().tooltipTextPosition().x - 6f, scene.hover().tooltipBackgroundPosition().x,
+                EPSILON);
+
+        // Between the shapes: the background grid of the zone
+        Vector2f between = scene.camera2D().worldToScreen(40 + 16 + 2 * 150, 90 + 56 + 110, new Vector2f());
+        runner.mouse(between.x, between.y).frames(3);
+        assertEquals("GridRenderer", scene.hover().hoveredLabel());
+        Vector2f moved = scene.context().getMouseManager().pos();
+        assertEquals(moved.x + 18f, scene.hover().tooltipTextPosition().x, EPSILON);
+    }
+
+    // A path placed by its left top corner: its rectangle starts at its position
+    @Test
+    void theTooltipNamesAPathAndItsFillRule(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The letter O (100 by 120), 30 from the left of the zone paths (left 1320, top 90) and 70 under its top
+        mouseOver(runner, scene, "paths", 1320 + 30 + 5, 90 + 70 + 60);
+        assertEquals("PathRenderer (EVEN_ODD)", scene.hover().hoveredLabel());
+
+        // Left of the letter, inside the zone: nothing
+        Vector2f outside = scene.camera2D().worldToScreen(1320 + 20, 90 + 70 + 60, new Vector2f());
+        runner.mouse(outside.x, outside.y).frames(3);
+        assertNull(scene.hover().hoveredLabel());
+    }
+
+    // A file sized by its document (known at the launch: the batch svg is loaded before)
+    @Test
+    void theTooltipNamesAnSVGFile(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The first button (120 by 40), 30 from the left of the zone svg (left 2420, top 90) and 460 under its top
+        mouseOver(runner, scene, "svg", 2420 + 30 + 60, 90 + 460 + 20);
+        assertEquals("SVGRenderer (button.svg)", scene.hover().hoveredLabel());
+    }
+
+    @Test
+    void theAntialiasingKeySwitchesTheSVGFilesToo(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        SVGRenderer file = scene.svg().files().get(0);
+        assertTrue(scene.style().antialiasing());
+        assertTrue(file.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertFalse(scene.style().antialiasing());
+        assertFalse(file.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertTrue(file.isAntialiasing());
+    }
+
+    // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses
+    @Test
+    void theAntialiasingKeyGivesBackToEachShapeItsOwn(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // Columns of the zone strokes: 3 the corners, 6 the hexagon with sharp edges
+        VectorShape2DRenderer corners = scene.strokes().shapes().get(3);
+        VectorShape2DRenderer sharpEdges = scene.strokes().shapes().get(6);
+        assertTrue(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertFalse(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertTrue(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+    }
+
+    @Test
+    void theStrokeUnitKeySwitchesTheWidthsButNotTheHairline(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The corners: 3 world units or 1 pixel of the screen
+        VectorShape2DRenderer corners = scene.strokes().shapes().get(3);
+        VectorShape2DRenderer hairline = scene.lines().hairline();
+        assertFalse(scene.style().screenUnits());
+        assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
+        assertEquals(3f, corners.getStrokeWidth(), EPSILON);
+
+        runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
+        assertTrue(scene.style().screenUnits());
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, corners.getStrokeUnit());
+        assertEquals(1f, corners.getStrokeWidth(), EPSILON);
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
+
+        runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
+        assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
+        assertEquals(3f, corners.getStrokeWidth(), EPSILON);
+        // Its own stroke: one pixel of the screen whatever the unit of the others
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
+    }
+
+    // A text whose position changes, without changing its content
+    static final class MovedTextScene extends Scene {
+        Text text;
+
+        @Override
+        public void launch(String[] args) {
+            text = new Text();
+            text.setFontSize(20).setReference(EDirection.LeftUp).setText("Box");
+            text.setPosition(new Vector2f(10, 20));
+        }
+
+        @Override
+        public void unload() {
+            super.unload();
+            text.unload();
+        }
+    }
+
+    @Test
+    void theBoxOfATextFollowsItsPosition(SceneRunner runner) {
+        runner.start(MovedTextScene::new).untilLoaded();
+        Text text = assertInstanceOf(MovedTextScene.class, runner.scene()).text;
+        assertEquals(new Vector2f(10, 20), text.leftUpPosition());
+
+        text.setPosition(new Vector2f(100, 50));
+        assertEquals(new Vector2f(100, 50), text.leftUpPosition());
+
+        // setX and setY of Renderer go through setPosition too
+        text.setX(30);
+        text.setY(40);
+        assertEquals(new Vector2f(30, 40), text.leftUpPosition());
+
+        // Centered: the box moves with the position, half its size before it
+        text.setReference(EDirection.None);
+        text.setPosition(new Vector2f(200, 200));
+        assertEquals(200 - text.size().x / 2, text.leftUpPosition().x, EPSILON);
+        assertEquals(200 - text.size().y / 2, text.leftUpPosition().y, EPSILON);
+    }
+}

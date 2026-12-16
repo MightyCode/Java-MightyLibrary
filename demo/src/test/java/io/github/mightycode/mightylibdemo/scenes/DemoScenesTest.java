@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String VECTOR = "Vecteurs";
     private static final String PHYSICS_AND_JAVA_GAME = "Physique et jeu Java";
     private static final String LUA_GAME = "Jeu Lua";
     private static final String RENDERING_3D = "3D";
@@ -87,11 +86,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, VECTOR,
-                // Into VectorShapes2D
-                "VectorPaths2D",
-                // SVG2D
-                "SVGScene");
         pending(pending, PHYSICS_AND_JAVA_GAME,
                 // PhysicsCrates2D
                 "PhysicsCratesScene", "PixelPerfect2D",
