@@ -10,7 +10,6 @@ La démo mêle bancs visuels, jeux échantillons, mesures et références d'imag
 
 Objectifs, dans l'ordre (du moins risqué au plus risqué). Chacun retire ses scènes de `PENDING`, renomme la scène qui reste, suit les noms dans les tests, `SmokeCases`, les outils, les docs et le manuel, et déplace vers un test ce qui ne servait qu'à vérifier.
 
-- **Physique et jeu Java** : `PhysicsCrates2D` ← `PhysicsCratesScene`, `PixelPerfect2D` (`CratesLevelTest`, `CratesInputTest`, `CratesLevelPauseTest`) ; le jeu Java ← `EntitiesScene2D`, `TiledMapScene2D` (`EntitiesLevelTest`). À décider : son nom (`JavaPlatformer2D`, pendant de `LuaPlatformer2D`).
 - **Jeu Lua** : `LuaPlatformer2D` ← `Combat2D` (coups dans quatre directions, recul, invincibilité, mannequin aux boîtes de frames, un seul levier), `GameTime2D` (menu de pause, gel au coup, échelle du temps, horloge enfant). `CombatLevelTest`, `LuaPlatformerTest`, scripts `combat*.lua`, `timejumper.lua`, `timeswing.lua`, page `entity-scripts`, ligne « Second levier Lua de la démo » de `limites.md`, note « Temps du jeu » du `docs/notes-moteur.md` d'Historia. À décider : ce qui reste du joueur Java de `Combat2D`.
 - **3D** : `Scene3D` ← `Scene3DBis`, `ColorSpaceSplit3D` ; `CLAUDE.md` (« Priorités ») ne nomme plus `Scene3DBis`.
 - **Acceptation** : `PENDING` vide ; relire `SEPARATE` (chaque raison tient encore) ; `docs/architecture/demo.md`, `decisions.md`, `tests.md` et la page du manuel décrivent la démo telle qu'elle est.

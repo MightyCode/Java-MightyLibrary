@@ -87,3 +87,34 @@ Chemins relatifs à `demo/src/main/java/io/github/mightycode/mightylibdemo/scene
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-physics-java-game`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (un commit par étape)
+1. **Commande `camera` et seconde fenêtre** : registre de caméras propre à la `WindowView` (`registerCamera`, `getCameras`, `findCamera`, `main2D`/`main3D` d'office), partagé avec `Scene` par `scenes/camera/internal/CameraRegistry` ; `CameraGenCom` lit la vue de la fenêtre ciblée, sinon la scène (`data.view`). Choix de l'utilisateur après reproduction : registre dans la vue (pas de règle « vue → scène »). Les vues des caisses et du jeu Java enregistrent `follow` sur elles-mêmes. Test GL du kit `CameraCommandGLTest`.
+2. **`PhysicsCrates2D`** : renommée, M (`INTEGER`/`FIT`), N (`EPixelSnap` `AUTO`/`OFF`), B (bandes), curseur en unités et « borders » dans la ligne d'état, `pixelsnap` dans les infos de debug (G), aide par `DemoHelp.key`. `PixelPerfect2D` supprimée ; ses ressources servent à d'autres scènes, rien d'autre de supprimé.
+3. **Manuel** : guide `pixel-perfect-display`, quand couper l'arrondi, extrait testé `PlatformerCameraTest#snap`.
+4. **`JavaPlatformer2D`** : renommée, fenêtre « Java platformer », aide par `DemoHelp.key`.
+5. **Salle C** : `entitiesRoomC.tmj` (depuis `tiledRoom.tmj`, tileset `entitiesTiles`), modèle `crate.tj` en `Box`, sorties B ↔ C, batch `entities` complété ; `TiledMapScene2D`, batch `tiled`, `tiledDemo.tsj`, `tiledDemo.png` (et son entrée de `textures.json`), classe Tiled `Crate` du projet supprimés.
+6. **Carte relue** : `EntitiesLevel` compare la version de la carte à chaque tick et refait la salle ; touche T (`Resources.reload`), commande `reload TileMap <salle>` ; `EntitiesReloadTest`.
+7. **Docs** : architecture, `debug-tools.md`, `limites.md`, `later.md`, `tests.md`, `current.md` (objectif retiré), `licence.md`.
+
+### Écarts au plan et raisons
+- Étape 3 : pas de page française du guide `pixel-perfect-display` (le site montre l'anglais avec un bandeau) : rien à traduire. L'extrait est un test (`PlatformerCameraTest`) plutôt qu'une région de `Platformer.java`, pour montrer l'effet mesuré de `OFF`.
+- Étape 5 : le dessin par tranches existait déjà (`EntityWorld.draw(SlicedTileMapRenderer)`) ; ce qui manquait était la couche du joueur (`setLayer(1)` en dur = calque d'objets de A et B, aucune tranche en C) : il prend à chaque entrée l'indice du calque d'objets de la salle.
+- Étape 5 : **bug corrigé** dans `EntitiesLevel.enter` : les entités de la nouvelle salle se mettaient à jour avant que le joueur soit à son point d'entrée ; la sortie de C (à gauche) recouvrait la position du départ de A et renvoyait aussitôt en B. Le joueur est placé avant la mise à jour (et encore après, vitesse nulle). Reproduit par `theRoomBLeadsToTheRoomCAndBack`.
+- Étape 5 : salle C retouchée : objet point `lamp` retiré (sans classe, dessiné seulement par l'ancienne scène), caisse 10 descendue sous la planche pour reposer sur le quart retourné (elle tombait sur la planche), point d'entrée en x = 120 (en x = 64 la caisse 1 tombait sur la tête du joueur). Pas de plafond ajouté : hors de la carte la grille est solide.
+- Étape 5 : aucune commande ne change de salle ; la salle C n'a pas été parcourue en jeu par `scenario.py` (il faut résoudre A puis traverser B) : vérifiée par `map info`/`map tile` en jeu et par les tests sans GL.
+- Relevé en passant (non corrigé) : avec l'exécution parallèle, les rapports Surefire attribuent parfois des cas à la mauvaise classe (`EntitiesLevelTest` 8 et `EntitiesReloadTest` 5 au lieu de 10 et 3, total juste).
+
+### Vérifié
+- Étape 1 : bug reproduit (`?camera` sur « Pixel perfect » listait la scène), `CameraCommandGLTest`, `CameraGenComTest`, `ApiStatusTest`, `PublicJavadocTest`.
+- Étape 2 : `scenario.py "scene PhysicsCrates2D"` : `camera` voit `follow` (ppu 16) dans la fenêtre « Physics crates » ; après M, N, B : `fit`, bandes changées, arrondi coupé ; `DemoScenesTest`, `Crates*Test`.
+- Étape 3 : `PlatformerCameraTest`, `manual.py build`.
+- Étapes 4 à 6 : `EntitiesLevelTest` (10), `EntitiesReloadTest` (3), `DemoScenesTest`, `DemoHeadlessTest` ; en jeu : `map info entitiesRoomC` (4 calques, 2 tranches), T relit la carte (version 2) sans erreur.
+- Étape 7 : suite complète, `leakcheck PhysicsCrates2D` et `leakcheck JavaPlatformer2D`, `manual.py build`, `python -m unittest discover -s tools/tests`.
+
+### À vérifier à la main
+- `PhysicsCrates2D` (fenêtre « Physics crates ») : M, N, B sur la caméra qui suit ; bandes en `INTEGER`, image filtrée en `FIT` ; avec N sur `off`, une caisse portée tremble sous le pixel, sur `auto` elle est nette.
+- `JavaPlatformer2D` : aller en C (A : levier, caisse sur la plaque, sortie à droite ; B : sortie à droite) ; l'herbe de Front passe devant le joueur et les caisses ; caisses sur demi-tuiles, quarts (dont retournés) et planches ; retour en B par la gauche.
+- T après une retouche de `entitiesRoomC.tmj` dans Tiled (en mode DEBUG l'observateur de fichiers relit aussi à l'enregistrement) : salle refaite, joueur à sa place ; un bloc posé sur lui le ramène au point d'entrée.
+- Aide F1 des deux scènes : étiquettes AZERTY (Z Q S D au lieu de W A S D).
