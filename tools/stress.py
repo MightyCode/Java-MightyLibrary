@@ -52,10 +52,11 @@ CASES = [
     ("mix-16k-sorted", "mix", 4, False, True, 3.4, 5),
     ("mix-16k-10%", "mix", 4, True, False, 2.2, None),
     ("mix-16k-10%-sorted", "mix", 4, True, True, 1.9, 5),
-    # Every vertex of an SVG file written at each draw (~850 vertices of 84 bytes per small icon, ~72 MB per frame):
-    # 1 000 files only. Measures of 2026-12-07 (median of 3 runs: 58.4 and 9.6 ms) + ~15 %
-    ("svg-1k", "svg", 0, False, False, 67.0, 3),
-    ("svg-1k-10%", "svg", 0, True, False, 11.0, None),
+    # Every vertex of an SVG file written at each draw (hundreds of vertices of 84 bytes per small icon, its strokes
+    # turned into fills): 1 000 files only. Measures of 2026-12-16 (median of 3 runs: 84.2 ms, from 75.6 to 90.2, and
+    # 11.3 ms) + ~15 %
+    ("svg-1k", "svg", 0, False, False, 97.0, 3),
+    ("svg-1k-10%", "svg", 0, True, False, 13.0, None),
 ]
 
 
