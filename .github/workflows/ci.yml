@@ -8,6 +8,9 @@ jobs:
     # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
     # of runner generates that series again in the same commit (tools/references.py --from-ci)
     runs-on: ubuntu-24.04
+    # A run takes about 15 minutes: a test engine that never ends its loading fails every next test after its wait,
+    # without limit for hours
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
