@@ -105,3 +105,28 @@ Premier commit : ce plan tel quel.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-acceptance`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : zone `aseprite` de `Sprites2D` (`scenes/sprites/AsepriteZone`, ronde `KnightPatrol` sans GL), entrée `.zone("aseprite", …)` dans `DemoScenes` et description de `Sprites2D` relue ; `Animations2D` et `Animations2DTest` supprimées ; test GL de la zone dans `Sprites2DTest`, `KnightPatrolTest` (6 tests) ; `licence.md`, `tools/generate_knight.py`.
+- Étape 2 : `PENDING` retirée de `DemoScenesTest` ; `separateLinesAreNeeded` ; ligne de `PhysicsCrates2D` retirée.
+- Étape 3 : touches nommées par `demoHelp.key` dans `DevTools2D`, `Resources2D` (constantes publiques des zones : `DebugDrawZone.LINE/CIRCLE/RECTANGLE`, `ScreenshotZone.WINDOW/REGION`, `ConsoleFeedZone.FEED`, `FallbacksZone.CREATE`, `LoadingZone.LOAD`, `PreloadZone.PRELOAD`), `LuaScripts2D`, `Network2D`, `SaveSlots2D` ; textes d'aide en double retirés (`LuaScripts2D`, `Network2D`, `JavaPlatformer2D`, `PhysicsCrates2D` : réduits à leur légende, champ `help` renommé `caption` ; `SaveSlots2D` : texte supprimé, ses touches passées dans le panneau) ; « R: replay » de la fenêtre de `PhysicsCrates2D` nommé par l'étiquette ; test `helpNamesKeysByTheirLabelAndIsNotRepeated` (+ `theKeyRuleFindsHardCodedKeys`), table `LETTER_ALLOWED` (article « A » de `JavaPlatformer2D` et `GUIWidgets2D`).
+- Étape 4 : docs (`demo.md`, `animations.md`, `decisions.md`, `tests.md`, `limites.md`, `current.md` réduit à son en-tête).
+
+### Écarts au plan et raisons
+- Lot `animevents` renommé `knight` et réduit à la planche du chevalier : le lot `anim` de `Sprites2D` charge déjà tous les jeux d'animations (dont `knight`), un lot nommé d'après l'ancienne scène n'avait plus de sens.
+- Le monde de la zone est nommé (`aseprite`) et retiré de la liste des mondes au `unload` (`unregister`), ce qu'`Animations2D` ne faisait pas.
+- Le chevalier démarre au bord gauche, face à lui, dans sa pause (idle au départ, comme le demande le test), puis fait demi-tour.
+- Étape 3 plus large que les trois cas relevés : `DevTools2D` (C, R, P, O, F) et `Resources2D` (B, L, P) écrivaient aussi leurs touches en lettres ; `SaveSlots2D`, `JavaPlatformer2D` et `PhysicsCrates2D` répétaient aussi l'aide. Les textes d'état des zones `fallbacks`, `loading`, `preload` écrivent encore leur lettre : noté dans `limites.md` (« Touches nommées en dur dans les textes des zones »), pas corrigé (hors de l'aide, même lettre en AZERTY).
+- `SaveSlots2D` : + et − nommés par le pavé numérique d'abord (règle de `decisions.md`).
+
+### Vérifié et comment
+- Suite complète `mvn -o -q test` verte (dont `DemoScenesSmokeGLTest`, 33 scènes, et `ReferenceImagesGLTest` : aucune scène `Reference*` touchée, références non régénérées) ; tests ciblés à chaque étape (`KnightPatrolTest`, `Sprites2DTest`, `DemoScenesTest`, `DemoHelpTest`, `SaveSlots2DTest`, `ScreenshotZoneTest`, `LuaScripts2DTest`).
+- `python tools/manual.py build` : construit ; la page `reference/demo-scenes` liste la zone `aseprite` et plus `Animations2D`.
+- En jeu (`scenario.py`) : `Sprites2D`, `zone aseprite`, Espace, G, `anim entity knight` (état, point `hand`, boîte `hurt`), une capture de la zone (chevalier, boîte `hit` et point dessinés à leur place sous la caméra libre, événements listés) ; `LuaScripts2D`, `Network2D`, `SaveSlots2D`, `DevTools2D`, `Resources2D` lancées ; `leakcheck Sprites2D` : aucune fuite ; 0 erreur, 0 avertissement.
+- Raisons de `SEPARATE` relues : toutes tiennent ; chaque ligne restante partage son groupe et sa sorte (le test le vérifie).
+
+### À vérifier à la main
+- `Sprites2D`, zone `aseprite` (Page Down jusqu'à elle ou commande `zone aseprite`) : ronde du chevalier, pause puis demi-tour à chaque bord, Espace attaque sans avancer, G cache puis remontre points et boîtes, événements listés dans la zone.
+- Aides F1 de `LuaScripts2D`, `Network2D`, `SaveSlots2D`, `DevTools2D`, `Resources2D` : touches nommées par leur étiquette en AZERTY (`SaveSlots2D` : chiffres et signes du pavé), plus de texte qui répète l'aide à côté du panneau (légende seule en haut de `LuaScripts2D`, `Network2D`, `JavaPlatformer2D`, `PhysicsCrates2D`) ; fenêtre « Physics crates » : « Sandbox   R: replay ».
+- Menu : `Animations2D` absente, `Sprites2D` liste la zone `aseprite`.
