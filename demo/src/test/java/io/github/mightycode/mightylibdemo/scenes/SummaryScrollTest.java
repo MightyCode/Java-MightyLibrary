@@ -14,8 +14,8 @@ class SummaryScrollTest {
 
     @Test
     void theSummaryIsTheDescriptionThenOneLinePerZone() {
-        // SharedMaterial2D declares its zones: the menu lists them under its description
-        DemoScenes.Entry<?> entry = DemoScenes.Find(SharedMaterial2D.class);
+        // Materials2D declares its zones: the menu lists them under its description
+        DemoScenes.Entry<?> entry = DemoScenes.Find(Materials2D.class);
         assertFalse(entry.zones().isEmpty());
 
         String[] lines = SummaryScroll.Summary(entry.description(), entry.zones()).split("\n", -1);

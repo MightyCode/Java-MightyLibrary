@@ -4,8 +4,8 @@ uniform int color;
 
 #include "utils/colorsManipulation.glsl"
 
-// Read by two entries of shaders.json (ShaderDefines2D): TINT is given by the entry definesDemoTinted2D only,
-// DEMO_INVERT is a global define (key D of the scene, or the command shaders define DEMO_INVERT)
+// Read by two entries of shaders.json (Materials2D, zone defines): TINT is given by the entry definesDemoTinted2D
+// only, DEMO_INVERT is a global define (key I of the zone, or the command shaders define DEMO_INVERT)
 void main() {
     vec4 base = decodeColor(color);
     // Stripes, the same for every entry

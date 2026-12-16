@@ -31,6 +31,7 @@ import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
+import io.github.mightycode.mightylibdemo.scenes.stress.CullingWorld;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector4f;
@@ -43,21 +44,29 @@ import java.util.Random;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * Measure of the 2D drawing: N rectangles, three textured ones (regions of one tile set, like an atlas) for one
- * colored one, of several sizes and turning; or, after F, N vector shapes of the engine mixed (rounded rectangle,
- * circle, ellipse, triangle, arc, regular polygon, grid: another kind at each draw, in the order of the calls), of
- * random colors, a third of them with a stroke (widths, alignments and units varied), without texture; or, after F
- * again, N objects mixed like in a game, by 16: 8 animated slimes (start frame from the seed, flipped one in two,
- * scale 1 to 2), 4 rectangles of tiles, 3 vector shapes (the last one with a stroke) and a short text that does not
- * turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG files of
- * the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning, the hearts
- * tinted one in two by their currentColor, each file one draw of every vertex of its geometry. K doubles N, J
- * halves it, M changes the mode of the 2D batch (off, orphan, ring, instanced), O sorts the
- * draws by state (DrawSortKeys.layerThenState: the draws of the same state together). Z Q S D or the arrows move the
- * camera, the right button drags it, the wheel zooms (the texts stay on screen). The counters are those of the
- * command stats (renderCpuMs: CPU time of the display of the windows, without the buffer swap).
+ * Measure of the 2D drawing, one load at a time: N rectangles, three textured ones (regions of one tile set, like an
+ * atlas) for one colored one, of several sizes and turning; or, after F, N vector shapes of the engine mixed (rounded
+ * rectangle, circle, ellipse, triangle, arc, regular polygon, grid: another kind at each draw, in the order of the
+ * calls), of random colors, a third of them with a stroke (widths, alignments and units varied), without texture; or,
+ * after F again, N objects mixed like in a game, by 16: 8 animated slimes (start frame from the seed, flipped one in
+ * two, scale 1 to 2), 4 rectangles of tiles, 3 vector shapes (the last one with a stroke) and a short text that does
+ * not turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG
+ * files of the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning,
+ * the hearts tinted one in two by their currentColor, each file one draw of every vertex of its geometry; or, after F
+ * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
+ * population, K and J do nothing). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
+ * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
+ * every mode: C turns the view culling of the engine on or off, I reduces its test zone by 200 pixels (what is closer
+ * to the edges disappears: nothing may disappear farther), B draws the box of each tested draw (green drawn, red
+ * culled), G freezes the boxes of the views (move the camera to see what the frozen box would cull), Q and E (by
+ * position) turn the camera. The camera is the free camera of the demo; the counters stay on the screen, those of the
+ * command stats (renderCpuMs: CPU time of the display of the windows, without the buffer swap). At the unload, the
+ * mode of the batch and the view culling are set back as they were at the launch, and the tools of the culling the keys
+ * turned on (test zone reduced, boxes, frozen boxes) are turned off.
+ * Check: python tools/scenario.py "scene Stress2D" wait-loaded "input key F" "input key F" "input key F" "input key F"
+ * "input key B" "?stats drawCallsPerFrame"
  */
-public class BatchStress2D extends Scene {
+public class Stress2D extends Scene {
     private static final int START_COUNT = 1000;
     private static final int MAX_COUNT = 1 << 17;
     // Tiles per side of the tile set used as an atlas
@@ -72,7 +81,11 @@ public class BatchStress2D extends Scene {
     private static final int SHAPES = 1;
     private static final int MIX = 2;
     private static final int SVG = 3;
-    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg"};
+    private static final int CULLING = 4;
+    // Culling last: the modes reached by a number of F (tools/stress.py, Stress2DGLTest) stay where they were
+    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg", "culling"};
+    // The test zone of the culling reduced by I, in pixels
+    private static final int INSET = 200;
     // The SVG files of the svg mode (assets/demo/svg), in the order of the calls
     private static final String[] SVG_FILES = {"coin", "heart", "button", "gear", "outline"};
     // Pattern of the mix, by index % MIX_PATTERN: slimes, then tiles, then shapes (the last with a stroke), then a text
@@ -94,6 +107,8 @@ public class BatchStress2D extends Scene {
     private final Random random = new Random(SEED);
     private Vector2i area;
     private int mode = RECTANGLES;
+    // N while the culling mode shows its world instead
+    private int renderedCount;
 
     private Material spriteMaterial;
     private Material colorMaterial;
@@ -104,8 +119,22 @@ public class BatchStress2D extends Scene {
     private int tilesetWidth;
     private int tilesetHeight;
 
-    private Text help;
-    // Grey rounded rectangle under the texts, to read them over the moving shapes
+    // The world of the culling mode, null in the other modes
+    private CullingWorld world;
+    // Where the camera was at the launch: back there when the culling mode is left
+    private Vector2f launchCameraPosition;
+    private float cameraRotation;
+
+    // What the scene changes in the engine, set back at the unload as it was at the launch (the sort key is the one
+    // of the batch of the scene, which goes with it)
+    private EBatch2DMode launchBatchMode;
+    private boolean launchViewCulling;
+    // The tools of the culling the keys turned on (batch cull), turned off at the unload
+    private boolean inset;
+    private boolean boxes;
+    private boolean frozen;
+
+    // Grey rounded rectangle under the counters, to read them over the moving shapes
     private RoundedRectangleRenderer textBackground;
     private Text counters;
     private float counterTimer;
@@ -114,23 +143,38 @@ public class BatchStress2D extends Scene {
     // The atlas of the mix (tile set and frames of the slime, tools/generate_stress_atlas.py) and its animation
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"stress", "svg"};
+        // The world of the culling mode: the slime and the tile map
+        return new String[]{"stress", "svg", "anim", "map-assets"};
     }
 
     private DemoHelp demoHelp;
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("F changes the content: rectangles, the seven vector shapes, a mix like in a game",
-                        "K doubles N, J halves it",
-                        "M changes the mode of the 2D batch",
-                        "O sorts the draws by state");
+        DemoCamera.free(this);
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu (the batch and the culling as they were)",
+                        demoHelp.key(GLFW_KEY_F) + " changes the load: rectangles, the seven vector shapes, a mix "
+                                + "like in a game, SVG files, the world of the culling",
+                        demoHelp.key(GLFW_KEY_K) + " doubles N, " + demoHelp.key(GLFW_KEY_J)
+                                + " halves it (not in the world of the culling)",
+                        demoHelp.key(GLFW_KEY_M) + " changes the mode of the 2D batch, " + demoHelp.key(GLFW_KEY_O)
+                                + " sorts the draws by state",
+                        demoHelp.key(GLFW_KEY_C) + " turns the view culling off and on, " + demoHelp.key(GLFW_KEY_I)
+                                + " reduces its test zone by " + INSET + " pixels",
+                        demoHelp.key(GLFW_KEY_B) + " draws the box of each draw, " + demoHelp.key(GLFW_KEY_G)
+                                + " freezes the boxes of the views",
+                        demoHelp.key(GLFW_KEY_Q) + " and " + demoHelp.key(GLFW_KEY_E) + " turn the camera")
+                .commands("stats",
+                        "batch",
+                        "batch cull");
+        launchBatchMode = engine().batch2DMode();
+        launchViewCulling = engine().isViewCulling2D();
 
         setClearColor(30, 30, 40, 1f);
         area = context().getWindow().getInfo().getVirtualSizeCopy();
         Camera2D hud = screenCamera2D();
-        DemoCamera.free(this);
+        launchCameraPosition = camera2D().getCamPosCopy();
 
         spriteMaterial = new Material("texture2D").setMainTexture(TILESET);
         colorMaterial = new Material("colorShape2D");
@@ -147,13 +191,9 @@ public class BatchStress2D extends Scene {
         atlasMaterial.retain();
         resize(START_COUNT);
 
-        help = new Text();
-        help.setFontSize(20).setReference(EDirection.LeftUp).setPosition(new Vector2f(10, 10));
-        help.setText("K : N x2   J : N / 2   F : rectangles / shapes / mix / svg   M : mode of the batch   O : sort by state   ZQSD/arrows : move   wheel : zoom   ESC : menu");
-        help.setReferenceCamera(hud);
         counters = new Text();
         counters.setReferenceCamera(hud);
-        counters.setFontSize(18).setReference(EDirection.LeftUp).setPosition(new Vector2f(10, 40));
+        counters.setFontSize(18).setReference(EDirection.LeftUp).setPosition(new Vector2f(10, 10));
 
         textBackground = new RoundedRectangleRenderer();
         textBackground.setCornerRadius(8f);
@@ -176,11 +216,26 @@ public class BatchStress2D extends Scene {
             renderers.add(create(renderers.size()));
     }
 
-    // The same picture for the same N in each mode: the renderers made again from the seed
+    // The same picture for the same N in each mode: the renderers made again from the seed. The world of the culling
+    // replaces them, N kept for the next mode
     private void nextMode() {
-        int count = renderers.size();
+        int count = mode == CULLING ? renderedCount : renderers.size();
         resize(0);
+        if (mode == CULLING) {
+            world.unload();
+            world = null;
+            camera2D().setPos(launchCameraPosition);
+        }
+
         mode = (mode + 1) % MODE_NAMES.length;
+        if (mode == CULLING) {
+            renderedCount = count;
+            world = new CullingWorld();
+            world.launch(engine().resources(), context().getWindow().getInfo().getVirtualSizeCopy());
+            Vector2f center = world.center();
+            camera2D().setPos(new Vector2f(center.x - area.x / 2f, center.y - area.y / 2f));
+            return;
+        }
         random.setSeed(SEED);
         resize(count);
     }
@@ -349,10 +404,10 @@ public class BatchStress2D extends Scene {
             return;
         }
 
-        // Page Up and Page Down are the keys of the zones of the demo (DemoZones)
-        if (keyboard.keyPressed(GLFW_KEY_K))
+        // Page Up and Page Down are the keys of the zones of the demo (DemoZones); the world of the culling is fixed
+        if (keyboard.keyPressed(GLFW_KEY_K) && mode != CULLING)
             resize(Math.min(MAX_COUNT, renderers.size() * 2));
-        if (keyboard.keyPressed(GLFW_KEY_J))
+        if (keyboard.keyPressed(GLFW_KEY_J) && mode != CULLING)
             resize(Math.max(1, renderers.size() / 2));
         if (keyboard.keyPressed(GLFW_KEY_F))
             nextMode();
@@ -362,6 +417,7 @@ public class BatchStress2D extends Scene {
             EBatch2DMode[] modes = EBatch2DMode.values();
             engine().setBatch2DMode(modes[(engine().batch2DMode().ordinal() + 1) % modes.length]);
         }
+        updateCulling(keyboard);
 
         time += GameTime.DeltaTime();
         for (int i = 0; i < renderers.size(); ++i) {
@@ -371,6 +427,8 @@ public class BatchStress2D extends Scene {
         }
         for (Animation2DRenderer animation : animations)
             animation.update();
+        if (world != null)
+            world.update();
 
         counterTimer -= GameTime.DeltaTime();
         if (counterTimer <= 0) {
@@ -380,16 +438,41 @@ public class BatchStress2D extends Scene {
         }
     }
 
-    // Around the two texts, with a margin
+    // The keys of the view culling and of the camera, in every mode
+    private void updateCulling(KeyboardManager keyboard) {
+        if (keyboard.keyPressed(GLFW_KEY_C))
+            engine().setViewCulling2D(!engine().isViewCulling2D());
+        if (keyboard.keyPressed(GLFW_KEY_I)) {
+            inset = !inset;
+            engine().commands().execute("batch cull inset " + (inset ? INSET : 0));
+        }
+        if (keyboard.keyPressed(GLFW_KEY_B)) {
+            boxes = !boxes;
+            engine().commands().execute("batch cull show " + (boxes ? "on" : "off"));
+        }
+        if (keyboard.keyPressed(GLFW_KEY_G)) {
+            frozen = !frozen;
+            engine().commands().execute("batch cull " + (frozen ? "freeze" : "unfreeze"));
+        }
+
+        // Set only when it turns: the measure of the other frames is not changed
+        float turn = (keyboard.getKeyState(GLFW_KEY_E) ? 1f : 0f) - (keyboard.getKeyState(GLFW_KEY_Q) ? 1f : 0f);
+        if (turn != 0f) {
+            cameraRotation += turn * GameTime.DeltaTime();
+            camera2D().setRotation(cameraRotation);
+        }
+    }
+
+    // Around the counters, with a margin
     private void fitBackground() {
-        float right = Math.max(help.leftUpPosition().x + help.size().x, counters.leftUpPosition().x + counters.size().x);
+        float right = counters.leftUpPosition().x + counters.size().x;
         float bottom = counters.leftUpPosition().y + counters.size().y;
         textBackground.setSizePix(right + 8 - 4, bottom + 14 - 4);
     }
 
     private String describeCounters() {
         JSONObject stats = engine().stats().toJson();
-        return MODE_NAMES[mode] + " " + renderers.size() + "   mode " + engine().batch2DMode().optionName()
+        return MODE_NAMES[mode] + " " + objectCount() + "   mode " + engine().batch2DMode().optionName()
                 + (batch2D().getDrawSortKey() == null ? "" : " sorted by state") + "   fps "
                 + stats.optInt("fps") + "   frame " + stats.optDouble("frameMs") + " ms   render CPU "
                 + stats.optDouble("renderCpuMs") + " ms"
@@ -397,17 +480,25 @@ public class BatchStress2D extends Scene {
                 + stats.optDouble("batchFlushesPerFrame") + " for " + stats.optDouble("batchedDrawsPerFrame")
                 + " draws, barriers " + stats.optDouble("batchBarriersPerFrame") + ")   program binds "
                 + stats.optDouble("programBindsPerFrame") + "   texture binds " + stats.optDouble("textureBindsPerFrame")
-                + "   uniforms " + stats.optDouble("uniformUploadsPerFrame");
+                + "   uniforms " + stats.optDouble("uniformUploadsPerFrame")
+                + "\nview culling " + (engine().isViewCulling2D() ? "on" : "off")
+                + (inset ? " (zone -" + INSET + " px)" : "") + (boxes ? ", boxes" : "") + (frozen ? ", frozen" : "")
+                + "   tested " + stats.optDouble("viewCullTestedPerFrame") + " culled "
+                + stats.optDouble("viewCulledPerFrame") + " no box " + stats.optDouble("viewCullNoBoundsPerFrame");
     }
 
-    // The N objects, without the texts on the screen (BatchStress2DGLTest compares their pictures)
+    // The N objects or the world of the culling, without the texts on the screen (Stress2DGLTest compares their
+    // pictures)
     void displayObjects() {
+        if (world != null)
+            world.display();
         for (Renderer renderer : renderers)
             renderer.display();
     }
 
+    // N, or the draws of the world of the culling
     int objectCount() {
-        return renderers.size();
+        return world != null ? world.drawCount() : renderers.size();
     }
 
     @Override
@@ -416,7 +507,6 @@ public class BatchStress2D extends Scene {
         displayObjects();
 
         textBackground.display();
-        help.display();
         counters.display();
 
         super.display();
@@ -427,17 +517,38 @@ public class BatchStress2D extends Scene {
     public void unload() {
         super.unload();
 
+        // Set back as it was at the launch: the next scenes are drawn as without this one
+        if (launchBatchMode != null) {
+            if (engine().batch2DMode() != launchBatchMode)
+                engine().setBatch2DMode(launchBatchMode);
+            engine().setViewCulling2D(launchViewCulling);
+        }
+        if (inset)
+            engine().commands().execute("batch cull inset 0");
+        if (boxes)
+            engine().commands().execute("batch cull show off");
+        if (frozen)
+            engine().commands().execute("batch cull unfreeze");
+
+        if (world != null) {
+            world.unload();
+            world = null;
+        }
         for (Renderer renderer : renderers)
             renderer.unload();
         renderers.clear();
         speeds.clear();
         animations.clear();
-        textBackground.unload();
-        help.unload();
-        counters.unload();
+        if (textBackground != null)
+            textBackground.unload();
+        if (counters != null)
+            counters.unload();
         // Freed now: their renderers are gone
-        spriteMaterial.release();
-        colorMaterial.release();
-        atlasMaterial.release();
+        if (spriteMaterial != null)
+            spriteMaterial.release();
+        if (colorMaterial != null)
+            colorMaterial.release();
+        if (atlasMaterial != null)
+            atlasMaterial.release();
     }
 }

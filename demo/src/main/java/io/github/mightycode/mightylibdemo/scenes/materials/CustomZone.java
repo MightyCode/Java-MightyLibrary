@@ -1,31 +1,31 @@
-package io.github.mightycode.mightylibdemo.scenes;
+package io.github.mightycode.mightylibdemo.scenes.materials;
 
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer.utils.EDrawMode;
-import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
-import io.github.mightycode.mightylib.scenes.Scene;
-import io.github.mightycode.mightylibdemo.main.DemoCamera;
-import io.github.mightycode.mightylibdemo.main.ActionId;
-import io.github.mightycode.mightylibdemo.main.DemoHelp;
-import org.joml.Vector2i;
+import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
 import org.joml.Vector3f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 
 /**
- * Shows how to draw custom geometry with a custom shader: a star (triangle fan with a color per vertex)
- * built by a MeshRenderer subclass, and a second one drawing a Mesh created by the scene.
- * Key P: toggles the depth test (the stars are at different depths and overlap).
+ * Custom geometry with a custom shader (customStar2D): a star built by a MeshRenderer subclass that fills its own
+ * mesh (triangle fan, a color per vertex, a uniform time), and a second one drawing a Mesh made by the zone. They lie
+ * at different depths: with the depth test and the depth write the far one is hidden where they overlap.
  */
-public class CustomRenderer2D extends Scene {
+public final class CustomZone {
+    /** The key of the zone (GLFW_KEY_..., a position), for the help of the scene. */
+    public static final int DEPTH = GLFW_KEY_P;
+
     private static final String SHADER = "customStar2D";
+    // The location of the color in the shader
     private static final int COLOR_CHANNEL = 3;
 
     // A renderer which fills its own mesh with a star
-    private static class StarRenderer extends MeshRenderer {
+    private static final class StarRenderer extends MeshRenderer {
         private float time;
 
         StarRenderer(float innerRatio) {
@@ -44,28 +44,29 @@ public class CustomRenderer2D extends Scene {
         }
     }
 
+    private final DemoZoneArea area;
+
     private StarRenderer first;
     private MeshRenderer second;
     private float secondTime;
     private boolean depthTest;
+    private Text state;
 
-    private DemoHelp demoHelp;
+    // rect = {left, top, width, height} in units of the world
+    public CustomZone(float[] rect) {
+        area = new DemoZoneArea(rect);
+    }
 
-    @Override
-    public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("P toggles the depth test");
+    public void launch() {
+        area.launch();
+        area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Custom renderers and shader");
 
-        DemoCamera.free(this);
-        setClearColor(20, 20, 40, 1f);
-
-        Vector2i size = context().getWindow().getInfo().getSizeRef();
-        float centerX = size.x / 2f;
-        float centerY = size.y / 2f;
+        float centerX = area.centerX() + 20;
+        float centerY = area.y() + 70 + 150;
 
         first = new StarRenderer(0.45f);
-        first.setPosition(new Vector3f(centerX - 150, centerY, 1f));
-        first.setScale(new Vector3f(180f, 180f, 1f));
+        first.setPosition(new Vector3f(centerX - 80, centerY, 1f));
+        first.setScale(new Vector3f(95f, 95f, 1f));
 
         // Retained by the renderer it is given to: unloaded when its last renderer is (Mesh.retain to keep it longer)
         Mesh secondMesh = new Mesh(false);
@@ -74,8 +75,9 @@ public class CustomRenderer2D extends Scene {
         second = new MeshRenderer(secondMesh, SHADER);
         second.addShaderValue("time", Float.class, 0f);
         second.setPosition(new Vector3f(centerX, centerY, -1f));
-        second.setScale(new Vector3f(280f, 280f, 1f));
+        second.setScale(new Vector3f(145f, 145f, 1f));
 
+        state = area.text(DemoZoneArea.MARGIN, 380, 20);
         applyDepth();
     }
 
@@ -104,7 +106,6 @@ public class CustomRenderer2D extends Scene {
         }
 
         mesh.addVboFloat(Mesh.COMMON_VERTEX_POSITION_CHANNEL, positions, 2, Mesh.STATIC_STORE);
-        // The location of the color in the shader
         mesh.addVboFloat(COLOR_CHANNEL, colors, 4, Mesh.STATIC_STORE);
     }
 
@@ -112,19 +113,12 @@ public class CustomRenderer2D extends Scene {
     private void applyDepth() {
         first.setDepthTest(depthTest).setDepthWrite(depthTest);
         second.setDepthTest(depthTest).setDepthWrite(depthTest);
+        state.setText("Depth test and write: " + (depthTest ? "on, the far star is hidden"
+                : "off, the last drawn star is in front"));
     }
 
-    @Override
-    public void update() {
-        super.update();
-
-        IInputManager inputManager = context().getInputManager();
-        KeyboardManager keyboardManager = context().getKeyboardManager();
-
-        if (inputManager.inputPressed(ActionId.ESCAPE))
-            DemoScenes.OpenMenu(sceneManager());
-
-        if (keyboardManager.keyPressed(GLFW_KEY_P)) {
+    public void update(KeyboardManager keyboard) {
+        if (keyboard.keyPressed(DEPTH)) {
             depthTest = !depthTest;
             applyDepth();
         }
@@ -138,23 +132,18 @@ public class CustomRenderer2D extends Scene {
         second.setRotationZ(-secondTime * 0.3f);
     }
 
-    @Override
     public void display() {
-        clear();
-
+        area.display();
         // The second one is drawn last: it hides the first one only when the depth test is off
         first.display();
         second.display();
-
-        super.display();
-        demoHelp.display();
     }
 
-    @Override
     public void unload() {
-        super.unload();
-
-        first.unload();
-        second.unload();
+        area.unload();
+        if (first != null)
+            first.unload();
+        if (second != null)
+            second.unload();
     }
 }

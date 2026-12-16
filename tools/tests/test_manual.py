@@ -630,7 +630,7 @@ class CommandsPageTest(unittest.TestCase):
 
 class DemoScenesPageTest(unittest.TestCase):
     DATA = {"groups": ["Games", "2D rendering", "Empty <group>"], "scenes": [
-        {"id": "demo:scene2d", "source": "demo/src/main/java/demo/Scene2D.java", "group": "2D rendering",
+        {"id": "demo:sprites2d", "source": "demo/src/main/java/demo/Sprites2D.java", "group": "2D rendering",
          "kind": "Testbed", "description": "Tiles | texts", "zones": []},
         {"id": "demo:materials2d", "source": "demo/src/main/java/demo/Materials2D.java", "group": "2D rendering",
          "kind": "Testbed", "description": "Materials", "zones": [
@@ -643,9 +643,9 @@ class DemoScenesPageTest(unittest.TestCase):
         page = manual.render_demo_scenes(self.DATA)
         self.assertTrue(page.startswith("# Demo scenes\n"))
         self.assertIn("These scenes belong to the demo of the repository, not to the engine.", page)
-        self.assertLess(page.index("demo:materials2d"), page.index("demo:scene2d"))
-        self.assertIn("| `demo:scene2d` | Testbed | Tiles \\| texts | [Scene2D.java](https://github.com/MightyCode/"
-                      "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Scene2D.java) |", page)
+        self.assertLess(page.index("demo:materials2d"), page.index("demo:sprites2d"))
+        self.assertIn("| `demo:sprites2d` | Testbed | Tiles \\| texts | [Sprites2D.java](https://github.com/MightyCode/"
+                      "Java-MightyLibrary/blob/dev/demo/src/main/java/demo/Sprites2D.java) |", page)
         self.assertIn("| `demo:arcade2d` | Sample game | Physics &lt;arcade&gt; |", page)
 
     def test_one_section_per_group_in_the_order_of_the_groups(self):

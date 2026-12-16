@@ -2,13 +2,13 @@
 """Run a scenario on the game in one call: compile, launch, send commands, summarize, exit.
 
 Usage:
-    python tools/scenario.py "scene Scene2D" wait-loaded gl "input ENTER" stats
+    python tools/scenario.py "scene Sprites2D" wait-loaded gl "input key T" stats
     python tools/scenario.py --attach "stats"          # use an already running game
     python tools/scenario.py --no-compile "scene" ...  # skip compilation
     python tools/scenario.py --modulepath "scene" ...  # run the game as a Java module (default: classpath)
     python tools/scenario.py --project ../my-game wait-loaded "?gl summary"
                                                        # run a game built on the engine instead of the demo
-    python tools/scenario.py --jfr "scene BatchStress2D" wait-loaded "input key K" sleep:5
+    python tools/scenario.py --jfr "scene Stress2D" wait-loaded "input key K" sleep:5
                                                        # record a Java Flight Recorder profile, summarized at the end
 
 Steps are game commands (see `help` in the game) plus:

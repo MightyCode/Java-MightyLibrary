@@ -13,14 +13,14 @@ class SceneHistoryTest {
 
     @Test
     void addedIsTheFirstCommitAndModifiedTheLast() {
-        String log = "@100\n\nA\t" + DIR + "Scene2D.java\n\n"
-                + "@200\n\nA\t" + DIR + "Arcade2D.java\nM\t" + DIR + "Scene2D.java\n\n"
+        String log = "@100\n\nA\t" + DIR + "Sprites2D.java\n\n"
+                + "@200\n\nA\t" + DIR + "Arcade2D.java\nM\t" + DIR + "Sprites2D.java\n\n"
                 + "@300\n\nM\t" + DIR + "Arcade2D.java\n";
 
         Map<String, SceneHistory.Dates> dates = SceneHistory.ByRelativeName(SceneHistory.ParseLog(log));
 
-        assertEquals(100, dates.get("Scene2D").added());
-        assertEquals(200, dates.get("Scene2D").modified());
+        assertEquals(100, dates.get("Sprites2D").added());
+        assertEquals(200, dates.get("Sprites2D").modified());
         assertEquals(200, dates.get("Arcade2D").added());
         assertEquals(300, dates.get("Arcade2D").modified());
     }
@@ -40,27 +40,27 @@ class SceneHistoryTest {
     @Test
     void aMoveFromAnOldFolderKeepsTheDateOfAddition() {
         String oldDir = "old/folder/scenes/";
-        String log = "@100\nA\t" + oldDir + "Scene2D.java\n"
-                + "@200\nM\t" + oldDir + "Scene2D.java\n"
-                + "@300\nR100\t" + oldDir + "Scene2D.java\t" + DIR + "Scene2D.java\n";
+        String log = "@100\nA\t" + oldDir + "Sprites2D.java\n"
+                + "@200\nM\t" + oldDir + "Sprites2D.java\n"
+                + "@300\nR100\t" + oldDir + "Sprites2D.java\t" + DIR + "Sprites2D.java\n";
 
         Map<String, SceneHistory.Dates> dates = SceneHistory.ByRelativeName(SceneHistory.ParseLog(log));
 
         assertEquals(1, dates.size());
-        assertEquals(100, dates.get("Scene2D").added());
-        assertEquals(300, dates.get("Scene2D").modified());
+        assertEquals(100, dates.get("Sprites2D").added());
+        assertEquals(300, dates.get("Sprites2D").modified());
     }
 
     @Test
     void theStatusOfTheCurrentFolderIsReadAfterAMove() {
         Map<String, SceneHistory.Dates> byPath = SceneHistory.ParseLog(
-                "@100\nA\told/scenes/Scene2D.java\n@200\nR100\told/scenes/Scene2D.java\t" + DIR + "Scene2D.java\n");
-        SceneHistory.ApplyStatus(byPath, " M " + DIR + "Scene2D.java\n", path -> 500);
+                "@100\nA\told/scenes/Sprites2D.java\n@200\nR100\told/scenes/Sprites2D.java\t" + DIR + "Sprites2D.java\n");
+        SceneHistory.ApplyStatus(byPath, " M " + DIR + "Sprites2D.java\n", path -> 500);
 
         Map<String, SceneHistory.Dates> dates = SceneHistory.ByRelativeName(byPath);
 
-        assertEquals(100, dates.get("Scene2D").added());
-        assertEquals(500, dates.get("Scene2D").modified());
+        assertEquals(100, dates.get("Sprites2D").added());
+        assertEquals(500, dates.get("Sprites2D").modified());
     }
 
     @Test
@@ -72,21 +72,21 @@ class SceneHistoryTest {
 
     @Test
     void changesNotCommittedTakeTheDateOfTheFile() {
-        Map<String, SceneHistory.Dates> byPath = SceneHistory.ParseLog("@100\nA\t" + DIR + "Scene2D.java\n");
-        String status = " M " + DIR + "Scene2D.java\n?? " + DIR + "NewScene2D.java\n";
+        Map<String, SceneHistory.Dates> byPath = SceneHistory.ParseLog("@100\nA\t" + DIR + "Sprites2D.java\n");
+        String status = " M " + DIR + "Sprites2D.java\n?? " + DIR + "NewScene2D.java\n";
 
         SceneHistory.ApplyStatus(byPath, status, path -> 500);
         Map<String, SceneHistory.Dates> dates = SceneHistory.ByRelativeName(byPath);
 
-        assertEquals(100, dates.get("Scene2D").added());
-        assertEquals(500, dates.get("Scene2D").modified());
+        assertEquals(100, dates.get("Sprites2D").added());
+        assertEquals(500, dates.get("Sprites2D").modified());
         assertEquals(500, dates.get("NewScene2D").added());
         assertEquals(500, dates.get("NewScene2D").modified());
     }
 
     @Test
     void onlyTheSourcesOfTheScenesCount() {
-        String log = "@100\nA\t" + DIR + "notes.txt\nA\tsrc/Other.java\nA\t" + DIR + "Scene2D.java\n";
+        String log = "@100\nA\t" + DIR + "notes.txt\nA\tsrc/Other.java\nA\t" + DIR + "Sprites2D.java\n";
 
         assertEquals(1, SceneHistory.ByRelativeName(SceneHistory.ParseLog(log)).size());
     }

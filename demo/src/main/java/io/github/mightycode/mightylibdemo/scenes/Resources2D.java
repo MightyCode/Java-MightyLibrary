@@ -25,7 +25,7 @@ public class Resources2D extends Scene {
     private static final float[] LOADING = {2400, 90, 800, 520};
     private static final float[] PRELOAD = {3260, 90, 640, 200};
     // The scene preloaded by P, named from its class so that a rename follows
-    private static final String NEXT = DemoScenes.RelativeName(Scene2D.class);
+    private static final String NEXT = DemoScenes.RelativeName(Sprites2D.class);
 
     private SourcesZone sources;
     private LayersZone layers;
@@ -63,7 +63,7 @@ public class Resources2D extends Scene {
         loading = new LoadingZone(this, LOADING);
         // Only built: its batches are loaded, not its objects
         preload = new PreloadZone(this, PRELOAD, NEXT, () -> {
-            Scene2D next = new Scene2D();
+            Sprites2D next = new Sprites2D();
             return new PreloadZone.Next(next, next.getInvolvedBatch());
         });
 

@@ -47,10 +47,10 @@ class SceneChoicesTest {
 
     @Test
     void hiddenScenesAreNotOffered() {
-        SceneChoices choices = new SceneChoices(List.of("Menu2D", "Scene2D", "loading.LoadingScreen"),
+        SceneChoices choices = new SceneChoices(List.of("Menu2D", "Sprites2D", "loading.LoadingScreen"),
                 Set.of("Menu2D", "loading.LoadingScreen"));
 
-        assertEquals(List.of("Scene2D"), commands(choices.entries()));
+        assertEquals(List.of("Sprites2D"), commands(choices.entries()));
     }
 
     @Test
@@ -70,16 +70,16 @@ class SceneChoicesTest {
 
     @Test
     void filterContainsTheTextIgnoringTheCase() {
-        SceneChoices choices = new SceneChoices(List.of("Scene2D", "Scene3D", "Scene3DBis", "Arcade2D", "Pathfinding2D"), Set.of());
+        SceneChoices choices = new SceneChoices(List.of("Sprites2D", "Scene3D", "Scene3DBis", "Arcade2D", "Pathfinding2D"), Set.of());
 
         assertEquals(List.of("Scene3D", "Scene3DBis"), labels(choices.filter("e3d")));
-        assertEquals(List.of("Arcade2D", "Pathfinding2D", "Scene2D"), labels(choices.filter("2D")));
-        assertEquals(List.of("Scene2D", "Scene3D", "Scene3DBis"), labels(choices.filter(" SCENE ")));
+        assertEquals(List.of("Arcade2D", "Pathfinding2D", "Sprites2D"), labels(choices.filter("2D")));
+        assertEquals(List.of("Scene3D", "Scene3DBis"), labels(choices.filter(" SCENE ")));
     }
 
     @Test
     void filterLooksAtTheShortNameOnly() {
-        SceneChoices choices = new SceneChoices(List.of("crates2d.CratesScene", "Scene2D"), Set.of());
+        SceneChoices choices = new SceneChoices(List.of("crates2d.CratesScene", "Sprites2D"), Set.of());
 
         // Not "crates2d": it is the package, not the short name
         assertTrue(choices.filter("crates2d").isEmpty());
@@ -196,11 +196,11 @@ class SceneChoicesTest {
 
     @Test
     void theFilterKeepsTheSort() {
-        SceneChoices choices = new SceneChoices(List.of("Scene2D", "Arcade2D", "Scene3D"), Set.of());
-        choices.setDates(Map.of("Scene2D", new SceneHistory.Dates(1, 1), "Arcade2D", new SceneHistory.Dates(2, 2)));
+        SceneChoices choices = new SceneChoices(List.of("Sprites2D", "Arcade2D", "Scene3D"), Set.of());
+        choices.setDates(Map.of("Sprites2D", new SceneHistory.Dates(1, 1), "Arcade2D", new SceneHistory.Dates(2, 2)));
         choices.setSort(SceneChoices.ESort.ADDED);
 
-        assertEquals(List.of("Arcade2D", "Scene2D"), labels(choices.filter("2d")));
+        assertEquals(List.of("Arcade2D", "Sprites2D"), labels(choices.filter("2d")));
     }
 
     @Test

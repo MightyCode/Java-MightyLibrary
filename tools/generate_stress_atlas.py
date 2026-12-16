@@ -1,5 +1,5 @@
 """
-Generates the atlas of the acceptance scene of the 2D batch (BatchStress2D, mode mix): the tileset on top, the frames
+Generates the atlas of the acceptance scene of the 2D batch (Stress2D, mode mix): the tileset on top, the frames
 of the slime below it, without margin, in one texture (resources/textures/world/stressAtlas.png), and the animation of
 the slime read in it (resources/animations/stressSlime.anim, the frames of slime.anim moved down). Derived from
 tileset.png and slime.png: same licences. Without dependency (PNG read and written by the script).

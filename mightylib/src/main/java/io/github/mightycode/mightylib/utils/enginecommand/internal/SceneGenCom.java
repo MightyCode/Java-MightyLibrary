@@ -44,8 +44,8 @@ public final class SceneGenCom extends BaseCommand {
     static CommandNode ChangeBranches(Supplier<SceneRegistry> scenes,
                                       BiFunction<String, String[], CommandResult> change) {
         return argument("name", suggest(() -> scenes.get().completions()),
-                "A registered scene: its identifier (demo:scene2d) or its path alone when no other scene has"
-                        + " it (scene2d), case ignored")
+                "A registered scene: its identifier (game:level1) or its path alone when no other scene has"
+                        + " it (level1), case ignored")
                 .executes("Change the scene", context -> change.apply(context.get("name"), new String[0]))
                 .then(argument("args", new SceneArgumentsType(scenes, "name", "args"),
                         "Words given to the scene as typed: checked and completed by the arguments it declares,"

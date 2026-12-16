@@ -4,7 +4,7 @@ import io.github.mightycode.mightylib.main.EScaleMode;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.TestCameras;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
-import io.github.mightycode.mightylibdemo.scenes.SharedMaterial2D;
+import io.github.mightycode.mightylibdemo.scenes.Materials2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
@@ -18,12 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // The zones of a scene of the demo, without GL: order, next and previous, names refused, camera framed on a zone,
 // frame around a zone on the screen and zones that leave the window refused.
-// The zones are those SharedMaterial2D declares in DemoScenes, the first scene made of zones.
+// The zones are those Materials2D declares in DemoScenes, the first scene made of zones.
 class DemoZonesTest {
     private static final float EPSILON = 1e-3f;
 
     private static DemoZoneList declared() {
-        return new DemoZoneList(DemoScenes.ZonesOf(SharedMaterial2D.class));
+        return new DemoZoneList(DemoScenes.ZonesOf(Materials2D.class));
     }
 
     private static Camera2D camera() {
@@ -33,9 +33,9 @@ class DemoZonesTest {
     @Test
     void zonesKeepTheOrderAndTheLinesOfDemoScenes() {
         DemoZoneList zones = declared();
-        List<DemoScenes.Zone> source = DemoScenes.ZonesOf(SharedMaterial2D.class);
+        List<DemoScenes.Zone> source = DemoScenes.ZonesOf(Materials2D.class);
 
-        assertEquals(List.of("grid", "colors", "mesh", "blend"), zones.names());
+        assertEquals(List.of("grid", "colors", "mesh", "blend", "custom", "defines"), zones.names());
         assertEquals(source.size(), zones.count());
         for (int i = 0; i < source.size(); ++i) {
             assertEquals(source.get(i).name(), zones.get(i).name());
@@ -105,10 +105,12 @@ class DemoZonesTest {
 
         zones.place("grid", 0, 0, 10, 10);
         zones.place("blend", 0, 0, 10, 10);
-        assertEquals(List.of("colors", "mesh"), zones.missing());
+        assertEquals(List.of("colors", "mesh", "custom", "defines"), zones.missing());
 
         zones.place("colors", 0, 0, 10, 10);
         zones.place("mesh", 0, 0, 10, 10);
+        zones.place("custom", 0, 0, 10, 10);
+        zones.place("defines", 0, 0, 10, 10);
         assertTrue(zones.missing().isEmpty());
     }
 
@@ -213,7 +215,7 @@ class DemoZonesTest {
 
         // Exactly the window, the title and the frame included
         zones.place("grid", 2, 38, 1276, 680);
-        assertEquals(List.of("colors", "mesh", "blend"), zones.missing());
+        assertEquals(List.of("colors", "mesh", "blend", "custom", "defines"), zones.missing());
     }
 
     @Test

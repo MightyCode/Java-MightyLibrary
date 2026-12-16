@@ -42,8 +42,8 @@ class DemoScenesTest {
         separate.put("PhysicsCratesScene", "Replays the scenario of the acceptance test of the physics, then a "
                 + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera: not a world of "
                 + "zones.");
-        separate.put("SharedMaterial2D", "Materials, custom renderers and defines of shaders: what is under the "
-                + "renderers, too much for the scene of the sprites, the texts and the tile maps.");
+        separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
+                + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
                 + "bench of the shapes.");
         separate.put("Tweaks2D", "The tweaks: values saved in data/tweaks.txt and an inspector window of their own; "
@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String RENDERING_2D = "Rendu 2D";
     private static final String VECTOR = "Vecteurs";
     private static final String PHYSICS_AND_JAVA_GAME = "Physique et jeu Java";
     private static final String LUA_GAME = "Jeu Lua";
@@ -88,13 +87,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, RENDERING_2D,
-                // Sprites2D
-                "Scene2D", "BatchRenderers2D", "TextPaddingScene",
-                // Materials2D
-                "SharedMaterial2D", "CustomRenderer2D", "ShaderDefines2D",
-                // Stress2D
-                "BatchStress2D", "ViewCulling2D");
         pending(pending, VECTOR,
                 // Into VectorShapes2D
                 "VectorPaths2D",
@@ -172,10 +164,10 @@ class DemoScenesTest {
         assertEquals(DemoScenes.ALL.size(), registered.size(), "A scene is listed twice in DemoScenes");
     }
 
-    // The relative class name in lower case: "scene Scene2D" and "scene sub.MyScene" work (a class of a sub-package)
+    // The relative class name in lower case: "scene Sprites2D" and "scene sub.MyScene" work (a class of a sub-package)
     @Test
     void identifierIsTheRelativeClassName() {
-        assertEquals("demo:scene2d", DemoScenes.IdOf(Scene2D.class).toString());
+        assertEquals("demo:sprites2d", DemoScenes.IdOf(Sprites2D.class).toString());
         assertEquals("demo:devtools.commandszone", DemoScenes.IdOf(CommandsZone.class).toString());
         assertEquals("devtools.CommandsZone", DemoScenes.RelativeName(CommandsZone.class));
         assertEquals(DemoLoadingScene.class.getName(), DemoScenes.RelativeName(DemoLoadingScene.class));

@@ -45,7 +45,7 @@ import static org.lwjgl.glfw.GLFW.*;
  * half transparent stroke, corners of different radii, a turning shape, a stroke of one pixel, sharp edges, a tinted
  * texture. Then points (a wave moved at each frame); polylines with each join (miter, round, bevel: one row each)
  * and cap (butt, round, square), a closed half transparent line, a line of one screen pixel at every zoom, arrows,
- * a concave polygon with a stroke and the polygon of Scene2D; over a background grid of lines one pixel wide.
+ * a concave polygon with a stroke and a textured concave polygon; over a background grid of lines one pixel wide.
  * Controls (letters of a French AZERTY keyboard, read by their position like the other bindings of the demo): the wheel
  * zooms, Ctrl held zooms in, Shift held zooms out, Alt + wheel turns the camera, Z Q S D or the right button dragged
  * move it, R resets it,
@@ -378,13 +378,13 @@ public class VectorShapes2D extends Scene {
         concaveRenderer.setColorMode(FILL);
         stroke(concaveRenderer, 5f, 2f, STROKE);
 
-        // The polygon of Scene2D, textured
-        Polygon fromScene2D = Polygon.CreateBuilder()
+        // A concave polygon, textured
+        Polygon texturedConcave = Polygon.CreateBuilder()
                 .addVertex(new Vector2f(0, 0)).addVertex(new Vector2f(0.5f, -0.5f))
                 .addVertex(new Vector2f(0.5f, 0.5f)).addVertex(new Vector2f(1.5f, 0.5f))
                 .addVertex(new Vector2f(1f, 1f)).addVertex(new Vector2f(0f, 1f))
                 .build();
-        VectorShape2DRenderer textured = add(new PolygonRenderer(fromScene2D), 7, 6);
+        VectorShape2DRenderer textured = add(new PolygonRenderer(texturedConcave), 7, 6);
         textured.setMainTextureChannel("painting");
         stroke(textured, 3f, 1f, STROKE);
     }

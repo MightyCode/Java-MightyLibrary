@@ -23,19 +23,19 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The tile map of Scene2D in the 2D batch (only its visible tiles written): the same picture as drawn alone, whatever
+ * The tile map of Sprites2D in the 2D batch (only its visible tiles written): the same picture as drawn alone, whatever
  * the place, zoom and rotation of the camera.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class TileMapBatchGLTest {
     // The same picture drawn two ways: no channel differs by more than 1 (the rounding of the vertices may differ)
     static final ImageTolerance SAME_PICTURE = ImageTolerance.STRICT.withChannelDifference(1);
-    // A batched draw against the same draw alone: a few pixels of the edges may differ (also BatchStress2DGLTest)
+    // A batched draw against the same draw alone: a few pixels of the edges may differ (also Stress2DGLTest)
     static final ImageTolerance BATCHED_PICTURE = SAME_PICTURE.withDifferentFraction(1 / 2000.0)
             .withReason("the vertices of a batched draw may be rounded otherwise than alone, at the edges");
 
     // Two drawings within the tolerance, their colors and their alpha; the comparison of the colors (also
-    // BatchStress2DGLTest)
+    // Stress2DGLTest)
     static ImageComparison assertSamePicture(CapturedDrawing expected, CapturedDrawing actual, ImageTolerance tolerance,
                                              String what) {
         return actual.assertMatches(expected, tolerance, what);
@@ -66,7 +66,7 @@ class TileMapBatchGLTest {
      */
     @Test
     void aMapOfReferenceNoneIsTheMapMovedByHalfItsSize(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 
@@ -127,7 +127,7 @@ class TileMapBatchGLTest {
      */
     @Test
     void aMapUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 
@@ -178,7 +178,7 @@ class TileMapBatchGLTest {
 
     @Test
     void theVisibleTilesAreTheMapDrawnAlone(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 
