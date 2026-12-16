@@ -78,6 +78,21 @@ public interface IInputManager {
 
     boolean inputReleased(InputAction action);
 
+    /**
+     * Whether the action was pressed at this tick or in the given number of ticks before it (a jump pressed just
+     * before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of each bound
+     * action at the start of each tick, simulated or not, unless the action was hidden then (blocked manager, focus).
+     * @throws IllegalArgumentException for a negative number of ticks
+     */
+    boolean pressedWithin(InputAction action, int ticks);
+
+    /**
+     * Same as {@link #pressedWithin}, and when true forgets that press, so that it serves once: the next calls answer
+     * false until the action is pressed again. {@link #inputPressed} of this tick is not changed.
+     * @throws IllegalArgumentException for a negative number of ticks
+     */
+    boolean consumePressed(InputAction action, int ticks);
+
     /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
     boolean isInput(InputAction action, EInputState state);
 
@@ -100,7 +115,8 @@ public interface IInputManager {
     /**
      * Releases every simulated input from the next tick: the actions and axes of this window, its keys and mouse buttons
      * (the simulated text and scroll not seen yet are dropped), the buttons and axes of the gamepads (shared by the
-     * windows). The simulated cursor stays. The test kit calls it before each test.
+     * windows), and forgets the presses remembered for {@link #pressedWithin}. The simulated cursor stays. The test
+     * kit calls it before each test.
      */
     void simulateReleaseAll();
 
