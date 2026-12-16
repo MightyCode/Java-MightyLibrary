@@ -46,6 +46,11 @@ import java.util.Objects;
 public final class ArcadeWorld2D {
     /** Name of a world created without a name. */
     public static final String DEFAULT_NAME = "world";
+    /** Most cells of the grid that {@link #fits} reads for one box (1 048 576: a square of 1 024 cells per side). */
+    public static final int MAX_FIT_CELLS = 1 << 20;
+
+    // Beyond it a float of fits is out of the pixels of a body, before any rounding (2^32: no overflow of a long)
+    private static final float FIT_PIXEL_LIMIT = 4294967296f;
 
     // Part of a step that may be missing when it is taken (it is taken from the next tick's time)
     private static final float STEP_TOLERANCE = 0.25f;
@@ -237,6 +242,101 @@ public final class ArcadeWorld2D {
 
         this.grid = grid;
         return this;
+    }
+
+    /**
+     * Whether a box would be free in the grid: it overlaps no {@link EArcadeCell#SOLID} cell, nor a box of such a
+     * cell; {@link EArcadeCell#ONE_WAY} cells and the bodies are ignored. True without a grid. Rounded to the pixels
+     * like {@link ArcadeBody#setPosition} and {@link ArcadeBody#setSize}: a body placed there with that size touches
+     * no solid cell. Each covered cell is read: at most {@link #MAX_FIT_CELLS} of them. Read on the thread of the
+     * steps.
+     * @param x      left side, in units
+     * @param y      top side, in units
+     * @param width  width in units (at least one pixel)
+     * @param height height in units (at least one pixel)
+     * @throws IllegalArgumentException if the position is not finite, a side is below one pixel, the box goes out
+     *                                  of the pixels a body can have (an {@code int}) or of the cells of the grid, or
+     *                                  it covers more than {@link #MAX_FIT_CELLS} cells
+     */
+    public boolean fits(float x, float y, float width, float height) {
+        float pixelX = x * pixelsPerUnit;
+        float pixelY = y * pixelsPerUnit;
+        if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
+            throw new IllegalArgumentException("Position not finite: " + x + ", " + y);
+        float pixelWidth = width * pixelsPerUnit;
+        float pixelHeight = height * pixelsPerUnit;
+        if (!(pixelWidth >= 0.5f) || !(pixelHeight >= 0.5f))
+            throw new IllegalArgumentException("A box is at least one pixel wide and high, got " + width + " x "
+                    + height + " units (" + pixelsPerUnit + " pixels per unit)");
+
+        // Bounded floats rounded in long (Math.round would clamp a float out of the int range: refused instead)
+        boolean bounded = Math.abs(pixelX) <= FIT_PIXEL_LIMIT && Math.abs(pixelY) <= FIT_PIXEL_LIMIT
+                && pixelWidth <= FIT_PIXEL_LIMIT && pixelHeight <= FIT_PIXEL_LIMIT;
+        long left = bounded ? Math.round((double) pixelX) : 0;
+        long top = bounded ? Math.round((double) pixelY) : 0;
+        long right = left + (bounded ? Math.round((double) pixelWidth) : 0);
+        long bottom = top + (bounded ? Math.round((double) pixelHeight) : 0);
+        if (!bounded || left < Integer.MIN_VALUE || top < Integer.MIN_VALUE || right > Integer.MAX_VALUE
+                || bottom > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Box out of the pixels of a body: " + x + ", " + y + ", " + width
+                    + " x " + height + " units (" + pixelsPerUnit + " pixels per unit)");
+
+        IArcadeGrid cells = grid;
+        if (cells == null)
+            return true;
+
+        // Pixels from the origin of the grid, right and bottom excluded
+        left -= cells.originX();
+        top -= cells.originY();
+        right -= cells.originX();
+        bottom -= cells.originY();
+        int size = cells.cellSize();
+        long firstColumn = Math.floorDiv(left, size);
+        long lastColumn = Math.floorDiv(right - 1, size);
+        long firstRow = Math.floorDiv(top, size);
+        long lastRow = Math.floorDiv(bottom - 1, size);
+        long covered = (lastColumn - firstColumn + 1) * (lastRow - firstRow + 1);
+        if (covered > MAX_FIT_CELLS)
+            throw new IllegalArgumentException("Box too large: " + covered + " cells of the grid, at most "
+                    + MAX_FIT_CELLS);
+        if (firstColumn < Integer.MIN_VALUE || lastColumn > Integer.MAX_VALUE || firstRow < Integer.MIN_VALUE
+                || lastRow > Integer.MAX_VALUE)
+            throw new IllegalArgumentException("Box out of the cells of the grid: " + x + ", " + y);
+
+        boolean boxes = cells.hasBoxes();
+        int[] box = null;
+        // Counters in long: an int one would wrap after a last cell at Integer.MAX_VALUE
+        for (long r = firstRow; r <= lastRow; ++r) {
+            for (long c = firstColumn; c <= lastColumn; ++c) {
+                int row = (int) r;
+                int column = (int) c;
+                if (cells.cell(column, row) != EArcadeCell.SOLID)
+                    continue;
+                int count = boxes ? cells.boxCount(column, row) : 0;
+                if (count <= 0)
+                    return false;
+                if (box == null)
+                    box = new int[4];
+                if (boxOverlaps(cells, column, row, count, box, left, top, right, bottom))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether one of the boxes of a cell overlaps the box (pixels from the origin of the grid, right and bottom
+    // excluded); out: the buffer of a box
+    private static boolean boxOverlaps(IArcadeGrid cells, int column, int row, int count, int[] out, long left,
+                                       long top, long right, long bottom) {
+        long size = cells.cellSize();
+        for (int i = 0; i < count; ++i) {
+            cells.box(column, row, i, out);
+            long boxLeft = column * size + out[0];
+            long boxTop = row * size + out[1];
+            if (boxLeft < right && boxLeft + out[2] > left && boxTop < bottom && boxTop + out[3] > top)
+                return true;
+        }
+        return false;
     }
 
     /** The listener of the events of the steps, {@code null} for none. */
