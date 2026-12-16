@@ -89,8 +89,6 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, VECTOR,
                 // Into Vector2D
-                "VectorPaths2D",
-                // SVG2D
                 "SVGScene");
         pending(pending, PHYSICS_AND_JAVA_GAME,
                 // PhysicsCrates2D

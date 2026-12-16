@@ -6,7 +6,10 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.vector.CurvesZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.DashesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.LinesZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.PathsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.PointsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.ShapesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.StrokesZone;
@@ -15,7 +18,7 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 
 /**
  * The vector drawing of the engine, zones of one world (DemoZones), a class each in scenes/vector: the shapes of
- * distance, their strokes, points, lines and polygons. X switches the unit of the strokes of the whole scene (world
+ * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes. X switches the unit of the strokes of the whole scene (world
  * units or screen pixels), W the anti-aliasing (VectorStyle); the mouse over a drawing names its renderer
  * (VectorHover). The camera is the free camera of the demo, turned by the command camera main2D rotation. ESCAPE goes
  * back to the menu.
@@ -28,6 +31,9 @@ public class Vector2D extends Scene {
     private static final float[] STROKES = {40, 552, 1232, 182};
     private static final float[] POINTS = {40, 794, 1232, 170};
     private static final float[] LINES = {40, 1024, 1232, 402};
+    private static final float[] PATHS = {1320, 90, 1040, 230};
+    private static final float[] CURVES = {1320, 380, 560, 330};
+    private static final float[] DASHES = {1320, 770, 840, 230};
 
     private VectorHover hover;
     private VectorStyle style;
@@ -35,6 +41,9 @@ public class Vector2D extends Scene {
     private StrokesZone strokes;
     private PointsZone points;
     private LinesZone lines;
+    private PathsZone paths;
+    private CurvesZone curves;
+    private DashesZone dashes;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -60,15 +69,24 @@ public class Vector2D extends Scene {
         strokes = new StrokesZone(STROKES, hover, style);
         points = new PointsZone(POINTS, hover, style);
         lines = new LinesZone(LINES, hover, style);
+        paths = new PathsZone(PATHS, hover, style);
+        curves = new CurvesZone(CURVES, hover, style);
+        dashes = new DashesZone(DASHES, hover, style);
         place("shapes", SHAPES);
         place("strokes", STROKES);
         place("points", POINTS);
         place("lines", LINES);
+        place("paths", PATHS);
+        place("curves", CURVES);
+        place("dashes", DASHES);
 
         shapes.launch();
         strokes.launch();
         points.launch();
         lines.launch();
+        paths.launch();
+        curves.launch();
+        dashes.launch();
     }
 
     private void place(String name, float[] rect) {
@@ -88,6 +106,7 @@ public class Vector2D extends Scene {
         float delta = GameTime.DeltaTime();
         strokes.update(delta);
         points.update(delta);
+        dashes.update(delta);
         hover.update();
     }
 
@@ -100,6 +119,9 @@ public class Vector2D extends Scene {
         strokes.display();
         points.display();
         lines.display();
+        paths.display();
+        curves.display();
+        dashes.display();
         zones.display();
 
         style.display();
@@ -121,6 +143,9 @@ public class Vector2D extends Scene {
         strokes.unload();
         points.unload();
         lines.unload();
+        paths.unload();
+        curves.unload();
+        dashes.unload();
         style.unload();
         hover.unload();
     }

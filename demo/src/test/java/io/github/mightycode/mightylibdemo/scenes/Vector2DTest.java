@@ -58,6 +58,20 @@ class Vector2DTest {
         assertEquals(moved.x + 18f, scene.hover().tooltipTextPosition().x, EPSILON);
     }
 
+    // A path placed by its left top corner: its rectangle starts at its position
+    @Test
+    void theTooltipNamesAPathAndItsFillRule(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The letter O (100 by 120), 30 from the left of the zone paths (left 1320, top 90) and 70 under its top
+        mouseOver(runner, scene, "paths", 1320 + 30 + 5, 90 + 70 + 60);
+        assertEquals("PathRenderer (EVEN_ODD)", scene.hover().hoveredLabel());
+
+        // Left of the letter, inside the zone: nothing
+        Vector2f outside = scene.camera2D().worldToScreen(1320 + 20, 90 + 70 + 60, new Vector2f());
+        runner.mouse(outside.x, outside.y).frames(3);
+        assertNull(scene.hover().hoveredLabel());
+    }
+
     // A text whose position changes, without changing its content
     static final class MovedTextScene extends Scene {
         Text text;
