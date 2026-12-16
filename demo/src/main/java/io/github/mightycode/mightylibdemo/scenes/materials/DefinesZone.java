@@ -72,6 +72,7 @@ public final class DefinesZone {
         if (keyboard.keyPressed(INVERT_KEY)) {
             if (shaders.defines().containsKey(INVERT)) {
                 shaders.removeDefine(INVERT);
+                setHere = false;
             } else {
                 shaders.setDefine(INVERT, "");
                 setHere = true;
