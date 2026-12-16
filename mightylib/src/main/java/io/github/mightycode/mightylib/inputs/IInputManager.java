@@ -81,7 +81,8 @@ public interface IInputManager {
     /**
      * Whether the action was pressed at this tick or in the given number of ticks before it (a jump pressed just
      * before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of each bound
-     * action at the start of each tick, simulated or not, unless the action was hidden then (blocked manager, focus).
+     * action at the start of each tick, simulated or not, unless the action was hidden then (blocked manager, focus)
+     * or a focus change later in that tick hid that press.
      * @throws IllegalArgumentException for a negative number of ticks
      */
     boolean pressedWithin(InputAction action, int ticks);

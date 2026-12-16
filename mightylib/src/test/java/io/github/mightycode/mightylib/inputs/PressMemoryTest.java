@@ -95,6 +95,24 @@ class PressMemoryTest {
     }
 
     @Test
+    void notRememberedWhenAFocusChangeHidesIt() {
+        Object console = new Object();
+        press(JUMP);
+        inputs.focus().request(console);
+        ticks(1);
+        inputs.focus().release(console);
+        assertFalse(inputs.inputPressed(JUMP), "the edges of the tick of a focus change are dropped");
+        assertFalse(inputs.pressedWithin(JUMP, 3), "a press the focus change hid does not act once it is back");
+
+        // A press of a tick before the change stays
+        press(JUMP);
+        ticks(1);
+        inputs.focus().request(console);
+        inputs.focus().release(console);
+        assertTrue(inputs.pressedWithin(JUMP, 3));
+    }
+
+    @Test
     void forgottenWithTheSimulatedInputs() {
         press(JUMP);
         inputs.simulateReleaseAll();

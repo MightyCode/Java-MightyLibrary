@@ -166,6 +166,17 @@ public final class InputManager implements IInputManager {
             if (!mousePressPasses)
                 mouseManager.dropEdges();
         }
+        forgetHiddenPresses();
+    }
+
+    // The presses remembered at the start of this tick that the focus change hid from the scene are not remembered
+    // either (a press under the console would act when it closes)
+    private void forgetHiddenPresses() {
+        for (InputAction action : actionConfigurations.keySet()) {
+            int index = registry.index(action);
+            if (index < lastPress.length && lastPress[index] == tick && !inputPressed(action))
+                lastPress[index] = NO_PRESS;
+        }
     }
 
     private static boolean isEngineAction(InputAction action) {
