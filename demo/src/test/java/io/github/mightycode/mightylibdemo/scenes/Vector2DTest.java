@@ -1,19 +1,22 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in a zone, the tooltip at the mouse;
- * and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
+ * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
+ * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file; and the box of a moved
+ * Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class Vector2DTest {
@@ -70,6 +73,30 @@ class Vector2DTest {
         Vector2f outside = scene.camera2D().worldToScreen(1320 + 20, 90 + 70 + 60, new Vector2f());
         runner.mouse(outside.x, outside.y).frames(3);
         assertNull(scene.hover().hoveredLabel());
+    }
+
+    // A file sized by its document (known at the launch: the batch svg is loaded before)
+    @Test
+    void theTooltipNamesAnSVGFile(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The first button (120 by 40), 30 from the left of the zone svg (left 2420, top 90) and 460 under its top
+        mouseOver(runner, scene, "svg", 2420 + 30 + 60, 90 + 460 + 20);
+        assertEquals("SVGRenderer (button.svg)", scene.hover().hoveredLabel());
+    }
+
+    @Test
+    void theAntialiasingKeySwitchesTheSVGFilesToo(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        SVGRenderer file = scene.svg().files().get(0);
+        assertTrue(scene.style().antialiasing());
+        assertTrue(file.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertFalse(scene.style().antialiasing());
+        assertFalse(file.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertTrue(file.isAntialiasing());
     }
 
     // A text whose position changes, without changing its content

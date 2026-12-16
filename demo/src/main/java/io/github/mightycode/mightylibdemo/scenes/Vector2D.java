@@ -6,11 +6,14 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.vector.ClipsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.CurvesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.DashesZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.GradientsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.LinesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.PathsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.PointsZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.SVGZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.ShapesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.StrokesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorHover;
@@ -18,11 +21,12 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 
 /**
  * The vector drawing of the engine, zones of one world (DemoZones), a class each in scenes/vector: the shapes of
- * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes. X switches the unit of the strokes of the whole scene (world
- * units or screen pixels), W the anti-aliasing (VectorStyle); the mouse over a drawing names its renderer
- * (VectorHover). The camera is the free camera of the demo, turned by the command camera main2D rotation. ESCAPE goes
- * back to the menu.
- * Check: python tools/scenario.py "scene Vector2D" wait-loaded "zone shapes" "camera main2D zoom 3" "input key X"
+ * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes, then the
+ * SVG files of the demo, their gradients and their clip paths. X switches the unit of the strokes of the shapes of the
+ * whole scene (world units or screen pixels), W the anti-aliasing of the shapes and the files (VectorStyle); the mouse
+ * over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
+ * camera main2D rotation. ESCAPE goes back to the menu.
+ * Check: python tools/scenario.py "scene Vector2D" wait-loaded "zone svg" "camera main2D zoom 3" "input key Z"
  */
 public class Vector2D extends Scene {
     // The rectangles of the zones in the world: {left, top, width, height}; the zones of cells are 8 cells of 150 wide
@@ -34,6 +38,9 @@ public class Vector2D extends Scene {
     private static final float[] PATHS = {1320, 90, 1040, 230};
     private static final float[] CURVES = {1320, 380, 560, 330};
     private static final float[] DASHES = {1320, 770, 840, 230};
+    private static final float[] SVG = {2420, 90, 960, 580};
+    private static final float[] GRADIENTS = {2420, 730, 560, 200};
+    private static final float[] CLIPS = {2420, 990, 560, 340};
 
     private VectorHover hover;
     private VectorStyle style;
@@ -44,9 +51,18 @@ public class Vector2D extends Scene {
     private PathsZone paths;
     private CurvesZone curves;
     private DashesZone dashes;
+    private SVGZone svg;
+    private GradientsZone gradients;
+    private ClipsZone clips;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
+
+    // The SVG files of the demo (assets/demo/svg)
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"svg"};
+    }
 
     @Override
     public void launch(String[] args) {
@@ -72,6 +88,9 @@ public class Vector2D extends Scene {
         paths = new PathsZone(PATHS, hover, style);
         curves = new CurvesZone(CURVES, hover, style);
         dashes = new DashesZone(DASHES, hover, style);
+        svg = new SVGZone(SVG, hover, style);
+        gradients = new GradientsZone(GRADIENTS, hover, style);
+        clips = new ClipsZone(CLIPS, hover, style);
         place("shapes", SHAPES);
         place("strokes", STROKES);
         place("points", POINTS);
@@ -79,6 +98,9 @@ public class Vector2D extends Scene {
         place("paths", PATHS);
         place("curves", CURVES);
         place("dashes", DASHES);
+        place("svg", SVG);
+        place("gradients", GRADIENTS);
+        place("clips", CLIPS);
 
         shapes.launch();
         strokes.launch();
@@ -87,6 +109,9 @@ public class Vector2D extends Scene {
         paths.launch();
         curves.launch();
         dashes.launch();
+        svg.launch();
+        gradients.launch();
+        clips.launch();
     }
 
     private void place(String name, float[] rect) {
@@ -107,6 +132,7 @@ public class Vector2D extends Scene {
         strokes.update(delta);
         points.update(delta);
         dashes.update(delta);
+        svg.update(delta);
         hover.update();
     }
 
@@ -122,6 +148,9 @@ public class Vector2D extends Scene {
         paths.display();
         curves.display();
         dashes.display();
+        svg.display();
+        gradients.display();
+        clips.display();
         zones.display();
 
         style.display();
@@ -146,6 +175,9 @@ public class Vector2D extends Scene {
         paths.unload();
         curves.unload();
         dashes.unload();
+        svg.unload();
+        gradients.unload();
+        clips.unload();
         style.unload();
         hover.unload();
     }
@@ -157,5 +189,9 @@ public class Vector2D extends Scene {
 
     VectorStyle style() {
         return style;
+    }
+
+    SVGZone svg() {
+        return svg;
     }
 }
