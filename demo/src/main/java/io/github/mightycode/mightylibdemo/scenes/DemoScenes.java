@@ -100,7 +100,7 @@ public final class DemoScenes {
     static final List<Entry<?>> ALL = List.of(
             scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
-            scene(EntitiesScene2D.class, EntitiesScene2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+            scene(JavaPlatformer2D.class, JavaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
                             + "box on a plate opens a gate, a box is carried and a gem stays taken. What each "
                             + "room remembers is written in the data of the player."),

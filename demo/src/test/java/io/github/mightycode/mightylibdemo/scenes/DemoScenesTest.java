@@ -37,7 +37,7 @@ class DemoScenesTest {
 
     private static Map<String, String> separateScenes() {
         Map<String, String> separate = new TreeMap<>();
-        separate.put("EntitiesScene2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
+        separate.put("JavaPlatformer2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
         separate.put("PhysicsCrates2D", "Replays the scenario of the acceptance test of the physics, then a "
                 + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera whose display at "
@@ -88,7 +88,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, PHYSICS_AND_JAVA_GAME,
                 // The game of Java
-                "EntitiesScene2D", "TiledMapScene2D");
+                "TiledMapScene2D");
         pending(pending, LUA_GAME,
                 // Into LuaPlatformer2D
                 "Combat2D", "GameTime2D");
