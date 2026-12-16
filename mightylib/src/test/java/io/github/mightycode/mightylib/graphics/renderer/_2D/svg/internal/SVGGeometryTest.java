@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.TestFiles;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
@@ -19,6 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.KIND_FILL;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.KIND_FRINGE;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.KIND_STROKE;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.KIND_STROKE_FILL;
+import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.KIND_STROKE_FRINGE;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.PART_ELEMENT;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.PART_FIRST_EXTRA;
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry.PART_FIRST_INDEX;
@@ -53,8 +56,9 @@ class SVGGeometryTest {
         assertEquals(2, geometry.elementCount());
         assertEquals("a", geometry.element(0).shape().id());
         assertEquals("b", geometry.element(1).shape().id());
-        assertArrayEquals(new int[][]{{0, KIND_FILL}, {0, KIND_FRINGE}, {0, KIND_STROKE},
-                {1, KIND_STROKE}, {1, KIND_FILL}, {1, KIND_FRINGE}}, partsOf(geometry));
+        // Each stroke turned into a fill and its fringe, in the paint of the stroke
+        assertArrayEquals(new int[][]{{0, KIND_FILL}, {0, KIND_FRINGE}, {0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE},
+                {1, KIND_STROKE_FILL}, {1, KIND_STROKE_FRINGE}, {1, KIND_FILL}, {1, KIND_FRINGE}}, partsOf(geometry));
         assertEquals(0xFF0000FF, geometry.element(0).fillColor());
         assertEquals(0x0000FFFF, geometry.element(0).strokeColor());
         assertEquals(1f, geometry.element(0).strokeWidth());
@@ -81,6 +85,39 @@ class SVGGeometryTest {
         assertEquals(0.03125f, element.strokeOpacity(), EPSILON);
         assertEquals(element.fillOpacity(), element.opacity(KIND_FRINGE));
         assertEquals(element.strokeOpacity(), element.opacity(KIND_STROKE));
+        assertEquals(element.strokeOpacity(), element.opacity(KIND_STROKE_FILL));
+        assertEquals(element.strokeOpacity(), element.opacity(KIND_STROKE_FRINGE));
+    }
+
+    // Two lines that cross, at any level: their strokes covered once (their two strips less the square they share),
+    // drawn as a fill and a fringe
+    @Test
+    void aStrokeThatCrossesItselfIsCoveredOnce() {
+        for (int level : new int[]{-2, 0, 4}) {
+            SVGGeometry geometry = build("<path d='M0 0 L10 10 M10 0 L0 10' stroke='black' stroke-width='1'"
+                    + " fill='none'/>", level);
+            assertArrayEquals(new int[][]{{0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE}}, partsOf(geometry));
+            // Its points on a grid of a sixteenth of the tolerance of the level: the area off by a few tolerances
+            assertEquals(2 * Math.sqrt(200) - 1, areaOf(geometry, 0), 4 * PathDetail.tolerance(level));
+            assertEquals(KIND_FILL, SVGGeometry.ShaderKind(KIND_STROKE_FILL));
+            assertEquals(KIND_FRINGE, SVGGeometry.ShaderKind(KIND_STROKE_FRINGE));
+            assertEquals(KIND_STROKE, SVGGeometry.ShaderKind(KIND_STROKE));
+        }
+    }
+
+    // The area of the triangles of a part (bases in the space of its shape)
+    private static double areaOf(SVGGeometry geometry, int part) {
+        float[] bases = geometry.bases();
+        int[] indices = geometry.indices();
+        int first = geometry.part(part, PART_FIRST_VERTEX);
+        int from = geometry.part(part, PART_FIRST_INDEX);
+        double area = 0;
+        for (int i = from; i < from + geometry.part(part, PART_INDEX_COUNT); i += 3) {
+            int a = first + indices[i], b = first + indices[i + 1], c = first + indices[i + 2];
+            area += ((double) bases[b * 2] - bases[a * 2]) * ((double) bases[c * 2 + 1] - bases[a * 2 + 1])
+                    - ((double) bases[b * 2 + 1] - bases[a * 2 + 1]) * ((double) bases[c * 2] - bases[a * 2]);
+        }
+        return Math.abs(area) / 2;
     }
 
     @Test
@@ -99,7 +136,7 @@ class SVGGeometryTest {
                 + " stroke-dasharray='10 10' fill='none'/></g>";
         for (int level : new int[]{-2, 0, 6}) {
             SVGGeometry geometry = build(body, level);
-            assertEquals(1, geometry.partCount());
+            assertEquals(2, geometry.partCount());
             TreeSet<Float> xs = new TreeSet<>();
             for (int i = 0; i < geometry.vertexCount(); ++i) {
                 float x = geometry.bases()[i * 2];
@@ -107,8 +144,8 @@ class SVGGeometryTest {
                 xs.add(x);
             }
             assertEquals(new TreeSet<>(List.of(0f, 10f, 20f, 30f, 40f, 50f, 60f, 70f, 80f, 90f)), xs);
-            // Half the width scaled by the transformation around the vertices
-            assertBox(geometry, -3, -3, 273, 3);
+            // The outline of the dashes, its half width scaled by the transformation: butt caps, the last dash at 90
+            assertBox(geometry, 0, -3, 270, 3);
         }
     }
 
@@ -119,13 +156,15 @@ class SVGGeometryTest {
         SVGGeometry.Element element = geometry.element(0);
         assertTrue(element.nonScalingStroke());
         assertEquals(4f, element.strokeWidth());
-        // Its width is not in the box but in the margin in pixels: half width, fringe
+        // Extruded by the shader; its width is not in the box but in the margin in pixels: half width, fringe
+        assertArrayEquals(new int[][]{{0, KIND_STROKE}}, partsOf(geometry));
         assertBox(geometry, 10, 10, 90, 10);
         assertTrue(geometry.pixelMargin() >= 3f, String.valueOf(geometry.pixelMargin()));
 
+        // Turned into a fill: its outline in the box (butt caps)
         SVGGeometry scaling = build("<path d='M10 10 H90' stroke='black' stroke-width='4' fill='none'/>", 0);
         assertFalse(scaling.element(0).nonScalingStroke());
-        assertBox(scaling, 8, 8, 92, 12);
+        assertBox(scaling, 10, 8, 90, 12);
     }
 
     @Test
@@ -176,6 +215,8 @@ class SVGGeometryTest {
         assertEquals(0, geometry.element(0).gradient(KIND_FILL));
         assertEquals(0, geometry.element(0).gradient(KIND_FRINGE));
         assertEquals(1, geometry.element(0).gradient(KIND_STROKE));
+        assertEquals(1, geometry.element(0).gradient(KIND_STROKE_FILL));
+        assertEquals(1, geometry.element(0).gradient(KIND_STROKE_FRINGE));
         assertEquals(2, geometry.element(1).gradient(KIND_FILL));
         assertEquals(-1, geometry.element(1).gradient(KIND_STROKE));
         assertEquals(-1, geometry.element(2).gradient(KIND_FILL));
@@ -219,9 +260,8 @@ class SVGGeometryTest {
     void boxWidenedByTheMitersAndBytes() {
         SVGGeometry geometry = build("<rect x='10' y='10' width='20' height='20' fill='none' stroke='black'"
                 + " stroke-width='4'/>", 0);
-        // A square corner: a miter of sqrt(2) half widths
-        float reach = 2f * (float) Math.sqrt(2);
-        assertBox(geometry, 10 - reach, 10 - reach, 30 + reach, 30 + reach);
+        // A square corner: the miter is the corner of the outer edge, half a width out
+        assertBox(geometry, 8, 8, 32, 32);
         assertTrue(geometry.pixelMargin() >= 1f);
 
         long bytes = geometry.bytes();
@@ -306,7 +346,7 @@ class SVGGeometryTest {
             assertEquals(vertices, geometry.part(part, PART_FIRST_VERTEX));
             assertEquals(indices, geometry.part(part, PART_FIRST_INDEX));
             assertTrue(count > 0);
-            if (kind == KIND_FILL) {
+            if (kind == KIND_FILL || kind == KIND_STROKE_FILL) {
                 assertEquals(-1, geometry.part(part, PART_FIRST_EXTRA));
             } else {
                 assertEquals(extras, geometry.part(part, PART_FIRST_EXTRA));

@@ -19,12 +19,15 @@ import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
 import java.util.Arrays;
+import java.util.Collections;
 
 /*
  * Builds the SVGGeometry of a document at a level of detail: each drawn shape (displayed, visible, with a fill or a
  * stroke) flattened at the tolerance of the level divided by the largest scale of its transformation (a quarter of a
  * pixel on screen, even for a shape scaled up in the file), filled under its rule with the fringe of its fill, stroked
- * with its joins, caps, miter limit and dashes (in its user units), the same way as PathRenderer (PathStrokes).
+ * with its joins, caps, miter limit and dashes (in its user units), the same way as PathRenderer (PathStrokes): the
+ * stroke turned into a fill with its own fringe (StrokeOutline, covered once where it overlaps itself), a
+ * non-scaling stroke extruded by the shader (its width in pixels).
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -163,11 +166,11 @@ public final class SVGGeometryBuilder {
         ++elementCount;
 
         if (style.strokeBeforeFill()) {
-            addStroke(element, style, strokeType, transform);
+            addStroke(element, style, strokeType, tolerance, transform);
             addFill(element, style, fillType, tolerance, transform);
         } else {
             addFill(element, style, fillType, tolerance, transform);
-            addStroke(element, style, strokeType, transform);
+            addStroke(element, style, strokeType, tolerance, transform);
         }
     }
 
@@ -175,10 +178,13 @@ public final class SVGGeometryBuilder {
         if (type == ESVGPaintType.NONE)
             return;
         tessellator.fill(lines, style.fillRule(), tolerance, name, fill);
+        addFilled(element, SVGGeometry.KIND_FILL, SVGGeometry.KIND_FRINGE, transform);
+    }
+
+    // The triangles of the fill fully covered, then its fringe along the edges of the filled area (on their left)
+    private void addFilled(int element, int fillKind, int fringeKind, Matrix3x2fc transform) {
         if (fill.isEmpty())
             return;
-
-        // The triangles fully covered
         int firstVertex = vertexCount;
         int firstIndex = indexCount;
         ensureVertices(fill.vertexCount());
@@ -190,25 +196,34 @@ public final class SVGGeometryBuilder {
         ensureIndices(fill.indexCount());
         for (int i = 0; i < fill.indexCount(); ++i)
             indices[indexCount++] = fill.index(i);
-        addPart(element, SVGGeometry.KIND_FILL, firstVertex, -1, firstIndex);
+        addPart(element, fillKind, firstVertex, -1, firstIndex);
         extendBox(firstVertex, transform, 0f);
 
-        // Its fringe along the edges of the filled area (the area on the left of each edge)
         stroke.clear();
         PathStrokes.FillOutline(fill, stroke);
         if (stroke.isEmpty())
             return;
         int firstExtra = addStrokeVertices();
         PathStrokes.KeepOuterSide(extrusions, coverages, firstExtra, stroke.vertexCount(), -1f);
-        addPart(element, SVGGeometry.KIND_FRINGE, vertexCount - stroke.vertexCount(), firstExtra,
+        addPart(element, fringeKind, vertexCount - stroke.vertexCount(), firstExtra,
                 indexCount - stroke.indexCount());
         extendBox(vertexCount - stroke.vertexCount(), transform, 0f);
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
     }
 
-    private void addStroke(int element, SVGStyle style, ESVGPaintType type, Matrix3x2fc transform) {
+    private void addStroke(int element, SVGStyle style, ESVGPaintType type, float tolerance,
+                           Matrix3x2fc transform) {
         if (type == ESVGPaintType.NONE)
             return;
+        if (!style.nonScalingStroke()) {
+            // Turned into a fill in the units of the shape: covered once where it overlaps itself
+            strokes.fillStroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
+                    style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(),
+                    0.5f * style.strokeWidth(), Collections.emptyList(), tolerance, name, tessellator, fill);
+            addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
+            return;
+        }
+        // In pixels: extruded by the shader, exact at any zoom
         stroke.clear();
         strokes.stroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
                 style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(), name, stroke);
@@ -219,17 +234,9 @@ public final class SVGGeometryBuilder {
         int firstIndex = indexCount;
         int firstExtra = addStrokeVertices();
         addPart(element, SVGGeometry.KIND_STROKE, firstVertex, firstExtra, firstIndex);
-        float halfWidth = 0.5f * style.strokeWidth();
-        float longestExtrusion = longestExtrusion(firstExtra, stroke.vertexCount());
-        if (style.nonScalingStroke()) {
-            extendBox(firstVertex, transform, 0f);
-            pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), halfWidth)
-                    * anisotropy());
-        } else {
-            // The width in user units of the shape, scaled by its transformation
-            extendBox(firstVertex, transform, longestExtrusion * halfWidth * largestScale);
-            pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
-        }
+        extendBox(firstVertex, transform, 0f);
+        pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(),
+                0.5f * style.strokeWidth()) * anisotropy());
     }
 
     // The box of the flattened path, in the space of the shape (its fill: no stroke)
@@ -299,13 +306,6 @@ public final class SVGGeometryBuilder {
             box[2] = Math.max(box[2], rootX + margin);
             box[3] = Math.max(box[3], rootY + margin);
         }
-    }
-
-    private float longestExtrusion(int first, int count) {
-        float longest = 0f;
-        for (int i = first; i < first + count; ++i)
-            longest = Math.max(longest, (float) Math.hypot(extrusions[i * 4], extrusions[i * 4 + 1]));
-        return longest;
     }
 
     /*

@@ -12,11 +12,14 @@ import org.joml.Matrix3x2fc;
  * its gradient ramps are given up once copied into the gradient table.
  *
  * Each drawn shape (an Element: its transformation from its own space to the user units of the root, its paints and
- * opacities, its stroke width) gives up to three parts, in drawing order: its fill (triangles fully covered), the
- * fringe of anti-aliasing of the fill, its stroke; paint-order may put the stroke first. The vertices of a part are in
- * the space of its shape (bases), with, for a fringe or a stroke, their extrusions and coverage (4 floats each, as
- * StrokeGeometry packs them); the indices of a part start at 0 on its first vertex. The colors are not in the vertices:
- * they are read from the elements when a renderer writes them, so a tint or an opacity costs no new geometry.
+ * opacities, its stroke width) gives up to four parts, in drawing order: its fill (triangles fully covered), the
+ * fringe of anti-aliasing of the fill, its stroke turned into a fill and the fringe of that fill (covered once where
+ * the stroke overlaps itself, right at any opacity of the renderer) or, for a non-scaling stroke, its stroke extruded
+ * by the shader (its width in pixels exact at any zoom); paint-order may put the stroke first. The vertices of a part
+ * are in the space of its shape (bases), with, for a fringe or a stroke, their extrusions and coverage (4 floats each,
+ * as StrokeGeometry packs them); the indices of a part start at 0 on its first vertex. The colors are not in the
+ * vertices: they are read from the elements when a renderer writes them, so a tint or an opacity costs no new
+ * geometry.
  *
  * Each gradient painted (a gradient on the fill or the stroke of an element: objectBoundingBox depends on the box of
  * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
@@ -24,10 +27,13 @@ import org.joml.Matrix3x2fc;
  * keeps the only copy).
  */
 public final class SVGGeometry {
-    // strokeKind of utils/stroke2DVertex.glsl
+    // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
+    // fringe, drawn as KIND_FILL and KIND_FRINGE in the paint of the stroke (ShaderKind, PaintsStroke)
     public static final int KIND_FILL = 0;
     public static final int KIND_FRINGE = 1;
     public static final int KIND_STROKE = 2;
+    public static final int KIND_STROKE_FILL = 3;
+    public static final int KIND_STROKE_FRINGE = 4;
 
     // Ints of a part: element, kind, first vertex, vertex count, first extra (extrusion, coverage; -1 for a fill),
     // first index, index count
@@ -197,6 +203,16 @@ public final class SVGGeometry {
         return bytes;
     }
 
+    // The strokeKind of the shader for a kind of part: a stroke turned into a fill is drawn as a fill and its fringe
+    public static int ShaderKind(int kind) {
+        return kind == KIND_STROKE_FILL ? KIND_FILL : kind == KIND_STROKE_FRINGE ? KIND_FRINGE : kind;
+    }
+
+    // True for the parts in the paint of the stroke: the stroke extruded by the shader or turned into a fill
+    public static boolean PaintsStroke(int kind) {
+        return kind == KIND_STROKE || kind == KIND_STROKE_FILL || kind == KIND_STROKE_FRINGE;
+    }
+
     @Override
     public String toString() {
         return "SVGGeometry(level " + level + ", " + elements.length + " elements, " + vertexCount() + " vertices, "
@@ -285,21 +301,22 @@ public final class SVGGeometry {
             return nonScalingStroke;
         }
 
+        // The paint of a kind of part: the one of the stroke for its parts (PaintsStroke), else the one of the fill
         public ESVGPaintType type(int kind) {
-            return kind == KIND_STROKE ? strokeType : fillType;
+            return PaintsStroke(kind) ? strokeType : fillType;
         }
 
         public int color(int kind) {
-            return kind == KIND_STROKE ? strokeColor : fillColor;
+            return PaintsStroke(kind) ? strokeColor : fillColor;
         }
 
         // The local index of the gradient of the fill (fringe included) or of the stroke, -1 without
         public int gradient(int kind) {
-            return kind == KIND_STROKE ? strokeGradient : fillGradient;
+            return PaintsStroke(kind) ? strokeGradient : fillGradient;
         }
 
         public float opacity(int kind) {
-            return kind == KIND_STROKE ? strokeOpacity : fillOpacity;
+            return PaintsStroke(kind) ? strokeOpacity : fillOpacity;
         }
     }
 }

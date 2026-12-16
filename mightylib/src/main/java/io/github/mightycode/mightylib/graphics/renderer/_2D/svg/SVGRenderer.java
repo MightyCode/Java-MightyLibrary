@@ -447,6 +447,7 @@ public final class SVGRenderer extends Renderer {
 
             float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
             float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
+            float shaderKind = SVGGeometry.ShaderKind(kind);
             int row = element * 6;
             int first = geometry.part(part, SVGGeometry.PART_FIRST_VERTEX);
             int count = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
@@ -461,7 +462,7 @@ public final class SVGRenderer extends Renderer {
                     batch.put(extrusions[at], extrusions[at + 1], extrusions[at + 2], extrusions[at + 3]);
                     batch.put(coverages[at], coverages[at + 1], coverages[at + 2], coverages[at + 3]);
                 }
-                batch.put(kind, unit);
+                batch.put(shaderKind, unit);
                 batch.put(rows[row], rows[row + 1], rows[row + 2]);
                 batch.put(rows[row + 3], rows[row + 4], rows[row + 5]);
                 batch.putInt(color);
@@ -615,7 +616,7 @@ public final class SVGRenderer extends Renderer {
                         meshCoverages[v * 4 + k] = extra < 0 ? FillCoverage(k)
                                 : coverages[(extra + v - first) * 4 + k];
                     }
-                    meshPaints[v * 2] = kind;
+                    meshPaints[v * 2] = SVGGeometry.ShaderKind(kind);
                     meshPaints[v * 2 + 1] = unit;
                     // Its rows stay those of the geometry while it is held
                     meshGradients[v] = gradient;
