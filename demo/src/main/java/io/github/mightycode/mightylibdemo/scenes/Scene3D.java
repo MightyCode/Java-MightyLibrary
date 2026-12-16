@@ -28,7 +28,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
  * The 3D scene of the demo, zones of one world (DemoZones.of3D: going to a zone puts the camera at its point of view),
  * a class each in scenes/scene3d: cubes lit by one light, crates lit by directional, point and several lights,
  * models, a heightmap. V splits the view to compare the lighting in linear and in gamma.
- * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera" "input key V" "?colorspace"
+ * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera" "input key V"
+ * "?colorspace"
  */
 public class Scene3D extends Scene {
     private static final Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
@@ -88,13 +89,19 @@ public class Scene3D extends Scene {
                         .addInfo(DebugInfoCamera3D.SPEED)
         );
 
+        originLabel = new Text();
+        originLabel.setText("(0, 0, 0)")
+                .setFontSize(60);
+        originLabel.setColor(ColorList.Red());
+
+        // Each zone kept once launched: unload releases the zones launched before a failure
         cubes = new CubesZone3D(camera3D());
-        lights = new LightsZone3D(camera3D());
-        models = new ModelsZone3D(camera3D(), resources());
-        terrain = new TerrainZone3D(camera3D());
         cubes.launch();
+        lights = new LightsZone3D(camera3D());
         lights.launch();
+        models = new ModelsZone3D(camera3D(), resources());
         models.launch();
+        terrain = new TerrainZone3D(camera3D());
         terrain.launch(cubes.lightPosition());
 
         zones = DemoZones.of3D(this, cameraComponent);
@@ -104,11 +111,6 @@ public class Scene3D extends Scene {
                         new Vector3f(9, 0, -14).add(LightsZone3D.ORIGIN))
                 .place("models", new Vector3f(-14, 7, 9), new Vector3f(0, 4, 9))
                 .place("terrain", new Vector3f(0, 650, 3000), new Vector3f(0, -350, 0));
-
-        originLabel = new Text();
-        originLabel.setText("(0, 0, 0)")
-                .setFontSize(60);
-        originLabel.setColor(ColorList.Red());
     }
 
     @Override
@@ -182,12 +184,15 @@ public class Scene3D extends Scene {
     public void unload() {
         super.unload();
 
-        if (cubes != null) {
+        if (cubes != null)
             cubes.unload();
+        if (lights != null)
             lights.unload();
+        if (models != null)
             models.unload();
+        if (terrain != null)
             terrain.unload();
+        if (originLabel != null)
             originLabel.unload();
-        }
     }
 }
