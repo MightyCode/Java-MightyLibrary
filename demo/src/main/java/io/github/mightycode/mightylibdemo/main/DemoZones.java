@@ -8,7 +8,9 @@ import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -21,6 +23,8 @@ import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -42,7 +46,11 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
  *     <li>a fixed interface, for a scene without free camera (its interface on screenCamera2D(), or inputs a free
  *     camera would take): {@code zones = DemoZones.screen(this); zones.place("axes", 660, 80, 580, 300);} in virtual
  *     pixels, display() after the interface; going to a zone highlights it (a frame around it, its title in the same
- *     color), every zone keeps working.</li>
+ *     color), every zone keeps working;</li>
+ *     <li>a 3D world moved through with the free 3D camera: {@code zones = DemoZones.of3D(this, freeCamera);
+ *     zones.place("lights", eye, target);} in units of the world, display() after the world; going to a zone puts the
+ *     camera at its eye, looking at its target, at once; the title of the current zone is written at the top of the
+ *     screen (no title in the 3D world).</li>
  * </ul>
  * The command zone of the scene (demo:zone) lists the zones or goes to one; Page Down and Page Up
  * (ActionId.ZONE_NEXT, ZONE_PREVIOUS) go to the next and the previous one. Updated and unloaded with the scene.
@@ -60,10 +68,25 @@ public final class DemoZones implements IUpdatable {
     // The thickness of the frame around the highlighted zone, in virtual pixels
     private static final float FRAME_THICKNESS = 2f;
 
+    // The modes of the zones: their place, and the word of the data of the command
+    private enum EMode {
+        WORLD("world"), SCREEN("screen"), WORLD_3D("world3d");
+
+        private final String word;
+
+        EMode(String word) {
+            this.word = word;
+        }
+    }
+
     private final Scene scene;
-    // The camera framed on the zones of a world, null for zones on the screen
+    private final EMode mode;
+    // The camera framed on the zones of a 2D world, null otherwise
     private final Camera2D camera;
+    // The camera put at the zones of a 3D world, null otherwise
+    private final Camera3D camera3D;
     private final DemoZoneList list;
+    // The titles above the zones of a 2D world or of the screen; one title at the top of the screen in a 3D world
     private final List<Text> titles = new ArrayList<>();
     // The four sides of the frame around the highlighted zone on the screen, empty in a world
     private final List<RectangleRenderer> frame = new ArrayList<>();
@@ -72,9 +95,11 @@ public final class DemoZones implements IUpdatable {
     private int current = -1;
     private boolean checked;
 
-    private DemoZones(Scene scene, Camera2D camera) {
+    private DemoZones(Scene scene, EMode mode, Camera2D camera, Camera3D camera3D) {
         this.scene = scene;
+        this.mode = mode;
         this.camera = camera;
+        this.camera3D = camera3D;
         this.list = new DemoZoneList(DemoScenes.ZonesOf(scene.getClass()));
         if (list.count() == 0)
             throw new IllegalStateException(DemoScenes.RelativeName(scene.getClass())
@@ -89,7 +114,25 @@ public final class DemoZones implements IUpdatable {
      */
     public static DemoZones of(Scene scene, FreeCamera2DComponent freeCamera) {
         Objects.requireNonNull(freeCamera, "freeCamera");
-        return register(new DemoZones(scene, scene.camera2D()));
+        return register(new DemoZones(scene, EMode.WORLD, scene.camera2D(), null));
+    }
+
+    /**
+     * The zones of this scene in its 3D world (call it in the launch of the scene), as it declares them in DemoScenes:
+     * points of view (place(name, eye, target)), the title of the current one at the top of screenCamera2D(); updated
+     * and unloaded with it, their command added to it.
+     *
+     * @param freeCamera the free 3D camera of the scene: the zones put the camera it moves, camera3D()
+     */
+    public static DemoZones of3D(Scene scene, FreeCamera3DComponent freeCamera) {
+        Objects.requireNonNull(freeCamera, "freeCamera");
+        DemoZones zones = new DemoZones(scene, EMode.WORLD_3D, null, scene.camera3D());
+        Text title = new Text();
+        title.setFontSize(TITLE_SIZE).setReference(EDirection.Up).setAlignment(ETextAlignment.Center)
+                .setColor(SCREEN_TITLE_COLOR).setText("");
+        title.setReferenceCamera(scene.screenCamera2D());
+        zones.titles.add(title);
+        return register(zones);
     }
 
     /**
@@ -98,7 +141,7 @@ public final class DemoZones implements IUpdatable {
      * with it, their command added to it.
      */
     public static DemoZones screen(Scene scene) {
-        DemoZones zones = new DemoZones(scene, null);
+        DemoZones zones = new DemoZones(scene, EMode.SCREEN, null, null);
         Vector2i window = scene.context().getWindow().getInfo().getVirtualSizeRef();
         zones.list.limitTo(window.x, window.y, TITLE_ROOM, FRAME_THICKNESS);
         for (int i = 0; i < 4; ++i) {
@@ -117,7 +160,7 @@ public final class DemoZones implements IUpdatable {
     }
 
     private boolean onScreen() {
-        return camera == null;
+        return mode == EMode.SCREEN;
     }
 
     /**
@@ -127,8 +170,11 @@ public final class DemoZones implements IUpdatable {
      *
      * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, or a zone on the
      * screen that leaves the virtual window with its title and its frame
+     * @throws IllegalStateException in a 3D world (place(name, eye, target))
      */
     public DemoZones place(String name, float x, float y, float width, float height) {
+        if (mode == EMode.WORLD_3D)
+            throw new IllegalStateException("The zones of a 3D world are points of view: place(name, eye, target)");
         DemoZoneList.Zone zone = list.place(name, x, y, width, height);
 
         // On the screen, one virtual pixel per unit
@@ -144,8 +190,33 @@ public final class DemoZones implements IUpdatable {
         return this;
     }
 
-    // Goes to a zone, by its rank: the camera framed on it, or the zone highlighted
+    /**
+     * Places a zone the scene declares in DemoScenes, in a 3D world (of3D): the position of the camera and the point
+     * it looks at, in units of the world (both copied).
+     *
+     * @throws IllegalArgumentException for a name the scene does not declare, a zone placed twice, a coordinate not
+     * finite or the eye on the target
+     * @throws IllegalStateException in a 2D world or on the screen (place(name, x, y, width, height))
+     */
+    public DemoZones place(String name, Vector3fc eye, Vector3fc target) {
+        if (mode != EMode.WORLD_3D)
+            throw new IllegalStateException("Only the zones of a 3D world (DemoZones.of3D) are points of view");
+        list.place(name, eye, target);
+        return this;
+    }
+
+    // Goes to a zone, by its rank: the camera framed on it or put at it, or the zone highlighted
     private void goTo(int index) {
+        if (mode == EMode.WORLD_3D) {
+            current = index;
+            DemoZoneList.Zone zone = list.get(index);
+            camera3D.setPos(new Vector3f(zone.eye()));
+            camera3D.lookAt(new Vector3f(zone.target()));
+            Vector2i window = scene.context().getWindow().getInfo().getVirtualSizeRef();
+            titles.get(0).setText(zone.title()).setPosition(new Vector2f(window.x * 0.5f, TITLE_GAP));
+            return;
+        }
+
         if (!onScreen()) {
             current = index;
             // The title above the zone is framed with it
@@ -189,9 +260,12 @@ public final class DemoZones implements IUpdatable {
 
     /**
      * Draws the titles of the zones, and the frame of the highlighted one on the screen: called by the display of the
-     * scene, with its world or after its interface.
+     * scene, with its world or after its interface; after its 3D world (the title of the current zone).
      */
     public void display() {
+        // No title in a 3D world before the first zone gone to
+        if (mode == EMode.WORLD_3D && current < 0)
+            return;
         for (Text title : titles)
             title.display();
         if (current >= 0) {
@@ -211,13 +285,22 @@ public final class DemoZones implements IUpdatable {
     }
 
     private String mode() {
-        return onScreen() ? "screen" : "world";
+        return mode.word;
     }
 
+    // A rectangle (x, y, width, height), or a point of view in a 3D world (eye, target: arrays of three numbers)
     private JSONObject describe(DemoZoneList.Zone zone) {
-        return new JSONObject().put("name", zone.name()).put("title", zone.title()).put("line", zone.line())
-                .put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height())
-                .put("mode", mode());
+        JSONObject data = new JSONObject().put("name", zone.name()).put("title", zone.title())
+                .put("line", zone.line());
+        if (mode == EMode.WORLD_3D)
+            data.put("eye", ArrayOf(zone.eye())).put("target", ArrayOf(zone.target()));
+        else
+            data.put("x", zone.x()).put("y", zone.y()).put("width", zone.width()).put("height", zone.height());
+        return data.put("mode", mode());
+    }
+
+    private static JSONArray ArrayOf(Vector3fc vector) {
+        return new JSONArray().put(vector.x()).put(vector.y()).put(vector.z());
     }
 
     /** demo:zone: the zones of the scene, or the camera framed on one, or one highlighted. */
@@ -254,7 +337,8 @@ public final class DemoZones implements IUpdatable {
                                 goTo(index);
                                 DemoZoneList.Zone zone = list.get(index);
                                 String message = onScreen() ? "Zone " + name + " highlighted"
-                                        : "Camera on the zone " + name + ": " + zone.line();
+                                        : "Camera " + (mode == EMode.WORLD_3D ? "at" : "on") + " the zone " + name
+                                        + ": " + zone.line();
                                 return CommandResult.ok(message, describe(zone));
                             }));
         }
