@@ -343,6 +343,11 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
 
     private SVGClipPath buildClipPath(String id, SVGElement element) throws ResourceException {
         ESVGUnits units = units(element.attribute("clipPathUnits"), ESVGUnits.USER_SPACE_ON_USE, "clipPathUnits");
+        // A clip of the clip itself is not read (its shapes: styleBuilder with clipAllowed false)
+        for (Ranked declaration : declarationsOf(element)) {
+            if (declaration.property.equals("clip-path") && !declaration.value.trim().equalsIgnoreCase("none"))
+                problems.report("clip-path on a clipPath");
+        }
         SVGStyle parent = documentStyle(element);
         List<SVGShape> shapes = new ArrayList<>();
         for (SVGElement child : element.children) {
@@ -610,12 +615,10 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         boolean chain = identityChain && isIdentity(transform);
         SVGClipPath clipPath = style.clipPath();
         if (clipPath != null) {
-            if (cutsNothing(clipPath, chain)) {
+            if (cutsNothing(clipPath, chain))
                 style = style.withoutClipPath();
-            } else {
-                problems.report("clip-path (not drawn yet)");
+            else
                 usedClipPaths.putIfAbsent(clipPath.id(), clipPath);
-            }
         }
         countNode();
 

@@ -51,8 +51,11 @@ import java.util.Arrays;
  * {@link #setCurrentColor} (the {@code color} property of the file by default, never applied to a gradient); linear
  * and radial gradients are computed per pixel, their colors interpolated on the sRGB values premultiplied by their
  * opacity (in their average color when the gradient table of the engine is full); the opacity of a group is
- * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). Clip paths, texts, images, markers, filters and masks are not drawn (reported by the
- * WARNING of the file).
+ * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). A stroke is
+ * drawn as a fill of its outline, covered once where it overlaps itself (a {@code non-scaling-stroke} not clipped
+ * keeps its width in pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth edges.
+ * Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the WARNING of
+ * the file).
  */
 public final class SVGRenderer extends Renderer {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);
@@ -447,6 +450,7 @@ public final class SVGRenderer extends Renderer {
 
             float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
             float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
+            float shaderKind = SVGGeometry.ShaderKind(kind);
             int row = element * 6;
             int first = geometry.part(part, SVGGeometry.PART_FIRST_VERTEX);
             int count = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
@@ -461,7 +465,7 @@ public final class SVGRenderer extends Renderer {
                     batch.put(extrusions[at], extrusions[at + 1], extrusions[at + 2], extrusions[at + 3]);
                     batch.put(coverages[at], coverages[at + 1], coverages[at + 2], coverages[at + 3]);
                 }
-                batch.put(kind, unit);
+                batch.put(shaderKind, unit);
                 batch.put(rows[row], rows[row + 1], rows[row + 2]);
                 batch.put(rows[row + 3], rows[row + 4], rows[row + 5]);
                 batch.putInt(color);
@@ -615,7 +619,7 @@ public final class SVGRenderer extends Renderer {
                         meshCoverages[v * 4 + k] = extra < 0 ? FillCoverage(k)
                                 : coverages[(extra + v - first) * 4 + k];
                     }
-                    meshPaints[v * 2] = kind;
+                    meshPaints[v * 2] = SVGGeometry.ShaderKind(kind);
                     meshPaints[v * 2 + 1] = unit;
                     // Its rows stay those of the geometry while it is held
                     meshGradients[v] = gradient;

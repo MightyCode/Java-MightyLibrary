@@ -124,6 +124,119 @@ public final class Stroker {
         }
     }
 
+    /**
+     * Adds to {@code into} the fringe of anti-aliasing of a fill: along each closed subpath of its outline (the filled
+     * area on the left of its edges, as {@link io.github.mightycode.mightylib.graphics.path.FillGeometry#outline()}
+     * gives it), a band of the width of the fringe on the outside. Its vertices on the edge have the side 0 and no
+     * extrusion, the outer ones the side -1 and an extrusion by the fringe only (the half width is not used): two
+     * vertices per point, the outer one at the miter, a bevel past {@code miterLimit}, and on the concave side of a
+     * corner the meeting point of the two edges while it lies within half the shorter one, else the corner of each
+     * edge (a negative limit, {@link StrokeGeometry}). Open subpaths and subpaths of fewer than three points are
+     * skipped.
+     */
+    public static void fringe(Polylines outline, float miterLimit, StrokeGeometry.Builder into) {
+        if (outline == null || into == null)
+            throw new IllegalArgumentException("The outline and the builder of a fringe can't be null");
+        for (int subpath = 0; subpath < outline.subpathCount(); subpath++) {
+            if (!outline.isClosed(subpath))
+                continue;
+            int first = outline.start(subpath);
+            int count = outline.pointCount(subpath);
+            into.ensurePoints(count + 1);
+            int clean = 0;
+            for (int i = first; i < first + count; i++)
+                clean = addPoint(into, clean, outline.x(i), outline.y(i), false, 0f);
+            clean = closeLoop(into, clean, true);
+            if (clean >= 3)
+                fringeRing(into, clean, miterLimit);
+        }
+    }
+
+    // The fringe of the closed ring of count cleaned points held by the scratch of the builder
+    private static void fringeRing(StrokeGeometry.Builder b, int count, float miterLimit) {
+        b.distance = 0f;
+        for (int i = 0; i < count; ++i) {
+            int next = (i + 1) % count;
+            float edgeX = b.pointX[next] - b.pointX[i];
+            float edgeY = b.pointY[next] - b.pointY[i];
+            float length = (float) Math.sqrt(edgeX * edgeX + edgeY * edgeY);
+            b.segmentLength[i] = length;
+            b.directionX[i] = edgeX / length;
+            b.directionY[i] = edgeY / length;
+        }
+        // startLeft / endLeft: the outer vertex of each edge at its start and its end; startRight: the vertex on the
+        // edge at each point
+        for (int j = 0; j < count; ++j) {
+            float baseX = b.pointX[j], baseY = b.pointY[j];
+            int previous = (j - 1 + count) % count;
+            b.startRight[j] = b.vertex(baseX, baseY, 0f, 0f, 0f, 0f, 0f, INTERIOR_WIDTH, INTERIOR_FRINGE,
+                    StrokeGeometry.NO_LIMIT);
+            float d1x = b.directionX[previous], d1y = b.directionY[previous];
+            float d2x = b.directionX[j], d2y = b.directionY[j];
+            // The outside is on the right of the edges
+            float r1x = d1y, r1y = -d1x, r2x = d2y, r2y = -d2x;
+            float cross = d1x * d2y - d1y * d2x;
+            float dot = d1x * d2x + d1y * d2y;
+            if (Math.abs(cross) < STRAIGHT) {
+                if (dot > 0) {
+                    int outer = fringeVertex(b, baseX, baseY, r1x + r2x, r1y + r2y, true);
+                    b.endLeft[previous] = outer;
+                    b.startLeft[j] = outer;
+                } else {
+                    // A spike back on itself: each edge ends flat on the point
+                    b.endLeft[previous] = fringeVertex(b, baseX, baseY, r1x, r1y, false);
+                    b.startLeft[j] = fringeVertex(b, baseX, baseY, r2x, r2y, false);
+                }
+                continue;
+            }
+            float sumX = r1x + r2x, sumY = r1y + r2y;
+            float inverse = 1f / (float) Math.sqrt(sumX * sumX + sumY * sumY);
+            float bisectorX = sumX * inverse, bisectorY = sumY * inverse;
+            float cosHalf = Math.max(bisectorX * r1x + bisectorY * r1y, 1e-6f);
+            float miterX = bisectorX / cosHalf, miterY = bisectorY / cosHalf;
+            if (cross > 0) {
+                // Turning left: the outside of the turn, a miter or past the limit a bevel
+                if (1f / cosHalf > miterLimit) {
+                    int a = fringeVertex(b, baseX, baseY, r1x, r1y, false);
+                    int c = fringeVertex(b, baseX, baseY, r2x, r2y, false);
+                    b.triangle(b.startRight[j], a, c);
+                    b.endLeft[previous] = a;
+                    b.startLeft[j] = c;
+                } else {
+                    int outer = b.vertex(baseX, baseY, miterX, miterY, 0f, 0f, -1f, INTERIOR_WIDTH, INTERIOR_FRINGE,
+                            StrokeGeometry.NO_LIMIT);
+                    b.endLeft[previous] = outer;
+                    b.startLeft[j] = outer;
+                }
+            } else {
+                // Turning right: the inside of the turn, the meeting point of the edges up to half the shorter one
+                float tanHalf = (float) Math.sqrt(Math.max(1 - cosHalf * cosHalf, 0f)) / cosHalf;
+                float limit = 0.5f * Math.min(b.segmentLength[previous], b.segmentLength[j])
+                        / Math.max(tanHalf, 1e-6f);
+                b.endLeft[previous] = b.vertex(baseX, baseY, miterX, miterY, r1x, r1y, -1f, INTERIOR_WIDTH,
+                        INTERIOR_FRINGE, -limit);
+                b.startLeft[j] = b.vertex(baseX, baseY, miterX, miterY, r2x, r2y, -1f, INTERIOR_WIDTH,
+                        INTERIOR_FRINGE, -limit);
+            }
+        }
+        for (int i = 0; i < count; ++i) {
+            int next = (i + 1) % count;
+            b.triangle(b.startRight[i], b.startLeft[i], b.endLeft[i]);
+            b.triangle(b.startRight[i], b.endLeft[i], b.startRight[next]);
+        }
+    }
+
+    // An outer vertex of a fringe extruded along (x, y), normalized first when asked
+    private static int fringeVertex(StrokeGeometry.Builder b, float baseX, float baseY, float x, float y,
+                                    boolean normalize) {
+        if (normalize) {
+            float inverse = 1f / (float) Math.sqrt(x * x + y * y);
+            x *= inverse;
+            y *= inverse;
+        }
+        return b.vertex(baseX, baseY, x, y, 0f, 0f, -1f, INTERIOR_WIDTH, INTERIOR_FRINGE, StrokeGeometry.NO_LIMIT);
+    }
+
     // Without the repeated points (consecutive ones, and the last one equal to the first of a closed line)
     static List<Vector2f> cleanPoints(List<Vector2f> points, boolean closed) {
         List<Vector2f> clean = new ArrayList<>();

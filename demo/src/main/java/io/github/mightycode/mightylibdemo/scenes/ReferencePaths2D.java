@@ -22,8 +22,9 @@ import java.util.List;
 /**
  * Reference scene of the image tests (ReferenceImagesGLTest): vector paths and dashes. A letter O and a ring (holes),
  * a star under NON_ZERO then EVEN_ODD, overlapping circles, a polygon whose edges cross; curves; thick strokes with
- * each join and cap; dashes with an offset on a path, a polyline, an arrow and a polygon. Still: no help text, no
- * animation. Do not change it without generating its references again (tools/references.py --update).
+ * each join and cap; dashes with an offset on a path, a polyline, an arrow and a polygon; a semi-transparent polyline
+ * that crosses itself and a semi-transparent arrow, blended once. Still: no help text, no animation. Do not change it
+ * without generating its references again (tools/references.py --update).
  */
 public class ReferencePaths2D extends Scene {
     private static final Color4f FILL = new Color4f(0.25f, 0.55f, 0.9f, 1f);
@@ -118,6 +119,23 @@ public class ReferencePaths2D extends Scene {
         dashedPolygon.setDashes(12, 5);
         dashedPolygon.setDashOffset(3);
         polygon(dashedPolygon, 560, 300, 90, 80);
+
+        // Semi-transparent: a line that crosses itself and an arrow whose filled head meets its line, each blended
+        // once
+        Color4f halfStroke = new Color4f(1f, 1f, 1f, 0.5f);
+        PolylineRenderer halfLine = new PolylineRenderer();
+        halfLine.setPoints(List.of(new Vector2f(0, 0), new Vector2f(40, 50), new Vector2f(40, 0),
+                new Vector2f(0, 50)));
+        halfLine.setPosition(new Vector2f(468, 105));
+        halfLine.setStrokeWidth(7f);
+        halfLine.setStrokeColor(halfStroke);
+        shapes.add(halfLine);
+        ArrowRenderer halfArrow = new ArrowRenderer().setLine(new Vector2f(0, 22), new Vector2f(140, 0))
+                .setHead(20, 18, true);
+        halfArrow.setPosition(new Vector2f(485, 212));
+        halfArrow.setStrokeWidth(6f);
+        halfArrow.setStrokeColor(halfStroke);
+        shapes.add(halfArrow);
     }
 
     private PathRenderer path(VectorPath path, EFillRule rule, float x, float y, float width, float height) {

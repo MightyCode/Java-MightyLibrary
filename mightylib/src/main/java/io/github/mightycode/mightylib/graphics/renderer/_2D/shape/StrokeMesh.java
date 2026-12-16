@@ -16,6 +16,7 @@ final class StrokeMesh {
     static final float KIND_FILL = 0f;
     static final float KIND_FILL_FRINGE = 1f;
     static final float KIND_STROKE = 2f;
+    static final float KIND_STROKE_FILL_FRINGE = 3f;
     static final float FILL_COLOR = 0f;
     static final float STROKE_COLOR = 1f;
 
@@ -60,6 +61,11 @@ final class StrokeMesh {
 
     // Triangles fully covered: positions (2 floats per vertex) and their indices
     void addFill(float[] positions, int[] indices, float color) {
+        addFill(positions, indices, color, true);
+    }
+
+    // The same; inBox false: left out of the bounding box (a stroke turned into a fill, its line given by includeInBox)
+    void addFill(float[] positions, int[] indices, float color, boolean inBox) {
         int count = positions.length / 2;
         float[] extrusion = new float[count * 4];
         float[] coverage = new float[count * 4];
@@ -68,13 +74,21 @@ final class StrokeMesh {
             coverage[i * 4 + 2] = -1f;
             coverage[i * 4 + 3] = StrokeGeometry.NO_LIMIT;
         }
-        add(positions, extrusion, coverage, count, indices, KIND_FILL, color);
+        add(positions, extrusion, coverage, count, indices, KIND_FILL, color, inBox);
+    }
+
+    // Widens the bounding box to the point (the line of a stroke turned into a fill, where its bases would be)
+    void includeInBox(float x, float y) {
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
     }
 
     // The stroke of a line
     void addStroke(StrokeGeometry geometry, float color) {
         add(geometry.bases(), geometry.packedExtrusions(), geometry.packedCoverage(), geometry.vertexCount(),
-                geometry.indices(), KIND_STROKE, color);
+                geometry.indices(), KIND_STROKE, color, true);
     }
 
     /*
@@ -82,14 +96,31 @@ final class StrokeMesh {
      * are kept on the edge, the outer ones extruded by the fringe; outerSide: the side (1 or -1) of the outside.
      */
     void addFillFringe(StrokeGeometry outline, float outerSide, float color) {
+        addFillFringe(outline, outerSide, color, true);
+    }
+
+    // The same; inBox false: left out of the bounding box (as addFill)
+    void addFillFringe(StrokeGeometry outline, float outerSide, float color, boolean inBox) {
+        addFringe(outline, outerSide, KIND_FILL_FRINGE, color, inBox);
+    }
+
+    /*
+     * The fringe of a stroke turned into a fill (its outline built half a pixel in, StrokeOutline.DrawnHalfWidth):
+     * the one of a fill, drawn full over that half pixel when the antialiasing is off; left out of the bounding box.
+     */
+    void addStrokeFillFringe(StrokeGeometry outline, float outerSide, float color) {
+        addFringe(outline, outerSide, KIND_STROKE_FILL_FRINGE, color, false);
+    }
+
+    private void addFringe(StrokeGeometry outline, float outerSide, float kind, float color, boolean inBox) {
         float[] extrusion = outline.packedExtrusions();
         float[] coverage = outline.packedCoverage();
         PathStrokes.KeepOuterSide(extrusion, coverage, 0, outline.vertexCount(), outerSide);
-        add(outline.bases(), extrusion, coverage, outline.vertexCount(), outline.indices(), KIND_FILL_FRINGE, color);
+        add(outline.bases(), extrusion, coverage, outline.vertexCount(), outline.indices(), kind, color, inBox);
     }
 
     private void add(float[] base, float[] extrusion, float[] coverage, int count, int[] indices, float kind,
-                     float color) {
+                     float color, boolean inBox) {
         if (count == 0)
             return;
 
@@ -97,10 +128,8 @@ final class StrokeMesh {
         for (int i = 0; i < count; ++i) {
             paint[i * 2] = kind;
             paint[i * 2 + 1] = color;
-            minX = Math.min(minX, base[i * 2]);
-            maxX = Math.max(maxX, base[i * 2]);
-            minY = Math.min(minY, base[i * 2 + 1]);
-            maxY = Math.max(maxY, base[i * 2 + 1]);
+            if (inBox)
+                includeInBox(base[i * 2], base[i * 2 + 1]);
         }
 
         int[] shifted = new int[indices.length];

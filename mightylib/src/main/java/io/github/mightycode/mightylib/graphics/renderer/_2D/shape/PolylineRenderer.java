@@ -10,8 +10,11 @@ import java.util.List;
 /**
  * A thick line through points, open or closed, with smooth edges: drawn with the stroke (width, color, unit: world
  * units or screen pixels; 1 by default), joins (miter, round, bevel) and caps (butt, round, square). The points are
- * given relative to the position of the renderer (its rotation applies to them; its size is not used). A width or a
- * zoom that changes costs nothing: the vertex shader extrudes the line. Dashes: setDashes, each dash with the caps.
+ * given relative to the position of the renderer (its rotation applies to them; its size is not used). Opaque, the
+ * line is extruded by the vertex shader: a width or a zoom that changes costs nothing. Semi-transparent (alpha of the
+ * stroke color under 1), it is filled on the CPU so that it blends once where it crosses itself: a change of its
+ * width (in screen pixels, of the zoom) or of its points then builds it again. Dashes: setDashes, each dash with the
+ * caps.
  */
 public final class PolylineRenderer extends GeometricShape2DRenderer {
     private final List<Vector2f> points = new ArrayList<>();

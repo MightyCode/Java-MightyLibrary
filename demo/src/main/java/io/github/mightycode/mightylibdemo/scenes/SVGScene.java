@@ -19,9 +19,10 @@ import java.util.List;
  * The SVG files of the demo drawn as vectors (SVGRenderer): the coin at four sizes, hearts tinted by their
  * currentColor, buttons faded, a turning gear, a dashed outline whose cross keeps its width in pixels
  * (non-scaling-stroke), mirrored and stretched files, a row of linear and radial gradients (spread methods, focus,
- * transforms, transparent stop, stroke, group opacity) computed per pixel. Every file is one draw of the 2D batch; the geometry of each
- * file is built on the workers at the level of detail of its size on screen (a new level at each zoom by 2, the
- * nearest one drawn while it builds): the level of the largest coin is shown at the top left.
+ * transforms, transparent stop, stroke, group opacity) computed per pixel, clip paths and semi-transparent strokes
+ * crossing themselves (blended once, also under the opacity of the renderer). Every file is one draw of the 2D batch;
+ * the geometry of each file is built on the workers at the level of detail of its size on screen (a new level at each
+ * zoom by 2, the nearest one drawn while it builds): the level of the largest coin is shown at the top left.
  */
 public class SVGScene extends Scene {
     private static final Color4f[] TINTS = {null, new Color4f(0.9f, 0.15f, 0.2f, 1f),
@@ -81,6 +82,13 @@ public class SVGScene extends Scene {
 
         // Linear and radial gradients: pad, reflect, repeat, focus, turned, transparent, on a stroke, in a faded group
         file("gradients", 480, 470);
+
+        // Clip paths (turned, on a heart, nested, evenodd, objectBoundingBox, on a gradient stroke and a non-scaling
+        // stroke) and semi-transparent strokes crossing themselves, blended once; the same file and a coin faded by
+        // the opacity of the renderer
+        file("clips", 620, 60);
+        file("clips", 1040, 60).setSize(200, 130).setOpacity(0.5f);
+        file("coin", 1040, 210).setSize(96, 96).setOpacity(0.5f);
 
         // The geometries asked at once: the first frame draws them
         files.forEach(SVGRenderer::prepare);

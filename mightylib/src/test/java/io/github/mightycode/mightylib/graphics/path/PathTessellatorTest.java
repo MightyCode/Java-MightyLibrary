@@ -1,11 +1,14 @@
 package io.github.mightycode.mightylib.graphics.path;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -15,6 +18,7 @@ import static io.github.mightycode.mightylib.graphics.path.FillChecks.covers;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // Written cases of the fill, then properties checked on random paths of a fixed seed against the winding numbers of
@@ -192,6 +196,22 @@ class PathTessellatorTest {
         assertTrue(fill(new Polylines(), EFillRule.NON_ZERO).isEmpty());
     }
 
+    // The spike from (40, 60) to (60, 20) and back cancels out: (60, 20) is on no edge of the graph, but on the line
+    // of the lowest left vertex (0, 20), from which the winding around the other subpath is counted
+    @Test
+    void aSpikeBackOnItselfBesideAnotherSubpath() {
+        float[] spike = {40, 40, 60, 100, 40, 60, 60, 20, 40, 60, 0, 20};
+        for (float[] other : new float[][]{square(200, 200, 10, false), square(-50, -50, 10, false)}) {
+            Polylines polylines = polylines(spike, other);
+            for (EFillRule rule : EFillRule.values()) {
+                FillGeometry geometry = tessellator.fill(polylines, rule);
+                // Points off the grid of the exact fill (a millionth of the diagonal): a few thousandths off
+                assertEquals(700, geometry.area(), 1e-2, rule.name());
+                assertConsistent(polylines, rule, 0, geometry);
+            }
+        }
+    }
+
     @Test
     void aBowtieIsTwoTriangles() {
         FillGeometry geometry = fill(polylines(new float[]{0, 0, 10, 10, 10, 0, 0, 10}), EFillRule.NON_ZERO);
@@ -245,6 +265,33 @@ class PathTessellatorTest {
                 }
             }
         }
+    }
+
+    // Collinear points on multiples of 20, given exactly: the grid (a millionth of the diagonal) does not hold them,
+    // they are rounded off their lines and each cut near an edge makes new points near others; the edges grow from
+    // 49 to about 500 000 in four passes and the fifth runs for minutes. At a tolerance of 0.25 (grid of 1/64, the
+    // points kept exact), one pass is enough
+    @Disabled("Known bug: the cuts of a polygon given exactly cascade on many collinear points (limites.md, "
+            + "\"Chemins vectoriels\")")
+    @Test
+    void manyCollinearPointsGivenExactlyAreFilledQuickly() {
+        Polylines polylines = new Polylines();
+        float[][] subpaths = {
+                {20, 40, 40, 60, 100, 40, 80, 80, 40, 40, 80, 60, 20, 80, 40, 60, 80, 60},
+                {40, 80, 0, 100, 100, 40, 0, 100, 40, 60, 20, 40, 40, 60, 40, 100, 80, 40},
+                {0, 80, 100, 80, 0, 20}, {40, 60, 80, 100, 100, 100},
+                {20, 80, 40, 100, 60, 100, 0, 100, 40, 40, 0, 20, 60, 20, 80, 60},
+                {40, 20, 0, 40, 80, 20, 60, 40, 40, 40}, {40, 0, 60, 80, 0, 60, 20, 80},
+                {20, 0, 20, 100, 40, 80, 40, 20, 20, 20, 20, 80, 100, 100, 80, 100}};
+        for (float[] subpath : subpaths) {
+            polylines.beginSubpath();
+            for (int i = 0; i < subpath.length; i += 2)
+                polylines.addPoint(subpath[i], subpath[i + 1], false);
+            polylines.endSubpath(true);
+        }
+        FillGeometry geometry = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> tessellator.fill(polylines, EFillRule.EVEN_ODD));
+        assertConsistent(polylines, EFillRule.EVEN_ODD, 0, geometry);
     }
 
     @Test
@@ -323,5 +370,42 @@ class PathTessellatorTest {
             bound.addPoint(huge.x(i), huge.y(i), false);
         bound.endSubpath(true);
         assertFalse(tessellator.fill(bound, EFillRule.NON_ZERO, 0.1f, "bound").isEmpty());
+    }
+
+    // A square with a hole and a star that crosses itself: the arrays of the tessellator and of the geometry grown by
+    // the first fill, the next ones allocate nothing
+    @Test
+    void fillingAllocatesNothingOnceGrown() {
+        Polylines holed = polylines(square(0, 0, 10, false), square(3, 3, 4, true));
+        Polylines star = polylines(new float[]{0, 0, 10, 4, 0, 8, 8, -2, 5, 10});
+        FillGeometry out = new FillGeometry();
+        tessellator.fill(holed, EFillRule.EVEN_ODD, 0.1f, "test", out);
+        tessellator.fill(star, EFillRule.NON_ZERO, 0.1f, "test", out);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                tessellator.fill((i & 1) == 0 ? holed : star, EFillRule.NON_ZERO, 0.1f, "test", out);
+        }, 200);
+    }
+
+    // A polygon of 6 000 points: Arrays.sort of the keys of its edges allocates a buffer to merge the runs it finds
+    // past 4 096 keys (JDK 14 and later), at each fill
+    @Disabled("Bug noted in docs/limites.md (Chemins vectoriels): Arrays.sort of the keys allocates past 4 096 keys")
+    @Test
+    void aLargeFillAllocatesNothingOnceGrown() {
+        int points = 6000;
+        float[] ring = new float[points * 2];
+        for (int i = 0; i < points; i++) {
+            double angle = 2 * Math.PI * i / points;
+            double radius = 100 + 10 * Math.sin(angle * 40);
+            ring[i * 2] = (float) (radius * Math.cos(angle));
+            ring[i * 2 + 1] = (float) (radius * Math.sin(angle));
+        }
+        Polylines polygon = polylines(ring);
+        FillGeometry out = new FillGeometry();
+        tessellator.fill(polygon, EFillRule.NON_ZERO, 0.01f, "test", out);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                tessellator.fill(polygon, EFillRule.NON_ZERO, 0.01f, "test", out);
+        }, 20);
     }
 }

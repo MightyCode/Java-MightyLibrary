@@ -37,6 +37,7 @@ import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -473,6 +474,119 @@ class VectorShapeBatchGLTest {
             shapes.add(polygon);
         }
         return shapes;
+    }
+
+    // A semi-transparent line that crosses itself, and an arrow whose filled head meets its line: each blended once,
+    // so the inside of the strokes has a single color (it would be brighter where two triangles overlap); opaque
+    // again, extruded by the shader, the inside has a single color too
+    @Test
+    void semiTransparentStrokesBlendOnce(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<VectorShape2DRenderer> shapes = new ArrayList<>();
+            try (Views.Scope ignored = Views.enter(scene)) {
+                PolylineRenderer cross = new PolylineRenderer().setPoints(List.of(new Vector2f(0, 0),
+                        new Vector2f(120, 120), new Vector2f(120, 0), new Vector2f(0, 120)));
+                cross.setPosition(new Vector2f(100, 100));
+                cross.setStrokeWidth(24);
+                cross.setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
+                shapes.add(cross);
+                ArrowRenderer arrow = new ArrowRenderer().setLine(new Vector2f(0, 0), new Vector2f(220, 0))
+                        .setHead(70, 70, true);
+                arrow.setPosition(new Vector2f(320, 160));
+                arrow.setStrokeWidth(24);
+                arrow.setStrokeColor(new Color4f(1f, 1f, 1f, 0.5f));
+                shapes.add(arrow);
+            }
+            requestBatchPrograms(runner, scene, shapes);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Runnable drawing = () -> shapes.forEach(VectorShape2DRenderer::display);
+                capture.assertEveryModeDrawsTheSame(drawing);
+                assertOneColorInside(capture.draw(drawing), "semi-transparent");
+
+                // Zoomed in: the same, the strokes in world units grow
+                scene.camera2D().setZoomLevel(1.5f);
+                assertOneColorInside(capture.draw(drawing), "zoomed in");
+                scene.camera2D().setZoomLevel(1f);
+            }
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                shapes.forEach(VectorShape2DRenderer::unload);
+            }
+        });
+    }
+
+    // A semi-transparent stroke, turned into a fill with its outline half a pixel in, has the width of the opaque one,
+    // with and without antialiasing (its fringe draws that half pixel full without)
+    @Test
+    void aSemiTransparentStrokeHasItsWidthWithAndWithoutAntialiasing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            PolylineRenderer line;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                line = new PolylineRenderer().setPoints(List.of(new Vector2f(0, 0), new Vector2f(200, 0)));
+                line.setCap(EStrokeCap.BUTT);
+                line.setPosition(new Vector2f(150, 200));
+                line.setStrokeWidth(8);
+            }
+            requestBatchPrograms(runner, scene, List.of(line));
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                try {
+                    Capture capture = new Capture(runner);
+                    float[] widths = new float[4];
+                    for (int i = 0; i < 4; ++i) {
+                        float alpha = i < 2 ? 1f : 0.5f;
+                        line.setStrokeColor(new Color4f(1f, 1f, 1f, alpha));
+                        line.setAntialiasing(i % 2 == 0);
+                        // 200 pixels long
+                        widths[i] = (float) (coveredArea(capture.draw(line::display)) / alpha / 200);
+                    }
+                    String report = "widths in pixels (opaque, opaque without antialiasing, semi-transparent, "
+                            + "semi-transparent without antialiasing) " + Arrays.toString(widths);
+                    for (float width : widths)
+                        assertEquals(8f, width, 0.5f, report);
+                } finally {
+                    line.unload();
+                }
+            }
+        });
+    }
+
+    // The covered area in pixels of a white drawing: the red above the background, a full pixel at white
+    private static double coveredArea(CapturedDrawing picture) {
+        int background = (picture.background() >>> 16) & 0xFF;
+        double area = 0;
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                int red = (picture.image().rgb(x, y) >>> 16) & 0xFF;
+                area += Math.max(0, red - background) / (double) (255 - background);
+            }
+        }
+        return area;
+    }
+
+    // The most common red among the drawn pixels is the one of the inside of the strokes: none is brighter
+    private static void assertOneColorInside(CapturedDrawing picture, String what) {
+        int[] reds = new int[256];
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                int rgb = picture.image().rgb(x, y);
+                if (rgb != picture.background())
+                    reds[(rgb >> 16) & 0xFF]++;
+            }
+        }
+        int common = 0, brightest = 0;
+        for (int red = 0; red < 256; ++red) {
+            if (reds[red] > reds[common])
+                common = red;
+            if (reds[red] > 0)
+                brightest = red;
+        }
+        assertTrue(reds[common] > 3000, what + ": the inside is not of one color: " + reds[common] + " pixels of red "
+                + common);
+        assertTrue(brightest <= common + 2, what + ": pixels of red " + brightest + " brighter than the inside ("
+                + common + "): blended twice");
     }
 
     @Test

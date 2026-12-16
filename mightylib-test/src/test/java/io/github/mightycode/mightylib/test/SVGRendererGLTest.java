@@ -371,6 +371,43 @@ class SVGRendererGLTest {
         });
     }
 
+    // A stroke turned into a fill has its outline built half a pixel in: without antialiasing, its fringe draws that
+    // half pixel full, so the stroke keeps its width (one pixel thinner otherwise)
+    @Test
+    void aStrokeTurnedIntoAFillKeepsItsWidthWithoutAntialiasing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            List<SVGRenderer> lines = ready(runner, scene, () -> {
+                SVGRenderer line = new SVGRenderer(LINE);
+                line.setReferenceDirection(EDirection.None);
+                line.setX(screen.x / 2f);
+                line.setY(screen.y / 2f);
+                return List.of(line);
+            }, SVGRendererGLTest::prepareAll);
+            requestBatchProgram(runner, scene, lines);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                SVGRenderer line = lines.get(0);
+                for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                    Views.engine().setBatch2DMode(mode);
+                    float[] widths = new float[2];
+                    for (int a = 0; a < 2; ++a) {
+                        line.setAntialiasing(a == 0);
+                        // 90 units long
+                        widths[a] = (float) (whiteArea(capture.draw(line::display)) / 90);
+                    }
+                    String report = mode + ": widths in pixels with and without antialiasing "
+                            + Arrays.toString(widths);
+                    assertEquals(4f, widths[0], 0.5f, report);
+                    assertEquals(4f, widths[1], 0.5f, report);
+                }
+                line.setAntialiasing(true);
+            }
+            unload(scene, lines);
+        });
+    }
+
     // The files all over and around the view: the picture with the culling is the picture without it
     @Test
     void theCulledFilesAreTheFilesWithoutCulling(SceneRunner runner) {

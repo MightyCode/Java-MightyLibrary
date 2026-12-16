@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 
 import java.math.BigInteger;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Fills polylines (every subpath closed) under a fill rule: triangles without overlap, the outline of the filled area
@@ -12,6 +13,10 @@ import java.util.Arrays;
  * their winding number and the rule, their edges gathered into outer edges and holes, and each outer edge with its
  * holes is cut into ears, the holes joined by bridges. A single closed subpath that touches nothing goes straight to
  * the ears.
+ * <p>
+ * {@link #fillClipped} fills the intersection of the polylines with regions (clips) in the same graph: each edge and
+ * each face keeps a winding number per path, and a face is filled when it is inside every path under the rule of
+ * that path. The outline is then the one of the intersection.
  * <p>
  * The points are rounded to a grid (a sixteenth of the flattening tolerance, or a millionth of the size of a polygon
  * given exactly) and every test on the grid is exact: the result does not depend on the machine, never has a
@@ -39,12 +44,21 @@ public final class PathTessellator {
     private double originX, originY, grid;
     private int subpathsLoaded;
 
-    // Directed edges on the grid, each of winding +1 from its point 0 to its point 1
+    // Sources: the filled polylines (0), then each clip; a winding number per source on every edge and face
+    private int sourceCount = 1;
+    private EFillRule[] sourceRules = new EFillRule[1];
+    private int[] rayWinding = new int[1];
+
+    // Directed edges on the grid, each of winding +1 from its point 0 to its point 1 for its source
     private int edgeCount;
-    private int[] ex0 = new int[64], ey0 = new int[64], ex1 = new int[64], ey1 = new int[64];
+    private int[] ex0 = new int[64], ey0 = new int[64], ex1 = new int[64], ey1 = new int[64], esrc = new int[64];
     private boolean[] es0 = new boolean[64], es1 = new boolean[64];
-    private int[] nx0 = new int[64], ny0 = new int[64], nx1 = new int[64], ny1 = new int[64];
+    private int[] nx0 = new int[64], ny0 = new int[64], nx1 = new int[64], ny1 = new int[64], nsrc = new int[64];
     private boolean[] ns0 = new boolean[64], ns1 = new boolean[64];
+    // The vertices of each edge and its direction, (lo << 33) | (hi << 1) | (1 when it goes from hi to lo)
+    private long[] edgePair = new long[64];
+    // The graph vertices of the point 0 and the point 1 of each edge
+    private int[] edgeFrom = new int[64], edgeTo = new int[64];
 
     // Points where an edge must be cut
     private int splitCount;
@@ -62,11 +76,13 @@ public final class PathTessellator {
     private int[] vx = new int[64], vy = new int[64];
     private boolean[] vSmooth = new boolean[64];
     private int graphEdgeCount;
+    // gWinding[e * sourceCount + s]: the winding of edge e from lo to hi for the source s
     private int[] gLo = new int[64], gHi = new int[64], gWinding = new int[64];
     // Half-edges: 2 e from lo to hi, 2 e + 1 back; the outgoing ones of each vertex in counter-clockwise order
     private int[] outStart = new int[65], outgoing = new int[128], position = new int[128];
+    // cycleWinding[c * sourceCount + s]: the winding of the face of cycle c for the source s
     private int[] cycleOf = new int[128], cycleFirst = new int[64], cycleWinding = new int[64];
-    private boolean[] cycleKnown = new boolean[64];
+    private boolean[] cycleKnown = new boolean[64], cycleFilled = new boolean[64];
     private int cycleCount;
     private int[] parent = new int[64], componentOuter = new int[64], queue = new int[64];
     // Edges already counted by the ray of windingAt: the stamp of its last call
@@ -113,16 +129,55 @@ public final class PathTessellator {
     public void fill(Polylines polylines, EFillRule rule, float tolerance, String name, FillGeometry out) {
         if (polylines == null || rule == null || out == null)
             throw new IllegalArgumentException("The polylines, the rule and the geometry of a fill can't be null");
+        run(polylines, rule, null, tolerance, name, out);
+    }
+
+    /**
+     * Fills the part of the polylines under the rule that is inside every clip, into {@code out}, cleared first: the
+     * triangles and the outline of the intersection. The clips are in the units of the polylines and flattened at the
+     * same tolerance; an empty list fills as {@link #fill(Polylines, EFillRule, float, String, FillGeometry)} does,
+     * and a clip that encloses nothing (no closed subpath of an area) leaves nothing filled. The points of the clips
+     * count in {@link #MAX_POINTS}.
+     *
+     * @param tolerance the flattening tolerance of the polylines and of the clips (their points are rounded to a
+     *                  sixteenth of it), or 0 for polygons given exactly
+     * @param name      what the WARNINGs of the fill name, or {@code null}
+     */
+    public void fillClipped(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
+                            String name, FillGeometry out) {
+        if (polylines == null || rule == null || clips == null || out == null)
+            throw new IllegalArgumentException("The polylines, the rule, the clips and the geometry of a fill can't "
+                    + "be null");
+        for (int c = 0; c < clips.size(); c++) {
+            if (clips.get(c) == null)
+                throw new IllegalArgumentException("A clip of a fill can't be null");
+        }
+        run(polylines, rule, clips, tolerance, name, out);
+    }
+
+    private void run(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
+                     String name, FillGeometry out) {
         if (!(tolerance >= 0) || Float.isInfinite(tolerance))
             throw new IllegalArgumentException("The tolerance of a fill must be 0 or above and finite: " + tolerance);
         out.clear();
+        int clipCount = clips == null ? 0 : clips.size();
         int points = polylines.pointCount();
+        for (int c = 0; c < clipCount; c++)
+            points += clips.get(c).polylines().pointCount();
         if (points > MAX_POINTS) {
             Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " has " + points
                     + " points once flattened, more than " + MAX_POINTS + ": not filled");
             return;
         }
-        if (!load(polylines, tolerance))
+        sourceCount = 1 + clipCount;
+        if (sourceRules.length < sourceCount) {
+            sourceRules = new EFillRule[sourceCount];
+            rayWinding = new int[sourceCount];
+        }
+        sourceRules[0] = rule;
+        for (int c = 0; c < clipCount; c++)
+            sourceRules[c + 1] = clips.get(c).rule();
+        if (!load(polylines, clips, tolerance))
             return;
 
         // Cut until no edge crosses another; the cells of the grid are then those of the final edges (windingAt)
@@ -139,34 +194,54 @@ public final class PathTessellator {
             passes++;
         }
 
-        if (!split && subpathsLoaded == 1 && fillSimpleRing(out))
+        if (!split && sourceCount == 1 && subpathsLoaded == 1 && fillSimpleRing(out))
             return;
         buildGraph();
         if (graphEdgeCount == 0)
             return;
         traceFaces();
         windFaces();
-        traceBoundary(rule);
+        traceBoundary();
         assignHoles();
         triangulateRings(out);
     }
 
     // ---- Loading: the points rounded to the grid, an edge for each pair of different consecutive points ----
 
-    private boolean load(Polylines polylines, float tolerance) {
+    // Every source on one grid, over the bounds of them all; false when nothing can be filled: a source encloses no
+    // area or the bounds of the sources have no common area
+    private boolean load(Polylines polylines, List<PathRegion> clips, float tolerance) {
         double minX = Double.POSITIVE_INFINITY, minY = Double.POSITIVE_INFINITY;
         double maxX = Double.NEGATIVE_INFINITY, maxY = Double.NEGATIVE_INFINITY;
-        for (int s = 0; s < polylines.subpathCount(); s++) {
-            if (polylines.pointCount(s) < 3)
-                continue;
-            int first = polylines.start(s);
-            for (int i = first; i < first + polylines.pointCount(s); i++) {
-                minX = Math.min(minX, polylines.x(i));
-                minY = Math.min(minY, polylines.y(i));
-                maxX = Math.max(maxX, polylines.x(i));
-                maxY = Math.max(maxY, polylines.y(i));
+        // The intersection of the bounds of the sources
+        double commonMinX = Double.NEGATIVE_INFINITY, commonMinY = Double.NEGATIVE_INFINITY;
+        double commonMaxX = Double.POSITIVE_INFINITY, commonMaxY = Double.POSITIVE_INFINITY;
+        for (int source = 0; source < sourceCount; source++) {
+            Polylines lines = source == 0 ? polylines : clips.get(source - 1).polylines();
+            double sMinX = Double.POSITIVE_INFINITY, sMinY = Double.POSITIVE_INFINITY;
+            double sMaxX = Double.NEGATIVE_INFINITY, sMaxY = Double.NEGATIVE_INFINITY;
+            for (int s = 0; s < lines.subpathCount(); s++) {
+                if (lines.pointCount(s) < 3)
+                    continue;
+                int first = lines.start(s);
+                for (int i = first; i < first + lines.pointCount(s); i++) {
+                    sMinX = Math.min(sMinX, lines.x(i));
+                    sMinY = Math.min(sMinY, lines.y(i));
+                    sMaxX = Math.max(sMaxX, lines.x(i));
+                    sMaxY = Math.max(sMaxY, lines.y(i));
+                }
             }
+            minX = Math.min(minX, sMinX);
+            minY = Math.min(minY, sMinY);
+            maxX = Math.max(maxX, sMaxX);
+            maxY = Math.max(maxY, sMaxY);
+            commonMinX = Math.max(commonMinX, sMinX);
+            commonMinY = Math.max(commonMinY, sMinY);
+            commonMaxX = Math.min(commonMaxX, sMaxX);
+            commonMaxY = Math.min(commonMaxY, sMaxY);
         }
+        if (sourceCount > 1 && (!(commonMinX < commonMaxX) || !(commonMinY < commonMaxY)))
+            return false;
         double extent = Math.max(maxX - minX, maxY - minY);
         if (!(extent > 0) || Double.isInfinite(extent))
             return false;
@@ -178,24 +253,30 @@ public final class PathTessellator {
 
         edgeCount = 0;
         subpathsLoaded = 0;
-        for (int s = 0; s < polylines.subpathCount(); s++) {
-            int count = polylines.pointCount(s);
-            if (count < 3)
-                continue;
-            int first = polylines.start(s);
-            int edgesBefore = edgeCount;
-            for (int i = 0; i < count; i++) {
-                int a = first + i;
-                int b = first + (i + 1) % count;
-                int ax = snapX(polylines.x(a)), ay = snapY(polylines.y(a));
-                int bx = snapX(polylines.x(b)), by = snapY(polylines.y(b));
-                if (ax != bx || ay != by)
-                    addEdge(ax, ay, bx, by, polylines.isSmooth(a), polylines.isSmooth(b));
+        for (int source = 0; source < sourceCount; source++) {
+            Polylines lines = source == 0 ? polylines : clips.get(source - 1).polylines();
+            int sourceFirstEdge = edgeCount;
+            for (int s = 0; s < lines.subpathCount(); s++) {
+                int count = lines.pointCount(s);
+                if (count < 3)
+                    continue;
+                int first = lines.start(s);
+                int edgesBefore = edgeCount;
+                for (int i = 0; i < count; i++) {
+                    int a = first + i;
+                    int b = first + (i + 1) % count;
+                    int ax = snapX(lines.x(a)), ay = snapY(lines.y(a));
+                    int bx = snapX(lines.x(b)), by = snapY(lines.y(b));
+                    if (ax != bx || ay != by)
+                        addEdge(ax, ay, bx, by, lines.isSmooth(a), lines.isSmooth(b), source);
+                }
+                if (edgeCount > edgesBefore)
+                    subpathsLoaded++;
             }
-            if (edgeCount > edgesBefore)
-                subpathsLoaded++;
+            if (edgeCount - sourceFirstEdge < 2)
+                return false;
         }
-        return edgeCount >= 2;
+        return true;
     }
 
     private int snapX(float x) {
@@ -214,13 +295,14 @@ public final class PathTessellator {
         return (float) (originY + y * grid);
     }
 
-    private void addEdge(int x0, int y0, int x1, int y1, boolean smooth0, boolean smooth1) {
+    private void addEdge(int x0, int y0, int x1, int y1, boolean smooth0, boolean smooth1, int source) {
         if (edgeCount == ex0.length) {
             int capacity = edgeCount * 2;
             ex0 = Arrays.copyOf(ex0, capacity);
             ey0 = Arrays.copyOf(ey0, capacity);
             ex1 = Arrays.copyOf(ex1, capacity);
             ey1 = Arrays.copyOf(ey1, capacity);
+            esrc = Arrays.copyOf(esrc, capacity);
             es0 = Arrays.copyOf(es0, capacity);
             es1 = Arrays.copyOf(es1, capacity);
         }
@@ -228,6 +310,7 @@ public final class PathTessellator {
         ey0[edgeCount] = y0;
         ex1[edgeCount] = x1;
         ey1[edgeCount] = y1;
+        esrc[edgeCount] = source;
         es0[edgeCount] = smooth0;
         es1[edgeCount] = smooth1;
         edgeCount++;
@@ -476,7 +559,7 @@ public final class PathTessellator {
                     pSmooth &= qSmooth;
                     continue;
                 }
-                newCount = addNextEdge(newCount, px, py, qx, qy, pSmooth, qSmooth);
+                newCount = addNextEdge(newCount, px, py, qx, qy, pSmooth, qSmooth, esrc[e]);
                 px = qx;
                 py = qy;
                 pSmooth = qSmooth;
@@ -487,18 +570,20 @@ public final class PathTessellator {
         t = ey0; ey0 = ny0; ny0 = t;
         t = ex1; ex1 = nx1; nx1 = t;
         t = ey1; ey1 = ny1; ny1 = t;
+        t = esrc; esrc = nsrc; nsrc = t;
         boolean[] b = es0; es0 = ns0; ns0 = b;
         b = es1; es1 = ns1; ns1 = b;
         edgeCount = newCount;
     }
 
-    private int addNextEdge(int count, int x0, int y0, int x1, int y1, boolean smooth0, boolean smooth1) {
+    private int addNextEdge(int count, int x0, int y0, int x1, int y1, boolean smooth0, boolean smooth1, int source) {
         if (count == nx0.length) {
             int capacity = count * 2;
             nx0 = Arrays.copyOf(nx0, capacity);
             ny0 = Arrays.copyOf(ny0, capacity);
             nx1 = Arrays.copyOf(nx1, capacity);
             ny1 = Arrays.copyOf(ny1, capacity);
+            nsrc = Arrays.copyOf(nsrc, capacity);
             ns0 = Arrays.copyOf(ns0, capacity);
             ns1 = Arrays.copyOf(ns1, capacity);
         }
@@ -506,6 +591,7 @@ public final class PathTessellator {
         ny0[count] = y0;
         nx1[count] = x1;
         ny1[count] = y1;
+        nsrc[count] = source;
         ns0[count] = smooth0;
         ns1[count] = smooth1;
         return count + 1;
@@ -618,36 +704,20 @@ public final class PathTessellator {
             vertexCount++;
         }
 
-        // Undirected edges with their winding from lo to hi; the ones that cancel out are dropped
+        if (edgeFrom.length < edgeCount) {
+            edgeFrom = new int[Math.max(edgeCount, edgeFrom.length * 2)];
+            edgeTo = new int[edgeFrom.length];
+        }
         for (int e = 0; e < edgeCount; e++) {
-            int u = vertexOf(ex0[e], ey0[e]);
-            int v = vertexOf(ex1[e], ey1[e]);
-            int lo = Math.min(u, v), hi = Math.max(u, v);
-            keys[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
+            edgeFrom[e] = vertexOf(ex0[e], ey0[e]);
+            edgeTo[e] = vertexOf(ex1[e], ey1[e]);
         }
-        Arrays.sort(keys, 0, edgeCount);
-        graphEdgeCount = 0;
-        int i = 0;
-        while (i < edgeCount) {
-            long pair = keys[i] >>> 1;
-            int winding = 0;
-            while (i < edgeCount && keys[i] >>> 1 == pair) {
-                winding += (keys[i] & 1) == 0 ? 1 : -1;
-                i++;
-            }
-            if (winding == 0)
-                continue;
-            if (graphEdgeCount == gLo.length) {
-                int capacity = graphEdgeCount * 2;
-                gLo = Arrays.copyOf(gLo, capacity);
-                gHi = Arrays.copyOf(gHi, capacity);
-                gWinding = Arrays.copyOf(gWinding, capacity);
-            }
-            gLo[graphEdgeCount] = (int) (pair >>> 32);
-            gHi[graphEdgeCount] = (int) (pair & 0xFFFFFFFFL);
-            gWinding[graphEdgeCount] = winding;
-            graphEdgeCount++;
-        }
+
+        // Undirected edges with their winding from lo to hi; the ones that cancel out are dropped
+        if (sourceCount == 1)
+            buildEdges();
+        else
+            buildEdgesOfSources();
         if (graphEdgeCount == 0)
             return;
 
@@ -690,6 +760,84 @@ public final class PathTessellator {
         }
     }
 
+    // A single source: the edges of a pair summed in their sorted run
+    private void buildEdges() {
+        for (int e = 0; e < edgeCount; e++) {
+            int u = edgeFrom[e];
+            int v = edgeTo[e];
+            int lo = Math.min(u, v), hi = Math.max(u, v);
+            keys[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
+        }
+        Arrays.sort(keys, 0, edgeCount);
+        graphEdgeCount = 0;
+        int i = 0;
+        while (i < edgeCount) {
+            long pair = keys[i] >>> 1;
+            int winding = 0;
+            while (i < edgeCount && keys[i] >>> 1 == pair) {
+                winding += (keys[i] & 1) == 0 ? 1 : -1;
+                i++;
+            }
+            if (winding == 0)
+                continue;
+            if (graphEdgeCount == gLo.length) {
+                int capacity = graphEdgeCount * 2;
+                gLo = Arrays.copyOf(gLo, capacity);
+                gHi = Arrays.copyOf(gHi, capacity);
+                gWinding = Arrays.copyOf(gWinding, capacity);
+            }
+            gLo[graphEdgeCount] = (int) (pair >>> 32);
+            gHi[graphEdgeCount] = (int) (pair & 0xFFFFFFFFL);
+            gWinding[graphEdgeCount] = winding;
+            graphEdgeCount++;
+        }
+    }
+
+    // Several sources: the different pairs first, then the winding of each edge added to its pair for its source; a
+    // pair is kept when the winding of a source on it is not 0
+    private void buildEdgesOfSources() {
+        if (edgePair.length < edgeCount)
+            edgePair = new long[Math.max(edgeCount, edgePair.length * 2)];
+        for (int e = 0; e < edgeCount; e++) {
+            int u = edgeFrom[e];
+            int v = edgeTo[e];
+            int lo = Math.min(u, v), hi = Math.max(u, v);
+            edgePair[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
+            keys[e] = edgePair[e] >>> 1;
+        }
+        Arrays.sort(keys, 0, edgeCount);
+        int pairs = 0;
+        for (int i = 0; i < edgeCount; i++) {
+            if (pairs == 0 || keys[i] != keys[pairs - 1])
+                keys[pairs++] = keys[i];
+        }
+        int sources = sourceCount;
+        if (gLo.length < pairs) {
+            gLo = new int[Math.max(pairs, gLo.length * 2)];
+            gHi = new int[gLo.length];
+        }
+        if (gWinding.length < pairs * sources)
+            gWinding = new int[Math.max(pairs * sources, gWinding.length * 2)];
+        Arrays.fill(gWinding, 0, pairs * sources, 0);
+        for (int e = 0; e < edgeCount; e++) {
+            int pair = Arrays.binarySearch(keys, 0, pairs, edgePair[e] >>> 1);
+            gWinding[pair * sources + esrc[e]] += (edgePair[e] & 1) == 0 ? 1 : -1;
+        }
+        graphEdgeCount = 0;
+        for (int pair = 0; pair < pairs; pair++) {
+            boolean kept = false;
+            for (int s = 0; s < sources && !kept; s++)
+                kept = gWinding[pair * sources + s] != 0;
+            if (!kept)
+                continue;
+            gLo[graphEdgeCount] = (int) (keys[pair] >>> 32);
+            gHi[graphEdgeCount] = (int) (keys[pair] & 0xFFFFFFFFL);
+            if (graphEdgeCount != pair)
+                System.arraycopy(gWinding, pair * sources, gWinding, graphEdgeCount * sources, sources);
+            graphEdgeCount++;
+        }
+    }
+
     private int origin(int half) {
         int e = half >> 1;
         return (half & 1) == 0 ? gLo[e] : gHi[e];
@@ -700,9 +848,9 @@ public final class PathTessellator {
         return (half & 1) == 0 ? gHi[e] : gLo[e];
     }
 
-    // Winding of the half-edge in its direction: the winding on its left minus the one on its right
-    private int winding(int half) {
-        int w = gWinding[half >> 1];
+    // Winding of the half-edge in its direction for the source: the winding on its left minus the one on its right
+    private int winding(int half, int source) {
+        int w = gWinding[(half >> 1) * sourceCount + source];
         return (half & 1) == 0 ? w : -w;
     }
 
@@ -743,7 +891,6 @@ public final class PathTessellator {
             if (cycleCount == cycleFirst.length) {
                 int capacity = cycleCount * 2;
                 cycleFirst = Arrays.copyOf(cycleFirst, capacity);
-                cycleWinding = Arrays.copyOf(cycleWinding, capacity);
                 cycleKnown = Arrays.copyOf(cycleKnown, capacity);
             }
             cycleFirst[cycleCount] = h;
@@ -788,6 +935,9 @@ public final class PathTessellator {
         }
         if (queue.length < cycleCount)
             queue = new int[Math.max(cycleCount, queue.length * 2)];
+        int sources = sourceCount;
+        if (cycleWinding.length < cycleCount * sources)
+            cycleWinding = new int[Math.max(cycleCount * sources, cycleWinding.length * 2)];
 
         for (int c = 0; c < components; c++) {
             int p = componentOuter[c];
@@ -800,7 +950,10 @@ public final class PathTessellator {
                     outer = h;
             }
             int startCycle = cycleOf[outer];
-            cycleWinding[startCycle] = components > 1 ? windingAt(p) : 0;
+            if (components > 1)
+                windingAt(p);
+            for (int s = 0; s < sources; s++)
+                cycleWinding[startCycle * sources + s] = components > 1 ? rayWinding[s] : 0;
             cycleKnown[startCycle] = true;
             int head = 0, tail = 0;
             queue[tail++] = startCycle;
@@ -812,7 +965,8 @@ public final class PathTessellator {
                     int other = cycleOf[h ^ 1];
                     if (!cycleKnown[other]) {
                         cycleKnown[other] = true;
-                        cycleWinding[other] = cycleWinding[cycle] - winding(h);
+                        for (int s = 0; s < sources; s++)
+                            cycleWinding[other * sources + s] = cycleWinding[cycle * sources + s] - winding(h, s);
                         queue[tail++] = other;
                     }
                     h = nextOnFace(h);
@@ -821,10 +975,11 @@ public final class PathTessellator {
         }
     }
 
-    // Winding number at the vertex p of the edges of the other components (none passes through p): a ray toward +x
-    // through the cells of the row of p only, on the edges of the last cut (each of winding +1 from its point 0 to
-    // its point 1; those that cancel out in the graph cancel out here too), each edge counted once
-    private int windingAt(int p) {
+    // Winding number of each source, into rayWinding, at the vertex p of the edges of the other components (none
+    // passes through p): a ray toward +x through the cells of the row of p only, on the edges of the last cut (each
+    // of winding +1 from its point 0 to its point 1 for its source; those that cancel out in the graph cancel out
+    // here too), each edge counted once
+    private void windingAt(int p) {
         int root = find(p);
         long px = vx[p], py = vy[p];
         if (edgeStamp.length < edgeCount)
@@ -834,7 +989,7 @@ public final class PathTessellator {
             stamp = 1;
         }
         int row = (int) Math.min(cellsY - 1, py / cellHeight);
-        int winding = 0;
+        Arrays.fill(rayWinding, 0, sourceCount, 0);
         for (int column = (int) Math.min(cellsX - 1, px / cellWidth); column < cellsX; column++) {
             int cell = row * cellsX + column;
             for (int i = cellStart[cell]; i < cellStart[cell + 1]; i++) {
@@ -852,24 +1007,35 @@ public final class PathTessellator {
                 } else if (by <= py && orientation(ax, ay, bx, by, px, py) < 0) {
                     crossing = -1;
                 }
-                if (crossing != 0 && find(vertexOf(ex0[e], ey0[e])) != root)
-                    winding += crossing;
+                // Both ends tested: the edges of a pair that cancels out (a spike going back on itself) are out of
+                // the graph and may join a vertex of the component to one alone; they must all count or none
+                if (crossing != 0 && find(edgeFrom[e]) != root && find(edgeTo[e]) != root)
+                    rayWinding[esrc[e]] += crossing;
             }
         }
-        return winding;
     }
 
     private static boolean inside(int winding, EFillRule rule) {
         return rule == EFillRule.EVEN_ODD ? (winding & 1) != 0 : winding != 0;
     }
 
-    // The half-edges with the filled area on their left only, then their cycles: outer edges and holes
-    private void traceBoundary(EFillRule rule) {
+    // The half-edges with the filled area on their left only, then their cycles: outer edges and holes. A face is
+    // filled when it is inside every source under its rule
+    private void traceBoundary() {
         int halfEdges = graphEdgeCount * 2;
+        int sources = sourceCount;
+        if (cycleFilled.length < cycleCount)
+            cycleFilled = new boolean[Math.max(cycleCount, cycleFilled.length * 2)];
+        for (int c = 0; c < cycleCount; c++) {
+            boolean filled = true;
+            for (int s = 0; s < sources && filled; s++)
+                filled = inside(cycleWinding[c * sources + s], sourceRules[s]);
+            cycleFilled[c] = filled;
+        }
         int boundaryCount = 0;
         for (int e = 0; e < graphEdgeCount; e++) {
-            boolean left = inside(cycleWinding[cycleOf[e * 2]], rule);
-            boolean right = inside(cycleWinding[cycleOf[e * 2 + 1]], rule);
+            boolean left = cycleFilled[cycleOf[e * 2]];
+            boolean right = cycleFilled[cycleOf[e * 2 + 1]];
             boundary[e * 2] = left && !right;
             boundary[e * 2 + 1] = right && !left;
             if (left != right)

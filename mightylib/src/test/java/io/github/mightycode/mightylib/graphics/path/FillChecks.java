@@ -14,6 +14,12 @@ public final class FillChecks {
     // area on the left of each of its edges. The tolerance of the fill (0: exact) sets the size of its grid, so the
     // margin around the edges
     public static void assertConsistent(Polylines polylines, EFillRule rule, float tolerance, FillGeometry geometry) {
+        assertConsistent(new PathRegion[]{new PathRegion(polylines, rule)}, tolerance, geometry);
+    }
+
+    // The same for an intersection: the filled polylines first, then the clips; inside when inside every source
+    public static void assertConsistent(PathRegion[] sources, float tolerance, FillGeometry geometry) {
+        Polylines polylines = sources[0].polylines();
         for (int i = 0; i < geometry.indexCount(); i += 3) {
             double area = twiceArea(geometry, geometry.index(i), geometry.index(i + 1), geometry.index(i + 2));
             assertTrue(area > 0, "triangle " + i / 3 + " flipped or flat: " + area);
@@ -49,16 +55,16 @@ public final class FillChecks {
                 double x = minX - extent * 0.05 + (i + 0.5137) * extent * 1.1 / samples;
                 double y = minY - extent * 0.05 + (j + 0.3911) * extent * 1.1 / samples;
                 // Twice the margin: crossings rounded to the grid move edges by a fraction of the margin
-                if (distanceToEdges(polylines, x, y) < near * 2)
+                if (distanceToEdges(sources, x, y) < near * 2)
                     continue;
-                int winding = winding(polylines, x, y);
-                boolean inside = rule == EFillRule.EVEN_ODD ? (winding & 1) != 0 : winding != 0;
+                boolean inside = inside(sources, x, y);
                 int covering = covering(geometry, x, y, near);
                 if (inside)
-                    assertTrue(covering >= 1, "point " + x + ", " + y + " inside (winding " + winding + ") not covered");
+                    assertTrue(covering >= 1, "point " + x + ", " + y + " inside (windings " + windings(sources, x, y)
+                            + ") not covered");
                 else
-                    assertEquals(0, covering, "point " + x + ", " + y + " outside (winding " + winding
-                            + ") covered");
+                    assertEquals(0, covering, "point " + x + ", " + y + " outside (windings "
+                            + windings(sources, x, y) + ") covered");
                 assertTrue(strictlyCovering(geometry, x, y, near) <= 1, "triangles overlap at " + x + ", " + y);
             }
         }
@@ -75,19 +81,33 @@ public final class FillChecks {
                 double mx = (outline.x(a) + outline.x(b)) / 2.0, my = (outline.y(a) + outline.y(b)) / 2.0;
                 // Half way to the nearest other edge, so that no edge lies between the two test points; the edges of
                 // the outline are those of the path moved by the rounding to the grid, a fraction of the margin
-                double offset = Math.min(near * 4, distanceToOtherEdges(polylines, mx, my, near * 0.5) / 2);
+                double offset = Math.min(near * 4, distanceToOtherEdges(sources, mx, my, near * 0.5) / 2);
                 if (offset < near * 0.5)
                     continue;
                 double lx = mx - dy / length * offset, ly = my + dx / length * offset;
                 double rx = mx + dy / length * offset, ry = my - dx / length * offset;
-                int left = winding(polylines, lx, ly), right = winding(polylines, rx, ry);
-                boolean leftInside = rule == EFillRule.EVEN_ODD ? (left & 1) != 0 : left != 0;
-                boolean rightInside = rule == EFillRule.EVEN_ODD ? (right & 1) != 0 : right != 0;
-                assertTrue(leftInside && !rightInside, "outline edge " + i + " of ring " + s + " is not a border: "
-                        + outline.x(a) + "," + outline.y(a) + " to " + outline.x(b) + "," + outline.y(b) + ", windings "
-                        + left + " on its left, " + right + " on its right");
+                assertTrue(inside(sources, lx, ly) && !inside(sources, rx, ry), "outline edge " + i + " of ring " + s
+                        + " is not a border: " + outline.x(a) + "," + outline.y(a) + " to " + outline.x(b) + ","
+                        + outline.y(b) + ", windings " + windings(sources, lx, ly) + " on its left, "
+                        + windings(sources, rx, ry) + " on its right");
             }
         }
+    }
+
+    private static boolean inside(PathRegion[] sources, double x, double y) {
+        for (PathRegion source : sources) {
+            int winding = winding(source.polylines(), x, y);
+            if (!(source.rule() == EFillRule.EVEN_ODD ? (winding & 1) != 0 : winding != 0))
+                return false;
+        }
+        return true;
+    }
+
+    private static String windings(PathRegion[] sources, double x, double y) {
+        StringBuilder builder = new StringBuilder();
+        for (PathRegion source : sources)
+            builder.append(builder.length() == 0 ? "" : " ").append(winding(source.polylines(), x, y));
+        return builder.toString();
     }
 
     private static double twiceArea(FillGeometry g, int a, int b, int c) {
@@ -114,28 +134,31 @@ public final class FillChecks {
         return winding;
     }
 
-    private static double distanceToEdges(Polylines polylines, double x, double y) {
-        return distanceToOtherEdges(polylines, x, y, -1);
+    private static double distanceToEdges(PathRegion[] sources, double x, double y) {
+        return distanceToOtherEdges(sources, x, y, -1);
     }
 
-    // Distance to the nearest edge farther than the threshold (the edges through the point left out)
-    private static double distanceToOtherEdges(Polylines polylines, double x, double y, double threshold) {
+    // Distance to the nearest edge of the sources farther than the threshold (the edges through the point left out)
+    private static double distanceToOtherEdges(PathRegion[] sources, double x, double y, double threshold) {
         double best = Double.MAX_VALUE;
         int near = 0;
-        for (int s = 0; s < polylines.subpathCount(); s++) {
-            int first = polylines.start(s), count = polylines.pointCount(s);
-            for (int i = 0; i < count; i++) {
-                int a = first + i, b = first + (i + 1) % count;
-                double ax = polylines.x(a), ay = polylines.y(a);
-                double dx = polylines.x(b) - ax, dy = polylines.y(b) - ay;
-                double lengthSquared = dx * dx + dy * dy;
-                double t = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy)
-                        / lengthSquared));
-                double distance = Math.hypot(x - ax - dx * t, y - ay - dy * t);
-                if (distance > threshold)
-                    best = Math.min(best, distance);
-                else
-                    near++;
+        for (PathRegion source : sources) {
+            Polylines polylines = source.polylines();
+            for (int s = 0; s < polylines.subpathCount(); s++) {
+                int first = polylines.start(s), count = polylines.pointCount(s);
+                for (int i = 0; i < count; i++) {
+                    int a = first + i, b = first + (i + 1) % count;
+                    double ax = polylines.x(a), ay = polylines.y(a);
+                    double dx = polylines.x(b) - ax, dy = polylines.y(b) - ay;
+                    double lengthSquared = dx * dx + dy * dy;
+                    double t = lengthSquared == 0 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy)
+                            / lengthSquared));
+                    double distance = Math.hypot(x - ax - dx * t, y - ay - dy * t);
+                    if (distance > threshold)
+                        best = Math.min(best, distance);
+                    else
+                        near++;
+                }
             }
         }
         // Several edges within the threshold (a thin spike, overlapping edges): which one the point is on is unknown
