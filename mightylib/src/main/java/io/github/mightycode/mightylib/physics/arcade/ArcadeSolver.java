@@ -221,6 +221,7 @@ final class ArcadeSolver {
     private void stepActor(ArcadeBody body, float seconds) {
         float gravityX = world.gravityX();
         float gravityY = world.gravityY();
+        body.startVelocityY = body.velocityY;
         body.velocityX += gravityX * body.gravityScale * seconds;
         body.velocityY += gravityY * body.gravityScale * seconds;
 
@@ -582,10 +583,24 @@ final class ArcadeSolver {
             contacts |= 1 << EArcadeSide.BOTTOM.ordinal();
 
         body.contacts = contacts;
+        updateStepsSinceGround(body);
         if (body.isOnGround() != wasOnGround)
             events.ground(body, !wasOnGround);
 
         endDrops(body);
+    }
+
+    // The count of the steps in the air: from the ground, the step that ends in the air tells how the actor left it
+    // (rising when its velocity went up at the start of the step, before gravity)
+    private static void updateStepsSinceGround(ArcadeBody body) {
+        if (body.isOnGround()) {
+            body.stepsSinceGround = 0;
+            body.leftGroundRising = false;
+        } else if (body.stepsSinceGround != ArcadeBody.NEVER_ON_GROUND) {
+            if (body.stepsSinceGround == 0)
+                body.leftGroundRising = body.startVelocityY < 0;
+            ++body.stepsSinceGround;
+        }
     }
 
     // Whether something blocks the side of the actor one pixel away (a pushable body too); the first body under it

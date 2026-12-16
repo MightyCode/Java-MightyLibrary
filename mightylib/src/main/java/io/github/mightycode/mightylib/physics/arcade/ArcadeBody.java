@@ -23,6 +23,9 @@ import java.util.Objects;
 public final class ArcadeBody {
     private static final ArcadeBody[] NO_BODIES = new ArcadeBody[0];
 
+    /** {@link #stepsSinceGround()} of a body that has not stood on the ground since it entered its world. */
+    public static final int NEVER_ON_GROUND = Integer.MAX_VALUE;
+
     private final ArcadeWorld2D world;
     private final EArcadeRole role;
     boolean inWorld;
@@ -76,6 +79,11 @@ public final class ArcadeBody {
 
     // Sides touched at the end of the last step (bits of EArcadeSide ordinals)
     int contacts;
+    // Steps since the last one that ended on the ground (0 on it, NEVER_ON_GROUND before the first in its world),
+    // whether it left the ground rising, and the vertical velocity at the start of the current step (before gravity)
+    int stepsSinceGround = NEVER_ON_GROUND;
+    boolean leftGroundRising;
+    float startVelocityY;
     // Drop through the one-way cells whose top is on the line dropLine (bottom of the body when asked)
     boolean dropGrid;
     int dropLine;
@@ -537,6 +545,25 @@ public final class ArcadeBody {
     }
 
     /**
+     * The steps of its world since the last one that ended with the body on the ground ({@link #isOnGround}): 0 on
+     * it, 1 after the first step in the air, and so on (a grace time after leaving an edge, counted in game time: two
+     * steps per tick at double speed). {@link #NEVER_ON_GROUND} for a body that has not stood on the ground since it
+     * entered its world, a kinematic solid, or a body not in its world.
+     */
+    public int stepsSinceGround() {
+        return stepsSinceGround;
+    }
+
+    /**
+     * Whether the body left the ground rising: its vertical velocity went up at the start of the step that ended it
+     * in the air (a jump, a bounce), before gravity. False on the ground, and when it left by falling (from an edge,
+     * through a one-way platform, when what it stood on moved away).
+     */
+    public boolean leftGroundRising() {
+        return leftGroundRising;
+    }
+
+    /**
      * Whether this side (left or right) touches something at the end of the last step.
      * @throws IllegalArgumentException for the top or the bottom
      */
@@ -573,6 +600,8 @@ public final class ArcadeBody {
 
     void forgetContacts() {
         contacts = 0;
+        stepsSinceGround = NEVER_ON_GROUND;
+        leftGroundRising = false;
         ground = null;
         carrier = null;
         dropGrid = false;
