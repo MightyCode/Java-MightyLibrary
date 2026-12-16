@@ -28,7 +28,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // A map read again (saved in Tiled, command reload, key T) makes its room again at the next tick: what the room
 // remembers kept, the player where it stood unless a block of the new map is on it, an object removed from the map no
@@ -155,7 +154,31 @@ class EntitiesReloadTest {
     }
 
     @Test
+    void onlyThePartOfAPartialTileOnThePlayerSendsItToItsSpawn() {
+        standAt(13f, 15);
+        float x = level.player().x();
+        // The player (12.625 to 13.375, 13.5 to 15) is in the cells 12 and 13 of the rows 13 and 14: a quarter (the
+        // bottom right of its cell) at 13, 13 is beside it
+        readAgain(map -> {
+            int width = map.getInt("width");
+            layer(map, "Ground").put(13 * width + 13, 3);
+        });
+        tick(1);
+        assertEquals(x, level.player().x(), 1e-3f, "the quarter is not on the player");
+
+        // A half tile (the bottom of its cell) at 12, 13 is on its head
+        readAgain(map -> {
+            int width = map.getInt("width");
+            layer(map, "Ground").put(13 * width + 12, 2);
+        });
+        tick(1);
+        assertEquals(2f - 0.375f, level.player().x(), 1e-3f, "at the point Start");
+    }
+
+    @Test
     void anObjectRemovedFromTheMapIsNoLongerAnEntity() {
+        standAt(13f, 15);
+        float x = level.player().x();
         assertNotNull(find("walker"));
         readAgain(map -> {
             JSONArray objects = layer(map, "Logic");
@@ -167,6 +190,6 @@ class EntitiesReloadTest {
         tick(1);
         assertNull(find("walker"), "the walker removed in Tiled");
         assertNotNull(find("lever"));
-        assertTrue(level.player().x() > 0);
+        assertEquals(x, level.player().x(), 1e-3f, "the player where it stood");
     }
 }

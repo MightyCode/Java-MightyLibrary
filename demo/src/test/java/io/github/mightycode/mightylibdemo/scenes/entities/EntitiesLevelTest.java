@@ -189,6 +189,28 @@ class EntitiesLevelTest {
     }
 
     @Test
+    void aBoxCarriedWhenTheRoomIsMadeAgainLeavesNoBody(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            tick(level, 1);
+            Entity box = level.world().find("box");
+            standAt(level, 5.5f, 15);
+            tick(level, 2);
+            interact(level);
+            assertSame(box, level.carried());
+
+            // R makes the room again: the box carried leaves with its group, its body with it
+            level.resetRoom();
+            tick(level, 1);
+            assertFalse(box.component(ArcadeBodyComponent.class).body().isInWorld(), "no body without entity");
+            assertNull(level.carried());
+            long boxes = level.physics().bodies().stream().filter(body -> "box".equals(body.name())).count();
+            assertEquals(1, boxes, "the box of the new room only");
+        });
+        closeLevels(engine);
+    }
+
+    @Test
     void theExitLeadsToTheNextRoomAndBack(TestEngine engine) {
         engine.run(() -> {
             EntitiesLevel level = level(engine);

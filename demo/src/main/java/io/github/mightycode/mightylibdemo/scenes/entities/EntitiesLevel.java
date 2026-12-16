@@ -196,9 +196,11 @@ public final class EntitiesLevel {
     // The room made from its map: the entities of the one before leave the world (the states stay), the grid and the
     // layer of the player follow the layers of the map
     private void makeRoom(boolean atSpawn) {
+        // Dropped before its group leaves: removed from the world, its body leaves the physics (dropped after, it
+        // would come back in it, a body without entity)
+        player.drop();
         if (group != null)
             world.removeGroup(group);
-        player.drop();
         mapVersion = map.getVersion();
 
         int ground = 0;
