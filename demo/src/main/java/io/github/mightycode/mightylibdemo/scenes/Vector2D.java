@@ -40,7 +40,7 @@ public class Vector2D extends Scene {
     private static final float[] DASHES = {1320, 770, 840, 230};
     private static final float[] SVG = {2420, 90, 960, 580};
     private static final float[] GRADIENTS = {2420, 730, 560, 200};
-    private static final float[] CLIPS = {2420, 990, 560, 340};
+    private static final float[] CLIPS = {2420, 990, 660, 340};
 
     private VectorHover hover;
     private VectorStyle style;
