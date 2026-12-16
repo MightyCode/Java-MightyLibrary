@@ -34,6 +34,8 @@ public final class TilesZone {
     private Text state;
     // The type of the first tile at the launch, set back at the unload
     private int launchType;
+    // The first tile has the changed type (the key alternates, even when the launch type is the changed one)
+    private boolean changed;
 
     // rect = {left, top, width, height} in units of the world
     public TilesZone(float[] rect) {
@@ -44,6 +46,7 @@ public final class TilesZone {
     public void launch(TileMap map, Texture atlas, int width, int height) {
         this.map = map;
         launchType = map.getTileType(0, 0, 0);
+        changed = false;
 
         area.launch();
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 26).setText("Tile map and texture atlas");
@@ -73,11 +76,16 @@ public final class TilesZone {
 
     public void update(KeyboardManager keyboard) {
         if (keyboard.keyPressed(CHANGE_TILE)) {
-            int type = map.getTileType(0, 0, 0);
-            map.setTileType(0, 0, 0, type == CHANGED_TYPE ? launchType : CHANGED_TYPE);
+            changed = !changed;
+            map.setTileType(0, 0, 0, changed ? changedType() : launchType);
             showState();
         }
         mapRenderer.update();
+    }
+
+    // Another type than the one at the launch
+    private int changedType() {
+        return launchType == CHANGED_TYPE ? CHANGED_TYPE + 1 : CHANGED_TYPE;
     }
 
     public void display() {
