@@ -31,7 +31,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import org.joml.*;
 
-public class Scene2D extends Scene {
+public class Sprites2D extends Scene {
     private Animation2DRenderer slimeRenderer;
     private Vector2fTweening slimeTextureTweening;
     private Text text;

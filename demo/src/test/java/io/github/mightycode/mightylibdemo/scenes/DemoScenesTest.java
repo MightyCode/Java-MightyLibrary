@@ -90,7 +90,7 @@ class DemoScenesTest {
         Map<String, String> pending = new TreeMap<>();
         pending(pending, RENDERING_2D,
                 // Sprites2D
-                "Scene2D", "BatchRenderers2D", "TextPaddingScene");
+                "Sprites2D", "BatchRenderers2D", "TextPaddingScene");
         pending(pending, VECTOR,
                 // Into VectorShapes2D
                 "VectorPaths2D",
@@ -168,10 +168,10 @@ class DemoScenesTest {
         assertEquals(DemoScenes.ALL.size(), registered.size(), "A scene is listed twice in DemoScenes");
     }
 
-    // The relative class name in lower case: "scene Scene2D" and "scene sub.MyScene" work (a class of a sub-package)
+    // The relative class name in lower case: "scene Sprites2D" and "scene sub.MyScene" work (a class of a sub-package)
     @Test
     void identifierIsTheRelativeClassName() {
-        assertEquals("demo:scene2d", DemoScenes.IdOf(Scene2D.class).toString());
+        assertEquals("demo:sprites2d", DemoScenes.IdOf(Sprites2D.class).toString());
         assertEquals("demo:devtools.commandszone", DemoScenes.IdOf(CommandsZone.class).toString());
         assertEquals("devtools.CommandsZone", DemoScenes.RelativeName(CommandsZone.class));
         assertEquals(DemoLoadingScene.class.getName(), DemoScenes.RelativeName(DemoLoadingScene.class));

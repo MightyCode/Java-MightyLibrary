@@ -99,7 +99,7 @@ final class SmokeCases {
     private static final long LOADING_TIMEOUT_NANOS = 30_000_000_000L;
 
     static final List<Case> ALL = Collections.unmodifiableList(List.of(
-            scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Scene2D, then Enter "
+            scene(Resources2D.class, "L loads big textures while the scene runs, P preloads Sprites2D, then Enter "
                     + "switches to it with the textures still loaded: the change of a preloaded scene")
                     .afterSteps(runner -> {
                         runner.key(GLFW.GLFW_KEY_L, 1).frames(2);
@@ -110,7 +110,7 @@ final class SmokeCases {
                                 "Textures of the zone loading on the GPU");
                         runner.key(GLFW.GLFW_KEY_P, 1).frames(2).untilLoaded().frames(2)
                                 .press(ActionId.ENTER, 1).frames(2).untilLoaded().frames(5);
-                        assertEquals(Scene2D.class, runner.scene().getClass());
+                        assertEquals(Sprites2D.class, runner.scene().getClass());
                     }),
             scene(Resources2D.class, "L, L, L two frames apart: the pictures of a removed request arrive late and "
                     + "are dropped, then the scene is left with pictures still on the workers or textures still sent")

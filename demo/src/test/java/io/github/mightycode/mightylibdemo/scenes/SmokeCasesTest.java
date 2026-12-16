@@ -37,11 +37,11 @@ class SmokeCasesTest {
 
     @Test
     void aSceneWithoutCaseHasTheDefaultOne() {
-        List<SmokeCases.Case> cases = SmokeCases.of(Scene2D.class);
+        List<SmokeCases.Case> cases = SmokeCases.of(Sprites2D.class);
         assertEquals(1, cases.size());
         SmokeCases.Case smokeCase = cases.get(0);
         assertNull(smokeCase.variant);
-        assertEquals("Scene2D", SmokeCases.NameOf(smokeCase));
+        assertEquals("Sprites2D", SmokeCases.NameOf(smokeCase));
         assertEquals(SmokeCases.DEFAULT_STEPS, smokeCase.steps);
         assertFalse(smokeCase.lenient);
         assertFalse(smokeCase.demoAssets);
@@ -77,9 +77,9 @@ class SmokeCasesTest {
 
     @Test
     void theVariantIsCutFromTheNameOfTheScene() {
-        assertEquals("Scene2D", SmokeRun.SceneOf("Scene2D#keys"));
-        assertEquals("Scene2D", SmokeRun.SceneOf("Scene2D"));
-        assertSame(Scene2D.class, SmokeRun.TypeOf("Scene2D#keys"));
+        assertEquals("Sprites2D", SmokeRun.SceneOf("Sprites2D#keys"));
+        assertEquals("Sprites2D", SmokeRun.SceneOf("Sprites2D"));
+        assertSame(Sprites2D.class, SmokeRun.TypeOf("Sprites2D#keys"));
     }
 
     @Test

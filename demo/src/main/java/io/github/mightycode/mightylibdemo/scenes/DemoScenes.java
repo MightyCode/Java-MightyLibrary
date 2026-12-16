@@ -17,7 +17,7 @@ import java.util.function.Supplier;
  * The scenes of the demo, registered by DemoPlugin like the scenes of a real game: what the command scene and the
  * menu offer. A new scene of the demo is added here (a test checks that none is missing).
  * Identifier: the class name relative to this package, in lower case (demo:scene2d, demo:sub.myscene for a scene
- * sub.MyScene of a sub-package), so "scene Scene2D" and "scene sub.MyScene" work.
+ * sub.MyScene of a sub-package), so "scene Sprites2D" and "scene sub.MyScene" work.
  */
 public final class DemoScenes {
     // The longest description of a scene: what it shows, in two sentences at most; its keys and its commands are
@@ -250,7 +250,7 @@ public final class DemoScenes {
                             + "then short"),
             scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "A rope simulation driven by the mouse."),
-            scene(Scene2D.class, Scene2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+            scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The main 2D test scene: tile map, animations and texts."),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The main 3D test scene: cubes and models lit by several lights, with a free camera."),

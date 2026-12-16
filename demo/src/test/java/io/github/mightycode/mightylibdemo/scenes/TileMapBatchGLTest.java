@@ -23,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The tile map of Scene2D in the 2D batch (only its visible tiles written): the same picture as drawn alone, whatever
+ * The tile map of Sprites2D in the 2D batch (only its visible tiles written): the same picture as drawn alone, whatever
  * the place, zoom and rotation of the camera.
  */
 @MightySceneTest(config = DemoTestConfig.class)
@@ -66,7 +66,7 @@ class TileMapBatchGLTest {
      */
     @Test
     void aMapOfReferenceNoneIsTheMapMovedByHalfItsSize(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 
@@ -127,7 +127,7 @@ class TileMapBatchGLTest {
      */
     @Test
     void aMapUnderACameraOf16PixelsPerUnitIsTheSamePicture(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 
@@ -178,7 +178,7 @@ class TileMapBatchGLTest {
 
     @Test
     void theVisibleTilesAreTheMapDrawnAlone(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.frames(5);
         Scene scene = runner.scene();
 

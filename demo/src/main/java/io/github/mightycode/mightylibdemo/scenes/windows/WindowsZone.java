@@ -14,7 +14,7 @@ import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoPlugin;
 import io.github.mightycode.mightylibdemo.main.DemoZoneArea;
-import io.github.mightycode.mightylibdemo.scenes.Scene2D;
+import io.github.mightycode.mightylibdemo.scenes.Sprites2D;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -98,7 +98,7 @@ public final class WindowsZone {
 
         if (keyboard.keyPressed(CONTEXT)) {
             contexts.add(scene.engine().openContext(freeContextName(), new WindowConfig("Second context")
-                    .setSize(640, 360).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT), Scene2D::new));
+                    .setSize(640, 360).setVirtualSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT), Sprites2D::new));
             Logger.Info(DemoPlugin.CATEGORY, "Windows2D: context opened");
         }
     }

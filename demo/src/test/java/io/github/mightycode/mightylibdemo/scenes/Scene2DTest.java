@@ -10,15 +10,15 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Example of a test with GL (tag gl, hidden window): Scene2D loaded, frames, a simulated action. After the test the
- * kit goes back to its empty scene and fails if Scene2D left GL objects or resources behind.
+ * Example of a test with GL (tag gl, hidden window): Sprites2D loaded, frames, a simulated action. After the test the
+ * kit goes back to its empty scene and fails if Sprites2D left GL objects or resources behind.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class Scene2DTest {
     @Test
     void theCameraMovesWithTheAction(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
-        Scene2D scene = assertInstanceOf(Scene2D.class, runner.scene());
+        runner.start("Sprites2D").untilLoaded();
+        Sprites2D scene = assertInstanceOf(Sprites2D.class, runner.scene());
         runner.frames(5);
 
         Vector2f before = scene.camera2D().getCamPosCopy();
@@ -30,7 +30,7 @@ class Scene2DTest {
 
     @Test
     void escapeGoesBackToTheMenu(SceneRunner runner) {
-        runner.start("Scene2D").untilLoaded();
+        runner.start("Sprites2D").untilLoaded();
         runner.press(ActionId.ESCAPE, 1).frames(2).untilLoaded();
         assertInstanceOf(Menu2D.class, runner.scene());
     }
