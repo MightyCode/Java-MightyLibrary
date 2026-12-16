@@ -7,8 +7,8 @@ import org.joml.Vector3f;
 
 /**
  * A heightmap made from a texture, 10000 units wide under the rest of the world (a vertex every 20 units, heights
- * from -420 to 130): flat land at 0.7 of its height,
- * mountains raised steeply above 0.9, colored by height, lit by the light of the cubes.
+ * from -470 to 130): flat land at 0.7 of its height, mountains raised steeply above 0.9, colored by height, lit by
+ * the light of the cubes.
  */
 public final class TerrainZone3D {
     private final Camera3D camera;

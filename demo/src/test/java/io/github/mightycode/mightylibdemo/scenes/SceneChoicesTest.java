@@ -70,7 +70,8 @@ class SceneChoicesTest {
 
     @Test
     void filterContainsTheTextIgnoringTheCase() {
-        SceneChoices choices = new SceneChoices(List.of("Sprites2D", "Scene3D", "Game3D2D", "Arcade2D", "Pathfinding2D"), Set.of());
+        SceneChoices choices = new SceneChoices(
+                List.of("Sprites2D", "Scene3D", "Game3D2D", "Arcade2D", "Pathfinding2D"), Set.of());
 
         assertEquals(List.of("Game3D2D", "Scene3D"), labels(choices.filter("e3d")));
         assertEquals(List.of("Arcade2D", "Game3D2D", "Pathfinding2D", "Sprites2D"), labels(choices.filter("2D")));
