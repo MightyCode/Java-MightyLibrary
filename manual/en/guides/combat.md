@@ -108,7 +108,8 @@ A script declares its boxes like its body ([Entity scripts](entity-scripts.md#de
 [[example:goblin.lua]]
 
 Its fields are the ones of the Java setters, except `repeats` for `setRepeat` (`repeat` is a word of Lua). In `onHit`, `time.freeze(0.06)` is the hit stop; `onHitLanded` is the
-other side. Java places the goblin and gives nothing more:
+other side. `self.hitbox:setBox(x, y, width, height)` moves the box while the game runs: a sword that strikes upward,
+then downward. Java places the goblin and gives nothing more:
 
 [[example:LuaGoblin#goblin]]
 

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.combat.Hitbox;
 import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import org.joml.Vector4f;
@@ -19,7 +20,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The hitbox and the hurtbox declared by the scripts (declared/scripts/combat): fields, the form of a function,
-// errors at the line of components, sub-objects, callbacks onHit and onHitLanded with their arguments
+// errors at the line of components, sub-objects (a box moved by setBox, the animation shown or hidden), callbacks
+// onHit and onHitLanded with their arguments
 @ExtendWith(BareEngineExtension.class)
 class ScriptCombatTest {
     private static final float TICK = 0.25f;
@@ -175,6 +177,51 @@ class ScriptCombatTest {
         assertEquals("heavy", dummy.attack);
         assertEquals(0, dummy.directionX);
         assertEquals(-1, dummy.directionY);
+    }
+
+    @Test
+    void aBoxMovedBySetBoxHitsAtItsNewPlaceOnly() {
+        Entity attacker = declared("attacker", 20, MapProperties.EMPTY);
+        Dummy right = new Dummy("right");
+        right.setBox(30, 0, 8, 8);
+        right.add(new Hurtbox());
+        world.add(right);
+        Dummy above = new Dummy("above");
+        above.setBox(20, -12, 8, 8);
+        above.add(new Hurtbox());
+        world.add(above);
+
+        // Above the attacker (y down): the box of its declaration, at its right, is replaced
+        assertTrue(fixture.call(attacker, "place").arg(0.0).arg(-8.0).arg(8.0).arg(8.0).invoke(), fixture.errors());
+        Vector4f box = new Vector4f();
+        assertTrue(attacker.component(Hitbox.class).box(box));
+        assertEquals(new Vector4f(20, -8, 8, 8), box);
+        assertTrue(fixture.call(attacker, "strike").invoke(), fixture.errors());
+        update(1);
+        assertEquals(1, above.hits);
+        assertEquals(0, right.hits, "no longer at its former place");
+
+        assertFalse(fixture.call(attacker, "place").arg(0.0).arg(0.0).arg(-1.0).arg(8.0).invoke(),
+                "a negative size refused");
+        assertTrue(fixture.errors().contains("hitbox:setBox"), fixture.errors());
+    }
+
+    @Test
+    void theAnimationShownOrHiddenFromLua() {
+        AnimationComponent animation = new AnimationComponent(new Animator());
+        Entity blinker = fixture.scripted("combat/blinker", 0, 0, 8, 8, MapProperties.EMPTY, animation);
+        assertTrue(animation.isVisible(), "visible by default");
+        assertTrue(call(blinker, "visible", 1).bool(0));
+
+        assertTrue(fixture.call(blinker, "hide").invoke(), fixture.errors());
+        assertFalse(animation.isVisible());
+        assertFalse(call(blinker, "visible", 1).bool(0));
+
+        animation.setVisible(true);
+        assertTrue(call(blinker, "visible", 1).bool(0));
+        assertTrue(fixture.call(blinker, "hide").invoke(), fixture.errors());
+        assertTrue(fixture.call(blinker, "show").invoke(), fixture.errors());
+        assertTrue(animation.isVisible());
     }
 
     @Test

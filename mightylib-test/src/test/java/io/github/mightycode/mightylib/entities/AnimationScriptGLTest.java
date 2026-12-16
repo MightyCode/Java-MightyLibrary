@@ -111,6 +111,16 @@ class AnimationScriptGLTest {
                 assertFalse(body.isNone(3));
                 assertTrue(body.number(2) > 0, "a width");
 
+                // Hidden from the script: the renderer is, the clip goes on
+                IScriptCall hidden = script.function("setShown").call().arg(script.self()).arg(false);
+                assertTrue(hidden.invoke(1), script.failure());
+                assertFalse(hidden.bool(0));
+                assertFalse(renderer.isVisible());
+                assertFalse(invoke(script, "corner", 2).isNone(0), "its points still read");
+                animation.setVisible(true);
+                assertTrue(renderer.isVisible());
+                assertTrue(animation.isVisible());
+
                 // An error of the script, its entity kept
                 runner.engine().expectProblem(ELogLevel.ERROR, "animation:play: no clip 'jump'")
                         .expectProblem(ELogLevel.ERROR, "animation:show: Frame 5");

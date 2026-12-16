@@ -203,6 +203,11 @@ public final class EngineEntityScripting {
                 .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
                                 .argument("flipped", EScriptType.BOOLEAN),
                         (animation, call) -> animation.setFlipX(call.bool(0)))
+                .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
+                        (animation, call) -> call.result(animation.isVisible()))
+                .function("setVisible", ScriptSignature.of("Draws the animation or not: the clip keeps playing")
+                                .argument("visible", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.setVisible(call.bool(0)))
                 .function("point", ScriptSignature.of("The point of this name of the current frame, units of the "
                                 + "world; nil when the frame has not that point").argument("name", EScriptType.SYMBOL)
                                 .returnsOptional("x", EScriptType.NUMBER).returnsOptional("y", EScriptType.NUMBER),
@@ -328,6 +333,18 @@ public final class EngineEntityScripting {
                         (hitbox, call) -> hitbox.deactivate())
                 .function("isActive", ScriptSignature.of("The box hits").returns("active", EScriptType.BOOLEAN),
                         (hitbox, call) -> call.result(hitbox.isActive()))
+                .function("setBox", ScriptSignature.of("Fixes the box relative to the top left corner of the "
+                                + "entity, units (y down): it replaces a box of the entity or of the frames")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setBox((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setBox: " + e.getMessage());
+                            }
+                        })
                 .function("setDirection", ScriptSignature.of("The direction of the hits (y down), 0, 0 for none: away "
                                 + "from the attacker").argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER),

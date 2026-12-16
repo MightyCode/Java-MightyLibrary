@@ -34,6 +34,8 @@ public final class AnimationComponent extends EntityComponent {
     private final Animator ownAnimator;
     // Without renderer: the frames mirrored left to right (with one: its horizontal flip)
     private boolean flipX;
+    // Without renderer: drawn or not (with one: its visibility)
+    private boolean visible = true;
     private final Vector4i frameBox = new Vector4i();
     private final Vector2f place = new Vector2f();
     private float placedX = Float.NaN;
@@ -85,6 +87,22 @@ public final class AnimationComponent extends EntityComponent {
     /** The frames are mirrored left to right (with a renderer: its horizontal flip). */
     public boolean isFlipX() {
         return renderer != null ? renderer.isHorizontalFlip() : flipX;
+    }
+
+    /**
+     * Draws the animation or not (the renderer's visibility); the clip keeps playing, its points and boxes stay readable.
+     * Without renderer, only remembered ({@link #isVisible}).
+     */
+    public AnimationComponent setVisible(boolean visible) {
+        this.visible = visible;
+        if (renderer != null)
+            renderer.setVisible(visible);
+        return this;
+    }
+
+    /** Drawn or not (with a renderer: its visibility); true by default. */
+    public boolean isVisible() {
+        return renderer != null ? renderer.isVisible() : visible;
     }
 
     /** Draws the animation at the top left corner of the entity plus this offset, units (0, 0 by default). */

@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityStates;
 import io.github.mightycode.mightylib.entities.IEntitySignalListener;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.combat.Hitbox;
+import io.github.mightycode.mightylib.entities.combat.Hurtbox;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -17,6 +19,7 @@ import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,7 +40,11 @@ import static org.junit.jupiter.api.Assertions.*;
  * The acceptance test of the entities in Lua: the room of LuaPlatformer2D played without window by intents (walk to,
  * interact, strike, wait until, leave and return), each bounded in steps and failing with the milestone it missed. It
  * asserts the milestones of a run, not the details the tests of the library cover: the levers open and close their
- * doors (pulled and struck, toggle and once), the door says when its transition is over and the enemy patrols, a
+ * doors (pulled and struck, toggle and once), the sword strikes upward, downward in the air and on the side faced, the
+ * enemy struck recoils and blinks while invincible, its contact hurts the player who blinks too, the dummy strikes by
+ * the boxes of its frames, a strike that lands freezes the time of the game and one downward makes the player bounce,
+ * a pause of the time of the game grants the room no step,
+ * the door says when its transition is over and the enemy patrols, a
  * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
  * zone counts what is in it, the broken lever of the command is disabled and the room goes on, no other ERROR nor
  * WARNING, the same run takes the same steps.
@@ -49,6 +56,8 @@ class LuaPlatformerTest {
     private static final int TRANSITION_STEPS = 120;
     // More than the cooldown of a lever (0.3 s) and the strike of the player (0.25 s)
     private static final int REST_STEPS = 30;
+    // More than the time between two jabs of the dummy (EVERY = 1.5 s in dummy.lua)
+    private static final int JAB_STEPS = 120;
     private static final String LEVER_FILE = "scripts/demo/platformer/lever.lua";
     // The row of the levers and the doors starts at 14, units; the turret shoots at 9
     private static final float EFFECTS_FROM_Y = 12;
@@ -178,6 +187,24 @@ class LuaPlatformerTest {
         steps(2);
     }
 
+    // The player put at this place, at rest, without a step
+    private void putPlayerAt(float x, float y) {
+        engine.run(() -> {
+            ArcadeBodyComponent body = player().component(ArcadeBodyComponent.class);
+            body.body().setPosition(x, y).setVelocity(0, 0);
+            body.follow();
+        });
+    }
+
+    // A strike with these actions held, seen at the next step
+    private void strikeHolding(InputAction aim) {
+        if (aim != null)
+            engine.hold(aim);
+        engine.press(ActionId.STRIKE, 1);
+        step();
+        engine.releaseInputs();
+    }
+
     // --- What is read
 
     // What the zone counts, its component of the demo
@@ -197,6 +224,57 @@ class LuaPlatformerTest {
 
     private boolean ask(String name, String function) {
         return engine.supply(() -> level.ask(name, function));
+    }
+
+    private Hurtbox hurtbox(String name) {
+        return entity(name).component(Hurtbox.class);
+    }
+
+    private boolean isInvincible(String name) {
+        return engine.supply(() -> hurtbox(name).isInvincible());
+    }
+
+    private boolean isVisible(String name) {
+        return engine.supply(() -> entity(name).component(AnimationComponent.class).isVisible());
+    }
+
+    private boolean isOnGround() {
+        return engine.supply(() -> player().component(ArcadeBodyComponent.class).body().isOnGround());
+    }
+
+    private boolean isFrozen() {
+        return engine.supply(() -> engine.engine().time().game().isFrozen());
+    }
+
+    // The sword of the player: its direction, and the center of its box relative to the center of the player (y down)
+    private void assertSword(int directionX, int directionY, String strike) {
+        engine.run(() -> {
+            Hitbox sword = player().component(Hitbox.class);
+            assertTrue(sword.isActive(), strike + ": " + state());
+            assertEquals(directionX, sword.directionX(), strike);
+            assertEquals(directionY, sword.directionY(), strike);
+            Vector4f box = new Vector4f();
+            assertTrue(sword.box(box), strike);
+            float x = box.x + box.z / 2 - player().centerX();
+            float y = box.y + box.w / 2 - player().centerY();
+            if (directionX != 0)
+                assertEquals(directionX, Math.signum(x), strike + ": the box on that side, " + box);
+            if (directionY != 0)
+                assertEquals(directionY, Math.signum(y), strike + ": the box on that side, " + box);
+        });
+    }
+
+    // Steps until the entity is no longer invincible, at most maxSteps: whether it was hidden at one of them at least
+    private boolean blinksUntilVulnerable(String name, int maxSteps) {
+        boolean hidden = false;
+        for (int index = 0; index < maxSteps && isInvincible(name); ++index) {
+            hidden |= !isVisible(name);
+            step();
+        }
+        assertFalse(isInvincible(name), name + " still invincible after " + maxSteps + " steps: " + state());
+        // Its script shows it at its next update
+        step();
+        return hidden;
     }
 
     private boolean isSolid(String door) {
@@ -300,6 +378,127 @@ class LuaPlatformerTest {
         assertTrue(ask("onceLever", "isOn"), "the once lever struck: " + state());
         strike();
         assertTrue(ask("onceLever", "isOn"), "the once lever stays on: " + state());
+        assertNoProblem();
+    }
+
+    @Test
+    void theSwordStrikesUpwardDownwardInTheAirAndOnTheSideOnTheGround() {
+        steps(2);
+        assertTrue(isOnGround(), state());
+        strikeHolding(ActionId.MOVE_UP_2D);
+        assertSword(0, -1, "up held");
+        steps(REST_STEPS);
+
+        strikeHolding(ActionId.MOVE_DOWN_2D);
+        assertSword(1, 0, "down held on the ground: on the side faced, right at the start");
+        steps(REST_STEPS);
+
+        walkTo("gateLever");
+        engine.hold(ActionId.MOVE_LEFT_2D);
+        step();
+        engine.releaseInputs();
+        strikeHolding(null);
+        assertSword(-1, 0, "the side faced, left after a step to the left");
+        steps(REST_STEPS);
+
+        engine.press(ActionId.JUMP, 1);
+        waitUntil("in the air", () -> !player().component(ArcadeBodyComponent.class).body().isOnGround(), 10);
+        strikeHolding(ActionId.MOVE_DOWN_2D);
+        assertSword(0, 1, "down held in the air");
+        assertNoProblem();
+    }
+
+    @Test
+    void theEnemyStruckRecoilsAndBlinksItsContactHurtsThePlayerWhoBlinks() {
+        steps(2);
+        float x = engine.supply(() -> entity("enemy").x());
+        // Facing right, the sword reaches the enemy, its contact does not reach the player
+        putPlayerAt(x - 1.2f);
+        assertFalse(isInvincible("player"), state());
+        strikeHolding(null);
+        waitUntil("the enemy hit", () -> hurtbox("enemy").isInvincible(), 5);
+        assertTrue(blinksUntilVulnerable("enemy", 60), "the enemy blinks while invincible: " + state());
+        assertTrue(isVisible("enemy"), "shown at the end: " + state());
+        assertTrue(engine.supply(() -> entity("enemy").x()) > x + 0.1f, "pushed away from the player: " + state());
+
+        putPlayerAt(engine.supply(() -> entity("enemy").x()));
+        assertTrue(isInvincible("player"), "hurt by the contact: " + state());
+        assertTrue(blinksUntilVulnerable("player", 90), "the player blinks while invincible: " + state());
+        assertTrue(isVisible("player"), "shown at the end: " + state());
+        assertNoProblem();
+    }
+
+    @Test
+    void theDummyStrikesByTheBoxesOfItsFramesAndTheSwordHitsIt() {
+        steps(2);
+        float floor = engine.supply(() -> player().y());
+        float x = engine.supply(() -> entity("dummy").x());
+        // At the left of the dummy, in reach of its jab and of the sword
+        putPlayerAt(x - 0.6f, floor);
+        waitUntil("the jab of the dummy", () -> hurtbox("player").isInvincible(), JAB_STEPS);
+        assertEquals("attack", clip("dummy"), state());
+
+        // Pushed back by the jab: put again in reach, facing the dummy
+        putPlayerAt(x - 0.6f, floor);
+        steps(2);
+        strikeHolding(null);
+        steps(REST_STEPS);
+        assertTrue(engine.supply(() -> damageTaken() > 0), "the sword hits the dummy: " + state());
+        assertNoProblem();
+    }
+
+    private double damageTaken() {
+        ScriptComponent script = entity("dummy").component(ScriptComponent.class);
+        IScriptCall call = script.function("damageTaken").call().arg(script.self());
+        // Read before any other call of the scripts, which would end this one
+        boolean done = call.invoke(1);
+        double taken = call.number(0);
+        assertTrue(done);
+        return taken;
+    }
+
+    @Test
+    void aStrikeThatLandsFreezesTheTimeOfTheGame() {
+        walkTo("gateLever");
+        assertFalse(isFrozen());
+        strikeHolding(null);
+        waitUntil("the time of the game frozen", () -> engine.engine().time().game().isFrozen(), 2);
+        assertTrue(ask("gateLever", "isOn"), "the lever struck: " + state());
+        waitUntil("the time of the game going on", () -> !engine.engine().time().game().isFrozen(), 30);
+        assertNoProblem();
+    }
+
+    @Test
+    void aDownwardStrikeThatLandsMakesThePlayerBounce() {
+        steps(2);
+        // In the air above the dummy, falling on it
+        float x = engine.supply(() -> entity("dummy").centerX() - player().width() / 2);
+        float y = engine.supply(() -> entity("dummy").y() - 1.2f);
+        putPlayerAt(x, y);
+        step();
+        assertFalse(isOnGround(), state());
+        strikeHolding(ActionId.MOVE_DOWN_2D);
+        assertSword(0, 1, "down held in the air");
+        waitUntil("the bounce", () -> player().component(ArcadeBodyComponent.class).body().velocityY() < -1, 5);
+        assertTrue(engine.supply(() -> damageTaken() > 0), "the dummy hit: " + state());
+        assertNoProblem();
+    }
+
+    @Test
+    void inAPauseOfTheTimeOfTheGameTheRoomIsGrantedNoStep() {
+        // What LuaPlatformer2D asks before each step of the room
+        engine.run(() -> engine.engine().time().game().pause());
+        for (int index = 0; index < 10; ++index) {
+            engine.step();
+            assertEquals(0, (int) engine.supply(() -> level.physics().stepsDue()), "no step in the pause");
+        }
+        engine.run(() -> engine.engine().time().game().resume());
+        boolean granted = false;
+        for (int index = 0; index < 3 && !granted; ++index) {
+            engine.step();
+            granted = engine.supply(() -> level.physics().stepsDue()) > 0;
+        }
+        assertTrue(granted, "steps again once resumed");
         assertNoProblem();
     }
 

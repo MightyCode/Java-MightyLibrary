@@ -172,6 +172,7 @@ The boxes are sub-objects of `self`:
 |---|---|
 | `self.hitbox:activate()`, `deactivate()`, `isActive()` | a strike: deactivate then activate to hit again what was hit |
 | `self.hitbox:setDirection(x, y)`, `setDamage(n)`, `setAttack(name)` | change the blow while the game runs |
+| `self.hitbox:setBox(x, y, width, height)` | moves the box, units from the top left corner of the entity (y down): a strike upward or downward |
 | `self.hurtbox:setInvincible(seconds)`, `isInvincible()` | an invincibility of your own, and whether one is in progress |
 | `self.hurtbox:knockbackRemaining()` | the seconds of push left: do not set the velocity of the body while it is above 0 |
 | `self.hurtbox:setEnabled(on)` | a disabled hurtbox is hit by nothing |
@@ -209,6 +210,7 @@ Java only places it, with what it must know as properties:
 | `self.animation:show(clip[, frame])` | poses a clip at a frame (from 0, the last one by default) without its events nor its end: a state as it was left |
 | `self.animation:clip()`, `isFinished()` | the clip played, and whether a clip that does not loop is over |
 | `self.animation:setSpeed(s)`, `setFlipX(b)` | the speed of the clip played, the mirror |
+| `self.animation:setVisible(b)`, `isVisible()` | draws the animation or not, the clip still played: a blink while invincible |
 | `self.animation:point(name)` | `x, y` of a point of the current frame, in units of the world; `nil` when the frame has not that point |
 | `self.animation:box(name)` | `x, y, width, height` of a box of the current frame |
 

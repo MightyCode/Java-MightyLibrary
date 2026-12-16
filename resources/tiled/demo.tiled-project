@@ -324,6 +324,21 @@
      "value": "demo/platformer/zone"
     }
    ]
+  },
+  {
+   "id": 21,
+   "name": "LuaDummy",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/dummy"
+    }
+   ]
   }
  ]
 }

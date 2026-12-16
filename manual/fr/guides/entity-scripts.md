@@ -165,6 +165,7 @@ Java ne fait que la placer, avec ce qu'elle doit savoir en propriétés :
 | `self.animation:show(clip[, frame])` | pose un clip sur une frame (à partir de 0, la dernière par défaut) sans ses événements ni sa fin : un état tel qu'on l'a laissé |
 | `self.animation:clip()`, `isFinished()` | le clip joué, et si un clip qui ne boucle pas est fini |
 | `self.animation:setSpeed(s)`, `setFlipX(b)` | la vitesse du clip joué, le miroir |
+| `self.animation:setVisible(b)`, `isVisible()` | dessine l'animation ou non, le clip toujours joué : un clignotement pendant l'invincibilité |
 | `self.animation:point(name)` | `x, y` d'un point de la frame courante, en unités du monde ; `nil` quand la frame n'a pas ce point |
 | `self.animation:box(name)` | `x, y, largeur, hauteur` d'une boîte de la frame courante |
 
