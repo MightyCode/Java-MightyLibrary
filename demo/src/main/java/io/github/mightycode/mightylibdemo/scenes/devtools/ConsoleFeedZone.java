@@ -26,6 +26,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_F;
  * (level DEV) gives its state, starts it, stops it or sets its interval.
  */
 public final class ConsoleFeedZone {
+    /** Starts or stops the feed. */
+    public static final int FEED = GLFW_KEY_F;
     private static final int MIN_INTERVAL = 100;
     private static final int MAX_INTERVAL = 2000;
     private static final String LONG_LINE = "A long line that has to be cut at the width of the console: the quick brown"
@@ -65,7 +67,7 @@ public final class ConsoleFeedZone {
 
     /** F starts or stops the feed; writes a line when its interval has passed. */
     public void update() {
-        if (scene.context().getKeyboardManager().keyPressed(GLFW_KEY_F))
+        if (scene.context().getKeyboardManager().keyPressed(FEED))
             setRunning(!running);
 
         long now = System.nanoTime();

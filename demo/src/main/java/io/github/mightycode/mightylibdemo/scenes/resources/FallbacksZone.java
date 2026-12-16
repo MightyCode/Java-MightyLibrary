@@ -29,6 +29,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
  * text with an unknown font (boxes). B also plays an unknown sound (strident beep).
  */
 public final class FallbacksZone {
+    /** Creates the broken resources, then removes them. */
+    public static final int CREATE = GLFW_KEY_B;
     private static final String BROKEN_TEXTURE = "brokenTexture";
     private static final String BROKEN_SHADER = "brokenShader";
     private static final String NOT_COMPILING_SHADER = "notCompilingShader";
@@ -79,7 +81,7 @@ public final class FallbacksZone {
     }
 
     public void update() {
-        if (scene.context().getKeyboardManager().keyPressed(GLFW_KEY_B)) {
+        if (scene.context().getKeyboardManager().keyPressed(CREATE)) {
             if (created.isEmpty())
                 show();
             else

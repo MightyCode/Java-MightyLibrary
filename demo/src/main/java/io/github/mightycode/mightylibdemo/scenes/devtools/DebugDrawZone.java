@@ -24,6 +24,12 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
  * removed (R again), and texts on the screen. The world drawings follow the camera, the screen ones stay.
  */
 public final class DebugDrawZone {
+    /** Held: draws a line. */
+    public static final int LINE = GLFW_KEY_SPACE;
+    /** Draws a circle for 120 frames. */
+    public static final int CIRCLE = GLFW_KEY_C;
+    /** Adds a rectangle, kept until removed. */
+    public static final int RECTANGLE = GLFW_KEY_R;
     private static final Color4f WHITE = new Color4f(1f, 1f, 1f, 1f);
     private static final Color4f YELLOW = new Color4f(1f, 0.85f, 0.1f, 1f);
     private static final Color4f RED = new Color4f(1f, 0.25f, 0.2f, 1f);
@@ -92,16 +98,16 @@ public final class DebugDrawZone {
         }
 
         // While Space is held
-        if (keyboard.keyPressed(GLFW_KEY_SPACE))
+        if (keyboard.keyPressed(LINE))
             debug.line(EDebugSpace.WORLD, centerX, centerY, point.x, point.y, GREEN, 4,
-                    DebugLifetimes.whileTrue(() -> keyboard.getKeyState(GLFW_KEY_SPACE)));
+                    DebugLifetimes.whileTrue(() -> keyboard.getKeyState(LINE)));
 
         // 120 frames
-        if (keyboard.keyPressed(GLFW_KEY_C))
+        if (keyboard.keyPressed(CIRCLE))
             debug.circle(EDebugSpace.WORLD, point.x, point.y, 40, RED, 2, DebugLifetimes.frames(120));
 
         // Until removed: R puts it, R again removes it
-        if (keyboard.keyPressed(GLFW_KEY_R)) {
+        if (keyboard.keyPressed(RECTANGLE)) {
             if (rectangle == DebugDrawHandle.NONE || rectangle.isRemoved()) {
                 rectangle = debug.rect(EDebugSpace.WORLD, point.x - 50, point.y - 30, 100, 60, GREEN, 2,
                         DebugLifetimes.untilRemoved());

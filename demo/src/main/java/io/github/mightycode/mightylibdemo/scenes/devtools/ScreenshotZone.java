@@ -35,6 +35,10 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
  * in the zone with the path of its file.
  */
 public final class ScreenshotZone {
+    /** Saves the whole window. */
+    public static final int WINDOW = GLFW_KEY_P;
+    /** Saves the region of the yellow frame at half its size. */
+    public static final int REGION = GLFW_KEY_O;
     private static final int SHOWN_REQUESTS = 6;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH-mm-ss-SSS");
     private static final Color4f FRAME_COLOR = new Color4f(0.95f, 0.85f, 0.3f, 1f);
@@ -108,9 +112,9 @@ public final class ScreenshotZone {
     public void update() {
         KeyboardManager keyboard = scene.context().getKeyboardManager();
         Window window = scene.context().getWindow();
-        if (keyboard.keyPressed(GLFW_KEY_P))
+        if (keyboard.keyPressed(WINDOW))
             request("window", null, 1f, window);
-        if (keyboard.keyPressed(GLFW_KEY_O)) {
+        if (keyboard.keyPressed(REGION)) {
             int[] region = frameRegion(window.getInfo());
             if (region == null) {
                 Logger.Warn(DemoPlugin.CATEGORY, "The yellow frame is off the screen: no screenshot of its region");

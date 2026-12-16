@@ -47,7 +47,6 @@ public class SaveSlots2D extends Scene {
     private boolean empty;
 
     private RectangleRenderer square;
-    private Text help;
     private Text state;
     // What the state shows: the text is built again only when it changes
     private String shown = "";
@@ -91,8 +90,14 @@ public class SaveSlots2D extends Scene {
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("F5 writes the slot, F9 reads it again, Delete deletes it");
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                demoHelp.key(GLFW_KEY_1) + " " + demoHelp.key(GLFW_KEY_2) + " " + demoHelp.key(GLFW_KEY_3)
+                        + " (or the keypad) choose the slot and read it",
+                "+ and - of the keypad (or " + demoHelp.key(GLFW_KEY_EQUAL) + " and "
+                        + demoHelp.key(GLFW_KEY_MINUS) + ") change the counter",
+                "Left click moves the square",
+                "F5 writes the slot, F9 reads it again, Delete deletes it");
 
         Camera2D hud = screenCamera2D();
         DemoCamera.free(this);
@@ -103,16 +108,9 @@ public class SaveSlots2D extends Scene {
         square.setColorMode(new Color4f(0.9f, 0.6f, 0.2f, 1f));
         square.setSizePix(SQUARE, SQUARE);
 
-        help = new Text();
-        help.setFontSize(20).setReference(EDirection.LeftUp).setColor(new Color4f(1, 1, 1, 1))
-                .setPosition(new Vector2f(20, 20));
-        help.setText("1 2 3 : slot   + - : counter   left click : move the square   F5 : save   F9 : read   Delete : delete"
-                + "\nZQSD/arrows : move   wheel : zoom   ESC : menu");
-        help.setReferenceCamera(hud);
-
         state = new Text();
         state.setFontSize(20).setReference(EDirection.LeftUp).setColor(new Color4f(0.85f, 0.9f, 1f, 1))
-                .setPosition(new Vector2f(20, 90));
+                .setPosition(new Vector2f(20, 20));
         state.setReferenceCamera(hud);
 
         setCurrent(current);
@@ -237,7 +235,6 @@ public class SaveSlots2D extends Scene {
         clear();
 
         square.display();
-        help.display();
         state.display();
 
         demoHelp.display();
@@ -249,7 +246,6 @@ public class SaveSlots2D extends Scene {
         super.unload();
 
         square.unload();
-        help.unload();
         state.unload();
     }
 }

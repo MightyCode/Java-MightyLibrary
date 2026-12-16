@@ -112,10 +112,6 @@ public final class DemoScenes {
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "
                             + "shown and logged; the calls, the time and the memory of the state are shown."),
-            scene(Animations2D.class, Animations2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The animations read from an export of Aseprite: clips from the tags, origin, points and boxes "
-                            + "from the slices, events of the frames. A knight plays them through a state machine "
-                            + "(idle, walk, attack), its events listed with their frame."),
             scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270 "
                             + "pixels, its scale, rounding and borders switched. The scenario of the acceptance test "
@@ -233,9 +229,11 @@ public final class DemoScenes {
                     "A rope simulation driven by the mouse."),
             scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
                     "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
-                            + "animated sprites, texts and the debug renderers. A camera moves freely over them.")
+                            + "animated sprites and an export of Aseprite, texts and the debug renderers. A camera "
+                            + "moves freely over them.")
                     .zone("tiles", "Tiles: a tile map with animated tiles and a texture atlas packed at the init")
                     .zone("animations", "Animations: slimes of one animation set, scaled, flipped and turned")
+                    .zone("aseprite", "Aseprite: a knight on its round, its state machine, events, points and boxes")
                     .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes")
                     .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,

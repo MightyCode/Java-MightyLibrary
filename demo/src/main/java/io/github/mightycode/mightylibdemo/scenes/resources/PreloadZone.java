@@ -18,6 +18,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
  * short. Another scene set ends the preload.
  */
 public final class PreloadZone {
+    /** Preloads the next scene, then cancels the preload. */
+    public static final int PRELOAD = GLFW_KEY_P;
     private static final int REFRESH_TICKS = 20;
 
     /** A scene to preload, only built, and the batches it loads. */
@@ -59,7 +61,7 @@ public final class PreloadZone {
     }
 
     public void update() {
-        if (scene.context().getKeyboardManager().keyPressed(GLFW_KEY_P)) {
+        if (scene.context().getKeyboardManager().keyPressed(PRELOAD)) {
             if (next == null) {
                 next = factory.get();
                 manager.preloadScene(next.scene);

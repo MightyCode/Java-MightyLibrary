@@ -11,16 +11,18 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -32,16 +34,14 @@ class DemoScenesTest {
     private static final String MODULE = "demo/";
 
     // The scenes that stay next to the scene of their group and kind: relative class name -> why it is not a zone
-    // of that scene (too big, too different). A scene renamed is renamed here too.
+    // of that scene (too big, too different). A scene renamed is renamed here too; a scene alone in its group and
+    // kind has no line (separateLinesAreNeeded).
     private static final Map<String, String> SEPARATE = separateScenes();
 
     private static Map<String, String> separateScenes() {
         Map<String, String> separate = new TreeMap<>();
         separate.put("JavaPlatformer2D", "The sample game written in Java, next to LuaPlatformer2D written in Lua: "
                 + "the same entities from each language.");
-        separate.put("PhysicsCrates2D", "Replays the scenario of the acceptance test of the physics, then a "
-                + "sandbox of edited tiles, in a window of 480 x 270 pixels under a follow camera whose display at "
-                + "the pixel is switched (scale, rounding, borders): not a world of zones.");
         separate.put("Materials2D", "Materials, meshes, blend modes, custom renderers and defines of shaders: what is "
                 + "under the renderers, too much for the scene of the sprites, the texts and the tile maps.");
         separate.put("RopeSimulation2D", "A simulation played with the mouse, 540 lines: a toy of its own, not a "
@@ -67,11 +67,6 @@ class DemoScenesTest {
                 + "apart from the scene of the 3D lighting.");
         return separate;
     }
-
-    // The scenes an objective of docs/current.md still has to merge into another, remove or rename: relative class
-    // name -> its objective. They are left out of the rules below (one scene per group and kind, name); each
-    // objective removes its lines, and the big point is over when the table is empty.
-    private static final Map<String, String> PENDING = Map.of();
 
     private static String nameOf(DemoScenes.Entry<?> entry) {
         return DemoScenes.RelativeName(entry.type());
@@ -215,7 +210,7 @@ class DemoScenesTest {
         }
     }
 
-    // A table that names a scene removed, merged or renamed is out of date: it follows the objectives
+    // A table that names a scene removed, merged or renamed is out of date
     @Test
     void tablesNameRegisteredScenes() {
         Set<String> registered = registeredNames();
@@ -224,20 +219,35 @@ class DemoScenesTest {
                     separate.getKey() + " of SEPARATE is not a scene of DemoScenes any more");
             assertFalse(separate.getValue().isEmpty(), separate.getKey());
         }
-        for (String scene : PENDING.keySet()) {
-            assertTrue(registered.contains(scene), scene + " of PENDING is not a scene of DemoScenes any more: "
-                    + "remove its line, its objective (" + PENDING.get(scene) + ") is done for it");
-        }
     }
 
-    // One scene per group of features: two scenes of a group and a kind are merged, unless SEPARATE says why not
-    // (or PENDING which objective does it). The image references are one scene per set of pictures, never merged.
+    // A line of SEPARATE is the reason a scene stays next to another of its group and kind: a scene alone there
+    // (image references left out) needs none
+    @Test
+    void separateLinesAreNeeded() {
+        Set<String> alone = new TreeSet<>();
+        for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
+            String name = nameOf(entry);
+            if (!SEPARATE.containsKey(name))
+                continue;
+            boolean shared = DemoScenes.ALL.stream().anyMatch(other -> other != entry
+                    && other.kind() != EDemoKind.REFERENCE && other.group() == entry.group()
+                    && other.kind() == entry.kind());
+            if (!shared)
+                alone.add(name + " (" + entry.group() + " / " + entry.kind() + ")");
+        }
+        assertTrue(alone.isEmpty(), "Lines of SEPARATE to remove, their scene is alone in its group and kind: "
+                + alone);
+    }
+
+    // One scene per group of features: two scenes of a group and a kind are merged, unless SEPARATE says why not.
+    // The image references are one scene per set of pictures, never merged.
     @Test
     void oneScenePerGroupAndKind() {
         Map<String, List<String>> scenes = new TreeMap<>();
         for (DemoScenes.Entry<?> entry : DemoScenes.ALL) {
             String name = nameOf(entry);
-            if (entry.kind() == EDemoKind.REFERENCE || SEPARATE.containsKey(name) || PENDING.containsKey(name))
+            if (entry.kind() == EDemoKind.REFERENCE || SEPARATE.containsKey(name))
                 continue;
             scenes.computeIfAbsent(entry.group() + " / " + entry.kind(), key -> new ArrayList<>()).add(name);
         }
@@ -296,13 +306,115 @@ class DemoScenesTest {
         assertEquals(Set.of(), neverDrawn("help = DemoHelp.of(this);\nif (shown)\n    help.display();"));
     }
 
+    // The help names a key by its label in the layout of the keyboard (DemoHelp.key) and shows the keys of the camera
+    // and ESCAPE itself: a line of keys(...) that starts with a letter alone ("F calls...") names a position of
+    // QWERTY, a text that writes "Z Q S D", "W A S D" or "ESC: menu" repeats the help or a layout
+    private static final Pattern KEY_LETTER = Pattern.compile("^[A-Za-z]:? ");
+    private static final Pattern WRITTEN_KEYS =
+            Pattern.compile("\\b(?:Z ?Q ?S ?D|W ?A ?S ?D)\\b|\\bESC(?:APE)? ?: ?menu\\b");
+
+    // The lines of keys(...) that start with a letter alone on purpose: beginning of the line -> why
+    private static final Map<String, String> LETTER_ALLOWED = Map.of(
+            "A box on the plate", "The article A, not a key (JavaPlatformer2D).",
+            "A click on the field", "The article A, not a key (GUIWidgets2D).");
+
+    // A string literal of a source and whether it is an argument of a call .keys(...)
+    private static final class Literal {
+        final String text;
+        final boolean inKeys;
+
+        Literal(String text, boolean inKeys) {
+            this.text = text;
+            this.inKeys = inKeys;
+        }
+    }
+
+    // The string literals of a source, comments and characters skipped (no text blocks in Java 11)
+    private static List<Literal> literals(String source) {
+        List<Literal> found = new ArrayList<>();
+        // The depths of the parentheses of the calls .keys( still open
+        Deque<Integer> keysCalls = new ArrayDeque<>();
+        int depth = 0;
+        int i = 0;
+        while (i < source.length()) {
+            char c = source.charAt(i);
+            if (source.startsWith("//", i)) {
+                int end = source.indexOf('\n', i);
+                i = end < 0 ? source.length() : end;
+            } else if (source.startsWith("/*", i)) {
+                int end = source.indexOf("*/", i + 2);
+                i = end < 0 ? source.length() : end + 2;
+            } else if (c == '\'') {
+                i += source.charAt(i + 1) == '\\' ? 4 : 3;
+            } else if (c == '"') {
+                StringBuilder text = new StringBuilder();
+                ++i;
+                while (i < source.length() && source.charAt(i) != '"') {
+                    if (source.charAt(i) == '\\')
+                        ++i;
+                    text.append(source.charAt(i));
+                    ++i;
+                }
+                ++i;
+                found.add(new Literal(text.toString(), !keysCalls.isEmpty()));
+            } else {
+                if (c == '(') {
+                    ++depth;
+                    if (i >= 5 && source.startsWith(".keys", i - 5))
+                        keysCalls.push(depth);
+                } else if (c == ')') {
+                    if (!keysCalls.isEmpty() && keysCalls.peek() == depth)
+                        keysCalls.pop();
+                    --depth;
+                }
+                ++i;
+            }
+        }
+        return found;
+    }
+
+    // The literals of a source that break the rule of the keys
+    private static Set<String> hardCodedKeys(String source) {
+        Set<String> wrong = new TreeSet<>();
+        for (Literal literal : literals(source)) {
+            boolean allowed = LETTER_ALLOWED.keySet().stream().anyMatch(literal.text::startsWith);
+            if ((literal.inKeys && !allowed && KEY_LETTER.matcher(literal.text).find())
+                    || WRITTEN_KEYS.matcher(literal.text).find())
+                wrong.add(literal.text);
+        }
+        return wrong;
+    }
+
+    @Test
+    void helpNamesKeysByTheirLabelAndIsNotRepeated() throws IOException {
+        Set<String> wrong = new TreeSet<>();
+        Path root = scenesRoot();
+        for (Path source : sceneSources(root)) {
+            for (String literal : hardCodedKeys(Files.readString(source)))
+                wrong.add(root.relativize(source) + ": \"" + literal + "\"");
+        }
+        assertTrue(wrong.isEmpty(), "Keys written in the text (name them by demoHelp.key(GLFW_KEY_...), leave the "
+                + "camera and ESCAPE to DemoHelp, or give the reason in LETTER_ALLOWED): " + wrong);
+    }
+
+    @Test
+    void theKeyRuleFindsHardCodedKeys() {
+        assertEquals(Set.of("F calls a script"), hardCodedKeys("help.keys(\"F calls a script\");"));
+        assertEquals(Set.of("C: sends"), hardCodedKeys("help.keys(a, f(\"x\"), \"C: sends\")"));
+        assertEquals(Set.of(), hardCodedKeys("help.keys(help.key(GLFW_KEY_F) + \" calls a script\");"));
+        assertEquals(Set.of(), hardCodedKeys("help.keys(\"A box on the plate opens the gate\");"));
+        assertEquals(Set.of(), hardCodedKeys("text.setText(\"F calls\"); help.keys(\"Space jumps\");"));
+        assertEquals(Set.of("Z Q S D: camera", "ZQSD/arrows", "ESC: menu"),
+                hardCodedKeys("a(\"Z Q S D: camera\", \"ZQSD/arrows\", \"ESC: menu\");"));
+        assertEquals(Set.of(), hardCodedKeys("// help.keys(\"F calls\") ZQSD\n/* \"ESC: menu\" */ char c = '\"';"));
+        assertEquals(Set.of(), hardCodedKeys("a(\"WASDX\", \"an escape: menus\");"));
+    }
+
     // <Group>2D or <Group>3D: no prefix Test, no suffix Scene before the dimension (Scene3D is the scene of the 3D)
     @Test
     void sceneNamesEndWithTheirDimension() {
         Set<String> wrong = new TreeSet<>();
         for (String name : registeredNames()) {
-            if (PENDING.containsKey(name))
-                continue;
             boolean sceneSuffix = name.matches(".+Scene[23]D");
             if (!name.matches("[A-Z]\\w*[23]D") || name.startsWith("Test") || sceneSuffix)
                 wrong.add(name);

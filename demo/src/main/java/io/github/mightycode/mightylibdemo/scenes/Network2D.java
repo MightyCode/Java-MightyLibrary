@@ -33,23 +33,23 @@ public class Network2D extends Scene {
     private final Deque<String> log = new ArrayDeque<>();
     private int clientSent, serverSent;
 
-    private Text help;
+    private Text caption;
     private Text logText;
 
     private DemoHelp demoHelp;
 
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("C sends a message from the client",
-                        "V sends a message from the server");
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys(demoHelp.key(GLFW_KEY_C) + " sends a message from the client",
+                demoHelp.key(GLFW_KEY_V) + " sends a message from the server");
 
         DemoCamera.free(this);
         setClearColor(0.1f, 0.13f, 0.17f);
         Camera2D hud = screenCamera2D();
 
-        help = text(new Vector2f(30, 30), 22, hud);
-        logText = text(new Vector2f(30, 150), 22, hud);
+        caption = text(new Vector2f(30, 30), 22, hud);
+        logText = text(new Vector2f(30, 80), 22, hud);
 
         // The server first, on a free port; the client connects to it, the server accepts it at once (the system kept
         // the connection waiting): no thread needed
@@ -69,8 +69,7 @@ public class Network2D extends Scene {
             }
         }
 
-        help.setText("Server and client on localhost, port " + port + " (free port chosen by the system)\n"
-                + "C : the client sends a message   V : the server sends a message   ESCAPE : menu");
+        caption.setText("Server and client on localhost, port " + port + " (free port chosen by the system)");
         showLog();
     }
 
@@ -147,7 +146,7 @@ public class Network2D extends Scene {
         setVirtualScene();
         clear();
 
-        help.display();
+        caption.display();
         logText.display();
 
         demoHelp.display();
@@ -161,7 +160,7 @@ public class Network2D extends Scene {
         if (client != null && client.isConnected())
             client.closeConnection();
         server.closeConnection();
-        help.unload();
+        caption.unload();
         logText.unload();
     }
 }
