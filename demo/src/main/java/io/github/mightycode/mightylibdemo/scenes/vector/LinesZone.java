@@ -24,6 +24,7 @@ public final class LinesZone {
     private final VectorHover hover;
     private final VectorStyle style;
     private final List<VectorShape2DRenderer> shapes = new ArrayList<>();
+    private VectorShape2DRenderer hairline;
 
     // rect = {left, top, width, height} in units of the world
     public LinesZone(float[] rect, VectorHover hover, VectorStyle style) {
@@ -97,13 +98,13 @@ public final class LinesZone {
         style.stroke(textured, 3f, 1f, VectorStyle.STROKE);
 
         // One pixel of the screen at every zoom, whatever the unit of the other strokes: drawn last
-        PolylineRenderer hairline = new PolylineRenderer();
-        hairline.setPoints(List.of(new Vector2f(-50, 30), new Vector2f(0, -30), new Vector2f(50, 30)));
-        hairline.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
-        hairline.setStrokeWidth(1f);
-        hairline.setStrokeColor(VectorStyle.STROKE);
-        add(hairline, 4, 0);
-        style.add(hairline);
+        PolylineRenderer line = new PolylineRenderer();
+        line.setPoints(List.of(new Vector2f(-50, 30), new Vector2f(0, -30), new Vector2f(50, 30)));
+        line.setStrokeUnit(EStrokeUnit.SCREEN_PIXELS);
+        line.setStrokeWidth(1f);
+        line.setStrokeColor(VectorStyle.STROKE);
+        hairline = add(line, 4, 0);
+        style.add(line);
 
         for (VectorShape2DRenderer shape : shapes)
             hover.add(shape);
@@ -125,5 +126,11 @@ public final class LinesZone {
         for (VectorShape2DRenderer shape : shapes)
             shape.unload();
         shapes.clear();
+        hairline = null;
+    }
+
+    // For the tests: the line of one pixel of the screen, its stroke its own (not switched by the key of the unit)
+    public VectorShape2DRenderer hairline() {
+        return hairline;
     }
 }

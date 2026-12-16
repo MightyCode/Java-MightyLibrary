@@ -193,6 +193,14 @@ public class Vector2D extends Scene {
         return style;
     }
 
+    StrokesZone strokes() {
+        return strokes;
+    }
+
+    LinesZone lines() {
+        return lines;
+    }
+
     SVGZone svg() {
         return svg;
     }

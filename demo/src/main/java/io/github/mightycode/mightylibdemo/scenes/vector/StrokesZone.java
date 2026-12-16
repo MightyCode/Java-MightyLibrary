@@ -98,4 +98,9 @@ public final class StrokesZone {
             shape.unload();
         shapes.clear();
     }
+
+    // For the tests: the shapes in the order of their columns
+    public List<VectorShape2DRenderer> shapes() {
+        return shapes;
+    }
 }

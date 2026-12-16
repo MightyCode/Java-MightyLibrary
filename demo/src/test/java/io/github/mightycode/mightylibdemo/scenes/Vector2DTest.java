@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeUnit;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -15,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
- * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file; and the box of a moved
- * Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
+ * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
+ * given back its own), the key of the unit of the strokes; and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class Vector2DTest {
@@ -97,6 +99,50 @@ class Vector2DTest {
 
         runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
         assertTrue(file.isAntialiasing());
+    }
+
+    // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses
+    @Test
+    void theAntialiasingKeyGivesBackToEachShapeItsOwn(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // Columns of the zone strokes: 3 the corners, 6 the hexagon with sharp edges
+        VectorShape2DRenderer corners = scene.strokes().shapes().get(3);
+        VectorShape2DRenderer sharpEdges = scene.strokes().shapes().get(6);
+        assertTrue(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertFalse(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+
+        runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
+        assertTrue(corners.isAntialiasing());
+        assertFalse(sharpEdges.isAntialiasing());
+    }
+
+    @Test
+    void theStrokeUnitKeySwitchesTheWidthsButNotTheHairline(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        // The corners: 3 world units or 1 pixel of the screen
+        VectorShape2DRenderer corners = scene.strokes().shapes().get(3);
+        VectorShape2DRenderer hairline = scene.lines().hairline();
+        assertFalse(scene.style().screenUnits());
+        assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
+        assertEquals(3f, corners.getStrokeWidth(), EPSILON);
+
+        runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
+        assertTrue(scene.style().screenUnits());
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, corners.getStrokeUnit());
+        assertEquals(1f, corners.getStrokeWidth(), EPSILON);
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
+
+        runner.key(VectorStyle.STROKE_UNIT_KEY, 1).frames(2);
+        assertEquals(EStrokeUnit.WORLD, corners.getStrokeUnit());
+        assertEquals(3f, corners.getStrokeWidth(), EPSILON);
+        // Its own stroke: one pixel of the screen whatever the unit of the others
+        assertEquals(EStrokeUnit.SCREEN_PIXELS, hairline.getStrokeUnit());
+        assertEquals(1f, hairline.getStrokeWidth(), EPSILON);
     }
 
     // A text whose position changes, without changing its content
