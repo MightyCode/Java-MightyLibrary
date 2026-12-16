@@ -6,6 +6,9 @@
         },
         "noise" : {
             "value"  : 0.7
+        },
+        "sfx" : {
+            "value" : 1
         }
     }
 }

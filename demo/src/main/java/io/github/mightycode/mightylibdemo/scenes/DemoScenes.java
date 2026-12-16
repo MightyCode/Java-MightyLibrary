@@ -105,13 +105,9 @@ public final class DemoScenes {
                             + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
                             + "the grass. What each room remembers is written in the data of the player."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
-                    "The sample game of the entities in Lua: a room of Tiled whose every object, the player "
-                            + "included, is the entity of a script (levers, doors, an enemy, a turret, a crate). "
-                            + "Some keep their state, and an edited script is read again while the game runs."),
-            scene(GameTime2D.class, GameTime2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "The time of the game: a pause menu that stops the worlds, the scripts, a sound and the rumble "
-                            + "while the menu and the music go on. A hit stop on a click, the scale of the time, "
-                            + "and a row paused alone by a child clock."),
+                    "The sample game of the entities in Lua: a room of Tiled whose objects, the player included, "
+                            + "are scripts, a sword striking in four directions, a dummy, a script read again while "
+                            + "it runs. The time of the game paused, stopped at a hit and slowed down."),
             scene(LuaScripts2D.class, LuaScripts2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
                     "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
                             + "calls a function of Java. A script that fails and one that never ends are stopped, "

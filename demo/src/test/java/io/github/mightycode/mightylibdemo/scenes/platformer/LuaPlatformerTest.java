@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * doors (pulled and struck, toggle and once), the sword strikes upward, downward in the air and on the side faced, the
  * enemy struck recoils and blinks while invincible, its contact hurts the player who blinks too, the dummy strikes by
  * the boxes of its frames, a strike that lands freezes the time of the game and one downward makes the player bounce,
+ * a pause of the time of the game grants the room no step,
  * the door says when its transition is over and the enemy patrols, a
  * script changed during the visit keeps its state, a room found again is posed without reactivation, resetMap, the
  * zone counts what is in it, the broken lever of the command is disabled and the room goes on, no other ERROR nor
@@ -478,6 +479,24 @@ class LuaPlatformerTest {
         assertSword(0, 1, "down held in the air");
         waitUntil("the bounce", () -> player().component(ArcadeBodyComponent.class).body().velocityY() < -1, 5);
         assertTrue(engine.supply(() -> damageTaken() > 0), "the dummy hit: " + state());
+        assertNoProblem();
+    }
+
+    @Test
+    void inAPauseOfTheTimeOfTheGameTheRoomIsGrantedNoStep() {
+        // What LuaPlatformer2D asks before each step of the room
+        engine.run(() -> engine.engine().time().game().pause());
+        for (int index = 0; index < 10; ++index) {
+            engine.step();
+            assertEquals(0, (int) engine.supply(() -> level.physics().stepsDue()), "no step in the pause");
+        }
+        engine.run(() -> engine.engine().time().game().resume());
+        boolean granted = false;
+        for (int index = 0; index < 3 && !granted; ++index) {
+            engine.step();
+            granted = engine.supply(() -> level.physics().stepsDue()) > 0;
+        }
+        assertTrue(granted, "steps again once resumed");
         assertNoProblem();
     }
 
