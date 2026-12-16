@@ -18,11 +18,16 @@ import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FreeCamera3DComponent;
 import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.AxisId;
+import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F7;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+
 public class TerrainGeneration3D extends Scene {
     private FreeCamera3DComponent cameraComponent;
+    private DemoHelp demoHelp;
 
     private final static Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
     private MeshRenderer sBlock;
@@ -58,6 +63,12 @@ public class TerrainGeneration3D extends Scene {
         context().getMouseManager().setCursor(false);
         cameraComponent = new FreeCamera3DComponent(context().getInputManager(), camera3D(), AxisId.freeCamera3DInputs());
         addUpdatable(cameraComponent);
+
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ESCAPE goes back to the menu",
+                demoHelp.camera3DKeys(),
+                demoHelp.key(GLFW_KEY_TAB) + " locks the view and shows the cursor",
+                demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma");
         Color4f clearColor = ColorList.DarkGrey();
         setClearColor(clearColor.getR(), clearColor.getG(), clearColor.getB(), clearColor.getA());
         camera3D().setSpeed(new Vector3f(10));
@@ -147,6 +158,7 @@ public class TerrainGeneration3D extends Scene {
         super.display();
 
         originLabel.display();
+        demoHelp.display();
 
         super.setAndDisplayRealScene();
     }

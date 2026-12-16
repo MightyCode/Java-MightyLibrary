@@ -20,16 +20,9 @@ import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
 
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_F7;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_CONTROL;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
-import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The 3D scene of the demo, zones of one world (DemoZones.of3D: going to a zone puts the camera at its point of view),
@@ -82,11 +75,7 @@ public class Scene3D extends Scene {
 
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu",
-                        demoHelp.key(GLFW_KEY_W) + " " + demoHelp.key(GLFW_KEY_A) + " "
-                                + demoHelp.key(GLFW_KEY_S) + " " + demoHelp.key(GLFW_KEY_D)
-                                + " and the mouse move the camera, " + demoHelp.key(GLFW_KEY_SPACE) + " and "
-                                + demoHelp.key(GLFW_KEY_LEFT_CONTROL) + " up and down, "
-                                + demoHelp.key(GLFW_KEY_LEFT_SHIFT) + " faster",
+                        demoHelp.camera3DKeys(),
                         demoHelp.key(GLFW_KEY_TAB) + " locks the view and shows the cursor",
                         demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma",
                         demoHelp.key(GLFW_KEY_V) + " splits the view: linear on the left, gamma on the right")
