@@ -158,3 +158,25 @@ Aucune.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-lua-game`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+Fait (branche `feature/demo-lua-game`, un commit par étape) :
+1. Moteur : `AnimationComponent.setVisible`/`isVisible` (par le renderer, retenu sans renderer), fonctions Lua `hitbox:setBox`, `animation:setVisible`, `animation:isVisible` ; `ScriptCombatTest` (boîte déplacée qui touche à sa nouvelle place seulement, taille négative refusée ; visibilité en Java et en Lua, script `combat/blinker.lua`) ; manuel anglais (`combat.md`, `entity-scripts.md`) et français (`entity-scripts.md`).
+2. Combat : salle élargie à 38 tuiles (8 colonnes après la caisse, script temporaire), mannequin `dummy` (classe `LuaDummy`) en colonne 30 tourné vers la gauche, sortie au bout ; `player.lua` (coups dirigés par `setBox`, `hit_stop`, `bounce`, clignotement), `enemy.lua` (clignotement), `dummy.lua` ; `Combat2D`, `scenes/combat/*`, `CombatLevelTest`, `combat*.lua`, `combat.batch`, actions `ACTOR_*` et `STRIKE_UP/LEFT/DOWN/RIGHT` supprimés ; `prop` passe dans `DemoPlugin.PROP`.
+3. Temps du jeu : `LuaPlatformer2D` (Échap pause, menu qui pulse, M menu, 1 2 3, ligne d'état avec le temps du jeu, boucle `chime` sous `music`, temps remis à l'`unload`, aide F1 par `keyLabel`, nouvelle description) ; `GameTime2D`, `timejumper.lua`, `timeswing.lua`, `gametime.batch` supprimés ; `PENDING` et `LUA_GAME` retirés de `DemoScenesTest`.
+4. Docs (architecture `combat`, `entites`, `temps`, `animations`, `scripts` ; `debug-tools`, `limites`, `tests`, `current`, `licence`) et note d'Historia.
+
+Écarts au plan, et raison :
+- Réglable `hit_stop` au lieu de `hitStop` : un nom de réglable n'accepte que `a-z 0-9 _ -`.
+- Nœud `sfx` ajouté à l'arbre des gains de la démo (`sounds.gaintree`) : sans lui, le nœud par défaut de `sound.play` est la racine `global`, dont la musique descend ; le faire suivre la pause aurait arrêté la musique. `sfx` est le nom que le moteur cherche d'abord.
+- Mannequin : `offset = { 1, 0 }` sur son animation. Une animation tournée par `setFlipX` est mise en miroir autour de son ancre (origine de la frame, ici son coin haut gauche) : sans décalage, ses boîtes et son dessin passaient une tuile à gauche de l'entité.
+- `docs/architecture/demo.md` ne liste pas les scènes du groupe `GAMES` : rien à y retirer.
+- Pas de test du menu pause lui-même (scène à fenêtre) : `LuaPlatformerTest` vérifie qu'une pause du temps du jeu n'accorde aucun pas à la salle (`stepsDue`), ce que la scène demande avant chaque pas.
+
+Vérifié :
+- tests ciblés à chaque étape (`ScriptCombatTest`, `FrameBoxTest`, `ApiStatusTest`, `PublicJavadocTest` ; `LuaPlatformerTest` 15 cas, `DemoScenesTest`, `DemoHelpTest`) ;
+- suite complète `mvn -o -q test` verte ; `python -m unittest discover -s tools/tests` (160 tests) ; `python tools/manual.py build` sans erreur ;
+- `scenario.py` : pause puis reprise et échelle 0,5 (`?time` : `paused` puis `scale 0.5`) ; 1, Échap, M : de retour au menu, temps du jeu remis (échelle 1, ni pause ni gel) ; `combat hit enemy 1 1 0` rend l'ennemi invincible 0,6 s, le mannequin a sa hurtbox `prop` et sa hitbox `jab` ; `leakcheck LuaPlatformer2D` : aucune fuite (2 allers-retours) ; 0 erreur, 0 avertissement ;
+- pas de capture : la caméra suit le joueur, loin du mannequin ; son dessin à sa place reste à vérifier à la main.
+
+À vérifier à la main (`LuaPlatformer2D`) : haut + X et bas + X en l'air (épée au-dessus, en dessous), rebond sur l'ennemi ou le mannequin, clignotement du joueur et de l'ennemi, mannequin qui frappe et dessiné sur sa place (tourné à gauche), gel au coup, Échap → menu pause qui pulse, musique qui continue et levier muet en pause, M → menu, 1 2 3, retour au menu avec le temps remis.
