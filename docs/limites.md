@@ -112,7 +112,6 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 - zones de caméra par salle venues de Tiled (bornes, réglages), avec l'import Tiled ;
 - transitions entre salles (glissement, fondu) au lieu du saut de `snapToTarget`.
 - **Caméra des scripts** : le module `camera` agit sur la caméra 2D de la scène de la vue courante (`shake`, `position` en lecture) ; restent `camera.setPosition` (qui possède la position face à un Follow ?) et une caméra choisie par le script (plusieurs vues, un nom de caméra).
-- *(bug relevé)* **La commande `camera` ne voit que les caméras de la scène** de la fenêtre ciblée (`CameraGenCom` lit `targetScenes().getCurrentScene()`) : celles d'une `WindowView` (sous-fenêtre, `PixelPerfect2D`) n'y sont pas, même avec `window <réf>` ; lister les caméras de la vue de la fenêtre ciblée.
 - *(bug relevé)* **`Camera2D.transformPosition` ne retourne pas y avec `invertView`** (relevé le 2026-12-13) : `worldToScreen`/`screenToWorld` le font (y vers le bas à l'écran), `transformPosition` lit la souris sans le retourner ; seule `Game3D2D` a une caméra inversée (dessin dans un FBO). Vérifier ce qu'attend ce cas, puis faire de `transformPosition` un appel de `screenToWorld`.
 
 ## Combat (`architecture/combat.md`)

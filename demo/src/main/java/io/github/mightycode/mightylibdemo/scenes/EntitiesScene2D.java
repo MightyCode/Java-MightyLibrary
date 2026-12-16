@@ -137,7 +137,8 @@ public class EntitiesScene2D extends Scene {
             // Not DemoCamera.free: the camera follows the player, who uses the arrows
             Camera2D camera2D = camera2D();
             camera2D.setPixelsPerUnit(PPU);
-            scene.registerCamera(camera2D, "follow");
+            // Its main camera, renamed: the command camera sees it in this window
+            registerCamera(camera2D, "follow");
 
             level = new EntitiesLevel("entities", GameTime.FixedDeltaTime(),
                     name -> scene.resources().getResource(TileMap.class, name), scene.engine().playerData());
@@ -222,7 +223,6 @@ public class EntitiesScene2D extends Scene {
         public void unload() {
             // The follow component (an updatable) is unloaded by super.unload()
             super.unload();
-            scene.unregisterCamera(camera2D());
             if (level != null) {
                 level.save();
                 level.unload();

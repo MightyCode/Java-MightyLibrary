@@ -167,7 +167,8 @@ public class PhysicsCratesScene extends Scene {
             // Not DemoCamera.free: the camera follows its target, the player uses the arrows
             Camera2D camera = camera2D();
             camera.setPixelsPerUnit(PPU);
-            scene.registerCamera(camera, "follow");
+            // Its main camera, renamed: the command camera sees it in this window
+            registerCamera(camera, "follow");
 
             level = new CratesLevel("PhysicsCrates", GameTime.FixedDeltaTime());
             crateCamera = new CratesCamera(level, camera);
@@ -392,7 +393,6 @@ public class PhysicsCratesScene extends Scene {
         public void unload() {
             // The follow component (an updatable) is unloaded by super.unload()
             super.unload();
-            scene.unregisterCamera(camera2D());
             if (level != null)
                 level.unload();
             if (rectangle == null)

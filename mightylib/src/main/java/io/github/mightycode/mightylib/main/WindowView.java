@@ -14,9 +14,11 @@ import io.github.mightycode.mightylib.graphics.surface.IGLBindable;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.main.utils.IUpdatableDisplayable;
+import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3DCreationInfo;
+import io.github.mightycode.mightylib.scenes.camera.internal.CameraRegistry;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
 import io.github.mightycode.mightylib.utils.math.UUID;
@@ -53,6 +55,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
     private Camera2D screen2DCamera;
     private Camera3D main3DCamera;
     private VirtualSceneRenderer scRenderer;
+    // Cameras reachable by the camera command when it targets the window of this view
+    private final CameraRegistry cameras = new CameraRegistry();
 
     // Copy on write: objects can be added or removed while the lists are iterated
     private final List<IUpdatable> updatables = new CopyOnWriteArrayList<>();
@@ -183,6 +187,27 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             throw new IllegalStateException("The cameras of a window view exist from launch() on");
 
         return main3DCamera;
+    }
+
+    /**
+     * Make a camera reachable by the camera command (by its id or its name) when it targets the window of this view;
+     * the main cameras (main2D, main3D) are registered.
+     */
+    public final void registerCamera(Camera camera, String name) {
+        cameras.register(camera, name);
+    }
+
+    public final void unregisterCamera(Camera camera) {
+        cameras.unregister(camera);
+    }
+
+    public final List<Camera> getCameras() {
+        return cameras.list();
+    }
+
+    // Camera registered in this view with this id or name, null if none
+    public final Camera findCamera(String idOrName) {
+        return cameras.find(idOrName);
     }
 
     // ---- Life of the view, to override ----
@@ -351,6 +376,9 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             main2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
             main2DCamera.setPixelsPerUnit(engine.config().getPixelsPerUnit());
             screen2DCamera = new Camera2D(windowContext.getWindow().getInfo(), new Vector2f(0, 0));
+            cameras.clear();
+            cameras.register(main3DCamera, "main3D");
+            cameras.register(main2DCamera, "main2D");
 
             scRenderer = new VirtualSceneRenderer(windowContext.getWindow().getInfo(), createVirtualSceneBindable());
 
@@ -379,6 +407,8 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             // A 2D camera rounded with the scale mode of the window (EPixelSnap.AUTO) writes its view again when the
             // mode changed: the renderers read the matrix itself, not Camera.getView()
             if (main2DCamera != null) {
+                for (Camera camera : cameras.list())
+                    camera.getView();
                 main2DCamera.getView();
                 screen2DCamera.getView();
             }

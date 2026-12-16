@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -22,6 +24,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -31,13 +34,14 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
 /**
- * Inspect and drive the cameras registered in the current scene (Scene.registerCamera), by id or name.
+ * Inspect and drive the cameras registered in the view of the targeted window, by id or name: its WindowView
+ * (WindowView.registerCamera) for a window opened by a context, else the current scene (Scene.registerCamera).
  */
 public final class CameraGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "camera";
     public CameraGenCom() {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "Inspect and drive the cameras of the current scene (id or name, main cameras : main2D, main3D)");
+                "Inspect and drive the cameras of the targeted window (id or name, main cameras : main2D, main3D)");
     }
 
     // The current scene of the targeted window, null while there is none
@@ -45,14 +49,29 @@ public final class CameraGenCom extends BaseCommand {
         return ListGeneralCommand.targetScenes().getCurrentScene();
     }
 
-    // Ids and names of the cameras of the scene, once launched: its cameras only exist from launch() on
-    private static Collection<String> cameraReferences() {
-        Scene scene = currentScene();
-        List<String> references = new ArrayList<>();
-        if (scene == null || !scene.isLaunched())
-            return references;
+    // The view of the targeted window when it is not the main one of its context, null otherwise
+    private static WindowView targetView() {
+        return Views.engine().targetWindow().getView();
+    }
 
-        for (Camera camera : scene.getCameras()) {
+    // The cameras the command sees: those of the view of the targeted window, else of its scene once launched (its
+    // cameras only exist from launch() on)
+    private static List<Camera> cameras() {
+        WindowView view = targetView();
+        if (view != null)
+            return view.getCameras();
+
+        Scene scene = currentScene();
+        if (scene == null || !scene.isLaunched())
+            return Collections.emptyList();
+
+        return scene.getCameras();
+    }
+
+    // Ids and names of the cameras the command sees
+    private static Collection<String> cameraReferences() {
+        List<String> references = new ArrayList<>();
+        for (Camera camera : cameras()) {
             references.add(camera.getName());
             references.add(String.valueOf(camera.getCameraId()));
         }
@@ -64,7 +83,7 @@ public final class CameraGenCom extends BaseCommand {
         ArgumentType<String> cameras = oneOf(CameraGenCom::cameraReferences);
 
         root.requires(CommandCondition.window()).requires(CommandCondition.launched(CameraGenCom::currentScene))
-                .executes("Cameras of the current scene (id, name, position...)", context -> list(currentScene()))
+                .executes("Cameras of the targeted window (id, name, position...)", context -> list())
                 .then(argument("camera", cameras, "Id or name of a camera")
                         .executes("Details of a camera", context -> {
                             Camera camera = find(context.get("camera"));
@@ -86,8 +105,13 @@ public final class CameraGenCom extends BaseCommand {
     }
 
     private static Camera find(String reference) {
+        WindowView view = targetView();
         Scene scene = currentScene();
-        Camera camera = scene == null ? null : scene.findCamera(reference);
+        Camera camera = null;
+        if (view != null)
+            camera = view.findCamera(reference);
+        else if (scene != null)
+            camera = scene.findCamera(reference);
         if (camera == null)
             throw new CommandException("Unknown camera ->" + reference + "<-, write -> camera <- to list them");
 
@@ -171,15 +195,19 @@ public final class CameraGenCom extends BaseCommand {
         return CommandResult.ok("Camera " + camera.getName() + " updated", JsonSelect.Select(describe(camera), changed));
     }
 
-    private static CommandResult list(Scene scene) {
+    private static CommandResult list() {
         JSONArray cameras = new JSONArray();
-        for (Camera camera : scene.getCameras())
+        for (Camera camera : cameras())
             cameras.put(describe(camera));
 
+        // The view whose cameras these are: the scene, or the view of a window opened by a context
+        WindowView view = targetView();
         JSONObject data = new JSONObject();
+        data.put("view", view == null ? "scene" : view.getClass().getSimpleName());
         data.put("cameras", cameras);
 
-        return CommandResult.ok("Cameras of the current scene", data);
+        return CommandResult.ok(view == null ? "Cameras of the current scene"
+                : "Cameras of the window view " + view.getClass().getSimpleName(), data);
     }
 
     private static JSONObject describe(Camera camera) {
