@@ -13,15 +13,18 @@ flat out float strokeFringe;
 
 // base: position; extrusion: scaled by half width + fringe (within the limit), then by the fringe; coverage: side
 // across the line, along (coefficients of the half width and of the fringe), limit of the extrusion; paint: kind
-// (0 fill, 1 fringe of a fill, 2 stroke), color (0 the fill color, 1 the stroke color). A negative limit -L: the
-// inner vertex of a segment at a join, at extrusion.xy * extent (the meeting point of the inner edges) up to L, beyond
-// it at extrusion.zw * extent (the corner of the segment's own rectangle). worldPerPixel: the largest distance covered
-// by a pixel in the units of the frame of base (a stroke in pixels, the fringe)
+// (0 fill, 1 fringe of a fill, 2 stroke, 3 fringe of a stroke turned into a fill), color (0 the fill color, 1 the
+// stroke color). A negative limit -L: the inner vertex of a segment at a join, at extrusion.xy * extent (the meeting
+// point of the inner edges) up to L, beyond it at extrusion.zw * extent (the corner of the segment's own rectangle).
+// worldPerPixel: the largest distance covered by a pixel in the units of the frame of base (a stroke in pixels, the
+// fringe)
 void strokeVertexWith(vec2 base, vec4 extrusion, vec4 coverage, vec2 paint, float worldPerPixel) {
     float stroke = shapeStrokeWidth(worldPerPixel);
-    float fringe = antialiasing > 0.5 ? worldPerPixel : 0.0;
+    // The outline of a stroke turned into a fill is built half a pixel in: without antialiasing, its fringe is drawn
+    // full over that half pixel
+    float fringe = antialiasing > 0.5 ? worldPerPixel : paint.x > 2.5 ? 0.5 * worldPerPixel : 0.0;
     // The fringe of a fill is drawn outside its edge only, without width
-    float halfWidth = paint.x > 1.5 ? 0.5 * stroke : 0.0;
+    float halfWidth = paint.x > 1.5 && paint.x < 2.5 ? 0.5 * stroke : 0.0;
 
     float extent = halfWidth + fringe;
     vec2 local;

@@ -28,12 +28,15 @@ import org.joml.Matrix3x2fc;
  */
 public final class SVGGeometry {
     // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
-    // fringe, drawn as KIND_FILL and KIND_FRINGE in the paint of the stroke (ShaderKind, PaintsStroke)
+    // fringe, drawn as KIND_FILL and SHADER_STROKE_FRINGE in the paint of the stroke (ShaderKind, PaintsStroke)
     public static final int KIND_FILL = 0;
     public static final int KIND_FRINGE = 1;
     public static final int KIND_STROKE = 2;
     public static final int KIND_STROKE_FILL = 3;
     public static final int KIND_STROKE_FRINGE = 4;
+    // The strokeKind of the shader for the fringe of a stroke turned into a fill (drawn full over the half pixel its
+    // outline was built in when the antialiasing is off)
+    public static final int SHADER_STROKE_FRINGE = 3;
 
     // Ints of a part: element, kind, first vertex, vertex count, first extra (extrusion, coverage; -1 for a fill),
     // first index, index count
@@ -203,9 +206,10 @@ public final class SVGGeometry {
         return bytes;
     }
 
-    // The strokeKind of the shader for a kind of part: a stroke turned into a fill is drawn as a fill and its fringe
+    // The strokeKind of the shader for a kind of part: a stroke turned into a fill is drawn as a fill and the fringe
+    // of a stroke turned into a fill
     public static int ShaderKind(int kind) {
-        return kind == KIND_STROKE_FILL ? KIND_FILL : kind == KIND_STROKE_FRINGE ? KIND_FRINGE : kind;
+        return kind == KIND_STROKE_FILL ? KIND_FILL : kind == KIND_STROKE_FRINGE ? SHADER_STROKE_FRINGE : kind;
     }
 
     // True for the parts in the paint of the stroke: the stroke extruded by the shader or turned into a fill

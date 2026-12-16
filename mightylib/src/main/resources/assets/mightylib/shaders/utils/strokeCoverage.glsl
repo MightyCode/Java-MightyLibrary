@@ -11,8 +11,16 @@ flat in float strokeUsesStrokeColor;
 flat in float strokeHalfWidth;
 flat in float strokeFringe;
 
-// The part of the pixel covered by the triangle at this fragment, by its kind: a fill, its fringe, a stroke
+// The part of the pixel covered by the triangle at this fragment, by its kind: a fill, its fringe, a stroke, the
+// fringe of a stroke turned into a fill
 float strokeCoverage() {
+    if (strokeKind > 2.5) {
+        // Fringe of a stroke turned into a fill: the one of a fill; without antialiasing, the half pixel the outline
+        // was built in, drawn full
+        if (shapeAntialiasing < 0.5)
+            return 1.0;
+        return shapeCoverage((abs(strokeSide) - 0.5) * strokeFringe, shapePixel);
+    }
     if (strokeKind > 1.5) {
         // Stroke: across the line, and beyond the end of a cap
         float across = abs(strokeSide) * (strokeHalfWidth + strokeFringe) - strokeHalfWidth;

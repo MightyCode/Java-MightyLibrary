@@ -234,7 +234,7 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
         strokeMesh.addFill(strokeFill.positions(), strokeFill.indices(), StrokeMesh.STROKE_COLOR, false);
         strokeFringe.clear();
         PathStrokes.FillOutline(strokeFill, strokeFringe);
-        strokeMesh.addFillFringe(strokeFringe.build(), -1f, StrokeMesh.STROKE_COLOR, false);
+        strokeMesh.addStrokeFillFringe(strokeFringe.build(), -1f, StrokeMesh.STROKE_COLOR);
     }
 
     // Number of builds of the geometry, for the tests

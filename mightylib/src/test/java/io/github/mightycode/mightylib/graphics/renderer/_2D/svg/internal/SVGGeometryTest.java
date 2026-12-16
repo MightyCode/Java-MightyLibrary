@@ -104,7 +104,7 @@ class SVGGeometryTest {
             assertEquals(2 * Math.sqrt(200) * width - width * width, areaOf(geometry, 0),
                     4 * PathDetail.tolerance(level));
             assertEquals(KIND_FILL, SVGGeometry.ShaderKind(KIND_STROKE_FILL));
-            assertEquals(KIND_FRINGE, SVGGeometry.ShaderKind(KIND_STROKE_FRINGE));
+            assertEquals(SVGGeometry.SHADER_STROKE_FRINGE, SVGGeometry.ShaderKind(KIND_STROKE_FRINGE));
             assertEquals(KIND_STROKE, SVGGeometry.ShaderKind(KIND_STROKE));
         }
     }

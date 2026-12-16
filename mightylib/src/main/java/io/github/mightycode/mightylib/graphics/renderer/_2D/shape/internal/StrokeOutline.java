@@ -100,7 +100,8 @@ public final class StrokeOutline {
      * The half width to build the outline at so that the stroke is drawn at halfWidth: the fringe of a fill is centered
      * half a pixel outside its edge (strokeCoverage.glsl), so the outline goes half a pixel in (pixel: the size of a
      * pixel in the units of the stroke), no more than half of the half width for a stroke thinner than a pixel (drawn
-     * a little bolder then).
+     * a little bolder then). Without antialiasing, the fringe of a stroke turned into a fill is drawn full over that
+     * half pixel (strokeKind 3 of stroke2DVertex.glsl): the same width.
      */
     public static float DrawnHalfWidth(float halfWidth, float pixel) {
         return Math.max(halfWidth - 0.5f * pixel, 0.5f * halfWidth);

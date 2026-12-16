@@ -37,6 +37,7 @@ import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -514,6 +515,55 @@ class VectorShapeBatchGLTest {
                 shapes.forEach(VectorShape2DRenderer::unload);
             }
         });
+    }
+
+    // A semi-transparent stroke, turned into a fill with its outline half a pixel in, has the width of the opaque one,
+    // with and without antialiasing (its fringe draws that half pixel full without)
+    @Test
+    void aSemiTransparentStrokeHasItsWidthWithAndWithoutAntialiasing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            PolylineRenderer line;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                line = new PolylineRenderer().setPoints(List.of(new Vector2f(0, 0), new Vector2f(200, 0)));
+                line.setCap(EStrokeCap.BUTT);
+                line.setPosition(new Vector2f(150, 200));
+                line.setStrokeWidth(8);
+            }
+            requestBatchPrograms(runner, scene, List.of(line));
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                try {
+                    Capture capture = new Capture(runner);
+                    float[] widths = new float[4];
+                    for (int i = 0; i < 4; ++i) {
+                        float alpha = i < 2 ? 1f : 0.5f;
+                        line.setStrokeColor(new Color4f(1f, 1f, 1f, alpha));
+                        line.setAntialiasing(i % 2 == 0);
+                        // 200 pixels long
+                        widths[i] = (float) (coveredArea(capture.draw(line::display)) / alpha / 200);
+                    }
+                    String report = "widths in pixels (opaque, opaque without antialiasing, semi-transparent, "
+                            + "semi-transparent without antialiasing) " + Arrays.toString(widths);
+                    for (float width : widths)
+                        assertEquals(8f, width, 0.5f, report);
+                } finally {
+                    line.unload();
+                }
+            }
+        });
+    }
+
+    // The covered area in pixels of a white drawing: the red above the background, a full pixel at white
+    private static double coveredArea(CapturedDrawing picture) {
+        int background = (picture.background() >>> 16) & 0xFF;
+        double area = 0;
+        for (int y = 0; y < picture.height(); ++y) {
+            for (int x = 0; x < picture.width(); ++x) {
+                int red = (picture.image().rgb(x, y) >>> 16) & 0xFF;
+                area += Math.max(0, red - background) / (double) (255 - background);
+            }
+        }
+        return area;
     }
 
     // The most common red among the drawn pixels is the one of the inside of the strokes: none is brighter

@@ -16,6 +16,7 @@ final class StrokeMesh {
     static final float KIND_FILL = 0f;
     static final float KIND_FILL_FRINGE = 1f;
     static final float KIND_STROKE = 2f;
+    static final float KIND_STROKE_FILL_FRINGE = 3f;
     static final float FILL_COLOR = 0f;
     static final float STROKE_COLOR = 1f;
 
@@ -100,11 +101,22 @@ final class StrokeMesh {
 
     // The same; inBox false: left out of the bounding box (as addFill)
     void addFillFringe(StrokeGeometry outline, float outerSide, float color, boolean inBox) {
+        addFringe(outline, outerSide, KIND_FILL_FRINGE, color, inBox);
+    }
+
+    /*
+     * The fringe of a stroke turned into a fill (its outline built half a pixel in, StrokeOutline.DrawnHalfWidth):
+     * the one of a fill, drawn full over that half pixel when the antialiasing is off; left out of the bounding box.
+     */
+    void addStrokeFillFringe(StrokeGeometry outline, float outerSide, float color) {
+        addFringe(outline, outerSide, KIND_STROKE_FILL_FRINGE, color, false);
+    }
+
+    private void addFringe(StrokeGeometry outline, float outerSide, float kind, float color, boolean inBox) {
         float[] extrusion = outline.packedExtrusions();
         float[] coverage = outline.packedCoverage();
         PathStrokes.KeepOuterSide(extrusion, coverage, 0, outline.vertexCount(), outerSide);
-        add(outline.bases(), extrusion, coverage, outline.vertexCount(), outline.indices(), KIND_FILL_FRINGE, color,
-                inBox);
+        add(outline.bases(), extrusion, coverage, outline.vertexCount(), outline.indices(), kind, color, inBox);
     }
 
     private void add(float[] base, float[] extrusion, float[] coverage, int count, int[] indices, float kind,
