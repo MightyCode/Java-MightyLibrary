@@ -326,7 +326,7 @@ public final class DemoScenes {
         return type.getName().startsWith(prefix) ? type.getName().substring(prefix.length()) : type.getName();
     }
 
-    // The paths of the scenes (scene2d, sub.myscene), sorted: what the command scene accepts for them
+    // The paths of the scenes (sprites2d, sub.myscene), sorted: what the command scene accepts for them
     static List<String> Names() {
         List<String> names = new ArrayList<>();
         for (Entry<?> entry : ALL)

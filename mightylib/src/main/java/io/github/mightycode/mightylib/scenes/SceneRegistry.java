@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 /**
  * The scenes of an engine by name (Engine.scenes), registered by the plugins (EngineRegistry.scenes): what the command
  * scene and the menus of a game offer. Optional: the code can always create a scene that is not registered.
- * A name is the full identifier ("demo:scene2d") or the path alone ("scene2d", case ignored) when no other scene has
+ * A name is the full identifier ("game:level1") or the path alone ("level1", case ignored) when no other scene has
  * it. Frozen once built.
  */
 public final class SceneRegistry {
