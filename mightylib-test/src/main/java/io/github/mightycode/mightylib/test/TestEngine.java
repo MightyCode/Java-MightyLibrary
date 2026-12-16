@@ -100,6 +100,8 @@ public final class TestEngine implements AutoCloseable {
 
     private final EngineConfig config;
     private final boolean headless;
+    // See hasLoadingExpired
+    private boolean loadingExpired;
     private final List<Path> sources = new ArrayList<>();
     private final RecordingGLSink sink = new RecordingGLSink();
     private final ProblemRecorder problems = new ProblemRecorder();
@@ -326,8 +328,15 @@ public final class TestEngine implements AutoCloseable {
     // A wait that expired: what the loading still waits for in its message, the stacks of the threads in the log (a
     // worker or the main thread blocked, seen on a machine where it can't be reproduced)
     AssertionError loadingTimeout(String message) {
+        loadingExpired = true;
         logThreadStacks();
         return new AssertionError(message + ", waiting for " + describeLoading());
+    }
+
+    // A wait of the loading expired: the engine may never end it (a step or a task blocked), the scene tests start
+    // a new one instead of waiting again
+    boolean hasLoadingExpired() {
+        return loadingExpired;
     }
 
     private String describeLoading() {

@@ -110,6 +110,9 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         if (kept.unavailable != null)
             throw unavailable(kept.unavailable, null);
 
+        // Its loading never ended: closed without its checks, they would fail on what the blocked loading holds
+        if (kept.engine != null && !kept.engine.isClosed() && kept.engine.hasLoadingExpired())
+            kept.closeEngine(false);
         boolean same = kept.engine != null && !kept.engine.isClosed() && kept.sameSettings(settings);
         if (!same) {
             kept.closeEngine(true);
@@ -181,7 +184,10 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         boolean testFailed = context.getExecutionException().isPresent();
         AssertionError leak = null;
         try {
-            runner.toEmptyScene();
+            // A wait of the test expired: no return to the empty scene (a second wait), the next test starts a new
+            // engine
+            if (!kept.engine.hasLoadingExpired())
+                runner.toEmptyScene();
             Map<String, Integer> before = context.getStore(NAMESPACE).remove(Map.class, Map.class);
             if (before != null && !testFailed)
                 runner.assertNoLeak(before);
@@ -201,7 +207,7 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
         // A test that threw (not an assertion) may leave a half-loaded scene whose objects are freed later, in the
         // next test: the next test starts a new engine
         Throwable thrown = context.getExecutionException().orElse(null);
-        if (thrown != null && !(thrown instanceof AssertionError))
+        if ((thrown != null && !(thrown instanceof AssertionError)) || kept.engine.hasLoadingExpired())
             kept.closeEngine(false);
         AssertionError failure = Combined(leak, problems);
         if (failure != null)
