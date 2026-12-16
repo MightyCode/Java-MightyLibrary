@@ -5,13 +5,13 @@
   "id": 0,
   "name": "crate",
   "rotation": 0,
-  "type": "Crate",
+  "type": "Box",
   "visible": true,
   "width": 16
  },
  "tileset": {
   "firstgid": 1,
-  "source": "../tiledDemo.tsj"
+  "source": "../entitiesTiles.tsj"
  },
  "type": "template"
 }

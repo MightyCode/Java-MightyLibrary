@@ -39,7 +39,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * The entities of the engine (EntityWorld) in rooms made with Tiled, in a window of 480 x 270 virtual pixels scaled by
  * a whole factor, tiles of 16 pixels (16 pixels per unit): a lever opens a door, a pressure plate (a box on it) opens a
  * gate through the bus of signals, a box is carried above the head (attached to the player), a walker is made again at
- * each entry, a gem taken is not made again, the exit leads to the next room and back. What the rooms remember is
+ * each entry, a gem taken is not made again, the exits lead to the next room and back; the room C is drawn by slices,
+ * its crates (a Tiled template) on half tiles and quarters, the grass of its layer Front over them and the player.
+ * What the rooms remember is
  * written in the data of the player (entities.json). The sample game in Java, next to LuaPlatformer2D in Lua. The
  * camera of that window is registered in its view as {@code follow}.
  */
@@ -62,7 +64,8 @@ public class JavaPlatformer2D extends Scene {
                                 + demoHelp.key(GLFW_KEY_A) + " " + demoHelp.key(GLFW_KEY_D) + " run and jump, "
                                 + demoHelp.key(GLFW_KEY_SPACE) + " jumps",
                         demoHelp.key(GLFW_KEY_E) + " pulls a lever or picks up and drops a box",
-                        "A box on the plate opens the gate; the exit at the right leads to the next room",
+                        "A box on the plate opens the gate; the exits at the right and the left lead to the "
+                                + "next room and back (A, B, C)",
                         demoHelp.key(GLFW_KEY_R) + " makes the room new again",
                         demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera")
                 .commands("window \"Java platformer\"",
@@ -71,7 +74,8 @@ public class JavaPlatformer2D extends Scene {
                         "entities info",
                         "entities state",
                         "entities signal",
-                        "entities draw");
+                        "entities draw",
+                        "map info entitiesRoomC");
 
         setClearColor(0.1f, 0.12f, 0.16f);
         help = new Text();

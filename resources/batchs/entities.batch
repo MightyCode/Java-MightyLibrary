@@ -7,7 +7,7 @@
         },
         {
             "type" : "TileMap",
-            "files" : ["entitiesRoomA", "entitiesRoomB"],
+            "files" : ["entitiesRoomA", "entitiesRoomB", "entitiesRoomC"],
             "regex" : []
         }
     ]

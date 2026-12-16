@@ -70,7 +70,6 @@ class DemoScenesTest {
 
     // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
     // scenes
-    private static final String PHYSICS_AND_JAVA_GAME = "Physique et jeu Java";
     private static final String LUA_GAME = "Jeu Lua";
     private static final String RENDERING_3D = "3D";
 
@@ -86,9 +85,6 @@ class DemoScenesTest {
 
     private static Map<String, String> pendingScenes() {
         Map<String, String> pending = new TreeMap<>();
-        pending(pending, PHYSICS_AND_JAVA_GAME,
-                // The game of Java
-                "TiledMapScene2D");
         pending(pending, LUA_GAME,
                 // Into LuaPlatformer2D
                 "Combat2D", "GameTime2D");

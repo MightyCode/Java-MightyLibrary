@@ -176,15 +176,29 @@ public final class EntitiesLevel {
         spawn = spawnName;
         map = maps.apply(roomName);
         int ground = 0;
-        for (MapLayer layer : map.layers()) {
+        int objects = -1;
+        for (int index = 0; index < map.layers().size(); ++index) {
+            MapLayer layer = map.layers().get(index);
             if (layer instanceof TileLayer && "Ground".equals(layer.name()))
                 ground = ((TileLayer) layer).tileLayerNumber();
+            else if (layer instanceof ObjectLayer && objects < 0)
+                objects = index;
         }
+        // The player is drawn with the entities of the room: over the slices before its object layer, under the
+        // others (the grass in front of the room C)
+        if (objects >= 0)
+            player.setLayer(objects);
         physics.setGrid(TileMapArcadeGrid.ofTileRule(map, TileMapArcadeGrid.CellSizeOf(map, physics),
                 EntitiesLevel::kind, ground).setOutside(EArcadeCell.SOLID));
+        // At its spawn before the entities of the room update (an exit where the player stood in the room left would
+        // send it back at once), and again after (that update gave it the speed of the commands)
+        placePlayer();
         group = world.spawnMap(roomName, map, 0, 0);
         world.update(0);
+        placePlayer();
+    }
 
+    private void placePlayer() {
         if (!placePlayerAtSpawn())
             player.placeAt(1, 1);
     }

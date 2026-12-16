@@ -27,14 +27,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// The acceptance of the core of the entities: the two rooms of the scene made with Tiled (the files of the demo) played
-// without GL, by commands: a lever opens a door, a box on a plate opens a gate (the bus of signals), a box carried above
-// the head, the exit and the way back (a door kept, a walker made again, a gem not made again), the states written in
-// the data of the player and found again by a new level, the key that makes a room new again
+// The acceptance of the core of the entities: the three rooms of the scene made with Tiled (the files of the demo)
+// played without GL, by commands: a lever opens a door, a box on a plate opens a gate (the bus of signals), a box
+// carried above the head, the exit and the way back (a door kept, a walker made again, a gem not made again), the room C
+// (crates of a template on half tiles and quarters, its object layer between two slices), the states written in the
+// data of the player and found again by a new level, the key that makes a room new again
 @MightyEngineTest(config = DemoTestConfig.class)
 class EntitiesLevelTest {
     private static final float TICK = 1f / 60f;
-    private static final String A = "entitiesRoomA", B = "entitiesRoomB";
+    private static final String A = "entitiesRoomA", B = "entitiesRoomB", C = "entitiesRoomC";
 
     private final List<EntitiesLevel> levels = new ArrayList<>();
     private final EntitiesInput input = new EntitiesInput();
@@ -243,6 +244,85 @@ class EntitiesLevelTest {
             assertNull(level.world().find(new EntityId(B, 5)), "a gem taken is not made again");
             assertNotNull(level.world().find(new EntityId(B, 6)), "the other gem was not taken");
             assertEquals(1, level.gems());
+        });
+        closeLevels(engine);
+    }
+
+    // The bottom of an entity, in units
+    private static float bottom(Entity entity) {
+        return entity.y() + entity.height();
+    }
+
+    @Test
+    void theRoomBLeadsToTheRoomCAndBack(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            standAt(level, 36.5f, 15);
+            leaveBy(level, true, B);
+            tick(level, 2);
+
+            // The exit at the right of B, past the walker
+            standAt(level, 20.5f, 15);
+            leaveBy(level, true, C);
+            tick(level, 2);
+            assertEquals(C, level.room());
+            assertNull(level.world().find(new EntityId(B, 4)), "the room left is out of the world");
+            assertEquals(7.5f - 0.375f, level.player().x(), 1e-3, "at the point Entry");
+
+            // The exit at the left of C, back to B at the point Back
+            standAt(level, 2.5f, 16);
+            leaveBy(level, false, B);
+            tick(level, 2);
+            assertEquals(B, level.room());
+            assertEquals(20f - 0.375f, level.player().x(), 1e-3, "at the point Back");
+        });
+        closeLevels(engine);
+    }
+
+    @Test
+    void theCratesOfTheRoomCRestOnPartialTilesAndAreCarried(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            level.requestRoom(C, "Entry");
+            tick(level, 1);
+            assertEquals(C, level.room());
+            // The template crate.tj (class Box): ids 1 to 10, the boxes of the game
+            for (int id = 1; id <= 10; ++id)
+                assertTrue(level.world().find(new EntityId(C, id)) instanceof Box, "crate " + id);
+            tick(level, 120);
+
+            assertEquals(15.5f, bottom(level.world().find(new EntityId(C, 1))), 1e-3, "on a half tile");
+            assertEquals(15.5f, bottom(level.world().find(new EntityId(C, 3))), 1e-3, "on a quarter");
+            assertEquals(14.5f, bottom(level.world().find(new EntityId(C, 5))), 1e-3, "on a half tile of a step");
+            assertEquals(11f, bottom(level.world().find(new EntityId(C, 6))), 1e-3, "on a one-way plank");
+            assertEquals(8f, bottom(level.world().find(new EntityId(C, 8))), 1e-3, "on a half tile flipped up");
+            Entity flipped = level.world().find(new EntityId(C, 10));
+            assertEquals(15.5f, bottom(flipped), 1e-3, "on a quarter flipped left");
+
+            standAt(level, 25.4f, 16);
+            tick(level, 2);
+            interact(level);
+            assertSame(flipped, level.carried(), "a crate of the template is carried");
+        });
+        closeLevels(engine);
+    }
+
+    @Test
+    void theObjectsOfTheRoomCAreBetweenTwoSlices(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            level.requestRoom(C, "Entry");
+            tick(level, 1);
+            TileMap map = level.map();
+            assertEquals(2, map.slices().size(), "Background and Ground, then Front");
+            int objects = level.world().find(new EntityId(C, 1)).layer();
+            assertTrue(map.slices().get(0).lastLayerIndex() < objects, "over the ground");
+            assertTrue(objects < map.slices().get(1).firstLayerIndex(), "under the grass in front");
+            assertEquals(objects, level.player().layer(), "the player with the entities of the room");
+
+            level.requestRoom(A, "Start");
+            tick(level, 1);
+            assertEquals(level.world().find("lever").layer(), level.player().layer(), "and in a room of one slice");
         });
         closeLevels(engine);
     }

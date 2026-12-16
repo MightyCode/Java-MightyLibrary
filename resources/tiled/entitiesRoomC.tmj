@@ -1053,7 +1053,7 @@
   {
    "draworder": "topdown",
    "id": 3,
-   "name": "Crates",
+   "name": "Logic",
    "objects": [
     {
      "id": 1,
@@ -1113,19 +1113,42 @@
      "id": 10,
      "template": "templates/crate.tj",
      "x": 416,
-     "y": 48
+     "y": 240
     },
     {
-     "id": 11,
-     "name": "lamp",
-     "point": true,
-     "x": 232,
-     "y": 120,
-     "width": 0,
      "height": 0,
+     "id": 12,
+     "name": "Entry",
+     "point": true,
      "rotation": 0,
-     "type": "",
-     "visible": true
+     "type": "Spawn",
+     "visible": true,
+     "width": 0,
+     "x": 120,
+     "y": 256
+    },
+    {
+     "height": 64,
+     "id": 13,
+     "name": "toB",
+     "rotation": 0,
+     "type": "Exit",
+     "visible": true,
+     "width": 16,
+     "x": 16,
+     "y": 184,
+     "properties": [
+      {
+       "name": "room",
+       "type": "string",
+       "value": "entitiesRoomB"
+      },
+      {
+       "name": "spawn",
+       "type": "string",
+       "value": "Back"
+      }
+     ]
     }
    ],
    "opacity": 1,
@@ -1659,13 +1682,18 @@
   }
  ],
  "nextlayerid": 5,
- "nextobjectid": 12,
+ "nextobjectid": 14,
  "orientation": "orthogonal",
  "properties": [
   {
    "name": "Title",
    "type": "string",
-   "value": "Crates on partial tiles"
+   "value": "Room C: crates on partial tiles, grass in front"
+  },
+  {
+   "name": "pixelsPerUnit",
+   "type": "float",
+   "value": 16
   }
  ],
  "renderorder": "right-down",
@@ -1674,7 +1702,7 @@
  "tilesets": [
   {
    "firstgid": 1,
-   "source": "tiledDemo.tsj"
+   "source": "entitiesTiles.tsj"
   }
  ],
  "tilewidth": 16,

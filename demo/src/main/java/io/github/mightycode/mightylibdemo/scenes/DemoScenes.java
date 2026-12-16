@@ -102,8 +102,8 @@ public final class DemoScenes {
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
             scene(JavaPlatformer2D.class, JavaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
-                            + "box on a plate opens a gate, a box is carried and a gem stays taken. What each "
-                            + "room remembers is written in the data of the player."),
+                            + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
+                            + "the grass. What each room remembers is written in the data of the player."),
             scene(Combat2D.class, Combat2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
                     "The combat of the entities: strikes in four directions, hitboxes and hurtboxes filtered by "
                             + "category, knockback, an invincibility that blinks. A player of Java against an "
@@ -273,10 +273,6 @@ public final class DemoScenes {
             scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
                     "The data of the player: three save slots in saves/ of its folder, written on a worker "
                             + "atomically, read again, deleted."),
-            scene(TiledMapScene2D.class, TiledMapScene2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
-                    "A map made with Tiled, read by the Tiled reader: its tile layers drawn in slices, the crates "
-                            + "of its object layer between them, falling on half tiles, quarters and thin one-way "
-                            + "planks. The zones of the tiles are the boxes of the arcade grid."),
             scene(Vector2D.class, Vector2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
                     "The vector drawing of the engine in one world: shapes with smooth edges, strokes, points, "
                             + "lines, filled paths, curves and dashes, then SVG files with their gradients and clips. "
