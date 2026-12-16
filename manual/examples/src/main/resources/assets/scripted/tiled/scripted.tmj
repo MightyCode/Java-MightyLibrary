@@ -1,0 +1,130 @@
+{
+ "class": "",
+ "compressionlevel": -1,
+ "height": 4,
+ "width": 10,
+ "infinite": false,
+ "nextlayerid": 2,
+ "nextobjectid": 6,
+ "orientation": "orthogonal",
+ "properties": [
+  {
+   "name": "pixelsPerUnit",
+   "type": "float",
+   "value": 16
+  }
+ ],
+ "renderorder": "right-down",
+ "tiledversion": "1.11.2",
+ "tileheight": 16,
+ "tilewidth": 16,
+ "tilesets": [],
+ "type": "map",
+ "version": "1.10",
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Logic",
+   "objects": [
+    {
+     "id": 5,
+     "name": "player",
+     "type": "ScriptedPlayer",
+     "x": 0,
+     "y": 32,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true
+    },
+    {
+     "id": 1,
+     "name": "lever",
+     "type": "ScriptedLever",
+     "x": 16,
+     "y": 32,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Door",
+       "type": "object",
+       "value": 3
+      },
+      {
+       "name": "Saved",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "once",
+     "type": "ScriptedLever",
+     "x": 64,
+     "y": 32,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Door",
+       "type": "object",
+       "value": 4
+      },
+      {
+       "name": "Kind",
+       "type": "string",
+       "value": "once"
+      }
+     ]
+    },
+    {
+     "id": 3,
+     "name": "door",
+     "type": "ScriptedDoor",
+     "x": 96,
+     "y": 16,
+     "width": 16,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Saved",
+       "type": "bool",
+       "value": true
+      },
+      {
+       "name": "Topic",
+       "type": "string",
+       "value": "door"
+      }
+     ]
+    },
+    {
+     "id": 4,
+     "name": "gate",
+     "type": "ScriptedDoor",
+     "x": 128,
+     "y": 16,
+     "width": 16,
+     "height": 32,
+     "rotation": 0,
+     "visible": true,
+     "properties": []
+    }
+   ],
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0
+  }
+ ]
+}

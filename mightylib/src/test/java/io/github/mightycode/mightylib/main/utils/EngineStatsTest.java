@@ -1,0 +1,137 @@
+package io.github.mightycode.mightylib.main.utils;
+
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import org.json.JSONObject;
+import org.junit.jupiter.api.Test;
+
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The counters of one engine, without GL: the engine ends the frames, ticks and seconds through its access
+class EngineStatsTest {
+    private static final long MS = 1_000_000L;
+
+    private final EngineStats stats = MainUtilsAccess.stats().create();
+
+    @Test
+    void aSecondGivesTheAveragesPerFrameAndPerDrawCall() {
+        for (int i = 0; i < 4; ++i)
+            stats.countDrawCall();
+        stats.countProgramBind();
+        stats.countBufferUpload(1000);
+        stats.countBatchFlushes(2);
+        stats.countBatchedDraws(10);
+        stats.countBatchBytes(400);
+        stats.countViewCull(8, 3, 1);
+        stats.countTiles(5, 15);
+        MainUtilsAccess.stats().countRenderNanos(stats, 6 * MS);
+        // The SVG cache: the counters of each frame added, its bytes the last ones
+        MainUtilsAccess.stats().countSVGGeometries(stats, 3, 1, 5000);
+        MainUtilsAccess.stats().countSVGGeometries(stats, 1, 0, 7000);
+
+        MainUtilsAccess.stats().endSecond(stats, 2, 3, 10 * MS, 6 * MS);
+
+        assertEquals(2, stats.getFps());
+        assertEquals(3, stats.getTps());
+        assertEquals(5.0, stats.getFrameMs(), 1e-9);
+        assertEquals(2.0, stats.getTickMs(), 1e-9);
+        JSONObject json = stats.toJson();
+        assertEquals(2.0, json.getDouble("drawCallsPerFrame"));
+        assertEquals(0.5, json.getDouble("programBindsPerFrame"));
+        assertEquals(1000, json.getLong("bufferUploadBytesPerSecond"));
+        assertEquals(3.0, json.getDouble("renderCpuMs"));
+        assertEquals(1.0, json.getDouble("batchFlushesPerFrame"));
+        assertEquals(5.0, json.getDouble("batchDrawsPerCall"));
+        assertEquals(200, json.getLong("batchBytesPerCall"));
+        assertEquals(4.0, json.getDouble("viewCullTestedPerFrame"));
+        assertEquals(1.5, json.getDouble("viewCulledPerFrame"));
+        assertEquals(7.5, json.getDouble("tilesDrawnPerFrame"));
+        assertEquals(2.0, json.getDouble("svgBuildsPerFrame"));
+        assertEquals(0.5, json.getDouble("svgNearestDrawsPerFrame"));
+        assertEquals(7000, json.getLong("svgCacheBytes"));
+
+        // The next second starts from zero
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        assertEquals(0.0, stats.toJson().getDouble("drawCallsPerFrame"));
+        assertEquals(0, stats.toJson().getLong("bufferUploadBytesPerSecond"));
+        assertEquals(0.0, stats.toJson().getDouble("svgBuildsPerFrame"));
+        assertEquals(7000, stats.toJson().getLong("svgCacheBytes"));
+    }
+
+    @Test
+    void theScriptsAreCountedPerTick() {
+        for (int i = 0; i < 6; ++i)
+            stats.countScriptCall();
+        for (int i = 0; i < 3; ++i)
+            stats.countHostCall();
+        stats.countScriptNanos(2 * MS);
+        stats.countScriptNanos(4 * MS);
+        MainUtilsAccess.stats().endSecond(stats, 1, 4, 0, 0);
+
+        assertEquals(1.5, stats.getScriptCallsPerTick(), 1e-9);
+        assertEquals(0.75, stats.getHostCallsPerTick(), 1e-9);
+        assertEquals(1.5, stats.getScriptMsPerTick(), 1e-9);
+        JSONObject json = stats.toJson();
+        assertEquals(1.5, json.getDouble("scriptCallsPerTick"));
+        assertEquals(0.75, json.getDouble("hostCallsPerTick"));
+        assertEquals(1.5, json.getDouble("scriptMsPerTick"));
+
+        // The next second starts from zero, a second without tick divides by one
+        stats.countScriptCall();
+        MainUtilsAccess.stats().endSecond(stats, 1, 0, 0, 0);
+        assertEquals(1.0, stats.getScriptCallsPerTick(), 1e-9);
+        assertEquals(0.0, stats.getScriptMsPerTick(), 1e-9);
+    }
+
+    @Test
+    void theWorstTimingsAreKeptUntilResetMax() {
+        MainUtilsAccess.stats().endFrame(stats, 0, 4 * MS);
+        MainUtilsAccess.stats().endFrame(stats, 30 * MS, 2 * MS);
+        MainUtilsAccess.stats().endFrame(stats, 40 * MS, 3 * MS);
+        MainUtilsAccess.stats().endTick(stats, 7 * MS);
+        MainUtilsAccess.stats().endTick(stats, MS);
+        MainUtilsAccess.stats().endSwap(stats, 9 * MS);
+
+        JSONObject json = stats.toJson();
+        assertEquals(4.0, json.getDouble("maxFrameMsSinceReset"));
+        assertEquals(30.0, json.getDouble("maxFrameIntervalMsSinceReset"));
+        assertEquals(7.0, json.getDouble("maxTickMsSinceReset"));
+        assertEquals(9.0, json.getDouble("maxSwapMsSinceReset"));
+
+        stats.resetMax();
+        json = stats.toJson();
+        assertEquals(0.0, json.getDouble("maxFrameMsSinceReset"));
+        assertEquals(0.0, json.getDouble("maxTickMsSinceReset"));
+        // The interval restarts from the next frame: none across the reset
+        MainUtilsAccess.stats().endFrame(stats, 100 * MS, MS);
+        assertEquals(0.0, stats.toJson().getDouble("maxFrameIntervalMsSinceReset"));
+        MainUtilsAccess.stats().endFrame(stats, 110 * MS, MS);
+        assertEquals(10.0, stats.toJson().getDouble("maxFrameIntervalMsSinceReset"));
+    }
+
+    @Test
+    void twoEnginesCountApart() {
+        EngineStats other = MainUtilsAccess.stats().create();
+        stats.countDrawCall();
+
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        MainUtilsAccess.stats().endSecond(other, 1, 1, 0, 0);
+
+        assertEquals(1.0, stats.toJson().getDouble("drawCallsPerFrame"));
+        assertEquals(0.0, other.toJson().getDouble("drawCallsPerFrame"));
+    }
+
+    // The data of the command stats
+    @Test
+    void theJsonHasTheKeysOfTheCommand() {
+        Set<String> keys = stats.toJson().keySet();
+        for (String key : new String[]{"fps", "tps", "frameMs", "tickMs", "renderCpuMs", "drawCallsPerFrame",
+                "batchFlushesPerFrame", "batchedDrawsPerFrame", "batchBarriersPerFrame", "batchBytesPerFrame",
+                "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
+                "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
+                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset", "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes",
+                "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
+            assertTrue(keys.contains(key), key);
+    }
+}

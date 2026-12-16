@@ -1,0 +1,94 @@
+package io.github.mightycode.mightylibdemo.scenes;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylibdemo.main.ActionId;
+import io.github.mightycode.mightylibdemo.main.DemoCamera;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Reference scene of the image tests (ReferenceImagesGLTest): the SVG files of the demo drawn by SVGRenderer. The coin
+ * at three sizes, hearts tinted by their currentColor, buttons faded, a turned gear, mirrored and stretched files (the
+ * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
+ * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves. Still: no help text, no
+ * animation. Do not change it without generating its references again (tools/references.py --update).
+ */
+public class ReferenceSVG2D extends Scene {
+    private final List<SVGRenderer> files = new ArrayList<>();
+
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"svg"};
+    }
+
+    @Override
+    public void launch(String[] args) {
+        DemoCamera.free(this);
+        setClearColor(0.12f, 0.12f, 0.16f, 1f);
+
+        file("coin", 20, 20).setSize(32, 32);
+        file("coin", 62, 20).setSize(64, 64);
+        file("coin", 136, 20).setSize(128, 128);
+        file("gear", 340, 80).setSize(110, 110).setReferenceDirection(EDirection.None).setRotationZ(0.3f);
+        file("coin", 470, 20).setSize(-80, 80);
+        // Its stroke under the opacity of the renderer: blended once
+        file("heart", 500, 20).setSize(130, 60).setOpacity(0.5f);
+        // Clip paths and semi-transparent strokes crossing themselves
+        file("clips", 478, 88).setSize(156, 101);
+
+        Color4f[] tints = {null, new Color4f(0.9f, 0.15f, 0.2f, 1f), new Color4f(0.2f, 0.5f, 1f, 1f)};
+        for (int i = 0; i < tints.length; ++i)
+            file("heart", 20 + i * 60, 170).setSize(48, 48).setCurrentColor(tints[i]);
+
+        float[] opacities = {1f, 0.5f};
+        for (int i = 0; i < opacities.length; ++i)
+            file("button", 210 + i * 130, 180).setOpacity(opacities[i]);
+
+        file("outline", 20, 240);
+        file("outline", 140, 240).setSize(200, 110);
+        file("outline", 360, 240).setSize(120, 72).setAntialiasing(false);
+        file("button", 500, 250).setSize(120, 40).setRotationZ(-0.4f);
+        file("gradients", 492, 306).setSize(140, 42);
+
+        files.forEach(SVGRenderer::prepare);
+    }
+
+    private SVGRenderer file(String name, float x, float y) {
+        SVGRenderer renderer = new SVGRenderer(name);
+        renderer.setX(x);
+        renderer.setY(y);
+        files.add(renderer);
+        return renderer;
+    }
+
+    @Override
+    public void update() {
+        super.update();
+
+        if (context().getInputManager().inputPressed(ActionId.ESCAPE))
+            DemoScenes.OpenMenu(sceneManager());
+    }
+
+    @Override
+    public void display() {
+        setVirtualScene();
+        clear();
+
+        for (SVGRenderer file : files)
+            file.display();
+
+        setAndDisplayRealScene();
+    }
+
+    @Override
+    public void unload() {
+        super.unload();
+        for (SVGRenderer file : files)
+            file.unload();
+        files.clear();
+    }
+}

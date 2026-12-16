@@ -1,0 +1,19 @@
+{
+    "texture": "stressAtlas",
+    "origin": [14, 30],
+    "clips": {
+        "idle": {
+            "frames": [
+                { "rect": [0, 576, 28, 30], "duration": 0.2 },
+                { "rect": [28, 576, 28, 30], "duration": 0.05 },
+                { "rect": [56, 576, 28, 30], "duration": 0.05 },
+                { "rect": [0, 606, 28, 30], "duration": 0.1 },
+                { "rect": [28, 606, 28, 30], "duration": 0.1 },
+                { "rect": [56, 606, 28, 30], "duration": 0.1 },
+                { "rect": [0, 636, 28, 30], "duration": 0.1 },
+                { "rect": [28, 636, 28, 30], "duration": 0.1 },
+                { "rect": [56, 636, 28, 30], "duration": 0.1 }
+            ]
+        }
+    }
+}

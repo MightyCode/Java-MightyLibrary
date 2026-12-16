@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Coin of the demo: radial gradient, stroke, a star made of a polygon -->
+  <defs>
+    <radialGradient id="shine" cx="40%" cy="35%" r="65%">
+      <stop offset="0" stop-color="#fff6c2"/>
+      <stop offset="0.6" stop-color="#f5c542"/>
+      <stop offset="1" stop-color="#b8860b"/>
+    </radialGradient>
+  </defs>
+  <circle id="body" cx="32" cy="32" r="28" fill="url(#shine)" stroke="#8a6205" stroke-width="3"/>
+  <circle id="rim" cx="32" cy="32" r="22" fill="none" stroke="#8a6205" stroke-width="1.5" stroke-dasharray="4 2"/>
+  <polygon id="star" fill="#8a6205" opacity="0.8"
+           points="32,16 36,27 48,27 38,34 42,46 32,39 22,46 26,34 16,27 28,27"/>
+</svg>

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+  <text x="2" y="12">A</text>
+  <text x="12" y="12">B</text>
+  <rect id="box" width="24" height="24" filter="url(#none)"/>
+</svg>

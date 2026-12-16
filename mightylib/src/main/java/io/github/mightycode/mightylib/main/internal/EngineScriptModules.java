@@ -1,0 +1,459 @@
+package io.github.mightycode.mightylib.main.internal;
+
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputAction;
+import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ShakeCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
+import io.github.mightycode.mightylib.registry.ScriptingSection;
+import io.github.mightycode.mightylib.resources.sound.SoundData;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.IHostCall;
+import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.tweaks.internal.ScriptTweaks;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.ScriptCommands;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.KeyTreeNode;
+import org.joml.Vector2f;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.function.Supplier;
+
+/**
+ * The modules of the engine for the scripts (its plugin registers them as a game registers its own): tweaks,
+ * commands, log, input, entities, sound, time, camera. One instance per engine: the actions met and the lists of the results are kept here (main thread).
+ */
+public final class EngineScriptModules {
+    // The node of the gain tree of the sounds of the scripts, when the project has one
+    private static final String EFFECTS = "sfx";
+
+    /** What the module sound plays, and with: the sound service and the sounds of the resources. */
+    public interface ISounds {
+        /** Null when there is none here. */
+        ISoundService service();
+
+        /** The sound of this name, {@code null} for none registered. */
+        SoundData find(String name);
+    }
+
+    // The sounds of the engine of the thread
+    private static final ISounds ENGINE_SOUNDS = new ISounds() {
+        @Override
+        public ISoundService service() {
+            Engine engine = Engine.currentOrNull();
+            return engine == null || !engine.hasService(EngineServices.SOUND) ? null : engine.sound();
+        }
+
+        @Override
+        public SoundData find(String name) {
+            Engine engine = Engine.currentOrNull();
+            return engine == null ? null : engine.resources().getResource(SoundData.class, name);
+        }
+    };
+
+    // The actions of the scripts by the integer of their identifier (an array: no boxing at each read)
+    private InputAction[] actions = new InputAction[64];
+    // The entities of the last result of a query (cleared at each query)
+    private final List<Entity> found = new ArrayList<>();
+    // The inputs the module input reads: those of the current view, unless a test gives its own
+    private final Supplier<IInputManager> inputs;
+    private final ISounds sounds;
+    // The view whose 2D camera the module camera moves
+    private final Supplier<IView> views;
+    // The shakes of the scenes whose camera no follow moves, made at the first one
+    private final Map<Scene, ShakeCamera2DComponent> shakes = new WeakHashMap<>();
+    private final Vector2f center = new Vector2f();
+
+    private EngineScriptModules(Supplier<IInputManager> inputs, ISounds sounds, Supplier<IView> views) {
+        this.inputs = inputs;
+        this.sounds = sounds;
+        this.views = views;
+    }
+
+    public static void Register(ScriptingSection scripting) {
+        Register(scripting, EngineScriptModules::ViewInputs, ENGINE_SOUNDS, Views::currentOrNull);
+    }
+
+    /**
+     * @param inputs what the module input reads, null when there is none here
+     * @param sounds what the module sound plays
+     * @param views  the view whose 2D camera the module camera moves, null when there is none here
+     */
+    public static void Register(ScriptingSection scripting, Supplier<IInputManager> inputs, ISounds sounds,
+                                Supplier<IView> views) {
+        new EngineScriptModules(inputs, sounds, views).register(scripting);
+    }
+
+    private void register(ScriptingSection scripting) {
+        ScriptSignature message = ScriptSignature.of("").argument("message", EScriptType.STRING);
+        ScriptTweaks.Register(scripting);
+        ScriptCommands.Register(scripting);
+
+        scripting.module("log")
+                .function("debug", Described(message, "A line of the log at DEBUG (scripts), with the line of the "
+                        + "script and its entity; nothing built when DEBUG is off"), call -> log(call, ELogLevel.DEBUG))
+                .function("info", Described(message, "A line of the log at INFO (scripts), with the line of the "
+                        + "script and its entity"), call -> log(call, ELogLevel.INFO))
+                .function("warn", Described(message, "A line of the log at WARNING (scripts): a value of the game "
+                        + "that is not expected"), call -> log(call, ELogLevel.WARNING))
+                .function("error", Described(message, "A line of the log at ERROR (scripts): a bug; the script "
+                        + "goes on"), call -> log(call, ELogLevel.ERROR));
+
+        ScriptSignature action = ScriptSignature.of("").argument("action", EScriptType.SYMBOL);
+        scripting.module("input")
+                .function("held", Described(action, "The action is held (its full identifier: \"game:jump\")")
+                        .returns("held", EScriptType.BOOLEAN), call -> call.result(inputs().getState(action(call))))
+                .function("pressed", Described(action, "The action began this tick").returns("pressed",
+                        EScriptType.BOOLEAN), call -> call.result(inputs().inputPressed(action(call))))
+                .function("released", Described(action, "The action ended this tick").returns("released",
+                        EScriptType.BOOLEAN), call -> call.result(inputs().inputReleased(action(call))));
+
+        scripting.module("entities")
+                .function("find", ScriptSignature.of("The entity of this name in the world of the calling entity, "
+                                + "nil for none").argument("name", EScriptType.SYMBOL)
+                                .returnsOptional("entity", EScriptType.ENTITY),
+                        call -> ScriptComponent.result(call, world(call).find(call.service()
+                                .symbolName(call.symbol(0)))))
+                .function("byScript", ScriptSignature.of("The entities of a script (its name: \"mechanisms/lever\") "
+                                + "in the world of the calling entity, in their order of addition")
+                                .argument("script", EScriptType.SYMBOL).returns("entities", EScriptType.ENTITIES),
+                        this::byScript)
+                .function("findIn", ScriptSignature.of("The entities whose box overlaps the area (units), in the "
+                                + "world of the calling entity, in their order of addition")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER)
+                                .returns("entities", EScriptType.ENTITIES),
+                        this::findIn)
+                .function("spawn", ScriptSignature.of("Creates an entity of a script at this top left corner "
+                                + "(units), in the world, the group, the layer and the depth of the calling entity "
+                                + "(layer, depth, width and height of props instead): its table at once, its fields "
+                                + "written before its init, its methods refused until it enters at the end of the "
+                                + "update (of the next one when made in an init or an onRemoved); nil while the room "
+                                + "of the calling entity is removed or its world cleared")
+                                .argument("script", EScriptType.SYMBOL).argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER).optional("props", EScriptType.TABLE)
+                                .returnsOptional("entity", EScriptType.ENTITY),
+                        call -> {
+                            world(call);
+                            EntitiesAccess.scriptSpawns().spawn(call, ScriptComponent.callingEntity(call),
+                                    call.service().symbolName(call.symbol(0)), (float) call.number(1),
+                                    (float) call.number(2), call.table(3));
+                        })
+                .function("effect", ScriptSignature.of("Plays a clip of a set of animations once, the origin of its "
+                                + "frames at this point (units), in the world, the group, the layer and the depth of "
+                                + "the calling entity: an entity without script, removed at the end of the clip; "
+                                + "nothing while the room of the calling entity is removed or its world cleared")
+                                .argument("set", EScriptType.SYMBOL).argument("clip", EScriptType.SYMBOL)
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                        call -> {
+                            world(call);
+                            EntitiesAccess.scriptSpawns().effect(ScriptComponent.callingEntity(call),
+                                    call.service().symbolName(call.symbol(0)),
+                                    call.service().symbolName(call.symbol(1)), (float) call.number(2),
+                                    (float) call.number(3));
+                        });
+
+        registerSound(scripting);
+        registerTime(scripting);
+
+        scripting.module("camera")
+                .function("shake", ScriptSignature.of("Shakes the 2D camera of the scene for this time, from these "
+                                + "amplitudes (units; amplitudeY: amplitudeX when left out) down to 0")
+                                .argument("seconds", EScriptType.NUMBER).argument("amplitudeX", EScriptType.NUMBER)
+                                .optional("amplitudeY", EScriptType.NUMBER),
+                        this::shake)
+                .function("position", ScriptSignature.of("The center of the view of the 2D camera of the scene, "
+                                + "units").returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER),
+                        call -> {
+                            camera(view()).getViewCenter(center);
+                            call.result((double) center.x);
+                            call.result((double) center.y);
+                        });
+    }
+
+    // Camera
+
+    private IView view() {
+        IView view = views.get();
+        if (view == null)
+            throw new ScriptException("camera: no view here");
+        return view;
+    }
+
+    private static Camera2D camera(IView view) {
+        try {
+            return view.camera2D();
+        } catch (IllegalStateException e) {
+            throw new ScriptException("camera: the view has no 2D camera");
+        }
+    }
+
+    // The follow of the camera shakes it; else a shake of the scene, made at the first one and updated by it
+    private void shake(IHostCall call) {
+        double seconds = call.number(0);
+        if (!(seconds > 0))
+            throw new ScriptException("camera.shake: a shake lasts more than 0 seconds, not " + seconds);
+        float amplitudeX = (float) call.number(1);
+        float amplitudeY = (float) call.number(2, amplitudeX);
+        IView view = view();
+        // An engine without window has no camera: a shake is only seen, so it does nothing there (a test of the
+        // scripts of a game runs on)
+        if (view instanceof Engine && MainAccess.engine().isHeadless((Engine) view))
+            return;
+        Camera2D camera = camera(view);
+        FollowCamera2DComponent follow = CameraFollowers.find(camera);
+        if (follow != null) {
+            follow.shake().shake((float) seconds, amplitudeX, amplitudeY);
+            return;
+        }
+        if (!(view instanceof Scene))
+            throw new ScriptException("camera.shake: the view is not a scene");
+        Scene scene = (Scene) view;
+        ShakeCamera2DComponent shake = shakes.get(scene);
+        if (shake == null) {
+            shake = new ShakeCamera2DComponent(camera);
+            scene.addUpdatable(shake);
+            shakes.put(scene, shake);
+        }
+        shake.shake((float) seconds, amplitudeX, amplitudeY);
+    }
+
+    // Time: the clocks of the engine of the script
+
+    private static void registerTime(ScriptingSection scripting) {
+        scripting.module("time")
+                .function("now", ScriptSignature.of("The time of the game at the last tick, seconds since its start "
+                        + "(stops in a pause and a freeze, scaled)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(time().currentTime()))
+                .function("delta", ScriptSignature.of("Seconds the game moved at the last tick (0 in a pause or a "
+                        + "freeze)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result((double) time().deltaTime()))
+                .function("real", ScriptSignature.of("The real time at the last tick, seconds since the start of "
+                        + "the engine (never paused: menus)").returns("seconds", EScriptType.NUMBER),
+                        call -> call.result(time().realTime()))
+                .function("scale", ScriptSignature.of("Speed of the game: 1 normal, 0.5 half, 2 double")
+                        .returns("scale", EScriptType.NUMBER), call -> call.result((double) time().game().scale()))
+                .function("setScale", ScriptSignature.of("Sets the speed of the game from the next tick (0 or more: "
+                        + "0.5 slow motion)").argument("scale", EScriptType.NUMBER), EngineScriptModules::setScale)
+                .function("freeze", ScriptSignature.of("Stops the game for some real seconds from the next tick (a "
+                        + "hit stop); overlapping freezes keep the longest").argument("seconds", EScriptType.NUMBER),
+                        EngineScriptModules::freeze)
+                .function("pause", ScriptSignature.of("Pauses the game from the next tick: the worlds, the sounds "
+                        + "that follow it and the rumble stop; the scene and its menu go on"),
+                        call -> time().game().pause())
+                .function("resume", ScriptSignature.of("Resumes the game from the next tick"),
+                        call -> time().game().resume())
+                .function("isPaused", ScriptSignature.of("The game is paused").returns("paused",
+                        EScriptType.BOOLEAN), call -> call.result(time().game().isPaused()))
+                .function("isFrozen", ScriptSignature.of("The game is frozen (time.freeze)").returns("frozen",
+                        EScriptType.BOOLEAN), call -> call.result(time().game().isFrozen()));
+    }
+
+    private static GameTime time() {
+        Engine engine = Engine.currentOrNull();
+        if (engine == null)
+            throw new ScriptException("time: no engine here");
+        return engine.time();
+    }
+
+    private static void setScale(IHostCall call) {
+        double scale = call.number(0);
+        if (!(scale >= 0) || scale > Float.MAX_VALUE)
+            throw new ScriptException("time.setScale: the scale " + scale + " is not a number from 0 (1: normal)");
+        time().game().setScale((float) scale);
+    }
+
+    private static void freeze(IHostCall call) {
+        double seconds = call.number(0);
+        if (!(seconds >= 0) || seconds > Float.MAX_VALUE)
+            throw new ScriptException("time.freeze: the duration " + seconds + " is not a number of seconds from 0");
+        time().game().freeze((float) seconds);
+    }
+
+    private void registerSound(ScriptingSection scripting) {
+        scripting.module("sound")
+                .function("play", ScriptSignature.of("Plays a sound once and forgets it (a voice of a pool, the "
+                                + "oldest cut when all are busy): a sound loaded with the scene (a batch, a dependency)")
+                                .argument("name", EScriptType.SYMBOL).optional("node", EScriptType.SYMBOL)
+                                .optional("volume", EScriptType.NUMBER),
+                        this::play);
+    }
+
+    private void play(IHostCall call) {
+        String name = call.service().symbolName(call.symbol(0));
+        SoundData sound = sounds.find(name);
+        if (sound == null)
+            throw new ScriptException("sound.play: the sound " + name + " is unknown");
+        ISoundService service = sounds.service();
+        if (service == null)
+            throw new ScriptException("sound.play: no sound here");
+        String node;
+        if (call.has(1)) {
+            node = call.service().symbolName(call.symbol(1));
+            if (!HasNode(service, node))
+                throw new ScriptException("sound.play: unknown gain node " + node + " (a node of the gain tree of "
+                        + "the project)");
+        } else {
+            node = DefaultNode(service);
+        }
+        double volume = call.number(2, 1);
+        if (!(volume >= 0))
+            throw new ScriptException("sound.play: the volume " + volume + " is not a number from 0 (1: as "
+                    + "loud as its node)");
+        if (!sound.isLoaded())
+            throw new ScriptException("sound.play: the sound " + name + " is not loaded: load it with the scene "
+                    + "(a batch, or a dependency of a resource)");
+        service.playOnce(sound, node, (float) volume);
+    }
+
+    private static boolean HasNode(ISoundService service, String name) {
+        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
+        for (int index = 0; index < nodes.size(); ++index) {
+            if (name.equals(nodes.get(index).getKey()))
+                return true;
+        }
+        return false;
+    }
+
+    // sfx when the project has it, else the root of the gain tree, else none
+    private static String DefaultNode(ISoundService service) {
+        String root = null;
+        List<KeyTreeNode<String, Float>> nodes = service.getGainNodes();
+        for (int index = 0; index < nodes.size(); ++index) {
+            KeyTreeNode<String, Float> node = nodes.get(index);
+            if (EFFECTS.equals(node.getKey()))
+                return EFFECTS;
+            if (root == null && node.parent() == null)
+                root = node.getKey();
+        }
+        return root;
+    }
+
+    // The same arguments, another description
+    private static ScriptSignature Described(ScriptSignature arguments, String description) {
+        ScriptSignature described = ScriptSignature.of(description);
+        for (ScriptSignature.Parameter parameter : arguments.arguments())
+            described = described.argument(parameter.name(), parameter.type());
+        return described;
+    }
+
+    // Log
+
+    private static void log(IHostCall call, ELogLevel level) {
+        if (!Logger.isEnabled(level, Logger.CATEGORY_SCRIPTS))
+            return;
+        Entity caller = ScriptComponent.callingEntity(call);
+        String line = call.where() + (caller == null ? "" : caller + ": ") + call.string(0);
+        switch (level) {
+            case DEBUG:
+                Logger.Debug(Logger.CATEGORY_SCRIPTS, line);
+                break;
+            case WARNING:
+                Logger.Warn(Logger.CATEGORY_SCRIPTS, line);
+                break;
+            case ERROR:
+                Logger.Error(Logger.CATEGORY_SCRIPTS, line);
+                break;
+            default:
+                Logger.Info(Logger.CATEGORY_SCRIPTS, line);
+                break;
+        }
+    }
+
+    // Input
+
+    private IInputManager inputs() {
+        IInputManager manager = inputs.get();
+        if (manager == null)
+            throw new ScriptException("input: no view here (the scripts of a scene read its inputs)");
+        return manager;
+    }
+
+    private static IInputManager ViewInputs() {
+        IView view = Views.currentOrNull();
+        return view == null ? null : view.inputs();
+    }
+
+    // The action of the identifier, known by the inputs of the project: refused at the line of the script else
+    private InputAction action(IHostCall call) {
+        int symbol = call.symbol(0);
+        if (symbol >= 0 && symbol < actions.length && actions[symbol] != null)
+            return actions[symbol];
+        String name = call.service().symbolName(symbol);
+        InputAction made;
+        try {
+            made = InputAction.of(name);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("input: the action ->" + name + "<- is not an identifier (\"game:jump\")");
+        }
+        InputRegistry declared = inputs().registry();
+        if (declared != null && !declared.isDeclared(made))
+            throw new ScriptException("input: unknown action " + name + " (an action of the project, its full "
+                    + "identifier)");
+        if (symbol >= 0) {
+            if (symbol >= actions.length)
+                actions = Arrays.copyOf(actions, Math.max(symbol + 1, actions.length * 2));
+            actions[symbol] = made;
+        }
+        return made;
+    }
+
+    // Entities
+
+    private static EntityWorld world(IHostCall call) {
+        Entity caller = ScriptComponent.callingEntity(call);
+        EntityWorld world = caller == null ? null : caller.world();
+        if (world == null)
+            throw new ScriptException("no entity world here: the module entities is called from a script of an "
+                    + "entity, in its world");
+        return world;
+    }
+
+    private void byScript(IHostCall call) {
+        EntityWorld world = world(call);
+        String script = call.service().symbolName(call.symbol(0));
+        List<Entity> entities = world.entities();
+        found.clear();
+        try {
+            for (int index = 0; index < entities.size(); ++index) {
+                ScriptComponent component = entities.get(index).component(ScriptComponent.class);
+                if (component != null && component.script().equals(script))
+                    found.add(entities.get(index));
+            }
+            ScriptComponent.results(call, found);
+        } finally {
+            found.clear();
+        }
+    }
+
+    private void findIn(IHostCall call) {
+        EntityWorld world = world(call);
+        found.clear();
+        try {
+            world.findIn((float) call.number(0), (float) call.number(1), (float) call.number(2),
+                    (float) call.number(3), found);
+            ScriptComponent.results(call, found);
+        } finally {
+            found.clear();
+        }
+    }
+}

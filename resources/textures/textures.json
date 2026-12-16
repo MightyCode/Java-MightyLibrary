@@ -2,18 +2,6 @@
 	"textures" : {
 		"enemies" : {
 		},
-		"fonts" : {
-			"arial" : {
-				"file": "arial.png",
-				"qualityType" : "realistic",
-				"textureType" : "rectangle"
-			},
-			"bahnschrift" : {
-				"file" : "bahnschrift_0.png",
-				"qualityType" : "realistic",
-				"textureType" : "rectangle"
-			}
-		},
 		 "gui": {
 			 "button-unhover" : {
 				 "file": "GUIButton.png",
@@ -49,19 +37,38 @@
 			},
 			"container2_specular" : {
 				"file": "container2_specular.png",
-				"qualityType" : "realistic"
+				"qualityType" : "realistic",
+				"colorSpace" : "linear"
 			},
 			"slime" : {
 				"file" : "slime.png",
+				"qualityType" : "pixelart"
+			},
+			"knight" : {
+				"file" : "knight.png",
 				"qualityType" : "pixelart"
 			},
 			"tileset" : {
 				"file": "tileset.png",
 				"qualityType" : "pixelart"
 			},
+			"stressAtlas" : {
+				"file": "stressAtlas.png",
+				"qualityType" : "pixelart"
+			},
 			"waveCollapseTest" : {
 				"file": "waveCollapseTest.png",
 				"qualityType" : "pixelart"
+			},
+			"entitiesTiles" : {
+				"file": "entitiesTiles.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 16
+			},
+			"luaanim" : {
+				"file": "luaanim.png",
+				"qualityType" : "pixelart",
+				"pixelsPerUnit" : 16
 			},
 			"painting" : {
 				"file": "painting.png",
@@ -75,11 +82,18 @@
 		"shaderEffects" : {
 			"dispMap1" :  {
 				"file": "displacementMap1.png",
-				"qualityType" : "realistic"
+				"qualityType" : "realistic",
+				"colorSpace" : "linear"
 			},
 			"whitePixel" : {
 				"file" : "whitePixel.png",
 				"qualityType" : "realistic"
+			}
+		},
+		"sources" : {
+			"sourcesReplaced" : {
+				"file" : "replaced.png",
+				"qualityType" : "pixelart"
 			}
 		}
 	}

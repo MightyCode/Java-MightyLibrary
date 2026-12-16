@@ -1,0 +1,453 @@
+# Entity scripts
+
+A lever, a door, a trap: most things of a level are a few lines of behavior that a designer wants to change without
+building the game again. A [[api:ScriptComponent]] drives an [[api:Entity]] with a Lua script. The script is a file of
+your resources, the map names it, and the entity needs no Java class nor factory. Java and Lua mix freely: a script
+can drive an entity made by a Java factory, and a Java entity can talk to a scripted one.
+
+!!! note "Experimental"
+    The package `entities` is experimental: its API may still change.
+
+## A lever and a door in Lua
+
+A script is a file under `scripts/` that returns a table: `scripts/lever.lua` is the script `lever`. The table is the
+*type* of the entities of the script. The engine calls the functions it defines, and each entity gets its own table
+`self`, so two levers never share their state.
+
+[[example:lever.lua]]
+
+[[example:door.lua]]
+
+This is the shape of a whole script: `components` declares what the entity is made of (here its animation,
+[below](#animate-create-and-wait)), `init` poses its state, then the callbacks change it. The lever never sees the
+door: it sends a signal along the link `Door` of its map object, and the door receives it in `onSignal`, after the
+update, as a Java entity would ([Entities](entities.md#signals)). The door plays its transition, and once it is over
+(`onAnimationEnd`) it publishes the end on the topic its property `Topic` names: whoever waits for it (an enemy behind
+the door, a sound) subscribes to the topic, and the door never knows who listens.
+
+## The map names the script
+
+An object whose text property `LuaScript` names a script becomes an entity with that script. Give the property to a
+class of your Tiled project, and every object of that class has its script. Here the class `ScriptedLever` gives
+`LuaScript = lever` and `Kind = toggle`, and one object overrides `Kind` with `once`; `ScriptedPlayer` gives the player
+its script.
+
+[[example:LuaLevers#plugin]]
+
+[[example:LuaLevers#world]]
+
+The scripts named by a map are *dependencies* of the map: they are loaded before it, without being listed in a batch.
+The same mechanism serves your own properties:
+[[api:EngineRegistry#mapResources|registry.mapResources()]] maps the name of a property to a type of resource, and
+the reader of the map loads the resource each object names.
+
+When the class of the object also has a Java factory, `spawnMap` adds the script after the factory, unless the factory
+added a [[api:ScriptComponent]] itself.
+
+## What a script sees
+
+| Callback | When |
+|---|---|
+| `init(self)` | once, when every entity of the map is in the world and its links are resolved |
+| `update(self, dt)` | each tick while the entity is active and its world's clock moves; `dt` in seconds of that clock (scaled, never 0) |
+| `draw(self)` | each draw of the world |
+| `onSignal(self, name, value, sender)` | a signal sent to the entity, through a link or the bus |
+| `onRemoved(self)` | the entity leaves its world |
+| `onHit(self, attacker, damage, attack, dx, dy)` | a hitbox hit this entity ([Declaring a hitbox and a hurtbox](#declaring-a-hitbox-and-a-hurtbox)) |
+| `onHitLanded(self, target, damage, attack, dx, dy)` | the hitbox of this entity hit another one |
+| `onReload(self)` | a new version of the script was loaded, before the next `update` ([Change a script while the game runs](#change-a-script-while-the-game-runs)) |
+
+The engine calls only the callbacks the script defines. A script that defines no `update` costs nothing per tick.
+Sending a signal from `init` is an error: the other entities of the map may not have run their own `init` yet.
+
+On `self`:
+
+- **its own fields**, free: `self.on = true`;
+- **the methods of the entities**, called with `:`: `self:x()`, `self:y()`, `self:width()`, `self:height()`,
+  `self:setPosition(x, y)`, `self:moveBy(dx, dy)`, `self:name()`, `self:id()`, `self:send(property, signal, value)`,
+  `self:emit(signal, value)`, `self:publish(topic, value)`, `self:subscribe(topic)`, `self:unsubscribe(topic)`,
+  `self:attachTo(carrier, offsetX, offsetY)`, `self:detach()`, `self:destroy()`, `self:removeForGood()`,
+  `self:isAlive()`, and those your game gives to its classes of entities (below). A script cannot define a field
+  with one of these names, nor `props`, `saved` or the name of a component: it is refused when the script is loaded
+  (at its line for a function), and an entity cannot set them either, `rawset` included;
+- **its components**, as sub-objects: `self.sprite` (`setVisible`, `isVisible`, `setFlipX`, `flipX`, `setColor`,
+  `setOffset`) and `self.body` (`velocity`, `setVelocity`, `impulse`, `isOnGround`, `setSolid`, `move`,
+  `setCategory`, `setMask`, `inCategory`, `collidesWith`) when the entity has a [[api:SpriteComponent]] or an
+  [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
+- **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
+  table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
+  has left the world;
+- **`self.saved`**: the persistent state of the entity ([Entities](entities.md#what-the-world-remembers)). Reading
+  gives the value or `nil`, writing stores it at once (booleans, integers, numbers and strings; `nil` removes it).
+  Only an entity of a map has one.
+
+Every script also reads the modules of the engine: `log.info(message)` (and `debug`, `warn`, `error`: a line with
+the file, the line and the entity), `input.held("game:jump")` (and `pressed`, `released`: an action of the project
+by its full identifier), `entities.find(name)`, `entities.byScript(script)` and `entities.findIn(x, y, width,
+height)` in the world of the entity that calls, `sound.play(name)` (a sound loaded with the scene, played once and
+forgotten), `camera.shake(seconds, amplitudeX[, amplitudeY])` (nothing in an engine without window, as in the tests)
+and `camera.position()`, and at the top of the file
+`tweaks` and `commands` (below). The page [Lua API](../reference/lua-api.md)
+lists all of them with their arguments; `lua api` lists those of your game too.
+
+The values of the signals are simple: `nil`, booleans, integers, numbers, strings and entities. An entity reaches a
+script as its table, always the same one, even for a Java entity without script: the comparison
+`sender == self.props.target` works. A table that is not an entity is refused where it is sent. A Java value of
+another type reaches the script as `nil`, with one warning per signal name.
+
+An entity removed from its world keeps its table, but the table is dead: `self:isAlive()` is `false`, and every other
+method fails with `entity removed`. A script that stored another entity in a field sees it this way, and cannot send
+it as a value. A signal sent by an entity removed before its delivery has a `nil` sender.
+
+## Declare a body
+
+A script can give its entities a body of the [arcade physics](arcade-physics.md) itself, without a line of Java:
+`components` lists the components to make, each with its fields.
+
+[[example:thief.lua]]
+
+The components are made each time the entity enters its world (and removed when it leaves); the body, before
+`init`, at the box of the entity (the size of the map object), in the physics world your scene gives to the world of the entities:
+
+[[example:ThiefScripts#room]]
+
+Its fields, all optional:
+
+| Field | What it sets |
+|---|---|
+| `role` | `"actor"` (moved by the physics, the default) or `"kinematic"` (moved by the code, blocks the actors) |
+| `box` | `{x, y, width, height}`: the offset from the top left corner of the entity and the size; the entity keeps its own size |
+| `gravity` | the scale of the gravity of an actor, 1 by default |
+| `categories` | the categories of collision of the body, by name |
+| `collidesWith` | the categories that block, carry and push it, by name: `{"solid"}` by default |
+| `pushable` | the actors push it (a crate) |
+| `oneWay` | it blocks from above only |
+| `dropThrough` | it always goes through the one-way tiles |
+
+The names of the categories are those of your game ([Categories of collision](arcade-physics.md#categories-of-collision)).
+`components` can also be a function of `self.props` that returns the table, to read the properties of the map
+object: `Thief.components = function(props) return { body = { gravity = props.Gravity } } end`.
+
+`self.body:move(dx, dy)` moves an actor at once, stopped by what it collides with, and returns where the entity is
+and whether something stopped it: the thief turns back at a wall. A kinematic body moves at the next step instead.
+`setMask(name, on)` and `setCategory(name, on)` change what the body sees and is while the game runs.
+
+A mistake in `components` (a field or a category unknown, a value of the wrong type, no physics world, a body that
+your Java code already gave the entity) disables the script with an error at the line of `components`. Your game can
+declare components of its own the same way, with `registry.scripting().declarable(...)`.
+
+## Declaring a hitbox and a hurtbox
+
+`components` also makes the boxes of the [combat](combat.md): `hitbox` says where the entity hits, `hurtbox` where it
+can be hit. A script has one of each at most. The goblin of that page declares both, next to its body:
+
+[[example:goblin.lua]]
+
+| Field of `hitbox` | What it sets |
+|---|---|
+| `box` | `{x, y, width, height}` from the top left corner of the entity, in units; the box of the entity by default |
+| `frame` | the name of a box of the current frame of the [animation](animations.md) (instead of `box`) |
+| `mask` | the categories it hits, by name; all by default |
+| `damage` | a number the game gives a meaning to, 1 by default |
+| `attack` | a name for the kind of blow (`"light"`), empty by default |
+| `direction` | `{x, y}` of the push; away from the attacker by default |
+| `knockback`, `lift`, `knockbackTime` | the speed, the upward speed and the duration of the push |
+| `repeats` | hits at each tick instead of once per activation (a contact damage) |
+| `active` | `false` to start deactivated, for a strike that the script starts |
+
+| Field of `hurtbox` | What it sets |
+|---|---|
+| `box` or `frame` | as above |
+| `categories` | the categories of the box, by name; `actor` by default |
+| `knockbackScale` | multiplies the push it receives, 1 by default, 0 for an entity that is never moved |
+| `invincibleTime` | seconds of invincibility after each hit received |
+| `enabled` | `false` to start disabled |
+
+`box` and `frame` together, an unknown field or an unknown category disable the script with an error at the line of
+`components`, as for a body. `components` can be a function of `self.props` too.
+
+The boxes are sub-objects of `self`:
+
+| Function | Effect |
+|---|---|
+| `self.hitbox:activate()`, `deactivate()`, `isActive()` | a strike: deactivate then activate to hit again what was hit |
+| `self.hitbox:setDirection(x, y)`, `setDamage(n)`, `setAttack(name)` | change the blow while the game runs |
+| `self.hitbox:setBox(x, y, width, height)` | moves the box, units from the top left corner of the entity (y down): a strike upward or downward |
+| `self.hurtbox:setInvincible(seconds)`, `isInvincible()` | an invincibility of your own, and whether one is in progress |
+| `self.hurtbox:knockbackRemaining()` | the seconds of push left: do not set the velocity of the body while it is above 0 |
+| `self.hurtbox:setEnabled(on)` | a disabled hurtbox is hit by nothing |
+
+In `onHit`, `attacker` is `nil` for a hit made by the command `combat hit`, and `attack` is `""` when the hitbox names
+none; `dx, dy` is the direction of the blow. `time.freeze(seconds)` there stops the game for a hit stop. The page
+[Combat](combat.md) explains what the engine does with these values.
+
+## Animate, create and wait
+
+An entity can be written only in Lua, its picture included. The script of this torch declares its animation, lights
+on a signal, flashes at an event of a frame, then spits an ember every second:
+
+[[example:torch.lua]]
+
+Java only places it, with what it must know as properties:
+
+[[example:TorchScripts#torch]]
+
+**The animation.** `components.animation` makes an [[api:AnimationComponent]] from a
+[set of animations](animations.md), seen as `self.animation`:
+
+| Field | What it sets |
+|---|---|
+| `set` | the name of the set (required) |
+| `clip` | the clip played at first: the first of the set by default |
+| `offset` | `{x, y}`: drawn at the top left corner of the entity plus this offset, in units |
+| `flipX` | mirrored left to right |
+| `speed` | multiplies the time of every clip, 1 by default |
+| `signalEvents` | each event of a frame is also a signal to the entity itself |
+
+| Function | Effect |
+|---|---|
+| `self.animation:play(clip[, restart])` | plays a clip from its start, unless it is the current one |
+| `self.animation:show(clip[, frame])` | poses a clip at a frame (from 0, the last one by default) without its events nor its end: a state as it was left |
+| `self.animation:clip()`, `isFinished()` | the clip played, and whether a clip that does not loop is over |
+| `self.animation:setSpeed(s)`, `setFlipX(b)` | the speed of the clip played, the mirror |
+| `self.animation:setVisible(b)`, `isVisible()` | draws the animation or not, the clip still played: a blink while invincible |
+| `self.animation:point(name)` | `x, y` of a point of the current frame, in units of the world; `nil` when the frame has not that point |
+| `self.animation:box(name)` | `x, y, width, height` of a box of the current frame |
+
+`onAnimationEvent(name, frame)` is called for each event of a frame the animation enters, `onAnimationEnd(clip)` when
+a clip that does not loop is over.
+
+**An effect.** `entities.effect(set, clip, x, y)` plays a clip once at a point of the world, the origin of its frames
+at that point, then removes itself: no script, nothing to clean. `self:effect(set, clip, dx, dy)` places it from the
+top left corner of the entity. The clip must end: one that loops is refused.
+
+**An entity of a script.** `self:spawn(script, dx, dy[, props])` creates an entity of another script, placed from the
+top left corner of this one; `entities.spawn(script, x, y[, props])` places it in the world. The ember:
+
+[[example:ember.lua]]
+
+- `props` is a flat table (numbers, strings, booleans, entities) the new entity reads as `self.props`. `layer`,
+  `depth`, `width` and `height` in it set those of the entity; without them it takes the layer and the depth of the
+  entity that creates it, and its room: it leaves with it.
+- `spawn` returns the table of the new entity at once: write the fields its `init` needs. The entity enters the world
+  at the end of the update (of the next one when it is created in an `init` or an `onRemoved`); until then its methods
+  (`x()`, `send`...) are refused.
+- While the room of the caller is removed or the world cleared, `spawn` returns `nil` and `effect` plays nothing: the
+  loot an enemy drops in its `onRemoved` stays when it dies, not when the player leaves the room.
+- It has no identifier of a map: nothing of it is saved (`self.saved` is refused).
+
+**What a script names is loaded with it.** The script of the ember, the set `torch` and its sheet are in no batch: a
+name written as it is in `spawn(...)`, in `effect(...)` or in `set = ...` of `components` is read in the text of the
+script and loaded along with it. A script may create itself, or the one that created it. A name that is computed
+(`self:spawn("mobs/" .. kind, 0, 0)`) is not read: list those scripts in a batch, or the call fails with a message
+that says so.
+
+**A wait.** `self:after(seconds, "method")` calls a method of the script once the time has passed, before the update
+of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
+a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
+lost when the entity leaves its world.
+
+## Scripts that call each other
+
+A callback of your game, like `onInteract` ([below](#give-your-game-to-the-scripts)), is a function of the table of
+the entity: another script calls it directly and gets its answer at once. The player uses the first thing in its
+reach that answers:
+
+[[example:player.lua]]
+
+A callback a script does not define is `nil`: test it before calling it. Call when the caller needs an answer (did
+the lever move?); send a signal when the sender must not know its receivers. A call runs now, inside the update of
+the caller; a signal waits for the end of the update and reaches whoever is linked or subscribed.
+
+## A room found again
+
+A room left and entered again is made again from its map ([Entities](entities.md#what-the-world-remembers)): what an
+entity wrote in `self.saved` comes back, and its `init` poses it. Pose the state, do not replay it: `show` instead of
+`play` for the animation, the body solid or not, and nothing else, no sound, no effect, no signal (sending one from
+`init` is an error anyway). The player finds the room as it left it, not the lever being pulled again. Here the lever
+and the door keep their state only when their object has `Saved`, a property of the game: without it they start
+again, and so does every entity in a room made new by [[api:EntityStates#resetMap|resetMap]].
+
+An entity that depends on another reads its state in `init` through its link (`self.props.Door:isOpen()`) instead of
+waiting for a signal that a room entered again never sends: the entities before it in the map have run their `init`.
+
+## Values shared by the entities of a script
+
+A file runs once, whatever the number of its entities: its locals (`local POWER = "power"`) are shared by all of them.
+Keep them for constants. The state of an entity goes in `self`, set in `init`, so that two levers stay apart.
+
+## Call the script from the game
+
+The game calls any function of a script with [[api:ScriptComponent#function|function(name)]], `self` given first:
+
+[[example:LuaLevers#call]]
+
+`function(name)` is `null` when the script does not define the function, so your game can ask any entity. An error in
+a function called this way is logged and leaves the script running.
+
+## Give your game to the scripts
+
+A game gives its scripts what the engine gives them, in the registry of its plugin: its components as sub-objects,
+methods on its classes of entities, and the callbacks it calls. Its classes:
+
+[[example:StoneScripts#classes]]
+
+What the scripts see of them:
+
+[[example:StoneScripts#plugin]]
+
+- `component(HealthComponent.class, "health")` makes `self.health` of every entity with a `HealthComponent` (or a
+  subclass); `nil` on the others. A second component of the same class on an entity is seen by a name of its own,
+  given with [[api:EntityComponent#setScriptName|setScriptName]] before it is added.
+- `entityMethod(Player.class, ...)` puts the method on the tables of the players only (and of the subclasses of
+  `Player`): one name is one method, whatever the class.
+- `callback("onInteract", ...)` declares a function the scripts may define. A function named `on` and an upper case
+  letter that is no callback is reported at its line: a typo, most likely.
+
+The script of a pedestal uses all three:
+
+[[example:pedestal.lua]]
+
+The game calls the callback with [[api:ScriptComponent#call|call(name)]], which gives `self` itself; another entity
+goes as its table, [[api:ScriptComponent#tableOf|tableOf(entity)]]:
+
+[[example:StoneScripts#call]]
+
+`call(name)` is `null` when the script does not define the callback: no call of Lua at all. A name that is not a
+declared callback is refused (use `function(name)`).
+
+A module of your game can also have functions written in Lua, those that take a table or a function of the script
+(`tweaks.declare` and `commands.declare` are made this way):
+[[api:ScriptingSection.Module#scriptFunction|scriptFunction(name, signature)]] declares one (its signature may take
+an `EScriptType.FUNCTION` and give a `TABLE`), and [[api:ScriptingSection.Module#glue|glue]] gives the Lua file that
+writes them, a [[api:ModuleGlue]]. The glue runs once in each state of the scripts, before any script: it receives
+`host`, the Java functions you give it, writes each function with `implement(name, fn)`, and what it returns goes to
+your listener.
+
+## Completion in the editor
+
+`lua api --luals` in the console writes the definitions of everything above, your game included, into
+`.luals/mightylib.lua` of the working folder of the game. With the extension Lua of Visual Studio Code, add the folder
+to the library of the workspace (`.luarc.json`: `{"workspace.library": [".luals"]}`): `self.sprite:` then completes
+the functions of the sprite, with their arguments and their description. Annotate a script with
+`---@type mightylib.EntityScript` and the type of `self` with `---@param self mightylib.Entity`.
+
+## When a script fails
+
+A script that is absent, does not compile or names a function after a method of the entities leaves its entity in the
+world with the script disabled. The same happens to a callback that fails: the error is logged once, with the file and
+the line of the script, the entity and its identifier, and the game goes on without calling that script again.
+
+[[example:LuaLevers#failure]]
+
+[[api:ScriptComponent#isDisabled|isDisabled()]] and [[api:ScriptComponent#failure|failure()]] give the state and the
+message, also shown by the commands.
+
+## Change a script while the game runs
+
+Edit a script and save it: the game runs the new version without a restart, and its entities stay where they are.
+You tune a jump or fix a door in the state where you found the problem, instead of playing up to it again.
+
+[[example:sprinkler.lua]]
+
+In debug mode the engine watches the files of the resources: a script whose file changes runs again. The option
+`mightylib.resources.watch` (`off`, `poll` or `service`) and the command `watch` choose how; a released game watches
+nothing. The command `lua reload` does it by hand:
+
+| Command | What runs again |
+|---|---|
+| `lua reload` | the scripts whose file changed since it was read |
+| `lua reload garden/sprinkler` | this script, even unchanged |
+| `lua reload --all` | every script loaded |
+| `--restart` | with one of the above: `init` runs again for every entity, in place of `onReload` |
+
+Each entity of the script keeps its table, so its fields (`self.dir`, `self.start`) stay, and `init` does not run
+again. Before its next `update`, on the main thread, the entity takes the new version (its other callbacks, and
+the calls of the game, already run the new code):
+
+- a disabled entity runs again, and one whose `init` failed runs `init` again;
+- the `components` it declares are made again only when the declaration changed (a body keeps its velocity; a
+  hurtbox kept keeps its invincibility, one made again starts without);
+- then `onReload(self)` is called, if the script defines it. An error there disables the entity, as in any callback.
+
+The new file replaces the old one: a function removed from it is gone, nothing is merged. A wait
+(`self:after(seconds, "method")`) keeps its name and calls the new code. A version refused (it does not compile, or
+it names a field after a method of the entities) leaves the previous one running, with a warning at its line: fix the
+file and save it again.
+
+## Tweaks of a script
+
+A script declares its own [tweaks](tweak-values.md), the values you change while the game runs, at the top of its
+file, once:
+
+```lua
+local T = tweaks.declare {
+    speed = 9,                                  -- a number
+    lives = { 3, int = true, min = 1, max = 5, description = "Lives at the start" },
+    jump = { 2.5, min = 0, max = 10, step = 0.5 },
+    fly = false,                                -- a boolean
+    title = "hi",                               -- a string
+    mode = { "once", choices = { "once", "toggle" } },
+}
+```
+
+A value is its default, or a table with the default first then its options: `int`, `min`, `max`, `step`,
+`description`, and `choices` for a string. `T` is read-only and the engine keeps it up to date: `T.speed` is a plain
+read of a table, no call to Java, so read it where you use it, each update. Writing into `T` is an error.
+
+The group of tweaks is named after the file: `scripts/garden/sprinkler.lua` gives `script.garden.sprinkler`, shown
+by `tweak list`, the tweak window and the web page, and its place is the line of `tweaks.declare`. So
+`tweak set script.garden.sprinkler.speed 4` changes the speed of every sprinkler at once. `tweaks.watch(name,
+function)` adds a monitor the debug tools show, `tweaks.button(name, function)` an action they run on the main thread.
+
+A value you changed by hand (command, window, page, `tweaks.txt`) survives a new version of the script, while its
+name and its type stay; the default follows the file. A name removed disappears, a type changed starts from its new
+default. The group closes when the script is unloaded, or when a new version declares nothing. A released game
+reads the defaults. A mistake (a second `declare`, a `declare` inside a function, an unknown option, a wrong type or
+bound) is an error at its line of the script.
+
+## Commands of a script
+
+A script declares [console commands](../getting-started/debug-console.md) at the top of its file, with the help, the
+completion and the errors of the commands written in Java. Here the command `garden:plant` asks the gardener for
+sprinklers:
+
+[[example:gardener.lua]]
+
+| Field | What it gives |
+|---|---|
+| `name` | the name of the command; its namespace is the first folder of the script (`scripts/garden/gardener.lua` gives `garden:plant`; `scripts:` for a script at the root, or a folder that is no namespace) |
+| `level` | `"user"`, `"cheat"` or `"dev"` (the default) |
+| `description` | the line of the help |
+| `args` | the arguments in order: `{ name, type, optional = true, description = ..., choices = {...} }`; types `int`, `number`, `bool`, `word`, `text` (the rest of the line), `choice` |
+| `sub` | the sub-commands by name, each with its `description`, `args` and `run` |
+| `run` | `function(args, out)`: `args` by name (`nil` when an optional one is absent), `out.message` the answer, `out.data` its data; a string returned is the message |
+
+The script owns its commands: they are removed and declared again at each version of the file, and removed when the
+script is unloaded. A command whose identifier another owner has is refused, with an error at the line of the
+script. An error in `run` fails the command with the file and the line, and leaves the script running.
+
+A command runs outside of any entity, so it has no `self`: it changes the state of the file (a counter, here
+`asked`), and an entity reads it in its `update`, as the gardener plants with `self:spawn`.
+
+## Look at it while it runs
+
+| Command | Effect |
+|---|---|
+| `entities list --map room` | each entity with its script, disabled ones with their reason |
+| `entities info <entity>` | the same for one entity, with its links and its state |
+| `lua info` | the scripted entities and the disabled ones, by script |
+| `lua eval <code>` | runs a piece of Lua in the state of the scripts |
+| `lua api` | what the scripts can call, your game included (`--luals`: the definitions for an editor) |
+| `lua reload [script] [--all] [--restart]` | runs scripts again ([above](#change-a-script-while-the-game-runs)) |
+
+## See also
+
+- [Entities](entities.md): the world, the signals, what a room remembers.
+- [Tweak values in game](tweak-values.md): the window, the web page, `tweaks.txt`.
+- [Animations](animations.md): the sets, their clips, events, points and boxes.
+- [Tiled maps](tiled-maps.md): the classes of the project that give the scripts to the objects.
+- [The time of the game](game-time.md): the module `time`, a pause that stops the scripts and their waits.
+- [Test your game](../getting-started/test-your-game.md#test-without-a-window): scripts and their animations driven by
+  simulated actions, without window.
+- [Demo scenes](../reference/demo-scenes.md): `LuaPlatformer2D`, a whole room in this form, the player included.

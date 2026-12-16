@@ -1,0 +1,250 @@
+package io.github.mightycode.mightylib.entities;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.scripting.IScriptCall;
+import io.github.mightycode.mightylib.scripting.IScriptRef;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.nio.charset.StandardCharsets;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The sub-object body of the engine (ArcadeBodyComponent) in a script: velocity, impulse, on the ground, solid or not
+@ExtendWith(BareEngineExtension.class)
+class ScriptBodyTest {
+    private static final float TICK = 1 / 60f;
+    private static final String HELPERS = String.join("\n",
+            "return {",
+            "  push = function(e) e.body:setVelocity(30, 0) e.body:impulse(10, -5) local vx, vy = e.body:velocity() "
+                    + "return vx, vy end,",
+            "  grounded = function(e) return e.body:isOnGround() end,",
+            "  solid = function(e, solid) e.body:setSolid(solid) end,",
+            "}");
+
+    private ScriptedWorldFixture fixture;
+    private EntityScripts scripts;
+    private IScriptRef helpers;
+    private EntityWorld world;
+    private final ArcadeWorld2D physics = new ArcadeWorld2D();
+    private int enemy;
+
+    @BeforeEach
+    void setUp() throws InterruptedException {
+        fixture = new ScriptedWorldFixture("declared", registry -> registry.physics().category("enemy"));
+        scripts = fixture.scripts;
+        world = fixture.world;
+        physics.setCollisionCategories(fixture.registrations.collisionCategories());
+        world.setPhysics(physics);
+        enemy = physics.collisionCategories().bit("enemy");
+        helpers = fixture.service.load("scripts/helpers.lua", HELPERS.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @AfterEach
+    void tearDown() {
+        fixture.close();
+    }
+
+    private String errors() {
+        return fixture.errors();
+    }
+
+    private Entity declared(String script, float x, float y, float width, float height) {
+        return fixture.scripted("body/" + script, x, y, width, height, MapProperties.EMPTY);
+    }
+
+    private static ArcadeBody bodyOf(Entity entity) {
+        ArcadeBodyComponent component = entity.component(ArcadeBodyComponent.class);
+        assertNotNull(component, "a body");
+        return component.body();
+    }
+
+    private IScriptCall call(String helper, Entity entity) {
+        IScriptRef table = scripts.table(entity);
+        IScriptCall call = helpers.function(helper).call().arg(table);
+        table.release();
+        return call;
+    }
+
+    private Entity body(EArcadeRole role, float x, float y, float width, float height) {
+        Entity entity = new Entity("body").setBox(x, y, width, height);
+        entity.add(new ArcadeBodyComponent(physics, role));
+        world.add(entity);
+        return entity;
+    }
+
+    @Test
+    void theVelocityAndTheGround() {
+        physics.setGravity(0, 600);
+        body(EArcadeRole.KINEMATIC, 0, 40, 200, 16);
+        Entity crate = body(EArcadeRole.ACTOR, 10, 0, 8, 8);
+
+        IScriptCall push = call("push", crate);
+        assertTrue(push.invoke(2), errors());
+        assertEquals(40, push.number(0));
+        assertEquals(-5, push.number(1));
+
+        IScriptCall grounded = call("grounded", crate);
+        assertTrue(grounded.invoke(1));
+        assertFalse(grounded.bool(0));
+        for (int tick = 0; tick < 60; ++tick) {
+            physics.step(TICK);
+            world.update(TICK);
+        }
+        grounded = call("grounded", crate);
+        assertTrue(grounded.invoke(1), errors());
+        assertTrue(grounded.bool(0), "on the floor after a second");
+    }
+
+    @Test
+    void notSolidTheBodyLeavesThePhysicsAndComesBackAtTheEntity() {
+        Entity door = body(EArcadeRole.KINEMATIC, 20, 0, 8, 32);
+        ArcadeBody body = door.component(ArcadeBodyComponent.class).body();
+        assertTrue(call("solid", door).arg(false).invoke(), errors());
+        assertFalse(body.isInWorld());
+        assertFalse(door.component(ArcadeBodyComponent.class).isSolid());
+
+        // The entity no longer follows its body: it moves alone, the body comes back where it is
+        door.setPosition(50, 10);
+        physics.step(TICK);
+        world.update(TICK);
+        assertEquals(50, door.x());
+        assertTrue(call("solid", door).arg(true).invoke(), errors());
+        assertTrue(body.isInWorld());
+        assertEquals(50, body.x());
+        assertEquals(10, body.y());
+
+        // Kept while the entity leaves its world and comes back
+        door.component(ArcadeBodyComponent.class).setSolid(false);
+        world.remove(door);
+        world.add(door);
+        assertFalse(body.isInWorld());
+    }
+
+    // Declared by the script (components.body)
+
+    @Test
+    void aBodyDeclaredAtTheBoxOfTheObject() {
+        Entity entity = declared("enemy", 10, 20, 8, 12);
+        ArcadeBody body = bodyOf(entity);
+        assertTrue(body.isInWorld(), errors());
+        assertSame(physics, body.world());
+        assertEquals(EArcadeRole.ACTOR, body.role());
+        assertEquals(10, body.x());
+        assertEquals(20, body.y());
+        assertEquals(8, body.width());
+        assertEquals(12, body.height());
+        assertEquals(enemy, body.categories(), "by name");
+        assertEquals(CollisionCategories.SOLID_BIT, body.mask());
+        assertEquals(0, body.gravityScale());
+        assertSame(entity, body.userData());
+        assertFalse(entity.component(ScriptComponent.class).isDisabled());
+    }
+
+    @Test
+    void aBoxOfItsOwnAndAKinematicRole() {
+        Entity entity = declared("boxed", 10, 20, 16, 16);
+        ArcadeBody body = bodyOf(entity);
+        assertEquals(EArcadeRole.KINEMATIC, body.role());
+        assertEquals(12, body.x());
+        assertEquals(24, body.y());
+        assertEquals(6, body.width());
+        assertEquals(8, body.height());
+        assertEquals(CollisionCategories.SOLID_BIT, body.categories());
+
+        // A kinematic solid moves at the next step, never blocked; the entity keeps its size
+        IScriptCall shift = fixture.call(entity, "shift").arg(5.0);
+        assertTrue(shift.invoke(3), errors());
+        assertEquals(10, shift.number(0));
+        assertFalse(shift.bool(2));
+        physics.step(TICK);
+        world.update(TICK);
+        assertEquals(15, entity.x(), 1e-4);
+        assertEquals(20, entity.y(), 1e-4);
+        assertEquals(16, entity.width());
+        assertEquals(16, entity.height());
+    }
+
+    @Test
+    void aCrateDeclared() {
+        ArcadeBody body = bodyOf(declared("crate", 0, 0, 8, 8));
+        assertTrue(body.isPushable());
+        assertFalse(body.isOneWay());
+        assertTrue(body.passesOneWayCells());
+        assertTrue(body.inCategories(CollisionCategories.SOLID_BIT | CollisionCategories.ACTOR_BIT));
+        assertEquals(1, body.gravityScale(), "the default of an actor");
+    }
+
+    @Test
+    void moveReturnsWhereAndWhetherBlockedAndTheMaskChangesInPlay() {
+        physics.createKinematic(40, 0, 16, 40);
+        Entity entity = declared("enemy", 10, 20, 8, 12);
+        IScriptCall walk = fixture.call(entity, "walk").arg(30.0);
+        assertTrue(walk.invoke(3), errors());
+        assertEquals(32, walk.number(0), "stopped by the wall");
+        assertEquals(20, walk.number(1));
+        assertTrue(walk.bool(2));
+        assertEquals(32, entity.x(), "the entity follows at once");
+
+        IScriptCall test = fixture.call(entity, "test").arg("enemy");
+        assertTrue(test.invoke(2), errors());
+        assertTrue(test.bool(0));
+        assertFalse(test.bool(1));
+
+        assertTrue(fixture.call(entity, "see").arg("solid").arg(false).invoke(), errors());
+        walk = fixture.call(entity, "walk").arg(30.0);
+        assertTrue(walk.invoke(3), errors());
+        assertEquals(62, walk.number(0), "its mask no longer sees the wall");
+        assertFalse(walk.bool(2));
+
+        assertTrue(fixture.call(entity, "be").arg("solid").arg(true).invoke(), errors());
+        assertEquals(enemy | CollisionCategories.SOLID_BIT, bodyOf(entity).categories());
+        assertTrue(fixture.call(entity, "be").arg("enemy").arg(false).invoke(), errors());
+        assertEquals(CollisionCategories.SOLID_BIT, bodyOf(entity).categories());
+    }
+
+    @Test
+    void anUnknownCategoryInPlayAtItsLine() {
+        Entity entity = declared("mask", 0, 0, 8, 8);
+        assertFalse(fixture.call(entity, "see").arg("enmy").invoke());
+        assertTrue(fixture.service.lastError().startsWith("scripts/body/mask.lua:5: body:setMask: unknown collision "
+                + "category 'enmy' (categories: solid, actor, enemy)"), fixture.service.lastError());
+    }
+
+    @Test
+    void declarationsRefusedAtTheLineOfComponents() {
+        fixture.assertDisabled(declared("unknowncategory", 0, 0, 8, 8), "scripts/body/unknowncategory.lua:2: "
+                + "components.body: categories: unknown collision category 'enmy' (categories: solid, actor, enemy)");
+        fixture.assertDisabled(declared("badrole", 0, 0, 8, 8), "scripts/body/badrole.lua:2: components.body: role: "
+                + "actor or kinematic, not 'ghost'");
+        fixture.assertDisabled(declared("badbox", 0, 0, 8, 8), "scripts/body/badbox.lua:2: components.body: box: 4 "
+                + "numbers {x, y, width, height}, got 3");
+        assertEquals(0, physics.bodies().size(), "nothing left in the physics");
+
+        world.setPhysics(null);
+        Entity alone = declared("enemy", 0, 0, 8, 8);
+        fixture.assertDisabled(alone, "scripts/body/enemy.lua:4: components.body: no physics world");
+        assertNull(alone.component(ArcadeBodyComponent.class));
+    }
+
+    @Test
+    void noAllocationPerMoveNorCollidesWith() {
+        physics.createKinematic(40, 0, 16, 40);
+        Entity entity = declared("enemy", 10, 20, 8, 12);
+        IScriptCall warm = fixture.call(entity, "patrol").arg(10L);
+        assertTrue(warm.invoke(1), errors());
+        assertTrue(warm.bool(0));
+        Allocations.assertNoAllocationPerOperation(count -> {
+            if (!fixture.call(entity, "patrol").arg((long) count).invoke(1))
+                throw new AssertionError(errors());
+        }, 2_000);
+    }
+}

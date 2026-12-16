@@ -1,0 +1,24 @@
+{ "object":
+    {
+     "gid":2,
+     "height":16,
+     "id":0,
+     "name":"Spawner",
+     "properties":[
+            {
+             "name":"Id",
+             "type":"int",
+             "value":0
+            }],
+     "rotation":0,
+     "type":"Spawner",
+     "visible":true,
+     "width":16
+    },
+ "tileset":
+    {
+     "firstgid":1,
+     "source":"..\/tilesets\/icons.tsj"
+    },
+ "type":"template"
+}

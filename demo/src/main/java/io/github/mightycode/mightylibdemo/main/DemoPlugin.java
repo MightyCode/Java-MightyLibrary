@@ -1,0 +1,259 @@
+package io.github.mightycode.mightylibdemo.main;
+
+import static org.lwjgl.glfw.GLFW.*;
+
+import io.github.mightycode.mightylib.algorithms.wavefunctioncollapse.WaveCollapseRulesLoader;
+import io.github.mightycode.mightylib.inputs.Gamepad;
+import io.github.mightycode.mightylib.inputs.inputType.AxisBinding;
+import io.github.mightycode.mightylib.inputs.inputType.AxisButtons;
+import io.github.mightycode.mightylib.inputs.inputType.AxisGamepad;
+import io.github.mightycode.mightylib.inputs.inputType.AxisMouse;
+import io.github.mightycode.mightylib.inputs.inputType.AxisSum;
+import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.IAction;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadAxis;
+import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
+import io.github.mightycode.mightylib.inputs.inputType.InputOr;
+import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.resources.cubemap.CubeMapLoader;
+import io.github.mightycode.mightylib.resources.map.TileMapLoader;
+import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
+import io.github.mightycode.mightylib.resources.map.TileSetLoader;
+import io.github.mightycode.mightylib.resources.models.ModelLoader;
+import io.github.mightycode.mightylib.resources.sound.SoundLoader;
+import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
+import io.github.mightycode.mightylib.resources.texture.TextureDataAtlasLoader;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
+import io.github.mightycode.mightylibdemo.resources.LayeredTextureLoader;
+import io.github.mightycode.mightylibdemo.scenes.DemoScenes;
+import io.github.mightycode.mightylibdemo.scenes.Menu2D;
+import io.github.mightycode.mightylibdemo.scenes.platformer.PlatformerScripting;
+import org.json.JSONObject;
+
+/**
+ * What the demo adds to the engine, like a real game: the loaders it uses, its commands, its actions and axes with
+ * their default bindings (in every window of the game, not in the detached console), its scenes (DemoScenes), a service
+ * (TickCounterService, shown by Services2D), a function of Java for the scripts (demo.bounce, LuaScripts2D), and hooks on the life of the engine, counted and shown by the command
+ * demo:lifecycle.
+ */
+public class DemoPlugin implements IPlugin {
+    public static final String NAMESPACE = "demo";
+    /** The category of collision the enemies of the scripts of the demo declare (LuaPlatformer2D). */
+    public static final String ENEMY = "enemy";
+    /** The category of collision of what the sword of LuaPlatformer2D strikes and its enemy does not (levers, dummy). */
+    public static final String PROP = "prop";
+    // Category of the messages of the demo in the Logger channel
+    public static final String CATEGORY = NAMESPACE;
+
+    // Events seen by the hooks (main thread)
+    private int started;
+    private int sceneChanges;
+    private String lastScene;
+    private String previousScene;
+    private int windowsOpened;
+    private int windowsClosed;
+
+    @Override
+    public String namespace() {
+        return NAMESPACE;
+    }
+
+    @Override
+    public void register(EngineRegistry registry) {
+        // The optional loaders of the library the demo uses: all of them (LibraryLoaders.all() does the same),
+        // then those of the demo
+        registry.resources()
+                .add(new TileSetLoader())
+                .add(new TileMapLoader())
+                .add(new SoundLoader())
+                .add(new ModelLoader())
+                .add(new TextureDataAtlasLoader())
+                .add(new WaveCollapseRulesLoader())
+                .add(new CubeMapLoader())
+                .add(new SVGDataLoader())
+                .add(new LayeredTextureLoader())
+                // The files of the demo in its jar (demo/src/main/resources/assets/demo), above the folder of the
+                // game, as a mod would be: Resources2D, zone sources
+                .classpath();
+        // The files of Tiled (maps, tile sets, templates), completed by the classes of the project of the demo
+        Tiled.register(registry, "tiled/demo.tiled-project");
+
+        // Commands of the game: kept for the whole run, whatever the scene
+        registry.commands().register(new BaseCommand(registry.id("menu"), ECommandLevel.USER, "Go back to the menu") {
+            @Override
+            protected void syntax(CommandNode root) {
+                root.executes(context -> {
+                    Views.engine().sceneManager().requestSceneChange(new Menu2D(), new String[]{});
+                    return CommandResult.ok("Back to the menu");
+                });
+            }
+        });
+
+        registerInputs(registry);
+        DemoScenes.Register(registry);
+        // Requires the sound, after the console when the game has one (it is then created without it otherwise)
+        registry.services().register(TickCounterService.KEY, TickCounterService::new)
+                .requires(EngineServices.SOUND)
+                .after(EngineServices.CONSOLE);
+        registry.services().register(ColorSpaceToggleService.KEY, ColorSpaceToggleService::new);
+
+        // A function of Java for the scripts (LuaScripts2D): demo.bounce(index), counted by a service of the demo
+        registry.services().register(BounceCounterService.KEY, engine -> new BounceCounterService());
+        registry.scripting().module(NAMESPACE).function("bounce",
+                ScriptSignature.of("Tells the demo that a square of LuaScripts2D starts a new turn")
+                        .argument("index", EScriptType.INTEGER),
+                call -> Engine.current().service(BounceCounterService.KEY).count(call.integer(0)));
+        // What the scripts of LuaPlatformer2D see of the demo: the callback onInteract, the component counter
+        PlatformerScripting.Register(registry);
+        // The enemies of the scripts of LuaPlatformer2D, and what its sword strikes that the enemy does not
+        registry.physics().category(ENEMY);
+        registry.physics().category(PROP);
+        registerLifecycle(registry);
+    }
+
+    private void registerLifecycle(EngineRegistry registry) {
+        registry.lifecycle()
+                .onStarted(() -> ++started)
+                .onSceneChanged((context, previous, next) -> {
+                    ++sceneChanges;
+                    previousScene = previous == null ? null : previous.getClass().getSimpleName();
+                    lastScene = context.getName() + ": " + next.getClass().getSimpleName();
+                })
+                .onWindowOpened(window -> ++windowsOpened)
+                .onWindowClosed(window -> ++windowsClosed)
+                .onShutdown(() -> Logger.Info(CATEGORY, "Demo: shutdown after " + sceneChanges + " scene change(s)"));
+
+        registry.commands().register(new BaseCommand(registry.id("lifecycle"), ECommandLevel.DEV,
+                "The events of the life of the engine seen by the hooks of the demo") {
+            @Override
+            protected void syntax(CommandNode root) {
+                root.executes(context -> {
+                    JSONObject data = new JSONObject()
+                            .put("started", started)
+                            .put("sceneChanges", sceneChanges)
+                            .put("lastScene", lastScene == null ? JSONObject.NULL : lastScene)
+                            .put("previousScene", previousScene == null ? JSONObject.NULL : previousScene)
+                            .put("windowsOpened", windowsOpened)
+                            .put("windowsClosed", windowsClosed);
+                    return CommandResult.ok("Started " + started + ", " + sceneChanges + " scene change(s), "
+                            + windowsOpened + " window(s) opened, " + windowsClosed + " closed", data);
+                });
+            }
+        });
+    }
+
+    private static void registerInputs(EngineRegistry registry) {
+        registry.inputs()
+                .action(ActionId.ESCAPE, new InputOr(
+                        new InputSimple(GLFW_KEY_ESCAPE, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_BACK)))
+
+                // 3D moves : left stick, triggers to go up and down, left stick click to go faster
+                .action(ActionId.MOVE_LEFT, new InputOr(
+                        new InputSimple(GLFW_KEY_A, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
+                .action(ActionId.MOVE_RIGHT, new InputOr(
+                        new InputSimple(GLFW_KEY_D, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.MOVE_FORWARD, new InputOr(
+                        new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                .action(ActionId.MOVE_BACKWARD, new InputOr(
+                        new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.MOVE_UP, new InputOr(
+                        new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_RIGHT_TRIGGER, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.MOVE_DOWN, new InputOr(
+                        new InputSimple(GLFW_KEY_LEFT_CONTROL, EInputType.Keyboard),
+                        new InputGamepadAxis(Gamepad.AXIS_LEFT_TRIGGER, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.SHIFT, new InputOr(
+                        new InputSimple(GLFW_KEY_LEFT_SHIFT, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_LEFT_STICK)))
+
+                .action(ActionId.MOVE_LEFT_2D, new InputOr(
+                        keys(GLFW_KEY_A, GLFW_KEY_LEFT),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_LEFT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.NEGATIVE)))
+                .action(ActionId.MOVE_RIGHT_2D, new InputOr(
+                        keys(GLFW_KEY_D, GLFW_KEY_RIGHT),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_RIGHT, Gamepad.AXIS_LEFT_X, InputGamepadAxis.POSITIVE)))
+                .action(ActionId.MOVE_UP_2D, new InputOr(
+                        keys(GLFW_KEY_W, GLFW_KEY_UP),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                .action(ActionId.MOVE_DOWN_2D, new InputOr(
+                        keys(GLFW_KEY_S, GLFW_KEY_DOWN),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+
+                .action(ActionId.JUMP, new InputOr(new InputSimple(GLFW_KEY_SPACE, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
+                .action(ActionId.INTERACT, new InputOr(keys(GLFW_KEY_E, GLFW_KEY_K),
+                        new InputGamepadButton(Gamepad.BUTTON_NORTH)))
+                .action(ActionId.STRIKE, new InputOr(new InputSimple(GLFW_KEY_X, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_WEST)))
+
+                .action(ActionId.TAB, new InputSimple(GLFW_KEY_TAB, EInputType.Keyboard))
+                .action(ActionId.HELP, new InputSimple(GLFW_KEY_F1, EInputType.Keyboard))
+                .action(ActionId.ZONE_NEXT, new InputSimple(GLFW_KEY_PAGE_DOWN, EInputType.Keyboard))
+                .action(ActionId.ZONE_PREVIOUS, new InputSimple(GLFW_KEY_PAGE_UP, EInputType.Keyboard))
+                .action(ActionId.TOGGLE_COLOR_SPACE, new InputSimple(GLFW_KEY_F7, EInputType.Keyboard))
+                .action(ActionId.SPLIT_VIEW, new InputSimple(GLFW_KEY_V, EInputType.Keyboard))
+                .action(ActionId.ENTER, new InputOr(
+                        new InputSimple(GLFW_KEY_ENTER, EInputType.Keyboard),
+                        new InputGamepadButton(Gamepad.BUTTON_SOUTH)))
+
+                .action(ActionId.SELECT_UP, new InputOr(
+                        new InputSimple(GLFW_KEY_W, EInputType.Keyboard),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_UP, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.NEGATIVE)))
+                .action(ActionId.SELECT_DOWN, new InputOr(
+                        new InputSimple(GLFW_KEY_S, EInputType.Keyboard),
+                        gamepadDirection(Gamepad.BUTTON_DPAD_DOWN, Gamepad.AXIS_LEFT_Y, InputGamepadAxis.POSITIVE)))
+
+                .action(ActionId.LEFT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_1, EInputType.Mouse))
+                .action(ActionId.RIGHT_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_2, EInputType.Mouse))
+                .action(ActionId.MIDDLE_CLICK, new InputSimple(GLFW_MOUSE_BUTTON_3, EInputType.Mouse))
+
+                // 3D moves from the actions above (keys or left stick and triggers, progressive) : no double counting
+                .axis(AxisId.MOVE_RIGHT_3D, new AxisButtons(ActionId.MOVE_LEFT, ActionId.MOVE_RIGHT))
+                .axis(AxisId.MOVE_FORWARD_3D, new AxisButtons(ActionId.MOVE_BACKWARD, ActionId.MOVE_FORWARD))
+                .axis(AxisId.MOVE_UP_3D, new AxisButtons(ActionId.MOVE_DOWN, ActionId.MOVE_UP))
+
+                // Degrees for this tick : the mouse in pixels and the right stick (pixels per second when fully pushed)
+                // added, then multiplied by the same sensitivity. Up is positive : the y of both are inverted.
+                .axis(AxisId.LOOK_RIGHT, new AxisSum(
+                        new AxisMouse(AxisMouse.X),
+                        lookStick(Gamepad.AXIS_RIGHT_X)).scale(LOOK_SENSITIVITY))
+                .axis(AxisId.LOOK_UP, new AxisSum(
+                        new AxisMouse(AxisMouse.Y),
+                        lookStick(Gamepad.AXIS_RIGHT_Y)).scale(-LOOK_SENSITIVITY));
+    }
+
+    // Degrees per mouse pixel, not adjustable yet
+    private static final float LOOK_SENSITIVITY = 0.05f;
+    // A stick fully pushed turns like a mouse moving this number of pixels per second (150 degrees per second)
+    private static final float LOOK_STICK_PIXELS_PER_SECOND = 3000;
+
+    // Curve 2 : precise near the center, full speed fully pushed
+    private static AxisBinding lookStick(int axis) {
+        return new AxisGamepad(axis).curve(2).scale(LOOK_STICK_PIXELS_PER_SECOND).perSecond();
+    }
+
+    private static IAction keys(int first, int second) {
+        return new InputOr(new InputSimple(first, EInputType.Keyboard), new InputSimple(second, EInputType.Keyboard));
+    }
+
+    // A direction of any gamepad : its d-pad button or its left stick pushed beyond the half
+    private static IAction gamepadDirection(int dpadButton, int stickAxis, int direction) {
+        return new InputOr(new InputGamepadButton(dpadButton), new InputGamepadAxis(stickAxis, direction));
+    }
+}

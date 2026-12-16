@@ -6,8 +6,160 @@
     <Match>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2,MS_EXPOSE_REP"/>
     </Match>
+    <!-- The streams of the Logger channel are kept on purpose: the console hands the real System.out and System.err
+         while it copies them (LogCapture), the channel must print to those very streams. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.utils.internal.LoggerStreams"/>
+        <Bug pattern="EI_EXPOSE_STATIC_REP2"/>
+    </Match>
     <!-- The engine's static utilities use PascalCase (GenDeleteResources.GenBuffers, Logger.LogException). -->
     <Match>
         <Bug pattern="NM_METHOD_NAMING_CONVENTION,NM_FIELD_NAMING_CONVENTION"/>
+    </Match>
+    <!-- Volatile counters with a single writer thread, read by other threads: the increment needs no atomic
+         operation (comment at each increment). -->
+    <Match>
+        <Or>
+            <And><Class name="io.github.mightycode.mightylib.resources.DataType"/><Field name="version"/></And>
+            <And><Class name="io.github.mightycode.mightylib.resources.ResourceWatcher"/><Field name="reloadCount"/></And>
+        </Or>
+        <Bug pattern="VO_VOLATILE_INCREMENT,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
+    </Match>
+    <!-- The fields of the Discord client outside its lock belong to the thread of the client only (step and run, the
+         comment of each group of fields); the values shared with the other threads are under the lock, volatile or
+         atomic. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.integrations.discord.internal.DiscordClient"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
+    </Match>
+    <!-- A TestEngine is driven by the thread that started it only (its Javadoc): its fields are not shared. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.test.TestEngine"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- Flags of an engine written and read on its own thread only: its setup, its loop and its shutdown run on the
+         thread that runs it (EngineLoop, or the test thread of a TestEngine). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.main.Engine"/>
+        <Or>
+            <Field name="glfwStarted"/>
+            <Field name="running"/>
+            <Field name="capturesStandardStreams"/>
+            <Field name="stopRequested"/>
+        </Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- Written and restored on the GLFW thread only (readEvents); GLFW moves to another thread only through the
+         synchronized release then acquire, which publish the flag (false again by then). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.main.GlfwProcess"/>
+        <Field name="readingEvents"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- The access is volatile: get reads it without the lock, set is synchronized only to refuse a second one. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.utils.internal.AccessSlot"/>
+        <Bug pattern="UG_SYNC_SET_UNSYNC_GET"/>
+    </Match>
+    <!-- The second engine of the zone of the demo is static to outlive the visits of its scene, read and written on the
+         GLFW thread only, where every engine with windows runs (comment of the field). -->
+    <Match>
+        <Class name="io.github.mightycode.mightylibdemo.scenes.windows.EnginesZone"/>
+        <Field name="second"/>
+        <Bug pattern="LI_LAZY_INIT_STATIC"/>
+    </Match>
+    <!-- earcut tests on purpose whether the crossing falls exactly on the hole point, as the original: a shortcut, a
+         near miss goes on with the general search and gives a valid bridge too. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.path.Earcut"/>
+        <Method name="findHoleBridge"/>
+        <Bug pattern="FE_FLOATING_POINT_EQUALITY"/>
+    </Match>
+    <!-- Exact comparisons that only tell whether a value changed since it was last applied (the same computation gives
+         the same float): a change, however small, is applied again. -->
+    <Match>
+        <Or>
+            <And><Class name="io.github.mightycode.mightylib.entities.AnimationComponent"/><Method name="placeRenderer"/></And>
+            <And><Class name="io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer"/><Method name="followDocumentSize"/></And>
+        </Or>
+        <Bug pattern="FE_FLOATING_POINT_EQUALITY"/>
+    </Match>
+    <!-- The token of the debug server: one SecureRandom draws it once per server, nothing to reuse. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer"/>
+        <Bug pattern="DMI_RANDOM_USED_ONLY_ONCE"/>
+    </Match>
+    <!-- The fields of a Java Flight Recorder event are read by JFR (reflection) when it is committed. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchSendEvent"/>
+        <Bug pattern="URF_UNREAD_FIELD"/>
+    </Match>
+    <!-- Public fields of pure data structures (decisions.md, guarded by PublicFieldsTest). -->
+    <Match>
+        <Bug pattern="PA_PUBLIC_PRIMITIVE_ATTRIBUTE"/>
+    </Match>
+    <!-- No finalizer, no security manager: a constructor that refuses its arguments can't be attacked through
+         a subclass finalizer (finalization is deprecated since Java 18). -->
+    <Match>
+        <Bug pattern="CT_CONSTRUCTOR_THROW"/>
+    </Match>
+    <!-- The current GL context of the main thread is static on purpose: GL has one current context per thread and
+         every context runs on the main thread. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.internal.GLContext"/>
+        <Field name="current"/>
+        <Bug pattern="ST_WRITE_TO_STATIC_FROM_INSTANCE_METHOD"/>
+    </Match>
+    <!-- State changed and read on the main thread only (GL elements, resources, commands: CLAUDE.md); the
+         detector takes them for shared because these classes also have synchronized or worker code. -->
+    <Match>
+        <Or>
+            <Class name="io.github.mightycode.mightylib.graphics.GLElement"/>
+            <Class name="io.github.mightycode.mightylib.scenes.camera.Camera"/>
+            <And><Class name="io.github.mightycode.mightylib.console.Console"/><Field name="cursorShownBefore"/></And>
+            <And><Class name="io.github.mightycode.mightylib.resources.DataType"/><Field name="manuallyCreated"/></And>
+            <And><Class name="io.github.mightycode.mightylib.utils.enginecommand.Commands"/><Or><Field name="tick"/><Field name="pluginCommandsFrozen"/></Or></And>
+        </Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
+    </Match>
+    <!-- Written by the loader (worker) with the rest of what it read, before the resource is handed to the main
+         thread, which orders the write; then changed and read on the main thread only. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.resources.config.ConfigData"/>
+        <Field name="invalidPlayerLayer"/>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- A test engine is driven from the thread that started it only (its Javadoc); the detector takes these flags
+         for shared because the class also has atomic fields read by other threads. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.test.TestEngine"/>
+        <Or><Field name="strictResources"/><Field name="owner"/><Field name="closed"/></Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE"/>
+    </Match>
+    <!-- FLAC samples have at most 24 bits (FlacStream refuses deeper files): side 25 bits, mid 26 bits, their sum
+         can't overflow an int. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.resources.sound.decoder.FlacStream"/>
+        <Bug pattern="IM_AVERAGE_COMPUTATION_COULD_OVERFLOW"/>
+    </Match>
+    <!-- A future kept in a local named "ignored" says its result is not needed: Error Prone
+         (FutureReturnValueIgnored) wants the value used, the variable is that use. -->
+    <Match>
+        <Bug pattern="DLS_DEAD_LOCAL_STORE"/>
+        <Local name="ignored"/>
+    </Match>
+    <!-- The SVG cache of an engine is used on its main thread only (comment of the class): the builds on the workers
+         read the volatile closed alone and hand their result to the main thread, which counts it. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache"/>
+        <Not><Field name="closed"/></Not>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE,AT_NONATOMIC_64BIT_PRIMITIVE"/>
+    </Match>
+    <!-- A Lua state belongs to the thread that created it (owner, checkThread): its stack floor and its count of
+         references are of that thread; only budgetStale, set by a tweak from any thread, is volatile. -->
+    <Match>
+        <Class name="io.github.mightycode.mightylib.scripting.internal.LuaScriptService"/>
+        <Or><Field name="floor"/><Field name="liveReferences"/></Or>
+        <Bug pattern="AT_STALE_THREAD_WRITE_OF_PRIMITIVE,AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE"/>
     </Match>
 </FindBugsFilter>

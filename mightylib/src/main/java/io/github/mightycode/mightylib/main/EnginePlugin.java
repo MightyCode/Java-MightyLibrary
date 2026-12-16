@@ -1,0 +1,150 @@
+package io.github.mightycode.mightylib.main;
+
+import io.github.mightycode.mightylib.console.Console;
+import io.github.mightycode.mightylib.console.internal.ConsoleAccess;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.internal.EngineEntityScripting;
+import io.github.mightycode.mightylib.main.internal.EngineScriptModules;
+import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.graphics.color.ColorService;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.shader.ShaderService;
+import io.github.mightycode.mightylib.inputs.EngineActions;
+import io.github.mightycode.mightylib.inputs.InputManager;
+import io.github.mightycode.mightylib.inputs.inputType.EInputType;
+import io.github.mightycode.mightylib.inputs.inputType.InputSimple;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.IPlugin;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.resources.FileMethods;
+import io.github.mightycode.mightylib.resources.IResourceReader;
+import io.github.mightycode.mightylib.resources.LibraryLoaders;
+import io.github.mightycode.mightylib.resources.script.ScriptData;
+import io.github.mightycode.mightylib.scenes.SceneManager;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.scripting.NoScriptService;
+import io.github.mightycode.mightylib.scripting.internal.LuaScriptService;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.services.IServiceFactory;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.SilentSoundService;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.ListGeneralCommand;
+
+import org.json.JSONObject;
+
+import java.util.Map;
+import java.util.function.Supplier;
+
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F2;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_F5;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_GRAVE_ACCENT;
+
+/**
+ * The content of the engine, registered like the one of any plugin, before them: mandatory loaders, general commands,
+ * actions of the console with their keys, services (shaders, sound, scripts, console).
+ * A later plugin replaces an entry with replace.
+ */
+final class EnginePlugin implements IPlugin {
+    private final EngineConfig config;
+    // A service, created after the registration: read by the loader of the shaders when it works
+    private final Supplier<IShaderService> shaderService;
+    // The same for the loader of the scripts
+    private final Supplier<IScriptService> scriptService;
+    // Writes the player's layers of the configurations
+    private final PlayerData playerData;
+    // The player has access to the commands (EngineConfig.getCommandAccess, resolved once)
+    private final boolean console;
+
+    EnginePlugin(EngineConfig config, Supplier<IShaderService> shaderService, Supplier<IScriptService> scriptService,
+                 PlayerData playerData, boolean console) {
+        this.config = config;
+        this.shaderService = shaderService;
+        this.scriptService = scriptService;
+        this.playerData = playerData;
+        this.console = console;
+    }
+
+    @Override
+    public String namespace() {
+        return Identifier.ENGINE_NAMESPACE;
+    }
+
+    @Override
+    public void register(EngineRegistry registry) {
+        registry.resources().addAll(LibraryLoaders.mandatory(shaderService, scriptService, playerData));
+        // The text formats of the engine for the maps: read once the game registers the optional loaders
+        for (IResourceReader<?> reader : LibraryLoaders.readers())
+            registry.resources().reader(reader);
+        // The script of a map object (ScriptComponent), loaded before its map
+        registry.mapResources().resource(ScriptComponent.PROPERTY, ScriptData.class);
+        // The methods and the callbacks of the scripts of the entities, declared as a game declares its own
+        EngineEntityScripting.Register(registry.scripting());
+        // The modules of the engine: log, input, entities
+        EngineScriptModules.Register(registry.scripting());
+        // The files of the engine, below the folder of the game: in the jar, or a folder to edit them (development)
+        String engineFolder = config.getEngineResourcesFolder();
+        if (engineFolder != null)
+            registry.resources().folder(engineFolder);
+        else
+            registry.resources().classpath();
+
+        // "cheats on|off": the build allows the cheats and the game wants the command
+        ECommandLevel maxAccess = config.getMaxCommandAccess();
+        ListGeneralCommand.addCommands(registry.commands(),
+                maxAccess != null && config.isCheatCommand() && maxAccess.includes(ECommandLevel.CHEAT));
+
+        registry.inputs()
+                .action(EngineActions.TOGGLE_CONSOLE, new InputSimple(GLFW_KEY_GRAVE_ACCENT, EInputType.Keyboard))
+                .action(EngineActions.DETACH_CONSOLE, new InputSimple(GLFW_KEY_F2, EInputType.Keyboard))
+                .action(EngineActions.RELOAD_TEXTURE, new InputSimple(GLFW_KEY_F5, EInputType.Keyboard));
+
+        registry.services().sceneManager(SceneManager::new).inputManager(InputManager::new);
+
+        // No fallback: it fails only on a shaders.json that can't be read
+        registry.services().register(EngineServices.SHADERS,
+                engine -> new ShaderService(engine.resources(), engine.registrations().batchFormats()));
+        for (Map.Entry<String, BatchFormat> format : BatchFormats.engineFormats().entrySet())
+            registry.shaders().batchFormat(format.getKey(), format.getValue());
+
+        // No fallback: it can't fail
+        registry.services().register(EngineServices.COLORS, engine -> new ColorService(engine.config().getColorSpace(), engine.resources()));
+
+        registry.services().register(EngineServices.SOUND,
+                        engine -> OpenALSoundService.Open(engine.resources(), GainTree(engine))
+                                .setOneShotVoices(engine.config().getOneShotSoundVoices()))
+                .fallback(SilentSound());
+
+        // The fallback: the native library of Lua is missing
+        registry.services().register(EngineServices.SCRIPTING, LuaScriptService::Open)
+                .fallback(NoScripts("the native library of " + LuaScriptService.LANGUAGE + " is missing"));
+
+        if (console) {
+            registry.services().register(EngineServices.CONSOLE, engine -> {
+                Console created = ConsoleAccess.console().create(engine, engine.consoleLog(), engine.commands(),
+                        config.getConsoleFont());
+                created.setLogsShown(config.isConsoleLogsShown());
+                created.setDataShown(config.isConsoleDataShown());
+                return created;
+            });
+        }
+    }
+
+    // The silent sound: fallback of the OpenAL one, forced by -Dmightylib.sound=silent
+    static IServiceFactory<ISoundService> SilentSound() {
+        return engine -> new SilentSoundService(GainTree(engine));
+    }
+
+    // No script: fallback of the Lua service, forced by -Dmightylib.scripting=off
+    static IServiceFactory<IScriptService> NoScripts(String reason) {
+        return engine -> new NoScriptService(reason);
+    }
+
+    // Null without gain tree; read in the sources of the resources (logical path)
+    private static JSONObject GainTree(Engine engine) {
+        String path = engine.config().getGainTreePath();
+        return path == null ? null : FileMethods.readJSONObject(engine.resources().sources(), path);
+    }
+}

@@ -1,0 +1,135 @@
+{
+    "automappingRulesFile": "",
+    "commands": [
+    ],
+    "compatibilityVersion": 1100,
+    "extensionsPath": "extensions",
+    "folders": [
+        ".."
+    ],
+    "properties": [
+    ],
+    "propertyTypes": [
+        {
+            "id": 1,
+            "name": "Shadow",
+            "type": "class",
+            "useAs": [
+                "property"
+            ],
+            "members": [
+                {
+                    "name": "Length",
+                    "type": "float",
+                    "value": 4
+                },
+                {
+                    "name": "Blur",
+                    "type": "int",
+                    "value": 1
+                }
+            ]
+        },
+        {
+            "id": 2,
+            "name": "Surface",
+            "storageType": "string",
+            "type": "enum",
+            "values": [
+                "Stone",
+                "Wood",
+                "Ice"
+            ],
+            "valuesAsFlags": false
+        },
+        {
+            "id": 3,
+            "name": "Layer",
+            "storageType": "int",
+            "type": "enum",
+            "values": [
+                "Back",
+                "Front"
+            ],
+            "valuesAsFlags": true
+        },
+        {
+            "color": "#ffa0a0a4",
+            "drawFill": true,
+            "id": 4,
+            "name": "Ground",
+            "type": "class",
+            "useAs": [
+                "tile",
+                "object"
+            ],
+            "members": [
+                {
+                    "name": "Solid",
+                    "type": "bool",
+                    "value": true
+                },
+                {
+                    "name": "Friction",
+                    "type": "float",
+                    "value": 0.5
+                },
+                {
+                    "name": "Material",
+                    "propertytype": "Surface",
+                    "type": "string",
+                    "value": "Stone"
+                },
+                {
+                    "name": "Order",
+                    "propertytype": "Layer",
+                    "type": "int",
+                    "value": 1
+                },
+                {
+                    "name": "Shade",
+                    "propertytype": "Shadow",
+                    "type": "class",
+                    "value": {
+                        "Blur": 2
+                    }
+                },
+                {
+                    "name": "Tint",
+                    "type": "color",
+                    "value": "#ff808080"
+                },
+                {
+                    "name": "Sound",
+                    "type": "file",
+                    "value": "../sounds/ground.ogg"
+                },
+                {
+                    "name": "Target",
+                    "type": "object",
+                    "value": 0
+                }
+            ]
+        },
+        {
+            "id": 5,
+            "name": "Room",
+            "type": "class",
+            "useAs": [
+                "map"
+            ],
+            "members": [
+                {
+                    "name": "Lighting",
+                    "type": "float",
+                    "value": 0.3
+                },
+                {
+                    "name": "Name",
+                    "type": "string",
+                    "value": ""
+                }
+            ]
+        }
+    ]
+}

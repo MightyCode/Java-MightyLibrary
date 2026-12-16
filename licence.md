@@ -1,6 +1,6 @@
 # Licences de la bibliothèque
 
-État au 2026-11-08. Vérifié dans les `pom.xml` des dépendances (dépôt Maven local), les dépôts officiels et les fichiers du projet. **Ce document n'est pas un avis juridique** : les points marqués « à vérifier » le sont réellement.
+État au 2026-12-13. Vérifié dans les `pom.xml` des dépendances (dépôt Maven local), les dépôts officiels et les fichiers du projet. **Ce document n'est pas un avis juridique** : les points marqués « à vérifier » le sont réellement.
 
 ## Contexte : projet gratuit, usage payant éventuel plus tard
 
@@ -9,22 +9,27 @@ Le moteur et ses démos sont **gratuits** : tant que c'est le cas, rien de ce qu
 ## En bref
 
 - **Licence du code du projet : GPL v3** (fichier `LICENSE`). C'est le choix qui a le plus de conséquences, voir « Licence du projet ».
-- **Deux composantes LGPL** : JLayer (bibliothèque Java, décodage mp3) et OpenAL Soft (bibliothèque native livrée par LWJGL, `OpenAL.dll`). Les autres bibliothèques Java sont permissives (BSD, MIT, Apache 2.0, domaine public) et imposent seulement de garder leur avis de copyright.
+- **Deux composantes LGPL** : JLayer (bibliothèque Java, décodage mp3) et OpenAL Soft (bibliothèque native livrée par LWJGL, `OpenAL.dll`). Les autres bibliothèques Java et le code porté (earcut) sont permissifs (BSD, MIT, ISC, Apache 2.0, domaine public) et imposent seulement de garder leur avis de copyright.
 - **La LGPL de JLayer** ne gêne pas un projet gratuit. Pour un projet payant, elle demande que l'utilisateur puisse remplacer le jar de JLayer par une version modifiée : voir « JLayer (LGPL) » plus bas.
-- **Pour un projet payant, le point le plus risqué n'est pas le code mais les ressources** : polices Microsoft (Arial, Bahnschrift) et modèles, textures et sons dont l'origine n'est pas écrite dans le dépôt.
+- **Pour un projet payant, le point le plus risqué n'est pas le code mais les ressources** : modèles, textures et sons dont l'origine n'est pas écrite dans le dépôt.
 
 ## Dépendances Java (livrées dans le jar `jar-with-dependencies`)
 
 | Composant | Version | Licence | Rôle | Obligation |
 |---|---|---|---|---|
-| LWJGL (core, glfw, opengl, openal, stb, assimp) | 3.3.6 | BSD-3-Clause | fenêtre, GL, son, décodage ogg, modèles | garder l'avis de copyright et la licence |
+| LWJGL (core, glfw, opengl, openal, stb, assimp, sdl) | 3.4.3 | BSD-3-Clause | fenêtre, GL, son, décodage ogg, modèles, manettes | garder l'avis de copyright et la licence |
 | JOML | 1.10.3 | MIT | mathématiques 3D | garder l'avis |
-| org.json | 20231013 | Domaine public (selon le `pom.xml`) | JSON | aucune ; pas la vieille licence « Good, not Evil » de json.org |
-| JBox2D (`jbox2d-library`) | 2.2.1.1 | BSD-2-Clause (Daniel Murphy) | physique 2D | garder l'avis |
+| org.json | 20260719 | Domaine public (selon le `pom.xml`) | JSON | aucune ; pas la vieille licence « Good, not Evil » de json.org |
 | opensimplex (`com.raylabz`) | 1.0.3 | Apache 2.0 | bruit | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
+| apiguardian (`org.apiguardian:apiguardian-api`) | 1.1.2 | Apache 2.0 | annotation `@API` (statut de stabilité de l'API) | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
+| LuaJava (`party.iroiro.luajava:luajava`, `:lua54`) | 4.2.0 | MIT | scripts : liaison Java de Lua 5.4 | garder l'avis |
+| jnigen-loader, jnigen-commons (`com.badlogicgames.jnigen`, apportés par LuaJava) | 3.1.1 | Apache 2.0 | extraction et chargement des natifs de Lua | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
+| JSpecify (`org.jspecify:jspecify`, apporté par LuaJava) | 1.0.0 | Apache 2.0 | annotations de nullité de LuaJava | garder l'avis, le texte de la licence et un éventuel fichier `NOTICE` |
 | JLayer (`javazoom:jlayer`) | 1.0.1 | **LGPL** | décodage mp3 | avis et texte de la LGPL ; l'utilisateur doit pouvoir remplacer le jar, voir ci-dessous |
 
-Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, contrôlé par le MD5 du fichier), `SoundDecoder` et les autres décodeurs. Le wav utilise `javax.sound.sampled` (JDK). `SoundDataType.readVorbis` et `ioResourceToByteBuffer` ressemblent à l'exemple audio de LWJGL (BSD-3) : si elles en viennent, l'avis de LWJGL couvre ce cas, à vérifier si la provenance compte.
+Code porté d'un autre projet : le découpage en triangles du remplissage des chemins (`graphics/path/Earcut`, package-private) est un port Java d'earcut 3 (Mapbox, licence **ISC**, permissive). Obligation : garder l'avis de copyright et le texte de la licence. Ils sont recopiés en tête du fichier source et seront à reprendre dans `THIRD-PARTY-LICENSES` ; l'année du copyright est à revérifier dans le `LICENSE` d'earcut avant une distribution.
+
+Code écrit pour le moteur, sans dépendance : décodeur FLAC (`FlacStream`, contrôlé par le MD5 du fichier), `SoundDecoder` et les autres décodeurs. Le wav utilise `javax.sound.sampled` (JDK). `OggDecoder.readVorbis` et `ioResourceToByteBuffer` ressemblent à l'exemple audio de LWJGL (BSD-3) : si elles en viennent, l'avis de LWJGL couvre ce cas, à vérifier si la provenance compte.
 
 ### JLayer (LGPL)
 JavaMP3 (MIT) avait été essayé à sa place : il plante sur un mp3 dont la dernière trame est coupée (le fichier de démo `selectmp3.mp3`), JLayer non. JLayer est donc gardé. Pour un projet payant, deux façons de respecter la LGPL :
@@ -33,7 +38,7 @@ JavaMP3 (MIT) avait été essayé à sa place : il plante sur un mp3 dont la der
 Le plus simple : ne pas utiliser `jar-with-dependencies` pour un jeu payant, ou remplacer le décodeur mp3 (il suffit d'écrire un autre `SoundDecoder`).
 
 ### Remarque sur les versions
-Les `pom.xml` présents dans le dépôt Maven local pour LWJGL sont en 3.3.2 alors que le projet utilise la 3.3.6 : la licence (BSD-3-Clause) est la même d'une version à l'autre.
+La licence de LWJGL (BSD-3-Clause) est la même d'une version à l'autre (le dépôt Maven local garde aussi des `pom.xml` de la 3.3.2 et de la 3.3.6).
 
 ## Bibliothèques natives livrées par LWJGL
 
@@ -42,14 +47,30 @@ Les jars `natives-windows` / `natives-linux` embarquent des bibliothèques C :
 | Composant | Licence | Remarque |
 |---|---|---|
 | OpenAL Soft (`OpenAL.dll`) | **LGPL 2** | Seule composante copyleft. Chargée dynamiquement (DLL séparée dans le jar, extraite à l'exécution) : l'utilisateur peut la remplacer, ce que la LGPL demande. Il faut mentionner OpenAL Soft et sa licence et ne pas empêcher le remplacement de la DLL (ne pas la fusionner dans l'exécutable). |
-| GLFW | zlib | avis non obligatoire dans un binaire, souhaitable |
+| GLFW (3.5) | zlib | avis non obligatoire dans un binaire, souhaitable |
+| SDL3 (`SDL3.dll`, jar `lwjgl-sdl` `natives-windows` : 1,2 Mo, DLL extraite 3 Mo) | zlib | manettes seulement ; avis non obligatoire dans un binaire, souhaitable |
 | Assimp | BSD-3-Clause | garder l'avis |
 | stb (stb_image, stb_vorbis…) | domaine public ou MIT | aucune obligation |
 | LWJGL (jemalloc, libffi…) | BSD-2 / MIT | à confirmer sur https://www.lwjgl.org/license |
 
+## Bibliothèque native de Lua
+
+Le jar `lua54-platform` (classifier `natives-desktop`, 1,5 Mo, un seul jar pour Windows, Linux et macOS, x86, x64 et ARM) embarque Lua 5.4.9 compilé avec la liaison de LuaJava :
+
+| Composant | Licence | Remarque |
+|---|---|---|
+| Lua 5.4 (PUC-Rio, Lua.org) | MIT | garder l'avis de copyright (« Copyright © 1994–2026 Lua.org, PUC-Rio ») |
+| Liaison native de LuaJava | MIT | garder l'avis |
+
+- La bibliothèque est extraite à l'exécution dans le dossier temporaire du système (`<java.io.tmpdir>/libgdx<utilisateur>/<crc>/`, par jnigen-loader) puis chargée.
+- Linux : glibc 2.11 au moins en x64, 2.17 en ARM 64 bits (page « glibc » de la documentation de LuaJava) ; musl (Alpine) demande `gcompat` et `libstdc++`.
+- Le répertoire `example/` du dépôt de LuaJava est sous GPL 3 : rien n'en est repris.
+
 ## Outils de test et de build (non distribués)
 
-JUnit 5 (EPL 2.0, tests seulement), Maven et ses plugins (Apache 2.0), Error Prone (Apache 2.0) et SpotBugs (LGPL 2.1), seulement dans le profil `analyse` (analyse statique), et JaCoCo (EPL 2.0), seulement dans le profil `coverage` : jamais dans le jar. Rien à joindre à un jeu.
+JUnit 5 (EPL 2.0, tests seulement ; `junit-platform-testkit` aussi, pour les tests des extensions du kit, avec sa dépendance AssertJ, Apache 2.0), Maven et ses plugins (Apache 2.0), Error Prone (Apache 2.0) et SpotBugs (LGPL 2.1), seulement dans le profil `analyse` (analyse statique), et JaCoCo (EPL 2.0), seulement dans le profil `coverage` : jamais dans le jar. Rien à joindre à un jeu.
+
+Manuel (`manual/`, outils de build du site, jamais dans le jar ; versions dans `tools/manual-requirements.txt`, licences relevées des métadonnées des paquets au 2026-12-01) : MkDocs (BSD 2-Clause), Material for MkDocs (MIT), uv (MIT ou Apache 2.0, seulement pour `lock`) et leurs dépendances : Babel, Click, idna, Markdown, MarkupSafe, python-dateutil (BSD 3-Clause), Pygments (BSD 2-Clause), colorama, Jinja2 (BSD), backrefs, charset-normalizer, mergedeep, mkdocs-get-deps, mkdocs-material-extensions, paginate, platformdirs, pymdown-extensions, PyYAML, pyyaml_env_tag, urllib3 (MIT), ghp-import, requests, tzdata, watchdog (Apache 2.0), packaging (Apache 2.0 ou BSD 2-Clause), certifi, pathspec (MPL 2.0, non modifiés). Le site publié contient les fichiers du thème Material (CSS, JavaScript, avis MIT gardé dans ses fichiers) et les icônes qu'il affiche (Material Design Icons, Apache 2.0). Il contient aussi la Javadoc de la bibliothèque et du kit (`reference/api/`, `reference/test-api/`), générée par l'outil javadoc du JDK et `maven-javadoc-plugin` (Apache 2.0, outil de build) : ses feuilles de style et scripts viennent du JDK (GPL v2 avec Classpath Exception, avis dans `legal/LICENSE` et `legal/ASSEMBLY_EXCEPTION`), avec jQuery 3.7.1 et jQuery UI (MIT, avis gardés dans `legal/jquery.md.txt` et `legal/jqueryUI.md.txt`, renommés par `tools/manual.py`). **Licence du texte du manuel et de ses exemples** : à décider avec « Distribution et versions » (`docs/later.md`).
 
 ## Licence du projet : GPL v3
 
@@ -67,26 +88,44 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 
 | Ressource | Origine connue | Statut |
 |---|---|---|
-| `models/backpack/*` | Berk Gedik (Sketchfab), adapté par Joey de Vries (LearnOpenGL), voir `source_attribution.txt` | **à vérifier** : licence de la page Sketchfab (probablement une licence Creative Commons avec attribution) ; l'attribution est obligatoire |
-| `textures/fonts/arial.*` | police Arial (Microsoft), atlas généré avec AngelCode BMFont | **risque** : police propriétaire ; distribuer un atlas de ses glyphes avec un produit demande de vérifier la licence de la police |
-| `textures/fonts/bahnschrift.*` | police Bahnschrift (Microsoft, fournie avec Windows) | **risque** : même question ; c'est la police d'interface par défaut du moteur et de l'écran de chargement |
-| `textures/fonts/svbasicmanual.*` | police SV Basic Manual | **à vérifier** : licence inconnue (souvent « gratuit pour usage personnel ») |
+| `models/backpack/*` (paquet de démonstration) | « Survival guitar backpack » de Berk Gedik (Sketchfab, https://sketchfab.com/3d-models/survival-guitar-backpack-799f8c4511f84fab8c3f12887f7e6b36), adapté par Joey de Vries (LearnOpenGL), voir `source_attribution.txt` | **CC BY 4.0** : attribution obligatoire (auteur, source, licence), indiquer les modifications ; distribué à part (release GitHub `demo-assets-N`, `tools/demo_assets.py`), avec `source_attribution.txt` dans l'archive ; le CI le télécharge depuis cette release et le garde dans le cache d'Actions du dépôt, ni publié ni joint à un artefact : pas de redistribution |
+| `assets/mightylib/textures/fonts/engine*` (jar de la bibliothèque) | atlas bitmap (AngelCode BMFont) de Liberation Sans et Liberation Mono 2.1.4 (Red Hat, Google ; SIL OFL 1.1), Regular, Bold, Italic, BoldItalic ; les `.ttf`, `LICENSE`, `AUTHORS`, `README.md`, les `.bmfc` et `generate.py` sont dans `mightylib/fonts/`, hors du jar ; `OFL.txt` est joint aux atlas | libre : voir « Polices du moteur (SIL OFL) » plus bas |
+| `assets/mightylib/gamecontrollerdb.txt` (+ `gamecontrollerdb.LICENSE.txt`) | SDL_GameControllerDB (mdqinc), commit `22de0d7ef9fe1e6f852a50a9403a7a48f9be30ad` (2026-11-16), licence zlib | libre : garder la licence à côté du fichier |
 | `models/stand/stall.obj`, `textures/world/stallTexture.png` | probablement un tutoriel OpenGL | **inconnu** |
 | `textures/world/container*.png/jpg` | probablement LearnOpenGL | **inconnu**, à vérifier |
-| `models/weapon`, `models/world/tree`, `models/basicShape` | inconnu | **inconnu** |
 | `textures/world/*.png`, `gui/*`, `shaderEffects/*`, `icon/icon.ico` | inconnu (peut-être créés par l'auteur) | **à confirmer** |
 | `sounds/select*` (ogg, wav, mp3, flac) | inconnu (probablement créés par l'auteur) | **à confirmer** |
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
-| shaders GLSL (`resources/shaders`) | écrits pour le projet, techniques de LearnOpenGL (`docs/techniquegraphique.md`) | les idées ne sont pas protégées ; vérifier tout code copié |
+| `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
+| `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
+| `manual/examples/src/main/resources/assets/units/*` (exemple des unités du monde) ; `mightylib-test/src/test/resources/world-units/*` | images générées par programme pour le projet (un même emblème dessiné à deux résolutions) | aucune |
+| `assets/demo/svg/*` (source de la démo : pièce, cœur, bouton, engrenage, contour, dégradés, clips) | écrits à la main pour le projet | aucune |
+| `textures/world/knight.png`, `animations/knight.aseprite.json` (chevalier de `Sprites2D` (zone `aseprite`) et de `LuaPlatformer2D`) ; `manual/examples/src/main/resources/assets/knight/*` (exemple du guide des animations) ; fichiers Aseprite des tests (`mightylib/src/test/resources/aseprite/*`) | images générées par programme pour le projet (`tools/generate_knight.py`), fichiers JSON écrits pour le projet au format de l'export d'Aseprite (aucun fichier d'Aseprite inclus) | aucune |
+| `manual/examples/src/main/resources/assets/torch/*` (torche du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers écrits pour le projet | aucune |
+| `textures/world/luaanim.png`, `animations/demo*.anim` (levier, porte, étincelle, fumée, tourelle et mannequin de `LuaPlatformer2D`) ; sa copie `manual/examples/src/main/resources/assets/scripted/textures/levers.png` et `animations/lever.anim`, `door.anim` (exemple du guide des scripts d'entité) | image dessinée par programme pour le projet (script local), fichiers `.anim` écrits pour le projet | aucune |
+| `textures/world/stressAtlas.png`, `animations/stressSlime.anim` | assemblés par `tools/generate_stress_atlas.py` depuis `textures/world/tileset.png` et `slime.png` (et `slime.anim`), sans autre contenu | ceux de `tileset.png` et `slime.png` (**à confirmer**, ligne `textures/world/*.png`) |
+| `textures/world/entitiesTiles.png`, `tiled/*` (salles, tileset, template et projet Tiled de la démo) ; `manual/examples/src/main/resources/assets/room/*` (salle de l'exemple du manuel) ; images et fichiers Tiled des tests (`mightylib/src/test/resources/tiled/*`, `mightylib-test/src/test/resources/tile-maps/*`) | images générées par programme pour le projet (tuiles pleines, demi, quarts, planches, décor), fichiers Tiled écrits pour le projet | aucune |
+| shaders GLSL (`mightylib/src/main/resources/assets/mightylib/shaders` et `resources/shaders`) | écrits pour le projet, techniques de LearnOpenGL (`docs/later.md`, « Techniques de rendu ») | les idées ne sont pas protégées ; vérifier tout code copié |
+| page des valeurs réglables (`mightylib/src/main/resources/assets/mightylib/web/tweaks` : HTML, JavaScript, CSS) | écrite à la main pour le projet, sans bibliothèque ni CDN ; servie par `jdk.httpserver` (module du JDK) | aucune |
+
+Les fichiers de test de la bibliothèque (`mightylib/src/test/resources/` : `sounds/select*`, `sounds/sounds.gaintree`, `textures/world/container2.png`) sont des copies des fichiers de `resources/` du même nom : même origine, même statut. Ceux du kit de test (`mightylib-test/src/test/resources/texture-regions/` : feuille `regions.png` de 9 × 15 texels, textures, tilesets et cartes de `TextureRegionsGLTest` ; `tile-maps/` : tuiles, tilesets et cartes de `TileMapLayersGLTest` ; `texture-unload/` : copie de `layerTiles.png` et lots de `TextureUnloadGLTest`) sont écrits pour le projet : aucune contrainte. Les fichiers SVG des tests de la bibliothèque (`mightylib/src/test/resources/svg/` : `icon.svg`, `unsupported.svg`, `broken.svg`) et ceux du kit de test (`mightylib-test/src/test/sources/svg/svg/` : `kitBadge`, `kitFirst`, `kitTint`, `kitPrepared`, `kitLine`, `kitFixedLine` de `SVGRendererGLTest`) sont écrits pour le projet ; les trois exports `svg/exports/example-{figma,illustrator,inkscape}.svg` sont des dessins de l'auteur du projet exportés par ces éditeurs (avec leurs métadonnées C2PA) : aucune contrainte.
 
 Tant que le projet reste gratuit et non commercial, ce tableau est informatif. Pour un projet payant : tant que la provenance d'une ressource n'est pas écrite, on ne peut pas dire si elle est redistribuable. Pour une version publique (jar sur JitPack ou Maven Central), les ressources de la démo sont séparées de la bibliothèque : **la bibliothèque seule n'a besoin que des polices et textures dont elle a vraiment besoin au démarrage** (la police de l'écran de chargement, `error`).
+
+### Polices du moteur (SIL OFL)
+
+Liberation 2.1.4 est sous **SIL Open Font License 1.1** (pas la 1.x, sous GPL v2 avec exception) : usage, intégration à un logiciel ou à un jeu (même payant), modification et redistribution sont libres, aux conditions suivantes. La licence et la mention de copyright (en-tête de `OFL.txt`) accompagnent les polices distribuées, même converties (`OFL.txt` est dans le jar, à côté des atlas). La police ne se vend pas seule. Le nom réservé « Liberation » ne peut pas servir de nom à une **version modifiée** ; la licence compte un changement de format comme une modification (« by changing formats », et la FAQ de l'OFL, question 2.2) : les atlas BMFont (`.ttf` → bitmap) s'appellent donc `engineSans` et `engineMono` (nom des ressources, des fichiers et champ `face` des `.fnt`), pas « Liberation ». Les `.ttf` du dépôt sont les originaux, inchangés. Les atlas gardent la même licence (OFL) : un jeu qui les redistribue joint `OFL.txt`.
+
+## Services externes (sans dépendance)
+
+- **Discord** (`integrations/discord`) : aucune bibliothèque, le moteur parle au client Discord de la machine par son IPC local. Chaque jeu crée sa propre application sur le portail des développeurs de Discord et accepte ses conditions (Discord Developer Terms of Service et Developer Policy) ; les images de la présence sont téléversées par le jeu sur son application. Le nom et le logo de Discord ne s'utilisent que selon les règles de marque de Discord (pas de logo dans le jeu sans les respecter). L'application de la démo appartient à l'auteur du moteur.
 
 ## À faire avant un projet payant (pas avant)
 
 1. **Choisir la licence de la bibliothèque** (GPL v3, LGPL v3, MIT, Apache 2.0) et remplacer `LICENSE` en conséquence.
 2. **Créer `THIRD-PARTY-LICENSES`** (ou une page « À propos » dans les jeux) : une entrée par composant des tableaux ci-dessus, avec le texte de la licence.
 3. **OpenAL Soft** : le mentionner, ne pas fusionner sa DLL.
-4. **Polices** : remplacer Bahnschrift et Arial par des polices sous licence libre (SIL OFL : Roboto, Open Sans, Noto, DejaVu…) avant toute distribution ; vérifier SV Basic Manual.
-5. **Ressources** : écrire l'origine et la licence de chaque fichier de `resources/` (un fichier `resources/CREDITS.md`), supprimer ce qu'on ne peut pas redistribuer. Garder l'attribution du sac à dos.
-6. **Build** : si une licence impose que l'utilisateur puisse remplacer une bibliothèque, ne plus distribuer qu'un jar de bibliothèque sans `jar-with-dependencies` (le jar fusionné reste possible pour la démo).
+4. **Ressources** : écrire l'origine et la licence de chaque fichier de `resources/` (un fichier `resources/CREDITS.md`), supprimer ce qu'on ne peut pas redistribuer. Garder l'attribution du sac à dos.
+5. **Build** : si une licence impose que l'utilisateur puisse remplacer une bibliothèque, ne plus distribuer qu'un jar de bibliothèque sans `jar-with-dependencies` (le jar fusionné reste possible pour la démo).
+6. **Discord** : relire les conditions du portail des développeurs et les règles de marque pour l'application du jeu.
 7. **Mods** : quand le modèle de modding existera, dire qui possède la licence des mods et des ressources qu'ils apportent.

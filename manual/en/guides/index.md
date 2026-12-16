@@ -1,0 +1,30 @@
+# Guides
+
+How to do a precise task with what the engine already provides: you know what you want, a guide shows the way.
+
+This section will hold one guide per task, for example: load and draw a texture, draw a tile map, show text, build a
+menu, read an action from the keyboard or a gamepad, save the data of the player, test a scene with the test kit.
+
+- [Pixel-perfect display](pixel-perfect-display.md): draw a pixel art game scaled by a whole factor, count the world
+  in tiles, keep the camera on the pixel.
+- [Arcade physics](arcade-physics.md): move a player, crates and platforms pixel by pixel in a world of tiles.
+- [Tiled maps](tiled-maps.md): read the rooms drawn in Tiled, draw sprites between their layers, collide with their tiles.
+- [Entities](entities.md): make the things of a room from its Tiled objects, let them talk by signals, keep what a room
+  remembers.
+- [Entity scripts](entity-scripts.md): drive the entities of a map with Lua scripts named by the map, without a Java
+  class.
+- [Combat](combat.md): hit and be hit with boxes, once per blow, with a knockback, an invincibility and a hit stop,
+  in Java or in Lua.
+- [Animations](animations.md): play the clips of a character exported from Aseprite, hear the events of their frames,
+  read the boxes of a sword in the world, choose the clip with a state machine.
+- [The time of the game](game-time.md): pause the game under its menu, stop it on a hit, slow it down, pause a world
+  alone.
+- [Follow camera](follow-camera.md): follow the player, smoothed and bounded to the room, without trembling.
+- [Tweak values in game](tweak-values.md): change the fixed values of your game while it runs, and keep the ones you
+  found.
+- [Units of the world](world-units.md): count the world in tiles, size images, texts and SVG drawings in pixels, give an
+  HD image its own pixels per unit.
+- [Gamepads](gamepads.md): read the pads of your players, show the right button, make them rumble, aim with the
+  gyroscope.
+- [Show the game on Discord](discord-presence.md): what the player is doing, on their Discord profile, and their
+  choice to turn it off.

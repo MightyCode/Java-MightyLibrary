@@ -6,7 +6,8 @@
                 "selectogg",
                 "selectwav",
                 "selectmp3",
-                "selectflac"
+                "selectflac",
+                "chime"
             ],
             "regex" : [
             ]

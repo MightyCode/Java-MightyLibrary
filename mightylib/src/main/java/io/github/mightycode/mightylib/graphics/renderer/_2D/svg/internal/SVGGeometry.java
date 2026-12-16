@@ -1,0 +1,326 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
+
+import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGShape;
+import org.joml.Matrix3x2f;
+import org.joml.Matrix3x2fc;
+
+/*
+ * The geometry of a whole SVG document at one level of detail, for utils/stroke2DVertex.glsl: immutable once built
+ * (SVGGeometryBuilder), without GL, read by any thread, shared by every renderer of the document at that level; only
+ * its gradient ramps are given up once copied into the gradient table.
+ *
+ * Each drawn shape (an Element: its transformation from its own space to the user units of the root, its paints and
+ * opacities, its stroke width) gives up to four parts, in drawing order: its fill (triangles fully covered), the
+ * fringe of anti-aliasing of the fill, its stroke turned into a fill and the fringe of that fill (covered once where
+ * the stroke overlaps itself, right at any opacity of the renderer) or, for a non-scaling stroke, its stroke extruded
+ * by the shader (its width in pixels exact at any zoom); paint-order may put the stroke first. The vertices of a part
+ * are in the space of its shape (bases), with, for a fringe or a stroke, their extrusions and coverage (4 floats each,
+ * as StrokeGeometry packs them); the indices of a part start at 0 on its first vertex. The colors are not in the
+ * vertices: they are read from the elements when a renderer writes them, so a tint or an opacity costs no new
+ * geometry.
+ *
+ * Each gradient painted (a gradient on the fill or the stroke of an element: objectBoundingBox depends on the box of
+ * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
+ * row once the geometry is published, and the ramps are then dropped from here (releaseGradientRamps: the table
+ * keeps the only copy).
+ */
+public final class SVGGeometry {
+    // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
+    // fringe, drawn as KIND_FILL and SHADER_STROKE_FRINGE in the paint of the stroke (ShaderKind, PaintsStroke)
+    public static final int KIND_FILL = 0;
+    public static final int KIND_FRINGE = 1;
+    public static final int KIND_STROKE = 2;
+    public static final int KIND_STROKE_FILL = 3;
+    public static final int KIND_STROKE_FRINGE = 4;
+    // The strokeKind of the shader for the fringe of a stroke turned into a fill (drawn full over the half pixel its
+    // outline was built in when the antialiasing is off)
+    public static final int SHADER_STROKE_FRINGE = 3;
+
+    // Ints of a part: element, kind, first vertex, vertex count, first extra (extrusion, coverage; -1 for a fill),
+    // first index, index count
+    public static final int PART_STRIDE = 7;
+    public static final int PART_ELEMENT = 0;
+    public static final int PART_KIND = 1;
+    public static final int PART_FIRST_VERTEX = 2;
+    public static final int PART_VERTEX_COUNT = 3;
+    public static final int PART_FIRST_EXTRA = 4;
+    public static final int PART_FIRST_INDEX = 5;
+    public static final int PART_INDEX_COUNT = 6;
+
+    // Rough size of an Element and its matrix (headers, fields, references)
+    private static final long ELEMENT_BYTES = 160;
+    private static final long OBJECT_BYTES = 96;
+
+    private final SVGDocument document;
+    private final int level;
+    private final float[] bases;
+    private final float[] extrusions;
+    private final float[] coverages;
+    private final int[] indices;
+    private final int[] parts;
+    private final Element[] elements;
+    private final float[] box;
+    private final float pixelMargin;
+    // Main thread only once published (releaseGradientRamps)
+    private byte[] gradientRamps;
+    private final float[] gradientParams;
+    private long bytes;
+
+    SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
+                int[] parts, Element[] elements, float[] box, float pixelMargin, byte[] gradientRamps,
+                float[] gradientParams) {
+        this.document = document;
+        this.level = level;
+        this.bases = bases;
+        this.extrusions = extrusions;
+        this.coverages = coverages;
+        this.indices = indices;
+        this.parts = parts;
+        this.elements = elements;
+        this.box = box;
+        this.pixelMargin = pixelMargin;
+        this.gradientRamps = gradientRamps;
+        this.gradientParams = gradientParams;
+        this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
+                + parts.length + box.length + gradientParams.length) + gradientRamps.length
+                + 8L * elements.length + ELEMENT_BYTES * elements.length;
+    }
+
+    public SVGDocument document() {
+        return document;
+    }
+
+    public int level() {
+        return level;
+    }
+
+    public int vertexCount() {
+        return bases.length / 2;
+    }
+
+    public int indexCount() {
+        return indices.length;
+    }
+
+    public int partCount() {
+        return parts.length / PART_STRIDE;
+    }
+
+    public int elementCount() {
+        return elements.length;
+    }
+
+    public boolean isEmpty() {
+        return indices.length == 0;
+    }
+
+    // The arrays themselves, never written (shared by every thread)
+    public float[] bases() {
+        return bases;
+    }
+
+    public float[] extrusions() {
+        return extrusions;
+    }
+
+    public float[] coverages() {
+        return coverages;
+    }
+
+    public int[] indices() {
+        return indices;
+    }
+
+    public int[] parts() {
+        return parts;
+    }
+
+    public int part(int part, int field) {
+        return parts[part * PART_STRIDE + field];
+    }
+
+    public Element element(int index) {
+        return elements[index];
+    }
+
+    /*
+     * The box of every vertex in the user units of the root (min x, min y, max x, max y), widened by the strokes whose
+     * width is in user units (their longest extrusion); false when there is no vertex
+     */
+    public boolean hasBox() {
+        return box[0] <= box[2];
+    }
+
+    public float minX() {
+        return box[0];
+    }
+
+    public float minY() {
+        return box[1];
+    }
+
+    public float maxX() {
+        return box[2];
+    }
+
+    public float maxY() {
+        return box[3];
+    }
+
+    /*
+     * How far beyond the box a vertex may go, in pixels of the screen, for a space of the root that keeps its
+     * proportions: the fringes of one pixel and the strokes of vector-effect: non-scaling-stroke (their width in
+     * pixels), multiplied by how much each element stretches one axis more than the other
+     */
+    public float pixelMargin() {
+        return pixelMargin;
+    }
+
+    // The number of gradients painted
+    public int gradientCount() {
+        return gradientParams.length / SVGGradientMath.PARAM_FLOATS;
+    }
+
+    // SVGGradientMath.RAMP_BYTES bytes by gradient, in the order of their local index (never written); empty once
+    // released
+    public byte[] gradientRamps() {
+        return gradientRamps;
+    }
+
+    // The ramps copied into the gradient table: dropped from here and from bytes(). Main thread, before the cache
+    // counts the geometry
+    void releaseGradientRamps() {
+        bytes -= gradientRamps.length;
+        gradientRamps = new byte[0];
+    }
+
+    // SVGGradientMath.PARAM_FLOATS floats by gradient, in the order of their local index (never written)
+    public float[] gradientParams() {
+        return gradientParams;
+    }
+
+    /* An estimate of the memory held: the arrays, the elements */
+    public long bytes() {
+        return bytes;
+    }
+
+    // The strokeKind of the shader for a kind of part: a stroke turned into a fill is drawn as a fill and the fringe
+    // of a stroke turned into a fill
+    public static int ShaderKind(int kind) {
+        return kind == KIND_STROKE_FILL ? KIND_FILL : kind == KIND_STROKE_FRINGE ? SHADER_STROKE_FRINGE : kind;
+    }
+
+    // True for the parts in the paint of the stroke: the stroke extruded by the shader or turned into a fill
+    public static boolean PaintsStroke(int kind) {
+        return kind == KIND_STROKE || kind == KIND_STROKE_FILL || kind == KIND_STROKE_FRINGE;
+    }
+
+    @Override
+    public String toString() {
+        return "SVGGeometry(level " + level + ", " + elements.length + " elements, " + vertexCount() + " vertices, "
+                + indices.length / 3 + " triangles, " + gradientCount() + " gradients, " + bytes + " bytes)";
+    }
+
+    /*
+     * A drawn shape: its transformation into the user units of the root (those of its groups and its own), its paints
+     * (a color, a gradient with its local index and its average color, or the current color, given by the renderer or
+     * else the color property of the shape) and their opacities (fill-opacity or stroke-opacity times the opacity of the shape and of
+     * each of its groups: a group with an opacity is not drawn apart, its opacity is multiplied into each shape)
+     */
+    public static final class Element {
+        private final SVGShape shape;
+        private final Matrix3x2f transform;
+        private final ESVGPaintType fillType;
+        private final int fillColor;
+        private final int fillGradient;
+        private final float fillOpacity;
+        private final ESVGPaintType strokeType;
+        private final int strokeColor;
+        private final int strokeGradient;
+        private final float strokeOpacity;
+        private final float strokeWidth;
+        private final boolean nonScalingStroke;
+
+        Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, int fillGradient,
+                float fillOpacity, ESVGPaintType strokeType, int strokeColor, int strokeGradient, float strokeOpacity,
+                float strokeWidth, boolean nonScalingStroke) {
+            this.shape = shape;
+            this.transform = transform;
+            this.fillType = fillType;
+            this.fillColor = fillColor;
+            this.fillGradient = fillGradient;
+            this.fillOpacity = fillOpacity;
+            this.strokeType = strokeType;
+            this.strokeColor = strokeColor;
+            this.strokeGradient = strokeGradient;
+            this.strokeOpacity = strokeOpacity;
+            this.strokeWidth = strokeWidth;
+            this.nonScalingStroke = nonScalingStroke;
+        }
+
+        public SVGShape shape() {
+            return shape;
+        }
+
+        // From the space of the shape to the user units of the root (read only)
+        public Matrix3x2fc transform() {
+            return transform;
+        }
+
+        // NONE, COLOR, CURRENT_COLOR or GRADIENT
+        public ESVGPaintType fillType() {
+            return fillType;
+        }
+
+        // 0xRRGGBBAA: the color, the average of a gradient, or the color property for CURRENT_COLOR
+        public int fillColor() {
+            return fillColor;
+        }
+
+        // Multiplied into the alpha of the fill color: fill-opacity, opacity of the shape and of its groups
+        public float fillOpacity() {
+            return fillOpacity;
+        }
+
+        public ESVGPaintType strokeType() {
+            return strokeType;
+        }
+
+        public int strokeColor() {
+            return strokeColor;
+        }
+
+        public float strokeOpacity() {
+            return strokeOpacity;
+        }
+
+        // In the units of the shape, or in pixels for a non-scaling stroke
+        public float strokeWidth() {
+            return strokeWidth;
+        }
+
+        public boolean nonScalingStroke() {
+            return nonScalingStroke;
+        }
+
+        // The paint of a kind of part: the one of the stroke for its parts (PaintsStroke), else the one of the fill
+        public ESVGPaintType type(int kind) {
+            return PaintsStroke(kind) ? strokeType : fillType;
+        }
+
+        public int color(int kind) {
+            return PaintsStroke(kind) ? strokeColor : fillColor;
+        }
+
+        // The local index of the gradient of the fill (fringe included) or of the stroke, -1 without
+        public int gradient(int kind) {
+            return PaintsStroke(kind) ? strokeGradient : fillGradient;
+        }
+
+        public float opacity(int kind) {
+            return PaintsStroke(kind) ? strokeOpacity : fillOpacity;
+        }
+    }
+}

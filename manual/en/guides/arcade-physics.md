@@ -1,0 +1,179 @@
+# Arcade physics
+
+A platformer does not need real physics: it needs a player that stops exactly against a wall, lands exactly on a
+floor, pushes a crate without a gap and rides a platform without sliding. The arcade physics of the engine moves its
+bodies pixel by pixel in whole pixels, like Celeste and TowerFall: what you see is where the body is, and the same
+inputs give the same game, tick after tick.
+
+!!! note "Experimental"
+    The package `physics.arcade` is experimental: its API may still change.
+
+## A world and its bodies
+
+The world, its grid of tiles and its gravity:
+
+[[example:Platformer#world]]
+
+[[api:ArcadeWorld2D]] counts in *units* of your game, here tiles of 16 pixels
+([[api:ArcadeWorld2D#setPixelsPerUnit|setPixelsPerUnit]]; a new world takes the value of the project, the same as the
+cameras, see [Pixel-perfect display](pixel-perfect-display.md)). Inside, each body has a whole position in pixels
+plus a remainder below a pixel: a speed of 15 tiles per second moves it by exactly 4 pixels per tick. The gravity is
+in units per second², y downward, as on the screen.
+
+The player is an *actor*: moved by its speed and the gravity, blocked by what is solid.
+
+[[example:Platformer#player]]
+
+Its speed is set at each tick from the actions of the player, and the jump only when it stands on something
+([[api:ArcadeBody#isOnGround|isOnGround]]). The world moves its bodies when you call
+[[api:ArcadeWorld2D#step()|step()]], once per tick, in the `update` of your scene:
+
+[[example:Platformer#update]]
+
+`step()` cuts the time of the game into steps of the fixed tick of the engine: one step per tick at normal speed,
+none while the game is paused, one tick out of two at half speed, always the same duration, so the game replays the
+same way (see [The time of the game](game-time.md)). Read
+the positions afterward: [[api:ArcadeBody#x|x()]] and [[api:ArcadeBody#y|y()]] in units,
+[[api:ArcadeBody#pixelX|pixelX()]] and [[api:ArcadeBody#pixelY|pixelY()]] in whole pixels, those to draw.
+
+## The grid
+
+[[api:ArrayArcadeGrid]] holds a kind for each tile, [[api:EArcadeCell]]: `EMPTY`, `SOLID` or `ONE_WAY`;
+`setOutside` gives the kind of what is out of it (a wall, here). Change a tile at any time with `set` or `fill`: the
+next step sees it. A level drawn in a [[api:TileMap]] uses [[api:TileMapArcadeGrid]] instead: it reads one layer of
+the map directly, and a function of yours gives the kind of each tile number.
+
+A tile does not have to block as a whole: [[api:ArrayArcadeGrid#setBoxes|setBoxes]] gives a cell one or more boxes in
+whole pixels (a half tile, a quarter, a thin one-way plank), and only they block. A map made with Tiled gets them from
+the collision zones of its tiles with [[api:TileMapArcadeGrid#ofTileRule|ofTileRule]], see
+[Tiled maps](tiled-maps.md).
+
+A *one-way* tile blocks only a body that comes down on its top: the player jumps through it from below and lands on
+it. [[api:ArcadeBody#dropThrough|dropThrough()]] lets a body fall through the one-way tile or body it stands on
+(Down on a platform).
+
+## Solids, crates and platforms
+
+A crate is an actor that others push:
+
+[[example:Platformer#crate]]
+
+[[api:ArcadeBody#setPushable|setPushable(true)]] makes it block the actors and move when one of them runs into it
+horizontally: the crate stays against the pusher, pixel for pixel, and what stands on the crate moves with it. A row of
+crates moves together or not at all: if the last one is against a wall, the pusher stops.
+
+A moving platform is a *kinematic solid*: your code gives its path, and it pushes and carries the actors.
+
+[[example:Platformer#platform]]
+
+[[api:ArcadeWorld2D#createKinematic|createKinematic]] makes it; [[api:ArcadeBody#moveTo|moveTo]] (or
+[[api:ArcadeBody#moveBy|moveBy]], or a speed) gives where it goes at the next step, as in the `update` above. It
+goes through the tiles: its path is yours. The actors standing on it ride it without a gap, even a stack of crates;
+those in its way are pushed. Time the path with [[api:ArcadeWorld2D#stepCount|stepCount()]] rather than the clock:
+the platform then stops when the physics does.
+
+Other settings of a body:
+
+- [[api:ArcadeBody#setOneWay|setOneWay(true)]]: a solid that blocks only from above, like a one-way tile.
+- [[api:ArcadeBody#setCategories|setCategories(0)]]: a solid that blocks nothing, a grating or a ladder;
+  [[api:ArcadeBody#attachTo|attachTo(solid)]] makes an actor follow it exactly (the player holding the grating), until
+  [[api:ArcadeBody#detach|detach()]].
+- [[api:ArcadeBody#setRestitution|setRestitution]]: a body that bounces above a speed.
+- [[api:ArcadeWorld2D#remove|remove]] and [[api:ArcadeWorld2D#add|add]]: an object picked up leaves the world, and
+  comes back where your code puts it.
+
+## Categories of collision
+
+Your game names its categories of collision in its plugin; `solid` and `actor` are those of the engine:
+
+[[example:ThiefScripts#plugin]]
+
+A body *is* in some categories and *sees* others, its mask. Seen from the actor that moves or is pushed: another body
+blocks it, carries it and pushes it when its mask sees one of the categories of that body. By default a kinematic
+solid is `solid`, an actor is `actor`, and an actor sees `solid`: the actors cross one another, the solids stop them.
+A player that the enemies stop sees them too:
+
+[[example:ThiefScripts#player]]
+
+The rule goes one way: the enemy, which sees only the solids, walks through the player. A ghost whose mask is 0
+goes through the walls; the tiles of the grid always block, unless
+[[api:ArcadeBody#setPassesOneWayCells|setPassesOneWayCells(true)]] lets a body through the one-way tiles.
+[[api:ArcadeBody#setPushable|setPushable(true)]] and [[api:ArcadeBody#setOneWay|setOneWay(true)]] add `solid` to the
+categories of a body. [[api:ArcadeWorld2D#collisionCategories|collisionCategories()]] turns names into bits;
+`physics bodies` shows them by name.
+
+[[api:ArcadeBody#move|move(dx, dy)]] moves an actor at once with the same rules, pushing what it pushes, and says
+whether something stopped it: a patrol given by your code. A script declares the same body in Lua
+([Entity scripts](entity-scripts.md), section *Declare a body*).
+
+## Crushed, landed, hit
+
+A solid that pushes an actor against a wall crushes it, and goes on. Your [[api:IArcadeListener]] decides what this
+means:
+
+```java
+world.setListener(new IArcadeListener() {
+    @Override
+    public void onCrush(ArcadeBody body, ArcadeBody solid) {
+        if (body == player)
+            respawn();
+        else
+            world.remove(body);
+    }
+});
+```
+
+Its methods `onHit` (a side hits a tile or a body), `onLand`, `onLeaveGround` and `onCrush` are called at the end of
+the step, in order; they may change, add or remove bodies. A solid that must stop instead of crushing an actor
+([[api:ArcadeBody#setIncompressible|setIncompressible(true)]] on the actor: a heavy block) stops before it.
+
+## How a step works
+
+In each [[api:ArcadeWorld2D#step()|step()]]:
+
+1. Each actor finds what carries it: the solid it is attached to, or the body under its feet.
+2. The kinematic solids move, in the order you created them, along x then y, one pixel at a time, pushing the actors
+   in their way and carrying those on them.
+3. The actors move, in the order you created them: gravity, speed, then x and y one pixel at a time.
+4. The contacts are read: which sides touch something, what the actor stands on.
+5. The listener receives the events.
+
+Each pixel is all or nothing: a body and everything it must push move together, or nothing moves. This is why a crate
+never sinks into a wall and a pusher is never ahead of its crate. Pushing comes before carrying: a platform first
+pushes what is in its way, then its passengers follow by the same pixel.
+
+A tile blocks only the pixel that enters it: a body put inside a wall by your code (a respawn, a crushed body) gets out
+freely instead of being stuck.
+
+## Debug
+
+In debug mode, the command `physics` lists the worlds of the engine (call
+[[api:ArcadeWorld2D#unregister|unregister()]] in the `unload` of your scene, so that the world leaves the list):
+
+| Command | Effect |
+|---|---|
+| `physics` | the worlds: bodies, gravity, steps, their clock |
+| `physics bodies` | each body: position in pixels and units, speed, contacts, what it stands on |
+| `physics draw on` | draws the boxes, the contacts, the tiles around the bodies |
+
+A world stops with its clock: `time pause`, `time step 1` and `time resume` pause the game, move it by one tick and
+start it again. While a tick grants no step (a pause, a slow motion), [[api:ArcadeWorld2D#willStep|willStep()]] is
+false: skip the commands of the player then (a press, a timer in ticks), or they are applied again at each frame of
+the pause.
+
+The drawing needs the world to give it to the debug drawings of its view, after the step:
+`world.debugDraw(debugDraw())` in the `postUpdate` of your scene. The gravity of a world is a tweakable value of its
+group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-values.md)).
+
+## Not there yet
+
+Slopes, masses (a heavy crate pushed slower), the speed a platform gives to a body that jumps from it, trigger zones,
+and rigid bodies that turn are not part of the arcade physics today.
+
+## See also
+
+- [Pixel-perfect display](pixel-perfect-display.md): the units and the pixel.
+- [Follow camera](follow-camera.md): a camera that follows the player.
+- [Tiled maps](tiled-maps.md): the grid read from a map, with the boxes of its partial tiles.
+- [The time of the game](game-time.md): pause, slow motion, a world with its own clock.
+- [Reference of the commands](../reference/commands.md): `physics` in full.

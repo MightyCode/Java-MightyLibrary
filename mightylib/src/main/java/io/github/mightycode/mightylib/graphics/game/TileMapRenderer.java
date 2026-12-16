@@ -1,0 +1,609 @@
+package io.github.mightycode.mightylib.graphics.game;
+
+import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
+import io.github.mightycode.mightylib.graphics.renderer.Mesh;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.resources.map.*;
+import io.github.mightycode.mightylib.resources.texture.Texture;
+import io.github.mightycode.mightylib.utils.math.geometry.Direction;
+import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Vector2f;
+import org.joml.Vector2i;
+import org.joml.Vector4f;
+import org.joml.Vector4fc;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Draws the layers of one category or one slice of a tile map in one mesh, only the tiles in view. An animated tile rewrites only
+ * its texture coordinates; a tile changed by the code rebuilds the mesh at the next update.
+ */
+public final class TileMapRenderer extends MeshRenderer {
+    // Tile of the map using an animation: where it is in the buffers, to update only its texture position
+    private static class AnimatedTileInstance {
+        private final int bufferIndex;
+        private final int tileSetIndex;
+
+        AnimatedTileInstance(int bufferIndex, int tileSetIndex) {
+            this.bufferIndex = bufferIndex;
+            this.tileSetIndex = tileSetIndex;
+        }
+    }
+
+    private static class AnimatedTile {
+        private float countTime;
+        private int currentFrame;
+        private int oldTileId;
+        private final List<AnimatedTileInstance> concernedTiles;
+
+        private final TileSet.TileAnimation animation;
+
+        AnimatedTile(TileSet.TileAnimation animation) {
+            this.animation = animation;
+            concernedTiles = new ArrayList<>();
+
+            countTime = 0;
+            currentFrame = 0;
+            oldTileId = -1;
+        }
+
+        void addConcernedTile(AnimatedTileInstance tile){
+            concernedTiles.add(tile);
+        }
+
+        void clearConcernedTiles(){
+            concernedTiles.clear();
+        }
+
+        List<AnimatedTileInstance> getConcernedTiles(){
+            return concernedTiles;
+        }
+
+        TileSet.TileAnimation getAnimationData(){
+            return animation;
+        }
+
+        void update(float seconds){
+            countTime += seconds;
+            oldTileId = animation.getTileId(currentFrame);
+
+            while (countTime > animation.getTime(currentFrame)) {
+                countTime -= animation.getTime(currentFrame);
+                ++currentFrame;
+
+                while (currentFrame < 0)
+                    currentFrame += animation.getFrameCount();
+
+                while(currentFrame >= animation.getFrameCount())
+                    currentFrame -= animation.getFrameCount();
+            }
+        }
+
+        boolean hasBeenUpdated(){
+            return oldTileId != animation.getTileId(currentFrame);
+        }
+
+        int getCurrentTileId(){
+            return animation.getTileId(currentFrame);
+        }
+    }
+
+    private static final int NUMBER_INDICES = 4;
+    private static final int SIZE_INDICES = 6;
+    private static final int SIZE_COORDINATES = 8;
+    // The region of a tile, for each of its 4 vertices (4 floats each)
+    private static final int SIZE_REGIONS = 16;
+    // The triangles of a tile, like setTilesIndices
+    private static final int[] QUAD_INDICES = {0, 1, 2, 2, 0, 3};
+    private final int positionIndex;
+    private final int textureIndex;
+    private final int regionIndex;
+    // Offset of the left top corner of the map from the position of the renderer, set by the reference
+    private final Vector2f referenceOffset;
+    private EDirection reference;
+    private TileMap tilemap;
+    // Version of the map content (load, reload) and of its tiles the tiles were built with
+    private int tileMapVersion;
+    private int builtTilesVersion;
+    // Texture of the atlas, and the tiles per axis of each tileset when the tiles were built
+    private Texture atlasTexture;
+    private Vector2i[] tileSetsNumber;
+    private TileSetAtlas tileSetAtlas;
+    // The category of layers it draws, or null for a slice
+    private final String layerCategory;
+    // The slice it draws (TileMap.slices()), -1 for a category
+    private final int sliceIndex;
+    private final List<AnimatedTile> animatedTiles;
+
+    private Vector2i tileSize;
+
+    private Vector2i realMapSize;
+
+    int[] tilesIndices = null;
+    float[] tilesTexturePosition = null;
+    // The tile of the tileset each tile reads only inside (left, right, top, bottom), per vertex
+    float[] tilesTextureRegion = null;
+    float[] tilesPosition = null;
+
+    // Index of the compact arrays for the batched draw: the column of each tile, the first tile of each row of each
+    // layer (layer by layer, rows from the top; one more at the end), and the grid they were built with
+    private int[] tilesColumn = new int[0];
+    private int[] rowStarts = new int[]{0};
+    private int builtLayers, builtRows, builtColumns;
+    // Reused by each batched draw: the clip transform of the map, the box of the view, the visible range
+    private final Matrix4f clip = new Matrix4f();
+    private final Vector4f viewBox = new Vector4f();
+    private final int[] visibleRange = new int[4];
+
+    /** Draws the layers of a category of the map (TileMap.getLayersCategories()). */
+    public TileMapRenderer(String shaderName, boolean willChange, String layerCategory) {
+        this(shaderName, willChange, Objects.requireNonNull(layerCategory, "layerCategory"), -1);
+    }
+
+    /**
+     * Draws a slice of the map (TileMap.slices()): its visible tile layers. A slice the map does not have (after a
+     * reload that removed it) draws nothing.
+     * @param willChange true if the tiles of the map change often (dynamic buffers)
+     */
+    public static TileMapRenderer ofSlice(String shaderName, boolean willChange, int sliceIndex) {
+        if (sliceIndex < 0)
+            throw new IllegalArgumentException("slice " + sliceIndex);
+        return new TileMapRenderer(shaderName, willChange, null, sliceIndex);
+    }
+
+    private TileMapRenderer(String shaderName, boolean willChange, String layerCategory, int sliceIndex) {
+        super(shaderName, true);
+        this.sliceIndex = sliceIndex;
+
+        // Null let renderer's old setting for text
+        this.reference = EDirection.LeftUp;
+
+        this.referenceOffset = new Vector2f(0, 0);
+
+        getMesh().setEboStorage(Mesh.STATIC_STORE);
+        getMesh().setEbo(new int[0]);
+
+        positionIndex = getMesh().addVboFloat(new float[0],
+                2, (willChange) ? Mesh.DYNAMIC_STORE : Mesh.STATIC_STORE);
+        textureIndex = getMesh().addVboFloat(new float[0],
+                2,  (willChange) ? Mesh.DYNAMIC_STORE : Mesh.STATIC_STORE);
+        regionIndex = getMesh().addVboFloat(Mesh.COMMON_TEXTURE_REGION_CHANNEL, new float[0],
+                4,  (willChange) ? Mesh.DYNAMIC_STORE : Mesh.STATIC_STORE);
+
+        animatedTiles = new ArrayList<>();
+
+        this.layerCategory = layerCategory;
+        followImageUnit();
+    }
+
+    // The tiles are built in image pixels: the model divides them by the pixels per unit of the atlas of the tile sets
+    // (those of the first tile set's texture), else of the camera, read again at each update and display (the position
+    // of the map stays in units)
+    private void followImageUnit() {
+        setModelUnit(1f / imagePixelsPerUnit(getMainTexture()));
+    }
+
+    /** Draws the visible tiles; the pixels per unit of the tile sets and of the camera are read again first. */
+    @Override
+    public void display() {
+        followImageUnit();
+        super.display();
+    }
+
+    public TileMapRenderer setReference(EDirection reference){
+        if (reference == null)
+            return this;
+
+        this.reference = reference;
+        // Without map yet: placed by setTilemap
+        if (tilemap != null)
+            this.loadTileMapInformation();
+
+        return this;
+    }
+
+    public EDirection reference() {
+        return this.reference;
+    }
+
+    public void setTilemap(TileMap tilemap) {
+        reset();
+        this.tilemap = tilemap;
+        this.tileMapVersion = tilemap.getVersion();
+        this.builtTilesVersion = tilemap.tilesVersion();
+        this.tileSetAtlas = tilemap.tileSetAtlas();
+        // The same element as the one a batch listing the map sends during the loading
+        atlasTexture = glResources().addElementOrReturnIfPresent(Texture.class, tilemap.createGLElement(), tilemap.glElementName());
+        setMainTextureChannel(atlasTexture);
+
+        loadGeneralInformation();
+
+        loadTileMapInformation();
+    }
+
+    public TileMap getTileMap(){
+        return tilemap;
+    }
+
+    private void loadGeneralInformation() {
+        animatedTiles.clear();
+        tileSetsNumber = new Vector2i[tileSetAtlas.getNumberTileset()];
+        for (int i = 0; i <  tileSetAtlas.getNumberTileset(); ++i){
+            TileSet tileSet = tileSetAtlas.getTileSet(i);
+            // Kept: a reloaded tileset changes it before the atlas texture that matches it is shown
+            tileSetsNumber[i] = tileSet.tilesNumberAxis();
+
+            for (TileSet.TileAnimation animation : tileSet.getAnimations()) {
+                animatedTiles.add(new AnimatedTile(animation));
+            }
+        }
+
+        // Without tile set drawn (objects only): the tiles of the map, none drawn
+        tileSize = tileSetAtlas.getNumberTileset() > 0 ? tileSetAtlas.getTileSize()
+                : new Vector2i(tilemap.tileWidth(), tilemap.tileHeight());
+        realMapSize = tilemap.getMapSize().mul(tileSize, new Vector2i());
+    }
+
+    private void loadTileMapInformation() {
+        // Local: the position goes through the model matrix
+        ReferenceOffset(reference, realMapSize, referenceOffset);
+
+        int layerIndexFrom, layerIndexTo;
+        if (layerCategory != null) {
+            layerIndexFrom = tilemap.getLayerCategoryFrom(layerCategory);
+            layerIndexTo = tilemap.getLayerCategoryTo(layerCategory);
+        } else if (sliceIndex < tilemap.slices().size()) {
+            TileMapSlice slice = tilemap.slices().get(sliceIndex);
+            layerIndexFrom = slice.firstTileLayer();
+            layerIndexTo = slice.lastTileLayer();
+        } else {
+            layerIndexFrom = 0;
+            layerIndexTo = -1;
+        }
+
+        int tileNumber = 0;
+        for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
+            if (!tilemap.tileLayer(layer).isVisible())
+                continue;
+            for (int y = 0; y < tilemap.mapHeight(); ++y)
+                for (int x = 0; x < tilemap.mapWidth(); ++x)
+                    if (tilemap.getTileType(layer, x, y) >= 0)
+                        ++tileNumber;
+        }
+        int tileCount = 0;
+
+        tilesIndices = new int[tileNumber * 6];
+        tilesTexturePosition = new float[tileNumber * 8];
+        tilesTextureRegion = new float[tileNumber * SIZE_REGIONS];
+        tilesPosition = new float[tileNumber * 8];
+        tilesColumn = new int[tileNumber];
+
+        int rawTileType;
+        int tileType;
+
+        builtLayers = java.lang.Math.max(0, layerIndexTo - layerIndexFrom + 1);
+        builtRows = tilemap.mapHeight();
+        builtColumns = tilemap.mapWidth();
+        rowStarts = new int[builtLayers * builtRows + 1];
+
+        // Rebuilt from scratch below, otherwise the lists would grow at each reload
+        for (AnimatedTile animatedTile : animatedTiles)
+            animatedTile.clearConcernedTiles();
+
+        for (int layer = layerIndexFrom; layer <= layerIndexTo; ++layer) {
+            // An invisible layer: its rows empty
+            boolean visible = tilemap.tileLayer(layer).isVisible();
+            for (int y = 0; y < tilemap.mapHeight(); ++y) {
+                rowStarts[(layer - layerIndexFrom) * builtRows + y] = tileCount;
+                for (int x = 0; visible && x < tilemap.mapWidth(); ++x) {
+                    rawTileType = tilemap.getTileType(layer, x, y);
+
+                    if (rawTileType < 0)
+                        continue;
+
+                    int tileSetIndex = tileSetAtlas.getTileSetIndexRelatedTo(rawTileType);
+
+                    if (tileSetIndex == -1)
+                        continue;
+
+                    rawTileType -= tileSetAtlas.getStartId(tileSetIndex);
+
+                    TileSet tileSet = tileSetAtlas.getTileSet(tileSetIndex);
+
+                    for (AnimatedTile animatedTile : animatedTiles) {
+                        if (animatedTile.getAnimationData().getReferenceId() == rawTileType) {
+                            rawTileType = animatedTile.getCurrentTileId();
+                            animatedTile.addConcernedTile(new AnimatedTileInstance(tileCount, tileSetIndex));
+                        }
+                    }
+
+                    tileType = tileSet.getConvertedId(rawTileType);
+
+                    setTilesIndices(tilesIndices, tileCount);
+                    tilesColumn[tileCount] = x;
+
+                    Vector4f rect = getTilePosition(x, y);
+
+                    setTilePosition(tilesPosition, tileCount, rect);
+
+                    Vector2i tileTexturePosition = getTilePosition(tileType, tileSetsNumber[tileSetIndex]);
+
+                    Vector4f tileTextureRect = getTileTextureRect(tileTexturePosition, tileSetIndex);
+
+                    setTextureRegion(tilesTextureRegion, tileCount * SIZE_REGIONS, tileTextureRect);
+                    setTexturePosition(tilesTexturePosition, tileCount * SIZE_COORDINATES,
+                            tileTextureRect,
+                            tileSet.getTileRotation(rawTileType),
+                            tileSet.getTileFlip(rawTileType));
+
+                    ++tileCount;
+                }
+            }
+        }
+
+        rowStarts[rowStarts.length - 1] = tileCount;
+
+        getMesh().setEbo(tilesIndices);
+        getMesh().updateVbo(tilesTexturePosition, textureIndex);
+        getMesh().updateVbo(tilesTextureRegion, regionIndex);
+        getMesh().updateVbo(tilesPosition, positionIndex);
+    }
+
+    /**
+     * Batched (one draw for the layers of its category) when its shader has a batch equivalent: only the tiles in
+     * the view of its camera are written, a cost of the visible tiles, not of the map; the order of the tiles is the
+     * one of the mesh (layer, then row, then column). Each tile read only inside its tile of the tileset.
+     */
+    @Override
+    protected boolean submitToBatch(DrawBatch2D batch) {
+        if (tilemap == null || !BatchGeometry2D.CanBatch(isDepthTest(), getMesh().getDrawMode()))
+            return false;
+
+        visibleTiles();
+        int firstColumn = visibleRange[0], lastColumn = visibleRange[1];
+        int firstRow = visibleRange[2], lastRow = visibleRange[3];
+        int total = rowStarts[rowStarts.length - 1];
+        if (firstColumn > lastColumn || firstRow > lastRow) {
+            Engine.current().stats().countTiles(total, 0);
+            return true;
+        }
+
+        int state = batchState(batch);
+        if (state < 0)
+            return false;
+
+        int color = batchColor();
+        Matrix4fc model = modelMatrix();
+        batch.beginDraw(state, getLayer(), getSortDepth());
+        int written = 0;
+        for (int layer = 0; layer < builtLayers; ++layer) {
+            for (int row = firstRow; row <= lastRow; ++row) {
+                int rowIndex = layer * builtRows + row;
+                int end = rowStarts[rowIndex + 1];
+                int tile = TileVisibility.FirstInRow(tilesColumn, rowStarts[rowIndex], end, firstColumn);
+                for (; tile < end && tilesColumn[tile] <= lastColumn; ++tile) {
+                    int at = tile * SIZE_COORDINATES;
+                    int region = tile * SIZE_REGIONS;
+                    batch.textureRegion(tilesTextureRegion[region], tilesTextureRegion[region + 1],
+                            tilesTextureRegion[region + 2], tilesTextureRegion[region + 3]);
+                    for (int corner = 0; corner < NUMBER_INDICES; ++corner) {
+                        float x = tilesPosition[at + 2 * corner];
+                        float y = tilesPosition[at + 2 * corner + 1];
+                        batch.vertex(BatchGeometry2D.TransformX(model, x, y), BatchGeometry2D.TransformY(model, x, y),
+                                tilesTexturePosition[at + 2 * corner], tilesTexturePosition[at + 2 * corner + 1],
+                                color);
+                    }
+                    for (int index = 0; index < SIZE_INDICES; ++index)
+                        batch.index(written + QUAD_INDICES[index]);
+                    written += NUMBER_INDICES;
+                }
+            }
+        }
+        batch.endDraw();
+        Engine.current().stats().countTiles(total - written / NUMBER_INDICES, written / NUMBER_INDICES);
+        return true;
+    }
+
+    // The columns (visibleRange 0, 1) and rows (2, 3) in the view of the camera of the renderer, all without camera
+    private void visibleTiles() {
+        ShaderValue projection = getShaderValue(ShaderUniforms.PROJECTION);
+        ShaderValue view = getShaderValue(ShaderUniforms.VIEW);
+        boolean known = projection != null && view != null && projection.getObject() instanceof Matrix4f
+                && view.getObject() instanceof Matrix4f;
+        if (known) {
+            clip.set((Matrix4f) projection.getObject()).mul((Matrix4f) view.getObject()).mul(modelMatrix());
+            known = TileVisibility.LocalBox(clip, viewBox);
+        }
+
+        if (!known) {
+            visibleRange[0] = 0;
+            visibleRange[1] = builtColumns - 1;
+            visibleRange[2] = 0;
+            visibleRange[3] = builtRows - 1;
+            return;
+        }
+
+        // A tile spans [i * size + offset, (i + 1) * size + offset], as placed by TileEdges
+        TileVisibility.Range(viewBox.x, viewBox.z, tileSize.x, referenceOffset.x, tileSize.x + referenceOffset.x,
+                builtColumns, visibleRange, 0);
+        TileVisibility.Range(viewBox.y, viewBox.w, tileSize.y, referenceOffset.y, tileSize.y + referenceOffset.y,
+                builtRows, visibleRange, 2);
+    }
+
+    /** Updates by the duration of the last tick of the engine of the current thread ({@link GameTime#DeltaTime()}). */
+    public void update(){
+        update(GameTime.DeltaTime());
+    }
+
+    /** Builds the tiles again when the map changed, moves the animated tiles by this time, in seconds. */
+    public void update(float seconds){
+        followImageUnit();
+        // Reloaded: built again from the new version (same atlas objects), once the atlas texture shows it.
+        // Meanwhile, the previous tiles stay with the previous texture, the animations wait.
+        if (tilemap.getVersion() != tileMapVersion) {
+            if (atlasTexture.isLoaded() && !atlasTexture.isUpToDate())
+                return;
+
+            tileMapVersion = tilemap.getVersion();
+            builtTilesVersion = tilemap.tilesVersion();
+            loadGeneralInformation();
+            loadTileMapInformation();
+        }
+
+        boolean animationChanged = false;
+
+        // Every animation must advance each tick, otherwise they drift apart
+        for (AnimatedTile animatedTile : animatedTiles) {
+            animatedTile.update(seconds);
+
+            if (animatedTile.hasBeenUpdated()) {
+                updateAnimatedTileTexture(animatedTile);
+                animationChanged = true;
+            }
+        }
+
+        // A tile changed since the build needs a full rebuild, an animation only changes texture positions
+        if (tilemap.tilesVersion() != builtTilesVersion) {
+            builtTilesVersion = tilemap.tilesVersion();
+            loadTileMapInformation();
+        }
+        else if (animationChanged) {
+            getMesh().updateVbo(tilesTexturePosition, textureIndex);
+            getMesh().updateVbo(tilesTextureRegion, regionIndex);
+        }
+    }
+
+    private void updateAnimatedTileTexture(AnimatedTile animatedTile) {
+        int currentTileId = animatedTile.getCurrentTileId();
+
+        for (AnimatedTileInstance tile : animatedTile.getConcernedTiles()) {
+            TileSet tileSet = tileSetAtlas.getTileSet(tile.tileSetIndex);
+
+            Vector2i tileTexturePosition = getTilePosition(tileSet.getConvertedId(currentTileId), tileSetsNumber[tile.tileSetIndex]);
+            Vector4f tileTextureRect = getTileTextureRect(tileTexturePosition, tile.tileSetIndex);
+
+            setTextureRegion(tilesTextureRegion, tile.bufferIndex * SIZE_REGIONS, tileTextureRect);
+            setTexturePosition(tilesTexturePosition, tile.bufferIndex * SIZE_COORDINATES,
+                    tileTextureRect,
+                    tileSet.getTileRotation(currentTileId),
+                    tileSet.getTileFlip(currentTileId));
+        }
+    }
+
+    private void setTilesIndices(int[] tilesIndices, int tileCount) {
+        tilesIndices[tileCount * SIZE_INDICES] = tileCount * NUMBER_INDICES;
+        tilesIndices[tileCount * SIZE_INDICES + 1] = tileCount * NUMBER_INDICES + 1;
+        tilesIndices[tileCount * SIZE_INDICES + 2] = tileCount * NUMBER_INDICES + 2;
+        tilesIndices[tileCount * SIZE_INDICES + 3] = tileCount * NUMBER_INDICES + 2;
+        tilesIndices[tileCount * SIZE_INDICES + 4] = tileCount * NUMBER_INDICES;
+        tilesIndices[tileCount * SIZE_INDICES + 5] = tileCount * NUMBER_INDICES + 3;
+    }
+
+    // X, Y from (x, z) -> X, Y to (y, w)
+    private Vector4f getTilePosition(int x, int y) {
+        return TileEdges(x, y, tileSize, referenceOffset, new Vector4f());
+    }
+
+    /**
+     * Offset of the left top corner of a map of this size (pixels) from its point of reference (Direction.AnchorOffset),
+     * in whole units toward zero: a map of an odd width is not placed half a pixel away.
+     */
+    static Vector2f ReferenceOffset(EDirection reference, Vector2i mapSize, Vector2f out) {
+        Direction.AnchorOffset(reference, mapSize.x, mapSize.y, out);
+        return out.set((int) out.x, (int) out.y);
+    }
+
+    // Left, right, top, bottom of the tile (x, y) of a map whose left top corner is at offset, written in out
+    static Vector4f TileEdges(int x, int y, Vector2i tileSize, Vector2f offset, Vector4f out) {
+        return out.set(x * tileSize.x + offset.x, (x + 1) * tileSize.x + offset.x,
+                y * tileSize.y + offset.y, (y + 1) * tileSize.y + offset.y);
+    }
+
+    private void setTilePosition(float[] tilesPosition, int tileCount, Vector4f rect) {
+        tilesPosition[tileCount * SIZE_COORDINATES] = rect.x;
+        tilesPosition[tileCount * SIZE_COORDINATES + 1] = rect.z;
+
+        tilesPosition[tileCount * SIZE_COORDINATES + 2] = rect.x;
+        tilesPosition[tileCount * SIZE_COORDINATES + 3] = rect.w;
+
+        tilesPosition[tileCount * SIZE_COORDINATES + 4] = rect.y;
+        tilesPosition[tileCount * SIZE_COORDINATES + 5] = rect.w;
+
+        tilesPosition[tileCount * SIZE_COORDINATES + 6] = rect.y;
+        tilesPosition[tileCount * SIZE_COORDINATES + 7] = rect.z;
+    }
+
+    private Vector2i getTilePosition(int tileType, Vector2i numberTile) {
+        return new Vector2i(
+                (tileType) % numberTile.x,
+                (tileType) / numberTile.x
+        );
+    }
+
+    private Vector4f getTileTextureRect(Vector2i tileTexturePosition, int tileSetIndex) {
+        Vector2i tileSetPosition = tileSetAtlas.getTileSetPosition(tileSetIndex);
+
+        return new Vector4f(
+                (tileTexturePosition.x * 1.0f * tileSize.x + tileSetPosition.x) / atlasTexture.getWidth(),
+                ((tileTexturePosition.x + 1.0f) * tileSize.x + tileSetPosition.x) / atlasTexture.getWidth(),
+                (tileTexturePosition.y * 1.0f * tileSize.y + tileSetPosition.y) / atlasTexture.getHeight(),
+                ((tileTexturePosition.y + 1.0f) * tileSize.y + tileSetPosition.y) / atlasTexture.getHeight()
+        );
+    }
+
+    // The region of the 4 corners of a tile (16 floats from index): its rect (left, right, top, bottom), min then max
+    // whatever its order (a flipped rect gives the same region)
+    static void setTextureRegion(float[] textureRegion, int index, Vector4fc rect) {
+        float left = Math.min(rect.x(), rect.y()), right = Math.max(rect.x(), rect.y());
+        float top = Math.min(rect.z(), rect.w()), bottom = Math.max(rect.z(), rect.w());
+        for (int corner = 0; corner < NUMBER_INDICES; ++corner) {
+            textureRegion[index + 4 * corner] = left;
+            textureRegion[index + 4 * corner + 1] = right;
+            textureRegion[index + 4 * corner + 2] = top;
+            textureRegion[index + 4 * corner + 3] = bottom;
+        }
+    }
+
+    // Texture coordinates of the 4 corners of a tile (8 floats from index). flip: 1 horizontal, 2 vertical, 3 both
+    // (originalPosition unchanged); rotation: quarter turns, 0 to 3
+    static void setTexturePosition(float[] texturePosition, int index, Vector4fc originalPosition,
+                                   int rotation, int flip) {
+        boolean horizontal = flip == 1 || flip == 3, vertical = flip == 2 || flip == 3;
+        float x = horizontal ? originalPosition.y() : originalPosition.x();
+        float y = horizontal ? originalPosition.x() : originalPosition.y();
+        float z = vertical ? originalPosition.w() : originalPosition.z();
+        float w = vertical ? originalPosition.z() : originalPosition.w();
+
+        // Corners in drawing order: (x, z), (x, w), (y, w), (y, z); each quarter turn starts one corner later.
+        // Any other rotation value is drawn without rotation
+        int first = rotation >= 1 && rotation <= 3 ? rotation : 0;
+        for (int corner = 0; corner < 4; ++corner) {
+            int source = (first + corner) % 4;
+            texturePosition[index + 2 * corner] = source < 2 ? x : y;
+            texturePosition[index + 2 * corner + 1] = source == 0 || source == 3 ? z : w;
+        }
+    }
+
+    public void reset() {
+        this.tilemap = null;
+        tilesColumn = new int[0];
+        rowStarts = new int[]{0};
+        builtLayers = 0;
+        this.tileSetAtlas = null;
+        getMesh().setEbo(new int[0]);
+        getMesh().updateVbo(new float[0], positionIndex);
+        getMesh().updateVbo(new float[0], textureIndex);
+        getMesh().updateVbo(new float[0], regionIndex);
+
+        animatedTiles.clear();
+    }
+}

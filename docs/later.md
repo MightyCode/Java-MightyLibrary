@@ -1,207 +1,181 @@
 # Plus tard
 
-Feuille de route, dans l'ordre (suite : `techniquegraphique.md`). Gros point en cours : `current.md`. Quand il est fini, **discuter** du premier point de la feuille de route (la section qui suit « Écrire `current.md` ») avec l'utilisateur, puis le déplacer dans `current.md` (format ci-dessous).
+Réserve des gros points à venir, **dans l'ordre**, guidée par le jeu Historia (voir « Feuille de route : Historia d'abord »). Gros point en cours : `current.md`. Quand il est fini, **discuter** du premier point (la première section `## ` qui suit la feuille de route) avec l'utilisateur, puis le déplacer dans `current.md` (format et cycle de vie : skill `/planification-ml`, « Écrire `docs/current.md` »).
 
-## Écrire `current.md`
+- **Ce qui entre ici** : un point assez gros pour remplir `current.md` (plusieurs objectifs), demandé par quelqu'un (Historia, un autre jeu prévu, la première version publiée), sans condition.
+- **Ce qui n'y entre pas** : une limite connue, une suite « si un jeu le demande », une optimisation « si les mesures l'exigent », un bug relevé → `limites.md` (section de son système) ; un sujet pas encore décidé → `futur-discussion.md`.
+- **Lire** : la liste des points (`grep -n '^## ' docs/later.md`), puis la seule section du point traité et les sections de `limites.md` qu'elle nomme (« Limites liées »).
 
-### But
-`current.md` est le **seul gros point en cours**, découpé en objectifs qu'on peut terminer. Il dit ce qui reste à faire, rien d'autre : l'état présent est dans `architecture.md`, les raisons durables dans `decisions.md`, l'historique dans git, le détail d'un objectif en cours d'implémentation dans `docs/plan/`. Il sert de point d'entrée aux skills : `/planification-ml` part d'un de ses objectifs, `/implement-next-objective` prend sa première puce (ou celle marquée (U)), `/pr-ml` et `/revue-pratiques` vérifient qu'il ne garde aucune trace de ce qui est fini.
+## Feuille de route : Historia d'abord
+Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autres\Projet\historia-vision-stone`, plateformer 2D / puzzle en pixel art) ; ce qu'il demande au moteur est dans son `documents/06-besoins-moteur.md`, à relire à chaque changement de son GDD. D'où l'ordre des sections qui suivent : les points du moteur que le jeu demande, dans l'ordre décidé par son GDD (entités et Lua : `current.md` ; suites de l'import Tiled (monde, salles voisines), éclairage 2D et ombres, son, post-traitement, options, succès), puis le jeu lui-même, projet séparé qui dépend du moteur par un jar temporaire. Les sections après « Historia sur un jar temporaire » ne sont pas demandées par le jeu : on les reprend après, ou plus tôt quand le jeu les montre (bug, coût mesuré). Cette section n'est pas un point : le « point en tête de `later.md` » (cycle de vie du skill `/planification-ml`, `CLAUDE.md`, `/implement-next-objective`) est la première section `## ` qui la suit.
+- Chaque point reste générique : rien de propre à Historia dans la bibliothèque (règles du jeu, noms de ses entités), seulement les points d'accroche dont il a besoin.
+- Les scènes de démo de ces points peuvent reprendre un morceau du jeu (objet lourd porté, caméra fixée sur lui, plateforme mouvante qui l'emporte) pour éprouver tôt le cœur du concept.
+- Un point qui ne sert qu'un autre jeu (le clicker en SVG : « Rendu SVG : suites ») attend son tour plus bas.
 
-### Cycle de vie
-1. `current.md` vide → discuter avec l'utilisateur du point en tête de `later.md` (et des autres documents : un point plus urgent peut exister ailleurs, un prérequis peut manquer).
-2. Écrire le point dans `current.md` (format ci-dessous) et retirer sa section de `later.md` ; ce qui n'entre pas dans le point reste dans `later.md`, rattaché à la section qui le traitera. Mettre à jour les renvois (`CLAUDE.md`, `bonnes-pratiques.md`, autres sections de `later.md`).
-3. Chaque objectif passe par `/planification-ml <objectif>` → `docs/plan/<sujet>.md`, puis implémentation et `/pr-ml`. Un objectif simple (peu de fichiers, aucun choix de conception ni d'API ouvert) peut aller directement à `/implement-next-objective`.
-4. Objectif atteint → supprimer sa puce dans la même branche (ou la réduire à son reste), décrire le nouvel état dans `architecture.md`, supprimer le plan.
-5. Dernière puce supprimée → le fichier ne garde que son en-tête : retour en 1.
+### Petites demandes d'Historia (hors des points)
+Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
+- **Mémoire d'une action pressée** (demandé par Historia, *jump buffer*) : savoir si une action a été pressée dans les N dernières ticks (`IInputManager.pressedWithin(action, ticks)`), et un tampon qui se consomme (`consumePressed(action, ticks)`) pour qu'un appui ne serve qu'une fois. Brique générique (saut, attaque, interaction) ; les règles et leurs durées restent au jeu, pas de contrôleur de plateformer dans le moteur. Le jeu compte les ticks lui-même en attendant ; urgence basse.
+- **Ticks depuis le sol d'un corps** (demandé par Historia, *coyote time*) : `ArcadeBody.isOnGround()` ne dit que l'état de la tick ; dire depuis combien de ticks un acteur a quitté le sol, et si c'est par une chute ou par sa propre vitesse vers le haut (saut). Brique seulement : la règle et sa durée restent au jeu ; urgence basse.
+- **« Une boîte libre ? »** (physique arcade ; demandé par Historia : poser la Pierre aux pieds du joueur sans la mettre dans un mur ; `ArcadeWorld2D.fits(x, y, l, h)` ou `IArcadeGrid.overlapsSolid(…)` : cases `SOLID` et leurs boîtes, `ONE_WAY` ignorées ; contournement du jeu `StoneState.blocked` ; servira à toute chose posée ou téléportée).
+- **`scenario.py --project` garde un classpath périmé** (relevé par Historia, 2026-12-14, `tools/scenario.py` l. 203-205) : `target/classpath.txt` du jeu n'est refait que si son `pom.xml` est plus récent ; quand le moteur installé change ses dépendances (`mightylib-game-parent` a ajouté LuaJava), le jeu part sans elles (`NoClassDefFoundError: party/iroiro/luajava/Lua`). Cible : refaire le classpath aussi quand le pom parent installé ou le jar du moteur dans le dépôt Maven local est plus récent. Contournement du jeu : supprimer son `target/classpath.txt`. Urgence moyenne.
+- **`leakcheck` d'une scène à arguments** (relevé par Historia, scène `historia:room`) : l'étape `leakcheck <scène> [n] <scène du retour>` de `scenario.py` ouvre la scène sans mots, donc une scène à arguments (`historia:room prototype 0`) n'est contrôlée qu'avec ses valeurs par défaut. Cible : `leakcheck "room prototype" 3 menu` (la scène et ses mots entre guillemets). Urgence basse.
 
-### Format
-- **Titre** : `# Gros point actuel — <nom du point>` (le nom de la section de `later.md`).
-- **Paragraphe de règles** (fixe, recopié d'un point à l'autre) : ce qui reste seulement, pas d'historique, propositions à valider avant d'appliquer, changements cassants maintenant, un `/planification-ml` par objectif, signification de (U).
-- **Paragraphe de cadrage** (trois ou quatre phrases) : pourquoi ce point passe avant les autres (ce qui en dépend), et le **critère de fin** du point entier, vérifiable (ex. « la démo compile contre la seule API publique »).
-- **Objectifs** : une puce de premier niveau par objectif, `- **Nom court** : …`, dans l'ordre d'exécution (du moins risqué au plus cassant, prérequis d'abord). Une puce = un objectif planifiable et fusionnable seul (une branche, une PR), ni une tâche de dix minutes ni un point entier. `(U)` sur le plus urgent seulement.
-- **Sous-puces** d'un objectif : les constats précis (classe, méthode, champ, chiffre daté « au AAAA-MM-JJ »), la cible, et ce qui reste **à décider** (marqué « à décider » ou « à discuter avant toute décision ») : la planification part de là. Assez de détail pour que `/planification-ml` n'ait pas à relire `later.md`, pas de solution détaillée (elle va dans le plan).
-- **Dernier objectif = test d'acceptation** du point quand c'est possible (une démo, un module, une scène qui doit fonctionner).
+## Import Tiled : monde et salles voisines
+La lecture des cartes de Tiled est faite (`resources/map/tiled`, `architecture/cartes.md`). Historia a un monde de salles voisines (`tiled/map.world`) :
+- **Fichier de monde** (`.world` : cartes et leur position, motifs `multiMaps` à décider) : salles voisines (chargement des voisines, carte du jeu, transitions) ; lu par un lecteur du même package. Historia : `tiled/map.world`.
+- **Salles voisines et zones de caméra** : le cœur des entités fait les entités d'une carte (`EntityWorld.spawnMap`, plusieurs cartes à des décalages différents) et les retire par groupe, mais ne charge pas la salle voisine à l'avance et ne lit pas de limites de caméra par salle (le jeu les donne : `FollowCamera2DComponent.setBounds`) ; à faire avec le fichier de monde.
+- Limites liées (`limites.md`) : « Cartes » (rechargement vu par le jeu, état d'une carte partagé entre scènes), « Caméra 2D » (zones de caméra par salle, transitions entre salles).
 
-### Ce qui n'y va pas
-- Rien de conditionnel (« si les mesures l'exigent », « si un vrai jeu le demande ») : ces lignes restent dans `later.md` (`bonnes-pratiques.md`, point 6).
-- Aucun « fait », « déjà », « aujourd'hui fait X », aucune date de fin.
-- Pas de bug découvert hors du point : il va dans « Bugs relevés en passant » ou dans `futur-discussion.md`.
-- Pas de second gros point : un objectif qui grossit au point d'en devenir un retourne dans `later.md`.
+## Éclairage 2D et ombres
+Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante faible, spots texturés sans ombre posés dans Tiled, lumières ponctuelles dynamiques (objet porté, torches, joueur) arrêtées par les tuiles opaques, lumières attachées aux entités et aux plateformes mouvantes, interface jamais assombrie.
+- Image de lumière hors écran (framebuffer) multipliée sur la scène, avant le post-traitement.
+- Ombres portées par une **grille d'occultants modifiable à chaque frame** (des tuiles cessent d'arrêter la lumière sans reconstruire la carte), coût mesuré pour des dizaines de lumières sur une carte de plusieurs écrans.
+- Dessin masqué d'un calque (cercle à bord tramé autour d'un point, pour les murs creux d'Historia ; la règle elle-même reste dans le jeu).
+- Lumières déclarées par les scripts Lua : module `light` (ajout, position relative à l'entité, couleur, taille, allumée ou éteinte, intensité, lumière en image animée) et rappel `drawLight` ; en attendant, un jeu enregistre son propre module `light` par le point d'injection des scripts : la forme du module du moteur part de celui d'Historia ; lumière d'une entité à l'état restauré (levier déjà abaissé : déjà allumée).
+- À concevoir avant d'écrire le rendu : technique d'ombres (polygones de visibilité sur le CPU, champ de distance, rayons dans le shader), résolution de l'image de lumière (pixels du jeu ou de l'écran), lumière en linéaire ou en gamma (`graphics/color`), place dans le lot 2D.
+- Scène de démo (lumières, occultants qui changent), page du manuel.
 
-## Gamma : rendu linéaire activable et réglable
-LearnOpenGL « Gamma Correction ». Tôt car il change toutes les couleurs à l'écran.
-- Constat : aucun `GL_SRGB*`, calculs en sRGB → éclairage 3D trop sombre, fondus et dégradés ternes (peu visible en pixel art).
-- Règle : `Color4f` et textures du projet sont en sRGB.
-- Activation : option `EngineConfig` + par scène, désactivée par défaut, activée par défaut en 3D éclairée. Active : textures de couleur en `GL_SRGB8_ALPHA8` (pas les cartes de données : normales, spéculaire, hauteurs), couleurs uniformes converties en linéaire, `GL_FRAMEBUFFER_SRGB` ou conversion dans la passe finale si framebuffer intermédiaire (`VirtualSceneRenderer`).
-- Réglage joueur : gamma/luminosité dans une passe finale (`pow(c, 1/gamma)`), modifiable à l'exécution, sauvegardé.
-- `GammaScene` : dégradés, fondus alpha, éclairage, activé/désactivé côte à côte.
-
-## Tests de non-régression
-À étendre (liste des tests : `CLAUDE.md`) : scénarios en jeu via `tools/mighty.py` vérifiant du texte ; fuites par allers-retours de scènes. Filet avant les gros chantiers suivants.
-- **Logique pure encore sans test** (`python tools/coverage.py`) : `Animation` / `Animator` (le constructeur de `Animation` lit `Views.engine().resources()` : lui passer `Resources` en paramètre, en gardant le constructeur actuel pour l'usage courant, permettrait de les tester sans moteur) et `FallbackAnimationData` (demande une `Resources`) ; `physics/B2Utils` (conversions JBox2D, à voir avec la physique 2D).
-
-## Bugs relevés en passant (non corrigés)
-- **Premier passage de `tools/analyse.py` (2026-11-11) à trier** (`python tools/analyse.py --details <motif>`), par ordre de risque : SpotBugs `AT_STALE_THREAD_WRITE_OF_PRIMITIVE` (15) et `AT_NONATOMIC_OPERATIONS_ON_SHARED_VARIABLE` (6), `VO_VOLATILE_INCREMENT` (2, aussi Error Prone `NonAtomicVolatileUpdate` : `DataType`, `ResourceWatcher`) ; `NP_*` (`FontFile.load`, `ExecGenCom.run`, `EngineConfig.ParseLogsShown`) ; Error Prone `MissingCasesInEnumSwitch` (23), `EmptyCatch` (5), `FutureReturnValueIgnored` (3), `ReferenceEquality` (41), `EnumOrdinal` (20). Corriger par thème, comme avec `/analyse-intellij` ; ce qui est voulu va dans `tools/spotbugs-exclude.xml` ou les `-Xep:…:OFF` du profil `analyse`.
-- `SoundManager.clearAwaitedSong` (changement de scène) oublie les sons en attente de leur délai mais laisse leurs sources, jamais créées, dans la liste ; et dans `lateUpdate`, une source dont l'`init` échoue est retirée de la liste puis encore réglée et jouée (`managerId` des autres sons en attente non décalés).
-- Sans démo : `ReducedGraph` / `GraphRenderer` / `NodesRenderer`, `Screenshot`, `network` (`ClientTcp`/`ServerTcp`), `InputSimulation` (hors commandes).
-- `DataFolder.getFileContent` concatène les lignes lues sans saut de ligne (`Scanner.nextLine`).
-- `BasicMaterial.clone()` / `Material.clone()` partagent leurs `Vector3f` (copie superficielle) : modifier la couleur d'un clone change l'original (3D).
-- `WaveCollapseRules.Rule.INITIAL_POS` est un `Vector2i` public partagé, modifiable par n'importe qui (champ `final`, objet mutable).
-- `ResourceLoader.exploreResourcesFile` : les sous-dossiers sont explorés avec `IGNORE_FOLDERS` au lieu de la liste de dossiers ignorés reçue (sans effet aujourd'hui, seul `BatchLoader` en donne une).
-
-## Bibliothèque réutilisable
-`mightylib` = base des futurs jeux/logiciels ; `mightylibdemo` l'illustre. Cap validé :
-- **Jar léger** : dépendances (LWJGL et natives, JOML, org.json, JBox2D…) déclarées dans le pom, pas embarquées.
-- **Distribution** : `mvn install`, puis JitPack ou GitHub Packages. **Versions** sémantiques par release.
-- **Ressources** (principal chantier, tout est lu aujourd'hui depuis `resources/` sur disque) : celles du moteur (shaders, texture `error`, polices par défaut) dans le jar, lues depuis le classpath ; celles du jeu dans le dossier du projet ; un **paquet de démonstration** à part (modèles `backpack`, `basicShape`, `weapon`, `world`, non commités, dans `.gitignore`) : la démo fonctionne sans, avec un message clair.
-- **Shaders** : includes GLSL lus depuis le classpath (jar) par l'abstraction de sources de `Resources` (aujourd'hui `ShaderLoader` lit le disque) ; shaders injectés par les projets et les mods (leur `shaders.json` ou leurs `ShaderData`, un nom identique remplace celui du moteur) ; variantes par `#define` injectés par le moteur (ubershader) ; `#version` et macros `in`/`out` injectés pour n'avoir qu'un jeu de fichiers au lieu de `1_40`/`3_30`.
-  - **Plusieurs racines** (moteur, jeu, mods ; un nom identique remplace celui du moteur) : le dossier est déjà propre à chaque `Resources` (`EngineConfig.setResourcesFolder`, lu par `resources.folder()`) ; il deviendra une liste de sources.
-  - Lisent encore `resources/` en dur, hors du dossier de `Resources` : `GamepadManager.MAPPINGS_FILE` (lu par `ContextManager`) et `network/NetworkConfigurationLoader` (`resources/networkConfigs`).
-  - **Shaders `1_40` en grande partie absents** (4 fichiers contre 31 en `3_30`) : la règle « un nouveau shader existe dans les deux versions » n'est plus tenue ; le doublon disparaît avec l'injection de `#version` et des macros `in`/`out`.
-  - **Programmes hors `GenDeleteResources`** : `Shader` crée ses programmes et étapes par `glCreateProgram`/`glCreateShader` ; `gl` montre les `Shader` partagés mais aucun compteur d'objets GL de programme, et `PrintAll` ne les voit pas. Les y faire passer (compteur `Program`) si une fuite de programme doit être traquée.
-- Deux modules Maven (`mightylib` et `demo`), extension et API publique : `current.md`.
-
-### Modding (secondaire, ne rien décider qui l'empêche ; pas à implémenter maintenant)
-- Le point d'injection accepte **plusieurs modules** : le jeu, puis chaque mod (jars de `mods/` via `ServiceLoader`, descripteur id/version/dépendances fixant l'ordre).
-- **Identifiants à espace de noms** (`jeu:slime`, classe `registry/Identifier`, déjà utilisée par les actions, les axes et les commandes) pour ressources et scènes : aujourd'hui noms globaux → collisions.
-- **Commandes d'un mod** : le mod est leur propriétaire (`CommandOwner`), espace = identifiant du mod, niveau `DEV` ; insérer `MODDER` entre `CHEAT` et `DEV` si les outils de mod doivent être séparés de ceux du moteur.
-- Le menu de la démo lit aujourd'hui la complétion de la commande `scene` (`MenuScene`, `SceneChoices`) ; la cible durable reste un registre de scènes par nom (identifiant, description, clé de langue), qui remplacera la recherche par réflexion dans le paquet des scènes et le fichier `menuScenes.json` (scènes cachées, descriptions).
-- Remplacement de ressources par id ; à terme **bus d'événements** (plusieurs modules réagissent, ex. ajouter un bouton au menu).
-- **Rechargement à chaud des ressources des mods** : l'observateur de fichiers (`ResourceWatcher`) suit les ressources du jeu ; il devra suivre aussi les dossiers et ressources de chaque mod, et les remplacements de ressources par id.
-- Mods de données (JSON/ressources) et mods de code (jars, sans sandbox : de confiance seulement).
-
-## Chargement : optimisations seulement si les mesures ou un vrai jeu l'exigent
-
-- **Shaders** : `GL_KHR_parallel_shader_compile` (lancer toutes les compilations, puis interroger `GL_COMPLETION_STATUS_KHR` aux frames suivantes ; une étape = un `glCompileShader` bloquant) ; pic de frame de ~58 ms au chargement, jugé acceptable.
-- **Priorité plus fine** que courant/préchargement (rechargement à chaud, ressources du premier affichage) ; une donnée garde sa priorité urgente si la référence urgente est retirée avant la préchargée.
-- **Chargement GL** : PBO ou contexte partagé (fenêtre cachée + `glFenceSync`). `HeightMapRenderer` et `TerrainRenderer` envoient encore leur géométrie d'un bloc.
-- **Préchargement GL des modèles 3D** : `MeshUpload` est propre à chaque `ModelRenderer` (créé dans `launch`, exige le modèle chargé) ; le rendre partageable par modèle pour qu'un batch l'envoie pendant le chargement comme les textures (`DataType.createGLElement`).
-
-## Budget mémoire et chargement en continu (quand un vrai jeu l'exige)
-
-Les estimations de `DataType.estimatedCpuBytes`/`estimatedGpuBytes` ne servent aujourd'hui qu'au debug (`resources`, `resources batch`) ; aucune décision du moteur ne s'en sert.
-- **Budget** : vérifier qu'un lot tient en mémoire (carte comprise), choisir quoi décharger pendant un chargement en continu, prévenir quand un mod est trop gros.
-- **Manifeste généré à la compilation** (prérequis) : pour chaque ressource, ses dépendances et sa taille décodée, sans lire le fichier. Aujourd'hui les dépendances d'une donnée non lue ne sont connues qu'après sa lecture (`dependenciesKnown` dans `describeBatch`) et les estimations avant lecture sont des ratios par format (pansements).
+## Son : positionnel 2D, musique et streaming
+Le service OpenAL a des sources possédées et ponctuelles, un écouteur, un arbre de gains et un son muet ; tout est décodé en mémoire.
+- Sources placées dans l'espace 2D du monde (attachées aux entités), écouteur attaché à une entité, atténuation réglable ; sources fixes posées dans Tiled.
+- **Streaming** des musiques longues.
+- **Sons des scripts** : `sound.play` lance un son non positionnel dans le pool des sons oubliés ; restent les variantes d'un son (tirage parmi plusieurs, hauteur variée) et le son positionnel (`sound.playAt(nom, x, y)` ou attaché à l'entité qui appelle), avec les sources placées ci-dessus.
+- Musique en couches synchronisées, fondus entre couches et entre morceaux ; groupes de volume (musique, effets, voix), variation de hauteur des effets répétés.
 
 ## Effets 2D : particules et post-traitement
 D'après LearnOpenGL « 2D Game » (Breakout).
 - **Particules** (absentes) : émetteurs (position, forme, débit, rafales) ; durée de vie, vitesse, forces, couleur/taille/rotation/opacité dans le temps, texture ou région d'atlas ; mélange additif ou alpha ; pool sans allocation par frame ; émetteurs en JSON (`DataType`), injectables ; espace monde ou local.
-- **Rendu** : simple d'abord, instancing une fois le regroupement des dessins fait (Rendu 2D).
-- **Post-traitement** sur framebuffer (base `VirtualSceneRenderer`) : tremblement, flou, inversion, fondus, vignette ; enchaînables, par scène. Inclut la passe finale du gamma.
+- **Rendu** : le lot 2D existe (`architecture/rendu-lot-2d.md`). Mesures de `Stress2D` au 2026-11-26 (`tools/stress.py`, `renderCpuMs`, mode `orphan`, seuils dans le script) : rectangles 16 000 tout visibles 2,2 ms (8 002 appels, triés 1,8 ms en 4), 128 000 34 ms ; formes mêlées 16 000 4,3 à 5,2 ms en 3 appels (voir `limites.md`, « Rendu 2D : lot et culling », formes vectorielles plus lentes) ; mélange de jeu 16 000 (8 000 slimes animés, 4 000 tuiles du même atlas, 3 000 formes, 1 000 textes) 2,9 à 3,6 ms tout visible, 1,7 à 1,9 ms à ~10 % visible. Mesuré sur `Stress2D` (RTX 4080 SUPER) : le mode `instanced` envoie deux fois moins de données par quad mais ne gagne pas de CPU quand les instances sont reconstruites à partir des sommets (41 ms contre 33 ms à 128 000 rectangles). Les particules doivent donc écrire **directement des instances** (position, taille, rotation, couleur, région d'atlas par instance, sans renderer ni sommets par particule) : un `BatchFormat` à instances propre aux particules (comme `BatchFormats.SHAPE`, écrit par `put`/`putColor` entre `beginDraw` et `endDraw`), pool de particules sans allocation. Tri par tuile (y-sort des tuiles avec les sprites, `TileMapRenderer` écrit une couche en un dessin) : à ajouter si un jeu le demande.
+- **Post-traitement** sur framebuffer (base `VirtualSceneRenderer`) : tremblement, flou, inversion, fondus, vignette ; enchaînables, par scène. La passe finale réglable existe (`IColorService`, `VirtualSceneRenderer`) : la chaîne s'y branche. Pistes liées au gamma : HDR et tone mapping (framebuffer `RGBA16F`), `EXT_texture_sRGB_decode` (lire une texture sRGB sans décodage pour un dessin gamma, au lieu de la réencoder dans le shader).
+- **Ce qu'Historia demande** : étalonnage par table de couleurs (LUT), vignette, fondu entre deux réglages (deux ambiances, ~0,5 s), flash, fondu au noir ; particules (poussière, braises, impacts).
 - `ParticlesScene` : plusieurs émetteurs, compteur et temps dans `stats`.
+- Limites liées (`limites.md`) : « Rendu 2D : lot et culling » (temps GPU par passe, atlas de sprites automatique, programme commun des formes).
 
-## Physique 2D : remplacer JBox2D
-Exigences : 2D au pixel près, cas complexes compris ; 3D compatible plus tard. Une boîte poussée **reste collée** au joueur (aucun écart, aucun tremblement). Un projet C++ précédent a échoué sur le test ci-dessous.
-- Constat : JBox2D 2.2.1.1 non maintenu (seulement `physics/B2Utils`, `Box2D`, `Platformer2D`). Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`, `CollisionVisualisation`), base de la physique arcade.
+## Options et menus du jeu
+Historia : menu Options (affichage, son, touches, accessibilité), menu pause par-dessus le jeu. Existent : `ConfigData` et `PlayerData`, actions et axes, manettes, étiquettes des touches, GUI (boutons, listes, sliders, sélecteurs, champs), modes d'affichage.
+- Écran d'options générique, extensible par le jeu ; réglages d'affichage et de son persistants :
+  - **Réglages d'affichage du joueur** : `DisplaySettings` ↔ une `ConfigData` (couche du joueur), menu d'options (modes, résolutions de `MonitorInfo.getVideoModes`, écran), position fenêtrée réglable ; écrans branchés/débranchés en cours de jeu (`glfwSetMonitorCallback` : une fenêtre dont l'écran disparaît revient sur le principal, aujourd'hui son `MonitorInfo` garde un handle invalide).
+- Réassignation des touches et sauvegarde des liaisons (« Entrées : remappage et manettes », juste après).
+- Navigation au clavier et à la manette dans les menus :
+  - **Focus de la bibliothèque GUI** : `InputFocus` (pile de détenteurs par fenêtre) est la base ; reste la navigation Tab, le focus par composant (un seul `TextField` est prévu : avec plusieurs, un clic sur un champ pendant que l'autre a le focus doit passer de l'un à l'autre sans perdre le clic, aujourd'hui l'ordre de mise à jour décide), le focus au clavier et à la manette (aujourd'hui `Menu2D` code sa navigation champ → liste → Quit, parce que `GUIList` ne sait pas déléguer les flèches à un composant qui en a l'usage, comme `ScrollList` ou un curseur de texte), `ScrollList` qui devienne un `GUI`.
+- Thème visuel des composants, dont un thème pixel art (« Thème, tailles automatiques et langues »).
+- **Transitions et pile de scènes** : fondus, volets ; pause par-dessus le jeu sans le décharger.
+- Limites liées (`limites.md`) : « Entrées et manettes » (ensembles d'actions « jeu » et « menu », facteur des vibrations par joueur), « Console, commandes et journal » (état de la console gardé avec les réglages du joueur).
 
-### Test d'acceptation : `PhysicsCratesScene`
-Trois caisses empilées sur une plateforme mobile (horizontale et verticale) ; pousser celle du bas (la pile suit), puis celle du haut (elle seule bouge et tombe du bord) ; une caisse écrasée contre un mur. Aucun écart d'un pixel, aucun retard d'une frame, aucun tremblement.
-
-### Physique arcade maison (principale)
-Modèle solids/actors/riders (Celeste, TowerFall) étendu aux poussables empilés ; exposée en Lua (`physics.move` renvoie la position corrigée, comme `_PhysicsReplace` du C++).
-- Positions entières + reste sous-pixel, déplacement axe par axe, pas fixe déterministe.
-- **Graphe d'appui** reconstruit à chaque pas (A porté par B si le bas de A touche le haut de B).
-- **Deux phases** : calculer jusqu'où la chaîne peut aller (la poussée se propage, s'arrête au premier mur), puis déplacer toute la chaîne du même delta dans le même pas.
-- Les porteurs emportent ce qu'ils portent (récursif, du bas vers le haut).
-- **Écrasement** → événement, le jeu décide.
-- Aussi : tilemaps, plateformes traversables par dessous, pentes (option), zones de déclenchement, catégories par nom (déclarées par le projet), raycasts, événements de contact, visualisation.
-
-### Corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
-Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
-- Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher en refaisant `Box2D` avec chacun.
-- Coexistence avec l'arcade (joueur arcade poussant des caisses simulées) : à prototyper.
-- Au début du point : prototype de `PhysicsCratesScene` avec Box2D v3 pour comparer.
-
-### Compatibilité 3D
-Interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.
-
-## Entités et scripts Lua
-Le moteur et le jeu exposent des fonctions que des scripts Lua utilisent pour faire agir les entités, modifiables sans relancer. L'utilisateur en est très satisfait dans un projet C++ (avec un ami) : s'en inspirer en corrigeant ses défauts.
-- **Prérequis** : modèle d'entités (ECS et/ou graphe de scène ; aujourd'hui de simples listes par scène), à décider au début du point.
-
-### Bibliothèque
-- **LuaJava de gudzpoz** (`party.iroiro.luajava`, MIT, Maven Central, ≥ 4.0.2) : Lua 5.1–5.4 ou LuaJIT natif par plateforme (Windows/Linux/macOS/Android), secours LuaJ. LuaJ seul n'est plus maintenu (~2015). Vérifier l'activité à l'adoption.
-- Interface de script indépendante du langage ; LuaJava = première implémentation.
-- API **explicite** (fonctions enregistrées une à une, pas de réflexion), bibliothèques Lua limitées (pas de `io`/`os` libres).
-
-### Référence : le projet C++
-- Un script par type d'entité, choisi depuis Tiled (propriété `LuaScript`) ; propriétés Tiled copiées dans la mémoire de l'entité (`tiled_tileId`, `tiled_positionX/Y`, `tiled_sizeX/Y`, image…).
-- Rappels : `Init`, `Update(dt)`, `Draw`, `DrawLight`, `TakeDamage(damage, direction)`, `SetState(state)`.
-- Drapeaux lus par le moteur : `__canTakeDamage`, `__needBeDestroy`, `__needDrawSprite`, `__haveFinishChangeState`…
-- Fonctions `_Xxx(entityPtr, …)` : mémoire, sauvegarde permanente, sprite et animations (ajout, lecture, retournement, position, échelle, couleur, fin), sprite de lumière, collisions (catégories/masques, hitbox, déplacement corrigé, traversables, poussables, contact joueur), attaque et dégâts, signaux de logique (levier → porte), création d'entités, UI (vie du boss, textes de dégâts), formes de debug, tremblement, vibration, log, temps.
-
-### Améliorations prévues
-- **Entité = objet Lua** (`self:playAnimation("run", true)`), fonctions par module (`sprite`, `physics`, `save`, `ui`, `log`…).
-- **Mémoire = table** (`self.memory.hp = 3`) au lieu de `_AddField`/`_SetFloatValue` typés (fini les erreurs int/float) ; propriétés Tiled dans `self.props`.
-- `save.get(clé)` → `nil` si absente ; clés à espace de noms par carte/entité.
-- Collisions par nom (`"player"`, `"enemy"`, `"environment"`) déclarées par le projet.
-- Signaux de logique via le bus d'événements (Modding), pas d'IDs en dur.
-- Moteur = générique (sprites, animations, physique, sons, particules, caméra et tremblement, manettes, debug, log, temps, sauvegarde) ; le jeu enregistre ses fonctions par le point d'injection.
-- **Rechargement à chaud** des `.lua` en gardant la mémoire des entités ; commandes `lua reload`, `lua eval <code>` (niveau `DEV`).
-- **Commandes écrites en Lua** : enregistrées par un script (propriétaire = le script, retirées à son rechargement).
-- Erreur de script → log fichier:ligne, entité désactivée, le jeu continue.
-- Documentation de l'API générée depuis les fonctions enregistrées.
-- À décider : état Lua par scène (environnement isolé par script) ou par entité ; coût Java ↔ Lua mesuré dans `stats`.
-- `LuaPlatformer2D` : joueur, ennemi scripté, levier et porte, rechargement à chaud.
+## Entrées : remappage et manettes
+- Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier, sur les clés du registre (identifiants stables, `InputRegistry` ; liaisons par défaut déclarées par les plugins) ; scène prefab de changement des touches.
+- **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action), l'étiquette montrée au joueur venant de `KeyboardManager.keyLabel`.
+- Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
+- Limites liées (`limites.md`) : « Entrées et manettes » (actions par joueur, images des boutons, le reste des manettes).
 
 ## Thème, tailles automatiques et langues
 Dépend du point d'injection (thèmes et langues fournis par le projet et les mods). Dès maintenant, ne pas figer d'API `Text`/GUI qui empêcherait clés de langue et thème.
 - **Langues** (à la Flutter) : `resources/lang/<langue>.json` chargé comme `DataType` ; paramètres `{nom}`, pluriels simples ; langue de repli, log des clés manquantes ; script `tools/` générant des constantes typées ; `Text` liable à une clé, mis à jour au changement de langue ; clés à espace de noms.
-- **Thème** : `Theme` en JSON (couleurs, polices, tailles, espacements, styles par composant) géré par `ThemeManager`, lu par les composants GUI au lieu de valeurs en dur (`setFontSize(20)`, `new Color4f(0.5f)`, police `bahnschrift` dans `ValueSelector`).
+- **Descriptions de l'API des scripts traduisibles** : les descriptions des signatures (`ScriptSignature`, page `reference/lua-api.md`, `lua api`, LuaLS) sont en anglais dans le code ; une clé de langue par description, avec les langues.
+- **Thème** : `Theme` en JSON (couleurs, polices, tailles, espacements, styles par composant) géré par `ThemeManager`, lu par les composants GUI au lieu de valeurs en dur (`setFontSize(20)`, `new Color4f(0.5f)`, police d'interface choisie par `EngineConfig.setDefaultFont`).
 - **Tailles automatiques** : unité relative à la résolution virtuelle, ancres et pourcentages, recalcul au redimensionnement.
 - **Padding du texte** : utiliser `Text.setPadding` dans les composants GUI et l'exposer au thème.
+- **Fenêtre des valeurs réglables** (`tweak window`, `TweakPanel`) : couleurs, police et tailles en dur, contrôles dessinés par elle (une fenêtre du moteur n'a pas les actions du projet que lisent `Slider` et `ValueSelector`) ; la passer au thème, et aux composants GUI une fois qu'ils liront la souris sans action du projet (la page web `web/tweaks/` suivra le même thème).
+- **Polices** : gestion des styles (une famille liée logiquement à ses variantes Regular, Bold, Italic, BoldItalic, `setFont(famille, style)` ; le moteur livre déjà les 4 atlas de chaque famille), polices sur plusieurs fichiers (pages, plusieurs tailles), texte net à toutes les tailles (atlas SDF/MSDF, ou atlas généré au lancement depuis le `.ttf`) ; à décider avec l'utilisateur.
+- Limites liées (`limites.md`) : « Valeurs réglables et serveur HTTP de debug », « Console, commandes et journal » (thème de la console, traduction des commandes), « Manuel » (descriptions des commandes traduisibles).
 
-## Rendu 2D : formes manquantes et regroupement des dessins
-- Existant : rectangle, ellipse, hexagone, polygone (`renderer/_2D/shape`), renderers de debug (graphes, nœuds, matrices).
-- À ajouter : segments/polylignes épais, contours de toutes les formes, cercle, triangle, rectangle arrondi, arc/secteur, points, flèches, grille ; API de dessin immédiat pour le debug (ligne de A à B cette frame).
-- **Point de départ sur `archive-dev-2025`** (absent de `dev`) :
-  - `437b7ea` : `StrokeModule` (activation, couleur, taille du contour par valeurs de shader), contour dans le shader de l'ellipse, `Renderer.getShaderValue`/`hasShaderValue`, `Boolean`/`String` dans `ShaderValue`. Défauts : Java envoie `strokeSize` mais le shader lit `strokeSizePercent` (`in`, pas `uniform`) → contour probablement cassé ; `getSizePercent` lit la mauvaise clé ; faute `geEnabled` ; contour en % du rayon inégal sur une ellipse aplatie → épaisseur en pixels.
-  - `983c18c` (« Temporary ») : `AdvancedRectangle`, rectangle arrondi par SDF avec rotation et anticrénelage (`fwidth` + `smoothstep`), contour commenté. Le SDF peut servir de base aux contours, cercles, rectangles arrondis. Ne pas reprendre ses changements de `Shader.java` (vérification des uniforms désactivée, log à supprimer).
-  - Ensuite supprimer `archive-dev-2025` et `devShader` (local et `origin`) ; `devShader` (`b50dd27`) est déjà couvert par `dev`.
-- **Regroupement des dessins** (un appel par texture + shader ; complète `TextureDataAtlas`). Comparer sur mesures (`stats` : `drawCallsPerFrame`, temps CPU) :
-  - **Batch** (`SpriteBatch`) : sommets transformés sur CPU dans un VBO dynamique ; texte et formes variées.
-  - **Instancing** (quad + attributs par instance, `glVertexAttribDivisor`, `glDrawElementsInstanced`) : sprites et particules.
-  - Remplissage par frame efficace (`glMapBufferRange`, `glBufferSubData`).
+## Succès
+Absent. Historia en a (dont une partie à défi). Service générique : déclaration, progression, déblocage, enregistrement local (`PlayerData`), notification à l'écran ; point d'accroche pour une plateforme (Steam, « Intégrations plateformes ») plus tard.
 
-## Rendu SVG
-Après le rendu 2D et la reprise de `archive-dev-2025` (contours épais et anticrénelage communs).
-- Viser le noyau des profils légers (SVG Tiny/Native, NanoSVG) : chemins (segments, Bézier) remplis ou tracés ; texte converti en chemins à l'export.
-- Sous-ensemble : chemins et formes de base, remplissage et contour unis, opacité, transformations, `viewBox` ; plus tard dégradés. Hors champ : texte, CSS, filtres, masques, SMIL.
-- Approche (à confirmer) : `SVGData` (`DataType`, workers, NanoSVG de LWJGL) aplatit et triangule remplissages et contours (épaisseur, jointures, extrémités) ; `SVGRenderer extends Renderer` + shader `svg` ; un appel par SVG ; anticrénelage MSAA ou bande de fondu. Plus tard si besoin : courbes dans le fragment shader (Loop-Blinn, SDF).
-- `SVGScene` : icônes à plusieurs échelles.
+## Historia sur un jar temporaire
+Le jeu, projet Maven séparé (`C:\Autres\Projet\historia-vision-stone`, module `io.github.mightycode.historia`), moteur installé dans le dépôt Maven local par `python tools/install.py` (temporaire, jusqu'à « Distribution et versions »), tests avec le kit, lancé par `scenario.py --project`. Ses manques du moteur arrivent dans son `docs/manques-moteur.md` (lu à chaque `/planification-ml`, chaque ligne rangée dans le point concerné puis supprimée là-bas).
+- Tranche verticale puis production (`06-besoins-moteur.md`, partie 2) ; chaque manque du moteur qu'il montre va dans le point concerné.
+- **Source classpath du jeu** : aujourd'hui le jeu lit `resources/` comme dossier relatif au dossier de lancement ; son jar complet lancé ailleurs ne trouve rien. Cible : les ressources du jeu dans son jar (source classpath du jeu dans la pile, comme `assets/<plugin>/` des plugins), le dossier du projet au-dessus en développement (rechargement à chaud). À décider : nom du dossier dans le jar, choix de la source selon le mode ou la présence du dossier.
+- Avant un passage du dépôt du jeu en public : sortir ses images de git (paquet hors git, sur le modèle de `tools/demo_assets.py` ; licences des packs dans son `licence.md`).
 
-## Entrées : remappage et manettes
-- Touches modifiables à l'exécution, sauvegardées/chargées depuis un fichier ; scène prefab de changement des touches.
-- **Liaisons des actions du jeu par lettre de la disposition** : la console reconnaît ses raccourcis par `KeyEvent.letter()` ; les liaisons du jeu (`ActionInput`, `ActionId`) restent par position physique (`EngineConfig.setKeyboardLanguage`) : à faire évoluer avec le remappage (lettre de la disposition ou position, au choix de l'action).
-- **Manettes** (base faite : `GamepadManager`, joueurs, `InputGamepadButton`/`InputGamepadAxis`, virtuelles, commande `gamepad`). Reste :
-  - **Actions par joueur** (multijoueur local) : aujourd'hui joueur fixe ou `ANY_PLAYER` ; cible `inputManager.getState(action, joueur)`, clavier/souris attribués à un joueur comme une manette.
-  - **Ensembles d'actions activables** (« jeu », « menu » : un même stick déplace et navigue, `MOVE_*_2D` et `SELECT_UP/DOWN`) au lieu de verrous par composant (`FreeCamera3DComponent.setLookLocked`).
-  - Sensibilité du regard réglable (aujourd'hui `LOOK_SENSITIVITY` de `ProjectLoading`), séparable souris/manette, avec inversion verticale (`scale` négatif).
-  - Remappage manette sauvegardé avec le clavier (`Gamepad.parseButton`/`buttonName`).
-  - Vibrations, gyroscope : absents de GLFW (SDL ou XInput si besoin).
-  - Icônes de boutons selon le modèle (Xbox, PlayStation, Switch) d'après nom/GUID.
+## Physique 2D : corps rigides (bibliothèque derrière `IPhysicsWorld2D`)
+- Constat : aucune physique de corps rigides dans le moteur. Collisions maison (`physics/collision`, ~500 lignes : `CollisionRectangle`, `CollisionBoundedVolume2D`, `Collision2DGrid`, `replaceComparedTo`), en `float`, pour des tests de recouvrement ; la physique arcade ne s'en sert pas (positions entières).
+- Pour rotation, empilement libre, articulations (ponts, cordes, ragdolls).
+- Candidats : **box2d-jni** (fabmax, Box2D v3 natif, Maven Central, Windows/Linux/macOS ; Java 11 et activité à vérifier), **gdx-box2d** (libGDX, Box2D v3.1), **dyn4j** (pur Java, BSD-3, 5.0.2 de mars 2024, Java 1.6+). Trancher par une scène de démo de corps rigides refaite avec chacun.
+- Coexistence avec l'arcade (joueur arcade poussant des caisses simulées) : à prototyper.
+- Au début du point : prototype de `PhysicsCrates2D` avec Box2D v3 pour comparer.
+- **Unités** : mètres des corps rigides (Box2D : objets mobiles de 0,1 à 10 m), propres à chaque monde comme le PPU de l'arcade (`ArcadeWorld2D.setPixelsPerUnit`) ; viser une même unité du monde pour 2D et 3D (≈ 1 m, au choix du projet).
+- Interface `IPhysicsWorld2D` et injection d'un autre monde : à concevoir avec cette seconde implémentation (l'arcade est la première : `physics/arcade`).
+- **Compatibilité 3D** : interfaces (monde, corps, requêtes, événements) prêtes pour un monde 3D (ex. Jolt) sans changer l'API des entités et scripts ; rien en 3D maintenant.
+- Limites liées (`limites.md`) : « Physique arcade » (friction, masses, pentes, zones de déclenchement, interpolation du rendu).
 
-## Son : streaming
-Streaming des musiques longues (tout est décodé en mémoire).
+## Manuel : pages des systèmes existants et générateur
+- Rendu 2D, ressources, scènes (les arguments déclarés `SceneArguments` et la commande `scene` ; la vie d'une scène est dans `concepts/scene-life-cycle.md`), entrées, commandes… : en anglais, la traduction française en lot avant la version publiée (dont les pages `getting-started/test-your-game.md` et `concepts/index.md`, en retard sur l'anglaise, et les guides `pixel-perfect-display.md`, `arcade-physics.md` et `follow-camera.md` et la page `concepts/scene-life-cycle.md`, sans traduction).
+- **Passage à Zensical** (successeur de Material for MkDocs, même équipe) quand il a l'i18n (ou en gardant une construction par langue), avant la fin des correctifs de Material (5 mai 2027) : changer la commande de construction de `tools/manual.py`, vérifier `INHERIT`, la surcharge `partials/alternate.html` et la recherche par langue (`decisions.md`).
+- Limites liées (`limites.md`) : « Manuel » (`{@snippet}`, descriptions des commandes traduisibles, balises `hreflang`, Javadoc périmée).
 
-## Console et GUI en jeu
-- **Focus de la bibliothèque GUI** : `InputFocus` (pile de détenteurs par fenêtre) est la base ; reste la navigation Tab, le focus par composant (un seul `TextField` est prévu : avec plusieurs, un clic sur un champ pendant que l'autre a le focus doit passer de l'un à l'autre sans perdre le clic, aujourd'hui l'ordre de mise à jour décide), le focus au clavier et à la manette (aujourd'hui `MenuScene` code sa navigation champ → liste → Quit, parce que `GUIList` ne sait pas déléguer les flèches à un composant qui en a l'usage, comme `ScrollList` ou un curseur de texte), `ScrollList` qui devienne un `GUI`.
-- **Overlay de debug** (stats, scène, entrées) à côté de la console. S'appuie sur thème, tailles et langues.
-- **Console** : police monospace livrée avec le moteur (aujourd'hui `bahnschrift` du batch `init` du projet, proportionnelle) ; thème (couleurs, hauteur de l'overlay, taille du texte ; la palette de `ConsoleColors` y passera) ; suggestions affichées sous la saisie en plus du Tab bash ; glyphe flèche dans la police (l'indicateur des lignes sous la vue écrit « v N lines » faute de `↓`) ; annuler/refaire (Ctrl+Z/Y) dans la saisie, recherche dans le journal (Ctrl+F), menu clic droit, sélection rectangulaire ; mémoriser l'état de `console logs` avec les réglages du joueur (Fenêtres / réglages) ; filtres par source et autres types exposés par commande (le modèle d'ensemble de types cachés existe, cf. Journal à grande échelle).
-- **Commandes, suite** :
-  - complétion dans `mighty.py` à partir du JSON de `help <cmd>`, et documentation des commandes générée depuis les schémas ;
-  - conditions de multijoueur (commande réservée à l'hôte) : le mécanisme `requires(CommandCondition.hidden|check)` existe, les conditions viendront avec le réseau (permissions par joueur, `futur-discussion.md`) ;
-  - commandes Lua : elles déclareront leur syntaxe par la même API (voir Entités et scripts Lua) ;
-  - traduction des messages et aides des commandes du joueur (système de langues) : les descriptions de la syntaxe deviendront des clés de langue.
-- **Journal à grande échelle** : l'anneau de `ConsoleLog` oublie au-delà de sa capacité ; cible durable : journal fichier tournant (cf. `futur-discussion.md`) relu par la console, filtres par type/source, niveaux de log au lieu de `System.out` préfixé `--`.
-- **Texte de la console** : un `Text` (VAO/VBO, draw call) par ligne visible, sans découpe GL (`glScissor`), et un `RectangleRenderer` par rangée surlignée : à reprendre avec le batching 2D.
+## Rendu SVG : suites
+Le moteur lit les SVG et les dessine en vectoriel dans le lot 2D (`architecture/svg.md` et `architecture/rendu-svg.md` : géométrie partagée par niveau de détail, construite sur les workers ; dégradés linéaires et radiaux calculés par fragment depuis une table partagée, opacité de groupe multipliée dans chaque forme, contours convertis en remplissage, clips intersectés dans la géométrie). Pas demandé par Historia : à reprendre pour un jeu dessiné en SVG (le clicker prévu), à l'échelle d'un vrai jeu (des centaines à des milliers d'icônes, plusieurs instances d'un même fichier dans des états différents, des mods qui en fournissent). Critère de fin du point : les zones SVG de `Vector2D` dessinent par le lot 2D des fichiers réels (icônes exportées d'Inkscape ou de Figma) en vectoriel et en texture, animés par le jeu et par leur fichier, sans ERROR ni fuite, comparées à leurs images de référence.
+- **Éléments modifiables et animés par le jeu** : accès à un élément ou un groupe par son `id`, puis position, rotation et échelle autour d'un pivot, opacité, couleurs de remplissage et de contour, visibilité, tracé progressif (part du tracé dessinée, décalage des tirets), sans retrianguler ni réécrire la géométrie des autres éléments ; chaque renderer garde son propre état ; propriétés pilotables par les tweenings du moteur (`physics/tweenings`). Tests sans GL de l'état, test GL du dessin.
+  - Les transformations par élément s'écrivent sur le CPU à l'écriture, dans `aModel0`/`aModel1` du format `SVG` (déjà calculés par élément : `SVGRenderer`, `SVGGeometry.Element.transform()`) ; les couleurs et opacités par élément de même.
+  - À décider : API d'accès (`svg.element("bras")`, poignée sans allocation par frame).
+  - Un clip animé par le jeu (ou un élément coupé qui bouge) changerait la géométrie à chaque frame : les clips sont intersectés sur le CPU, dans la géométrie partagée. Voie à prendre alors : sur le GPU, la profondeur comme Impeller (https://github.com/flutter/flutter/issues/123671) ou un test analytique dans le shader pour un rectangle ou un cercle.
+- **Animations écrites dans le fichier** (SMIL) : `<animate>`, `<animateTransform>`, `<set>` (et `<animateMotion>` à décider), `begin`, `dur`, `repeatCount`, `fill`, `keyTimes`, `values`, `calcMode` ; jouées sur le temps du moteur (`GameTime`), pause, reprise, vitesse et saut par le jeu ; reposent sur les éléments modifiables.
+  - À décider : sous-ensemble exact (débuts liés à un événement `begin="x.click"` ? `keySplines` ?), animation lue par instance ou partagée par fichier.
+- **SVG en texture** : le rendu vectoriel du moteur dessiné dans une texture (FBO) à une taille donnée, ensuite dessiné comme un sprite (regroupé avec les sprites de la même texture) : même image que le vectoriel, éléments modifiés compris ; rendu exact de l'opacité d'un groupe (le vectoriel la multiplie dans chaque forme : faux où ses formes se recouvrent). C'est aussi la réponse au coût de centaines d'icônes fixes (voir la géométrie GPU instanciée ci-dessous).
+  - À décider : atlas commun à plusieurs SVG, taille choisie (pixels de l'écran, HiDPI, zoom), cache par taille et invalidation quand un élément ou une animation change, mipmaps, libération.
+- **SVG dans la GUI** : fond et icône des composants (boutons, lignes de `ScrollList`…), états du composant (survol, appui, désactivé) rendus par les éléments modifiables d'un même fichier ; sans figer d'API qui empêcherait le thème (« Thème, tailles automatiques et langues »).
+- **Manuel** : page du SVG en anglais (`docs/manuel.md`), exemples dans `manual/examples` avec leurs tests.
+- **Test d'acceptation : zones `svg`, `gradients`, `clips` de `Vector2D`** (existent : icônes à plusieurs échelles, teintes, opacités, tirets, `non-scaling-stroke`, rangée de dégradés, clips et contours semi-transparents ; `ReferenceSVG2D`) : à compléter par chaque objectif (élément animé par le jeu, animation du fichier, versions vectorielle et texture côte à côte, bouton GUI en SVG) ; fichiers de démonstration écrits pour le projet ou sous licence notée dans `licence.md`.
+- **Géométrie GPU instanciée par fichier** (les mesures le demandent) : `SVGRenderer` recopie chaque sommet de sa géométrie dans le lot à chaque dessin (format `SVG`, 88 octets par sommet) ; une petite icône fait ≈ 850 sommets, soit ≈ 75 Ko par dessin : 1 000 icônes = ≈ 65 ms de CPU de rendu par frame (≈ 10 ms à 10 % visibles), 4 000 ≈ 250 ms avant les dégradés (`tools/stress.py`, cas `svg`, 2026-12-07 et 2026-12-14). Ne tient pas des centaines d'icônes visibles d'un vrai jeu. Les contours convertis en remplissage (2026-12-16) l'ont alourdi : ≈ 84 ms (75 à 90) au lieu de 58 à 67 tout visible, 11,3 au lieu de 9 à 10 % visibles, surtout par les icônes à tirets (`outline` : 1 393 → 2 800 sommets) ; seuils de `tools/stress.py` relevés en conséquence (97 et 13 ms). Cible : la géométrie de chaque niveau envoyée une fois au GPU (tampon partagé par fichier et niveau, ou un grand tampon commun avec des plages), chaque dessin d'un `SVGRenderer` = une instance (modèle, teinte, opacité) ; table des éléments sur le GPU (transformations, couleurs par élément, pour « Éléments modifiables ») ; la table des dégradés existe déjà : leurs numéros (`aGradient`) vont dans la géométrie fixe ; regrouper les fichiers d'un même tampon sans couper la série (draw indirect, ou base de sommet par instance). Alternative partielle : « SVG en texture » (ci-dessus) pour les icônes fixes. À mesurer avec le cas `svg` de `Stress2D` avant et après.
+- **Moins de sommets par petite icône** : les franges d'anticrénelage (2 sommets par point du bord, autour des remplissages et des deux côtés de chaque contour converti) et les tirets (chacun un anneau rempli avec sa frange) multiplient les sommets (pièce : 961 sommets au niveau 0) ; à petite taille, tirets fusionnés ou contour plein sous un pixel, frange partagée entre formes voisines. À voir avec la géométrie instanciée.
+- Limites liées (`limites.md`) : « Rendu SVG » (dégradés, niveau de détail par élément, coutures, éléments ignorés), « Chemins vectoriels ».
 
-## Fenêtres
-- **Sous-fenêtres natives hors Windows** : propriétaire de fenêtre sous Linux (X11 `XSetTransientForHint`, Wayland `xdg_toplevel.set_parent`) et macOS (`addChildWindow`) à la place du simple `GLFW_FLOATING` de `NativeWindowOwner`.
-- **Réglages d'affichage du joueur** : `DisplaySettings` ↔ JSON dans `DataFolder`, menu d'options (modes, résolutions de `MonitorInfo.getVideoModes`, écran), position fenêtrée réglable ; écrans branchés/débranchés en cours de jeu (`glfwSetMonitorCallback` : une fenêtre dont l'écran disparaît revient sur le principal, aujourd'hui son `MonitorInfo` garde un handle invalide).
-- **Fenêtre redimensionnée** : recalcul optionnel de la surface virtuelle (elle reste fixe, avec bandes noires) ; le jeu se fige pendant qu'on tire un bord ou déplace la fenêtre sous Windows (boucle modale dans `glfwPollEvents`, seule l'image est redessinée) : la cible durable est une boucle de jeu et de rendu sur un thread à elle, le thread principal ne lisant que les événements (change la règle « tout le GL sur le thread principal », à discuter). Icône par fenêtre, renvoi du focus au dialogue modal quand on clique sur la fenêtre parente, manettes bloquées par un dialogue modal.
-- **`EngineStats` par fenêtre** (compteurs de frames et de swaps) et `Screenshot` par fenêtre dans la boucle.
+## Modding (secondaire, ne rien décider qui l'empêche ; pas à implémenter maintenant)
+- Le point d'injection accepte **plusieurs modules** (`EngineConfig.addPlugin`, ordre d'ajout) : reste la découverte des plugins des mods (jars de `mods/` via `ServiceLoader`, sur le classpath ou dans une couche de modules (`ModuleLayer`) quand le jeu est un module, descripteur id/version/dépendances fixant l'ordre d'`addPlugin`), et une phase `finish` après tous les `register` si des mods dépendent du contenu d'autres mods.
+- **Ordre des services des mods** : la découverte des plugins fixe l'ordre d'`addPlugin` ; les services se trient déjà par leurs dépendances (`requires`/`after`), mais un mod qui remplace un service (`replace`) dépend de l'ordre des plugins (le dernier gagne) : le descripteur des mods devra le rendre explicite.
+- **Services par contexte ou par fenêtre ajoutés par les plugins** : les services sont uniques pour l'`Engine` ; un plugin ne peut ajouter qu'une fabrique de gestionnaire de scènes ou d'entrées (remplaçant celle du moteur), pas un système par contexte ou par fenêtre à côté (ex. une mini-carte par fenêtre).
+- **Remplacement de la scène de chargement ou de départ par un mod** : `EngineConfig.setStartScene`/`setLoadingScene` n'ont qu'un propriétaire, le jeu.
+- **Identifiants à espace de noms** (`jeu:slime`, classe `registry/Identifier`, déjà utilisée par les actions, les axes, les commandes et les scènes) pour les ressources : aujourd'hui noms globaux → collisions ; les noms du moteur (`EngineResources` : `colorShape2D`, `engineSans`…) deviendront `mightylib:nom`, remplaçables par un jeu comme aujourd'hui.
+- **Commandes d'un mod** : le mod (son plugin) est leur propriétaire, niveau `DEV` ; insérer `MODDER` entre `CHEAT` et `DEV` si les outils de mod doivent être séparés de ceux du moteur.
+- **Scènes enregistrées** : clé de langue de la description (aujourd'hui texte anglais, `SceneRegistry`).
+- **Actions à nom court dans les scripts** : `input.held` prend l'identifiant complet (`"game:jump"`) ; un nom court pris dans l'espace de noms du script (celui de son mod ou du jeu) attend les espaces de noms des scripts.
+- Remplacement de ressources par id ; à terme **bus d'événements** (plusieurs modules réagissent, ex. ajouter un bouton au menu).
+- **Rechargement à chaud des ressources des mods** : l'observateur de fichiers (`ResourceWatcher`) suit chaque source sur le disque (dossiers du jeu et des plugins, classpath en dossier), jamais un jar ; reste un mod livré en jar (le recharger entier, ou le remplacer par son dossier comme `-Dmightylib.resources.engine` pour le moteur) et les remplacements de ressources par id.
+- **Observateur à l'échelle de nombreuses sources** : chaque fichier suivi l'est dans *chaque* source disque (`ResourceSources.localCandidates`), existant ou non ; quand son dossier manque dans une source, `FileChangeDetector` le sonde. Suffit pour la démo (3 sources) ; avec des milliers de ressources et plusieurs mods, le sondage grossit en ressources × sources. Cible : observer la création des dossiers (premier dossier existant de chaque candidat) et ne sonder que ce qui ne peut pas être observé.
+- **Retrait d'une entrée d'une liste fusionnée** : une source plus haute ajoute ou remplace une entrée de `textures.json`, `fonts.json`, `shaders.json`, ou ajoute à un batch (`ResourceSources.layers`, `FileMethods.mergeEntries`, `BatchLoader.Merge`), mais ne peut pas en retirer (syntaxe à choisir : entrée `null`, liste `remove`).
+- **Rechargement à chaud de `shaders.json`** : la liste des shaders est lue une fois, à la création du service `mightylib:shaders` ; une entrée ajoutée, retirée, ou des `defines` d'entrée changés demandent de relancer le jeu (les fichiers GLSL, eux, se rechargent à chaud). Cible : observer les couches de `shaders.json`, créer ou retirer les `ShaderData` et relire ceux dont l'entrée a changé.
+- Mods de données (JSON/ressources) et mods de code (jars, sans sandbox : de confiance seulement).
+
+## Réseau et serveur dédié
+- **Serveur dédié** sur le cœur sans GL (`Engine.setupHeadless`) : boucle sans fenêtre (`MainLoop.tick` à cadence fixe, ou `frame` sans affichage), arrêt propre, lancement sans fenêtre comme le `--headless` de Godot ; préparé, pas fait. La boucle commune d'un thread (`EngineLoop`, `MainLoop.launch`) ne fait tourner que des moteurs à fenêtres : un serveur sans fenêtre dans le même processus qu'un client y entrera comme une entrée sans fenêtre (setup `setupHeadless`, ticks seuls), ou par sa propre boucle sur un autre thread. Un moteur sans fenêtre n'a pas de demande d'arrêt commune (il n'a pas de gestionnaire de scènes : `exit --all` le laisse à son propriétaire) : à lui donner avec le serveur, sinon un serveur lancé dans le processus du jeu garderait la boucle en vie et `scenario.py` le tuerait au bout de 15 s.
+- **Protocole** : `ServerTcp` et `ClientTcp` échangent des messages entiers (longueur puis UTF-8, `MessageFrames`) lus sans blocage ; `ClientThread` ajoute son en-tête `numéro|texte` et attend une réponse à chaque message, `ServerThread.run` est vide : la couche des fils et des accusés est à reprendre avec le réseau. Lectures par `available()` : un pair qui ferme normalement n'est jamais vu (rien n'arrive plus), seule une connexion coupée lève une exception (côté client, le battement de `connect` ferme après son délai) ; le fil de `ClientTcp.startReading` tourne sans pause et jette les messages qu'il lit.
+- **`network` n'est pas sûr entre threads** : les drapeaux sont `volatile` et le compteur de messages atomique, mais `receivedMessages` et `messageToSend` (listes et table ordinaires) sont lus et écrits par le thread réseau et par le moteur sans verrou. À reprendre avec le réseau (file concurrente entre les deux), pas avant.
+
+## Distribution et versions (avant le premier jeu publié)
+Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un moteur encore changé librement. D'ici là, un jeu sur la même machine dépend du moteur par `mvn install`.
+- **Publication** : JitPack ou GitHub Packages ; versions sémantiques par release ; à partir de la première version publiée, japicmp compare l'API de chaque version à la précédente (les statuts `@API` disent ce qui peut changer). À décider : dépôt de publication, numéro de la première version, contrôle japicmp dans la CI ou en local.
+- **Modules automatiques** : le moteur requiert quatre modules sans descripteur. Deux sont nommés d'après leur jar (`jlayer`, `opensimplex`), ce que Maven déconseille de publier (le nom changerait avec le jar) : les remplacer, les embarquer ou fixer leur nom avant la première publication. Les deux de LuaJava (`party.iroiro.luajava`, `party.iroiro.luajava.lua54`) fixent leur nom par `Automatic-Module-Name` : stable, rien à changer ; leur jar de natifs `lua54-platform` n'a aucune classe et reste sur le classpath.
+- **Natifs de Lua** : le jar `lua54-platform` doit rester sur le classpath d'un jeu lancé en module (LuaJava y lit sa bibliothèque comme une ressource de son chargeur) : à écrire dans le lanceur et l'image du jeu ; sous Linux, glibc 2.11 au moins en x64 et 2.17 en ARM 64 bits, musl (Alpine) avec `gcompat` et `libstdc++` (`licence.md`) : à vérifier sur les distributions visées, avec les natifs de LWJGL.
+- **Image `jlink`** du jeu : doit contenir `jdk.zipfs` (requis par le module du moteur, résolu par `jlink` à partir du module du jeu).
+- **Jar multi-release** : garder `Multi-Release: true` et `META-INF/versions/16` dans le jar publié, et dans tout jar fusionné ou image `jlink` d'un jeu (un outil qui réécrit le manifeste perd la présence Discord sous Linux et macOS) ; un jeu livré sous Linux ou macOS doit tourner sur un JDK ≥ 16 pour l'avoir.
+- **Jar `-javadoc`** publié avec le jar (exigé par Maven Central) : `javadoc:jar` sur les deux modules, mêmes options que le site (`tools/manual.py`) ; et, si voulu, liens vers la Javadoc de JOML et org.json (aujourd'hui nommés sans lien : seule Java SE est liée, sans rien télécharger).
+- **Premier jeu hors du dépôt** : il vérifie ce que la démo ne couvre pas (ressources lues depuis le jar du jeu, aucun chemin relatif au dépôt).
+- **Écritures du joueur entre moteurs** : deux moteurs du processus qui ont le même dossier du joueur ont chacun leur file d'écritures (`PlayerData`) : leurs écritures d'un même fichier ne sont pas ordonnées entre elles (WARNING au démarrage du second). Cible si un vrai cas l'exige (éditeur et jeu lancé par lui) : une file par dossier du processus, partagée par ses moteurs.
+- **Casse des chemins de `PlayerData` sous macOS** : une file par `Path`, sensible à la casse sous macOS alors que son disque ne l'est pas par défaut ; `saves/Slot1.json` et `saves/slot1.json` y font deux files pour un même fichier, sans ordre entre elles (Windows : `Path` insensible, pas de problème). Cible : refuser ou ramener à une seule casse les chemins d'un même fichier (clé par `toRealPath` du dossier parent, ou chemins logiques en minuscules imposés), à trancher avec le support macOS.
+- **Installation du moteur dans la leçon** : `manual/*/getting-started/index.md` fait cloner le dépôt et lancer `mvn install -DskipTests` (encadré « Until the engine is published ») ; à la publication, le remplacer par le dépôt Maven du moteur (et retirer l'`install` de `tools/manual.py getting-started`, ou le garder pour la version en cours), `relativePath` vide du pom de la leçon inchangé.
+- **Manuel** : outil des versions du site (`mike`, ou celui de Zensical), une version par tag `vX.Y.Z` (toutes ou la dernière) à côté de `dev` (constante `VERSION` de `tools/manual.py`) ; déploiement depuis `master` à la première version publiée (règles de l'environnement `github-pages`) ; licence du texte du manuel et de ses exemples (`licence.md`) ; avant chaque version, traductions à jour (`python tools/manual.py translations` : aucune page en retard ni manquante).
+- **Rapport de plantage** : le jeu joint le fichier du journal de la session (`logs/latest.log` du dossier du joueur, à jour au plantage : vidé à chaque `ERROR`) et la session précédente ; écouteur du canal `Logger` pour le résumé (dernières `ERROR`), envoi ou fichier à joindre par le joueur.
+- **Statut `STABLE` du kit de test** (package `io.github.mightycode.mightylib.test`) avant la première version publiée, une fois éprouvé par un vrai jeu.
+- Limites liées (`limites.md`) : « Poms et build » (macOS, plateforme non reconnue, `exec-maven-plugin`, générateur de projet), « Kit de test » (macOS, chemin de modules).
 
 ## Intégrations plateformes
-- **Discord** : présence enrichie (SDK Discord, bindings Java à évaluer).
-- **Steam** : Steamworks (succès, overlay, statistiques), bindings Java à évaluer.
+- **Discord** (présence enrichie : `integrations/discord`) : rejoindre une partie, la regarder et les invitations (secrets `join`/`spectate`, événements `ACTIVITY_JOIN` à écouter par `SUBSCRIBE`), avec le réseau ; Social SDK seulement si un jeu veut comptes liés, salons ou voix (natif, derrière `IDiscordService`) ; consoles et mobile hors de l'IPC local. Interface commune « présence » avec Steam quand il existera.
+- **Steam** : Steamworks (succès, branchés sur le service de succès (« Succès »), overlay, statistiques), bindings Java à évaluer.
+
+## Techniques de rendu (LearnOpenGL)
+LearnOpenGL (Advanced OpenGL, Advanced Lighting, PBR, articles invités), **après tous les points qui précèdent**. 2D et 3D ; aucune n'existe encore. Ordre par groupe seulement ; une technique faite est retirée, une technique devenue actuelle passe dans `current.md` après discussion. Chacune a sa scène de démo.
+### 1. Simples et utiles
+- **Blinn-Phong** : corrige le Phong actuel (reflets aux angles rasants).
+- **Reflets et réfraction** par cubemap (`CubeMapData`/`CubeMapTexture` existent, la skybox s'en sert).
+- **Frustum culling** (boîtes englobantes) ; en 2D, ne pas dessiner hors de la `Camera2D`.
+### 2. Rendu plus réaliste
+- **Shadow mapping** : directionnelles, puis ponctuelles (cubemap de profondeur), puis cascades (CSM).
+- **Normal mapping** (espace tangent : `aiProcess_CalcTangentSpace`) ; le sac à dos de démo a sa carte.
+### 3. Animation
+- **Squelettique** : os et poids via Assimp, matrices des os au vertex shader, interpolation des clés.
+### 4. À la demande
+- **HDR + bloom** (tone mapping) ; le bloom sert aussi en 2D (néons, sorts), intégré au post-traitement (« Effets 2D : particules et post-traitement ») et à la passe finale du gamma.
+- **Deferred shading** (G-buffer) : des centaines de lumières.
+- **SSAO**, **parallax mapping**.
+- **PBR** (métal, rugosité, IBL) : gros chantier.

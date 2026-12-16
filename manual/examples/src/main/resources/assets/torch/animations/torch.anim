@@ -1,0 +1,21 @@
+{
+    "texture": "torch",
+    "clips": {
+        "out": { "frames": [ { "rect": [0, 0, 16, 16], "duration": 1 } ] },
+        "catch": {
+            "repeat": 1,
+            "frames": [
+                { "rect": [0, 0, 16, 16], "duration": 0.1 },
+                { "rect": [16, 0, 16, 16], "duration": 0.1, "events": ["flash"], "points": {"flame": [8, 3]} }
+            ]
+        },
+        "burning": {
+            "frames": [
+                { "rect": [32, 0, 16, 16], "duration": 0.15 },
+                { "rect": [16, 0, 16, 16], "duration": 0.15 }
+            ]
+        },
+        "flash": { "repeat": 1, "frames": [ { "rect": [48, 0, 16, 16], "origin": [8, 8], "duration": 0.2 } ] },
+        "ember": { "frames": [ { "rect": [48, 0, 16, 16], "duration": 1 } ] }
+    }
+}

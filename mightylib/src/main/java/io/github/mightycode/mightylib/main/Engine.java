@@ -1,0 +1,1313 @@
+package io.github.mightycode.mightylib.main;
+
+import io.github.mightycode.mightylib.console.internal.CommandEcho;
+import io.github.mightycode.mightylib.console.IConsoleService;
+import io.github.mightycode.mightylib.console.internal.ConsoleLog;
+import io.github.mightycode.mightylib.console.internal.LogCapture;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.GLResources;
+import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
+import io.github.mightycode.mightylib.graphics.color.IColorService;
+import io.github.mightycode.mightylib.graphics.shader.IShaderService;
+import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
+import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.monitors.IMonitorSelector;
+import io.github.mightycode.mightylib.main.monitors.MonitorInfo;
+import io.github.mightycode.mightylib.main.monitors.MonitorSelectors;
+import io.github.mightycode.mightylib.main.monitors.Monitors;
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.InputRegistry;
+import io.github.mightycode.mightylib.main.utils.EngineStats;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.LifecycleHooks;
+import io.github.mightycode.mightylib.registry.Registrations;
+import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
+import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
+import io.github.mightycode.mightylib.resources.internal.ResourcesAccess;
+import io.github.mightycode.mightylib.resources.source.FilteredSource;
+import io.github.mightycode.mightylib.resources.source.FolderSource;
+import io.github.mightycode.mightylib.resources.source.IResourceSource;
+import io.github.mightycode.mightylib.resources.source.ResourceSources;
+import io.github.mightycode.mightylib.resources.texture.Icon;
+import io.github.mightycode.mightylib.resources.texture.TextureUploader;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.ISceneManager;
+import io.github.mightycode.mightylib.scenes.SceneRegistry;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.Camera3D;
+import io.github.mightycode.mightylib.scripting.IScriptService;
+import io.github.mightycode.mightylib.services.EngineServices;
+import io.github.mightycode.mightylib.services.IEngineService;
+import io.github.mightycode.mightylib.services.RunningService;
+import io.github.mightycode.mightylib.services.ServiceKey;
+import io.github.mightycode.mightylib.services.ServiceSet;
+import io.github.mightycode.mightylib.sounds.OpenALSoundService;
+import io.github.mightycode.mightylib.sounds.internal.SoundAccess;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+import io.github.mightycode.mightylib.tweaks.internal.TweaksAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.EngineLog;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.internal.LogAccess;
+import io.github.mightycode.mightylib.utils.internal.LogFile;
+import io.github.mightycode.mightylib.utils.internal.ProblemFile;
+import io.github.mightycode.mightylib.utils.internal.ProblemLog;
+import io.github.mightycode.mightylib.utils.internal.ThreadValue;
+import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
+import io.github.mightycode.mightylib.utils.enginecommand.Commands;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugHttpServer;
+import io.github.mightycode.mightylib.utils.enginecommand.internal.DebugServer;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import org.joml.Vector2i;
+import org.json.JSONObject;
+import org.lwjgl.Version;
+import org.lwjgl.glfw.GLFW;
+
+import java.nio.file.Path;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+
+import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.opengl.GL11C.*;
+import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
+
+/**
+ * The services shared by everything the engine shows: resources, GL elements, shaders, sounds, and the contexts
+ * (a scene and its windows). Created and driven by MainLoop; a process may run several: the engines with windows share
+ * GLFW and its thread (MainLoop.launch adds one to the loop of that thread), each has its own sound context.
+ * Code that runs for a view reaches it by Views.engine(); the engine is itself the view of the code that runs
+ * outside any scene (start, commands, loading), with the main window.
+ */
+public final class Engine implements IView {
+    private final EngineConfig config;
+
+    private final ContextManager contexts = new ContextManager();
+    // What the plugins registered (the engine first), frozen; null before setup
+    private Registrations registrations;
+    // The sources of the files of the resources, built once the registry is frozen; null before
+    private ResourceSources resourceSources;
+    private Resources resources;
+    // The folder and the files of the player, created by the setup; null before
+    private PlayerData playerData;
+    // The longest wait for the operations of the player data at the shutdown (tests: shorter, set by the kit before
+    // the start, maybe from another thread than the engine's)
+    private volatile long playerDataShutdownMilliseconds = 30_000;
+    private GLResources glResources;
+    private ISceneManager sceneManager;
+    private Commands commands;
+    // The services registered by the plugins, created by setup; null before
+    private ServiceSet services;
+    // The sound service when it is the OpenAL one: its context is current on the thread while the engine is activated
+    private OpenALSoundService openAL;
+    private DebugServer debugServer;
+    // The HTTP debug server, started by the command web (main thread), null until then
+    private volatile DebugHttpServer webServer;
+    // Program output and commands: null without console nor debug mode
+    private ConsoleLog consoleLog;
+    // Its console log receives the standard streams of the process (one engine at a time)
+    private boolean capturesStandardStreams;
+    // The messages of the Logger channel in the console log, with their level (LogCapture leaves them out)
+    private final ILogListener consoleLogListener = entry -> {
+        ConsoleLog log = consoleLog;
+        if (log != null)
+            log.addLog(entry);
+    };
+
+    // Uses GLFW of the process (GlfwProcess), from loadLibraries to the shutdown
+    private boolean glfwStarted;
+    // Started without window nor GL (setupHeadless); read from any thread (exit --all, describe)
+    private volatile boolean headless;
+    // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest, before the start,
+    // like hiddenWindows)
+    private volatile boolean underTest;
+    private volatile boolean strictUnderTest;
+    // Where the engine is (command engines): setup, running, stopping
+    private volatile String lifecycleState = "created";
+    // Test kit, set before the start: the windows are created hidden, the real keyboard, mouse and gamepads ignored
+    private volatile boolean hiddenWindows;
+    private volatile boolean realDevicesIgnored;
+    // A window that stops the engine was closed
+    private boolean stopRequested;
+
+    // The time exists with the engine (the test kit sets its clock before the setup); the setup sets its tick from the
+    // configuration, then restarts it at its end
+    private final GameTime time = MainUtilsAccess.time().create(System::nanoTime, 1f / 60f);
+
+    Engine(EngineConfig config) {
+        this.config = config;
+        workers = new Workers(this, config.getMaxThreads());
+        svgGeometries = new SVGGeometryCache(workers.executor(), mainThread.executor());
+        svgGeometries.setBudget(config.getSVGGeometryBudget());
+    }
+
+    /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
+    public GameTime time() { return time; }
+
+    // The counters and timings of this engine
+    private final EngineStats stats = MainUtilsAccess.stats().create();
+
+    /** The rendering counters and timings of this engine (last full second). Main thread. */
+    public EngineStats stats() { return stats; }
+
+    // The texts drawn by this engine
+    private final DrawnTexts drawnTexts = TextAccess.drawnTexts().create();
+
+    /** The texts drawn during the last complete frame of this engine (command gl text). Main thread. */
+    public DrawnTexts drawnTexts() { return drawnTexts; }
+
+    // The thresholds of the log of this engine; the configuration is applied by the setup
+    private final EngineLog log = LogAccess.createEngineLog();
+
+    /**
+     * The state of the log for this engine: thresholds, global and by category, and GL error check, used by the
+     * messages sent on its threads. Any thread.
+     */
+    public EngineLog log() { return log; }
+
+    // The queue of the main thread of this engine; its thread is set by the setup
+    private final MainThread mainThread = new MainThread();
+    // Counted among the running engines of the process, from the start of the setup to the end of the shutdown
+    private boolean running;
+    // Unique among the running engines, given by the process at the start of the setup; null before
+    private volatile String name;
+
+    /**
+     * The name of this engine in the logs and the command engines: the one of {@link EngineConfig#getName()}, with a
+     * suffix {@code #2}, {@code #3}... when another running engine had it at the start of this one. Given at the start
+     * of the setup and kept after the shutdown; before the start, the name asked by the configuration.
+     */
+    public String name() {
+        String given = name;
+        return given != null ? given : config.getName();
+    }
+
+    // By the process, at the start of the setup
+    void setName(String name) {
+        this.name = name;
+    }
+
+    /** The main thread of this engine: the thread of its setup and its loop, and the queue of the tasks posted to it. */
+    public MainThread mainThread() { return mainThread; }
+
+    // The worker tasks of this engine, on the pool of the process; its quota is set by the setup
+    private final Workers workers;
+
+    /** The worker tasks of this engine: at most EngineConfig.getMaxThreads at once, this engine bound to their thread. */
+    public Workers workers() { return workers; }
+
+    // The geometries of the SVG files drawn by this engine, built on its workers; closed at its shutdown
+    private final SVGGeometryCache svgGeometries;
+
+    // Main thread
+    SVGGeometryCache svgGeometries() { return svgGeometries; }
+
+    // Objects of other packages kept for the life of the engine, one per type (MainAccess.attachment)
+    private final Map<Class<?>, Object> attachments = new ConcurrentHashMap<>();
+
+    // ---- Engine of the thread ----
+
+    // Read on the hot paths: without the ThreadLocal in the common case; two engines that alternate on their threads
+    // go through the ThreadLocal, still right
+    private static final ThreadValue<Engine> CURRENT = new ThreadValue<>();
+
+    /**
+     * Restores the engine bound before it when closed, on the thread that entered it. Package-private: only the engine
+     * binds a thread (its steps, its worker tasks).
+     */
+    static final class ThreadBinding implements AutoCloseable {
+        private final Engine previous;
+
+        private ThreadBinding(Engine previous) {
+            this.previous = previous;
+        }
+
+        @Override
+        public void close() {
+            CURRENT.set(previous);
+        }
+    }
+
+    // Binds the engine to the current thread until the binding is closed (try-with-resources)
+    static ThreadBinding bind(Engine engine) {
+        return new ThreadBinding(CURRENT.swap(engine));
+    }
+
+    /*
+     * The engine is the one of the current thread and its view until closed, the previous ones restored: around each
+     * step of this engine (setup, tick, frame, shutdown) and each GLFW callback of its windows, on a thread that may run
+     * several engines. Its OpenAL context becomes the one of the thread (OpenALSoundService). The GL context is not part
+     * of it: each step binds the window it works in.
+     */
+    static final class Activation implements AutoCloseable {
+        private final ThreadBinding binding;
+        private final Views.Scope scope;
+        // The OpenAL service of the thread before (its context restored), null for none
+        private final OpenALSoundService previousSound;
+
+        private Activation(Engine engine) {
+            ThreadBinding bound = bind(engine);
+            Views.Scope entered = null;
+            try {
+                entered = Views.enter(engine);
+                previousSound = SoundAccess.openAL().enter(engine.openAL);
+            } catch (RuntimeException | Error e) {
+                // Nothing stays entered: the thread keeps the engine and the view it had
+                if (entered != null)
+                    entered.close();
+                bound.close();
+                throw e;
+            }
+            binding = bound;
+            scope = entered;
+        }
+
+        @Override
+        public void close() {
+            SoundAccess.openAL().restore(previousSound);
+            scope.close();
+            binding.close();
+        }
+    }
+
+    // Activates this engine on the current thread until the activation is closed (try-with-resources)
+    Activation activate() {
+        return new Activation(this);
+    }
+
+    // The task with the engine activated, or as is without engine
+    static void RunActivated(Engine engine, Runnable task) {
+        if (engine == null) {
+            task.run();
+            return;
+        }
+        try (Activation ignored = engine.activate()) {
+            task.run();
+        }
+    }
+
+    /**
+     * The engine of the current thread: during each step of an engine on its main thread (setup, tick, frame, shutdown,
+     * the callbacks of its windows: scenes, commands, MainThread tasks), in its worker tasks, and from the start to the
+     * close of an engine of the test kit.
+     * @throws IllegalStateException elsewhere (a thread of the game, between two steps of the loop, before the start or
+     * after the shutdown): give the engine explicitly there
+     */
+    public static Engine current() {
+        Engine engine = currentOrNull();
+        if (engine == null)
+            throw new IllegalStateException("No engine on this thread (" + Thread.currentThread().getName()
+                    + "): this code must run on the thread of an engine (its main thread, inside a scene, a command "
+                    + "or a MainThread task), or be given the engine explicitly");
+
+        return engine;
+    }
+
+    /** The engine of the current thread (see {@link #current()}), or null: for the code that only passes it along. */
+    public static Engine currentOrNull() {
+        return CURRENT.getOrNull();
+    }
+
+    public EngineConfig config() { return config; }
+
+    public ContextManager contexts() { return contexts; }
+
+    public Resources resources() { return resources; }
+    // The data of the player (saves, screenshots, configurations): its folder and its files (null before the start)
+    public PlayerData playerData() { return playerData; }
+
+    // Tests: a shorter wait for the player data at the shutdown
+    void setPlayerDataShutdownWait(long milliseconds) { playerDataShutdownMilliseconds = milliseconds; }
+    // What the plugins registered, frozen (null before the start)
+    public Registrations registrations() { return registrations; }
+    // The actions and axes declared by the plugins (null before the start)
+    public InputRegistry inputRegistry() { return registrations != null ? registrations.inputs() : null; }
+    // The hooks of the plugins on the life of the engine (none before the registration), called by the engine
+    public LifecycleHooks lifecycle() { return registrations != null ? registrations.lifecycle() : NO_HOOKS; }
+    private static final LifecycleHooks NO_HOOKS = new LifecycleHooks();
+    // The scenes registered by the plugins, by name (an IllegalStateException before the start)
+    public SceneRegistry scenes() {
+        if (registrations == null)
+            throw new IllegalStateException("No scene registry: the engine is not started");
+
+        return registrations.scenes();
+    }
+
+    public GLResources glResources() { return glResources; }
+
+    // The debug drawings of the views: the switch (EngineConfig.setDebugDraw at the start), the drawings of each view
+    private DebugDraws debugDraws;
+
+    public DebugDraws debugDraws() {
+        if (debugDraws == null)
+            debugDraws = new DebugDraws(config.isDebugDraw());
+        return debugDraws;
+    }
+
+    /** How the 2D draws are sent now: EngineConfig.setBatch2DMode at the start, then setBatch2DMode. */
+    public EBatch2DMode batch2DMode() {
+        return glResources == null ? config.getBatch2DMode() : Batches2D.of(this).mode();
+    }
+
+    /**
+     * Changes how the 2D draws are sent, at once (the draws waiting are sent first). Main thread.
+     * @throws IllegalStateException without window (nothing is drawn)
+     */
+    public void setBatch2DMode(EBatch2DMode mode) {
+        if (glResources == null)
+            throw new IllegalStateException("No 2D batch without window");
+        Batches2D.of(this).setMode(mode);
+    }
+
+    /**
+     * The batched 2D draws outside the view are culled: EngineConfig.setViewCulling2D at the start, then
+     * setViewCulling2D.
+     */
+    public boolean isViewCulling2D() {
+        return glResources == null ? config.isViewCulling2D() : Batches2D.of(this).viewCulling();
+    }
+
+    /**
+     * Culls the batched 2D draws outside the view or not, from the next draw. Main thread.
+     * @throws IllegalStateException without window (nothing is drawn)
+     */
+    public void setViewCulling2D(boolean viewCulling) {
+        if (glResources == null)
+            throw new IllegalStateException("No 2D batch without window");
+        Batches2D.of(this).setViewCulling(viewCulling);
+    }
+
+    // The shaders: declarations and prelude of their sources (service mightylib:shaders)
+    public IShaderService shaders() { return service(EngineServices.SHADERS); }
+    public IColorService colors() { return service(EngineServices.COLORS); }
+
+    // The sound (service mightylib:sound)
+    public ISoundService sound() { return service(EngineServices.SOUND); }
+
+    // The scripts (service mightylib:scripting)
+    public IScriptService scripting() { return service(EngineServices.SCRIPTING); }
+
+    // The scenes of the main context
+    public ISceneManager sceneManager() { return sceneManager; }
+
+    // The commands of the engine, the game and the views, created by setup
+    public Commands commands() { return commands; }
+
+    // The in-game console (service mightylib:console), null without access to the commands
+    // (EngineConfig.setCommandAccess)
+    public IConsoleService console() {
+        return hasService(EngineServices.CONSOLE) ? service(EngineServices.CONSOLE) : null;
+    }
+
+    // What the console shows: program output and commands of every source; null without console nor debug mode
+    ConsoleLog consoleLog() { return consoleLog; }
+
+    // The problems of the Logger channel received from the start to the shutdown (command problems)
+    private final ProblemLog problems = new ProblemLog();
+    // The same problems written in the file of a tool (tools/scenario.py), shutdown included
+    private final ProblemFile problemFile = new ProblemFile();
+    // The log of the session in the folder of the player, from the creation of the player data to the very end of the
+    // shutdown; null without log file
+    private LogFile logFile;
+
+    ProblemLog problems() { return problems; }
+
+    LogFile logFile() { return logFile; }
+
+    // The other packages of the engine reach them through MainAccess
+    static {
+        MainAccess.setEngine(new Access());
+    }
+
+    private static final class Access implements MainAccess.IEngineAccess {
+        @Override
+        public ConsoleLog consoleLog(Engine engine) { return engine.consoleLog(); }
+
+        @Override
+        public ProblemLog problems(Engine engine) { return engine.problems(); }
+
+        @Override
+        public LogFile logFile(Engine engine) { return engine.logFile(); }
+
+        @Override
+        public boolean isRealDevicesIgnored(Engine engine) { return engine.realDevicesIgnored; }
+
+        @Override
+        public void runActivated(Engine engine, Runnable task) { RunActivated(engine, task); }
+
+        @Override
+        public List<Engine> engines() { return EngineProcess.engines(); }
+
+        @Override
+        public Engine[] runningEngines() { return EngineProcess.runningEnginesArray(); }
+
+        @Override
+        public JSONObject describe(Engine engine) { return engine.describe(); }
+
+        @Override
+        public boolean isHeadless(Engine engine) { return engine.headless; }
+
+        @Override
+        public boolean isUnderTest(Engine engine) { return engine.underTest; }
+
+        @Override
+        public boolean claimDiscord(Engine engine) { return EngineProcess.claimDiscord(engine); }
+
+        @Override
+        public DebugHttpServer webServer(Engine engine) { return engine.webServer; }
+
+        @Override
+        public DebugHttpServer startWebServer(Engine engine) { return engine.startWebServer(); }
+
+        @Override
+        public boolean stopWebServer(Engine engine) { return engine.stopWebServer(); }
+
+        @Override
+        public SVGGeometryCache svgGeometries(Engine engine) { return engine.svgGeometries; }
+
+        @Override
+        public <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory) {
+            // Read first: the lambda of computeIfAbsent is allocated at each call (attachments read at each frame)
+            Object attached = engine.attachments.get(type);
+            if (attached != null)
+                return type.cast(attached);
+            return type.cast(engine.attachments.computeIfAbsent(type, key -> factory.get()));
+        }
+
+        @Override
+        public Runnable subscribeGamepadConnections(Engine engine, MainAccess.IGamepadConnectionListener listener) {
+            return GlfwProcess.PROCESS.gamepads().subscribe(engine, listener);
+        }
+
+        @Override
+        public Runnable subscribeSdlGamepads(Engine engine, MainAccess.ISdlGamepadListener listener) {
+            return SdlProcess.PROCESS.subscribe(engine, listener);
+        }
+
+        @Override
+        public boolean hasFocusedWindow(Engine engine) {
+            return engine.realDevicesIgnored || engine.contexts.hasFocusedWindow();
+        }
+
+        @Override
+        public void pumpSdlGamepads() {
+            SdlProcess.PROCESS.pump();
+        }
+
+        @Override
+        public void runBound(Engine engine, Runnable task) {
+            try (ThreadBinding ignored = bind(engine)) {
+                task.run();
+            }
+        }
+    }
+
+    /**
+     * The service of this key, as its contract.
+     * @throws IllegalArgumentException if no service has this key: test an optional one with hasService
+     */
+    public <T extends IEngineService> T service(ServiceKey<T> key) {
+        if (services == null)
+            throw new IllegalArgumentException("No service " + key + ": the engine is not started");
+        return services.get(key);
+    }
+
+    public boolean hasService(ServiceKey<?> key) {
+        return services != null && services.has(key);
+    }
+
+    // The services created, in their order of creation (empty before the start)
+    public List<RunningService> services() {
+        return services == null ? Collections.emptyList() : services.running();
+    }
+
+    // ---- IView: the code outside any scene runs for the main window, without cameras ----
+
+    @Override
+    public Engine engine() { return this; }
+
+    @Override
+    public WindowContext context() { return contexts.getMainWindow(); }
+
+    /** Those of the main window; without window, those of the engine (simulated actions and axes only). */
+    @Override
+    public IInputManager inputs() {
+        WindowContext main = contexts.getMainWindow();
+        return main != null ? main.getInputManager() : contexts.headlessInputs();
+    }
+
+    @Override
+    public Camera2D camera2D() {
+        throw new IllegalStateException("The engine has no camera: create it from a scene");
+    }
+
+    @Override
+    public Camera3D camera3D() {
+        throw new IllegalStateException("The engine has no camera: create it from a scene");
+    }
+
+    // ---- Start ----
+
+    // GLFW of the process: initialized by the first engine with windows, on the GLFW thread only
+    private int loadLibraries() {
+        try {
+            if (!GlfwProcess.PROCESS.acquire(this)) {
+                Logger.Error(Logger.CATEGORY_ENGINE, "GLFW fail to initialize");
+                return -1;
+            }
+        } catch (IllegalStateException e) {
+            Logger.Error(Logger.CATEGORY_ENGINE, e.getMessage());
+            return -1;
+        }
+
+        glfwStarted = true;
+        return 0;
+    }
+
+    // Decide the screen of the window before its creation: system property, else the selector of the project
+    private MonitorInfo chooseMonitor() {
+        List<MonitorInfo> monitors = Monitors.List();
+        StringBuilder list = new StringBuilder("Monitors :");
+        for (MonitorInfo monitor : monitors)
+            list.append("\n  ").append(monitor);
+        Logger.Info(Logger.CATEGORY_ENGINE, list.toString());
+
+        String property = System.getProperty(MonitorSelectors.PROPERTY);
+        IMonitorSelector selector = property != null && !property.trim().isEmpty()
+                ? MonitorSelectors.FromText(property) : config.getMonitorSelector();
+
+        MonitorInfo chosen = selector == null ? null : selector.select(monitors);
+        if (chosen == null)
+            Logger.Info(Logger.CATEGORY_ENGINE, "Window on the primary monitor"
+                    + (property != null ? " (no monitor matches " + property + ")" : ""));
+        else
+            Logger.Info(Logger.CATEGORY_ENGINE, "Window on monitor " + chosen.getIndex() + " : " + chosen.getName());
+
+        return chosen;
+    }
+
+    // Return ListError.NO_ERROR, or the error that prevents the engine from starting. Run with the engine activated
+    int setup() {
+        lifecycleState = "setup";
+        try (Activation ignored = activate()) {
+            int status = setupWindowed();
+            if (status == ListError.NO_ERROR)
+                lifecycleState = "running";
+            return status;
+        }
+    }
+
+    private int setupWindowed() {
+        int status = setupCore(null);
+        if (status != ListError.NO_ERROR)
+            return status;
+
+        status = setupWindow();
+        if (status == ListError.NO_ERROR)
+            startTime();
+        return status;
+    }
+
+    // The time runs from the end of the setup: the first tick does not last the whole start (window, plugins, loading)
+    private void startTime() {
+        MainUtilsAccess.time().restart(time);
+    }
+
+    /**
+     * The engine without window nor GL (test kit, later a dedicated server): the core, then the loading of the
+     * resources, whose GL elements go to the given sink. No scene manager, no console, no debug server; inputs
+     * without device (inputs()), reached by the simulated actions and axes only.
+     */
+    int setupHeadless(IGLElementSink sink) {
+        if (sink == null)
+            throw new IllegalArgumentException("A headless engine needs a sink for the GL elements");
+
+        lifecycleState = "setup";
+        try (Activation ignored = activate()) {
+            int status = setupCore(sink);
+            if (status != ListError.NO_ERROR)
+                return status;
+
+            contexts.createHeadlessInputs();
+
+            loadResources();
+            startTime();
+            lifecycleState = "running";
+            return ListError.NO_ERROR;
+        }
+    }
+
+    // Started without window (setupHeadless): no scene manager, the commands run for the engine
+    boolean isHeadless() { return headless; }
+
+    // Before the setup, by the test kit: silent sound, neither standard input nor debug server; strict or lenient
+    // resources whatever the mode
+    void setUnderTest(boolean strictResources) {
+        underTest = true;
+        strictUnderTest = strictResources;
+    }
+
+    // Test kit: the windows of this engine are created and drawn, never shown
+    void setHiddenWindows(boolean hidden) {
+        hiddenWindows = hidden;
+    }
+
+    boolean isHiddenWindows() {
+        return hiddenWindows;
+    }
+
+    // Test kit: only the simulated inputs reach this engine, whatever the person at the machine does
+    void setRealDevicesIgnored(boolean ignored) {
+        realDevicesIgnored = ignored;
+    }
+
+    // A resource that fails stops the program: the configuration (debug mode only), or the choice of the test kit
+    boolean isStrictResources() {
+        return underTest ? strictUnderTest : config.isStrictResources();
+    }
+
+    /**
+     * Everything that needs neither a window nor GL: threads, plugins, sources, resources (not loaded yet),
+     * commands, services. A null sink: the window part follows and gives the GL resources as the sink.
+     */
+    private int setupCore(IGLElementSink headlessSink) {
+        if (!running) {
+            running = true;
+            EngineProcess.engineStarted(this);
+        }
+        mainThread.setCurrent();
+        headless = headlessSink != null;
+        problems.install(log);
+        // One engine of the process writes the file of the property: the first one that asks; null when not asked
+        Engine problemFileWriter = null;
+        if (!underTest && ProblemFile.isAsked()) {
+            problemFileWriter = EngineProcess.claimProblemFile(this);
+            if (problemFileWriter == this)
+                problemFile.install(log);
+        }
+        // The thresholds of this engine; after the listeners of problems: reading the option -Dmightylib.logs.level
+        // reports its invalid items
+        log.resetLevels();
+        log.setLevel(config.getLogLevel());
+        for (Map.Entry<String, ELogLevel> category : config.getCategoryLogLevels().entrySet())
+            log.setLevel(category.getKey(), category.getValue());
+        // Under the thresholds of the game
+        if (problemFileWriter != null && problemFileWriter != this)
+            Logger.Info(Logger.CATEGORY_ENGINE, "The problem file is written by the engine " + problemFileWriter.name()
+                    + ": no problem file for " + name());
+        config.validate(!headless);
+        workers.start(config.getMaxThreads());
+        playerData = new PlayerData(Path.of(config.getPlayerDataFolder()), workers.executor());
+        if (!EngineProcess.claimPlayerDataFolder(this, playerData.folder()))
+            Logger.Warn(Logger.CATEGORY_PLAYER_DATA, "The folder of the player " + playerData.folder() + " is used by "
+                    + "another running engine: the writes of " + config.getProjectName() + " and of the other engine "
+                    + "are not ordered");
+        if (config.isLogFile(underTest)) {
+            logFile = new LogFile(config.getLogFileCount(), config.getLogFileMaxBytes());
+            logFile.install(log, playerData.folder());
+        }
+        log.setGLErrorCheck(config.isOpenGLErrorCheck());
+
+        // Resolved once (the launch option is read and reported once). Without access, the player has no console:
+        // only the game (api) and, in debug mode, the standard input and the debug server send commands.
+        // A maximum of null closes the access for good: no console, the launch option is ignored
+        ECommandLevel access = config.getCommandAccess();
+        ECommandLevel maxAccess = config.getMaxCommandAccess();
+
+        // From the first line: the console and the debug server clients see the whole output
+        if (access != null || config.getMode() == EEngineMode.DEBUG) {
+            consoleLog = new ConsoleLog(config.getConsoleLogCapacity());
+            // One console of the process receives the standard streams: the first one that asks; the others show the
+            // messages of their engine only
+            Engine capturer = EngineProcess.claimStandardStreams(this);
+            capturesStandardStreams = capturer == this;
+            if (capturesStandardStreams)
+                LogCapture.install(consoleLog);
+            log.addListener(consoleLogListener);
+            if (!capturesStandardStreams)
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard streams are captured by the console of the engine "
+                        + capturer.name() + ": the console of " + name() + " shows the messages of its log only");
+        }
+
+        Logger.Info(Logger.CATEGORY_ENGINE, "Start program" + (headless ? " without window." : "."));
+        // Debug mode: the values tweaked by a previous run are back before any scene reads them
+        if (config.getMode() == EEngineMode.DEBUG)
+            TweaksAccess.tweaks().openFile(this, playerData);
+
+        // Before the window: a mistake of a plugin stops the engine before anything is opened.
+        // The console shows itself in the main window: none without window
+        Logger.Info(Logger.CATEGORY_ENGINE, "Register the plugins.");
+        try {
+            registrations = EngineRegistry.Collect(new EnginePlugin(config,
+                    () -> hasService(EngineServices.SHADERS) ? shaders() : null,
+                    () -> hasService(EngineServices.SCRIPTING) ? scripting() : null, playerData,
+                    access != null && !headless),
+                    config.getPlugins());
+        } catch (RuntimeException e) {
+            Logger.LogException("The registration of the plugins failed", e);
+            return ListError.PLUGIN_REGISTRATION_FAIL;
+        }
+        // Before the shaders and the resources, which read their files in it
+        try {
+            // The player's configurations (configs/ of its data folder) win over every other source
+            resourceSources = registrations.resourceSources(new FolderSource(config.getResourcesFolder()),
+                    new FilteredSource(new FolderSource(config.getPlayerDataFolder()), ConfigDataLoader.FOLDER));
+        } catch (RuntimeException e) {
+            Logger.LogException("The sources of the resources can't be stacked", e);
+            return ListError.PLUGIN_REGISTRATION_FAIL;
+        }
+        contexts.setResourceSources(resourceSources);
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Resource sources : " + resourceSources.sources().stream()
+                .map(IResourceSource::name).collect(Collectors.joining(" < ")));
+        contexts.setInputRegistry(registrations.inputs());
+        contexts.setInputManagerFactory(registrations.inputManagerFactory());
+        registrations.lifecycle().setStrict(isStrictResources());
+
+        MainUtilsAccess.time().setFixedDeltaTime(time, 1f / config.getTps());
+        MainUtilsAccess.time().setMaxGameDelta(time, config.getMaxGameDelta());
+
+        Logger.Info(Logger.CATEGORY_RESOURCES, "Create Resources");
+        resources = new Resources(config.getResourcesLoadingMethod(), Math.max(1, config.getMaxThreads()),
+                resourceSources, registrations.loaders(), registrations.readers());
+        resources.setStrict(isStrictResources());
+        resources.setMapResourceProperties(registrations.mapResources());
+        if (isStrictResources())
+            Logger.Info(Logger.CATEGORY_RESOURCES, "Strict resources: a resource that fails stops the program");
+
+        if (config.getWatchResources() != null) {
+            resources.watcher().configure(config.getWatchResources(), config.getWatchResourcesInterval());
+            resources.watcher().watchAll();
+        }
+
+        // The batches send the GL elements of their data (textures) during the loading
+        if (headless)
+            ResourcesAccess.resources().setGLElementSink(resources, headlessSink);
+
+        // Before the scenes and the game: they add their commands to it
+        if (maxAccess == null && System.getProperty(EngineConfig.COMMAND_ACCESS_PROPERTY) != null)
+            Logger.Info(Logger.CATEGORY_CONFIG, EngineConfig.COMMAND_ACCESS_PROPERTY + " ignored: this game has no command access");
+
+        commands = new Commands(maxAccess == null ? ECommandLevel.USER : maxAccess,
+                access == null ? ECommandLevel.USER : access);
+        // Each plugin owns its commands (the engine its general ones), fixed for the whole run
+        for (String plugin : registrations.plugins()) {
+            CommandOwner owner = CommandOwner.Plugin(plugin);
+            for (BaseCommand command : registrations.commands(plugin))
+                commands.register(command, owner);
+        }
+        commands.freezePluginCommands();
+        // Without window, there is no view to choose among: the commands run for the engine
+        if (!headless)
+            commands.setViewChooser(this::targetedView);
+        if (consoleLog != null)
+            commands.addListener(new CommandEcho(consoleLog));
+
+        // After the resources and the commands, before the scenes: they can use the services
+        Logger.Info(Logger.CATEGORY_ENGINE, "Create the services");
+        services = new ServiceSet();
+        if (underTest) {
+            Logger.Info(Logger.CATEGORY_SOUND, "Run by the test kit: no sound device");
+            services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
+        } else if (config.isSoundForcedSilent()) {
+            Logger.Info(Logger.CATEGORY_SOUND, EngineConfig.SOUND_PROPERTY + "=silent: no sound device");
+            services.override(EngineServices.SOUND, EnginePlugin.SilentSound());
+        }
+        if (config.isScriptingOff()) {
+            Logger.Info(Logger.CATEGORY_SCRIPTS, EngineConfig.SCRIPTING_PROPERTY + "=off: no script runs");
+            services.override(EngineServices.SCRIPTING, EnginePlugin.NoScripts(EngineConfig.SCRIPTING_PROPERTY + "=off"));
+        }
+        if (!services.create(this, registrations.services()))
+            return ListError.SERVICE_FAIL;
+        // Before the resources are loaded: the sounds keep their samples in the sound service
+        resources.setSoundBuffers(sound());
+        // A sound service of the game manages its own context
+        if (sound() instanceof OpenALSoundService)
+            openAL = (OpenALSoundService) sound();
+
+        return ListError.NO_ERROR;
+    }
+
+    // The window, GL and what shows the game: scene manager, loading, start scene, console, debug server, icon
+    private int setupWindow() {
+        Logger.Info(Logger.CATEGORY_ENGINE, "Load libraries.");
+
+        if (loadLibraries() == -1)
+            return ListError.LIBRARIES_LOAD_FAIL;
+
+        Logger.Info(Logger.CATEGORY_ENGINE, "Create main context.");
+
+        WindowConfig windowConfig = new WindowConfig(config.getProjectName())
+                .setDisplay(config.getDisplay())
+                .setMonitor(chooseMonitor());
+        // Null: the size of the window when it is created
+        Vector2i virtualSize = config.getVirtualSize();
+        if (virtualSize != null)
+            windowConfig.setVirtualSize(virtualSize.x, virtualSize.y);
+
+        // Checked before any GL call: there is no GL context without a window
+        Context mainContext = contexts.createMainContext(this, windowConfig);
+        if (mainContext == null)
+            return ListError.WINDOW_CREATION_FAIL;
+
+        WindowContext mainWindow = mainContext.getMainWindow();
+
+        Logger.Info(Logger.CATEGORY_GL, "LWJGL " + Version.getVersion() + ", GLFW " + glfwGetVersionString()
+                + "\n  GL VENDOR    : " + glGetString(GL_VENDOR)
+                + "\n  GL RENDERER  : " + glGetString(GL_RENDERER)
+                + "\n  GL VERSION   : " + glGetString(GL_VERSION)
+                + "\n  GLSL VERSION : " + glGetString(GL_SHADING_LANGUAGE_VERSION));
+
+        // The batches send the GL elements of their data (textures) during the loading
+        glResources = new GLResources(config.getMaxGLUploadMillisecondsPerFrame());
+        GraphicsAccess.glResources().setStrict(glResources, isStrictResources());
+        GraphicsAccess.glResources().setShareGroup(glResources, contexts::shareGroupOrNull);
+        // The share group of the windows exists with the main window: its upload of the textures takes the mode
+        TextureUploader.of(glResources).setMode(config.getTextureUpload());
+        ResourcesAccess.resources().setGLElementSink(resources, GraphicsAccess.glResources().elementSink(glResources));
+        // The buffers of the 2D batches of the main window, before any scene draws
+        Batches2D.of(this).prepare();
+        // The SVG gradient table holds as many rows as a texture of this GL allows; its textures exist from the start
+        svgGeometries.gradientRows().setMaxRows(SVGGradientTable.MaxRows());
+        SVGGradientTable.of(glResources).sync(svgGeometries.gradientRows());
+
+        Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
+        sceneManager = registrations.sceneManagerFactory().create(this, mainContext, true, config.getLoadingScene());
+        mainContext.setSceneManager(sceneManager);
+
+        loadResources();
+        // Unit 0 of the batched draws without texture, referenced until the end of the engine
+        Batches2D.of(this).acquireWhiteTexture(glResources, resources);
+        sceneManager.init(config.getStartScene().get(), new String[]{"start"});
+
+        // The standard input and the debug server only exist in debug mode, never in a test
+        if (config.getMode() == EEngineMode.DEBUG && !underTest) {
+            // One engine of the process reads the standard input: the first one that asks
+            if (EngineProcess.claimStandardInput(this))
+                commands.startConsole();
+            else
+                Logger.Info(Logger.CATEGORY_ENGINE, "The standard input is read by another engine: no command from it "
+                        + "for " + config.getProjectName());
+
+            int debugServerPort = config.getDebugServerPort();
+            if (debugServerPort > 0 && !EngineProcess.claimDebugPort(this, debugServerPort)) {
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Debug port " + debugServerPort + " already used by another engine, "
+                        + "no debug server for " + config.getProjectName());
+            } else if (debugServerPort > 0) {
+                debugServer = new DebugServer(commands, debugServerPort, consoleLog);
+                if (!debugServer.start())
+                    debugServer = null;
+            }
+        }
+
+        if (config.getIconName() != null) {
+            // An icon that failed to load (already reported) keeps the default one
+            Icon icon = resources.isExistingResource(Icon.class, config.getIconName())
+                    ? resources.getResource(Icon.class, config.getIconName()) : null;
+            if (icon != null && icon.isLoaded())
+                mainWindow.getWindow().setIcon(icon);
+        }
+
+        return ListError.NO_ERROR;
+    }
+
+    // The dependencies of the resources, then their loading, then the plugins are told the engine is started
+    private void loadResources() {
+        resources.init();
+        resources.load();
+        lifecycle().started();
+    }
+
+    // ---- Contexts and windows ----
+
+    /**
+     * Open another context while the engine runs: a window with its own scene, scene changes and loading screen,
+     * sharing the resources. Closing its main window (or its scene asking to exit) closes only this context.
+     * The scene is created with the new context as its view.
+     *
+     * @throws IllegalStateException when the window can't be created
+     */
+    public Context openContext(String name, WindowConfig windowConfig, Supplier<Scene> startScene) {
+        if (sceneManager == null)
+            throw new IllegalStateException("The engine is not started");
+
+        GLContext previous = GLContext.currentOrNull();
+
+        Context context = contexts.createContext(this, name, false, windowConfig);
+        if (context == null)
+            throw new IllegalStateException("The window of the context " + name + " can't be created");
+
+        ISceneManager manager = registrations.sceneManagerFactory().create(this, context, false,
+                config.getLoadingScene());
+        context.setSceneManager(manager);
+
+        try (Views.Scope ignored = Views.enter(context)) {
+            context.getMainWindow().getWindow().bindWindow();
+            Batches2D.of(this).prepare();
+            manager.init(startScene.get(), new String[]{"start"});
+        }
+
+        if (previous != null && !previous.isDestroyed())
+            previous.makeCurrent();
+        else
+            contexts.requireMainWindow().getWindow().bindWindow();
+        return context;
+    }
+
+
+    // ---- Window targeted by the commands ----
+
+    // Null: the main window of the main context
+    private WindowContext commandWindow;
+
+    /** The window the debug commands (input, screenshot, monitors, scene, camera...) work on. */
+    public WindowContext commandWindow() {
+        // A closed window gives the target back to the main window
+        if (commandWindow != null && !isOpen(commandWindow))
+            commandWindow = null;
+
+        return commandWindow != null ? commandWindow : contexts.getMainWindow();
+    }
+
+    public Context commandContext() {
+        return commandWindow().getContext();
+    }
+
+    private boolean isOpen(WindowContext window) {
+        return window.getContext().getWindows().contains(window) && contexts.getContexts().contains(window.getContext());
+    }
+
+    /**
+     * The window the command being run works on: the window of the view whose code ran it directly
+     * (Commands.execute from a scene), else the one chosen by the "window" command (console, stdin, debug server).
+     * The commands read their target here, not in commandWindow().
+     */
+    public WindowContext targetWindow() {
+        WindowContext caller = commands.getCallerWindow();
+        return caller != null && isOpen(caller) ? caller : commandWindow();
+    }
+
+    public Context targetContext() {
+        return targetWindow().getContext();
+    }
+
+    // Null to come back to the main window
+    public void setCommandWindow(WindowContext window) {
+        commandWindow = window;
+    }
+
+    /**
+     * Among views having the same command (a scene shown in two windows), the one of the targeted window, else the
+     * one of its context; null if none or several.
+     */
+    private IView targetedView(List<IView> views) {
+        WindowContext target = targetWindow();
+        IView inContext = null;
+        int inContextCount = 0;
+        for (IView view : views) {
+            WindowContext window = view.context();
+            if (window == target)
+                return view;
+            if (window != null && window.getContext() == target.getContext()) {
+                inContext = view;
+                ++inContextCount;
+            }
+        }
+
+        return inContextCount == 1 ? inContext : null;
+    }
+
+    /**
+     * A window by its number, its title (case-insensitive), or the name of a context (its main window); null if none.
+     */
+    public WindowContext findWindow(String reference) {
+        try {
+            int id = Integer.parseInt(reference);
+            for (Context context : contexts.getContexts()) {
+                for (WindowContext window : context.getWindows()) {
+                    if (window.getId() == id)
+                        return window;
+                }
+            }
+
+            return null;
+        } catch (NumberFormatException ignored) {
+            // Not a number: a title or a context
+        }
+
+        for (Context context : contexts.getContexts()) {
+            for (WindowContext window : context.getWindows()) {
+                if (window.getName().equalsIgnoreCase(reference))
+                    return window;
+            }
+        }
+
+        Context context = contexts.getContext(reference);
+        return context == null ? null : context.getMainWindow();
+    }
+
+    // ---- Run by the loop ----
+
+    boolean isStopRequested() { return stopRequested; }
+
+    // A scene of any context is loading: the loading queues use the whole frame
+    boolean isAnySceneLoading() {
+        for (Context context : contexts.getContexts()) {
+            if (context.getSceneManager() != null && context.getSceneManager().isCurrentSceneLoading())
+                return true;
+        }
+
+        return false;
+    }
+
+    // The inputs of every window, then one tick of every context
+    void update() {
+        // First the inputs of this tick, from the events read since the previous one (and the simulated inputs given
+        // meanwhile): a key read by the last frame acts in the next tick, not one tick later
+        contexts.updateInputs();
+
+        // Before the scenes: the console captures the inputs and runs what is typed in this tick
+        services.update();
+
+        for (Context context : contexts.getContexts())
+            context.update();
+
+        services.lateUpdate();
+
+        for (Context context : contexts.getContexts())
+            context.postUpdate();
+    }
+
+    // The events of the process are read (by this engine or another one of the GLFW thread): a window can be drawn
+    // again from a callback
+    boolean isPollingEvents() { return GlfwProcess.PROCESS.isReadingEvents(); }
+
+    // The overlays of the services (the console on top) over the main window, once its scene is drawn
+    void displayOverlays() {
+        services.displayOverlays();
+    }
+
+    // Each window shows its view
+    void displayWindows() {
+        if (glResources != null)
+            Batches2D.of(this).frameStarted();
+        for (Context context : contexts.getContexts())
+            context.displayWindows();
+    }
+
+    // What the command engines shows of this engine, read from any thread of the process
+    JSONObject describe() {
+        JSONObject json = new JSONObject();
+        json.put("name", name());
+        json.put("project", config.getProjectName());
+        Thread thread = mainThread.thread();
+        json.put("thread", thread == null ? JSONObject.NULL : thread.getName());
+        json.put("state", lifecycleState);
+        json.put("headless", headless);
+        int windows = 0;
+        for (Context context : contexts.getContexts())
+            windows += context.getWindows().size();
+        json.put("windows", windows);
+        ServiceSet running = services;
+        Object sound = JSONObject.NULL;
+        if (running != null && running.has(EngineServices.SOUND))
+            sound = openAL != null ? "openal" : "silent";
+        json.put("sound", sound);
+        DebugServer server = debugServer;
+        json.put("debugPort", server == null ? JSONObject.NULL : server.getPort());
+        DebugHttpServer web = webServer;
+        json.put("webPort", web == null ? JSONObject.NULL : web.port());
+        PlayerData data = playerData;
+        json.put("playerData", data == null ? JSONObject.NULL : data.folder().toString());
+        return json;
+    }
+
+    // Its main window is the current GL context of the thread (its share group), when it exists: at the start of each
+    // step, another engine may have run on the thread before
+    void bindMainWindow() {
+        if (headless)
+            return;
+        WindowContext mainWindow = contexts.getMainWindow();
+        if (mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated())
+            mainWindow.getWindow().bindWindow();
+    }
+
+    // The buffers of all the windows are swapped, then the events of all of them are read
+    void swapWindows() {
+        for (Context context : contexts.getContexts())
+            context.swapWindows();
+
+        GlfwProcess.PROCESS.readEvents(GLFW::glfwPollEvents);
+
+        if (contexts.processClosures())
+            stopRequested = true;
+    }
+
+    // ---- HTTP debug server ----
+
+    // Started at the first call (command web, main thread), the one already started after; debug mode only
+    private DebugHttpServer startWebServer() {
+        DebugHttpServer running = webServer;
+        if (running != null)
+            return running;
+        if (config.getMode() != EEngineMode.DEBUG)
+            throw new IllegalStateException("The HTTP debug server only runs in debug mode");
+        if (config.getDebugHttpPort() <= 0)
+            throw new IllegalStateException("The HTTP debug server is disabled (EngineConfig.setDebugHttpPort)");
+
+        DebugHttpServer server = new DebugHttpServer(commands, consoleLog,
+                DebugHttpServer.FromSources(resources.sources()), config.getDebugHttpPort());
+        if (!server.start())
+            throw new IllegalStateException("The HTTP debug server found no free port from "
+                    + config.getDebugHttpPort());
+        webServer = server;
+        return server;
+    }
+
+    // True when it was running
+    private boolean stopWebServer() {
+        DebugHttpServer running = webServer;
+        if (running == null)
+            return false;
+        webServer = null;
+        running.stop();
+        return true;
+    }
+
+    // ---- Stop ----
+
+    // Free everything created by setup (whatever stage it reached), return the status. Run with the engine activated
+    // until the very end, even when the release throws
+    int shutdown(int status) {
+        // Not cancellable: an interruption raised before the shutdown (the loop stopped by an interruption, a test
+        // interrupted by JUnit) must not cut its bounded waits short (writes of the player data, workers). Noted and
+        // cleared here, set again at the very end; an interruption received during the shutdown keeps its effect
+        boolean interrupted = Thread.interrupted();
+        lifecycleState = "stopping";
+        try {
+            try (Activation ignored = activate()) {
+                return release(status);
+            }
+        } finally {
+            try {
+                EngineProcess.releaseResources(this);
+                if (running) {
+                    running = false;
+                    EngineProcess.engineStopped(this);
+                }
+            } finally {
+                if (interrupted)
+                    Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private int release(int status) {
+        // The GL objects of this engine are freed in its own share group, whichever engine ran before on the thread
+        bindMainWindow();
+        lifecycle().shutdown();
+
+        if (debugServer != null) {
+            debugServer.stop();
+            debugServer = null;
+        }
+        stopWebServer();
+
+        // What every window shows, then the resources, while the OpenGL contexts exist
+        contexts.unloadViews();
+
+        // The sources of the sound, the GL objects of the console (in the main window when it exists)
+        WindowContext mainWindow = contexts.getMainWindow();
+        boolean windowExists = mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated();
+        if (windowExists)
+            mainWindow.getWindow().bindWindow();
+        if (services != null && (windowExists || headless))
+            services.unload();
+
+        if (resources != null)
+            resources.unload();
+        if (glResources != null)
+            glResources.unload();
+        // After the resources: their workers may still read the sources until their unload
+        if (resourceSources != null)
+            resourceSources.close();
+
+        // The SVG geometries still building are ignored when they end
+        svgGeometries.close();
+
+        // Tasks still waiting can free GL objects: run them while the context exists
+        mainThread.processAll();
+        // The last pass: a task posted from now on (a worker that ends late) is dropped, counted at the end
+        mainThread.close();
+
+        contexts.unload();
+
+        // The values of the file of the changes never declared are reported; the file is no more followed
+        if (playerData != null)
+            TweaksAccess.tweaks().closeFile(this);
+
+        // The saves and the configurations of the player, written before the workers stop: everything that may still
+        // write (scenes, services, hooks) is released
+        if (playerData != null) {
+            for (String path : playerData.shutdown(playerDataShutdownMilliseconds, TimeUnit.MILLISECONDS))
+                Logger.Error(Logger.CATEGORY_PLAYER_DATA, "Player data: " + path + " still not written after "
+                        + playerDataShutdownMilliseconds + " ms, the engine stops without it");
+        }
+
+        // Its own tasks only: the pool of the process stops with the last engine
+        workers.stop();
+
+        // The last engine with windows terminates GLFW and frees its error callback
+        if (glfwStarted) {
+            GlfwProcess.PROCESS.release(this);
+            glfwStarted = false;
+        }
+        // The sound device, once everything is released
+        if (services != null)
+            services.terminate();
+        openAL = null;
+
+        // Strict mode: a hook that failed while stopping did not stop the release, it fails the exit
+        if (status == ListError.NO_ERROR && lifecycle().hasTeardownFailed())
+            status = ListError.LIFECYCLE_HOOK_FAIL;
+
+        // Expected when a loading ends late: no problem, a detail
+        int dropped = mainThread.droppedTasks();
+        if (dropped > 0)
+            Logger.Debug(Logger.CATEGORY_ENGINE, dropped + " task(s) posted to the main thread after its last pass, dropped");
+
+        if (status == ListError.INTERRUPTED)
+            Logger.Info(Logger.CATEGORY_ENGINE, "Exit after an interruption of the thread");
+        else if (status != ListError.NO_ERROR)
+            Logger.Error(Logger.CATEGORY_ENGINE, "Exit with error " + status);
+        else
+            Logger.Info(Logger.CATEGORY_ENGINE, "Exit without error");
+
+        log.removeListener(consoleLogListener);
+        if (capturesStandardStreams) {
+            capturesStandardStreams = false;
+            LogCapture.uninstall();
+        }
+        problems.uninstall();
+        problemFile.uninstall();
+        // Last: everything above, the writes of the player data included, is in the file
+        if (logFile != null)
+            logFile.uninstall();
+
+        return status;
+    }
+}

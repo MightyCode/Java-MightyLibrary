@@ -1,0 +1,4 @@
+# Direct dependencies of the user manual (build tools only, nothing in the jar), exact versions.
+# The lock file tools/manual-requirements.txt (every package, sha256 included) comes from: python tools/manual.py lock
+mkdocs==1.6.1
+mkdocs-material==9.8.2

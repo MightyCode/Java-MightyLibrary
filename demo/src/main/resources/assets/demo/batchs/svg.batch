@@ -1,0 +1,18 @@
+{
+    "batchs" : [
+        {
+            "type" : "SVGData",
+            "files" : [
+                "coin",
+                "heart",
+                "button",
+                "gear",
+                "outline",
+                "gradients",
+                "clips"
+            ],
+            "regex" : [
+            ]
+        }
+    ]
+}

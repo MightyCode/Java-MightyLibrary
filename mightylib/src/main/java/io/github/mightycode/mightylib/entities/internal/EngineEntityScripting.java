@@ -1,0 +1,644 @@
+package io.github.mightycode.mightylib.entities.internal;
+
+import io.github.mightycode.mightylib.entities.AnimationComponent;
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
+import io.github.mightycode.mightylib.entities.DeclaredFields;
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityComponent;
+import io.github.mightycode.mightylib.entities.EntityId;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.ScriptComponent;
+import io.github.mightycode.mightylib.entities.SpriteComponent;
+import io.github.mightycode.mightylib.entities.combat.Hitbox;
+import io.github.mightycode.mightylib.entities.combat.Hurtbox;
+import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import io.github.mightycode.mightylib.registry.ScriptingSection;
+import io.github.mightycode.mightylib.scripting.EScriptFieldType;
+import io.github.mightycode.mightylib.scripting.EScriptType;
+import io.github.mightycode.mightylib.scripting.IHostCall;
+import io.github.mightycode.mightylib.scripting.ScriptException;
+import io.github.mightycode.mightylib.scripting.ScriptFields;
+import io.github.mightycode.mightylib.scripting.ScriptSignature;
+import org.joml.Vector2f;
+import org.joml.Vector4f;
+
+import java.util.List;
+
+/**
+ * What the engine declares for the scripts of the entities (its plugin), as a game would: the methods of every
+ * entity, those its glue makes itself (declared for the documentation), the fields props and saved, the callbacks it
+ * calls, its components seen as sub-objects (sprite, animation, body).
+ */
+public final class EngineEntityScripting {
+    private EngineEntityScripting() {}
+
+    public static void Register(ScriptingSection scripting) {
+        scripting.entityMethod(Entity.class, "x", ScriptSignature.of("The left side, units")
+                        .returns("x", EScriptType.NUMBER), (entity, call) -> call.result((double) entity.x()))
+                .entityMethod(Entity.class, "y", ScriptSignature.of("The top side, units")
+                        .returns("y", EScriptType.NUMBER), (entity, call) -> call.result((double) entity.y()))
+                .entityMethod(Entity.class, "width", ScriptSignature.of("The width, units")
+                                .returns("width", EScriptType.NUMBER),
+                        (entity, call) -> call.result((double) entity.width()))
+                .entityMethod(Entity.class, "height", ScriptSignature.of("The height, units")
+                                .returns("height", EScriptType.NUMBER),
+                        (entity, call) -> call.result((double) entity.height()))
+                .entityMethod(Entity.class, "setPosition", ScriptSignature.of("Places the top left corner, units")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                        (entity, call) -> entity.setPosition((float) call.number(0), (float) call.number(1)))
+                .entityMethod(Entity.class, "moveBy", ScriptSignature.of("Moves the entity, units")
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER),
+                        (entity, call) -> entity.moveBy((float) call.number(0), (float) call.number(1)))
+                .entityMethod(Entity.class, "name", ScriptSignature.of("The name, nil for none")
+                        .returnsOptional("name", EScriptType.STRING), (entity, call) -> call.result(entity.name()))
+                .entityMethod(Entity.class, "id", ScriptSignature.of("The identifier map#object, nil for an "
+                                + "entity made by the code").returnsOptional("id", EScriptType.STRING),
+                        (entity, call) -> {
+                            EntityId id = entity.id();
+                            call.result(id == null ? null : id.toString());
+                        })
+                .entityMethod(Entity.class, "subscribe", ScriptSignature.of("Receives the topic of the bus in "
+                                + "onSignal").argument("topic", EScriptType.SYMBOL),
+                        (entity, call) -> InWorld(entity).signals().subscribe(Name(call, 0), entity))
+                .entityMethod(Entity.class, "unsubscribe", ScriptSignature.of("No longer receives the topic")
+                                .argument("topic", EScriptType.SYMBOL).returns("was", EScriptType.BOOLEAN),
+                        (entity, call) -> call.result(InWorld(entity).signals().unsubscribe(Name(call, 0), entity)))
+                .entityMethod(Entity.class, "destroy", ScriptSignature.of("Removes the entity from its world (it "
+                                + "comes back with its map)").returns("removed", EScriptType.BOOLEAN),
+                        (entity, call) -> call.result(entity.removeFromWorld()))
+                .entityMethod(Entity.class, "removeForGood", ScriptSignature.of("Removes the entity for good: its "
+                                + "map no longer makes it"),
+                        (entity, call) -> {
+                            if (entity.id() == null)
+                                throw new ScriptException("removeForGood: the entity has no map id");
+                            entity.removeForGood();
+                        })
+                .entityMethod(Entity.class, "attachTo", ScriptSignature.of("Carried by another entity, at this "
+                                + "offset from its top left corner (units)").argument("carrier", EScriptType.ENTITY)
+                                .optional("offsetX", EScriptType.NUMBER).optional("offsetY", EScriptType.NUMBER),
+                        (entity, call) -> {
+                            Entity carrier = ScriptComponent.entity(call, 0);
+                            try {
+                                entity.attachTo(carrier, (float) call.number(1, 0), (float) call.number(2, 0));
+                            } catch (IllegalStateException | IllegalArgumentException e) {
+                                throw new ScriptException("attachTo: " + e.getMessage());
+                            }
+                        })
+                .entityMethod(Entity.class, "detach", ScriptSignature.of("No longer carried"),
+                        (entity, call) -> entity.detach())
+                .entityMethod(Entity.class, "spawn", ScriptSignature.of("Creates an entity of a script at this "
+                                + "offset from the top left corner of this one (units), in its world, its group, its "
+                                + "layer and its depth (layer, depth, width and height of props instead): its table "
+                                + "at once, its fields written before its init, its methods refused until it enters "
+                                + "at the end of the update (of the next one when made in an init or an onRemoved); "
+                                + "nil while its room is removed or its world cleared")
+                                .argument("script", EScriptType.SYMBOL)
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
+                                .optional("props", EScriptType.TABLE).returnsOptional("entity", EScriptType.ENTITY),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().spawn(call, entity,
+                                Name(call, 0), entity.x() + (float) call.number(1), entity.y() + (float) call.number(2),
+                                call.table(3)))
+                .entityMethod(Entity.class, "after", ScriptSignature.of("Calls a method of the script of the entity "
+                                + "(self only) once this time has passed in its world (at least one update), before "
+                                + "its update; one wait per method, a new one replaces the old; lost when the entity "
+                                + "leaves its world, never saved").argument("seconds", EScriptType.NUMBER)
+                                .argument("method", EScriptType.SYMBOL),
+                        (entity, call) -> {
+                            try {
+                                Script(entity, "after").after(call.number(0), Name(call, 1));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("self:after: " + e.getMessage());
+                            }
+                        })
+                .entityMethod(Entity.class, "cancel", ScriptSignature.of("Stops the wait of a method (after)")
+                                .argument("method", EScriptType.SYMBOL).returns("waiting", EScriptType.BOOLEAN),
+                        (entity, call) -> call.result(Script(entity, "cancel").cancel(Name(call, 0))))
+                .entityMethod(Entity.class, "effect", ScriptSignature.of("Plays a clip of a set of animations once, "
+                                + "the origin of its frames at this offset from the top left corner of this entity "
+                                + "(units), in its world, its group, its layer and its depth: an entity without "
+                                + "script, removed at the end of the clip; nothing while its room is removed or its "
+                                + "world cleared").argument("set", EScriptType.SYMBOL)
+                                .argument("clip", EScriptType.SYMBOL).argument("dx", EScriptType.NUMBER)
+                                .argument("dy", EScriptType.NUMBER),
+                        (entity, call) -> EntitiesAccess.scriptSpawns().effect(entity, Name(call, 0), Name(call, 1),
+                                entity.x() + (float) call.number(2), entity.y() + (float) call.number(3)));
+
+        // Made by the glue of the entities (entity.lua): any value, or no call of Java
+        scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "
+                        + "(every other method then fails)").returns("alive", EScriptType.BOOLEAN))
+                .docOnlyMethod(Entity.class, "send", ScriptSignature.of("Sends a signal to the entity of a link of "
+                                + "the map (after this update)").argument("property", EScriptType.SYMBOL)
+                        .argument("signal", EScriptType.SYMBOL).optional("value", EScriptType.VALUE)
+                        .returns("sent", EScriptType.BOOLEAN))
+                .docOnlyMethod(Entity.class, "emit", ScriptSignature.of("Sends a signal to the entity of every "
+                                + "link of the map").argument("signal", EScriptType.SYMBOL)
+                        .optional("value", EScriptType.VALUE).returns("count", EScriptType.INTEGER))
+                .docOnlyMethod(Entity.class, "publish", ScriptSignature.of("Publishes a topic of the bus")
+                        .argument("topic", EScriptType.SYMBOL).optional("value", EScriptType.VALUE))
+                .docOnlyField(Entity.class, "props", "The properties of the object of the map, read-only (a link "
+                        + "is the entity it links)")
+                .docOnlyField(Entity.class, "saved", "The state of the entity kept with its map id, written at once "
+                        + "(nil removes a value)");
+
+        scripting.callback("init", ScriptSignature.of("Once every entity of the map is in the world (no signal "
+                        + "sent)"))
+                .callback("update", ScriptSignature.of("At each tick while the entity is active")
+                        .argument("dt", EScriptType.NUMBER))
+                .callback("draw", ScriptSignature.of("When the entity is drawn"))
+                .callback("onSignal", ScriptSignature.of("A signal, or a topic of the bus, delivered after the "
+                                + "update").argument("name", EScriptType.STRING).optional("value", EScriptType.VALUE)
+                        .optional("sender", EScriptType.ENTITY))
+                .callback("onAnimationEvent", ScriptSignature.of("An event of a frame entered by the animation of "
+                                + "the entity, during its update").argument("name", EScriptType.STRING)
+                        .argument("frame", EScriptType.INTEGER))
+                .callback("onAnimationEnd", ScriptSignature.of("A clip that does not loop is over")
+                        .argument("clip", EScriptType.STRING))
+                .callback("onHit", ScriptSignature.of("A hitbox hit a hurtbox of the entity (after the update of the "
+                                + "entities, before the signals): its knockback is set, its invincibility started")
+                        .argument("attacker", EScriptType.ENTITY).argument("damage", EScriptType.NUMBER)
+                        .argument("attack", EScriptType.STRING).argument("dx", EScriptType.NUMBER)
+                        .argument("dy", EScriptType.NUMBER))
+                .callback("onHitLanded", ScriptSignature.of("The hitbox of the entity hit another entity, right after "
+                                + "its onHit").argument("target", EScriptType.ENTITY)
+                        .argument("damage", EScriptType.NUMBER).argument("attack", EScriptType.STRING)
+                        .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER))
+                .callback("onRemoved", ScriptSignature.of("The entity leaves its world"))
+                .callback("onReload", ScriptSignature.of("The script was reloaded: the entity keeps its fields and "
+                        + "runs the new version from now on, before its next update (init is not run again)"));
+
+        scripting.component(AnimationComponent.class, "animation")
+                .function("play", ScriptSignature.of("Plays a clip: from its start unless it is the current one "
+                                + "(restart: from its start anyway)").argument("clip", EScriptType.SYMBOL)
+                                .optional("restart", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.animator().play(Clip(animation, call, "play"),
+                                call.bool(1, false)))
+                .function("show", ScriptSignature.of("Shows a clip posed at a frame, from 0 (its last one by "
+                                + "default), without its events nor its end: a state restored without its animation")
+                                .argument("clip", EScriptType.SYMBOL).optional("frame", EScriptType.INTEGER),
+                        (animation, call) -> {
+                            try {
+                                animation.show(Clip(animation, call, "show"), call.intValue(1, -1));
+                            } catch (IndexOutOfBoundsException e) {
+                                throw new ScriptException("animation:show: " + e.getMessage());
+                            }
+                        })
+                .function("clip", ScriptSignature.of("The name of the clip played")
+                                .returnsOptional("clip", EScriptType.STRING),
+                        (animation, call) -> call.result(animation.animator().getCurrentName()))
+                .function("isFinished", ScriptSignature.of("The clip played does not loop and is over")
+                                .returns("finished", EScriptType.BOOLEAN),
+                        (animation, call) -> call.result(animation.animator().isCurrentAnimationFinished()))
+                .function("setSpeed", ScriptSignature.of("Multiplies the time of the clip played, 0 or more")
+                                .argument("speed", EScriptType.NUMBER),
+                        (animation, call) -> {
+                            try {
+                                animation.animator().setCurrentAnimationSpeed((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("animation:setSpeed: " + e.getMessage());
+                            }
+                        })
+                .function("setFlipX", ScriptSignature.of("Mirrors the frames left to right, or back")
+                                .argument("flipped", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.setFlipX(call.bool(0)))
+                .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
+                        (animation, call) -> call.result(animation.isVisible()))
+                .function("setVisible", ScriptSignature.of("Draws the animation or not: the clip keeps playing")
+                                .argument("visible", EScriptType.BOOLEAN),
+                        (animation, call) -> animation.setVisible(call.bool(0)))
+                .function("point", ScriptSignature.of("The point of this name of the current frame, units of the "
+                                + "world; nil when the frame has not that point").argument("name", EScriptType.SYMBOL)
+                                .returnsOptional("x", EScriptType.NUMBER).returnsOptional("y", EScriptType.NUMBER),
+                        EngineEntityScripting::Point)
+                .function("box", ScriptSignature.of("The box of this name of the current frame, units of the world: "
+                                + "its top left corner and its size; nil when the frame has not that box")
+                                .argument("name", EScriptType.SYMBOL).returnsOptional("x", EScriptType.NUMBER)
+                                .returnsOptional("y", EScriptType.NUMBER).returnsOptional("width", EScriptType.NUMBER)
+                                .returnsOptional("height", EScriptType.NUMBER),
+                        EngineEntityScripting::Box);
+
+        scripting.component(SpriteComponent.class, "sprite")
+                .function("isVisible", ScriptSignature.of("Drawn or not").returns("visible", EScriptType.BOOLEAN),
+                        (sprite, call) -> call.result(sprite.isVisible()))
+                .function("setVisible", ScriptSignature.of("Draws the sprite or not")
+                                .argument("visible", EScriptType.BOOLEAN),
+                        (sprite, call) -> sprite.setVisible(call.bool(0)))
+                .function("flipX", ScriptSignature.of("Mirrored left to right")
+                        .returns("flipped", EScriptType.BOOLEAN), (sprite, call) -> call.result(sprite.isFlippedX()))
+                .function("setFlipX", ScriptSignature.of("Mirrors the texture left to right, or back (a textured "
+                                + "rectangle only)").argument("flipped", EScriptType.BOOLEAN),
+                        (sprite, call) -> {
+                            if (!sprite.canFlip())
+                                throw new ScriptException("sprite:setFlipX: the renderer "
+                                        + sprite.renderer().getClass().getSimpleName() + " cannot be mirrored");
+                            sprite.setFlipX(call.bool(0));
+                        })
+                .function("setColor", ScriptSignature.of("The color, each component from 0 to 1, the texture kept")
+                                .argument("red", EScriptType.NUMBER).argument("green", EScriptType.NUMBER)
+                                .argument("blue", EScriptType.NUMBER).optional("alpha", EScriptType.NUMBER),
+                        (sprite, call) -> sprite.setColor((float) call.number(0), (float) call.number(1),
+                                (float) call.number(2), (float) call.number(3, 1)))
+                .function("setOffset", ScriptSignature.of("Draws at the top left corner of the entity plus this "
+                                + "offset, units").argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER),
+                        (sprite, call) -> sprite.setOffset((float) call.number(0), (float) call.number(1)));
+
+        scripting.component(ArcadeBodyComponent.class, "body")
+                .function("velocity", ScriptSignature.of("The velocity, units per second")
+                                .returns("vx", EScriptType.NUMBER).returns("vy", EScriptType.NUMBER),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((double) arcade.velocityX());
+                            call.result((double) arcade.velocityY());
+                        })
+                .function("setVelocity", ScriptSignature.of("Sets the velocity, units per second")
+                                .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
+                        (body, call) -> Body(body).setVelocity((float) call.number(0), (float) call.number(1)))
+                .function("impulse", ScriptSignature.of("Adds to the velocity, units per second")
+                                .argument("vx", EScriptType.NUMBER).argument("vy", EScriptType.NUMBER),
+                        (body, call) -> Body(body).impulse((float) call.number(0), (float) call.number(1)))
+                .function("isOnGround", ScriptSignature.of("Standing on something since the last step")
+                        .returns("grounded", EScriptType.BOOLEAN), (body, call) -> call.result(Body(body).isOnGround()))
+                .function("setSolid", ScriptSignature.of("Out of the physics world (nothing hits it, the entity no "
+                                + "longer follows it) or back at the place of the entity")
+                                .argument("solid", EScriptType.BOOLEAN),
+                        (body, call) -> body.setSolid(call.bool(0)))
+                .function("move", ScriptSignature.of("Moves now an actor, units, stopped by what it collides with "
+                                + "(a kinematic solid moves at the next step, never blocked): the place of the entity "
+                                + "after it (before the next step for a kinematic solid), and whether something stopped it")
+                                .argument("dx", EScriptType.NUMBER).argument("dy", EScriptType.NUMBER)
+                                .returns("x", EScriptType.NUMBER).returns("y", EScriptType.NUMBER)
+                                .returns("blocked", EScriptType.BOOLEAN),
+                        EngineEntityScripting::Move)
+                .function("setCategory", ScriptSignature.of("Puts the body in a category of collision, or takes it "
+                                + "out").argument("name", EScriptType.SYMBOL).argument("active", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            int bit = Bit(arcade, call, "setCategory");
+                            arcade.setCategories(call.bool(1) ? arcade.categories() | bit : arcade.categories() & ~bit);
+                        })
+                .function("setMask", ScriptSignature.of("Whether the body collides with a category (blocked, carried "
+                                + "and pushed by it)").argument("name", EScriptType.SYMBOL)
+                                .argument("active", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            int bit = Bit(arcade, call, "setMask");
+                            arcade.setMask(call.bool(1) ? arcade.mask() | bit : arcade.mask() & ~bit);
+                        })
+                .function("inCategory", ScriptSignature.of("Whether the body is in a category of collision")
+                                .argument("name", EScriptType.SYMBOL).returns("in", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((arcade.categories() & Bit(arcade, call, "inCategory")) != 0);
+                        })
+                .function("collidesWith", ScriptSignature.of("Whether the body collides with a category")
+                                .argument("name", EScriptType.SYMBOL).returns("collides", EScriptType.BOOLEAN),
+                        (body, call) -> {
+                            ArcadeBody arcade = Body(body);
+                            call.result((arcade.mask() & Bit(arcade, call, "collidesWith")) != 0);
+                        });
+
+        scripting.declarable("body", ScriptFields.of("A body of the arcade physics in the physics world of the scene: "
+                                + "the entity follows it")
+                        .field("role", EScriptFieldType.STRING, "actor (moved by the physics, the default) or "
+                                + "kinematic (moved by the code, blocks the actors)")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("gravity", EScriptFieldType.NUMBER, "The scale of the gravity of an actor, 1 by default")
+                        .field("categories", EScriptFieldType.STRINGS, "The categories of collision of the body: "
+                                + "{\"actor\"} for an actor, {\"solid\"} for a kinematic solid by default")
+                        .field("collidesWith", EScriptFieldType.STRINGS, "The categories that block, carry and push "
+                                + "the body: {\"solid\"} by default")
+                        .field("pushable", EScriptFieldType.BOOLEAN, "The actors push it (a crate); adds solid to its "
+                                + "categories unless categories is written")
+                        .field("oneWay", EScriptFieldType.BOOLEAN, "Blocks from above only; adds solid to its "
+                                + "categories unless categories is written")
+                        .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
+                                + "the map"),
+                EngineEntityScripting::ReadBody);
+
+        // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
+        scripting.declarable("animation", AnimationDeclaration.FIELDS, AnimationDeclaration::Make);
+
+        RegisterCombat(scripting);
+    }
+
+    // The hitbox and the hurtbox: sub-objects and declarations
+    private static void RegisterCombat(ScriptingSection scripting) {
+        scripting.component(Hitbox.class, "hitbox")
+                .function("activate", ScriptSignature.of("Activates the box: when it was inactive, the entities it hit "
+                        + "may be hit again"), (hitbox, call) -> hitbox.activate())
+                .function("deactivate", ScriptSignature.of("Deactivates the box: it hits nothing"),
+                        (hitbox, call) -> hitbox.deactivate())
+                .function("isActive", ScriptSignature.of("The box hits").returns("active", EScriptType.BOOLEAN),
+                        (hitbox, call) -> call.result(hitbox.isActive()))
+                .function("setBox", ScriptSignature.of("Fixes the box relative to the top left corner of the "
+                                + "entity, units (y down): it replaces a box of the entity or of the frames")
+                                .argument("x", EScriptType.NUMBER).argument("y", EScriptType.NUMBER)
+                                .argument("width", EScriptType.NUMBER).argument("height", EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setBox((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setBox: " + e.getMessage());
+                            }
+                        })
+                .function("setDirection", ScriptSignature.of("The direction of the hits (y down), 0, 0 for none: away "
+                                + "from the attacker").argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setDirection((float) call.number(0), (float) call.number(1));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setDirection: " + e.getMessage());
+                            }
+                        })
+                .function("setDamage", ScriptSignature.of("The damage of the hits").argument("damage",
+                                EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setDamage((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setDamage: " + e.getMessage());
+                            }
+                        })
+                .function("setAttack", ScriptSignature.of("The name of the attack of the hits")
+                                .argument("attack", EScriptType.SYMBOL),
+                        (hitbox, call) -> hitbox.setAttack(Name(call, 0)));
+
+        scripting.component(Hurtbox.class, "hurtbox")
+                .function("setInvincible", ScriptSignature.of("Invincible for this time from now, seconds (0 ends "
+                        + "it)").argument("seconds", EScriptType.NUMBER),
+                        (hurtbox, call) -> {
+                            try {
+                                hurtbox.setInvincible((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hurtbox:setInvincible: " + e.getMessage());
+                            }
+                        })
+                .function("isInvincible", ScriptSignature.of("No hit reaches it for now")
+                                .returns("invincible", EScriptType.BOOLEAN),
+                        (hurtbox, call) -> call.result(hurtbox.isInvincible()))
+                .function("knockbackRemaining", ScriptSignature.of("The time left of the knockback received last, "
+                                + "seconds: a script that sets the velocity waits for 0")
+                                .returns("seconds", EScriptType.NUMBER),
+                        (hurtbox, call) -> call.result((double) hurtbox.knockbackRemaining()))
+                .function("setEnabled", ScriptSignature.of("Whether the box can be hit")
+                                .argument("enabled", EScriptType.BOOLEAN),
+                        (hurtbox, call) -> hurtbox.setEnabled(call.bool(0)));
+
+        scripting.declarable("hitbox", ScriptFields.of("The box of an attack of the entity: it hits the hurtboxes "
+                                + "it overlaps, each entity once per activation")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("frame", EScriptFieldType.STRING, "The name of a box of the frames of the animation of "
+                                + "the entity (hit), in place of box: present while the frame has it")
+                        .field("mask", EScriptFieldType.STRINGS, "The categories of collision it hits: every one by "
+                                + "default")
+                        .field("damage", EScriptFieldType.NUMBER, "The damage of its hits, 1 by default")
+                        .field("attack", EScriptFieldType.STRING, "The name of its attack, given to onHit")
+                        .field("direction", EScriptFieldType.NUMBERS, "{x, y}: the direction of its hits (y down); "
+                                + "away from the attacker by default")
+                        .field("knockback", EScriptFieldType.NUMBER, "The speed of the knockback along the direction, "
+                                + "units per second, 0 by default")
+                        .field("lift", EScriptFieldType.NUMBER, "The speed of the knockback upward, units per second")
+                        .field("knockbackTime", EScriptFieldType.NUMBER, "How long the target is under the knockback, "
+                                + "seconds")
+                        .field("repeats", EScriptFieldType.BOOLEAN, "Hits an entity again as soon as it can (damage "
+                                + "on contact: its invincibility spaces the hits)")
+                        .field("active", EScriptFieldType.BOOLEAN, "Hits from the start, true by default"),
+                EngineEntityScripting::ReadHitbox);
+
+        scripting.declarable("hurtbox", ScriptFields.of("The box where the entity can be hit by a hitbox")
+                        .field("box", EScriptFieldType.NUMBERS, "{x, y, width, height}: the offset from the top left "
+                                + "corner of the entity and the size, units; the box of the entity by default")
+                        .field("frame", EScriptFieldType.STRING, "The name of a box of the frames of the animation of "
+                                + "the entity (hurt), in place of box")
+                        .field("categories", EScriptFieldType.STRINGS, "Its categories of collision: {\"actor\"} by "
+                                + "default")
+                        .field("knockbackScale", EScriptFieldType.NUMBER, "The factor of the knockbacks it receives, 1 "
+                                + "by default, 0: never moved")
+                        .field("invincibleTime", EScriptFieldType.NUMBER, "The invincibility after each hit, seconds, "
+                                + "0 by default")
+                        .field("enabled", EScriptFieldType.BOOLEAN, "Can be hit, true by default"),
+                EngineEntityScripting::ReadHurtbox);
+    }
+
+    private static EntityComponent ReadHitbox(Entity entity, DeclaredFields fields) {
+        Hitbox hitbox = new Hitbox();
+        try {
+            double[] box = Box(fields);
+            if (box != null)
+                hitbox.setBox((float) box[0], (float) box[1], (float) box[2], (float) box[3]);
+            else if (fields.has("frame"))
+                hitbox.setFrameBox(fields.string("frame", null));
+            if (fields.has("mask"))
+                hitbox.setMask(Mask(InWorld(entity).combat().categories(), fields.strings("mask"), "mask"));
+            hitbox.setDamage((float) fields.number("damage", 1));
+            hitbox.setAttack(fields.string("attack", ""));
+            double[] direction = fields.numbers("direction");
+            if (direction != null) {
+                if (direction.length != 2)
+                    throw new ScriptException("direction: 2 numbers {x, y}, got " + direction.length);
+                hitbox.setDirection((float) direction[0], (float) direction[1]);
+            }
+            hitbox.setKnockback((float) fields.number("knockback", 0), (float) fields.number("lift", 0),
+                    (float) fields.number("knockbackTime", 0));
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException(e.getMessage());
+        }
+        hitbox.setRepeat(fields.bool("repeats", false));
+        if (!fields.bool("active", true))
+            hitbox.deactivate();
+        return hitbox;
+    }
+
+    private static EntityComponent ReadHurtbox(Entity entity, DeclaredFields fields) {
+        Hurtbox hurtbox = new Hurtbox();
+        try {
+            double[] box = Box(fields);
+            if (box != null)
+                hurtbox.setBox((float) box[0], (float) box[1], (float) box[2], (float) box[3]);
+            else if (fields.has("frame"))
+                hurtbox.setFrameBox(fields.string("frame", null));
+            if (fields.has("categories"))
+                hurtbox.setCategories(Mask(InWorld(entity).combat().categories(), fields.strings("categories"),
+                        "categories"));
+            hurtbox.setKnockbackScale((float) fields.number("knockbackScale", 1))
+                    .setInvincibleTime((float) fields.number("invincibleTime", 0));
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException(e.getMessage());
+        }
+        hurtbox.setEnabled(fields.bool("enabled", true));
+        return hurtbox;
+    }
+
+    // The box {x, y, width, height} of a hitbox or a hurtbox, null for none; refused with a frame
+    private static double[] Box(DeclaredFields fields) {
+        double[] box = fields.numbers("box");
+        if (box == null)
+            return null;
+        if (box.length != 4)
+            throw new ScriptException("box: 4 numbers {x, y, width, height}, got " + box.length);
+        if (fields.has("frame"))
+            throw new ScriptException("box or frame, not both");
+        return box;
+    }
+
+    // The body a script declares (components.body): created at once, kept out of the physics world until the
+    // component enters the entity (a declaration refused later leaves nothing in the physics)
+    private static EntityComponent ReadBody(Entity entity, DeclaredFields fields) {
+        EntityWorld world = entity.world();
+        ArcadeWorld2D physics = world == null ? null : world.physics();
+        if (physics == null)
+            throw new ScriptException("no physics world: the scene gives one to the world of the entities "
+                    + "(EntityWorld.setPhysics)");
+        String roleName = fields.string("role", "actor");
+        EArcadeRole role;
+        if ("actor".equals(roleName))
+            role = EArcadeRole.ACTOR;
+        else if ("kinematic".equals(roleName))
+            role = EArcadeRole.KINEMATIC;
+        else
+            throw new ScriptException("role: actor or kinematic, not '" + roleName + "'");
+
+        double[] box = fields.numbers("box");
+        if (box != null && box.length != 4)
+            throw new ScriptException("box: 4 numbers {x, y, width, height}, got " + box.length);
+        float x = box == null ? 0 : (float) box[0];
+        float y = box == null ? 0 : (float) box[1];
+        float width = box == null ? entity.width() : (float) box[2];
+        float height = box == null ? entity.height() : (float) box[3];
+
+        ArcadeBody body;
+        try {
+            body = role == EArcadeRole.ACTOR
+                    ? physics.createActor(entity.x() + x, entity.y() + y, width, height)
+                    : physics.createKinematic(entity.x() + x, entity.y() + y, width, height);
+        } catch (IllegalArgumentException e) {
+            throw new ScriptException("box: " + e.getMessage());
+        }
+        physics.remove(body);
+
+        if (fields.has("gravity"))
+            body.setGravityScale((float) fields.number("gravity", 1));
+        body.setPushable(fields.bool("pushable", false))
+                .setOneWay(fields.bool("oneWay", false))
+                .setPassesOneWayCells(fields.bool("dropThrough", false));
+        CollisionCategories categories = physics.collisionCategories();
+        if (fields.has("categories"))
+            body.setCategories(Mask(categories, fields.strings("categories"), "categories"));
+        if (fields.has("collidesWith"))
+            body.setMask(Mask(categories, fields.strings("collidesWith"), "collidesWith"));
+
+        ArcadeBodyComponent component = new ArcadeBodyComponent(body);
+        if (box != null)
+            component.setOffset(x, y);
+        return component;
+    }
+
+    private static int Mask(CollisionCategories categories, List<String> names, String field) {
+        int mask = 0;
+        for (String name : names) {
+            if (!categories.has(name))
+                throw new ScriptException(field + ": unknown collision category '" + name + "' (categories: "
+                        + String.join(", ", categories.names()) + ")");
+            mask |= categories.bit(name);
+        }
+        return mask;
+    }
+
+    // body:move: an actor now, a kinematic solid at the next step; the entity follows the body at once
+    private static void Move(ArcadeBodyComponent body, IHostCall call) {
+        ArcadeBody arcade = Body(body);
+        float dx = (float) call.number(0);
+        float dy = (float) call.number(1);
+        boolean blocked = false;
+        if (arcade.role() == EArcadeRole.KINEMATIC) {
+            arcade.moveBy(dx, dy);
+        } else {
+            if (!arcade.isInWorld())
+                throw new ScriptException("body:move: the body is out of the physics world (setSolid(false))");
+            blocked = arcade.move(dx, dy);
+            body.follow();
+        }
+        Entity entity = body.entity();
+        call.result((double) entity.x());
+        call.result((double) entity.y());
+        call.result(blocked);
+    }
+
+    // The bit of the category named by the first argument, or an error of the script that lists them
+    private static int Bit(ArcadeBody body, IHostCall call, String function) {
+        CollisionCategories categories = body.world().collisionCategories();
+        String name = call.service().symbolName(call.symbol(0));
+        if (!categories.has(name))
+            throw new ScriptException("body:" + function + ": unknown collision category '" + name
+                    + "' (categories: " + String.join(", ", categories.names()) + ")");
+        return categories.bit(name);
+    }
+
+    private static ArcadeBody Body(ArcadeBodyComponent component) {
+        ArcadeBody body = component.body();
+        if (body == null)
+            throw new ScriptException("body: the entity has no body yet");
+        return body;
+    }
+
+    // The clip named by the first argument, or an error of the script
+    private static String Clip(AnimationComponent animation, IHostCall call, String function) {
+        String clip = Name(call, 0);
+        if (!animation.animator().has(clip))
+            throw new ScriptException("animation:" + function + ": no clip '" + clip + "'");
+        return clip;
+    }
+
+    // One per main thread of an engine: no allocation per call
+    private static final ThreadLocal<Vector2f> POINT = ThreadLocal.withInitial(Vector2f::new);
+    private static final ThreadLocal<Vector4f> BOX = ThreadLocal.withInitial(Vector4f::new);
+
+    private static void Point(AnimationComponent animation, IHostCall call) {
+        Vector2f point = POINT.get();
+        if (animation.point(Name(call, 0), point)) {
+            call.result((double) point.x);
+            call.result((double) point.y);
+        } else {
+            call.resultNone();
+            call.resultNone();
+        }
+    }
+
+    private static void Box(AnimationComponent animation, IHostCall call) {
+        Vector4f box = BOX.get();
+        if (animation.box(Name(call, 0), box)) {
+            call.result((double) box.x);
+            call.result((double) box.y);
+            call.result((double) box.z);
+            call.result((double) box.w);
+        } else {
+            for (int i = 0; i < 4; ++i)
+                call.resultNone();
+        }
+    }
+
+    // The script of the entity, or an error of the script
+    private static ScriptComponent Script(Entity entity, String method) {
+        ScriptComponent script = entity.component(ScriptComponent.class);
+        if (script == null)
+            throw new ScriptException("self:" + method + ": the entity has no script");
+        return script;
+    }
+
+    private static EntityWorld InWorld(Entity entity) {
+        EntityWorld world = entity.world();
+        if (world == null)
+            throw new ScriptException("the entity is in no world");
+        return world;
+    }
+
+    private static String Name(IHostCall call, int index) {
+        return call.service().symbolName(call.symbol(index));
+    }
+}

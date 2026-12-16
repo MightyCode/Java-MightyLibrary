@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40" width="120" height="40">
+  <!-- Button of the demo: classes in a style sheet, a rounded rectangle, a symbol shown by <use> -->
+  <style>
+    .frame { fill: #2d6cdf; stroke: #163c80; stroke-width: 2 }
+    .frame.pressed { fill: #1d4fa8 }
+    #label { fill: white }
+  </style>
+  <defs>
+    <symbol id="arrow" viewBox="0 0 10 10">
+      <path d="M2 1 L8 5 L2 9 Z"/>
+    </symbol>
+  </defs>
+  <rect id="frame" class="frame" x="1" y="1" width="118" height="38" rx="8"/>
+  <g id="label">
+    <rect x="34" y="17" width="40" height="6" rx="3"/>
+    <use id="icon" href="#arrow" x="80" y="12" width="16" height="16"/>
+  </g>
+</svg>

@@ -1,0 +1,8 @@
+{
+ "textures": {
+  "knight": {
+   "file": "knight.png",
+   "qualityType": "pixelart"
+  }
+ }
+}

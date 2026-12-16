@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 100 100" width="48" height="48">
+  <!-- Gear of the demo: one tooth repeated by <use> with rotations, a hole with the evenodd rule -->
+  <defs>
+    <rect id="tooth" x="-6" y="-48" width="12" height="14" rx="2"/>
+  </defs>
+  <g id="gear" fill="#6b7280">
+    <use href="#tooth"/>
+    <use href="#tooth" transform="rotate(45)"/>
+    <use href="#tooth" transform="rotate(90)"/>
+    <use href="#tooth" transform="rotate(135)"/>
+    <use href="#tooth" transform="rotate(180)"/>
+    <use href="#tooth" transform="rotate(225)"/>
+    <use href="#tooth" transform="rotate(270)"/>
+    <use href="#tooth" transform="rotate(315)"/>
+    <path id="wheel" fill-rule="evenodd" d="M0 -36 A36 36 0 1 1 0 36 A36 36 0 1 1 0 -36 Z M0 -12 A12 12 0 1 0 0 12 A12 12 0 1 0 0 -12 Z"/>
+  </g>
+</svg>

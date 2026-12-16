@@ -1,0 +1,27 @@
+package io.github.mightycode.mightylib.graphics.shader;
+
+/**
+ * The names, in the GLSL files, of the uniforms the renderers give to every shader that declares them (projection,
+ * view, model, color...).
+ */
+public final class ShaderUniforms {
+    private ShaderUniforms() {}
+
+    public static final String PROJECTION = "projection";
+    public static final String VIEW = "view";
+    public static final String MODEL = "model";
+    public static final String COLOR = "color";
+    // 1 for a linear draw, 0 for a gamma one (utils/colorSpace.glsl)
+    public static final String LINEAR_COLORS = "mlLinearColors";
+    // Size in pixels of the viewport of the draw (vec2): what a shader sizes in pixels (anti-aliasing, strokes) needs
+    public static final String VIEWPORT_SIZE = "mlViewportSize";
+    /**
+     * Color multiplied with what a program of texture draws (vec4, sRGB, white by default): given by every renderer,
+     * written in the vertex color by a batched draw.
+     */
+    public static final String TINT = "mlTint";
+    // Settings of the final pass of a view (PictureSettings), sent when its shader has them
+    public static final String GAMMA = "mlGamma";
+    public static final String BRIGHTNESS = "mlBrightness";
+    public static final String CONTRAST = "mlContrast";
+}

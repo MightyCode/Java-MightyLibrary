@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>io.github.mightycode</groupId>
+        <artifactId>mightylib-game-parent</artifactId>
+        <version>1.1-SNAPSHOT</version>
+        <relativePath>../game-parent/pom.xml</relativePath>
+    </parent>
+
+    <!-- The demo: an application of the library, built as a game is (mightylib-game-parent brings the natives of this
+         machine, exec:java and the complete jar). Launched from the root of the repository, where it reads
+         resources/. -->
+    <artifactId>mightylib-demo</artifactId>
+
+    <properties>
+        <mightylib.mainClass>io.github.mightycode.mightylibdemo.main.Main</mightylib.mainClass>
+        <!-- Profile analyse: the values of the engine (the demo does not inherit from the root pom, which explains this
+             list) -->
+        <mightylib.errorprone.args>-Xep:UnnecessaryParentheses:OFF -Xep:MissingSummary:OFF -Xep:EmptyBlockTag:OFF -Xep:InvalidLink:OFF -Xep:StringSplitter:OFF -Xep:InconsistentCapitalization:OFF -Xep:ReferenceEquality:OFF -Xep:EnumOrdinal:OFF</mightylib.errorprone.args>
+        <mightylib.spotbugs.exclude>${maven.multiModuleProjectDirectory}/tools/spotbugs-exclude.xml</mightylib.spotbugs.exclude>
+        <!-- No Javadoc: tools/manual.py runs javadoc:javadoc with this module (for the data of the page Demo scenes),
+             only the library and the kit publish theirs -->
+        <maven.javadoc.skip>true</maven.javadoc.skip>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>io.github.mightycode</groupId>
+            <artifactId>mightylib</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.json</groupId>
+            <artifactId>json</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.joml</groupId>
+            <artifactId>joml</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-glfw</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.lwjgl</groupId>
+            <artifactId>lwjgl-openal</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <!-- Code coverage of the engine by the demo tests, never part of the normal build: mvn -P coverage test (see
+             tools/coverage.py). The demo only records its tests (target/jacoco.exec): the module coverage aggregates
+             them with those of the engine's modules -->
+        <profile>
+            <id>coverage</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>jacoco-agent</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+
+    <build>
+        <plugins>
+            <!-- The tests in parallel: the classes CONCURRENT (the headless tests, @MightyEngineTest, at once), the
+                 methods of a class on its thread. The scene tests (@MightySceneTest, SAME_THREAD) run in series on the
+                 root thread of JUnit, the thread of GLFW; a class that checks a state of the process is @Isolated.
+                 Here, not in mightylib-game-parent: a game chooses (see the manual, Test your game); the tests of
+                 the library (mightylib) stay in series, they test the process-wide listeners and state directly -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <properties>
+                        <configurationParameters>
+                            junit.jupiter.execution.parallel.enabled = ${mightylib.test.parallel}
+                            junit.jupiter.execution.parallel.mode.default = same_thread
+                            junit.jupiter.execution.parallel.mode.classes.default = concurrent
+                        </configurationParameters>
+                    </properties>
+                </configuration>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <arguments>
+                        <argument>-f</argument>
+                        <argument>false</argument>
+                    </arguments>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

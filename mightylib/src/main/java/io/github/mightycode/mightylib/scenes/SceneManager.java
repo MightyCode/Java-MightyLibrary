@@ -1,0 +1,203 @@
+package io.github.mightycode.mightylib.scenes;
+
+
+import io.github.mightycode.mightylib.main.EEngineMode;
+import io.github.mightycode.mightylib.inputs.EngineActions;
+import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.main.Context;
+import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
+import io.github.mightycode.mightylib.sounds.ISoundService;
+
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
+import java.util.function.Supplier;
+
+/**
+ * The scene manager of the engine (SceneManager::new as ISceneManagerFactory): changes the scene of a context, shows a
+ * loading scene while the next one loads, and runs the commands of the engine in the main context.
+ */
+public final class SceneManager implements ISceneManager {
+    private final SceneManagerInterface sceneInterface;
+    private Scene currentScene;
+
+    private final Context context;
+    // The commands of the engine are run by the scenes of the main context only
+    private final boolean runsCommands;
+    private final Engine engine;
+    private final ISoundService sound;
+    // The last scene whose loading ended (LifecycleHooks.sceneChanged), null before the first one
+    private Scene lastRunningScene;
+
+    // defaultLoadingScene: displayed while a scene loads, unless the scene overrides createLoadingScene
+    // runsCommands: the main context, which runs the pending commands of the engine at each tick
+    public SceneManager(Engine engine, Context context, boolean runsCommands, Supplier<TemplateSceneLoading> defaultLoadingScene) {
+        this.context = context;
+        this.engine = engine;
+        sceneInterface = new SceneManagerInterface(engine.resources(), defaultLoadingScene);
+
+        this.runsCommands = runsCommands;
+        sound = engine.sound();
+    }
+
+
+    @Override
+    public void init(Scene firstScene, String[] firstArguments){
+        Logger.Info(Logger.CATEGORY_SCENES, "Init SceneManager");
+
+        sceneInterface.setNewScene(firstScene, firstArguments);
+
+        changeScene();
+    }
+
+
+    @Override
+    public void update() {
+        if (runsCommands)
+            updateMain();
+
+        if (sceneInterface.isWantingChange())
+            changeScene();
+
+        // MainLoop stops at the end of this tick
+        if (sceneInterface.WantQuit)
+            return;
+
+        currentScene.updateByManager();
+    }
+
+
+    private void updateMain() {
+        WindowContext mainWindow = context.getMainWindow();
+        IInputManager mainInputManager = mainWindow.getInputManager();
+
+        // Commands come from the console, the debug server or the game, never block here
+        engine.commands().processPendingCommands();
+
+        if (engine.config().getMode() == EEngineMode.DEBUG && mainInputManager.inputPressed(EngineActions.RELOAD_TEXTURE))
+            engine.resources().reloadAllOfType(TextureData.class);
+    }
+
+    @Override
+    public void display() {
+        boolean wasLoading = currentScene.isWaitingForLoading();
+        currentScene.displayByManager();
+
+        // The new scene runs: the plugins are told once, with the last scene that ran in this context
+        if (wasLoading && !currentScene.isWaitingForLoading()) {
+            Scene previous = lastRunningScene;
+            lastRunningScene = currentScene;
+            engine.lifecycle().sceneChanged(context, previous, currentScene);
+        }
+    }
+
+
+    @Override
+    public void postUpdate() {
+        currentScene.postUpdateByManager();
+    }
+
+    private void changeScene() {
+        Scene previousScene = currentScene;
+        if (previousScene != null) {
+            Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + previousScene.getClass().getName());
+            previousScene.unloadByManager();
+        }
+
+        sound.clearAwaitedSong();
+
+        // Assign the new scene
+        currentScene = sceneInterface.getNewScene();
+        assert currentScene != null;
+        // Its window is the main window of this context, whatever the view that made it
+        currentScene.adopt(sceneInterface, context.getMainWindow());
+        Logger.Info(Logger.CATEGORY_SCENES, "Init scene " + currentScene.getClass().getName());
+
+        for (String batch : currentScene.getInvolvedBatch())
+            engine.resources().loadBatch(batch);
+
+        // After loadBatch: what the new scene shares with the previous or the preloaded one is never unloaded in
+        // between (the GL elements of the batches, released at once, would be sent to the card again)
+        if (previousScene != null) {
+            for (String batch : previousScene.getInvolvedBatch())
+                engine.resources().unloadBatch(batch);
+
+            if (engine.glResources() != null && Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+                Logger.Debug(Logger.CATEGORY_GL, "GL objects after the change of scene:\n"
+                        + engine.glResources().objects().describeAll());
+        }
+
+        sceneInterface.cancelPreload();
+
+        currentScene.initByManager(sceneInterface.getChangeArgs());
+
+        sceneInterface.reset();
+    }
+
+    @Override
+    public boolean isExitRequested() {
+        return sceneInterface.WantQuit;
+    }
+
+    @Override
+    public int getExitStatus() {
+        return sceneInterface.ExitStatus;
+    }
+
+    @Override
+    public Scene getCurrentScene() {
+        return currentScene;
+    }
+
+    // A scene change is asked (by a command or a scene) and will be done at the beginning of the next tick
+    @Override
+    public boolean isSceneChangePending() {
+        return sceneInterface.isWantingChange();
+    }
+
+    @Override
+    public boolean isCurrentSceneLoading() {
+        return currentScene != null && currentScene.isWaitingForLoading();
+    }
+
+    // The change is done at the beginning of the next tick
+    @Override
+    public void requestSceneChange(Scene scene, String[] args) {
+        sceneInterface.setNewScene(scene, args);
+    }
+
+    // The program stops at the beginning of the next tick
+    @Override
+    public void requestExit(int status) {
+        sceneInterface.exit(status);
+    }
+    // The context of this scene manager: its windows and its engine
+    @Override
+    public Context getContext() {
+        return context;
+    }
+
+    // The current scene is unloaded; the resources are freed by the engine at its end
+    @Override
+    public void unload(){
+        Logger.Info(Logger.CATEGORY_SCENES, "Unload SceneManager");
+
+        if (currentScene != null){
+            Logger.Info(Logger.CATEGORY_SCENES, "Unload scene " + currentScene.getClass().getName());
+            currentScene.unloadByManager();
+        }
+    }
+
+    // The context is closed while the engine goes on: what its scene loaded must not stay loaded
+    @Override
+    public void releaseSceneResources() {
+        if (currentScene == null)
+            return;
+
+        for (String batch : currentScene.getInvolvedBatch())
+            engine.resources().unloadBatch(batch);
+
+        currentScene = null;
+    }
+}

@@ -1,0 +1,46 @@
+# Architecture : index
+
+État présent du moteur, un fichier par système (packages de `mightylib`). Lire le seul fichier du système touché ; ses limites : même nom dans `../limites.md`. Un document cité sans dossier dans ces fichiers (`limites.md`, `manuel.md`, `debug-tools.md`…) est celui de `docs/`.
+
+- `structure.md` (poms, modules) : poms, modules Maven et Java, arbre des packages.
+- `demarrage.md` (`main`) : `EngineConfig`, setup du cœur puis de la fenêtre.
+- `boucle.md` (`main`) : `MainLoop`, boucle d'un thread, ticks, arrêt.
+- `temps.md` (`main/utils`) : `GameTime`, horloges, échelle, pas fixe.
+- `threads.md` (`main`) : thread principal, workers, règles GL.
+- `moteur-et-vue.md` (`main`) : `Engine`, vue courante, moteur du thread.
+- `plugins-registre.md` (`registry`) : `IPlugin`, sections du registre, identifiants.
+- `services.md` (`services`, `sounds`) : services remplaçables, ordre, son.
+- `discord.md` (`integrations/discord`) : présence Discord.
+- `contextes-fenetres.md` (`main`) : `Context`, fenêtres, image agrandie, sous-fenêtres.
+- `scenes.md` (`scenes`) : cycle de vie d'une scène.
+- `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
+- `ressources-cpu.md` (`resources`) : types, sources, états, priorités, échecs, rechargement à chaud.
+- `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.
+- `cartes.md` (`resources/map`) : `TileMap`, Tiled.
+- `chemins-vectoriels.md` (`graphics/path`) : chemins, aplatissement, contours.
+- `svg.md` (`resources/svg`) : lecture des SVG.
+- `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG, dégradés.
+- `rendu-materiaux.md` (`graphics/renderer`, `graphics/shader`) : `Mesh`, uniforms, shaders, GLSL, `Material`, cache d'état GL.
+- `rendu-couleur.md` (`graphics/color`) : gamma, espaces de couleur, passe finale.
+- `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets.
+- `rendu-lot-2d.md` (`graphics/renderer/_2D/batch`) : `DrawBatch2D`, ordre, régions, culling.
+- `rendu-debug.md` (`graphics/debug`) : `DebugDraw2D`.
+- `rendu-texte.md` (`graphics/text`) : `Text`, police, retour à la ligne, padding.
+- `camera-2d.md` (`scenes/camera`) : projection, unités, suivi, tremblement.
+- `animations.md` (`resources/animation`) : clips, Aseprite, machine à états.
+- `gui.md` (`graphics/gui`) : GUI, menu de la démo.
+- `demo.md` (`demo/`) : scènes de la démo par groupe et sorte, aide `DemoHelp`, zones `DemoZones`.
+- `physique-arcade.md` (`physics/arcade`) : acteurs, grille, plateformes.
+- `entites.md` (`entities`) : mondes, entités, composants.
+- `combat.md` (`entities/combat`) : hitbox, hurtbox, coups.
+- `valeurs-reglables.md` (`tweaks`) : valeurs, moniteurs, boutons.
+- `scripts.md` (`scripting`, `resources/script`) : service Lua, bac à sable, budget, modules, scripts comme ressources.
+- `scripts-entites.md` (`scripting`, `entities`) : tables d'entité, création, attentes, rechargement.
+- `serveur-http-debug.md` (`utils/enginecommand/internal`) : pages de debug HTTP.
+- `entrees.md` (`inputs`) : actions, axes, manettes, caméra 2D pilotée.
+- `journal.md` (`utils`) : `Logger`, niveaux, problèmes, fichier.
+- `commandes.md` (`utils/enginecommand`) : registre, syntaxe, niveaux.
+- `console.md` (`console`) : console en jeu, saisie, historique.
+- `api-publique.md` : statuts `@API`, `internal`, `module-info`, classes extensibles.
+- `manuel.md` (`manual/`) : construction du site, exemples, traductions.
+- `kit-de-test.md` (`mightylib-test`) : `MightyTest`, `TestEngine`, `SceneRunner`, images de référence, couverture.

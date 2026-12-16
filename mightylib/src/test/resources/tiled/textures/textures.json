@@ -1,0 +1,14 @@
+{
+	"textures": {
+		"tilesets": {
+			"blocks": {
+				"file": "blocks.png",
+				"qualityType": "pixelart"
+			},
+			"icons": {
+				"file": "icons.png",
+				"qualityType": "pixelart"
+			}
+		}
+	}
+}

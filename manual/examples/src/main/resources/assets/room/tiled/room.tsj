@@ -1,0 +1,47 @@
+{
+ "columns": 3,
+ "image": "../textures/tiles/room.png",
+ "imagewidth": 48,
+ "imageheight": 16,
+ "margin": 0,
+ "spacing": 0,
+ "name": "room",
+ "tilecount": 3,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "type": "tileset",
+ "version": "1.10",
+ "tiles": [
+  {
+   "id": 0,
+   "type": "Block"
+  },
+  {
+   "id": 1,
+   "type": "Block",
+   "objectgroup": {
+    "draworder": "index",
+    "id": 2,
+    "name": "",
+    "type": "objectgroup",
+    "opacity": 1,
+    "visible": true,
+    "x": 0,
+    "y": 0,
+    "objects": [
+     {
+      "id": 1,
+      "name": "",
+      "type": "",
+      "rotation": 0,
+      "visible": true,
+      "x": 0,
+      "y": 8,
+      "width": 16,
+      "height": 8
+     }
+    ]
+   }
+  }
+ ]
+}

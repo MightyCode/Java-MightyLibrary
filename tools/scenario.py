@@ -2,31 +2,46 @@
 """Run a scenario on the game in one call: compile, launch, send commands, summarize, exit.
 
 Usage:
-    python tools/scenario.py "scene Scene2D" wait-loaded gl "input ENTER" stats
+    python tools/scenario.py "scene Sprites2D" wait-loaded gl "input key T" stats
     python tools/scenario.py --attach "stats"          # use an already running game
     python tools/scenario.py --no-compile "scene" ...  # skip compilation
+    python tools/scenario.py --modulepath "scene" ...  # run the game as a Java module (default: classpath)
+    python tools/scenario.py --project ../my-game wait-loaded "?gl summary"
+                                                       # run a game built on the engine instead of the demo
+    python tools/scenario.py --jfr "scene Stress2D" wait-loaded "input key K" sleep:5
+                                                       # record a Java Flight Recorder profile, summarized at the end
 
 Steps are game commands (see `help` in the game) plus:
     wait-loaded                     wait until any scene change (command or game) is done and the scene is loaded
     sleep:SECONDS                   wait, for example sleep:0.5
-    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default MenuScene),
+    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default Menu2D),
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
+                                    ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
                                     (default 0.5, "1s" accepted), release; the cursor stays at X2 Y2
 
 Output is short: a successful step prints "ok" only (and the file of a screenshot); prefix a step with "?" to
 see its whole answer, for example "?gl summary". Failures always print the whole answer.
-Then the problems found in the game log, identical lines counted once.
+Then the problems the engine received (command "problems": errors and warnings sent through its Logger), the
+problems that came after the last "problems" (shutdown), read in the file the engine writes them to
+(-Dmightylib.problems.file, next to the log), identical problems counted once, and the exit code of the game (a crash
+before the engine, an exception of the main thread, an exit with error).
 Without result after --timeout seconds (20 by default) the game is considered blocked: the scenario stops.
 The game is killed after --max-duration seconds whatever it is doing.
-Exit code: 0 if every step succeeded and the log has no problem, 1 otherwise.
+Exit code: 0 if every step succeeded, the engine received no error and the game exited without error, 1 otherwise.
+
+--project FOLDER launches the Maven project of FOLDER (a game on the jar of the engine, installed by tools/install.py)
+instead of the demo: built offline in its folder (compile and its runtime classpath in FOLDER/target/classpath.txt),
+started by the class of the property mightylib.mainClass of its pom (the module of its module-info.java with
+--modulepath), FOLDER as working directory. The steps, the summary and the problems are the same.
 
 Machine specific paths can be changed with the environment variables MIGHTY_JAVA (java used to run the game),
 MIGHTY_MVN (maven executable) and MIGHTY_MAVEN_JDK (JAVA_HOME used by maven).
 """
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -35,6 +50,7 @@ import subprocess
 import sys
 import threading
 import time
+from xml.etree import ElementTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import mighty  # noqa: E402
@@ -42,7 +58,7 @@ import mighty  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.name == "nt":
     _DEFAULT_JAVA = "C:/Autres/## Librairies ##/javajdk/bin/java"
-    _DEFAULT_MVN = "D:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2024.2.3/plugins/maven/lib/maven3/bin/mvn.cmd"
+    _DEFAULT_MVN = "D:/Program Files/JetBrains/IntelliJ IDEA Community Edition 2024.2.3/plugins/maven-plugin/lib/maven3/bin/mvn.cmd"
     _DEFAULT_MAVEN_JDK = os.path.expanduser("~/.jdks/ms-21.0.9")
 else:
     # Linux: java and mvn from the PATH, maven keeps the JAVA_HOME of the environment
@@ -53,7 +69,9 @@ JAVA = os.environ.get("MIGHTY_JAVA", _DEFAULT_JAVA)
 MVN = os.environ.get("MIGHTY_MVN", _DEFAULT_MVN)
 MAVEN_JDK = os.environ.get("MIGHTY_MAVEN_JDK", _DEFAULT_MAVEN_JDK)
 MAIN_CLASS = "io.github.mightycode.mightylibdemo.main.Main"
-CLASSPATH_FILE = os.path.join(ROOT, "target", "classpath.txt")
+MAIN_MODULE = "io.github.mightycode.mightylibdemo"
+# The property of the pom of a game that names its main class (game-parent: mvn exec:java and the complete jar)
+MAIN_CLASS_PROPERTY = "mightylib.mainClass"
 # The launched game writes there the port of its debug server (the first free one from 7777):
 # one file per scenario, so that several games and scenarios can run at the same time
 PORT_FILE = os.path.join(ROOT, "target", f"scenario-{os.getpid()}.port")
@@ -62,40 +80,162 @@ MONITOR_PROPERTY = "mightylib.window.monitor"
 PLATFORM_PROPERTY = "mightylib.glfw.platform"
 STRICT_RESOURCES_PROPERTY = "mightylib.resources.strict"
 NO_CURSOR_CAPTURE_PROPERTY = "mightylib.input.noCursorCapture"
-PROBLEM_PATTERN = re.compile(r"Exception|Exit with error|^\s+at io\.github\.mightycode|OpenGL debug|Error:"
-                             r"|^\[LWJGL\] .*error|^\s+Description :"
-                             # OpenAL errors (SoundManager.DisplayError)
-                             r"|Error when |OpenAL function|OpenAL running out|UNKNOWN ERROR")
+# The engine writes there every problem of its Logger channel, one JSON line each, up to the end of its shutdown
+PROBLEMS_FILE_PROPERTY = "mightylib.problems.file"
 
 
-def run_maven(*goals):
+@dataclasses.dataclass(frozen=True)
+class Game:
+    """What a scenario builds and launches: the demo of the engine, or a Maven project (--project)."""
+    folder: str  # the working directory of the game and of its Maven build
+    main_class: str
+    main_module: str  # None: not a Java module, --modulepath refused
+    classes: str  # the compiled classes, first on the classpath
+    classpath_file: str  # the runtime classpath written by Maven
+    poms: tuple  # the classpath is computed again when one of them is newer
+    build_goals: tuple  # compile and write the classpath (into -Dmdep.outputFile)
+    compile_goals: tuple  # compile only
+
+
+def demo_game():
+    """The demo, built in the reactor of the engine."""
+    poms = tuple(os.path.join(ROOT, folder, "pom.xml")
+                 for folder in ("", "bom", "base-parent", "game-parent", "mightylib", "mightylib-test", "demo"))
+    # Built in the reactor with the compilation: the library is then its classes folder, not a jar of the local
+    # repository (test-compile: the test kit mightylib-test, a test dependency of the demo, must be resolved too).
+    # Every module of the reactor writes the file, the demo last: its runtime classpath, natives included.
+    return Game(ROOT, MAIN_CLASS, MAIN_MODULE, os.path.join(ROOT, "demo", "target", "classes"),
+                os.path.join(ROOT, "target", "classpath.txt"), poms,
+                ("test-compile", "dependency:build-classpath", "-pl", "demo", "-am"), ("compile",))
+
+
+def _local_name(tag):
+    return tag.rsplit("}", 1)[-1]
+
+
+def pom_main_class(pom_text):
+    """The value of the property mightylib.mainClass of a pom (with or without the namespace of Maven), None when
+    the pom does not define it. Raises ElementTree.ParseError on an invalid pom."""
+    project = ElementTree.fromstring(pom_text)
+    for child in project:
+        if _local_name(child.tag) == "properties":
+            for prop in child:
+                if _local_name(prop.tag) == MAIN_CLASS_PROPERTY and prop.text and prop.text.strip():
+                    return prop.text.strip()
+    return None
+
+
+# Strings first (a comment marker inside a string), then the comments of Java
+_JAVA_SKIPPED = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.S)
+_MODULE_DECLARATION = re.compile(r"\b(?:open\s+)?module\s+([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)*)\s*\{")
+
+
+def module_name(module_info_text):
+    """The name of the module declared by a module-info.java (comments, annotations and imports skipped), None when
+    the text declares none."""
+    code = _JAVA_SKIPPED.sub(lambda match: '""' if match.group().startswith('"') else " ", module_info_text)
+    match = _MODULE_DECLARATION.search(code)
+    return re.sub(r"\s+", "", match.group(1)) if match else None
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as file:
+        return file.read()
+
+
+def project_game(folder):
+    """The Maven project of folder (a game on the jar of the engine): its main class read in its pom, its module in
+    src/main/java/module-info.java (None without one). Raises ValueError when folder is not such a project."""
+    folder = os.path.abspath(folder)
+    pom = os.path.join(folder, "pom.xml")
+    if not os.path.isfile(pom):
+        raise ValueError(f"{folder}: no pom.xml")
+    try:
+        main_class = pom_main_class(_read(pom))
+    except ElementTree.ParseError as error:
+        raise ValueError(f"{pom}: invalid pom ({error})")
+    if main_class is None:
+        raise ValueError(f"{pom}: no property {MAIN_CLASS_PROPERTY} (the class that starts the game)")
+    module_info = os.path.join(folder, "src", "main", "java", "module-info.java")
+    main_module = module_name(_read(module_info)) if os.path.isfile(module_info) else None
+    return Game(folder, main_class, main_module, os.path.join(folder, "target", "classes"),
+                os.path.join(folder, "target", "classpath.txt"), (pom,),
+                ("compile", "dependency:build-classpath"), ("compile",))
+
+
+def game_classpath(game, classpath_text):
+    """The classpath of the game: its classes, then the runtime classpath written by Maven."""
+    return game.classes + os.pathsep + classpath_text.strip()
+
+
+# Jars that stay on the class path when the game runs as a module: the natives of Lua and the loader that extracts
+# them. LuaJava reads the library as a resource through the class of that loader, which only sees its own module once
+# it is a named one (docs/architecture/scripts.md).
+CLASS_PATH_ONLY = ("lua54-platform-", "jnigen-loader-", "jnigen-commons-")
+
+
+def launch_target(game, classpath, module_path):
+    """The arguments of java that start the game, after its options: on the classpath, or as a module."""
+    if module_path:
+        # The same entries as a module path, but CLASS_PATH_ONLY. ALL-MODULE-PATH: the natives of LWJGL are modules
+        # that nothing requires (org.lwjgl.natives...), they must be resolved to be found
+        modules, classes = [], []
+        for entry in classpath.split(os.pathsep):
+            (classes if os.path.basename(entry).startswith(CLASS_PATH_ONLY) else modules).append(entry)
+        target = ["--module-path", os.pathsep.join(modules), "--add-modules", "ALL-MODULE-PATH"]
+        if classes:
+            target += ["-cp", os.pathsep.join(classes)]
+        return target + ["--module", game.main_module + "/" + game.main_class]
+    return ["-cp", classpath, game.main_class]
+
+
+def run_maven(folder, *goals):
     environment = dict(os.environ)
     if MAVEN_JDK:
         environment["JAVA_HOME"] = MAVEN_JDK
-    result = subprocess.run([MVN, "-q", *goals], cwd=ROOT, env=environment, capture_output=True, text=True)
+    result = subprocess.run([MVN, "-q", *goals], cwd=folder, env=environment, capture_output=True, text=True)
     if result.returncode != 0:
         print("Maven failed:\n" + (result.stdout + result.stderr)[-3000:])
         sys.exit(1)
 
 
-def prepare(compile_sources):
-    if compile_sources:
-        run_maven("-o", "compile")
+def prepare(game, compile_sources):
+    classpath_file = game.classpath_file
+    if (not os.path.exists(classpath_file) or os.path.getsize(classpath_file) == 0
+            or os.path.getmtime(classpath_file) < max(map(os.path.getmtime, game.poms))):
+        # Written to a temporary file, kept only when the whole build succeeded: a failed build would otherwise leave
+        # the classpath of another module (empty for the poms), reused by the next scenarios
+        temporary = classpath_file + ".tmp"
+        if os.path.exists(temporary):
+            os.remove(temporary)
+        os.makedirs(os.path.dirname(classpath_file), exist_ok=True)
+        run_maven(game.folder, "-o", *game.build_goals, "-DincludeScope=runtime", "-Dmdep.outputFile=" + temporary)
+        os.replace(temporary, classpath_file)
+    elif compile_sources:
+        run_maven(game.folder, "-o", *game.compile_goals)
 
-    pom = os.path.join(ROOT, "pom.xml")
-    if not os.path.exists(CLASSPATH_FILE) or os.path.getmtime(CLASSPATH_FILE) < os.path.getmtime(pom):
-        run_maven("dependency:build-classpath", "-Dmdep.outputFile=" + CLASSPATH_FILE)
+
+JFR_FILE = os.path.join(ROOT, "target", "jfr", "scenario.jfr")
 
 
-def launch(log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=()):
-    with open(CLASSPATH_FILE, encoding="utf-8") as file:
-        classpath = os.path.join(ROOT, "target", "classes") + os.pathsep + file.read().strip()
+def jfr_options(path):
+    # Inlined frames kept (DebugNonSafepoints), the "profile" settings (20 ms method samples, allocation samples)
+    return ["-XX:+UnlockDiagnosticVMOptions", "-XX:+DebugNonSafepoints",
+            f"-XX:StartFlightRecording=filename={path},settings=profile,dumponexit=true"]
+
+
+def launch(game, log_path, monitor, strict=False, capture_mouse=False, platform=None, defines=(), module_path=False,
+           jfr_path=None):
+    classpath = game_classpath(game, _read(game.classpath_file))
 
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
+    problems_path = problems_file(log_path)
+    if os.path.exists(problems_path):
+        os.remove(problems_path)
 
     log = open(log_path, "w", encoding="utf-8")
-    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}"]
+    options = [f"-D{PORT_FILE_PROPERTY}={PORT_FILE}", f"-D{PROBLEMS_FILE_PROPERTY}={problems_path}"]
     if monitor:
         options.append(f"-D{MONITOR_PROPERTY}={monitor}")
     if platform:
@@ -106,8 +246,14 @@ def launch(log_path, monitor, strict=False, capture_mouse=False, platform=None, 
         # The mouse of the user stays free while the game runs (3D scenes would capture it)
         options.append(f"-D{NO_CURSOR_CAPTURE_PROPERTY}=true")
     options.extend(f"-D{define}" for define in defines)
+    if jfr_path:
+        os.makedirs(os.path.dirname(jfr_path), exist_ok=True)
+        if os.path.exists(jfr_path):
+            os.remove(jfr_path)
+        options.extend(jfr_options(jfr_path))
 
-    return subprocess.Popen([JAVA, *options, "-cp", classpath, MAIN_CLASS], cwd=ROOT,
+    target = launch_target(game, classpath, module_path)
+    return subprocess.Popen([JAVA, *options, *target], cwd=game.folder,
                             stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
 
 
@@ -152,18 +298,37 @@ def short(answer):
 
 
 def gl_snapshot(connection, reader, timeout):
-    # OpenGL counters once the waiting GL elements are loaded; names lose their "#id" suffix (renderer ids change)
+    # OpenGL counters once the waiting GL elements are loaded and the SVG geometries built (an SVG renderer takes its
+    # batch program at its first draw, once its geometry is built on the workers: without that wait, a count taken
+    # before and one after that draw differ by one); names lose their "#id" suffix (renderer ids change)
     deadline = time.monotonic() + timeout
+    svg_built = False
     while True:
-        data = mighty.send(connection, reader, "gl").get("data", {})
-        shared = data.get("sharedElements", {})
-        if shared.get("waitingToLoad", 0) == 0 or time.monotonic() > deadline:
+        svg = mighty.send(connection, reader, "svg cache")
+        svg_building = svg.get("success") and svg.get("data", {}).get("pendingBuilds", 0) > 0
+        if svg_building:
+            svg_built = True
+        else:
+            if svg_built:
+                # A few frames for the renderers to draw the geometry built
+                time.sleep(0.25)
+                svg_built = False
+                continue
+            data = mighty.send(connection, reader, "gl").get("data", {})
+            shared = data.get("sharedElements", {})
+            if shared.get("waitingToLoad", 0) == 0:
+                break
+        if time.monotonic() > deadline:
+            data = mighty.send(connection, reader, "gl").get("data", {})
+            shared = data.get("sharedElements", {})
             break
         time.sleep(0.25)
 
     counters = {}
     for name, count in data.get("glObjects", {}).items():
         counters["gl." + name] = count
+    for name, count in data.get("retainedObjects", {}).items():
+        counters["retained." + name] = count
     for kind, elements in shared.items():
         if isinstance(elements, dict):
             for name, references in elements.items():
@@ -194,7 +359,7 @@ def leak_check(connection, reader, timeout, words):
         return False
     scene = words[1]
     trips = int(words[2]) if len(words) > 2 else 2
-    via = words[3] if len(words) > 3 else "MenuScene"
+    via = words[3] if len(words) > 3 else "Menu2D"
 
     answer, loaded = change_scene(connection, reader, timeout, scene)
     if not loaded:
@@ -217,6 +382,10 @@ def leak_check(connection, reader, timeout, words):
         return False
     print(f"> leakcheck {scene}  no leak ({trips} round trip(s) via {via})")
     return True
+
+
+# Subcommands of the game command log, sent to the game instead of the step log PATTERN
+GAME_LOG_SUBCOMMANDS = ("level", "file")
 
 
 def log_lines(log_path, words):
@@ -278,6 +447,8 @@ def drag(connection, reader, words):
 
 def run_steps(port, steps, timeout, log_path=None):
     success = True
+    # A step "exit" may close the game: after it, a closed connection is the end of the game, not an error
+    exited = False
     connection = mighty.connect(port, timeout)
     with connection:
         reader = connection.makefile("r", encoding="utf-8")
@@ -294,14 +465,22 @@ def run_steps(port, steps, timeout, log_path=None):
             if words and words[0] == "leakcheck":
                 success = leak_check(connection, reader, timeout, words) and success
                 continue
-            if words and words[0] == "log":
+            # "log level ..." and "log file" are the command log of the game
+            if words and words[0] == "log" and (len(words) < 2 or words[1] not in GAME_LOG_SUBCOMMANDS):
                 success = log_lines(log_path, words) and success
                 continue
             if words and words[0] == "drag":
                 success = drag(connection, reader, words) and success
                 continue
 
-            if step == "wait-loaded":
+            if words and words[0] == "exit":
+                exited = True
+                try:
+                    answer = mighty.send(connection, reader, step)
+                except OSError:
+                    print(f"> {step}  game closed")
+                    break
+            elif step == "wait-loaded":
                 answer, timed_out = wait_loaded(connection, reader, timeout)
                 if timed_out:
                     print(f"> {step}\n  BLOCKED: not loaded after {timeout:g}s, scenario stopped: {compact(answer)}")
@@ -315,7 +494,44 @@ def run_steps(port, steps, timeout, log_path=None):
             else:
                 print(f"> {step}\n  {compact(answer)}")
             success = success and answer.get("success", False)
+
+        try:
+            success = report_problems(connection, reader, log_path) and success
+        except OSError:
+            if not exited:
+                raise
+            # A launched game: its problems file is read at the end (report_end)
+            print("problems: not read, the game was closed by the step exit")
     return success
+
+
+# Number of problems of the problem file the last "problems" covers: the ones after it are reported by report_end
+problems_checked_lines = 0
+
+
+def problems_file(log_path):
+    # Next to the log: several scenarios with their own log run at the same time
+    return os.path.splitext(log_path)[0] + ".problems.jsonl"
+
+
+def count_lines(path):
+    if path is None or not os.path.exists(path):
+        return 0
+    with open(path, encoding="utf-8", errors="replace") as file:
+        return sum(1 for _ in file)
+
+
+def report_problems(connection, reader, log_path=None):
+    # The errors and warnings the engine received through its Logger; an error fails the scenario
+    global problems_checked_lines
+    answer = mighty.send(connection, reader, "problems")
+    # A problem is written in the file before the command can count it: every problem counted is there by now
+    problems_checked_lines = count_lines(problems_file(log_path)) if log_path else 0
+    if not answer.get("success"):
+        print(f"problems: {compact(answer)}")
+        return False
+    print("problems: " + answer.get("message", "").replace("\n", "\n  "))
+    return answer.get("data", {}).get("errors", 0) == 0
 
 
 def stop(process, port):
@@ -324,7 +540,7 @@ def stop(process, port):
             raise ConnectionError("no port")
         connection = mighty.connect(port, 2)
         with connection:
-            mighty.send(connection, connection.makefile("r", encoding="utf-8"), "exit")
+            mighty.send(connection, connection.makefile("r", encoding="utf-8"), "exit --all")
     except (OSError, ConnectionError, ValueError):
         pass
 
@@ -335,19 +551,49 @@ def stop(process, port):
         print("Game killed: it did not exit after 15 seconds")
 
 
-def report_log(log_path):
-    with open(log_path, encoding="utf-8", errors="replace") as file:
-        problems = [line.rstrip() for line in file if PROBLEM_PATTERN.search(line)]
+def report_end(log_path, returncode):
+    # The problems after the last "problems" (shutdown: unload of the last scene, hooks, services), which no command
+    # counted, then the exit code of the game
+    entries = []
+    path = problems_file(log_path)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", errors="replace") as file:
+            for index, line in enumerate(file):
+                if index < problems_checked_lines or not line.strip():
+                    continue
+                try:
+                    entries.append(json.loads(line))
+                except ValueError:
+                    entries.append({"level": "ERROR", "category": "scenario", "message": "unreadable: " + line.strip()})
 
-    # A repeated exception is shown once with its number of occurrences
+    errors = sum(1 for entry in entries if entry.get("level") == "ERROR")
+    # A repeated problem is shown once with its number of occurrences
     counts = {}
-    for line in problems:
-        counts[line] = counts.get(line, 0) + 1
+    for entry in entries:
+        text = f"{entry.get('level')} [{entry.get('category')}] {entry.get('message')}"
+        if entry.get("error"):
+            text += ": " + entry["error"]
+        counts[text] = counts.get(text, 0) + 1
+    print(f"shutdown: {errors} error(s), {len(entries) - errors} warning(s)")
+    for text, count in list(counts.items())[:20]:
+        print("  " + text + (f"  (x{count})" if count > 1 else ""))
 
-    print(f"log: {len(problems)} problem line(s), {len(counts)} distinct ({log_path})")
-    for line, count in list(counts.items())[:20]:
-        print("  " + line + (f"  (x{count})" if count > 1 else ""))
-    return not problems
+    success = errors == 0
+    if returncode is None:
+        print("game: still running")
+    elif returncode != 0:
+        print(f"game: exit code {returncode} ({log_path})")
+        success = False
+    return success
+
+
+def summarize_jfr(path):
+    # The recording is written when the game exits
+    if not os.path.exists(path):
+        print(f"jfr: no recording at {path}")
+        return
+    import jfr_summary
+    jfr_summary.summarize(path, JAVA)
 
 
 def main():
@@ -370,6 +616,10 @@ def main():
                         help="GLFW platform: x11, wayland (Linux; Wayland can't place windows), win32, cocoa;"
                              " by default GLFW chooses")
     parser.add_argument("--no-compile", action="store_true", help="skip the compilation")
+    parser.add_argument("--modulepath", action="store_true",
+                        help="launch the game as a Java module (--module-path), not on the classpath")
+    parser.add_argument("--project", metavar="FOLDER",
+                        help="launch the Maven project of FOLDER (a game on the jar of the engine) instead of the demo")
     parser.add_argument("--strict", action="store_true",
                         help="a resource that fails stops the game instead of using its fallback (debug mode only)")
     parser.add_argument("--capture-mouse", action="store_true",
@@ -377,6 +627,10 @@ def main():
     parser.add_argument("-D", dest="defines", action="append", default=[], metavar="KEY=VALUE",
                         help="system property given to the game, for example -D mightylib.commands.access=user"
                              " (repeatable)")
+    parser.add_argument("--jfr", action="store_true",
+                        help="record a Java Flight Recorder profile (target/jfr/scenario.jfr) and summarize it"
+                             " at the end with tools/jfr_summary.py (run it again with --since to keep the steady state)")
+    parser.add_argument("--jfr-file", default=JFR_FILE, help="file of --jfr")
     parser.add_argument("--attach", action="store_true", help="use an already running game, don't launch or close it")
     parser.add_argument("--keep-open", action="store_true", help="don't close the game at the end")
     parser.add_argument("--log", default=os.path.join(ROOT, "target", "scenario.log"),
@@ -388,8 +642,17 @@ def main():
     if args.attach:
         return 0 if run_steps(args.port, args.steps, args.timeout) else 1
 
-    prepare(not args.no_compile)
-    process = launch(args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines)
+    try:
+        game = project_game(args.project) if args.project else demo_game()
+    except (OSError, ValueError) as error:
+        print(f"--project: {error}")
+        return 1
+    if args.modulepath and game.main_module is None:
+        print(f"--modulepath: {game.folder} has no src/main/java/module-info.java")
+        return 1
+    prepare(game, not args.no_compile)
+    process = launch(game, args.log, args.monitor, args.strict, args.capture_mouse, args.platform, args.defines,
+                     args.modulepath, args.jfr_file if args.jfr else None)
 
     # A blocked game (main thread stuck, no answer) must not block the caller forever
     def kill_blocked_game():
@@ -420,8 +683,10 @@ def main():
     if os.path.exists(PORT_FILE):
         os.remove(PORT_FILE)
 
-    log_ok = report_log(args.log)
-    return 0 if success and log_ok else 1
+    end_ok = report_end(args.log, process.poll())
+    if args.jfr:
+        summarize_jfr(args.jfr_file)
+    return 0 if success and end_ok else 1
 
 
 if __name__ == "__main__":

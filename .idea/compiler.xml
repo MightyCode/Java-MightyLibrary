@@ -6,8 +6,29 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="Java-MightyLibrary" />
+        <module name="mightylib-manual-examples" />
+        <module name="mightylib-demo" />
+        <module name="mightylib-test" />
+        <module name="mightylib.compile-java16" />
+      </profile>
+      <profile name="Annotation profile for mightylib-parent" enabled="true">
+        <sourceOutputDir name="../generated-sources/annotations" />
+        <sourceTestOutputDir name="../generated-test-sources/test-annotations" />
+        <module name="mightylib.test" />
+        <module name="mightylib.main" />
       </profile>
     </annotationProcessing>
+  </component>
+  <component name="JavacSettings">
+    <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="Java-MightyLibrary" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib-demo" options="" />
+      <module name="mightylib-parent" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib-test" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib.compile-java16" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib.main" options="-Xlint:exports -Xlint:-requires-automatic" />
+      <module name="mightylib.test" options="-Xlint:exports -Xlint:-requires-automatic" />
+    </option>
   </component>
 </project>

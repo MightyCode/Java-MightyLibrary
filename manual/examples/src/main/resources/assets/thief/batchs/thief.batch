@@ -1,0 +1,11 @@
+{
+    "batchs" : [
+        {
+            "type" : "ScriptData",
+            "files" : [],
+            "regex" : [
+                ".*"
+            ]
+        }
+    ]
+}

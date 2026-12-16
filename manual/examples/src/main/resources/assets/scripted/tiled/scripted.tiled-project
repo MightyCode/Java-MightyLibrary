@@ -1,0 +1,74 @@
+{
+ "propertyTypes": [
+  {
+   "id": 1,
+   "name": "ScriptedLever",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "lever"
+    },
+    {
+     "name": "Kind",
+     "type": "string",
+     "value": "toggle"
+    },
+    {
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "Door",
+     "type": "object",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "ScriptedDoor",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "door"
+    },
+    {
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "Topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "ScriptedPlayer",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "player"
+    }
+   ]
+  }
+ ]
+}

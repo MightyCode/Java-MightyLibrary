@@ -1,0 +1,127 @@
+package io.github.mightycode.mightylibmanual;
+
+import io.github.mightycode.mightylib.entities.AnimationComponent;
+import io.github.mightycode.mightylib.entities.Entity;
+import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.test.MightyTest;
+import io.github.mightycode.mightylib.test.TestEngine;
+import org.junit.jupiter.api.Test;
+
+import java.nio.file.Paths;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The example of the page about entity scripts, without window: the scripts named by the classes of the project of
+// Tiled are loaded with the map (their animations with them); the player script calls onInteract of the lever it
+// reaches, the door plays its transition and announces its end, a lever of the kind once moves once; with Saved, a
+// room made again finds the lever and the door as left, posed without transition nor announce
+class LuaLeversTest {
+    private static final float TICK = 1f / 60f;
+
+    private static TileMap map(TestEngine engine) {
+        TileMap map = engine.resources().getResource(TileMap.class, "scripted");
+        assertNotNull(map);
+        engine.loadUntilDone();
+        return map;
+    }
+
+    private static String clip(EntityWorld world, String name) {
+        return world.find(name).component(AnimationComponent.class).animator().getCurrentName();
+    }
+
+    // A second of the world: the transitions are over
+    private static void second(EntityWorld world) {
+        for (int tick = 0; tick < 60; ++tick)
+            world.update(TICK);
+    }
+
+    @Test
+    void thePlayerUsesTheLeversAndTheRoomIsFoundAsLeft() {
+        try (TestEngine engine = MightyTest.headless(LuaLevers.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            TileMap map = engine.supply(() -> map(engine));
+            engine.run(() -> {
+                EntityWorld world = LuaLevers.enter(map);
+                AtomicInteger announced = new AtomicInteger();
+                world.signals().subscribe("door", (topic, value, sender) -> announced.incrementAndGet());
+                assertEquals(5, world.size(), "an entity per object that names a script, by its class");
+                assertNull(LuaLevers.failure(world.find("lever")));
+                assertFalse(LuaLevers.isOpen(world, "door"));
+
+                assertTrue(LuaLevers.use(world), "the player reaches the lever");
+                world.update(TICK);
+                assertTrue(LuaLevers.isOpen(world, "door"));
+                assertEquals("opening", clip(world, "door"));
+                assertEquals(0, announced.get(), "not before the end of the transition");
+                second(world);
+                assertEquals("open", clip(world, "door"));
+                assertEquals(1, announced.get());
+
+                assertTrue(LuaLevers.use(world));
+                second(world);
+                assertFalse(LuaLevers.isOpen(world, "door"), "a toggle lever");
+                assertEquals(2, announced.get());
+
+                Entity player = world.find("player");
+                player.setPosition(4, player.y());
+                assertTrue(LuaLevers.use(world), "the player reaches the once lever");
+                assertFalse(LuaLevers.use(world), "Kind once, given by the object over its class");
+                second(world);
+                assertTrue(LuaLevers.isOpen(world, "gate"));
+
+                player.setPosition(0, player.y());
+                assertTrue(LuaLevers.use(world));
+                second(world);
+                int announces = announced.get();
+
+                // A room made again: the lever and the door (Saved) as left, posed; the gate and its lever as new
+                world.removeGroup(world.find("door").group());
+                world.spawnMap(map, 0, 0);
+                world.update(0);
+                assertTrue(LuaLevers.isOpen(world, "door"));
+                assertEquals("open", clip(world, "door"));
+                assertEquals("on", clip(world, "lever"));
+                second(world);
+                assertEquals(announces, announced.get(), "nothing announced: no reactivation");
+                assertFalse(LuaLevers.isOpen(world, "gate"), "without Saved, as at the start");
+                world.clear();
+                world.unregister();
+            });
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
+    // @start region=headless
+    // No window: the action of the player is simulated, its script reads it, the door plays its animation (no
+    // renderer, no drawing: its frames, its events and its end all the same)
+    @Test
+    void theKeyOfThePlayerOpensTheDoorWithoutWindow() {
+        try (TestEngine engine = MightyTest.headless(LuaLevers.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            TileMap map = engine.supply(() -> map(engine));
+            EntityWorld world = engine.supply(() -> LuaLevers.enter(map));
+
+            // Pressed at the next tick, for that tick: one update of the world per tick, as in the game
+            engine.press(LuaLevers.USE, 1);
+            for (int tick = 0; tick < 60; ++tick) {
+                engine.step();
+                engine.run(() -> world.update(TICK));
+            }
+
+            assertTrue(engine.supply(() -> LuaLevers.isOpen(world, "door")));
+            assertEquals("open", engine.supply(() -> clip(world, "door")), "the transition is over");
+            engine.run(() -> {
+                world.clear();
+                world.unregister();
+            });
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+    // @end
+}

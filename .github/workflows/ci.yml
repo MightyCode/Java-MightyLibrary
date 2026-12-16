@@ -1,0 +1,142 @@
+name: CI
+
+# Every push (topic branches included): the checks of a pull request are those of its last commit
+on: push
+
+jobs:
+  test:
+    # Fixed: the reference images of the driver (linux-mesa-llvmpipe) depend on the version of Mesa. A wanted change
+    # of runner generates that series again in the same commit (tools/references.py --from-ci)
+    runs-on: ubuntu-24.04
+    # A run takes about 15 minutes: a test engine that never ends its loading fails every next test after its wait,
+    # without limit for hours
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          # A cache of its own: with the key of the poms alone, the job manual saved it first, without the plugins of
+          # the tests nor of the coverage, downloaded again at each run (failed on an HTTP 429 of Maven Central). This
+          # file is in the key: the goals and profiles of the Maven command are here
+          cache-dependency-path: |
+            **/pom.xml
+            .github/workflows/ci.yml
+      # The tests tagged gl open a hidden window: a virtual screen (Xvfb) and the OpenGL of Mesa (llvmpipe, 3.3 core
+      # and more). mightylib.test.requireGL: a test with GL fails without GL instead of being skipped
+      - name: Virtual screen and Mesa
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+      # The runners have Intel or AMD processors: in the log, to explain a view that differs on one maker only
+      - name: Processor of the runner
+        run: lscpu | grep -E '^(Model name|Vendor ID)'
+      # The demonstration pack (out of git, models/backpack of Scene3D): downloaded from its release, checked against
+      # the sha256 of its manifest, kept in the cache while the manifest does not change
+      - name: Cache of the demonstration pack
+        uses: actions/cache@v4
+        with:
+          path: resources/models/backpack
+          key: demo-assets-${{ hashFiles('tools/demo_assets.json') }}
+      - name: Demonstration pack
+        run: python3 tools/demo_assets.py
+      # verify: the demo is compiled and tested against the jar of the library, as another project would use it.
+      # Profile coverage: JaCoCo records every test of the three modules, the module coverage aggregates them
+      # mightylib.test.requireDemoAssets: the smoke test of Scene3D fails without the pack instead of being skipped.
+      # mightylib.test.requireReferences: an image test fails without the series of the driver instead of being skipped
+      # llvmpipe compiles its shaders for the processor of the runner (vector width, FMA, AVX-512): the same instructions
+      # on every runner, SSE 4.1 only, vectors of 128 bits (GLContextTest prints "llvmpipe (..., 128 bits)"). Intel and
+      # AMD still round a few pixels differently: one series linux-mesa-llvmpipe for both (RendererKey), the view that
+      # differs has its tolerance with its reason (ReferenceImagesGLTest)
+      - name: Compile, test and package
+        env:
+          GALLIUM_OVERRIDE_CPU_CAPS: sse4.1
+          LP_NATIVE_VECTOR_WIDTH: 128
+        run: >-
+          xvfb-run -a mvn -B -P coverage verify -Dmightylib.test.requireGL=true -Dmightylib.test.requireDemoAssets=true
+          -Dmightylib.test.requireReferences=true
+      # The game of the getting started lesson (manual/getting-started), built as its reader does: the engine
+      # installed in the local Maven repository, then the game verified against it (its test with the kit, GL required)
+      - name: Game of the getting started lesson
+        run: xvfb-run -a python3 tools/manual.py getting-started --require-gl
+      # The images of the failed comparisons (actual, expected, diff) of the demo and of the kit, per module and key
+      # (<module>/target/references/<key>/): read them, or take the actual ones as the new series with
+      # tools/references.py --from-ci [--module demo|kit]. The wildcard keeps the module in the paths of the artifact
+      - name: Images of the failed comparisons
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: references
+          path: '*/target/references/'
+          if-no-files-found: ignore
+      # The coverage per package in the summary of the job, then the floor of the lines (tools/coverage_floor.json,
+      # raised by hand in the commit that adds tests)
+      - name: Coverage summary
+        run: python3 tools/coverage.py --no-run --markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Coverage floor
+        run: python3 tools/coverage.py --no-run --check
+      # The HTML report of the engine's coverage (python tools/coverage.py --from-ci), even when a test failed
+      - name: Coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/target/site/jacoco-aggregate/
+          if-no-files-found: ignore
+
+  # The user manual (manual/, tools/manual.py), apart from the tests of the engine and in parallel: tests of its
+  # preprocessing, strict build of every language with the Javadoc of the library and of the kit (a broken link, a
+  # missing anchor, a page out of the navigation or a doclint warning fails). On dev only, the site becomes the
+  # artifact of GitHub Pages, published by the job deploy
+  manual:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      # The Javadoc: tools/manual.py build runs Maven (online, the variable CI is set)
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+          # Its own cache, apart from the one of the tests (see the job test)
+          cache-dependency-path: |
+            **/pom.xml
+            tools/manual.py
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tools/manual-requirements.txt
+      # The runner's Python is thrown away with it: no venv (--no-venv below), the same lock file, sha256 checked
+      - name: Tools of the manual
+        run: python -m pip install --require-hashes -r tools/manual-requirements.txt
+      - name: Tests of the preprocessing
+        run: python -m unittest discover -s tools/tests
+      - name: Build of the manual
+        run: python tools/manual.py --no-venv build
+      - name: Site for GitHub Pages
+        if: github.ref == 'refs/heads/dev'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/manual/site/
+
+  # Publication of the manual at https://mightycode.github.io/Java-MightyLibrary/ (root redirecting to dev/en/), from
+  # dev only. Settings of the repository: Pages built by "GitHub Actions", branch dev allowed by the deployment rules of
+  # the environment github-pages (by default, the default branch master only)
+  deploy:
+    if: github.ref == 'refs/heads/dev'
+    needs: manual
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One deployment at a time, the running one finishes
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

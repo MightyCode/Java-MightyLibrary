@@ -1,0 +1,12 @@
+{
+    "title": "Scene life cycle",
+    "message": "Each step of the life of this scene is explained in its source.",
+    "backgroundColor": [0.11, 0.13, 0.17],
+    "textColor": [0.95, 0.85, 0.55],
+    "turnSeconds": 4.0,
+    "squareSize": 160,
+    "squares": [
+        { "x": 260, "y": 320 },
+        { "x": 700, "y": 320 }
+    ]
+}

@@ -1,0 +1,57 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
+import io.github.mightycode.mightylib.utils.internal.AccessSlot;
+import org.joml.Matrix4fc;
+import org.joml.Vector4fc;
+import org.json.JSONObject;
+
+/** The access of the engine to the package-private members of the 2D batch (AccessSlot). */
+public final class BatchAccess {
+    private BatchAccess() {}
+
+    public interface IDrawBatchAccess {
+        // A batch of a view (Scene, WindowView), with the mode and the targets of its engine
+        DrawBatch2D create(IBatchBackend backend);
+
+        // The table of the states, with the batch started (DrawBatch2D.stateTable)
+        BatchStateTable stateTable(DrawBatch2D batch);
+
+        // Triangles of one state at once, limited to a region of the texture (null: no limit) (DrawBatch2D.triangles)
+        void triangles(DrawBatch2D batch, int state, int layer, float depth, Matrix4fc model, float[] positions,
+                       float[] textures, float[] colors, int vertexCount, int color, int[] triangleIndices,
+                       int indexCount, Vector4fc region);
+
+        // The box reused by the draws of the batch, cleared for a draw of this state
+        ViewCullBounds cullBounds(DrawBatch2D batch, int state, Matrix4fc model, Class<?> owner);
+
+        // Sends the draws asked so far because of cause, counted as a barrier when draws were waiting
+        void barrier(DrawBatch2D batch, Object cause);
+
+        // The context of the waiting draws is destroyed: they are dropped
+        void discard(DrawBatch2D batch);
+
+        // End of the display of the view: the draws are sent, the counters of the frame kept as the last frame's
+        void endView(DrawBatch2D batch);
+
+        // The batch for the command batch
+        JSONObject describe(DrawBatch2D batch);
+    }
+
+    public interface IViewCullBoundsAccess {
+        // Before the box of a draw is asked: no box, no margin, the model matrix (null: identity), the class drawing
+        ViewCullBounds clear(ViewCullBounds bounds, Matrix4fc model, Class<?> owner);
+    }
+
+    private static final AccessSlot<IDrawBatchAccess> DRAW_BATCH = new AccessSlot<>(DrawBatch2D.class);
+    private static final AccessSlot<IViewCullBoundsAccess> VIEW_CULL_BOUNDS = new AccessSlot<>(ViewCullBounds.class);
+
+    public static IDrawBatchAccess drawBatch() { return DRAW_BATCH.get(); }
+
+    public static void setDrawBatch(IDrawBatchAccess access) { DRAW_BATCH.set(access); }
+
+    public static IViewCullBoundsAccess viewCullBounds() { return VIEW_CULL_BOUNDS.get(); }
+
+    public static void setViewCullBounds(IViewCullBoundsAccess access) { VIEW_CULL_BOUNDS.set(access); }
+}

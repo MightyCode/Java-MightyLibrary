@@ -1,0 +1,358 @@
+package io.github.mightycode.mightylib.main.utils;
+
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
+import org.json.JSONObject;
+
+/**
+ * Rendering counters and timings of the last full second of an engine ({@link Engine#stats()}). The counters are
+ * incremented on the main thread of the engine, each costs a single addition: a renderer that draws by itself counts
+ * its draw calls and uploads with the count methods. The engine ends each tick, frame and second.
+ */
+public final class EngineStats {
+    // The other packages of the engine reach the members reserved to it through MainUtilsAccess
+    static {
+        MainUtilsAccess.setStats(new Access());
+    }
+
+    private static final class Access implements MainUtilsAccess.IStatsAccess {
+        @Override
+        public EngineStats create() {
+            return new EngineStats();
+        }
+
+        @Override
+        public void endFrame(EngineStats stats, long frameStart, long workNanos) {
+            stats.endFrame(frameStart, workNanos);
+        }
+
+        @Override
+        public void endSwap(EngineStats stats, long swapNanos) {
+            stats.endSwap(swapNanos);
+        }
+
+        @Override
+        public void endTick(EngineStats stats, long workNanos) {
+            stats.endTick(workNanos);
+        }
+
+        @Override
+        public void endSecond(EngineStats stats, int frames, int ticks, long frameNanos, long tickNanos) {
+            stats.endSecond(frames, ticks, frameNanos, tickNanos);
+        }
+
+        @Override
+        public void countRenderNanos(EngineStats stats, long nanos) {
+            stats.countRenderNanos(nanos);
+        }
+
+        @Override
+        public void countSVGGeometries(EngineStats stats, int builds, int nearestDraws, long cacheBytes) {
+            stats.countSVGGeometries(builds, nearestDraws, cacheBytes);
+        }
+
+        @Override
+        public void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes) {
+            stats.countSVGGradients(rows, capacity, bytes);
+        }
+    }
+
+    private EngineStats() {}
+
+    // Counters of the current second
+    private long drawCalls;
+    private long programBinds;
+    private long uniformUploads;
+    private long textureBinds;
+    private long glStateChanges;
+    private long glStateChangesSkipped;
+    private long bufferUploadBytes;
+    // CPU time of the windows display (Engine.displayWindows), without the buffer swap
+    private long renderNanos;
+    // 2D batches: draw calls they sent, draws they gathered, barriers that cut them
+    private long batchFlushes;
+    private long batchedDraws;
+    private long batchBarriers;
+    // 2D view culling: draws tested, culled, without box; bytes the batches sent; tiles of the maps culled, drawn
+    private long viewCullTested;
+    private long viewCulled;
+    private long viewCullNoBounds;
+    private long batchBytes;
+    private long tilesCulled;
+    private long tilesDrawn;
+    // SVG files: geometries built, draws of a level nearest to the one asked (it was building); bytes of the cache
+    private long svgBuilds;
+    private long svgNearestDraws;
+    private long svgCacheBytes;
+    // The SVG gradient table: rows held, capacity, bytes of its textures (now, not by second)
+    private int svgGradientRows;
+    private int svgGradientCapacity;
+    private long svgGradientBytes;
+    // Scripts: calls of Java to a script, of a script to a function of Java, time spent in the scripts
+    private long scriptCalls;
+    private long hostCalls;
+    private long scriptNanos;
+
+    // Values of the last full second
+    private int fps;
+    private int tps;
+    private double frameMs;
+    private double tickMs;
+    private double drawCallsPerFrame;
+    private double programBindsPerFrame;
+    private double uniformUploadsPerFrame;
+    private double textureBindsPerFrame;
+    private double glStateChangesPerFrame;
+    private double glStateChangesSkippedPerFrame;
+    private double bufferUploadBytesPerSecond;
+    private double renderCpuMs;
+    private double batchFlushesPerFrame;
+    private double batchedDrawsPerFrame;
+    private double batchBarriersPerFrame;
+    private double viewCullTestedPerFrame;
+    private double viewCulledPerFrame;
+    private double viewCullNoBoundsPerFrame;
+    private double batchBytesPerFrame;
+    private double batchDrawsPerCall;
+    private double batchBytesPerCall;
+    private double tilesCulledPerFrame;
+    private double tilesDrawnPerFrame;
+    private double svgBuildsPerFrame;
+    private double svgNearestDrawsPerFrame;
+    private long svgCacheBytesRead;
+    private double scriptCallsPerTick;
+    private double hostCallsPerTick;
+    private double scriptMsPerTick;
+
+    // Worst frames since the last resetMax, to check that a loading screen stays fluid
+    private long lastFrameStart = -1;
+    private double maxFrameMs;
+    private double maxFrameIntervalMs;
+
+    // Called by the main loop after each frame: frameStart is System.nanoTime at its start
+    void endFrame(long frameStart, long workNanos) {
+        maxFrameMs = Math.max(maxFrameMs, workNanos / 1e6);
+        if (lastFrameStart >= 0)
+            maxFrameIntervalMs = Math.max(maxFrameIntervalMs, (frameStart - lastFrameStart) / 1e6);
+
+        lastFrameStart = frameStart;
+    }
+
+    private double maxTickMs;
+    private double maxSwapMs;
+
+    // Buffer swap: waits for the GPU (vsync, uploads still processed by the driver)
+    void endSwap(long swapNanos) {
+        maxSwapMs = Math.max(maxSwapMs, swapNanos / 1e6);
+    }
+
+    // Called by the main loop after each tick
+    void endTick(long workNanos) {
+        maxTickMs = Math.max(maxTickMs, workNanos / 1e6);
+    }
+
+    /** Forgets the worst frame, tick and swap measured so far: the next ones are measured from now. */
+    public void resetMax() {
+        // The next interval would include what happened before the reset
+        lastFrameStart = -1;
+        maxFrameMs = 0;
+        maxFrameIntervalMs = 0;
+        maxTickMs = 0;
+        maxSwapMs = 0;
+    }
+
+    /** One draw call sent to OpenGL (glDraw*). */
+    public void countDrawCall() { ++drawCalls; }
+
+    /** One shader program bound (glUseProgram). */
+    public void countProgramBind() { ++programBinds; }
+
+    /** One uniform value sent to a program (glUniform*). */
+    public void countUniformUpload() { ++uniformUploads; }
+
+    /** One texture bound to a texture unit. */
+    public void countTextureBind() { ++textureBinds; }
+
+    /** One OpenGL state change sent to the context (blend, depth, culling...). */
+    public void countGLStateChange() { ++glStateChanges; }
+
+    /** One OpenGL state change not sent, because the context already had it. */
+    public void countGLStateSkipped() { ++glStateChangesSkipped; }
+
+    /** Bytes sent to buffers of the GPU (glBufferData, glBufferSubData, mapped ranges). */
+    public void countBufferUpload(long bytes) { bufferUploadBytes += bytes; }
+
+    // Called by the main loop around Engine.displayWindows
+    void countRenderNanos(long nanos) { renderNanos += nanos; }
+
+    /** A flush of a 2D batch: the draw calls it sent. */
+    public void countBatchFlushes(int drawCalls) { batchFlushes += drawCalls; }
+
+    /** A flush of a 2D batch: the draws its draw calls gathered. */
+    public void countBatchedDraws(int draws) { batchedDraws += draws; }
+
+    /** A barrier that sent the waiting draws of a 2D batch before their time. */
+    public void countBatchBarrier() { ++batchBarriers; }
+
+    /** Bytes of vertices, indices and instances a flush of a 2D batch sent. */
+    public void countBatchBytes(long bytes) { batchBytes += bytes; }
+
+    /**
+     * The view culling of a 2D batch for one frame of its view: the draws tested against the view, those left out,
+     * and those without a box (always drawn).
+     */
+    public void countViewCull(int tested, int culled, int noBounds) {
+        viewCullTested += tested;
+        viewCulled += culled;
+        viewCullNoBounds += noBounds;
+    }
+
+    /** The tiles of a map left out of its draw (outside the view), and those written. */
+    public void countTiles(int culled, int drawn) {
+        tilesCulled += culled;
+        tilesDrawn += drawn;
+    }
+
+    // The rows of the SVG gradient table, its capacity and its memory
+    void countSVGGradients(int rows, int capacity, long bytes) {
+        svgGradientRows = rows;
+        svgGradientCapacity = capacity;
+        svgGradientBytes = bytes;
+    }
+
+    // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
+    void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
+        svgBuilds += builds;
+        svgNearestDraws += nearestDraws;
+        svgCacheBytes = cacheBytes;
+    }
+
+    /** One call of a script by Java: a function of a script, a file run, a piece of code evaluated. */
+    public void countScriptCall() { ++scriptCalls; }
+
+    /** One call of a function of Java registered for the scripts, by a script. */
+    public void countHostCall() { ++hostCalls; }
+
+    /**
+     * Nanoseconds spent in a call of a script started outside of any script: the functions of Java it calls and the
+     * scripts they call are part of it, counted once.
+     */
+    public void countScriptNanos(long nanos) { scriptNanos += nanos; }
+
+    // Called once per second by the main loop
+    void endSecond(int frames, int ticks, long frameNanos, long tickNanos) {
+        fps = frames;
+        tps = ticks;
+        frameMs = frames == 0 ? 0 : frameNanos / 1e6 / frames;
+        tickMs = ticks == 0 ? 0 : tickNanos / 1e6 / ticks;
+
+        double frameCount = Math.max(1, frames);
+        drawCallsPerFrame = drawCalls / frameCount;
+        programBindsPerFrame = programBinds / frameCount;
+        uniformUploadsPerFrame = uniformUploads / frameCount;
+        textureBindsPerFrame = textureBinds / frameCount;
+        glStateChangesPerFrame = glStateChanges / frameCount;
+        glStateChangesSkippedPerFrame = glStateChangesSkipped / frameCount;
+        bufferUploadBytesPerSecond = bufferUploadBytes;
+        renderCpuMs = renderNanos / 1e6 / frameCount;
+        renderNanos = 0;
+        batchFlushesPerFrame = batchFlushes / frameCount;
+        batchedDrawsPerFrame = batchedDraws / frameCount;
+        batchBarriersPerFrame = batchBarriers / frameCount;
+        batchDrawsPerCall = batchFlushes == 0 ? 0 : (double) batchedDraws / batchFlushes;
+        batchBytesPerCall = batchFlushes == 0 ? 0 : (double) batchBytes / batchFlushes;
+        viewCullTestedPerFrame = viewCullTested / frameCount;
+        viewCulledPerFrame = viewCulled / frameCount;
+        viewCullNoBoundsPerFrame = viewCullNoBounds / frameCount;
+        batchBytesPerFrame = batchBytes / frameCount;
+        tilesCulledPerFrame = tilesCulled / frameCount;
+        tilesDrawnPerFrame = tilesDrawn / frameCount;
+        svgBuildsPerFrame = svgBuilds / frameCount;
+        svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
+        svgCacheBytesRead = svgCacheBytes;
+        svgBuilds = svgNearestDraws = 0;
+        double tickCount = Math.max(1, ticks);
+        scriptCallsPerTick = scriptCalls / tickCount;
+        hostCallsPerTick = hostCalls / tickCount;
+        scriptMsPerTick = scriptNanos / 1e6 / tickCount;
+        scriptCalls = hostCalls = scriptNanos = 0;
+        batchFlushes = batchedDraws = batchBarriers = 0;
+        viewCullTested = viewCulled = viewCullNoBounds = batchBytes = tilesCulled = tilesDrawn = 0;
+
+        drawCalls = programBinds = uniformUploads = textureBinds = bufferUploadBytes = glStateChanges = glStateChangesSkipped = 0;
+    }
+
+    /** Frames displayed during the last full second. */
+    public int getFps() { return fps; }
+
+    /** Ticks run during the last full second. */
+    public int getTps() { return tps; }
+
+    /** Mean CPU time of a frame of the last full second, in milliseconds, without the buffer swap. */
+    public double getFrameMs() { return frameMs; }
+
+    /** Mean CPU time of a tick of the last full second, in milliseconds. */
+    public double getTickMs() { return tickMs; }
+
+    /** Mean calls of a script by Java per tick of the last full second. */
+    public double getScriptCallsPerTick() { return scriptCallsPerTick; }
+
+    /** Mean calls of a function of Java by a script per tick of the last full second. */
+    public double getHostCallsPerTick() { return hostCallsPerTick; }
+
+    /** Mean time spent in the scripts per tick of the last full second, in milliseconds. */
+    public double getScriptMsPerTick() { return scriptMsPerTick; }
+
+    /**
+     * The values of the last full second (per second, per frame, per draw call), the worst ones since resetMax, and the
+     * memory of the JVM: the data of the command stats.
+     */
+    public JSONObject toJson() {
+        Runtime runtime = Runtime.getRuntime();
+
+        JSONObject json = new JSONObject();
+        json.put("fps", fps);
+        json.put("tps", tps);
+        json.put("frameMs", round(frameMs));
+        json.put("tickMs", round(tickMs));
+        json.put("maxFrameMsSinceReset", round(maxFrameMs));
+        json.put("maxFrameIntervalMsSinceReset", round(maxFrameIntervalMs));
+        json.put("maxTickMsSinceReset", round(maxTickMs));
+        json.put("maxSwapMsSinceReset", round(maxSwapMs));
+        json.put("renderCpuMs", round(renderCpuMs));
+        json.put("drawCallsPerFrame", round(drawCallsPerFrame));
+        json.put("batchFlushesPerFrame", round(batchFlushesPerFrame));
+        json.put("batchedDrawsPerFrame", round(batchedDrawsPerFrame));
+        json.put("batchBarriersPerFrame", round(batchBarriersPerFrame));
+        json.put("batchBytesPerFrame", (long) batchBytesPerFrame);
+        json.put("batchDrawsPerCall", round(batchDrawsPerCall));
+        json.put("batchBytesPerCall", (long) batchBytesPerCall);
+        json.put("viewCullTestedPerFrame", round(viewCullTestedPerFrame));
+        json.put("viewCulledPerFrame", round(viewCulledPerFrame));
+        json.put("viewCullNoBoundsPerFrame", round(viewCullNoBoundsPerFrame));
+        json.put("tilesCulledPerFrame", round(tilesCulledPerFrame));
+        json.put("tilesDrawnPerFrame", round(tilesDrawnPerFrame));
+        json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
+        json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
+        json.put("svgCacheBytes", svgCacheBytesRead);
+        json.put("svgGradients", new JSONObject().put("rows", svgGradientRows).put("capacity", svgGradientCapacity)
+                .put("bytes", svgGradientBytes));
+        json.put("scriptCallsPerTick", round(scriptCallsPerTick));
+        json.put("hostCallsPerTick", round(hostCallsPerTick));
+        json.put("scriptMsPerTick", round(scriptMsPerTick));
+        json.put("programBindsPerFrame", round(programBindsPerFrame));
+        json.put("uniformUploadsPerFrame", round(uniformUploadsPerFrame));
+        json.put("textureBindsPerFrame", round(textureBindsPerFrame));
+        json.put("glStateChangesPerFrame", round(glStateChangesPerFrame));
+        json.put("glStateChangesSkippedPerFrame", round(glStateChangesSkippedPerFrame));
+        json.put("bufferUploadBytesPerSecond", (long) bufferUploadBytesPerSecond);
+        json.put("usedMemoryMB", (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024));
+        json.put("maxMemoryMB", runtime.maxMemory() / (1024 * 1024));
+
+        return json;
+    }
+
+    private static double round(double value) {
+        return Math.round(value * 1000) / 1000.0;
+    }
+}

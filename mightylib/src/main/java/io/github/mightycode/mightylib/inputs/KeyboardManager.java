@@ -1,0 +1,270 @@
+package io.github.mightycode.mightylib.inputs;
+
+import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.WindowInfo;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+
+import org.lwjgl.glfw.GLFWCharCallback;
+import org.lwjgl.glfw.GLFWKeyCallback;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+import static org.lwjgl.glfw.GLFW.*;
+
+/**
+ * This class is the keyboard manager.
+ *
+ * @author MightyCode
+ * @version 1.0
+ */
+public final class KeyboardManager {
+
+    // Up to GLFW_KEY_LAST (GLFW_KEY_MENU) included
+    static final int KEYS = GLFW_KEY_LAST + 1;
+    static final int BEGIN_KEYS = 32;
+
+    private final WindowInfo windowInfo;
+    // The engine of the window (the manager is created by its context manager): activated around the GLFW callbacks,
+    // whichever engine reads the events of the process
+    private final Engine engine = Engine.currentOrNull();
+    private final boolean[] state = new boolean[KEYS];
+    private final boolean[] oldState = new boolean[KEYS];
+
+    // Text typed during the tick, given by the system (keyboard layout, dead keys and IME already applied)
+    private final StringBuilder incomingText;
+    private String typedText;
+
+    // Keys pressed or repeated during the tick, in order (text editing)
+    private final ArrayList<KeyEvent> incomingKeyEvents;
+    private List<KeyEvent> keyEvents;
+
+    // Simulated keys and text (commands, scripts, later replays), applied at the next updateInputs like real inputs
+    private final InputSimulation keySimulation;
+    private final StringBuilder pendingSimulatedText;
+    private final boolean[] oldSimulated = new boolean[KEYS];
+
+    /**
+     * Keyboard manager class.
+     * Instance the class.
+     */
+    public KeyboardManager(WindowInfo info){
+        this.windowInfo = info;
+        Arrays.fill(state, false);
+        Arrays.fill(oldState, false);
+
+        incomingText = new StringBuilder();
+        typedText = "";
+        incomingKeyEvents = new ArrayList<>();
+        keyEvents = Collections.emptyList();
+        keySimulation = new InputSimulation();
+        pendingSimulatedText = new StringBuilder();
+
+        // Freed with the window (Window.destroyWindow)
+        glfwSetCharCallback(info.getWindowId(), new GLFWCharCallback() {
+            @Override
+            public void invoke(long window, int codepoint) {
+                MainAccess.engine().runActivated(engine, () -> {
+                    if (!RealDevices.isIgnored())
+                        incomingText.appendCodePoint(codepoint);
+                });
+            }
+        });
+
+        glfwSetKeyCallback(info.getWindowId(), new GLFWKeyCallback() {
+            @Override
+            public void invoke(long window, int key, int scancode, int action, int mods) {
+                if (action == GLFW_RELEASE || key == GLFW_KEY_UNKNOWN)
+                    return;
+                MainAccess.engine().runActivated(engine, () -> {
+                    if (!RealDevices.isIgnored())
+                        // The text that came before it in this tick: the editors put them back in order
+                        incomingKeyEvents.add(new KeyEvent(key, scancode, mods, action == GLFW_REPEAT,
+                                letterOf(key, scancode, mods), incomingText.length()));
+                });
+            }
+        });
+    }
+
+    // The letter of a key in the layout of the system, asked only when a shortcut can read it (KeyEvent.NeedsLetter)
+    private static char letterOf(int key, int scancode, int mods) {
+        return KeyEvent.NeedsLetter(mods) ? KeyEvent.LetterOf(glfwGetKeyName(key, scancode)) : 0;
+    }
+
+    public boolean getKeyState(int keyID){
+        if (hidden())
+            return false;
+
+        return getRawKeyState(keyID);
+    }
+
+    // Text typed during this tick, empty if none : the way to read text (text fields, terminal)
+    public String getTypedText() {
+        return hidden() ? "" : typedText;
+    }
+
+    // Keys pressed or repeated during this tick, in order: for text editing (cursor, deletions, shortcuts)
+    public List<KeyEvent> getKeyEvents() {
+        return hidden() ? Collections.emptyList() : keyEvents;
+    }
+
+    // ---- Focus: the owner of the keyboard (the console, a text field) reads it, the game sees nothing ----
+
+    // Set by IInputManager when its focus is held
+    private boolean captured;
+    // Engine actions are read while the keyboard is captured (IInputManager)
+    private boolean rawRead;
+    // The focus changed during this tick: what was typed or pressed in it is for nobody (until the next updateInputs)
+    private boolean edgesDropped;
+
+    void setCaptured(boolean captured) { this.captured = captured; }
+
+    void dropEdges() {
+        edgesDropped = true;
+        typedText = "";
+        keyEvents = Collections.emptyList();
+    }
+
+    public boolean isCaptured() { return captured; }
+
+    void setRawRead(boolean rawRead) { this.rawRead = rawRead; }
+
+    private boolean hidden() { return captured && !rawRead; }
+
+    // What the game would see without capture: for the owner of the capture only
+    public boolean getRawKeyState(int keyID) {
+        if(keyID >= BEGIN_KEYS && keyID < KEYS) return state[keyID];
+        return false;
+    }
+
+    public String getRawTypedText() { return typedText; }
+
+    public List<KeyEvent> getRawKeyEvents() { return keyEvents; }
+
+    // Press a key (GLFW_KEY_...) during a number of ticks (or Simulation.UNTIL_RELEASE) from the next tick
+    public void simulateKey(int keyId, int ticks) {
+        CheckKey(keyId);
+        keySimulation.press(keyId, ticks);
+    }
+
+    public void simulateKeyRelease(int keyId) {
+        CheckKey(keyId);
+        keySimulation.release(keyId);
+    }
+
+    /** Releases every simulated key from the next tick, and drops the simulated text not seen yet. */
+    public void simulateReleaseAll() {
+        keySimulation.releaseAll();
+        pendingSimulatedText.setLength(0);
+    }
+
+    // Text seen by getTypedText() at the next tick
+    public void simulateText(String text) {
+        pendingSimulatedText.append(text);
+    }
+
+    static void CheckKey(int keyId) {
+        if (keyId < BEGIN_KEYS || keyId >= KEYS)
+            throw new IllegalArgumentException("Key must be between " + BEGIN_KEYS + " and " + (KEYS - 1));
+    }
+
+    /**
+     * The label of a key (GLFW_KEY_..., a physical position) in the layout of the system, in upper case: "Z" for
+     * GLFW_KEY_W on an AZERTY keyboard. A key the layout does not name, and the keypad, have a fixed English name
+     * ("Escape", "Left Shift", "Keypad 1"). For help texts and the binding screens; the actions read positions.
+     */
+    public String keyLabel(int key) {
+        CheckKey(key);
+        if (!KeyNames.IsKeypad(key)) {
+            String name = glfwGetKeyName(key, 0);
+            if (name != null && !name.isEmpty())
+                return name.toUpperCase(Locale.ROOT);
+        }
+        return KeyNames.Of(key);
+    }
+
+    // The real key now (GLFW); never pressed when the real devices are ignored
+    private boolean testState(int keyID){
+        if (RealDevices.isIgnored())
+            return false;
+        return glfwGetKey(windowInfo.getWindowId(), keyID) == 1;
+    }
+
+    /**
+     * Test if the key has just been pressed.
+     *
+     * @param keyID Key's ID.
+     * @return boolean
+     */
+    public boolean keyPressed(int keyID){
+        if (hidden() || edgesDropped)
+            return false;
+
+        return (state[keyID] && !oldState[keyID]);
+    }
+
+    /**
+     * Test if the key has just been released.
+     *
+     * @param keyID Key's ID.
+     * @return boolean
+     */
+    public boolean keyReleased(int keyID){
+        if (hidden() || edgesDropped)
+            return false;
+
+        return (!state[keyID] && oldState[keyID]);
+    }
+
+    // A blocked keyboard (the window waits for a modal window) sees no key and no text
+    private boolean blocked;
+
+    public void setBlocked(boolean blocked) { this.blocked = blocked; }
+
+    public boolean isBlocked() { return blocked; }
+
+    // The keys of the tick that starts (InputManager.updateInputs)
+    public void updateInputs(){
+        edgesDropped = false;
+
+        // Text typed since the last updateInputs, then the simulated one
+        incomingText.append(pendingSimulatedText);
+        pendingSimulatedText.setLength(0);
+        typedText = blocked ? "" : incomingText.toString();
+        incomingText.setLength(0);
+
+        keySimulation.update();
+        ArrayList<KeyEvent> events = new ArrayList<>(incomingKeyEvents);
+        incomingKeyEvents.clear();
+        for(int key = BEGIN_KEYS; key < state.length; ++key){
+            oldState[key] = state[key];
+            boolean simulated = keySimulation.getState(key);
+            state[key] = !blocked && (testState(key) || simulated);
+
+            // A simulated key is typed like a real one
+            if (simulated && !oldSimulated[key]) {
+                int mods = simulatedMods();
+                events.add(new KeyEvent(key, 0, mods, false, letterOf(key, 0, mods)));
+            }
+            oldSimulated[key] = simulated;
+        }
+
+        keyEvents = blocked ? Collections.emptyList() : Collections.unmodifiableList(events);
+    }
+
+    // Modifiers of a simulated key: the simulated or real modifier keys held
+    private int simulatedMods() {
+        int mods = 0;
+        if (keySimulation.getState(GLFW_KEY_LEFT_CONTROL) || keySimulation.getState(GLFW_KEY_RIGHT_CONTROL)
+                || testState(GLFW_KEY_LEFT_CONTROL) || testState(GLFW_KEY_RIGHT_CONTROL))
+            mods |= GLFW_MOD_CONTROL;
+        if (keySimulation.getState(GLFW_KEY_LEFT_SHIFT) || keySimulation.getState(GLFW_KEY_RIGHT_SHIFT)
+                || testState(GLFW_KEY_LEFT_SHIFT) || testState(GLFW_KEY_RIGHT_SHIFT))
+            mods |= GLFW_MOD_SHIFT;
+        return mods;
+    }
+}

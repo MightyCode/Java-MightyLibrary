@@ -1,0 +1,15 @@
+{
+ "textures": {
+  "units": {
+   "emblem": {
+    "file": "emblem.png",
+    "qualityType": "pixelart"
+   },
+   "emblemHD": {
+    "file": "emblemHD.png",
+    "qualityType": "pixelart",
+    "pixelsPerUnit": 32
+   }
+  }
+ }
+}

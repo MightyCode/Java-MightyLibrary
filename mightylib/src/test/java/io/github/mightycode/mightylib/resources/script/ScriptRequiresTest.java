@@ -1,0 +1,175 @@
+package io.github.mightycode.mightylib.resources.script;
+
+import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+// The require of a script file found without running it, and the names refused
+class ScriptRequiresTest {
+    private static List<String> names(String source) {
+        return ScriptRequires.Parse(source.getBytes(StandardCharsets.UTF_8)).stream().map(require -> require.name)
+                .collect(Collectors.toList());
+    }
+
+    private static List<String> found(String source) {
+        return ScriptRequires.Parse(source.getBytes(StandardCharsets.UTF_8)).stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void everyWayToWriteAPlainName() {
+        assertEquals(List.of("a", "b/c", "d", "e", "f", "g"), names("local a = require(\"a\")\n"
+                + "local b = require('b/c')\n"
+                + "local d = require \"d\"\n"
+                + "local e = require'e'\n"
+                + "local f = require [[f]]\n"
+                + "local g = require( \n \"g\" \n )\n"));
+    }
+
+    @Test
+    void theLineOfEachRequire() {
+        assertEquals(List.of("a:1", "b:4", "a:6"), found("local a = require(\"a\")\n"
+                + "--[[ a comment\n"
+                + "on two lines ]]\n"
+                + "local b = require(\"b\")\n"
+                + "local text = [[\nlong]] local again = require(\"a\")\n"));
+    }
+
+    @Test
+    void commentsAndStringsAreSkipped() {
+        assertEquals(List.of("kept", "last"), names("-- require(\"short\")\n"
+                + "--[[ require(\"long\") ]]\n"
+                + "--[==[ require(\"level\") ]] still inside ]==]\n"
+                + "local a = \"require('double')\"\n"
+                + "local b = 'require(\"single\")'\n"
+                + "local c = [[ require(\"bracket\") ]]\n"
+                + "local d = [=[ ]] require(\"levelled\") ]=]\n"
+                + "local e = \"an escaped \\\" quote require('escaped')\"\n"
+                + "local kept = require(\"kept\") -- require(\"after\")\n"
+                + "local last = require(\"last\")"));
+    }
+
+    @Test
+    void aComputedNameIsIgnored() {
+        assertEquals(List.of("plain"), names("local folder = \"common/\"\n"
+                + "local a = require(folder .. \"effect\")\n"
+                + "local b = require(\"common/\" .. name)\n"
+                + "local c = require(name)\n"
+                + "local d = require(\"plain\")\n"
+                + "local e = require\n"
+                + "local f = require(\"with\\\\escape\")\n"));
+    }
+
+    @Test
+    void onlyTheGlobalRequire() {
+        assertEquals(List.of("global", "joined"), names("local a = loader.require(\"field\")\n"
+                + "local b = loader:require(\"method\")\n"
+                + "local c = required(\"longer\")\n"
+                + "local d = my_require(\"prefixed\")\n"
+                + "local e = require(\"global\")\n"
+                + "local f = \"text\" .. require(\"joined\")\n"));
+    }
+
+    @Test
+    void anUnfinishedTextEndsTheReading() {
+        assertEquals(List.of("a"), names("local a = require(\"a\")\nlocal b = [[ never closed require(\"b\")"));
+        assertEquals(List.of(), names("--[[ never closed require(\"b\")"));
+        assertEquals(List.of(), names("require(\"unfinished"));
+        assertEquals(List.of(), names(""));
+    }
+
+    @Test
+    void aNameThatNamesAScript() {
+        assertNull(ScriptRequires.Refusal("lever"));
+        assertNull(ScriptRequires.Refusal("mechanisms/lever"));
+        assertNull(ScriptRequires.Refusal("a/b/c_d-2"));
+    }
+
+    @Test
+    void aRefusedNameSaysHowToWriteIt() {
+        assertTrue(ScriptRequires.Refusal("common.effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common/effect.lua").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("/common/effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("scripts/common/effect.lua").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common\\effect").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("common//effect/").endsWith("write require(\"common/effect\")"));
+        assertTrue(ScriptRequires.Refusal("../secret").endsWith("'..' is refused"));
+        assertTrue(ScriptRequires.Refusal("a/../b").endsWith("'..' is refused"));
+        assertNotNull(ScriptRequires.Refusal(""));
+        assertNotNull(ScriptRequires.Refusal("."));
+    }
+
+    private static int componentsLine(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).componentsLine;
+    }
+
+    @Test
+    void theLineOfTheComponents() {
+        assertEquals(3, componentsLine("local T = {}\n-- T.components = {}\nT.components = {\n body = {} }\n"));
+        assertEquals(2, componentsLine("return {\n  components = function(props) end,\n}"));
+        assertEquals(0, componentsLine("if t.components == nil then end\nlocal s = 'components = 1'"), "neither "
+                + "compared nor in a string");
+        assertEquals(1, componentsLine("T.components\t= {} T.components = {}"), "the first one");
+        assertEquals(0, componentsLine("local x = 1"));
+    }
+
+    private static List<String> spawns(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).spawns.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    private static List<String> sets(String source) {
+        return ScriptRequires.Read(source.getBytes(StandardCharsets.UTF_8)).sets.stream().map(Object::toString)
+                .collect(Collectors.toList());
+    }
+
+    @Test
+    void theScriptsNamedBySpawn() {
+        String source = "local shot = self:spawn(\"weapons/shot\", 4, 2, { speed = 3 })\n"
+                + "entities.spawn('mobs/bat', x, y)\n"
+                + "spawn( [[plain]] )\n"
+                + "-- self:spawn(\"in/comment\", 0, 0)\n"
+                + "local text = \"self:spawn('in/text', 0, 0)\"\n"
+                + "self:spawn(name, 0, 0)\n"
+                + "self:spawn(\"computed/\" .. kind, 0, 0)\n"
+                + "function Gun:spawn(script, x, y) end\n"
+                + "self:spawn \"no/parenthesis\"\n"
+                + "respawn(\"other/function\", 0, 0)\n";
+        assertEquals(List.of("weapons/shot:1", "mobs/bat:2", "plain:3"), spawns(source));
+        assertEquals(List.of(), sets(source));
+        assertEquals(List.of(), names(source), "no require");
+    }
+
+    @Test
+    void theSetsNamedByEffectAndByTheComponents() {
+        assertEquals(List.of("lever:3", "sparks:8", "smoke:9"), sets("local Lever = {}\n"
+                + "Lever.components = {\n"
+                + "    animation = { set = \"lever\", clip = \"off\" },\n"
+                + "    body = { role = \"kinematic\" },\n"
+                + "}\n"
+                + "local other = { set = \"outside/components\" }\n"
+                + "function Lever:onAnimationEvent(name)\n"
+                + "    self:effect(\"sparks\", \"burst\", 0, 0)\n"
+                + "    entities.effect('smoke', 'puff', self:x(), self:y())\n"
+                + "    self:effect(set, \"burst\", 0, 0)\n"
+                + "end\n"));
+        // Components made by a function, a computed set
+        assertEquals(List.of("door:2"), sets("Door.components = function(props)\n"
+                + "    return { animation = { set = \"door\" } }\n"
+                + "end\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+        assertEquals(List.of(), sets("Door.components = { animation = { set = \"door_\" .. kind } }\n"));
+        // Components taken from another table: the next table is not the declaration
+        assertEquals(List.of(), sets("Door.components = Base.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+        assertEquals(List.of(), sets("Door.components = functionsOfDoors.components\n"
+                + "local later = { set = \"after/the/components\" }\n"));
+    }
+}

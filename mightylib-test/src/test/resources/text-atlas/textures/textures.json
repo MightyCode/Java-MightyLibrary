@@ -1,0 +1,10 @@
+{
+	"textures" : {
+		"fonts" : {
+			"coloredAtlas" : {
+				"file" : "coloredAtlas_0.png",
+				"qualityType" : "linear"
+			}
+		}
+	}
+}

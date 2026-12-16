@@ -1,0 +1,344 @@
+{
+ "automappingRulesFile": "",
+ "commands": [],
+ "compatibilityVersion": 1100,
+ "extensionsPath": "extensions",
+ "folders": [
+  "."
+ ],
+ "properties": [],
+ "propertyTypes": [
+  {
+   "id": 1,
+   "name": "Block",
+   "type": "class",
+   "useAs": [
+    "tile"
+   ],
+   "members": [
+    {
+     "name": "Solid",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Platform",
+   "type": "class",
+   "useAs": [
+    "tile"
+   ],
+   "members": [
+    {
+     "name": "OneWay",
+     "type": "bool",
+     "value": true
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Room",
+   "type": "class",
+   "useAs": [
+    "map"
+   ],
+   "members": [
+    {
+     "name": "Title",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Spawn",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 6,
+   "name": "Box",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 7,
+   "name": "Lever",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "target",
+     "type": "object",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Door",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Plate",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Enemy",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "speed",
+     "type": "float",
+     "value": 2
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "name": "Gem",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": []
+  },
+  {
+   "id": 12,
+   "name": "Exit",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "room",
+     "type": "string",
+     "value": ""
+    },
+    {
+     "name": "spawn",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "name": "LuaPlayer",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/player"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "name": "LuaLever",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/lever"
+    },
+    {
+     "name": "Kind",
+     "type": "string",
+     "value": "toggle"
+    },
+    {
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "Door",
+     "type": "object",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "name": "LuaDoor",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/door"
+    },
+    {
+     "name": "Saved",
+     "type": "bool",
+     "value": false
+    },
+    {
+     "name": "CloseAfter",
+     "type": "float",
+     "value": 0
+    },
+    {
+     "name": "Topic",
+     "type": "string",
+     "value": ""
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "name": "LuaEnemy",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/enemy"
+    },
+    {
+     "name": "Door",
+     "type": "object",
+     "value": 0
+    },
+    {
+     "name": "Left",
+     "type": "float",
+     "value": 0
+    },
+    {
+     "name": "Right",
+     "type": "float",
+     "value": 0
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "name": "LuaExit",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/exit"
+    }
+   ]
+  },
+  {
+   "id": 18,
+   "name": "LuaTurret",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/turret"
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "name": "LuaCrate",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/crate"
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "name": "LuaZone",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/zone"
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "name": "LuaDummy",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/dummy"
+    }
+   ]
+  }
+ ]
+}

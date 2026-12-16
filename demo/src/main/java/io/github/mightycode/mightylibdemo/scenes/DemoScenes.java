@@ -1,0 +1,360 @@
+package io.github.mightycode.mightylibdemo.scenes;
+
+import io.github.mightycode.mightylib.registry.EngineRegistry;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.SceneArguments;
+import io.github.mightycode.mightylib.scenes.SceneManagerInterface;
+import io.github.mightycode.mightylibdemo.main.DemoPlugin;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+
+/**
+ * The scenes of the demo, registered by DemoPlugin like the scenes of a real game: what the command scene and the
+ * menu offer. A new scene of the demo is added here (a test checks that none is missing).
+ * Identifier: the class name relative to this package, in lower case (demo:sprites2d, demo:sub.myscene for a scene
+ * sub.MyScene of a sub-package), so "scene Sprites2D" and "scene sub.MyScene" work.
+ */
+public final class DemoScenes {
+    // The longest description of a scene: what it shows, in two sentences at most; its keys and its commands are
+    // in its help
+    public static final int MAX_DESCRIPTION = 250;
+    // The longest line of a zone
+    public static final int MAX_ZONE_LINE = 100;
+
+    /**
+     * A zone of a scene made of several: its name (the word of the command zone) and its line in the summary of
+     * the scene, also the title of the zone in the world.
+     */
+    public static final class Zone {
+        private final String name;
+        private final String line;
+
+        private Zone(String name, String line) {
+            this.name = name;
+            this.line = line;
+        }
+
+        public String name() { return name; }
+
+        public String line() { return line; }
+    }
+
+    static final class Entry<T extends Scene> {
+        private final Class<T> type;
+        private final Supplier<T> factory;
+        private final EDemoGroup group;
+        private final EDemoKind kind;
+        private final String description;
+        // Null: any words
+        private final SceneArguments arguments;
+        private final List<Zone> zones = new ArrayList<>();
+
+        private Entry(Class<T> type, Supplier<T> factory, EDemoGroup group, EDemoKind kind, String description,
+                      SceneArguments arguments) {
+            this.type = type;
+            this.factory = factory;
+            this.group = group;
+            this.kind = kind;
+            this.description = description;
+            this.arguments = arguments;
+        }
+
+        Class<T> type() { return type; }
+
+        EDemoGroup group() { return group; }
+
+        EDemoKind kind() { return kind; }
+
+        String description() { return description; }
+
+        // One more zone of the scene, in the order of the world (the order of the keys next and previous zone)
+        Entry<T> zone(String name, String line) {
+            zones.add(new Zone(name, line));
+            return this;
+        }
+
+        // Empty for a scene without zones
+        List<Zone> zones() { return Collections.unmodifiableList(zones); }
+
+        private void register(EngineRegistry registry) {
+            registry.scenes().register(IdOf(type), type, factory, description, arguments);
+        }
+    }
+
+    private static <T extends Scene> Entry<T> scene(Class<T> type, Supplier<T> factory, EDemoGroup group,
+                                                    EDemoKind kind, String description) {
+        return new Entry<>(type, factory, group, kind, description, null);
+    }
+
+    // A scene whose arguments the command scene checks and completes
+    private static <T extends Scene> Entry<T> scene(Class<T> type, Supplier<T> factory, EDemoGroup group,
+                                                    EDemoKind kind, String description, SceneArguments arguments) {
+        return new Entry<>(type, factory, group, kind, description, arguments);
+    }
+
+    static final List<Entry<?>> ALL = List.of(
+            scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
+                    "The menu of the demo: the registered scenes, filtered, sorted and described."),
+            scene(JavaPlatformer2D.class, JavaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
+                            + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
+                            + "the grass. What each room remembers is written in the data of the player."),
+            scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
+                    "The sample game of the entities in Lua: a room of Tiled whose objects, the player included, "
+                            + "are scripts, a sword striking in four directions, a dummy, a script read again while "
+                            + "it runs. The time of the game paused, stopped at a hit and slowed down."),
+            scene(LuaScripts2D.class, LuaScripts2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+                    "Scripts in Lua 5.4: squares placed at each tick by a script that requires another one and "
+                            + "calls a function of Java. A script that fails and one that never ends are stopped, "
+                            + "shown and logged; the calls, the time and the memory of the state are shown."),
+            scene(PhysicsCrates2D.class, PhysicsCrates2D::new, EDemoGroup.GAMES, EDemoKind.TESTBED,
+                    "The arcade 2D physics, the display at the pixel and the follow camera in a window of 480 x 270 "
+                            + "pixels, its scale, rounding and borders switched. The scenario of the acceptance test "
+                            + "replays, then the scene is a sandbox of edited tiles."),
+            scene(Stress2D.class, Stress2D::new, EDemoGroup.STRESS, EDemoKind.STRESS,
+                    "Measure of the 2D drawing, one load at a time: thousands of turning rectangles, vector shapes, "
+                            + "a mix like in a game, SVG files, or a world of every renderer for the view culling. "
+                            + "The render time, the draw calls and the draws culled are shown."),
+            scene(DevTools2D.class, DevTools2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
+                    "The development tools in one world: a command of the scene, a feed of the console, the "
+                            + "arguments a scene declares, the debug drawings of a view and the screenshots. Each "
+                            + "tool is a zone, with what it writes in it.", DevTools2D.ARGUMENTS)
+                    .zone("commands", "Scene command: spawn creates shapes in the zone, at a place of the world or "
+                            + "at random")
+                    .zone("console", "Console feed: lines of every type written in the console at a regular pace")
+                    .zone("arguments", "Scene arguments: the words a scene declares, completed and checked by the "
+                            + "command scene")
+                    .zone("debugdraw", "Debug drawings: each lifetime of a drawing, in the world and on the screen")
+                    .zone("screenshot", "Screenshots: the whole window, or the region under a frame of the world at "
+                            + "half its size"),
+            scene(Tweaks2D.class, Tweaks2D::new, EDemoGroup.DEV_TOOLS, EDemoKind.TESTBED,
+                    "Tweakable values in game: a square whose values are global tweaks written to data/tweaks.txt, "
+                            + "and bouncing squares with their groups of values, monitors and buttons. The inspector "
+                            + "window of the tweaks shows them all.")
+                    .zone("values", "Values: a square whose speed, size, color, motion and label are tweaks, saved "
+                            + "for the next start")
+                    .zone("inspector", "Inspector: settings on several levels, squares with values, monitors and "
+                            + "buttons"),
+            scene(CollisionGrid2D.class, CollisionGrid2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+                    "Collision2DGrid: obstacles sorted into the cells of a grid, only the ones near the rectangle "
+                            + "that follows the mouse are tested. Grey: ignored, blue: tested, red: colliding."),
+            scene(Materials2D.class, Materials2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+                    "What is under the renderers: materials and meshes shared by several renderers, the blend "
+                            + "modes, custom renderers on a custom shader and the defines of the shaders. The "
+                            + "counters show what the sharing saves.")
+                    .zone("grid", "Shared material: a grid of sprites on one material, its texture and blend "
+                            + "mode changed once")
+                    .zone("colors", "Renderer values: rectangles on one material, each with its own color")
+                    .zone("mesh", "Shared mesh: two renderers draw the same vertices")
+                    .zone("blend", "Blend modes: the five modes over the same background")
+                    .zone("custom", "Custom renderers: stars of a custom shader, with or without the depth test")
+                    .zone("defines", "Shader defines: a define of an entry of shaders.json, a global define for "
+                            + "every shader"),
+            scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
+                    "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
+            scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+                    "What SDL gives of each gamepad: model, capabilities, the buttons held by their label, rumble "
+                            + "presets that combine, the sensors, the light, the touchpad. Up to four players "
+                            + "move their square with the sticks, on a fixed interface.")
+                    .zone("pads", "Gamepads: model, capabilities, buttons held by their label, rumble, sensors")
+                    .zone("sensors", "Sensors: a crosshair moved by the gyroscope, the fingers of the touchpad")
+                    .zone("players", "Players: one square per player, moved by the sticks, bigger with the right "
+                            + "trigger"),
+            scene(GUIWidgets2D.class, GUIWidgets2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "The widgets of the GUI on a fixed interface: a selector, sliders, a square that goes back and "
+                            + "forth and shakes. A text field shows how it takes the focus of the window from "
+                            + "the scene.")
+                    .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
+                            + "a moving square")
+                    .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
+                            + "focus back"),
+            scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
+                    "The inputs of the game as a scene sees them: each action tick by tick, each axis, the keys "
+                            + "held with their label in the layout of the system and the text typed. Real keys, "
+                            + "gamepads and simulated inputs all show on this fixed interface.")
+                    .zone("actions", "Actions: each action tick by tick, held, presses and releases with their "
+                            + "tick, value, simulated")
+                    .zone("axes", "Axes: the value of each axis, from the keys, the sticks or the simulated inputs")
+                    .zone("keyboard", "Keyboard: the keys held, their position and their label in the layout of "
+                            + "the system, the text typed"),
+            scene(Network2D.class, Network2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+                    "A TCP server and its client in the same game, on localhost and a free port: each side sends a "
+                            + "message, and the log shows what the other one received."),
+            scene(Pathfinding2D.class, Pathfinding2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+                    "The graphs of a grid of walls painted with the mouse: the shortest path between two cells, and "
+                            + "the graph reduced to its intersections.")
+                    .zone("paths", "Shortest path: Dijkstra or A* between a start and an end, around the walls")
+                    .zone("reduced", "Reduced graph: the intersections of the corridors and the links between them"),
+            scene(Reference3D.class, Reference3D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "lit cubes, a Phong material and a texture, still."),
+            scene(ReferenceColorSpace2D.class, ReferenceColorSpace2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "the same picture in linear (left) and gamma (right), a ramp of greys, alpha "
+                            + "blends, a filtered texture and a text, still."),
+            scene(ReferencePaths2D.class, ReferencePaths2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "vector paths with holes, both fill rules, edges that cross, curves, thick strokes "
+                            + "with each join and cap, dashes with an offset, still."),
+            scene(ReferenceSVG2D.class, ReferenceSVG2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "the SVG files of the demo drawn as vectors, at several sizes, tinted, faded, "
+                            + "turned, mirrored, stretched, with a dashed outline, still."),
+            scene(ReferenceShapesText2D.class, ReferenceShapesText2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "texts of the fonts of the engine, the seven vector shapes, strokes, joins, caps "
+                            + "and points, still."),
+            scene(ReferenceSprites2D.class, ReferenceSprites2D::new, EDemoGroup.REFERENCES, EDemoKind.REFERENCE,
+                    "Reference scene of the image tests, do not change it without generating its references again: "
+                            + "textures, animations on a fixed frame and a tile map, still."),
+            scene(Resources2D.class, Resources2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
+                    "The resources and their loading in one world: the sources a file is served from, a picture "
+                            + "read from several files, the fallbacks of resources that can't be used. Big textures "
+                            + "load while the scene runs, and the next scene is preloaded.")
+                    .zone("sources", "Sources: a texture of the game replaced by the demo, one only in the demo, the "
+                            + "sources of files")
+                    .zone("layers", "Layered picture: a character made of stacked layers, each read from its own file")
+                    .zone("fallbacks", "Fallbacks: unknown or broken texture, shader, animation, font and sound, "
+                            + "created on demand")
+                    .zone("loading", "Loading in game: six big generated textures sent to the GPU by strips while a "
+                            + "square keeps turning")
+                    .zone("preload", "Preload: the batches of the next scene loaded in advance, its loading screen "
+                            + "then short"),
+            scene(RopeSimulation2D.class, RopeSimulation2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
+                    "A rope simulation driven by the mouse."),
+            scene(Sprites2D.class, Sprites2D::new, EDemoGroup.RENDERING_2D, EDemoKind.TESTBED,
+                    "The first things a 2D game draws, all through the 2D batch: a tile map and a texture atlas, "
+                            + "animated sprites and an export of Aseprite, texts and the debug renderers. A camera "
+                            + "moves freely over them.")
+                    .zone("tiles", "Tiles: a tile map with animated tiles and a texture atlas packed at the init")
+                    .zone("animations", "Animations: slimes of one animation set, scaled, flipped and turned")
+                    .zone("aseprite", "Aseprite: a knight on its round, its state machine, events, points and boxes")
+                    .zone("texts", "Texts: the padding around a text, a paragraph wrapped at a width, sizes")
+                    .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
+            scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
+                    "The 3D scene: cubes, crates and models lit by directional, point and spot lights, and a "
+                            + "heightmap. Linear and gamma lighting compare side by side.")
+                    .zone("cubes", "One light: cubes of a color, a material, a texture, crates with a moving "
+                            + "displacement, a sphere")
+                    .zone("lights", "Lights: crates lit by a directional light, a point light, then several at once")
+                    .zone("models", "Models: stall.obj and the backpack loaded by Assimp, lit by colored lights")
+                    .zone("terrain", "Terrain: a heightmap colored by its height"),
+            scene(Services2D.class, Services2D::new, EDemoGroup.ENGINE, EDemoKind.TESTBED,
+                    "The services of the engine in one world: each service and its plugin, the sound in use, a "
+                            + "service of the demo, then the presence of the player on Discord.")
+                    .zone("services", "Services: the services in their order of creation, their plugins, the sound "
+                            + "and the ticks counted")
+                    .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
+                            + "a small image"),
+            scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
+                    "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
+                            + "positional chime that follows a moving square. Use headphones to hear it go from "
+                            + "one side to the other.")
+                    .zone("formats", "Formats: the same sound in ogg, wav, mp3 and flac, played when the mouse "
+                            + "enters its line")
+                    .zone("positional", "Positional sound: a looping chime follows a square, the listener in the "
+                            + "middle, its volume"),
+            scene(TerrainGeneration3D.class, TerrainGeneration3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
+                    "A generated terrain seen with a free camera."),
+            scene(SaveSlots2D.class, SaveSlots2D::new, EDemoGroup.RESOURCES, EDemoKind.TESTBED,
+                    "The data of the player: three save slots in saves/ of its folder, written on a worker "
+                            + "atomically, read again, deleted."),
+            scene(Vector2D.class, Vector2D::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
+                    "The vector drawing of the engine in one world: shapes with smooth edges, strokes, points, "
+                            + "lines, filled paths, curves and dashes, then SVG files with their gradients and clips. "
+                            + "The mouse over a drawing names its renderer.")
+                    .zone("shapes", "Shapes: each shape filled with a stroke, stroke only and textured, over a grid")
+                    .zone("strokes", "Strokes: inside, centered or outside, corners, a turning shape, sharp edges")
+                    .zone("points", "Points: round and square ones, a wave moved at each frame")
+                    .zone("lines", "Lines: each join and cap, a closed star, a hairline, arrows, concave polygons")
+                    .zone("paths", "Paths: letters with holes, a ring, both fill rules, overlapping circles, crossed "
+                            + "edges")
+                    .zone("curves", "Curves: a spiral of cubic curves, flattened finer at each zoom")
+                    .zone("dashes", "Dashes: moving along a circle, a polyline and a polygon, a dashed arrow")
+                    .zone("svg", "SVG files: a level of detail per size, a turn, mirrors, currentColor, opacity, "
+                            + "non-scaling strokes")
+                    .zone("gradients", "Gradients: linear and radial, spread methods, a focus, on a stroke, in a "
+                            + "faded group")
+                    .zone("clips", "Clip paths: turned, nested, evenodd, on strokes; strokes blended once"),
+            scene(WaveFunctionCollapse2D.class, WaveFunctionCollapse2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,
+                    "A map generated by the Wave Function Collapse algorithm from the rules of a tile set."),
+            scene(Windows2D.class, Windows2D::new, EDemoGroup.WINDOWS, EDemoKind.TESTBED,
+                    "The windows of one process in one world: the display modes of a window, a dialog, a tool "
+                            + "window and a second context, then a second engine on the same thread.")
+                    .zone("modes", "Display modes: windowed, exclusive fullscreen, borderless, border, resizing, a "
+                            + "second window")
+                    .zone("windows", "Windows: a modal dialog, a tool window drawing the same square, a second "
+                            + "context")
+                    .zone("engines", "Engines: a second engine of the demo in its own window, on the same thread"));
+
+    private DemoScenes() {}
+
+    // Called by DemoPlugin.register
+    public static void Register(EngineRegistry registry) {
+        for (Entry<?> entry : ALL)
+            entry.register(registry);
+    }
+
+    // Asks the scene manager for the menu of the demo, like setNewScene: the only place a scene names the menu
+    public static void OpenMenu(SceneManagerInterface sceneManager) {
+        sceneManager.setNewScene(new Menu2D(), new String[]{});
+    }
+
+    /**
+     * The class name relative to the package of the scenes (sub.MyScene), the full name for a class
+     * outside of it: the name shown by the menu and the key of the dates of SceneHistory.
+     */
+    public static String RelativeName(Class<?> type) {
+        String prefix = DemoScenes.class.getPackageName() + ".";
+        return type.getName().startsWith(prefix) ? type.getName().substring(prefix.length()) : type.getName();
+    }
+
+    // The paths of the scenes (sprites2d, sub.myscene), sorted: what the command scene accepts for them
+    static List<String> Names() {
+        List<String> names = new ArrayList<>();
+        for (Entry<?> entry : ALL)
+            names.add(IdOf(entry.type).path());
+        Collections.sort(names);
+        return names;
+    }
+
+    // The entry of a scene of the demo, null for another class (a scene of another plugin)
+    static Entry<?> Find(Class<?> type) {
+        for (Entry<?> entry : ALL) {
+            if (entry.type == type)
+                return entry;
+        }
+        return null;
+    }
+
+    /** The group a scene of the demo declares, null for another class. */
+    public static EDemoGroup GroupOf(Class<?> type) {
+        Entry<?> entry = Find(type);
+        return entry == null ? null : entry.group();
+    }
+
+    /** The zones a scene of the demo declares, in their order; empty for a scene without zones or another class. */
+    public static List<Zone> ZonesOf(Class<?> type) {
+        Entry<?> entry = Find(type);
+        return entry == null ? Collections.emptyList() : entry.zones();
+    }
+
+    // The description of the scene of this path (case ignored), null if none
+    static String Description(String path) {
+        for (Entry<?> entry : ALL) {
+            if (IdOf(entry.type).path().equalsIgnoreCase(path))
+                return entry.description;
+        }
+        return null;
+    }
+
+    // demo:<relative name in lower case>
+    static Identifier IdOf(Class<?> type) {
+        return Identifier.of(DemoPlugin.NAMESPACE, RelativeName(type).toLowerCase(Locale.ROOT));
+    }
+}

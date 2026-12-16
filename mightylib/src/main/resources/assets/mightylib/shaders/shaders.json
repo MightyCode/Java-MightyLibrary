@@ -1,0 +1,206 @@
+{
+	"shaders": {
+		"colorShape2D": {
+			"files": [
+				"2D/essential/colorShape2DV.glsl",
+				"2D/essential/colorShape2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "sprite2D",
+			"batchInstanced": "sprite2DInstanced"
+		},
+		"roundedRectangle2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/roundedRectangle2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"circle2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/circle2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"ellipse2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/ellipse2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"triangle2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/triangle2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"arc2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/arc2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"regularPolygon2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/regularPolygon2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"points2D": {
+			"files": [
+				"2D/shape/points2DV.glsl",
+				"2D/shape/points2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "points2DBatch"
+		},
+		"grid2D": {
+			"files": [
+				"2D/shape/shape2DV.glsl",
+				"2D/shape/grid2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "shape2DBatch"
+		},
+		"shape2DBatch": {
+			"files": [
+				"2D/shape/shape2DInstancedV.glsl",
+				"2D/shape/shape2DBatchF.glsl"
+			],
+			"tags" : ["2D", "batch2D"]
+		},
+		"points2DBatch": {
+			"files": [
+				"2D/shape/points2DInstancedV.glsl",
+				"2D/shape/points2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"]
+		},
+		"stroke2D": {
+			"files": [
+				"2D/shape/stroke2DV.glsl",
+				"2D/shape/stroke2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "stroke2DBatch"
+		},
+		"stroke2DBatch": {
+			"files": [
+				"2D/shape/stroke2DBatchV.glsl",
+				"2D/shape/stroke2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"]
+		},
+		"svg2D": {
+			"files": [
+				"2D/svg/svg2DV.glsl",
+				"2D/svg/svg2DF.glsl"
+			],
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
+			"tags" : ["2D"],
+			"batch": "svg2DBatch"
+		},
+		"svg2DBatch": {
+			"files": [
+				"2D/svg/svg2DV.glsl",
+				"2D/svg/svg2DF.glsl"
+			],
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
+			"tags" : ["2D", "batch2D"]
+		},
+		"texture2D": {
+			"files": [
+				"2D/essential/texture2DV.glsl",
+				"2D/essential/texture2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "sprite2D",
+			"batchInstanced": "sprite2DInstanced"
+		},
+		"sprite2D": {
+			"files": [
+				"2D/batch/sprite2DV.glsl",
+				"2D/batch/sprite2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"]
+		},
+		"sprite2DInstanced": {
+			"files": [
+				"2D/batch/sprite2DInstancedV.glsl",
+				"2D/batch/sprite2DF.glsl"
+			],
+			"tags" : ["2D", "batch2DInstanced"]
+		},
+		"multiColoredShape2D": {
+			"files": [
+				"2D/complex/multiColoredShape2DV.glsl",
+				"2D/complex/multiColoredShape2DF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "sprite2D",
+			"batchInstanced": "sprite2DInstanced"
+		},
+		"coloredText" : {
+			"files" : [
+				"font/coloredTextV.glsl",
+				"font/coloredTextF.glsl"
+			],
+			"tags" : ["2D"],
+			"batch": "sprite2D",
+			"batchInstanced": "sprite2DInstanced"
+		},
+		"postProcessing": {
+			"files": [
+				"framebuffers/postProcessingV.glsl",
+				"framebuffers/postProcessingF.glsl"
+			],
+			"tags" : ["2D"]
+		},
+		"colorShape3D": {
+			"files": [
+				"3D/essential/colorShape3DV.glsl",
+				"3D/essential/colorShape3DF.glsl"
+			],
+			"tags" : ["3D"]
+		},
+		"texture3D": {
+			"files": [
+				"3D/essential/texture3DV.glsl",
+				"3D/essential/texture3DF.glsl"
+			],
+			"tags" : ["3D"]
+		},
+		"skybox": {
+			"files": [
+				"3D/skybox/skyboxV.glsl",
+				"3D/skybox/skyboxF.glsl"
+			],
+			"tags" : ["3D"]
+		},
+		"multiColoredLighting3D": {
+			"files": [
+				"3D/complex/multiColoredLighting3DV.glsl",
+				"3D/complex/multiColoredLighting3DF.glsl"
+			],
+			"tags" : ["3D"]
+		},
+		"textureMultipleLights3D": {
+			"files": [
+				"3D/complex/textureMaterial3DV.glsl",
+				"3D/complex/textureMultipleLights3DF.glsl"
+			],
+			"tags" : ["3D"]
+		}
+	}
+}
