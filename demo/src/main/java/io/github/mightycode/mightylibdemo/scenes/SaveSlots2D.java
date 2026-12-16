@@ -94,8 +94,8 @@ public class SaveSlots2D extends Scene {
         demoHelp.keys("ESCAPE goes back to the menu",
                 demoHelp.key(GLFW_KEY_1) + " " + demoHelp.key(GLFW_KEY_2) + " " + demoHelp.key(GLFW_KEY_3)
                         + " (or the keypad) choose the slot and read it",
-                demoHelp.key(GLFW_KEY_EQUAL) + " and " + demoHelp.key(GLFW_KEY_MINUS)
-                        + " (or + and - of the keypad) change the counter",
+                "+ and - of the keypad (or " + demoHelp.key(GLFW_KEY_EQUAL) + " and "
+                        + demoHelp.key(GLFW_KEY_MINUS) + ") change the counter",
                 "Left click moves the square",
                 "F5 writes the slot, F9 reads it again, Delete deletes it");
 
