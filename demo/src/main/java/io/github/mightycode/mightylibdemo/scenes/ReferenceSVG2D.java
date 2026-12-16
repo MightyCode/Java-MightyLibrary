@@ -12,8 +12,9 @@ import java.util.List;
 
 /**
  * Reference scene of the image tests (ReferenceImagesGLTest): the SVG files of the demo drawn by SVGRenderer. The coin
- * at three sizes, hearts tinted by their currentColor, buttons faded, a turned gear, mirrored and stretched files, a
- * dashed outline whose cross keeps its width in pixels, a row of linear and radial gradients. Still: no help text, no
+ * at three sizes, hearts tinted by their currentColor, buttons faded, a turned gear, mirrored and stretched files (the
+ * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
+ * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves. Still: no help text, no
  * animation. Do not change it without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
@@ -34,7 +35,10 @@ public class ReferenceSVG2D extends Scene {
         file("coin", 136, 20).setSize(128, 128);
         file("gear", 340, 80).setSize(110, 110).setReferenceDirection(EDirection.None).setRotationZ(0.3f);
         file("coin", 470, 20).setSize(-80, 80);
-        file("heart", 500, 20).setSize(130, 60);
+        // Its stroke under the opacity of the renderer: blended once
+        file("heart", 500, 20).setSize(130, 60).setOpacity(0.5f);
+        // Clip paths and semi-transparent strokes crossing themselves
+        file("clips", 478, 88).setSize(156, 101);
 
         Color4f[] tints = {null, new Color4f(0.9f, 0.15f, 0.2f, 1f), new Color4f(0.2f, 0.5f, 1f, 1f)};
         for (int i = 0; i < tints.length; ++i)

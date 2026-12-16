@@ -265,9 +265,9 @@ public final class DemoScenes {
                     .zone("discord", "Discord: the state of the presence, a menu, a level with a party, a boss with "
                             + "a small image"),
             scene(SVGScene.class, SVGScene::new, EDemoGroup.VECTOR, EDemoKind.TESTBED,
-                    "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, a dashed "
-                            + "outline that keeps its width in pixels, gradients computed per pixel. The geometry "
-                            + "of a file is built at the level of detail of its size on screen."),
+                    "The SVG files of the demo drawn as vectors in the 2D batch: sizes, currentColor, gradients, "
+                            + "clip paths, semi-transparent strokes blended once. The geometry of a file is built at "
+                            + "the level of detail of its size on screen."),
             scene(Sound2D.class, Sound2D::new, EDemoGroup.GUI_SOUND, EDemoKind.TESTBED,
                     "Sounds to listen to on a fixed interface: the same sound in each supported format, and a "
                             + "positional chime that follows a moving square. Use headphones to hear it go from "
