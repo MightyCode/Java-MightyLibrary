@@ -268,11 +268,12 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         cameras.unregister(camera);
     }
 
+    /** The cameras registered in this scene, in their order of registration; read only. */
     public final List<Camera> getCameras() {
         return cameras.list();
     }
 
-    // Camera registered in this scene with this id or name, null if none
+    /** The camera registered in this scene with this id or name, {@code null} if none. */
     public final Camera findCamera(String idOrName) {
         return cameras.find(idOrName);
     }

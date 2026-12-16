@@ -201,11 +201,12 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
         cameras.unregister(camera);
     }
 
+    /** The cameras registered in this view, in their order of registration; read only. */
     public final List<Camera> getCameras() {
         return cameras.list();
     }
 
-    // Camera registered in this view with this id or name, null if none
+    /** The camera registered in this view with this id or name, {@code null} if none. */
     public final Camera findCamera(String idOrName) {
         return cameras.find(idOrName);
     }

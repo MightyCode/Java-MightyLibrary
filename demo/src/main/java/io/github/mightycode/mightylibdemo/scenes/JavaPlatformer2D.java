@@ -42,9 +42,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * gate through the bus of signals, a box is carried above the head (attached to the player), a walker is made again at
  * each entry, a gem taken is not made again, the exits lead to the next room and back; the room C is drawn by slices,
  * its crates (a Tiled template) on half tiles and quarters, the grass of its layer Front over them and the player.
- * What the rooms remember is
- * written in the data of the player (entities.json). The sample game in Java, next to LuaPlatformer2D in Lua. The
- * camera of that window is registered in its view as {@code follow}.
+ * What the rooms remember is written in the data of the player (entities.json). The sample game in Java, next to
+ * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}.
  */
 public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
