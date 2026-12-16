@@ -84,3 +84,16 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/demo-vector`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+- **Fait** : étapes 2 à 5, un commit chacune. `Vector2D` (groupe `VECTOR`, sorte `TESTBED`) remplace `VectorShapes2D`, `VectorPaths2D` et `SVGScene` ; dix zones dans `scenes/vector/` (`shapes`, `strokes`, `points`, `lines` à gauche, `paths`, `curves`, `dashes` au milieu, `svg`, `gradients`, `clips` à droite) ; `VectorHover` (info-bulle) et `VectorStyle` (X, W, ligne d'état) communs ; caméra libre de la démo, caméra maison supprimée ; objectif « Vecteurs » retiré de `PENDING` et de `current.md` ; docs prévues mises à jour.
+- **Écarts au plan, et raison** :
+  - Une aide de plus, `VectorCells` (package-private) : les cases de 150 × 110 et la taille par sorte de forme de l'ancienne `add(forme, colonne, rangée)`, partagées par `shapes`, `strokes` et `lines`.
+  - W rend à une forme son propre anticrénelage au lieu de l'imposer : l'hexagone « sharp edges » le perdait après deux appuis dans `VectorShapes2D`.
+  - Ligne d'état « Strokes: world units, anti-aliasing: on » (virgule au lieu de « · », absent des textes de la démo) sur un fond sombre : lisible sur le monde clair comme sur les zones sombres.
+  - Le polygone aux arêtes croisées va dans `paths` (règle de remplissage) et non dans `dashes`.
+  - Chemins et polygones de `paths`, `curves`, `dashes` placés par leur coin haut gauche (`EDirection.LeftUp`) : `PathRenderer` et `PolygonRenderer` sont centrés par défaut.
+  - L'info-bulle d'un chemin donne sa règle de remplissage (« PathRenderer (EVEN_ODD) »).
+  - La description de la scène suit le plan, avec « smooth edges » sans « at every zoom » (plafond de 250 caractères).
+- **Vérifié** : `Vector2DTest` (info-bulle sur un cercle et sur la grille de `shapes`, sur la lettre O de `paths` et à côté, sur un bouton de `svg` ; W sur un `SVGRenderer` ; boîte d'un `Text` déplacé), `DemoScenesTest`, `DemoHelpTest`, `DemoZonesTest`, fumée ; suite complète `mvn -o -q test` verte ; `python tools/manual.py build` (la page des scènes nomme `Vector2D`, plus aucune ancienne scène) ; `scenario.py "scene Vector2D" wait-loaded "?zone" "zone svg" "input key X" "input key Z" "?stats" "screenshot --scale 0.5" "leakcheck Vector2D"` : dix zones, pas de fuite, aucune ERROR ni WARNING, capture de la zone `svg` conforme (ligne d'état, info-bulle).
+- **À vérifier à la main** (scène `Vector2D`) : Page Down sur les dix zones (rien ne déborde de sa zone, titres lisibles) ; X (épaisseur fixe à l'écran en zoomant) et W (bords crénelés, l'hexagone « sharp edges » reste crénelé quand W revient) ; info-bulle sur une forme, un chemin, un SVG, l'engrenage qui tourne ; bords lisses au zoom et après `camera main2D rotation 25` ; tirets et engrenage qui bougent, vague de points ; niveau de détail de la spirale et de la plus grande pièce qui change en zoomant.
