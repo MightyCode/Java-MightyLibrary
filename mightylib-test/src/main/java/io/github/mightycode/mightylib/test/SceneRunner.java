@@ -93,8 +93,9 @@ public final class SceneRunner {
             long end = System.nanoTime() + timeout.toNanos();
             do {
                 if (System.nanoTime() > end)
-                    throw new AssertionError("Scene " + describeScene() + " not loaded after " + timeout.toMillis()
-                            + " ms");
+                    throw engine.loadingTimeout("Scene " + describeScene() + " not loaded after "
+                            + timeout.toMillis() + " ms (change pending: " + manager().isSceneChangePending()
+                            + ", scene loading: " + manager().isCurrentSceneLoading() + ")");
                 engine.step();
             } while (manager().isSceneChangePending() || manager().isCurrentSceneLoading());
 

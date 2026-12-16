@@ -21,6 +21,7 @@ import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -33,12 +34,14 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -83,6 +86,8 @@ public final class TestEngine implements AutoCloseable {
     // Category of the messages of the kit in the Logger channel (lines "--Reference ..." read by tools/references.py):
     // INFO whatever the global threshold of the game, unless its configuration gives this category a threshold
     static final String LOG_CATEGORY = "test";
+    // The frames of each thread logged when a wait of the loading expires
+    private static final int STACK_FRAMES_LOGGED = 30;
 
     // The rule of the engines with windows: GLFW keeps the windows and their events on one thread
     static final String SCENE_RULE = "scene tests run in series on one thread: keep @MightySceneTest classes"
@@ -309,13 +314,47 @@ public final class TestEngine implements AutoCloseable {
             long end = System.nanoTime() + timeout.toNanos();
             while (!isLoadingDone()) {
                 if (System.nanoTime() > end)
-                    throw new AssertionError("Loading not done after " + timeout.toMillis() + " ms");
+                    throw loadingTimeout("Loading not done after " + timeout.toMillis() + " ms");
                 step();
             }
         } finally {
             exit();
         }
         return this;
+    }
+
+    // A wait that expired: what the loading still waits for in its message, the stacks of the threads in the log (a
+    // worker or the main thread blocked, seen on a machine where it can't be reproduced)
+    AssertionError loadingTimeout(String message) {
+        logThreadStacks();
+        return new AssertionError(message + ", waiting for " + describeLoading());
+    }
+
+    private String describeLoading() {
+        JSONObject state = new JSONObject();
+        state.put("resourcesFinished", engine.resources().finishedCurrentLoading());
+        state.put("pipeline", engine.resources().describe().optJSONObject("pipeline"));
+        state.put("mainThreadTasks", engine.mainThread().pendingTasks());
+        state.put("sceneLoading", KitEngineAccess.isAnySceneLoading(engine));
+        state.put("svgBuilds", KitEngineAccess.pendingSVGBuilds(engine));
+        if (!headless && engine.glResources().hasElementsToLoad())
+            state.put("glElements", engine.glResources().describeWaitingElements());
+        return state.toString();
+    }
+
+    private static void logThreadStacks() {
+        StringBuilder stacks = new StringBuilder("Stacks of the threads at the end of the wait:");
+        for (Map.Entry<Thread, StackTraceElement[]> thread : Thread.getAllStackTraces().entrySet()) {
+            StackTraceElement[] frames = thread.getValue();
+            // Without stack, or a thread of a pool waiting for a task
+            if (frames.length == 0 || Arrays.stream(frames).anyMatch(frame -> frame.getMethodName().equals("getTask")
+                    && frame.getClassName().equals(ThreadPoolExecutor.class.getName())))
+                continue;
+            stacks.append("\n\"").append(thread.getKey().getName()).append("\" ").append(thread.getKey().getState());
+            for (int i = 0; i < Math.min(frames.length, STACK_FRAMES_LOGGED); ++i)
+                stacks.append("\n    at ").append(frames[i]);
+        }
+        Logger.Info(LOG_CATEGORY, stacks.toString());
     }
 
     private boolean isLoadingDone() {
