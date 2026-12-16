@@ -1,14 +1,20 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.PathFlattener;
+import io.github.mightycode.mightylib.graphics.path.PathRegion;
 import io.github.mightycode.mightylib.graphics.path.PathTessellator;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
+import io.github.mightycode.mightylib.resources.svg.ESVGUnits;
+import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
@@ -19,8 +25,9 @@ import io.github.mightycode.mightylib.resources.svg.SVGStyle;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
+import java.util.List;
 
 /*
  * Builds the SVGGeometry of a document at a level of detail: each drawn shape (displayed, visible, with a fill or a
@@ -28,7 +35,10 @@ import java.util.Collections;
  * pixel on screen, even for a shape scaled up in the file), filled under its rule with the fringe of its fill, stroked
  * with its joins, caps, miter limit and dashes (in its user units), the same way as PathRenderer (PathStrokes): the
  * stroke turned into a fill with its own fringe (StrokeOutline, covered once where it overlaps itself), a
- * non-scaling stroke extruded by the shader (its width in pixels).
+ * non-scaling stroke extruded by the shader (its width in pixels). The clip paths of the shape and of its groups are
+ * intersected with its fills and strokes (PathTessellator.fillClipped): one region per clipped node, built in the user
+ * units of the root and moved into the space of the shape; a clipped non-scaling stroke is turned into a fill at its
+ * width in pixels of the level.
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -75,6 +85,24 @@ public final class SVGGeometryBuilder {
     // Scales of the transformation of the shape being built: largest and smallest singular values
     private float largestScale, smallestScale;
 
+    // The clip regions of the nodes on the path from the root to the node visited, in the user units of the root: one
+    // per clipped node (its polylines from the pool of the same index)
+    private final List<PathRegion> rootClips = new ArrayList<>();
+    private Polylines[] rootClipLines = new Polylines[0];
+    // The same regions in the space of the shape being built, given to its fills
+    private final List<PathRegion> shapeClips = new ArrayList<>();
+    private Polylines[] shapeClipLines = new Polylines[0];
+    // Scratch of the clips and of the non-scaling strokes clipped
+    private final Polylines clipShapeLines = new Polylines();
+    private final Polylines rootLines = new Polylines();
+    private final Polylines strokeArea = new Polylines();
+    private final FillGeometry clipFill = new FillGeometry();
+    private final Matrix3x2f clipMatrix = new Matrix3x2f();
+    private final Matrix3x2f shapeMatrix = new Matrix3x2f();
+    private final Matrix3x2f inverse = new Matrix3x2f();
+    private final Matrix3x2f boundsMatrix = new Matrix3x2f();
+    private final float[] clipBox = new float[4];
+
     /*
      * The geometry of every drawn shape of the document at the level (PathDetail.level of the pixels per user unit of
      * the root); name: what a WARNING of the path geometry names (the file).
@@ -89,6 +117,7 @@ public final class SVGGeometryBuilder {
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
 
+        rootClips.clear();
         visit(document.root(), 0, IDENTITY, 1f);
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
@@ -108,12 +137,134 @@ public final class SVGGeometryBuilder {
         ensureDepth(depth);
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
         float opacity = parentOpacity * node.opacity();
+        int clipsBefore = rootClips.size();
+        if (node.style().clipPath() != null)
+            addRootClip(node.style().clipPath(), node, transform);
 
         if (node instanceof SVGGroup) {
             for (SVGNode child : ((SVGGroup) node).children())
                 visit(child, depth + 1, transform, opacity);
         } else if (node instanceof SVGShape) {
             addShape((SVGShape) node, transform, opacity);
+        }
+        while (rootClips.size() > clipsBefore)
+            rootClips.remove(rootClips.size() - 1);
+    }
+
+    // ---- Clips: the region of a clip path in the user units of the root, then in the space of each shape ----
+
+    /*
+     * The region of the clip path of the node, in the user units of the root (transform: from the node, its own
+     * transformation included, to the root): its shapes in the space of the node, through the box of the node for
+     * objectBoundingBox, then the transformation of the clip path and of each shape; a shape alone with its clip-rule,
+     * several united (the outline of each one filled under its rule, the outlines under NON_ZERO). No shape, or a box
+     * of no area for objectBoundingBox: an empty region, which cuts everything.
+     */
+    private void addRootClip(SVGClipPath clipPath, SVGNode node, Matrix3x2fc transform) {
+        int index = rootClips.size();
+        if (rootClipLines.length <= index) {
+            rootClipLines = Arrays.copyOf(rootClipLines, index + 4);
+            for (int i = index; i < rootClipLines.length; ++i)
+                rootClipLines[i] = new Polylines();
+        }
+        Polylines region = rootClipLines[index];
+        region.clear();
+        EFillRule rule = EFillRule.NON_ZERO;
+        clipMatrix.set(transform);
+        boolean drawn = true;
+        if (clipPath.units() == ESVGUnits.OBJECT_BOUNDING_BOX) {
+            clipBox[0] = clipBox[1] = Float.POSITIVE_INFINITY;
+            clipBox[2] = clipBox[3] = Float.NEGATIVE_INFINITY;
+            boundsMatrix.identity();
+            nodeBounds(node, boundsMatrix);
+            drawn = clipBox[2] > clipBox[0] && clipBox[3] > clipBox[1];
+            if (drawn)
+                clipMatrix.translate(clipBox[0], clipBox[1]).scale(clipBox[2] - clipBox[0], clipBox[3] - clipBox[1]);
+        }
+        if (drawn) {
+            clipMatrix.mul(clipPath.transform());
+            List<SVGShape> shapes = clipPath.shapes();
+            if (shapes.size() == 1) {
+                appendInRoot(shapes.get(0), region);
+                rule = shapes.get(0).style().clipRule();
+            } else {
+                for (SVGShape shape : shapes) {
+                    clipShapeLines.clear();
+                    appendInRoot(shape, clipShapeLines);
+                    tessellator.fill(clipShapeLines, shape.style().clipRule(), PathDetail.tolerance(level), name,
+                            clipFill);
+                    region.addAll(clipFill.outline());
+                }
+            }
+        }
+        rootClips.add(new PathRegion(region, rule));
+    }
+
+    // Adds the path of a shape of a clip path, flattened at the level, moved into the root by clipMatrix and its own
+    // transformation
+    private void appendInRoot(SVGShape shape, Polylines into) {
+        shapeMatrix.set(clipMatrix).mul(shape.transform());
+        measureScales(shapeMatrix);
+        if (!(largestScale > 0f) || !Float.isFinite(largestScale))
+            return;
+        Polylines flat = flattener.flatten(shape.path(), PathDetail.tolerance(level) / largestScale);
+        AppendMoved(flat, shapeMatrix, into);
+    }
+
+    // Adds the polylines moved by the matrix, every subpath as it is
+    private static void AppendMoved(Polylines from, Matrix3x2fc m, Polylines into) {
+        for (int s = 0; s < from.subpathCount(); ++s) {
+            into.beginSubpath();
+            int first = from.start(s);
+            for (int i = first; i < first + from.pointCount(s); ++i) {
+                float x = from.x(i), y = from.y(i);
+                into.addPoint(m.m00() * x + m.m10() * y + m.m20(), m.m01() * x + m.m11() * y + m.m21(),
+                        from.isSmooth(i));
+            }
+            into.endSubpath(from.isClosed(s));
+        }
+    }
+
+    // Widens clipBox by the box of the node in the space of m: its path for a shape, its drawn descendants for a group
+    private void nodeBounds(SVGNode node, Matrix3x2fc m) {
+        if (node instanceof SVGShape) {
+            VectorPath path = ((SVGShape) node).path();
+            if (path.isEmpty())
+                return;
+            for (int corner = 0; corner < 4; ++corner) {
+                float x = (corner & 1) == 0 ? path.minX() : path.maxX();
+                float y = (corner & 2) == 0 ? path.minY() : path.maxY();
+                float rootX = m.m00() * x + m.m10() * y + m.m20(), rootY = m.m01() * x + m.m11() * y + m.m21();
+                clipBox[0] = Math.min(clipBox[0], rootX);
+                clipBox[1] = Math.min(clipBox[1], rootY);
+                clipBox[2] = Math.max(clipBox[2], rootX);
+                clipBox[3] = Math.max(clipBox[3], rootY);
+            }
+        } else if (node instanceof SVGGroup) {
+            for (SVGNode child : ((SVGGroup) node).children()) {
+                if (child.displayed())
+                    nodeBounds(child, new Matrix3x2f(m).mul(child.transform()));
+            }
+        }
+    }
+
+    // The clips of the nodes visited, moved into the space of the shape (transform: from the shape to the root)
+    private void clipsOfShape(Matrix3x2fc transform) {
+        shapeClips.clear();
+        if (rootClips.isEmpty())
+            return;
+        if (shapeClipLines.length < rootClips.size()) {
+            int old = shapeClipLines.length;
+            shapeClipLines = Arrays.copyOf(shapeClipLines, rootClips.size() + 4);
+            for (int i = old; i < shapeClipLines.length; ++i)
+                shapeClipLines[i] = new Polylines();
+        }
+        transform.invert(inverse);
+        for (int i = 0; i < rootClips.size(); ++i) {
+            Polylines lines = shapeClipLines[i];
+            lines.clear();
+            AppendMoved(rootClips.get(i).polylines(), inverse, lines);
+            shapeClips.add(new PathRegion(lines, rootClips.get(i).rule()));
         }
     }
 
@@ -141,6 +292,7 @@ public final class SVGGeometryBuilder {
         flattener.flatten(shape.path(), tolerance, lines);
         if (lines.subpathCount() == 0)
             return;
+        clipsOfShape(transform);
 
         // A gradient is placed on the box of the fill, for the stroke too; ignored on a box of no size in its units
         int fillGradientIndex = -1, strokeGradientIndex = -1;
@@ -178,7 +330,7 @@ public final class SVGGeometryBuilder {
     private void addFill(int element, SVGStyle style, ESVGPaintType type, float tolerance, Matrix3x2fc transform) {
         if (type == ESVGPaintType.NONE)
             return;
-        tessellator.fill(lines, style.fillRule(), tolerance, name, fill);
+        tessellator.fillClipped(lines, style.fillRule(), shapeClips, tolerance, name, fill);
         addFilled(element, SVGGeometry.KIND_FILL, SVGGeometry.KIND_FRINGE, transform);
     }
 
@@ -222,8 +374,25 @@ public final class SVGGeometryBuilder {
             float pixel = StrokeOutline.LevelPixel(level) / largestScale;
             strokes.fillStroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
                     style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(),
-                    StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth(), pixel), Collections.emptyList(),
-                    tolerance, name, tessellator, fill);
+                    StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth(), pixel), shapeClips, tolerance, name,
+                    tessellator, fill);
+            addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
+            return;
+        }
+        if (!shapeClips.isEmpty()) {
+            // In pixels and clipped: turned into a fill at the width in pixels of the level, its outline made in the
+            // root (the same width in every direction), then moved back into the space of the shape; its dashes in
+            // the units of the shape
+            float pixel = StrokeOutline.LevelPixel(level);
+            EStrokeCap cap = style.strokeLineCap();
+            rootLines.clear();
+            AppendMoved(strokes.dashed(lines, dashes(style), style.strokeDashOffset(), name), transform, rootLines);
+            Polylines outline = strokes.outlineStroke(rootLines, null, 0f, style.strokeLineJoin(), cap, cap,
+                    style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth() * pixel,
+                            pixel), name);
+            strokeArea.clear();
+            AppendMoved(outline, inverse, strokeArea);
+            tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
             addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
             return;
         }

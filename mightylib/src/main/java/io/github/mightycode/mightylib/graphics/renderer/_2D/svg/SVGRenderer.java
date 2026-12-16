@@ -51,8 +51,11 @@ import java.util.Arrays;
  * {@link #setCurrentColor} (the {@code color} property of the file by default, never applied to a gradient); linear
  * and radial gradients are computed per pixel, their colors interpolated on the sRGB values premultiplied by their
  * opacity (in their average color when the gradient table of the engine is full); the opacity of a group is
- * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). Clip paths, texts, images, markers, filters and masks are not drawn (reported by the
- * WARNING of the file).
+ * multiplied into each of its shapes (exact without overlap; where its shapes overlap, they blend twice). A stroke is
+ * drawn as a fill of its outline, covered once where it overlaps itself (a {@code non-scaling-stroke} not clipped
+ * keeps its width in pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth edges.
+ * Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the WARNING of
+ * the file).
  */
 public final class SVGRenderer extends Renderer {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);

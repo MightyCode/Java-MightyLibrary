@@ -79,6 +79,15 @@ public final class PathStrokes {
                 name), EFillRule.NON_ZERO, clips, tolerance, name, out);
     }
 
+    // The lines cut into dashes (lengths in their units, offset into the pattern), or the lines themselves without
+    // dashes; valid until the next call
+    public Polylines dashed(Polylines lines, float[] dashes, float offset, String name) {
+        if (dashes == null)
+            return lines;
+        dasher.dash(lines, dashes, offset, name, dashed);
+        return dashed;
+    }
+
     /*
      * The outline of the same stroke (StrokeOutline.outline), to fill under NON_ZERO, alone or with other outlines
      * turning the same way (StrokeOutline.AddPolygon); valid until the next call.

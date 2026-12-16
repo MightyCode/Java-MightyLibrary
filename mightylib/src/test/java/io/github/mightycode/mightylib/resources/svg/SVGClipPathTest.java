@@ -8,7 +8,8 @@ import static io.github.mightycode.mightylib.resources.svg.SVGStyleCascadeTest.r
 import static io.github.mightycode.mightylib.resources.svg.SVGStyleCascadeTest.style;
 import static org.junit.jupiter.api.Assertions.*;
 
-// Clip paths: kept in the tree and reported until drawn, the frame of Figma removed without a report
+// Clip paths: kept in the tree, drawn without a report (SVGGeometryTest), the frame of Figma removed, a clip path of
+// a clip path reported and ignored
 class SVGClipPathTest {
     private static final float EPSILON = 1e-4f;
 
@@ -24,7 +25,7 @@ class SVGClipPathTest {
     }
 
     @Test
-    void clipThatCutsIsKeptAndReported() {
+    void clipThatCutsIsKeptWithoutReport() {
         SVGDocument document = read("<clipPath id='c' clip-rule='evenodd'><circle cx='50' cy='50' r='40'/>"
                 + "<rect x='0' y='0' width='10' height='10' transform='translate(5 0)'/></clipPath>"
                 + "<g id='g' clip-path='url(#c)'><rect width='100' height='100'/></g>"
@@ -40,7 +41,18 @@ class SVGClipPathTest {
         assertEquals(EFillRule.EVEN_ODD, clipPath.shapes().get(0).style().clipRule());
         assertEquals(5, clipPath.shapes().get(1).transform().m20(), EPSILON);
         assertEquals(1, document.clipPaths().size());
-        assertEquals(2, (int) document.problems().get("clip-path (not drawn yet)"));
+        assertTrue(document.problems().isEmpty(), document.problems().toString());
+    }
+
+    @Test
+    void aClipPathOfAClipPathIsReported() {
+        SVGDocument document = read("<clipPath id='inner'><rect width='5' height='5'/></clipPath>"
+                + "<clipPath id='c' clip-path='url(#inner)'><rect width='10' height='10'/></clipPath>"
+                + "<clipPath id='d' style='clip-path: url(#inner)'><rect width='10' height='10'/></clipPath>"
+                + "<rect id='r' clip-path='url(#c)' width='20' height='20'/>"
+                + "<rect id='s' clip-path='url(#d)' width='20' height='20'/>");
+        assertNotNull(style(document, "r").clipPath());
+        assertEquals(2, (int) document.problems().get("clip-path on a clipPath"));
     }
 
     @Test

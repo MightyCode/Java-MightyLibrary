@@ -109,6 +109,110 @@ class SVGGeometryTest {
         }
     }
 
+    // ---- Clip paths ----
+
+    // The area of the parts of this kind
+    private static double areaOfKind(SVGGeometry geometry, int kind) {
+        double area = 0;
+        for (int part = 0; part < geometry.partCount(); ++part) {
+            if (geometry.part(part, PART_KIND) == kind)
+                area += areaOf(geometry, part);
+        }
+        return area;
+    }
+
+    @Test
+    void aShapeCutByACircle() {
+        SVGGeometry geometry = build("<clipPath id='c'><circle cx='50' cy='50' r='40'/></clipPath>"
+                + "<rect width='100' height='100' fill='red' clip-path='url(#c)'/>", 2);
+        // The disk, flattened within a quarter of a pixel
+        assertEquals(Math.PI * 40 * 40, areaOfKind(geometry, KIND_FILL), Math.PI * 40 * 40 * 0.002);
+        assertBox(geometry, 10, 10, 90, 90, 0.05f);
+        // The clip follows the transformation of the element: the user space of the element
+        SVGGeometry moved = build("<clipPath id='c'><rect width='5' height='10'/></clipPath>"
+                + "<rect transform='translate(50 0)' width='10' height='10' clip-path='url(#c)'/>", 0);
+        assertEquals(50, areaOfKind(moved, KIND_FILL), 1e-3);
+        assertBox(moved, 50, 0, 55, 10, 0.02f);
+    }
+
+    @Test
+    void objectBoundingBoxOnAGroup() {
+        // The box of the group: [0, 30] x [0, 10]; the clip keeps 0.8 of its width: [0, 24]
+        SVGGeometry geometry = build("<clipPath id='c' clipPathUnits='objectBoundingBox'>"
+                + "<rect width='0.8' height='1'/></clipPath><g clip-path='url(#c)'>"
+                + "<rect width='10' height='10'/><rect x='20' width='10' height='10'/></g>", 0);
+        assertEquals(100 + 40, areaOfKind(geometry, KIND_FILL), 1e-2);
+        // On the shape itself, in its own box
+        SVGGeometry shape = build("<clipPath id='c' clipPathUnits='objectBoundingBox'>"
+                + "<rect width='0.5' height='0.5'/></clipPath>"
+                + "<rect x='10' y='10' width='20' height='40' clip-path='url(#c)'/>", 0);
+        assertEquals(10 * 20, areaOfKind(shape, KIND_FILL), 1e-2);
+    }
+
+    @Test
+    void nestedClipsAreIntersected() {
+        SVGGeometry geometry = build("<clipPath id='left'><rect width='50' height='100'/></clipPath>"
+                + "<clipPath id='right'><rect x='25' width='75' height='100'/></clipPath>"
+                + "<clipPath id='top'><rect width='100' height='60'/></clipPath>"
+                + "<g clip-path='url(#left)'><g clip-path='url(#top)'>"
+                + "<rect width='100' height='100' clip-path='url(#right)'/></g></g>", 0);
+        assertEquals(25 * 60, areaOfKind(geometry, KIND_FILL), 1e-2);
+    }
+
+    @Test
+    void theClipRuleAndSeveralShapes() {
+        String ring = "<path d='M0 0H100V100H0Z M25 25H75V75H25Z'/>";
+        SVGGeometry evenOdd = build("<clipPath id='c'><path clip-rule='evenodd' d='M0 0H100V100H0Z M25 25H75V75H25Z'/>"
+                + "</clipPath><rect width='100' height='100' clip-path='url(#c)'/>", 0);
+        assertEquals(100 * 100 - 50 * 50, areaOfKind(evenOdd, KIND_FILL), 1e-2);
+        SVGGeometry nonZero = build("<clipPath id='c'>" + ring + "</clipPath>"
+                + "<rect width='100' height='100' clip-path='url(#c)'/>", 0);
+        assertEquals(100 * 100, areaOfKind(nonZero, KIND_FILL), 1e-2);
+        // Two shapes, each under its rule, united: the ring and a square in its hole
+        SVGGeometry united = build("<clipPath id='c'><path clip-rule='evenodd' d='M0 0H100V100H0Z M25 25H75V75H25Z'/>"
+                + "<rect x='40' y='40' width='10' height='10'/></clipPath>"
+                + "<rect width='100' height='100' clip-path='url(#c)'/>", 0);
+        assertEquals(100 * 100 - 50 * 50 + 10 * 10, areaOfKind(united, KIND_FILL), 1e-2);
+    }
+
+    @Test
+    void aClipThatCutsEverything() {
+        // No shape, a transformation that is not invertible
+        for (String clip : new String[]{"<clipPath id='c'/>",
+                "<clipPath id='c' transform='scale(0 1)'><rect width='100' height='100'/></clipPath>"}) {
+            SVGGeometry geometry = build(clip + "<path d='M0 0H100' stroke='black' clip-path='url(#c)'/>"
+                    + "<rect width='10' height='10' clip-path='url(#c)'/>", 0);
+            assertEquals(0, geometry.partCount(), clip);
+        }
+        // objectBoundingBox on a box of no area (a horizontal line): nothing; on a box with an area, drawn
+        SVGGeometry box = build("<clipPath id='c' clipPathUnits='objectBoundingBox'><rect width='1' height='1'/>"
+                + "</clipPath><path d='M0 0H100' stroke='black' clip-path='url(#c)'/>"
+                + "<rect width='10' height='10' clip-path='url(#c)'/>", 0);
+        assertArrayEquals(new int[][]{{1, KIND_FILL}, {1, KIND_FRINGE}}, partsOf(box));
+    }
+
+    @Test
+    void strokesClipped() {
+        // A stroke of width 4 on the edges of a square, the left half kept: a ring of two, cut in its middle
+        SVGGeometry geometry = build("<clipPath id='c'><rect x='-10' y='-10' width='60' height='120'/></clipPath>"
+                + "<rect width='100' height='100' fill='none' stroke='black' stroke-width='4' clip-path='url(#c)'/>",
+                0);
+        assertArrayEquals(new int[][]{{0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE}}, partsOf(geometry));
+        double width = 2 * drawnHalfWidth(4, 0, 1);
+        double ring = (100 + width) * (100 + width) - (100 - width) * (100 - width);
+        // Its points on the grid of the level (1/64): within half a cell along its 300 units of edges
+        assertEquals(ring / 2, areaOfKind(geometry, KIND_STROKE_FILL), 300 / 64.0);
+        // A non-scaling stroke clipped: turned into a fill at its width in pixels of the level
+        SVGGeometry fixed = build("<clipPath id='c'><rect width='50' height='10'/></clipPath>"
+                + "<path d='M0 5H100' stroke='black' stroke-width='4' vector-effect='non-scaling-stroke'"
+                + " clip-path='url(#c)'/>", 1);
+        assertArrayEquals(new int[][]{{0, KIND_STROKE_FILL}, {0, KIND_STROKE_FRINGE}}, partsOf(fixed));
+        float pixel = StrokeOutline.LevelPixel(1);
+        // Within a cell of the grid of the level (1/128) on each side
+        assertEquals(50 * 2 * StrokeOutline.DrawnHalfWidth(2 * pixel, pixel), areaOfKind(fixed, KIND_STROKE_FILL),
+                50 * 2 / 128.0);
+    }
+
     // The half width of the outline of a stroke of this width at the level, in a shape scaled by scale: half a pixel
     // of the level less
     private static float drawnHalfWidth(float width, int level, float scale) {
