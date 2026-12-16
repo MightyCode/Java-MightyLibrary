@@ -159,9 +159,6 @@ public final class DemoScenes {
                     .zone("custom", "Custom renderers: stars of a custom shader, with or without the depth test")
                     .zone("defines", "Shader defines: a define of an entry of shaders.json, a global define for "
                             + "every shader"),
-            scene(ColorSpaceSplit3D.class, ColorSpaceSplit3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
-                    "The same lit 3D scene in linear (left half) and gamma (right half) with the same camera: the "
-                            + "lighting is softer on the left."),
             scene(Game3D2D.class, Game3D2D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "A 2D animated slime drawn in a 3D scene, next to a textured cube, with a free camera."),
             scene(Gamepads2D.class, Gamepads2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,
@@ -243,7 +240,7 @@ public final class DemoScenes {
                     .zone("debug", "Debug renderers: nodes, the edges of a graph and a matrix of values"),
             scene(Scene3D.class, Scene3D::new, EDemoGroup.RENDERING_3D, EDemoKind.TESTBED,
                     "The 3D scene: cubes, crates and models lit by directional, point and spot lights, and a "
-                            + "heightmap.")
+                            + "heightmap. Linear and gamma lighting compare side by side.")
                     .zone("cubes", "One light: cubes of a color, a material, a texture, crates with a moving "
                             + "displacement, a sphere")
                     .zone("lights", "Lights: crates lit by a directional light, a point light, then several at once")

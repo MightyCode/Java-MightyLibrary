@@ -68,27 +68,10 @@ class DemoScenesTest {
         return separate;
     }
 
-    // The objectives of docs/current.md (big point "Demo: scenes grouped by theme") that merge, remove or rename
-    // scenes
-    private static final String RENDERING_3D = "3D";
-
     // The scenes an objective of docs/current.md still has to merge into another, remove or rename: relative class
     // name -> its objective. They are left out of the rules below (one scene per group and kind, name); each
     // objective removes its lines, and the big point is over when the table is empty.
-    private static final Map<String, String> PENDING = pendingScenes();
-
-    private static void pending(Map<String, String> pending, String objective, String... scenes) {
-        for (String scene : scenes)
-            assertNull(pending.put(scene, objective), scene + " is pending twice");
-    }
-
-    private static Map<String, String> pendingScenes() {
-        Map<String, String> pending = new TreeMap<>();
-        pending(pending, RENDERING_3D,
-                // Into Scene3D
-                "ColorSpaceSplit3D");
-        return pending;
-    }
+    private static final Map<String, String> PENDING = Map.of();
 
     private static String nameOf(DemoScenes.Entry<?> entry) {
         return DemoScenes.RelativeName(entry.type());

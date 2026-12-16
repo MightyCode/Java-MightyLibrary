@@ -17,6 +17,7 @@ import io.github.mightycode.mightylibdemo.scenes.scene3d.LightsZone3D;
 import io.github.mightycode.mightylibdemo.scenes.scene3d.ModelsZone3D;
 import io.github.mightycode.mightylibdemo.scenes.scene3d.TerrainZone3D;
 import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.joml.Vector3f;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
@@ -27,13 +28,14 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT_SHIFT;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_S;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_TAB;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
 
 /**
  * The 3D scene of the demo, zones of one world (DemoZones.of3D: going to a zone puts the camera at its point of view),
  * a class each in scenes/scene3d: cubes lit by one light, crates lit by directional, point and several lights,
- * models, a heightmap.
- * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera"
+ * models, a heightmap. V splits the view to compare the lighting in linear and in gamma.
+ * Check: python tools/scenario.py "scene Scene3D" wait-loaded "zone" "zone models" "?camera" "input key V" "?colorspace"
  */
 public class Scene3D extends Scene {
     private static final Camera3DCreationInfo SCENE_CCI = new Camera3DCreationInfo(35.5f, new Vector3f(0, 4, 0));
@@ -48,6 +50,8 @@ public class Scene3D extends Scene {
     private FreeCamera3DComponent cameraComponent;
     private DemoHelp demoHelp;
     private DemoZones zones;
+    // V: the world drawn twice, linear on the left half of the view, gamma on the right one
+    private boolean split;
 
     public Scene3D() {
         super(SCENE_CCI);
@@ -84,7 +88,8 @@ public class Scene3D extends Scene {
                                 + demoHelp.key(GLFW_KEY_LEFT_CONTROL) + " up and down, "
                                 + demoHelp.key(GLFW_KEY_LEFT_SHIFT) + " faster",
                         demoHelp.key(GLFW_KEY_TAB) + " locks the view and shows the cursor",
-                        demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma")
+                        demoHelp.key(GLFW_KEY_F7) + " switches the lighting between linear and gamma",
+                        demoHelp.key(GLFW_KEY_V) + " splits the view: linear on the left, gamma on the right")
                 .commands("zone", "zone models", "colorspace");
 
         addUpdatableAndDisplayable(
@@ -130,6 +135,9 @@ public class Scene3D extends Scene {
             context().getMouseManager().invertCursorState();
         }
 
+        if (context().getInputManager().inputPressed(ActionId.SPLIT_VIEW))
+            split = !split;
+
         originLabel.setPosition(camera3D().worldPositionToScreen(new Vector3f(0), camera2D()));
 
         cubes.update();
@@ -144,11 +152,25 @@ public class Scene3D extends Scene {
         setVirtualScene();
         clear();
 
-        cubes.display();
-        lights.display();
-        terrain.display();
-        models.display();
+        if (split) {
+            Vector2i size = context().getWindow().getInfo().getVirtualSizeRef();
+            int half = size.x / 2;
 
+            // Each half forces its mode, the mode of the view comes back after (commands colorspace, F7)
+            ERenderColorSpace viewMode = colorSpace();
+            setScissor(0, 0, half, size.y);
+            setColorSpace(ERenderColorSpace.LINEAR);
+            displayWorld();
+            setScissor(half, 0, size.x - half, size.y);
+            setColorSpace(ERenderColorSpace.GAMMA);
+            displayWorld();
+            clearScissor();
+            setColorSpace(viewMode);
+        } else {
+            displayWorld();
+        }
+
+        // On the whole view
         super.display();
 
         originLabel.display();
@@ -157,6 +179,14 @@ public class Scene3D extends Scene {
         demoHelp.display();
 
         setAndDisplayRealScene();
+    }
+
+    // The 3D world, in the mode of the view
+    private void displayWorld() {
+        cubes.display();
+        lights.display();
+        terrain.display();
+        models.display();
     }
 
     @Override
