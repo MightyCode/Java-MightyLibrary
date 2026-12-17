@@ -570,13 +570,21 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
     }
 
-    // The 2D cameras whose rounding follows the scale mode of the window (EPixelSnap.AUTO) write their view again
-    // when the mode changed: the renderers read the matrix itself, not Camera.getView()
+    // The 2D cameras placed for the frame (their frame hook: the camera that follows), and those whose rounding
+    // follows the scale mode of the window (EPixelSnap.AUTO) write their view again when the mode changed: the
+    // renderers read the matrix itself, not Camera.getView()
     private void refreshCameras() {
         for (Camera camera : cameras.list())
-            camera.getView();
+            PrepareFrame(camera);
         if (screen2DCamera != null)
-            screen2DCamera.getView();
+            screen2DCamera.prepareFrame();
+    }
+
+    private static void PrepareFrame(Camera camera) {
+        if (camera instanceof Camera2D)
+            ((Camera2D) camera).prepareFrame();
+        else
+            camera.getView();
     }
 
     /**
