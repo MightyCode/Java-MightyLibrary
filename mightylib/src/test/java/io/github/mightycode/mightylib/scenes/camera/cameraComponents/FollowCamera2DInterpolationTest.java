@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -18,9 +19,10 @@ import java.util.concurrent.atomic.AtomicLong;
 import static org.junit.jupiter.api.Assertions.*;
 
 /*
- * The camera that follows drawn between two ticks: the target as drawn plus the gap moved by the fraction of the
- * tick; stuck = exactly the target drawn, the bounds kept, a snap or a new target without trail, the position kept
- * by the camera that of the tick, nothing without interpolation.
+ * The camera that follows drawn between two ticks: stuck = exactly the target drawn, otherwise between its last two
+ * centers shown by the fraction of the tick (smoothed, still in its dead zone whatever its target), the bounds kept,
+ * a snap or a new target without trail, the position kept by the camera that of the tick, nothing without
+ * interpolation, nothing drawn once unloaded.
  */
 @ExtendWith(BareEngineExtension.class)
 class FollowCamera2DInterpolationTest {
@@ -95,25 +97,46 @@ class FollowCamera2DInterpolationTest {
         assertVector(20f, 10f, camera.getViewCenter(new Vector2f()));
         assertVector(18f, 9.5f, camera.screenToWorld(240, 135, new Vector2f()));
         follow.unload();
+        assertFalse(camera.isDrawnPosition(), "unloaded: the view of the position kept");
     }
 
-    // Smoothed: the gap between the center shown and the target moves from the last tick to this one
+    // Smoothed: the gap to the target changes at each tick, the camera goes from its last center shown to this one
     @Test
-    void theGapToTheTargetIsDrawnBetweenTwoTicks() {
+    void smoothedTheCameraGoesBetweenItsLastTwoCenters() {
         FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).setSmoothing(0.2f)
                 .snapToTarget();
         point.set(20f, 8.4375f);
         tick(follow);
-        float gap1 = follow.getShownCenter(new Vector2f()).x - point.x;
+        float shown1 = follow.getShownCenter(new Vector2f()).x;
         point.set(21f, 8.4375f);
         tick(follow);
-        float gap2 = follow.getShownCenter(new Vector2f()).x - point.x;
-        assertNotEquals(gap1, gap2, EPSILON);
+        float shown2 = follow.getShownCenter(new Vector2f()).x;
+        assertNotEquals(shown1 - 20f, shown2 - 21f, EPSILON);
 
         drawnPoint.set(20.25f, 8.4375f);
         frame(0.25f);
-        assertEquals(20.25f + gap1 + (gap2 - gap1) * 0.25f, drawn().x, EPSILON);
+        assertEquals(shown1 + (shown2 - shown1) * 0.25f, drawn().x, EPSILON);
         follow.unload();
+    }
+
+    // In its dead zone the camera stays still between two ticks, whether its target is drawn between them or not
+    @Test
+    void inItsDeadZoneTheCameraStaysStill() {
+        ICameraTarget2D lambda = out -> out.set(point);
+        for (ICameraTarget2D followed : new ICameraTarget2D[] {lambda, target}) {
+            point.set(15f, 8.4375f);
+            FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(followed)
+                    .setDeadZone(0.5f, 0.5f).snapToTarget();
+            Vector2f still = follow.getShownCenter(new Vector2f());
+            for (int t = 1; t <= 3; ++t) {
+                point.set(15f + t, 8.4375f);
+                drawnPoint.set(15f + t - 0.5f, 8.4375f);
+                tick(follow);
+                frame(0.5f);
+                assertVector(still.x, still.y, drawn());
+            }
+            follow.unload();
+        }
     }
 
     @Test
@@ -165,5 +188,27 @@ class FollowCamera2DInterpolationTest {
 
         follow.unload();
         assertNull(camera.getFrameHook(), "unloaded: the camera is no longer placed");
+    }
+
+    // Stuck and smoothed: placing the view of a frame allocates nothing
+    @Test
+    void placingAFrameAllocatesNothing() {
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setTarget(target).snapToTarget();
+        point.set(20f, 10f);
+        tick(follow);
+        frame(0.5f);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                camera.prepareFrame();
+        }, 2000);
+        follow.setSmoothing(0.2f);
+        point.set(22f, 10f);
+        tick(follow);
+        frame(0.5f);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                camera.prepareFrame();
+        }, 2000);
+        follow.unload();
     }
 }
