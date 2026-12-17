@@ -25,6 +25,10 @@ public final class SVGInstanceOverrides {
     private boolean[] dashSet = new boolean[0];
     private float[] dashOffsets = new float[0];
 
+    // By node of the table: P · T · P^-1 of its handle, 6 floats (a clip path or a shape of one: its T alone)
+    private float[] nodeLocals = new float[0];
+    private int nodeCount;
+
     private int[] keys = new int[64];
     private int keyCount;
     private int[] previousKeys = new int[64];
@@ -48,6 +52,15 @@ public final class SVGInstanceOverrides {
         Arrays.fill(dashSet, 0, elementCount, false);
         instanceCount = 0;
         keyCount = 0;
+        nodeCount = 0;
+    }
+
+    // The transformations of the handles of the nodes (m00, m01, m10, m11, m20, m21 by node), copied
+    public void setNodeLocals(float[] locals, int count) {
+        if (nodeLocals.length < count * 6)
+            nodeLocals = new float[Math.max(count * 6, nodeLocals.length * 2)];
+        System.arraycopy(locals, 0, nodeLocals, 0, count * 6);
+        nodeCount = count;
     }
 
     // The element needs its own geometry
@@ -156,6 +169,43 @@ public final class SVGInstanceOverrides {
 
     public float dashOffset(int element) {
         return dashOffsets[element];
+    }
+
+    // The nodes whose matrices were given (0 when no clip path is used)
+    public int nodeCount() {
+        return nodeCount;
+    }
+
+    // P · T · P^-1 of the handle of each node (a clip path or a shape of one: its T alone), 6 floats by node
+    public float[] nodeLocals() {
+        return nodeLocals;
+    }
+
+    /*
+     * The transformation of node relative to holder (holder an ancestor of node in the table or node itself, -1: the
+     * root), the product of the locals from below holder down to node, written at out[at] (6 floats)
+     */
+    public void relative(SVGGeometry geometry, int holder, int node, float[] out, int at) {
+        out[at] = 1f;
+        out[at + 1] = 0f;
+        out[at + 2] = 0f;
+        out[at + 3] = 1f;
+        out[at + 4] = 0f;
+        out[at + 5] = 0f;
+        for (int n = node; n >= 0 && n != holder; n = geometry.node(n).parent()) {
+            // out = L(n) · out
+            int l = n * 6;
+            float a = nodeLocals[l], b = nodeLocals[l + 1], c = nodeLocals[l + 2], d = nodeLocals[l + 3];
+            float e = nodeLocals[l + 4], f = nodeLocals[l + 5];
+            float m00 = out[at], m01 = out[at + 1], m10 = out[at + 2], m11 = out[at + 3];
+            float m20 = out[at + 4], m21 = out[at + 5];
+            out[at] = a * m00 + c * m01;
+            out[at + 1] = b * m00 + d * m01;
+            out[at + 2] = a * m10 + c * m11;
+            out[at + 3] = b * m10 + d * m11;
+            out[at + 4] = a * m20 + c * m21 + e;
+            out[at + 5] = b * m20 + d * m21 + f;
+        }
     }
 
     // The span of a trim once clamped into [0, 1] and swapped: under 1 the stroke loses a part

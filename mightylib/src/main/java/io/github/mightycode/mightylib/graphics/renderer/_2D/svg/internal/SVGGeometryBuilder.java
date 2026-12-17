@@ -47,6 +47,9 @@ import java.util.Set;
  * The shapes hidden by the file that a game may show are built too, marked hidden: those under a node with display:
  * none that holds an id (SVGDocument.findAll), and those with visibility: hidden set on a node with an id, the shape
  * or a group it inherits it from (visibilityNode). A shape hidden only by nodes without id is not built.
+ * The table of the nodes (SVGGeometry.Node) ends with the clip paths and their shapes that hold an id; each clipped
+ * node is a clip use (SVGGeometry.ClipUse), for the instance geometry of a renderer whose handles move a clip or a node
+ * under it.
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -100,10 +103,14 @@ public final class SVGGeometryBuilder {
     private final List<PendingNode> pendingNodes = new ArrayList<>();
     private final IdentityHashMap<SVGNode, Integer> nodeIndices = new IdentityHashMap<>();
     private int[] innermostNodes = new int[16];
+    // The clipped nodes visited, until their range is known
+    private final List<PendingClipUse> clipUses = new ArrayList<>();
 
     // A node of the table until its range is known
     private static final class PendingNode {
         final SVGNode node;
+        // A clip path or a shape of one: its clip path, its box given
+        SVGClipPath clipPath;
         final int parent;
         final int firstElement;
         final Matrix3x2f parentToRoot;
@@ -124,6 +131,26 @@ public final class SVGGeometryBuilder {
             if (invertible)
                 parentToRoot.invert(rootToParent);
             this.clippedAncestor = clippedAncestor;
+        }
+
+        String id() {
+            return node == null ? clipPath.id() : node.id();
+        }
+    }
+
+    // A clipped node until its range is known
+    private static final class PendingClipUse {
+        final SVGNode node;
+        final int firstElement;
+        final int holder;
+        final Matrix3x2f transform;
+        int endElement;
+
+        PendingClipUse(SVGNode node, int firstElement, int holder, Matrix3x2fc transform) {
+            this.node = node;
+            this.firstElement = firstElement;
+            this.holder = holder;
+            this.transform = new Matrix3x2f(transform);
         }
     }
 
@@ -166,15 +193,17 @@ public final class SVGGeometryBuilder {
         reachedById.clear();
         pendingNodes.clear();
         nodeIndices.clear();
+        clipUses.clear();
 
         rootClips.clear();
         visit(document.root(), 0, IDENTITY, 1f, false, -1);
+        IdentityHashMap<SVGClipPath, Integer> clipNodes = addClipNodes();
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
                 Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
-                nodesById(), box.clone(), pixelMargin,
+                nodesById(), clipUseTable(clipNodes), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
@@ -183,6 +212,7 @@ public final class SVGGeometryBuilder {
         reachedById.clear();
         pendingNodes.clear();
         nodeIndices.clear();
+        clipUses.clear();
         return geometry;
     }
 
@@ -208,8 +238,12 @@ public final class SVGGeometryBuilder {
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
         float opacity = parentOpacity * node.opacity();
         int clipsBefore = rootClips.size();
-        if (node.style().clipPath() != null)
+        PendingClipUse clipUse = null;
+        if (node.style().clipPath() != null) {
             addRootClip(node.style().clipPath(), node, transform);
+            clipUse = new PendingClipUse(node, elementCount, innermost, transform);
+            clipUses.add(clipUse);
+        }
 
         if (node instanceof SVGGroup) {
             for (SVGNode child : ((SVGGroup) node).children())
@@ -219,6 +253,8 @@ public final class SVGGeometryBuilder {
         }
         while (rootClips.size() > clipsBefore)
             rootClips.remove(rootClips.size() - 1);
+        if (clipUse != null)
+            clipUse.endElement = elementCount;
         if (pending != null)
             endNode(pending, firstPart);
     }
@@ -243,12 +279,69 @@ public final class SVGGeometryBuilder {
         }
     }
 
+    /*
+     * The clip paths of the document after the drawn nodes: each one, then its shapes that hold an id (its children);
+     * their box in the space of their parent (the default pivot of a handle). Returns the node of each clip path.
+     */
+    private IdentityHashMap<SVGClipPath, Integer> addClipNodes() {
+        IdentityHashMap<SVGClipPath, Integer> clipNodes = new IdentityHashMap<>();
+        for (SVGClipPath clipPath : document.clipPaths()) {
+            int clipNode = pendingNodes.size();
+            PendingNode pending = new PendingNode(null, -1, elementCount, IDENTITY, false);
+            pending.clipPath = clipPath;
+            pending.endElement = elementCount;
+            pendingNodes.add(pending);
+            clipNodes.put(clipPath, clipNode);
+            for (SVGShape shape : clipPath.shapes()) {
+                shapeMatrix.set(clipPath.transform()).mul(shape.transform());
+                WidenBox(pending.box, shape.path(), shapeMatrix);
+            }
+            for (SVGShape shape : clipPath.shapes()) {
+                if (shape.id() == null)
+                    continue;
+                PendingNode shapeNode = new PendingNode(shape, clipNode, elementCount, IDENTITY, false);
+                shapeNode.clipPath = clipPath;
+                shapeNode.endElement = elementCount;
+                WidenBox(shapeNode.box, shape.path(), shape.transform());
+                pendingNodes.add(shapeNode);
+            }
+        }
+        return clipNodes;
+    }
+
+    // Widens the box by the corners of the box of the control points of the path moved by the matrix
+    private static void WidenBox(float[] into, VectorPath path, Matrix3x2fc m) {
+        if (path.isEmpty())
+            return;
+        for (int corner = 0; corner < 4; ++corner) {
+            float x = (corner & 1) == 0 ? path.minX() : path.maxX();
+            float y = (corner & 2) == 0 ? path.minY() : path.maxY();
+            float px = m.m00() * x + m.m10() * y + m.m20(), py = m.m01() * x + m.m11() * y + m.m21();
+            into[0] = Math.min(into[0], px);
+            into[1] = Math.min(into[1], py);
+            into[2] = Math.max(into[2], px);
+            into[3] = Math.max(into[3], py);
+        }
+    }
+
+    private SVGGeometry.ClipUse[] clipUseTable(IdentityHashMap<SVGClipPath, Integer> clipNodes) {
+        SVGGeometry.ClipUse[] table = new SVGGeometry.ClipUse[clipUses.size()];
+        for (int i = 0; i < table.length; ++i) {
+            PendingClipUse use = clipUses.get(i);
+            SVGClipPath clipPath = use.node.style().clipPath();
+            Integer clipNode = clipNodes.get(clipPath);
+            table[i] = new SVGGeometry.ClipUse(use.node, clipPath, use.firstElement, use.endElement, use.holder,
+                    clipNode == null ? -1 : clipNode, use.transform);
+        }
+        return table;
+    }
+
     private SVGGeometry.Node[] nodeTable() {
         SVGGeometry.Node[] table = new SVGGeometry.Node[pendingNodes.size()];
         for (int i = 0; i < table.length; ++i) {
             PendingNode pending = pendingNodes.get(i);
-            table[i] = new SVGGeometry.Node(pending.node, pending.parent, pending.firstElement, pending.endElement,
-                    pending.parentToRoot, pending.rootToParent, pending.invertible, pending.box,
+            table[i] = new SVGGeometry.Node(pending.node, pending.clipPath, pending.parent, pending.firstElement,
+                    pending.endElement, pending.parentToRoot, pending.rootToParent, pending.invertible, pending.box,
                     pending.clippedAncestor);
         }
         return table;
@@ -257,7 +350,7 @@ public final class SVGGeometryBuilder {
     private Map<String, int[]> nodesById() {
         Map<String, int[]> byId = new HashMap<>();
         for (int i = 0; i < pendingNodes.size(); ++i) {
-            String id = pendingNodes.get(i).node.id();
+            String id = pendingNodes.get(i).id();
             int[] previous = byId.get(id);
             int[] next = previous == null ? new int[1] : Arrays.copyOf(previous, previous.length + 1);
             next[next.length - 1] = i;

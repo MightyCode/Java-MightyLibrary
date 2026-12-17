@@ -14,7 +14,10 @@ import org.joml.Matrix3x2fc;
  * the file: {@code translate(position) · translate(pivot) · rotate(rotation) · scale(scale) · translate(-pivot) ·}
  * {@link #setTransform matrix}, as if written in front of the transform of the node in the file. The pivot is the
  * center of the box of the node in the space of its parent unless {@link #setPivot} is called. A handle inside a
- * moved one moves with it. A clip path of a group above a moved node stays where the file puts it (a WARNING says so).
+ * moved one moves with it. A clip path of a group above a moved node stays where the file puts it: the shapes of the
+ * node are cut again, for this renderer only (see below). The id of a {@code <clipPath>} or of one of its shapes reaches
+ * it too: its handle moves the clip (in the space of the clipped node, or of its box) for every node it cuts; only the
+ * transformation acts on it (a WARNING when another setter is used).
  * <p>
  * Opacity and tint multiply the colors of the file, of the groups, of the renderer and of the handles around; a fill
  * or stroke color replaces the paint of the shapes that have one ({@code none} stays {@code none}; a gradient or
@@ -23,9 +26,10 @@ import org.joml.Matrix3x2fc;
  * <p>
  * A trim ({@link #setTrim}) draws only a part of the length of the strokes, such as a line that draws itself; a dash
  * offset ({@link #setDashOffset}) moves the dashes along them, such as marching ants. Both act on the strokes only,
- * the innermost handle that sets one winning. They give this renderer its own geometry for the shapes they change,
- * built on the main thread at the draw that follows a change, at the level of detail drawn, and kept until the next
- * change.
+ * the innermost handle that sets one winning. They, a moved clip path and a node moved under a clip path give this
+ * renderer its own geometry for the shapes they change, built on the main thread at the draw that follows a change,
+ * at the level of detail drawn, and kept until the next change: cheap for a few shapes, not for thousands at each
+ * frame.
  */
 public final class SVGElementState {
     static final byte VISIBILITY_FILE = 0;
@@ -512,6 +516,12 @@ public final class SVGElementState {
 
     int index() {
         return index;
+    }
+
+    // True when it sets more than a transformation (what a handle on a clip path ignores)
+    boolean setsMoreThanATransform() {
+        return opacity != 1f || visibility != VISIBILITY_FILE || fillSet || strokeSet || tintSet || trimSet
+                || dashOffsetSet;
     }
 
     byte visibility() {

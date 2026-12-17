@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
+import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
@@ -44,8 +45,11 @@ import java.util.Map;
  * The nodes a handle reaches (each node with an id among SVGDocument.findAll: originals and copies by <use>, groups and
  * shapes) are in a table (Node), in the order of the document: the contiguous range of their elements (nested like
  * the tree), the transformation from the space of their parent to the root and its inverse, the box of their elements
- * in the space of their parent, their visibility in the file and whether a group above is clipped. The table is the
- * same at every level of a document.
+ * in the space of their parent, their visibility in the file and whether a group above is clipped. After them come
+ * the clip paths (every <clipPath> used, then its shapes that hold an id): no element, their box in the space of their
+ * parent (the space of the clipped node, or of its box, for a clip path; the one of the clip path for a shape). The
+ * clip uses (ClipUse) tell which node each clip path cuts, with the range of its elements. The table is the same at
+ * every level of a document.
  */
 public final class SVGGeometry {
     // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
@@ -87,6 +91,8 @@ public final class SVGGeometry {
     private static final long OBJECT_BYTES = 96;
     // Rough size of a Node, its two matrices, its box and its index entry
     private static final long NODE_BYTES = 240;
+    // Rough size of a ClipUse and its matrix
+    private static final long CLIP_USE_BYTES = 112;
     private static final int[] NO_NODES = new int[0];
 
     private final SVGDocument document;
@@ -108,6 +114,7 @@ public final class SVGGeometry {
     private final Node[] nodes;
     private final int[] innermostNodes;
     private final Map<String, int[]> nodesById;
+    private final ClipUse[] clipUses;
     private final float[] box;
     private final float pixelMargin;
     // Main thread only once published (releaseGradientRamps)
@@ -117,7 +124,7 @@ public final class SVGGeometry {
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
-                float[] box, float pixelMargin, byte[] gradientRamps, float[] gradientParams) {
+                ClipUse[] clipUses, float[] box, float pixelMargin, byte[] gradientRamps, float[] gradientParams) {
         this.document = document;
         this.level = level;
         this.bases = bases;
@@ -129,6 +136,7 @@ public final class SVGGeometry {
         this.nodes = nodes;
         this.innermostNodes = innermostNodes;
         this.nodesById = nodesById;
+        this.clipUses = clipUses;
         this.box = box;
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
@@ -140,7 +148,7 @@ public final class SVGGeometry {
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
-                + NODE_BYTES * nodes.length + 64L * nodesById.size() + gpuBytes();
+                + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length + gpuBytes();
     }
 
     // The static vertices and the indices of the level, from the arrays and the parts (on the worker)
@@ -315,6 +323,15 @@ public final class SVGGeometry {
     public int[] nodesOf(String id) {
         int[] found = nodesById.get(id);
         return found == null ? NO_NODES : found;
+    }
+
+    // The clipped nodes, in the order of the document (an ancestor before its descendants)
+    public int clipUseCount() {
+        return clipUses.length;
+    }
+
+    public ClipUse clipUse(int index) {
+        return clipUses[index];
     }
 
     // The innermost node of the table whose range holds the element, -1 when none
@@ -521,11 +538,12 @@ public final class SVGGeometry {
      * A node reached by a handle: the elements of its range (its shapes and those of its descendants), its nearest
      * ancestor in the table, the transformation from the space of its parent to the user units of the root (P) and its
      * inverse (isInvertible false when P is not), the box of its elements in the space of its parent (the box of the
-     * file, the default pivot), and whether a strict ancestor is clipped (the clip, intersected in the geometry, does
-     * not follow a moved node)
+     * file, the default pivot), and whether a strict ancestor is clipped. A clip path (node null) or a shape of a clip
+     * path: no element, P the identity, its clip path given, the box of its shapes in the space of its parent.
      */
     public static final class Node {
         private final SVGNode node;
+        private final SVGClipPath clipPath;
         private final int parent;
         private final int firstElement, endElement;
         private final Matrix3x2f parentToRoot;
@@ -534,9 +552,11 @@ public final class SVGGeometry {
         private final float[] box;
         private final boolean clippedAncestor;
 
-        Node(SVGNode node, int parent, int firstElement, int endElement, Matrix3x2f parentToRoot,
-             Matrix3x2f rootToParent, boolean invertible, float[] box, boolean clippedAncestor) {
+        Node(SVGNode node, SVGClipPath clipPath, int parent, int firstElement, int endElement,
+             Matrix3x2f parentToRoot, Matrix3x2f rootToParent, boolean invertible, float[] box,
+             boolean clippedAncestor) {
             this.node = node;
+            this.clipPath = clipPath;
             this.parent = parent;
             this.firstElement = firstElement;
             this.endElement = endElement;
@@ -547,12 +567,28 @@ public final class SVGGeometry {
             this.clippedAncestor = clippedAncestor;
         }
 
+        // The drawn node, or the shape of a clip path; null for a clip path
         public SVGNode node() {
             return node;
         }
 
         public String id() {
-            return node.id();
+            return node == null ? clipPath.id() : node.id();
+        }
+
+        // The clip path of a clip path or of a shape of a clip path, null for a drawn node
+        public SVGClipPath clipPath() {
+            return clipPath;
+        }
+
+        // A clip path or a shape of a clip path: not drawn, moved by its handle only where it cuts
+        public boolean isClip() {
+            return clipPath != null;
+        }
+
+        // A clip path itself (its shapes are its children in the table)
+        public boolean isClipPath() {
+            return clipPath != null && node == null;
         }
 
         // The index of the nearest ancestor in the table, -1 when none
@@ -607,25 +643,87 @@ public final class SVGGeometry {
 
         // The default pivot, in the space of its parent: the center of its box, else its origin
         public float pivotX() {
-            return hasBox() ? 0.5f * (box[0] + box[2]) : node.transform().m20();
+            return hasBox() ? 0.5f * (box[0] + box[2]) : transform().m20();
         }
 
         public float pivotY() {
-            return hasBox() ? 0.5f * (box[1] + box[3]) : node.transform().m21();
+            return hasBox() ? 0.5f * (box[1] + box[3]) : transform().m21();
+        }
+
+        private Matrix3x2fc transform() {
+            return node == null ? clipPath.transform() : node.transform();
         }
 
         // false for display: none in the file
         public boolean displayedInFile() {
-            return node.displayed();
+            return node == null || node.displayed();
         }
 
         // Shown by the file: displayed and visible
         public boolean visibleInFile() {
-            return node.displayed() && node.style().visible();
+            return node == null || node.displayed() && node.style().visible();
         }
 
         public boolean hasClippedAncestor() {
             return clippedAncestor;
+        }
+    }
+
+    /*
+     * A node cut by a clip path (a shape, a group, a <use>; in the table or not): the elements of its range, the
+     * innermost node of the table at it (itself included; its handle and those above move the clip with it), the node
+     * of its clip path in the table, and the transformation from its space (its own transformation included) to the
+     * user units of the root in the file
+     */
+    public static final class ClipUse {
+        private final SVGNode node;
+        private final SVGClipPath clipPath;
+        private final int firstElement, endElement;
+        private final int holder;
+        private final int clipNode;
+        private final Matrix3x2f transform;
+
+        ClipUse(SVGNode node, SVGClipPath clipPath, int firstElement, int endElement, int holder, int clipNode,
+                Matrix3x2f transform) {
+            this.node = node;
+            this.clipPath = clipPath;
+            this.firstElement = firstElement;
+            this.endElement = endElement;
+            this.holder = holder;
+            this.clipNode = clipNode;
+            this.transform = transform;
+        }
+
+        public SVGNode node() {
+            return node;
+        }
+
+        public SVGClipPath clipPath() {
+            return clipPath;
+        }
+
+        public int firstElement() {
+            return firstElement;
+        }
+
+        // After the last element of its range
+        public int endElement() {
+            return endElement;
+        }
+
+        // The innermost node of the table at the clipped node (itself included), -1 when none
+        public int holder() {
+            return holder;
+        }
+
+        // The node of its clip path in the table
+        public int clipNode() {
+            return clipNode;
+        }
+
+        // From the space of the clipped node to the user units of the root, in the file (read only)
+        public Matrix3x2fc transform() {
+            return transform;
         }
     }
 }

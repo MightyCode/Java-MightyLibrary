@@ -320,19 +320,65 @@ class SVGElementStatesTest {
     }
 
     @Test
-    void movedUnderAClippedGroupWarnsOnce() {
+    void movedUnderAClippedGroupNeedsItsOwnGeometry() {
         SVGGeometry geometry = geometry("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
-                + "<g clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"
-                + "<rect id='own' width='10' height='10' clip-path='url(#c)'/>");
+                + "<g id='group' clip-path='url(#c)'><rect id='inside' width='10' height='10'/>"
+                + "<rect width='2' height='2'/></g><rect id='own' width='10' height='10' clip-path='url(#c)'/>");
+        SVGInstanceOverrides overrides = states.overrides();
+        // Its own clip, or the clipped group moved whole: the clip follows, the shared geometry is right
         states.get("own").setPosition(1, 0);
+        states.get("group").setRotation(0.5f);
         states.update(geometry, null);
-        assertTrue(warnings.isEmpty(), warnings.toString());
+        assertEquals(0, overrides.instanceCount());
+        // Moved inside the clipped group: its element only
         states.get("inside").setPosition(1, 0);
         states.update(geometry, null);
+        assertTrue(overrides.isInstance(0));
+        assertFalse(overrides.isInstance(1));
+        assertEquals(1, overrides.instanceCount());
+        int version = overrides.version();
+        // The group moved again: the same place in the clip, nothing to build again
+        states.get("group").setPosition(30, 0);
+        states.update(geometry, null);
+        assertEquals(version, overrides.version());
         states.get("inside").setPosition(2, 0);
         states.update(geometry, null);
+        assertEquals(version + 1, overrides.version());
+        assertTrue(warnings.isEmpty(), warnings.toString());
+    }
+
+    @Test
+    void aMovedClipPathRebuildsEveryNodeItCuts() {
+        SVGGeometry geometry = geometry("<clipPath id='c'><rect id='cr' width='5' height='5'/></clipPath>"
+                + "<rect width='10' height='10' clip-path='url(#c)'/><rect width='1' height='1'/>"
+                + "<rect y='20' width='10' height='10' clip-path='url(#c)'/>");
+        SVGInstanceOverrides overrides = states.overrides();
+        SVGElementState clip = states.get("c");
+        states.update(geometry, null);
+        assertTrue(clip.isResolved());
+        assertEquals(0, overrides.instanceCount());
+        clip.setPosition(2, 0);
+        states.update(geometry, null);
+        assertTrue(overrides.isInstance(0));
+        assertFalse(overrides.isInstance(1));
+        assertTrue(overrides.isInstance(2));
+        // The handle alone, in the space of the clip path: not composed, nor widening the box of the file
+        int node = geometry.nodesOf("c")[0];
+        assertEquals(2f, overrides.nodeLocals()[node * 6 + 4], EPSILON);
+        assertFalse(states.boxMoved());
+        assertEquals(1f, states.largestScale(), EPSILON);
+        // A shape of the clip path moves it too
+        clip.reset();
+        states.get("cr").setRotation(0.3f);
+        states.update(geometry, null);
+        assertEquals(2, overrides.instanceCount());
+        // Only the transformation acts on a clip: one WARNING by handle
+        clip.setOpacity(0.5f);
+        states.update(geometry, null);
+        clip.setOpacity(0.25f);
+        states.update(geometry, null);
         assertEquals(1, warnings.size(), warnings.toString());
-        assertTrue(warnings.get(0).message().contains("clip of an ancestor"), warnings.get(0).message());
+        assertTrue(warnings.get(0).message().contains("clip path"), warnings.get(0).message());
     }
 
     @Test

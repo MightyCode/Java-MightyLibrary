@@ -201,10 +201,74 @@ class SVGGeometryTest {
         SVGGeometry geometry = build("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
                 + "<g id='clipped' clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"
                 + "<rect id='own' width='10' height='10' clip-path='url(#c)'/>", 0);
-        // Its own clip moves with it; the clip of an ancestor does not
+        // A strict ancestor clipped: not its own clip
         assertFalse(geometry.node(geometry.nodesOf("clipped")[0]).hasClippedAncestor());
         assertTrue(geometry.node(geometry.nodesOf("inside")[0]).hasClippedAncestor());
         assertFalse(geometry.node(geometry.nodesOf("own")[0]).hasClippedAncestor());
+    }
+
+    @Test
+    void tableOfTheClipPathsAndOfTheNodesTheyCut() {
+        SVGGeometry geometry = build("<clipPath id='c' transform='translate(1 2)'><rect id='cr' width='5' height='5'/>"
+                + "<circle r='1'/></clipPath>"
+                + "<g id='clipped' clip-path='url(#c)'><rect id='inside' width='10' height='10'/>"
+                + "<rect width='3' height='3'/></g><rect width='10' height='10' clip-path='url(#c)'/>", 0);
+        // The drawn nodes first, then the clip path and its shape with an id
+        int clipped = geometry.nodesOf("clipped")[0];
+        assertFalse(geometry.node(clipped).isClip());
+        int clip = geometry.nodesOf("c")[0];
+        assertEquals(geometry.nodeCount() - 2, clip);
+        SVGGeometry.Node clipNode = geometry.node(clip);
+        assertTrue(clipNode.isClipPath());
+        assertNull(clipNode.node());
+        assertEquals("c", clipNode.id());
+        assertEquals(-1, clipNode.parent());
+        assertEquals(clipNode.firstElement(), clipNode.endElement());
+        // Its box in the space of the clipped node: its shapes moved by its transform
+        assertNodeBox(clipNode, 0, 1, 6, 7);
+        SVGGeometry.Node shape = geometry.node(geometry.nodesOf("cr")[0]);
+        assertTrue(shape.isClip());
+        assertFalse(shape.isClipPath());
+        assertEquals(clip, shape.parent());
+        assertSame(clipNode.clipPath(), shape.clipPath());
+        // In the space of the clip path: before its transform
+        assertNodeBox(shape, 0, 0, 5, 5);
+
+        // A clip path shared by two nodes: two uses of the same clip node, with the ranges of their elements
+        assertEquals(2, geometry.clipUseCount());
+        SVGGeometry.ClipUse group = geometry.clipUse(0);
+        assertSame(geometry.node(clipped).node(), group.node());
+        assertEquals(0, group.firstElement());
+        assertEquals(2, group.endElement());
+        assertEquals(clipped, group.holder());
+        assertEquals(clip, group.clipNode());
+        SVGGeometry.ClipUse rect = geometry.clipUse(1);
+        assertEquals(2, rect.firstElement());
+        assertEquals(3, rect.endElement());
+        assertEquals(-1, rect.holder());
+        assertEquals(clip, rect.clipNode());
+    }
+
+    @Test
+    void clipUsesOfACopyAndShapesOfAClipByUse() {
+        SVGGeometry geometry = build("<defs><rect id='shape' width='4' height='4'/></defs>"
+                + "<clipPath id='c'><use href='#shape' x='2'/></clipPath>"
+                + "<g id='art' clip-path='url(#c)' transform='translate(10 0)'><rect width='8' height='8'/></g>"
+                + "<use id='copy' href='#art' y='20'/>", 0);
+        // The copy of the clipped group is clipped too: a use each, its holder the copy
+        assertEquals(2, geometry.clipUseCount());
+        int[] arts = geometry.nodesOf("art");
+        assertEquals(2, arts.length);
+        assertEquals(arts[0], geometry.clipUse(0).holder());
+        assertEquals(arts[1], geometry.clipUse(1).holder());
+        assertEquals(10, geometry.clipUse(0).transform().m20(), EPSILON);
+        assertEquals(20, geometry.clipUse(1).transform().m21(), EPSILON);
+        assertEquals(geometry.clipUse(0).clipNode(), geometry.clipUse(1).clipNode());
+        // The shape of the clip by <use>: reached by the id of its target, moved by the x of the <use>
+        int[] shapes = geometry.nodesOf("shape");
+        assertEquals(1, shapes.length);
+        assertTrue(geometry.node(shapes[0]).isClip());
+        assertNodeBox(geometry.node(shapes[0]), 2, 0, 6, 4);
     }
 
     @Test
