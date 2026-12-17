@@ -220,6 +220,17 @@ class SVGGeometryTest {
         }
     }
 
+    @Test
+    void theBoxOfANodeHoldsItsStroke() {
+        // A stroke in user units is turned into a fill: its outline is in the box, half a pixel of the level in (the
+        // fringe drawing the rest, in the margin in pixels of the geometry)
+        SVGGeometry geometry = build("<rect id='r' width='10' height='10' fill='none' stroke='red'"
+                + " stroke-width='4'/>", 6);
+        SVGGeometry.Node node = geometry.node(geometry.nodesOf("r")[0]);
+        assertArrayEquals(new float[]{-2, -2, 12, 12},
+                new float[]{node.minX(), node.minY(), node.maxX(), node.maxY()}, 0.1f);
+    }
+
     private static void assertNodeBox(SVGGeometry.Node node, float minX, float minY, float maxX, float maxY) {
         assertTrue(node.hasBox());
         // The fringe of a fill goes no further: only the points of the fill (grid of the tessellator)
