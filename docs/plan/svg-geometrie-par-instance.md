@@ -98,3 +98,23 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-instance-geometry`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (zone `instances` de `Vector2D`, `Stress2D` mode svg, `ReferenceSVG2D`).
+
+## Bilan (discussion A, 2026-12-17)
+**Fait** : les 8 étapes, un commit chacune (`a734e14e` coupe des polylignes, `b7fce60e` poignées de trim et de tirets, `24fed17e` poignées des clips, `05eaae4a` géométrie d'instance sans GL, `951e4688` dessin coupé, `44d30546` mesures, `fa6ff049` démo et références, puis le commit des docs). Démo : zone `instances` de `Vector2D` (fichiers `logo`, `ants`, `progress`, `porthole` de `assets/demo/svg`), touche T de `Stress2D` en mode svg, quatre cas figés dans `ReferenceSVG2D`.
+
+**Écarts au plan et raisons** :
+- API du lot (question restante) : seulement des ajouts (`SharedRange.slice`/`isSlice`, `DrawBatch2D.beginSharedWithPreviousTable`), aucune API existante changée. En plus, hors du plan : un accès **interne** `BatchAccess.sharedRanges()` (`rewrite` : la plage d'instance reçoit une nouvelle place en gardant le même objet ; `recut` : une tranche recoupée en place). Sans lui, chaque reconstruction créait une `SharedRange` et une tranche par morceau : un trim animé allouait à chaque frame. Conséquence documentée : les dessins de la même frame déjà demandés lisent la nouvelle place.
+- `PathDasher` : la phase d'un sous-chemin est maintenant `décalage + distance de son début` (motif fixé aux distances du chemin), pour que les tirets restent posés sur le chemin entier après un trim (décision 8) ; un test existant (`distancesOfTheLineAreKept`) a changé ses distances de départ.
+- Test « aucune allocation par frame » de `SVGRendererGLTest` : `endView` mis dans l'« après » de la mesure, comme `aBatchedDrawAllocatesNothing` (la fin de vue seule, sans reconstruction, alloue ≈ 48 octets par frame tant que le JIT n'est pas chaud, puis 0) ; une frame par changement (`Batches2D.frameStarted`) pour que les places rendues soient réutilisées.
+- Reconstruction d'un élément **découpé** : alloue encore (tri du tessellateur, *bug relevé* déjà dans `limites.md`) : `SVGInstanceGeometryTest.buildingAgainWithAClipAllocatesNothingOnceGrown` en `@Disabled` avec sa raison ; les contours (trim, tirets) n'allouent rien.
+- Coût mesuré plus élevé qu'espéré : le contour reconstruit passe par le tessellateur comme celui du fichier (≈ 0,13 ms par anneau à tirets de pièce, profil JFR : `PathTessellator.findSplits`/`run`/`testPair`) ; 100 reconstructions par frame = ≈ 13 ms de CPU (`svg-1k-trim`, seuil 16,8 ms, 1 202 appels). Noté dans `limites.md` avec ses cibles (workers, contour sans tessellateur, tampon de flux).
+- Références : série de cette machine (`linux-mesa-intel`) régénérée ; série `linux-mesa-llvmpipe` rendue **ici** en rendu logiciel (`LIBGL_ALWAYS_SOFTWARE=1`), pas depuis la CI. Le llvmpipe local diffère de celui de la CI sur `ReferenceSprites2D` (non touchée : changement annulé), donc la CI peut encore échouer sur `ReferenceSVG2D` : alors `python tools/references.py --from-ci`. Série `windows-nvidia` non régénérée (machine Windows) : `--update` sur cette machine.
+- Boîte d'arrivée d'Historia (`C:\Autres\Projet\historia-vision-stone\docs\manques-moteur.md`) : pas lisible sur cette machine Linux ; à lire en discussion B.
+
+**Vérifié** : tests du système à chaque étape ; suite complète `mvn -o -q test` verte ; `scenario.py` : zone `instances` de `Vector2D` (`svgInstances` : 4 plages, 4 reconstructions par frame en 1,6 ms), `resources`, `leakcheck Vector2D` sans fuite ; `stress.py --case svg-1k-trim --repeat 5` ; `manual.py build` et tests des outils Python ; couverture 89,14 % (plancher 89 inchangé) ; images de référence relues (zoom : les quatre cas visibles).
+
+**À vérifier à la main** :
+- `Vector2D`, zone `instances` (Page Down jusqu'à elle) : le logo se dessine en boucle (cercle, puis le M, puis le trait), les fourmis de la sélection défilent, la barre de progression se remplit par son clip, le bras du hublot oscille et reste coupé par le hublot ; la souris sur un fichier le nomme.
+- `Stress2D`, mode svg (F trois fois), T : l'anneau d'une pièce sur dix tourne en se coupant ; le compteur « SVG geometries of the renderers » montre les plages et les reconstructions ; T à nouveau : anneaux entiers.
+- `ReferenceSVG2D` : rangée sous l'engrenage (logo coupé à 60 %, sélection, barre à 60 %, hublot).
+- Sur Windows : `python tools/references.py --update` (série `windows-nvidia` de `ReferenceSVG2D`).
