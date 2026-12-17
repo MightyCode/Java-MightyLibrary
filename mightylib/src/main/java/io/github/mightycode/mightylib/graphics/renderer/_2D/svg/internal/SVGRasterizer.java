@@ -77,6 +77,7 @@ final class SVGRasterizer {
     private final Resources resources;
     private final SharedGeometry2D sharedGeometry;
     private final Batches2D batches;
+    private final SVGGradientRows gradientRows;
     private Shader svgShader, textureShader;
     private int framebuffer;
     private Mesh quad;
@@ -115,7 +116,8 @@ final class SVGRasterizer {
     private SharedRange range;
     private boolean linear;
 
-    SVGRasterizer(Engine engine, GLResources glResources, Resources resources) {
+    SVGRasterizer(Engine engine, GLResources glResources, Resources resources, SVGGradientRows gradientRows) {
+        this.gradientRows = gradientRows;
         this.glResources = glResources;
         this.resources = resources;
         this.sharedGeometry = SharedGeometry2D.of(engine);
@@ -233,6 +235,8 @@ final class SVGRasterizer {
         linearValue.setObject(linear ? 1 : 0);
         send(svgShader, linearValue);
         SVGGradientTable gradientTable = SVGGradientTable.of(glResources);
+        if (source.gradientRows() != null)
+            gradientTable.sync(gradientRows);
         gradientTable.ramps().bindRenderTexture(SVGGradientTable.RAMP_UNIT);
         gradientTable.params().bindRenderTexture(SVGGradientTable.PARAMS_UNIT);
 

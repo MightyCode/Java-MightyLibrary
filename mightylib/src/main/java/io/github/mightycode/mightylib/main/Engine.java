@@ -925,7 +925,8 @@ public final class Engine implements IView {
         // The levels of the SVG files are sent to the shared geometry of the 2D batch once published
         svgGeometries.setSender(new SVGSharedGeometrySender(SharedGeometry2D.of(this)));
         // The SVG images drawn into textures are made in the pages of an atlas, in the main context
-        svgTextures.setBackend(new SVGTextureAtlas(this, glResources, resources));
+        svgTextures.setBackend(new SVGTextureAtlas(this, glResources, resources,
+                svgGeometries.gradientRows()));
         sharedGeometryBuffers = SharedGeometryBuffers.of(glResources);
 
         Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");

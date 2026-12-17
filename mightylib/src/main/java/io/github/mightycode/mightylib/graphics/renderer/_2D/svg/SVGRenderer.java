@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -12,7 +14,12 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batch
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.ISVGImageSource;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImageTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureSteps;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -62,6 +69,14 @@ import java.nio.ByteBuffer;
  * <p>
  * Each element with an id can be moved, turned, scaled, faded, hidden, shown or recolored for this renderer only
  * through its handle ({@link #element}), without building a new geometry.
+ * <p>
+ * In {@link ESVGDrawMode#TEXTURE} ({@link #setDrawMode}), the file is drawn as an image made in a texture of the
+ * engine at the size drawn on screen (steps of a factor sqrt(2), or {@link #setTextureSize}), shared by the renderers
+ * of the file at that size, color and anti-aliasing while none of their handles is changed (else an image of its own,
+ * made again when a handle changes), then drawn as one textured quad: hundreds of files cost a draw call per page of
+ * the atlas, and the opacity of a group is exact where its shapes overlap. The image is made at the start of the next
+ * rendering, within a budget of pixels per frame ({@code EngineConfig.setSVGTextureRasterBudget}); until it is made,
+ * the renderer draws in vector.
  */
 public final class SVGRenderer extends Renderer {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);
@@ -107,6 +122,39 @@ public final class SVGRenderer extends Renderer {
     private SharedGeometry2D sharedGeometry;
     private Batches2D batches;
 
+    // ---- Texture mode ----
+    private ESVGDrawMode drawMode = ESVGDrawMode.VECTOR;
+    private final SVGTextureCache textures = MainAccess.engine().svgTextures(Views.engine());
+    // Created at the first draw in texture mode (bounded by the largest texture)
+    private SVGTextureSteps steps;
+    private int fixedTextureWidth, fixedTextureHeight;
+    private final SVGTextureImage.Key sharedKey = new SVGTextureImage.Key();
+    // The image of its own while a handle is changed, and its key (set at each draw)
+    private SVGTextureImage ownImage;
+    private final SVGTextureImage.Key ownKey = new SVGTextureImage.Key();
+    private OwnSource ownSource;
+    // The image drawn by the last draw, null when drawn in vector
+    private SVGTextureImage drawnImage;
+    // The geometry of the last draw (the base of an image of its own)
+    private SVGGeometry lastGeometry;
+    // Its own material (svg2D), held once more while a page of the atlas is drawn with instead
+    private Material vectorMaterial;
+    private final Color4f quadTint = new Color4f(1f, 1f, 1f, 1f);
+    private float quadTintOpacity = -1f;
+    private boolean quadTintLinear;
+    // The quad drawn alone, made at its first draw
+    private Mesh quadMesh;
+    private int quadPositions, quadTexCoords, quadRegions;
+    private final float[] quadLocal = new float[8];
+    private final float[] quadUV = new float[8];
+    private final float[] quadRegion = new float[16];
+    private static final int[] QUAD_INDICES = {0, 3, 2, 0, 2, 1};
+    // The aim of an image: its level and box (user units of the root, margins included)
+    private int aimLevel;
+    private final float[] aimBox = new float[4];
+    // Told by the handles when one changes: the image of its own asked for the next rendering
+    private final Runnable handleChanged = this::onHandleChanged;
+
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
      * name, with a WARNING).
@@ -135,6 +183,7 @@ public final class SVGRenderer extends Renderer {
             throw new IllegalArgumentException("The SVG data of a renderer can't be null");
         this.data = data;
         entry = null;
+        releaseOwnImage();
         // Loaded already: its size at once (else at the first draw or prepare once loaded)
         followDocumentSize(drawnDocument());
         return this;
@@ -256,8 +305,10 @@ public final class SVGRenderer extends Renderer {
     public SVGElementState element(String id) {
         if (id == null || id.isEmpty())
             throw new IllegalArgumentException("The id of an SVG element can't be null or empty");
-        if (states == null)
+        if (states == null) {
             states = new SVGElementStates();
+            states.setListener(handleChanged);
+        }
         return states.get(id);
     }
 
@@ -291,6 +342,63 @@ public final class SVGRenderer extends Renderer {
     /** The level of detail of the geometry drawn last: another one than asked while the asked one builds. */
     public int getDrawnDetailLevel() {
         return geometry == null ? askedLevel : geometry.level();
+    }
+
+    /**
+     * Draws in vector (the default) or through an image made in a texture ({@link ESVGDrawMode}), changed at any time
+     * (handles, culling, layer and sort depth unchanged); back in vector, the image of its own is given back.
+     */
+    public SVGRenderer setDrawMode(ESVGDrawMode mode) {
+        if (mode == null)
+            throw new IllegalArgumentException("The draw mode of an SVG renderer can't be null");
+        if (mode == drawMode)
+            return this;
+        drawMode = mode;
+        if (mode == ESVGDrawMode.VECTOR) {
+            releaseOwnImage();
+            drawnImage = null;
+        }
+        return this;
+    }
+
+    public ESVGDrawMode getDrawMode() {
+        return drawMode;
+    }
+
+    /**
+     * Fixes the size of the image in texture mode, in pixels of the image (both at least 1; beyond the largest texture
+     * of the GPU, it is bounded): stretched onto the size of the renderer, never made again on a zoom. By default the
+     * size follows the size drawn on screen by steps ({@link #clearTextureSize}).
+     *
+     * @throws IllegalArgumentException for a side under 1
+     */
+    public SVGRenderer setTextureSize(int width, int height) {
+        if (width < 1 || height < 1)
+            throw new IllegalArgumentException("The size of an SVG texture must be at least 1 x 1: " + width + " x "
+                    + height);
+        fixedTextureWidth = width;
+        fixedTextureHeight = height;
+        if (steps != null)
+            steps.setFixedSize(width, height);
+        return this;
+    }
+
+    /** The size of the image follows the size drawn on screen again (steps of a factor sqrt(2)), the default. */
+    public SVGRenderer clearTextureSize() {
+        fixedTextureWidth = fixedTextureHeight = 0;
+        if (steps != null)
+            steps.clearFixedSize();
+        return this;
+    }
+
+    /** In pixels: the width of the image drawn by the last draw, 0 when drawn in vector. */
+    public int getTextureWidth() {
+        return drawnImage == null ? 0 : drawnImage.width();
+    }
+
+    /** In pixels: the height of the image drawn by the last draw, 0 when drawn in vector. */
+    public int getTextureHeight() {
+        return drawnImage == null ? 0 : drawnImage.height();
     }
 
     // The entry of the data drawn now: the data once loaded, its fallback when it failed, else none
@@ -365,6 +473,17 @@ public final class SVGRenderer extends Renderer {
         }
         if (geometry.isEmpty())
             return;
+        lastGeometry = geometry;
+        drawnImage = null;
+        if (drawMode == ESVGDrawMode.TEXTURE) {
+            if (chooseImage(current)) {
+                useMaterialOf(drawnImage);
+                super.display();
+                return;
+            }
+            textures.countFallback();
+        }
+        useMaterialOf(null);
         gradientRows = current.gradientRows(geometry);
         useGradientTable();
         computeRows();
@@ -446,8 +565,8 @@ public final class SVGRenderer extends Renderer {
             return;
         SVGGradientTable gradientTable = SVGGradientTable.of(Views.engine().glResources());
         if (!gradientTableBound) {
-            material().setTextureChannel(gradientTable.ramps(), SVGGradientTable.RAMP_UNIT);
-            material().setTextureChannel(gradientTable.params(), SVGGradientTable.PARAMS_UNIT);
+            vectorMaterial().setTextureChannel(gradientTable.ramps(), SVGGradientTable.RAMP_UNIT);
+            vectorMaterial().setTextureChannel(gradientTable.params(), SVGGradientTable.PARAMS_UNIT);
             gradientTableBound = true;
         }
         if (gradientRows != null)
@@ -479,6 +598,8 @@ public final class SVGRenderer extends Renderer {
     protected boolean submitToBatch(DrawBatch2D batch) {
         if (isDepthTest() || !BatchGeometry2D.IsAffine2D(modelMatrix()))
             return false;
+        if (drawnImage != null)
+            return submitQuad(batch);
 
         int place = batchPlace(batch);
         if (place < 0 || batch.formatOf(place) != BatchFormats.SVG)
@@ -597,6 +718,10 @@ public final class SVGRenderer extends Renderer {
      */
     @Override
     public void draw() {
+        if (drawnImage != null) {
+            drawQuadAlone();
+            return;
+        }
         SharedRange range = geometry.range();
         if (range == null)
             return;
@@ -610,11 +735,368 @@ public final class SVGRenderer extends Renderer {
         sharedGeometry.drawAlone(range, instance, 1, table, texels);
     }
 
-    /** Frees its material; the geometries stay in the cache of the engine. */
+    /**
+     * Frees its material and the image of its own in texture mode; the geometries and the shared images stay in the
+     * caches of the engine.
+     */
     @Override
     public void unload() {
         gradientTableBound = false;
+        releaseOwnImage();
+        drawnImage = null;
+        if (vectorMaterial != null) {
+            if (material() != vectorMaterial)
+                setMaterial(vectorMaterial);
+            vectorMaterial.release();
+            vectorMaterial = null;
+        }
+        if (quadMesh != null) {
+            quadMesh.release();
+            quadMesh = null;
+        }
         super.unload();
+    }
+
+    // ---- Texture mode ----
+
+    // Its own material (svg2D), even while a page of the atlas is drawn with
+    private Material vectorMaterial() {
+        return vectorMaterial != null ? vectorMaterial : material();
+    }
+
+    // Draws with the material of the page of the image, or with its own material for null
+    private void useMaterialOf(SVGTextureImage image) {
+        Material wanted = image == null ? vectorMaterial() : image.material();
+        if (material() == wanted)
+            return;
+        if (vectorMaterial == null) {
+            vectorMaterial = material();
+            vectorMaterial.retain();
+        }
+        setMaterial(wanted);
+    }
+
+    private boolean colorsLinear() {
+        return Views.current().engine().colors().resolve(vectorMaterial().getColorSpace(),
+                Views.current().colorSpace()).isLinear();
+    }
+
+    /*
+     * The image to draw now (drawnImage), true when made: its size from the size of the file on screen (by steps) or
+     * the fixed one, shared while the handles are as the file has them, else its own; asked when not made (drawn in
+     * vector meanwhile)
+     */
+    private boolean chooseImage(SVGGeometryCache.Entry current) {
+        if (!textures.hasBackend() || !geometry.hasBox())
+            return false;
+        if (steps == null) {
+            steps = new SVGTextureSteps(textures.maxTextureSize());
+            if (fixedTextureWidth > 0)
+                steps.setFixedSize(fixedTextureWidth, fixedTextureHeight);
+        }
+        boolean moved = states != null && states.boxMoved();
+        float minX = moved ? states.boxMinX() : geometry.minX();
+        float minY = moved ? states.boxMinY() : geometry.minY();
+        float maxX = moved ? states.boxMaxX() : geometry.maxX();
+        float maxY = moved ? states.boxMaxY() : geometry.maxY();
+        if (!(maxX - minX > 0f && maxY - minY > 0f))
+            return false;
+        // The axes of the box on screen (columns of model x inner, rotation included), its margins in pixels
+        Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
+        float worldPerPixel = ScreenPixels.WorldPerPixel(camera, worldToClip);
+        Matrix4fc model = modelMatrix();
+        float a = model.m00() * inner.m00() + model.m10() * inner.m01();
+        float b = model.m01() * inner.m00() + model.m11() * inner.m01();
+        float c = model.m00() * inner.m10() + model.m10() * inner.m11();
+        float d = model.m01() * inner.m10() + model.m11() * inner.m11();
+        float margin = Margin(geometry.pixelMargin());
+        steps.update((maxX - minX) * (float) Math.hypot(a, b) / worldPerPixel + 2f * margin,
+                (maxY - minY) * (float) Math.hypot(c, d) / worldPerPixel + 2f * margin);
+        int width = steps.width(), height = steps.height();
+        if (width < 1 || height < 1)
+            return false;
+
+        SVGData drawn = current.data();
+        boolean linear = colorsLinear();
+        if (states == null || states.atFileState()) {
+            releaseOwnImage();
+            sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
+                    linear);
+            SVGTextureImage image = textures.shared(sharedKey);
+            if (!image.isReady()) {
+                aim(width, height, minX, minY, maxX, maxY, geometry.pixelMargin(), 1f);
+                image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3], 0);
+                textures.request(image, null);
+                return false;
+            }
+            drawnImage = image;
+            return true;
+        }
+        ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+        if (ownImage == null || ownImage.isDropped())
+            ownImage = textures.newOwn(ownKey);
+        textures.drawn(ownImage);
+        if (!ownImage.isMade(states.handlesVersion())) {
+            textures.request(ownImage, ownSource());
+            return false;
+        }
+        drawnImage = ownImage;
+        return true;
+    }
+
+    /*
+     * The aim of an image of width x height pixels of the box (user units of the root): the level of its pixels per
+     * unit (times the largest scale of the handles), the box widened by the margin in pixels (fringes, strokes in
+     * pixels) at that scale
+     */
+    private void aim(int width, int height, float minX, float minY, float maxX, float maxY, float pixelMargin,
+                     float handlesScale) {
+        float margin = Margin(pixelMargin);
+        float boxWidth = maxX - minX, boxHeight = maxY - minY;
+        boolean roomX = width - 2f * margin >= 1f, roomY = height - 2f * margin >= 1f;
+        float scaleX = (roomX ? width - 2f * margin : width) / boxWidth;
+        float scaleY = (roomY ? height - 2f * margin : height) / boxHeight;
+        float marginX = roomX ? margin / scaleX : 0f, marginY = roomY ? margin / scaleY : 0f;
+        aimLevel = PathDetail.level(Math.max(scaleX, scaleY) * handlesScale);
+        aimBox[0] = minX - marginX;
+        aimBox[1] = minY - marginY;
+        aimBox[2] = maxX + marginX;
+        aimBox[3] = maxY + marginY;
+    }
+
+    // The margin of an image around the box, in pixels: its fringes and strokes in pixels, and one more
+    private static float Margin(float pixelMargin) {
+        return (float) Math.ceil(pixelMargin) + 1f;
+    }
+
+    private OwnSource ownSource() {
+        if (ownSource == null)
+            ownSource = new OwnSource();
+        return ownSource;
+    }
+
+    private void releaseOwnImage() {
+        if (ownImage != null) {
+            textures.releaseOwn(ownImage);
+            ownImage = null;
+        }
+    }
+
+    /*
+     * A handle changed (during the update, or anywhere on the main thread): in texture mode, the image of its own is
+     * asked for the next rendering, at the size of the last draw (drawn in texture from that frame on)
+     */
+    private void onHandleChanged() {
+        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || sharedKey.data() == null
+                || states.atFileState())
+            return;
+        if (ownImage == null || ownImage.isDropped()) {
+            ownKey.set(sharedKey.data(), sharedKey.document(), sharedKey.width(), sharedKey.height(),
+                    sharedKey.currentColor(), sharedKey.currentColorSet(), sharedKey.antialiasing(),
+                    sharedKey.linear());
+            ownImage = textures.newOwn(ownKey);
+        }
+        textures.request(ownImage, ownSource());
+    }
+
+    // The tint of the quad: the opacity of this renderer, premultiplied, in the color space of the draw
+    private void updateQuadTint() {
+        boolean linear = colorsLinear();
+        if (quadTintOpacity == opacity && quadTintLinear == linear)
+            return;
+        quadTintOpacity = opacity;
+        quadTintLinear = linear;
+        float rgb = linear ? ToSRGB(opacity) : opacity;
+        quadTint.setR(rgb);
+        quadTint.setG(rgb);
+        quadTint.setB(rgb);
+        quadTint.setA(opacity);
+        setTintColor(quadTint);
+    }
+
+    private static float ToSRGB(float c) {
+        return c <= 0.0031308f ? c * 12.92f : (float) (1.055 * Math.pow(c, 1.0 / 2.4) - 0.055);
+    }
+
+    // The corners of the box of the image in the space of the model (inner), with their texture coordinates
+    private void quadCorners() {
+        float[] box = drawnImage.madeBox();
+        for (int corner = 0; corner < 4; ++corner) {
+            // 0: minimum x and y, 1: maximum x, 2: both maximum, 3: maximum y
+            float x = corner == 1 || corner == 2 ? box[2] : box[0];
+            float y = corner >= 2 ? box[3] : box[1];
+            quadLocal[corner * 2] = inner.m00() * x + inner.m10() * y + inner.m20();
+            quadLocal[corner * 2 + 1] = inner.m01() * x + inner.m11() * y + inner.m21();
+            quadUV[corner * 2] = corner == 1 || corner == 2 ? drawnImage.u1() : drawnImage.u0();
+            quadUV[corner * 2 + 1] = corner >= 2 ? drawnImage.v1() : drawnImage.v0();
+        }
+    }
+
+    // The quad of the image in the batch (BatchFormats.SPRITE, the material of its page), culled like the vector draw
+    private boolean submitQuad(DrawBatch2D batch) {
+        int place = batchPlace(batch);
+        if (place < 0 || batch.formatOf(place) != BatchFormats.SPRITE)
+            return false;
+        if (viewCulled(batch, place))
+            return true;
+        updateQuadTint();
+        quadCorners();
+        Matrix4fc model = modelMatrix();
+        float[] world = quadLocal;
+        float x0 = WorldX(model, world, 0), y0 = WorldY(model, world, 0);
+        float x1 = WorldX(model, world, 1), y1 = WorldY(model, world, 1);
+        float x2 = WorldX(model, world, 2), y2 = WorldY(model, world, 2);
+        float x3 = WorldX(model, world, 3), y3 = WorldY(model, world, 3);
+        batch.quad(batchState(place), getLayer(), getSortDepth(),
+                x0, y0, quadUV[0], quadUV[1], x1, y1, quadUV[2], quadUV[3],
+                x2, y2, quadUV[4], quadUV[5], x3, y3, quadUV[6], quadUV[7],
+                batchColor(), drawnImage.u0(), drawnImage.u1(), drawnImage.v0(), drawnImage.v1());
+        textures.drawn(drawnImage);
+        return true;
+    }
+
+    private static float WorldX(Matrix4fc model, float[] local, int corner) {
+        return model.m00() * local[corner * 2] + model.m10() * local[corner * 2 + 1] + model.m30();
+    }
+
+    private static float WorldY(Matrix4fc model, float[] local, int corner) {
+        return model.m01() * local[corner * 2] + model.m11() * local[corner * 2 + 1] + model.m31();
+    }
+
+    // The quad drawn alone by its mesh (texture2D, the material of the page, the model of this renderer)
+    private void drawQuadAlone() {
+        updateQuadTint();
+        quadCorners();
+        for (int corner = 0; corner < 4; ++corner) {
+            quadRegion[corner * 4] = drawnImage.u0();
+            quadRegion[corner * 4 + 1] = drawnImage.u1();
+            quadRegion[corner * 4 + 2] = drawnImage.v0();
+            quadRegion[corner * 4 + 3] = drawnImage.v1();
+        }
+        if (quadMesh == null) {
+            quadMesh = new Mesh(true);
+            quadPositions = quadMesh.addVboFloat(quadLocal, 2, Mesh.DYNAMIC_STORE);
+            quadTexCoords = quadMesh.addVboFloat(quadUV, 2, Mesh.DYNAMIC_STORE);
+            quadRegions = quadMesh.addVboFloat(Mesh.COMMON_TEXTURE_REGION_CHANNEL, quadRegion, 4, Mesh.DYNAMIC_STORE);
+            quadMesh.setEbo(QUAD_INDICES);
+            quadMesh.retain();
+        } else {
+            quadMesh.updateVbo(quadLocal, quadPositions);
+            quadMesh.updateVbo(quadUV, quadTexCoords);
+            quadMesh.updateVbo(quadRegion, quadRegions);
+        }
+        quadMesh.draw();
+        textures.drawn(drawnImage);
+    }
+
+    /*
+     * The source of the image of its own: its file at the level of the image size, its elements as its handles make
+     * them (composed at the start of the rendering, so that a handle changed during the update is drawn from its frame)
+     */
+    private final class OwnSource implements ISVGImageSource, SVGImageTable.IOverrides {
+        private final SVGImageTable imageTable = new SVGImageTable();
+        private SVGGeometry rasterGeometry;
+        private int[] rasterRows;
+        private SVGTextureImage.Key key;
+
+        @Override
+        public boolean prepare(SVGTextureImage image) {
+            SVGGeometryCache.Entry current = currentEntry();
+            key = image.key();
+            if (current == null || states == null || lastGeometry == null || current.document() != key.document())
+                return false;
+            SVGGeometry base = lastGeometry;
+            states.update(base, current);
+            boolean moved = states.boxMoved();
+            if (!base.hasBox())
+                return false;
+            aim(key.width(), key.height(), moved ? states.boxMinX() : base.minX(),
+                    moved ? states.boxMinY() : base.minY(), moved ? states.boxMaxX() : base.maxX(),
+                    moved ? states.boxMaxY() : base.maxY(), base.pixelMargin(), states.largestScale());
+            SVGGeometry exact = current.built(aimLevel);
+            if (exact == null || exact.range() == null) {
+                current.prepare(aimLevel);
+                return false;
+            }
+            current.draw(aimLevel);
+            if (exact != base)
+                states.update(exact, current);
+            rasterGeometry = exact;
+            rasterRows = current.gradientRows(exact);
+            image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3], states.handlesVersion());
+            return true;
+        }
+
+        @Override
+        public SVGGeometry geometry() {
+            return rasterGeometry;
+        }
+
+        @Override
+        public int[] gradientRows() {
+            return rasterRows;
+        }
+
+        @Override
+        public int writeTable(int first, int end) {
+            return imageTable.write(rasterGeometry, rasterRows, this, key.currentColor(), key.currentColorSet(),
+                    first, end);
+        }
+
+        @Override
+        public int[] table() {
+            return imageTable.table();
+        }
+
+        @Override
+        public int extraLayerCount() {
+            return states.handleLayerCount();
+        }
+
+        @Override
+        public int extraLayerFirst(int layer) {
+            return states.handleLayerFirst(layer);
+        }
+
+        @Override
+        public int extraLayerEnd(int layer) {
+            return states.handleLayerEnd(layer);
+        }
+
+        @Override
+        public float extraLayerOpacity(int layer) {
+            return states.handleLayerOpacity(layer);
+        }
+
+        @Override
+        public float[] matrices() {
+            return states.matrices();
+        }
+
+        @Override
+        public boolean drawn(int element) {
+            return states.drawn(element);
+        }
+
+        @Override
+        public boolean replaced(int element, boolean stroke) {
+            return states.replaced(element, stroke);
+        }
+
+        @Override
+        public int replacement(int element, boolean stroke) {
+            return states.replacement(element, stroke);
+        }
+
+        @Override
+        public float factor(int element, int channel) {
+            return states.factor(element, channel);
+        }
+
+        @Override
+        public float alphaInLayer(int element) {
+            return states.alphaInLayer(element);
+        }
     }
 
     private static int Pack(float red, float green, float blue, float alpha) {

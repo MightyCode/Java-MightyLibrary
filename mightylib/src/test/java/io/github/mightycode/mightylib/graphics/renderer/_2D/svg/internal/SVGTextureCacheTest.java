@@ -62,8 +62,9 @@ class SVGTextureCacheTest {
         assertFalse(image.isReady());
         frame();
         assertTrue(image.isReady());
-        assertTrue(image.isMade(3, 0));
-        assertFalse(image.isMade(4, 0));
+        assertTrue(image.isMade(0));
+        assertFalse(image.isMade(1));
+        assertEquals(3, image.madeLevel());
         assertEquals(1, backend.rasterized.size(), "asked twice, made once");
         assertEquals(1L, cache.totalRasterized());
         assertEquals(4L * 34 * 34, cache.bytes());
@@ -73,7 +74,7 @@ class SVGTextureCacheTest {
         cache.request(image, source);
         assertTrue(image.isReady());
         frame();
-        assertTrue(image.isMade(4, 0));
+        assertEquals(4, image.madeLevel());
         assertEquals(1, backend.placed, "the same place for the same size");
     }
 
@@ -171,8 +172,9 @@ class SVGTextureCacheTest {
         key.set(data, data.document(), 30, 20, 0, false, true, false);
         own.aim(1, 0f, 0f, 1f, 1f, 2);
         cache.request(own, source);
+        assertFalse(own.isMade(2), "made at another size");
         frame();
-        assertTrue(own.isMade(1, 2));
+        assertTrue(own.isMade(2));
         assertEquals(2, backend.placed);
         assertEquals(1, backend.releasedCount());
         assertEquals(4L * 32 * 22, cache.bytes());
@@ -275,6 +277,11 @@ class SVGTextureCacheTest {
         @Override
         public int ownTextureCount() {
             return 0;
+        }
+
+        @Override
+        public int maxTextureSize() {
+            return 4096;
         }
 
         @Override

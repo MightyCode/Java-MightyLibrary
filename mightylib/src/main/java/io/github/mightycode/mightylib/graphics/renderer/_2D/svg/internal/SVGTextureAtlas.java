@@ -26,7 +26,9 @@ import static org.lwjgl.opengl.GL11.glGetInteger;
  * its material (texture2D, premultiplied blending, linear filter, no mipmaps: they would blend the neighbour regions),
  * so the quads of a page and of a camera make one draw call. The textures belong to the share group of the contexts;
  * the framebuffer of the rasterization to the main context. A place given back is reused, and a page left empty
- * deleted, SVGAtlasPacker.FRAMES_BEFORE_REUSE frames later (the frames the GPU may still draw with it).
+ * deleted, SVGAtlasPacker.FRAMES_BEFORE_REUSE frames later (the frames the GPU may still draw with it). Without page
+ * nor texture left, the objects of the rasterization are deleted too (framebuffer, work textures, quad, programs),
+ * made again by the next image.
  */
 public final class SVGTextureAtlas implements ISVGTextureBackend {
     public static final int MAX_PAGE_SIZE = 2048;
@@ -42,13 +44,14 @@ public final class SVGTextureAtlas implements ISVGTextureBackend {
     private final List<Long> releasedFrames = new ArrayList<>();
 
     // With the main context current (the engine sets it up with OpenGL)
-    public SVGTextureAtlas(Engine engine, GLResources glResources, Resources resources) {
+    // gradientRows: those of the cache of the geometries, sent before an image that reads them
+    public SVGTextureAtlas(Engine engine, GLResources glResources, Resources resources, SVGGradientRows gradientRows) {
         maxTextureSize = glGetInteger(GL_MAX_TEXTURE_SIZE);
         packer = new SVGAtlasPacker(Math.min(MAX_PAGE_SIZE, maxTextureSize));
-        rasterizer = new SVGRasterizer(engine, glResources, resources);
+        rasterizer = new SVGRasterizer(engine, glResources, resources, gradientRows);
     }
 
-    // The largest size of an image on an axis
+    @Override
     public int maxTextureSize() {
         return maxTextureSize;
     }
@@ -139,6 +142,9 @@ public final class SVGTextureAtlas implements ISVGTextureBackend {
             releasedOwn.remove(0).delete();
             releasedFrames.remove(0);
         }
+        // Nothing left: the objects of the rasterization too (made again by the next image)
+        if (pageCount() == 0 && ownTextures.isEmpty() && releasedOwn.isEmpty())
+            rasterizer.close();
     }
 
     @Override

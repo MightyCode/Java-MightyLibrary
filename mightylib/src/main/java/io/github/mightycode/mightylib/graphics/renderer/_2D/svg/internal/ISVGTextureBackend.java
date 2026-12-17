@@ -32,6 +32,9 @@ public interface ISVGTextureBackend {
 
     int ownTextureCount();
 
+    // The largest size of an image on an axis (GL_MAX_TEXTURE_SIZE)
+    int maxTextureSize();
+
     // The engine stops: every texture and object deleted
     void close();
 }

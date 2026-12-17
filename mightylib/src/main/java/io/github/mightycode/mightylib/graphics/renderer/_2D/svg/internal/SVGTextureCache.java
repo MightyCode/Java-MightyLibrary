@@ -119,7 +119,7 @@ public final class SVGTextureCache {
             image.setSource(source);
         if (image.isRequested())
             return;
-        image.setRequested(true, frame);
+        image.setRequested(true);
         requests.add(image);
     }
 
@@ -174,7 +174,7 @@ public final class SVGTextureCache {
                 if (image.lastFrame() + FORGOTTEN_AFTER_FRAMES >= frame)
                     requests.add(image);
                 else
-                    image.setRequested(false, frame);
+                    image.setRequested(false);
             }
         }
     }
@@ -194,7 +194,7 @@ public final class SVGTextureCache {
         if (!backend.rasterize(image, source))
             return false;
         image.made();
-        image.setRequested(false, frame);
+        image.setRequested(false);
         ++rasterizedThisFrame;
         ++totalRasterized;
         pixelsThisFrame += (long) image.width() * image.height();
@@ -292,6 +292,16 @@ public final class SVGTextureCache {
 
     public int ownTextureCount() {
         return backend == null || closed ? 0 : backend.ownTextureCount();
+    }
+
+    // The largest size of an image on an axis, 0 without backend
+    public int maxTextureSize() {
+        return backend == null || closed ? 0 : backend.maxTextureSize();
+    }
+
+    // The backend (the atlas with OpenGL), null when none
+    public ISVGTextureBackend backend() {
+        return closed ? null : backend;
     }
 
     public int sharedCount() {

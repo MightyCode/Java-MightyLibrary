@@ -22,6 +22,7 @@ public final class SVGTextureImage {
     private int madeLevel = Integer.MIN_VALUE;
     private int madeVersion;
     private final float[] madeBox = new float[4];
+    private final Key madeKey = new Key();
     private boolean ready;
 
     // The place given by the backend: its texture coordinates (u0, v0 at the root's minimum corner), its material
@@ -35,7 +36,6 @@ public final class SVGTextureImage {
     private boolean requested;
     private boolean dropped;
     private long lastFrame;
-    private long requestFrame;
 
     SVGTextureImage(Key key, boolean own) {
         this.key = key;
@@ -69,9 +69,12 @@ public final class SVGTextureImage {
         return ready && !dropped;
     }
 
-    // Ready and made of this level and version of the handles (0 for a shared image)
-    public boolean isMade(int level, int version) {
-        return isReady() && madeLevel == level && madeVersion == version;
+    /*
+     * Ready and made for its key as it is now (an image of its own: its renderer changes its key) and this version of
+     * the handles (0 for a shared image), whatever its level
+     */
+    public boolean isMade(int version) {
+        return isReady() && madeVersion == version && madeKey.equals(key);
     }
 
     // ---- What the next rasterization makes (set by the renderer when it asks the image) ----
@@ -114,6 +117,8 @@ public final class SVGTextureImage {
     // ---- Set by the cache and the backend ----
 
     void made() {
+        madeKey.set(key.data, key.document, key.width, key.height, key.currentColor, key.currentColorSet,
+                key.antialiasing, key.linear);
         madeLevel = level;
         madeVersion = version;
         System.arraycopy(box, 0, madeBox, 0, 4);
@@ -180,14 +185,8 @@ public final class SVGTextureImage {
         return requested;
     }
 
-    void setRequested(boolean requested, long frame) {
+    void setRequested(boolean requested) {
         this.requested = requested;
-        if (requested)
-            requestFrame = frame;
-    }
-
-    long requestFrame() {
-        return requestFrame;
     }
 
     void setDropped() {
