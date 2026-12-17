@@ -35,8 +35,9 @@ STATS = "?stats " + " ".join(KEYS)
 SAMPLES = 3
 START_COUNT = 1000
 ZOOM_10_PERCENT = 3.2
-# Presses of F from the start of the scene for each mode
-MODES = {"rectangles": 0, "shapes": 1, "mix": 2, "svg": 3}
+# Presses of F from the start of the scene for each mode, then the keys pressed in it (svg-trim: T trims and turns the
+# ring of one coin in ten, built again at each frame)
+MODES = {"rectangles": (0, []), "shapes": (1, []), "mix": (2, []), "svg": (3, []), "svg-trim": (3, ["T"])}
 
 # name, mode, doublings of N, ~10 % visible, sorted by state, max renderCpuMs, max drawCallsPerFrame (None: measured,
 # not checked). Thresholds: measures of 2026-11-26 (median of 3 runs) + ~15 %; the 10 % cases have no bound of draw
@@ -63,6 +64,11 @@ CASES = [
     ("svg-1k", "svg", 0, False, False, 3.2, 1002),
     ("svg-1k-sorted", "svg", 0, False, True, 1.2, 25),
     ("svg-1k-10%", "svg", 0, True, False, 0.8, None),
+    # The same with 100 coins whose dashed ring is trimmed and turns: 100 geometries built again at each frame (about
+    # 0.13 ms each, the stroke outline through the tessellator) and rewritten in their ranges, each coin drawn in 3
+    # pieces (200 calls more). Measures of 2026-12-17 (median of 5 runs: 13.1 ms, runs from 6.5 to 14.6): the
+    # highest + ~15 %
+    ("svg-1k-trim", "svg-trim", 0, False, False, 16.8, 1202),
 ]
 
 
@@ -74,8 +80,11 @@ def case_dict(case):
 
 def launch_steps(mode, doublings, zoomed, sorts):
     steps = ["scene Stress2D", "wait-loaded", "window vsync false", "batch mode orphan"]
-    for _ in range(MODES[mode]):
+    presses, keys = MODES[mode]
+    for _ in range(presses):
         steps += ["input key F", "sleep:0.3"]
+    for key in keys:
+        steps += ["input key " + key, "sleep:0.3"]
     for _ in range(doublings):
         steps += ["input key K", "sleep:0.2"]
     if zoomed:

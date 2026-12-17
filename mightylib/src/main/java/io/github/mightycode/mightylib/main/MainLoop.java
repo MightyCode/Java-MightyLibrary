@@ -129,6 +129,9 @@ public final class MainLoop {
                 svgGeometries.lastFrameNearest(), svgGeometries.bytes());
         MainUtilsAccess.stats().countSVGGradients(engine.stats(), svgGeometries.gradientRows().rowCount(),
                 svgGeometries.gradientRows().capacity(), svgGeometries.gradientRows().bytes());
+        MainUtilsAccess.stats().countSVGInstances(engine.stats(), svgGeometries.instanceRanges(),
+                svgGeometries.instanceBytes(), svgGeometries.lastFrameInstanceBuilds(),
+                svgGeometries.lastFrameInstanceMillis());
         if (windowed) {
             SharedGeometryBuffers sharedGeometry = engine.sharedGeometryBuffers();
             MainUtilsAccess.stats().countSharedGeometry(engine.stats(), sharedGeometry.rangeCount(),

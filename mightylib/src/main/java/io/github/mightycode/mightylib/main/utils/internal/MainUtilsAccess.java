@@ -53,6 +53,10 @@ public final class MainUtilsAccess {
         // The rows of the SVG gradient table: held by the cache, capacity of its textures, their bytes
         void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes);
 
+        // The instance geometries of the SVG renderers: ranges and bytes held, builds of the previous frame and their
+        // milliseconds
+        void countSVGInstances(EngineStats stats, int ranges, long bytes, int rebuilds, double rebuildMs);
+
         // The shared geometry of the 2D batch: ranges held, bytes used, bytes of its buffers
         void countSharedGeometry(EngineStats stats, int ranges, long usedBytes, long capacityBytes);
     }
