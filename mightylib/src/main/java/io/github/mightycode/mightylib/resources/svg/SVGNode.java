@@ -14,6 +14,9 @@ public abstract class SVGNode {
     private final SVGStyle style;
     // Set once by the group that receives the node, before the document is published
     private SVGGroup parent;
+    // Set once by the tree builder, before the document is published (forward references included)
+    private boolean copy;
+    private SVGNode original;
 
     SVGNode(String id, String element, Matrix3x2f transform, SVGStyle style) {
         this.id = id;
@@ -24,6 +27,14 @@ public abstract class SVGNode {
 
     void setParent(SVGGroup parent) {
         this.parent = parent;
+    }
+
+    void markCopy() {
+        copy = true;
+    }
+
+    void setOriginal(SVGNode original) {
+        this.original = original;
     }
 
     /**
@@ -51,6 +62,23 @@ public abstract class SVGNode {
     /** The group that holds this node, null for the root and for the shapes of a {@link SVGClipPath}. */
     public SVGGroup parent() {
         return parent;
+    }
+
+    /**
+     * True for a node built by a {@code <use>} (a copy of the element it shows, or of one of its descendants, or the
+     * {@code <symbol>} it shows), false for a node drawn where it is in the file.
+     */
+    public boolean isCopy() {
+        return copy;
+    }
+
+    /**
+     * For a copy ({@link #isCopy()}), the node of the same element drawn where it is in the file; null for a node that
+     * is not a copy, and for a copy of an element that is not drawn where it is (inside {@code <defs>}, a
+     * {@code <symbol>}).
+     */
+    public SVGNode original() {
+        return original;
     }
 
     /** Shortcut for {@code style().opacity()}. */

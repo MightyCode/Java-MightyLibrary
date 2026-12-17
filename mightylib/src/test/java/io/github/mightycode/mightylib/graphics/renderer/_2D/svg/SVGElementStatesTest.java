@@ -1,0 +1,354 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
+import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Matrix3x2f;
+import org.joml.Vector2f;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The handles of a renderer composed on a geometry, without GL: transformations, colors, visibility, resolution
+class SVGElementStatesTest {
+    private static final float EPSILON = 1e-3f;
+
+    private final SVGGeometryBuilder builder = new SVGGeometryBuilder();
+    private final SVGElementStates states = new SVGElementStates();
+    private final List<LogEntry> warnings = new CopyOnWriteArrayList<>();
+    private final ILogListener listener = entry -> {
+        if (entry.level() == ELogLevel.WARNING || entry.level() == ELogLevel.ERROR)
+            warnings.add(entry);
+    };
+
+    @BeforeEach
+    void listen() {
+        Logger.AddListener(listener);
+    }
+
+    @AfterEach
+    void stopListening() {
+        Logger.RemoveListener(listener);
+    }
+
+    private SVGGeometry geometry(String body) {
+        return builder.build(SVGTestAccess.readBody(body), 0, "test");
+    }
+
+    // A point of the space of the element moved into the root by the composed transformation
+    private Vector2f moved(int element, float x, float y) {
+        float[] m = states.matrices();
+        int at = element * 6;
+        return new Vector2f(m[at] * x + m[at + 2] * y + m[at + 4], m[at + 1] * x + m[at + 3] * y + m[at + 5]);
+    }
+
+    private static void assertPoint(float x, float y, Vector2f actual) {
+        assertEquals(x, actual.x, EPSILON, actual.toString());
+        assertEquals(y, actual.y, EPSILON, actual.toString());
+    }
+
+    @Test
+    void rotationAroundTheCenterOfTheBox() {
+        SVGGeometry geometry = geometry("<rect id='r' x='10' y='10' width='20' height='10'/>");
+        states.get("r").setRotation((float) (Math.PI / 2));
+        states.update(geometry, null);
+        // The center (20, 15) stays, the corner (10, 10) turns a quarter clockwise on screen around it
+        assertPoint(20, 15, moved(0, 20, 15));
+        assertPoint(25, 5, moved(0, 10, 10));
+        assertTrue(states.drawn(0));
+        assertTrue(states.get("r").isResolved());
+    }
+
+    @Test
+    void nestedHandlesGiveWhatTheFileWouldWrite() {
+        // A: the file as it is, moved by handles; B: the same transformations written in the file
+        SVGGeometry a = geometry("<g id='g' transform='translate(5 0)'><rect id='c' x='1' y='1' width='2'"
+                + " height='2' transform='rotate(10)'/></g>");
+        SVGGeometry b = geometry("<g transform='translate(7 -1) rotate(30) translate(5 0)'><rect x='1' y='1'"
+                + " width='2' height='2' transform='translate(2 3) scale(2 0.5) rotate(10)'/></g>");
+        states.get("g").setPivot(0, 0).setRotation((float) Math.toRadians(30)).setPosition(7, -1);
+        states.get("c").setPivot(0, 0).setScale(2, 0.5f).setPosition(2, 3);
+        states.update(a, null);
+        Matrix3x2f expected = new Matrix3x2f(b.element(0).transform());
+        for (float[] point : new float[][]{{0, 0}, {1, 0}, {0, 1}, {3, 2}}) {
+            Vector2f want = expected.transformPosition(point[0], point[1], new Vector2f());
+            assertPoint(want.x, want.y, moved(0, point[0], point[1]));
+        }
+    }
+
+    @Test
+    void setTransformThenThePosition() {
+        SVGGeometry geometry = geometry("<rect id='r' width='2' height='2'/>");
+        states.get("r").setTransform(new Matrix3x2f().scale(3));
+        states.update(geometry, null);
+        assertPoint(6, 6, moved(0, 2, 2));
+        // Position, rotation and scale apply after the matrix; setTransform sets them back to none
+        states.get("r").setPosition(1, 0);
+        states.update(geometry, null);
+        assertPoint(7, 6, moved(0, 2, 2));
+        states.get("r").setTransform(null);
+        states.update(geometry, null);
+        assertPoint(2, 2, moved(0, 2, 2));
+        assertEquals(0, states.get("r").getX());
+    }
+
+    @Test
+    void copiesByUseFollowTheirOriginal() {
+        SVGGeometry geometry = geometry("<defs><g id='eye'><circle r='1'/></g></defs>"
+                + "<use id='left' href='#eye' x='10'/><use id='right' href='#eye' x='20'/>");
+        states.get("eye").setPosition(0, 5);
+        states.update(geometry, null);
+        assertPoint(10, 5, moved(0, 0, 0));
+        assertPoint(20, 5, moved(1, 0, 0));
+        // One copy only: the id of its <use>
+        states.get("right").setPosition(1, 0);
+        states.update(geometry, null);
+        assertPoint(10, 5, moved(0, 0, 0));
+        assertPoint(21, 5, moved(1, 0, 0));
+    }
+
+    @Test
+    void theInnermostColorWinsAndNoneStaysNone() {
+        SVGGeometry geometry = geometry("<g id='outer'><rect id='inner' width='1' height='1' fill='red'/>"
+                + "<rect width='1' height='1' fill='blue' stroke='black'/><rect width='1' height='1' fill='none'"
+                + " stroke='black'/></g>");
+        states.get("outer").setFillColor(new Color4f(0, 1, 0, 1));
+        states.get("inner").setFillColor(new Color4f(1, 1, 1, 1));
+        states.update(geometry, null);
+        assertEquals(0xFFFFFFFF, states.replacement(0, false));
+        assertEquals(0x00FF00FF, states.replacement(1, false));
+        assertTrue(states.replaced(1, false));
+        assertFalse(states.replaced(1, true));
+        // No fill: nothing replaced
+        assertFalse(states.replaced(2, false));
+        states.get("inner").clearFillColor();
+        states.update(geometry, null);
+        assertEquals(0x00FF00FF, states.replacement(0, false));
+        assertNull(states.get("inner").getFillColor());
+    }
+
+    @Test
+    void tintsAndOpacitiesMultiplied() {
+        SVGGeometry geometry = geometry("<g id='outer'><rect id='inner' width='1' height='1'/></g>");
+        states.get("outer").setTint(new Color4f(0.5f, 1, 1, 0.5f)).setOpacity(0.5f);
+        states.get("inner").setTint(new Color4f(0.5f, 0.25f, 1, 1)).setOpacity(0.8f);
+        states.update(geometry, null);
+        assertEquals(0.25f, states.factor(0, 0), EPSILON);
+        assertEquals(0.25f, states.factor(0, 1), EPSILON);
+        assertEquals(1f, states.factor(0, 2), EPSILON);
+        assertEquals(0.5f * 0.5f * 0.8f, states.factor(0, 3), EPSILON);
+        assertThrows(IllegalArgumentException.class, () -> states.get("inner").setOpacity(2f));
+    }
+
+    @Test
+    void visibilityOfTheChain() {
+        SVGGeometry geometry = geometry("<g id='group'><rect id='child' width='1' height='1'/></g>"
+                + "<g id='alert' display='none'><rect width='1' height='1'/></g>"
+                + "<g id='layer' visibility='hidden'><rect id='inLayer' width='1' height='1'/></g>");
+        states.get("group");
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
+        assertFalse(states.drawn(1));
+        assertFalse(states.drawn(2));
+        assertFalse(states.get("alert").isVisible());
+        assertFalse(states.get("layer").isVisible());
+
+        // A hidden group hides its children, even one shown
+        states.get("group").setVisible(false);
+        states.get("child").setVisible(true);
+        // display: none and visibility: hidden of the file shown by their handle
+        states.get("alert").setVisible(true);
+        states.get("layer").setVisible(true);
+        states.update(geometry, null);
+        assertFalse(states.drawn(0));
+        assertTrue(states.drawn(1));
+        assertTrue(states.drawn(2));
+        assertTrue(states.get("layer").isVisible());
+
+        // Hidden by its group's handle in turn
+        states.get("group").setVisible(true);
+        states.get("layer").reset();
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
+        assertFalse(states.drawn(2));
+        // The shape shown by itself, though its group hides it by its visibility (inherited, as in the DOM)
+        states.get("inLayer").setVisible(true);
+        states.update(geometry, null);
+        assertTrue(states.drawn(2));
+        // The visibility of the file back
+        states.get("inLayer").clearVisible();
+        states.get("alert").clearVisible();
+        states.update(geometry, null);
+        assertFalse(states.drawn(1));
+        assertFalse(states.drawn(2));
+        assertFalse(states.get("alert").isVisible());
+    }
+
+    @Test
+    void aVisibleGroupKeepsTheHiddenVisibilityOfItsContent() {
+        // Hidden without an id: never built, a group above showing itself does not show it (like the DOM)
+        SVGGeometry geometry = geometry("<g id='robot'><rect width='1' height='1'/>"
+                + "<rect width='1' height='1' visibility='hidden'/></g>");
+        assertEquals(1, geometry.elementCount());
+        SVGElementState robot = states.get("robot");
+        robot.setVisible(false);
+        states.update(geometry, null);
+        assertFalse(states.drawn(0));
+        robot.setVisible(true);
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
+    }
+
+    @Test
+    void resolvedAgainOnAnotherDocument() {
+        SVGGeometry first = geometry("<rect id='arm' width='1' height='1'/>");
+        SVGElementState arm = states.get("arm").setPosition(3, 0);
+        assertFalse(arm.isResolved());
+        states.update(first, null);
+        assertTrue(arm.isResolved());
+        assertSame(arm, states.get("arm"));
+
+        // Another document with the id: the same state applies
+        SVGGeometry second = geometry("<rect width='5' height='5'/><rect id='arm' width='1' height='1'/>");
+        states.update(second, null);
+        assertTrue(arm.isResolved());
+        assertPoint(3, 0, moved(1, 0, 0));
+        assertPoint(0, 0, moved(0, 0, 0));
+        assertTrue(warnings.isEmpty(), warnings.toString());
+
+        // Without the id: a handle that does nothing, one WARNING by document
+        SVGGeometry third = geometry("<rect width='5' height='5'/>");
+        states.update(third, null);
+        assertFalse(arm.isResolved());
+        assertPoint(0, 0, moved(0, 0, 0));
+        SVGGeometry thirdFiner = builder.build(third.document(), 4, "test");
+        states.update(thirdFiner, null);
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).message().contains("\"arm\""), warnings.get(0).message());
+        assertEquals(Logger.CATEGORY_RESOURCES, warnings.get(0).category());
+        // Keeps its state
+        assertEquals(3, arm.getX());
+
+        // In the file but under display: none of a group without id: never built, the WARNING says so
+        states.update(geometry("<g display='none'><rect id='arm' width='1' height='1'/></g>"), null);
+        assertFalse(arm.isResolved());
+        assertEquals(2, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(1).message().contains("display: none of a group without id"),
+                warnings.get(1).message());
+    }
+
+    @Test
+    void composedOnlyWhenSomethingChanged() {
+        SVGGeometry geometry = geometry("<rect id='r' width='1' height='1'/>");
+        SVGElementState handle = states.get("r");
+        assertTrue(states.update(geometry, null));
+        int version = states.version();
+        assertFalse(states.update(geometry, null));
+        // The same value again changes nothing
+        handle.setPosition(0, 0).setOpacity(1f).setScale(1f).setTransform(null).reset().clearVisible();
+        assertFalse(states.update(geometry, null));
+        assertEquals(version, states.version());
+        handle.setPosition(1, 0);
+        assertTrue(states.update(geometry, null));
+        assertEquals(version + 1, states.version());
+
+        // Colors and matrices given again each frame: composed once
+        Color4f red = new Color4f(1, 0, 0, 1);
+        Matrix3x2f matrix = new Matrix3x2f().translate(2, 3);
+        handle.setFillColor(red).setStrokeColor(red).setTint(red).setTransform(matrix);
+        assertTrue(states.update(geometry, null));
+        Color4f redAgain = new Color4f(1, 0, 0, 1);
+        handle.setFillColor(redAgain).setStrokeColor(redAgain).setTint(redAgain)
+                .setTransform(new Matrix3x2f(matrix));
+        assertFalse(states.update(geometry, null));
+        handle.reset();
+        assertTrue(states.update(geometry, null));
+        handle.reset();
+        assertFalse(states.update(geometry, null));
+    }
+
+    @Test
+    void scaleForTheLevelAndBoxOfTheMovedElements() {
+        SVGGeometry geometry = geometry("<g id='arm'><rect width='10' height='10'/></g><rect id='r' x='20' y='0'"
+                + " width='10' height='10'/>");
+        states.get("arm").setScale(3f);
+        states.get("r").setScale(0.5f);
+        states.get("r").setPosition(100, 0);
+        states.update(geometry, null);
+        assertEquals(3f, states.largestScale(), EPSILON);
+        // The arm grown around its center (5, 5): from -10 to 20; r moved to x 122.5 to 127.5
+        assertTrue(states.boxMoved());
+        assertEquals(-10f, states.boxMinX(), 0.1f);
+        assertEquals(-10f, states.boxMinY(), 0.1f);
+        assertEquals(127.5f, states.boxMaxX(), 0.1f);
+        assertEquals(20f, states.boxMaxY(), 0.1f);
+
+        // Shrunk only: the level of the file
+        states.get("arm").setScale(0.5f);
+        states.update(geometry, null);
+        assertEquals(1f, states.largestScale(), EPSILON);
+    }
+
+    @Test
+    void theScaleMeasuredOnTheTreeBeforeAnyGeometryIsTheComposedOne() {
+        // Nested handles under a stretched and turned parent, a copy by <use>
+        SVGGeometry geometry = geometry("<g transform='scale(3 1) rotate(20)'><g id='outer'><rect id='inner'"
+                + " width='4' height='2'/></g></g><use href='#inner' x='50'/>");
+        states.get("outer").setScale(2f, 1f).setRotation(0.4f);
+        states.get("inner").setScale(1.5f);
+        states.prepare(geometry.document());
+        float measured = states.largestScale();
+        assertTrue(measured > 2f, String.valueOf(measured));
+        states.update(geometry, null);
+        assertEquals(states.largestScale(), measured, 1e-3f);
+        // Once a geometry of the document is known: composed on it
+        states.get("inner").setScale(1f);
+        states.prepare(geometry.document());
+        assertTrue(states.largestScale() < measured);
+    }
+
+    @Test
+    void movedUnderAClippedGroupWarnsOnce() {
+        SVGGeometry geometry = geometry("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
+                + "<g clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"
+                + "<rect id='own' width='10' height='10' clip-path='url(#c)'/>");
+        states.get("own").setPosition(1, 0);
+        states.update(geometry, null);
+        assertTrue(warnings.isEmpty(), warnings.toString());
+        states.get("inside").setPosition(1, 0);
+        states.update(geometry, null);
+        states.get("inside").setPosition(2, 0);
+        states.update(geometry, null);
+        assertEquals(1, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(0).message().contains("clip of an ancestor"), warnings.get(0).message());
+    }
+
+    @Test
+    void resetGivesTheFileBack() {
+        SVGElementState handle = states.get("x").setPosition(1, 2).setRotation(1f).setScale(2f).setPivot(3, 4)
+                .setOpacity(0.5f).setVisible(false).setFillColor(new Color4f(1, 0, 0, 1))
+                .setStrokeColor(new Color4f(0, 1, 0, 1)).setTint(new Color4f(0, 0, 1, 1));
+        assertEquals(1f, handle.getRotation());
+        assertTrue(handle.isPivotSet());
+        handle.reset();
+        assertEquals(0f, handle.getX());
+        assertEquals(1f, handle.getScaleX());
+        assertFalse(handle.isPivotSet());
+        assertEquals(1f, handle.getOpacity());
+        assertTrue(handle.isVisible());
+        assertNull(handle.getFillColor());
+        assertNull(handle.getStrokeColor());
+        assertNull(handle.getTint());
+        assertEquals("x", handle.id());
+    }
+}

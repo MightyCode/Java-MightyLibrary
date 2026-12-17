@@ -56,6 +56,9 @@ import java.util.Arrays;
  * keeps its width in pixels at every zoom instead). Clip paths cut the shapes in their geometry, with smooth edges.
  * Texts, images, markers, filters, masks and the clip path of a clip path are not drawn (reported by the WARNING of
  * the file).
+ * <p>
+ * Each element with an id can be moved, turned, scaled, faded, hidden, shown or recolored for this renderer only
+ * through its handle ({@link #element}), without building a new geometry.
  */
 public final class SVGRenderer extends Renderer {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);
@@ -87,6 +90,8 @@ public final class SVGRenderer extends Renderer {
     private int[] gradientRows;
     // The two textures of the gradient table are on the units of the material
     private boolean gradientTableBound;
+    // The handles of the elements, null until the first one is asked (the draw then stays as without)
+    private SVGElementStates states;
 
     // Drawn alone: a mesh of its own made at its first draw, sent again when what it shows changes
     private Mesh mesh;
@@ -99,6 +104,7 @@ public final class SVGRenderer extends Renderer {
     private int meshColor;
     private float meshOpacity;
     private boolean meshAntialiasing;
+    private int meshStatesVersion;
     private float[] meshBases, meshExtrusions, meshCoverages, meshPaints, meshModel0, meshModel1, meshStrokes;
     private int[] meshColors, meshGradients, meshIndices;
 
@@ -241,6 +247,21 @@ public final class SVGRenderer extends Renderer {
         return antialiasing;
     }
 
+    /**
+     * The handle of the element of this id in the file (the same object at each call): its transformation, opacity,
+     * visibility and colors for this renderer only. It does nothing while the file has no element of this id (one
+     * WARNING by document), and keeps its state when the file changes or is reloaded.
+     *
+     * @throws IllegalArgumentException for a null or empty id
+     */
+    public SVGElementState element(String id) {
+        if (id == null || id.isEmpty())
+            throw new IllegalArgumentException("The id of an SVG element can't be null or empty");
+        if (states == null)
+            states = new SVGElementStates();
+        return states.get(id);
+    }
+
     /** True once a geometry of the current document of the file is built: from now on, something is drawn. */
     public boolean isReady() {
         SVGGeometryCache.Entry current = currentEntry();
@@ -256,6 +277,8 @@ public final class SVGRenderer extends Renderer {
         if (current == null)
             return this;
         followDocumentSize(current.document());
+        if (states != null)
+            states.prepare(current.document());
         if (computeInner(current.document()))
             current.prepare(level());
         return this;
@@ -326,7 +349,22 @@ public final class SVGRenderer extends Renderer {
             return;
         askedLevel = level();
         geometry = current.draw(askedLevel);
-        if (geometry == null || geometry.isEmpty())
+        if (geometry == null)
+            return;
+        if (states != null && states.update(geometry, current)) {
+            // The handles changed the largest scale of an element: the level of that scale, asked in this frame (the
+            // table of the nodes is the same at every level)
+            int scaled = level();
+            if (scaled != askedLevel) {
+                askedLevel = scaled;
+                SVGGeometry finer = current.draw(askedLevel);
+                if (finer != null) {
+                    geometry = finer;
+                    states.update(geometry, current);
+                }
+            }
+        }
+        if (geometry.isEmpty())
             return;
         gradientRows = current.gradientRows(geometry);
         useGradientTable();
@@ -357,7 +395,9 @@ public final class SVGRenderer extends Renderer {
         float b = model.m01() * inner.m00() + model.m11() * inner.m01();
         float c = model.m00() * inner.m10() + model.m10() * inner.m11();
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
-        return PathDetail.level(LargestScale(a, b, c, d) / worldPerPixel);
+        // An element scaled up by its handle stays smooth (the scale of the handles composed last)
+        float handles = states == null ? 1f : states.largestScale();
+        return PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
     }
 
     // The rows of the 2D affine model of each element: model x inner x the transformation of the element
@@ -373,6 +413,20 @@ public final class SVGRenderer extends Renderer {
         int count = geometry.elementCount();
         if (rows.length < count * 6)
             rows = new float[Math.max(count * 6, rows.length * 2)];
+        if (states != null) {
+            // The transformations moved by the handles
+            float[] m = states.matrices();
+            for (int i = 0; i < count; ++i) {
+                int at = i * 6;
+                rows[at] = f00 * m[at] + f10 * m[at + 1];
+                rows[at + 1] = f00 * m[at + 2] + f10 * m[at + 3];
+                rows[at + 2] = f00 * m[at + 4] + f10 * m[at + 5] + f20;
+                rows[at + 3] = f01 * m[at] + f11 * m[at + 1];
+                rows[at + 4] = f01 * m[at + 2] + f11 * m[at + 3];
+                rows[at + 5] = f01 * m[at + 4] + f11 * m[at + 5] + f21;
+            }
+            return;
+        }
         for (int i = 0; i < count; ++i) {
             Matrix3x2fc e = geometry.element(i).transform();
             rows[i * 6] = f00 * e.m00() + f10 * e.m01();
@@ -401,8 +455,16 @@ public final class SVGRenderer extends Renderer {
             table.sync(cache.gradientRows());
     }
 
-    // aGradient of a part: the row of its gradient + 1, 0 for a plain color (or a gradient without row)
-    private int gradientOf(SVGGeometry.Element shape, int kind) {
+    // Drawn: shown by the file, or by the handles once there are some
+    private boolean drawn(SVGGeometry.Element shape, int element) {
+        return states == null ? shape.visibleInFile() : states.drawn(element);
+    }
+
+    // aGradient of a part: the row of its gradient + 1, 0 for a plain color (or a gradient without row, or a paint
+    // replaced by a handle)
+    private int gradientOf(SVGGeometry.Element shape, int element, int kind) {
+        if (states != null && states.replaced(element, SVGGeometry.PaintsStroke(kind)))
+            return 0;
         int gradient = shape.gradient(kind);
         return gradient >= 0 && gradientRows != null ? gradientRows[gradient] + 1 : 0;
     }
@@ -442,9 +504,11 @@ public final class SVGRenderer extends Renderer {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
-            int gradient = gradientOf(shape, kind);
-            int color = color(shape, kind, gradient);
-            // Nothing covered: not written (drawn alone, its fragments are all discarded)
+            // Hidden, or nothing covered: not written (drawn alone, its fragments are all discarded)
+            if (!drawn(shape, element))
+                continue;
+            int gradient = gradientOf(shape, element, kind);
+            int color = color(shape, element, kind, gradient);
             if ((color & 0xFF) == 0)
                 continue;
 
@@ -481,16 +545,23 @@ public final class SVGRenderer extends Renderer {
     }
 
     /*
-     * The color of a part (0xRRGGBBAA): its paint (the color of this renderer for currentColor when given; white for a
-     * gradient drawn by its row, the shader multiplies its ramp by it; else its average color), its alpha multiplied
-     * by the opacities of the file and of this renderer
+     * The color of a part (0xRRGGBBAA): its paint (the color of a handle that replaces it; the color of this renderer
+     * for currentColor when given; white for a gradient drawn by its row, the shader multiplies its ramp by it; else
+     * its average color), its alpha multiplied by the opacities of the file and of this renderer, then by the tints
+     * and opacities of the handles
      */
-    private int color(SVGGeometry.Element shape, int kind, int gradient) {
-        int rgba = gradient > 0 ? 0xFFFFFFFF
+    private int color(SVGGeometry.Element shape, int element, int kind, int gradient) {
+        boolean stroke = SVGGeometry.PaintsStroke(kind);
+        int rgba = states != null && states.replaced(element, stroke) ? states.replacement(element, stroke)
+                : gradient > 0 ? 0xFFFFFFFF
                 : shape.type(kind) == ESVGPaintType.CURRENT_COLOR && currentColorSet ? currentColor
                 : shape.color(kind);
         float alpha = (rgba & 0xFF) / 255f * shape.opacity(kind) * opacity;
-        return (rgba & 0xFFFFFF00) | Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
+        if (states == null)
+            return (rgba & 0xFFFFFF00) | Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
+        return Pack(((rgba >>> 24) & 0xFF) / 255f * states.factor(element, 0),
+                ((rgba >>> 16) & 0xFF) / 255f * states.factor(element, 1),
+                ((rgba >>> 8) & 0xFF) / 255f * states.factor(element, 2), alpha * states.factor(element, 3));
     }
 
     /*
@@ -502,11 +573,17 @@ public final class SVGRenderer extends Renderer {
     protected boolean viewCullBounds(ViewCullBounds out) {
         if (geometry == null || !geometry.hasBox())
             return false;
+        // Widened by the elements the handles moved out of it
+        boolean moved = states != null && states.boxMoved();
+        float boxMinX = moved ? states.boxMinX() : geometry.minX();
+        float boxMinY = moved ? states.boxMinY() : geometry.minY();
+        float boxMaxX = moved ? states.boxMaxX() : geometry.maxX();
+        float boxMaxY = moved ? states.boxMaxY() : geometry.maxY();
         float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
         for (int corner = 0; corner < 4; ++corner) {
-            float x = (corner & 1) == 0 ? geometry.minX() : geometry.maxX();
-            float y = (corner & 2) == 0 ? geometry.minY() : geometry.maxY();
+            float x = (corner & 1) == 0 ? boxMinX : boxMaxX;
+            float y = (corner & 2) == 0 ? boxMinY : boxMaxY;
             float localX = inner.m00() * x + inner.m10() * y + inner.m20();
             float localY = inner.m01() * x + inner.m11() * y + inner.m21();
             minX = Math.min(minX, localX);
@@ -531,17 +608,21 @@ public final class SVGRenderer extends Renderer {
 
     /**
      * Draws the same vertices as in the batch with a mesh of its own, sent again when what it shows changes: all of
-     * them for a new geometry, else only the models, colors and widths (a file that moves or is tinted).
+     * them for a new geometry, else only the models, colors and widths (a file that moves or is tinted) and, with
+     * handles, the gradients.
      */
     @Override
     public void draw() {
         if (mesh == null)
             createMesh();
         int elementRows = geometry.elementCount() * 6;
+        int statesVersion = states == null ? 0 : states.version();
         if (meshGeometry != geometry || meshOpacity != opacity || meshAntialiasing != antialiasing
                 || meshColorSet != currentColorSet || meshColor != currentColor || meshRowCount != elementRows
+                || meshStatesVersion != statesVersion
                 || !Arrays.equals(meshRows, 0, elementRows, rows, 0, elementRows)) {
             fillMesh(meshGeometry != geometry);
+            meshStatesVersion = statesVersion;
             meshGeometry = geometry;
             meshOpacity = opacity;
             meshAntialiasing = antialiasing;
@@ -598,12 +679,15 @@ public final class SVGRenderer extends Renderer {
         float[] coverages = geometry.coverages();
         int[] indices = geometry.indices();
         float antialiased = antialiasing ? 1f : 0f;
+        // Without handles the gradient of a vertex depends on the geometry only
+        boolean writeGradients = newGeometry || states != null;
         for (int part = 0; part < geometry.partCount(); ++part) {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
-            int gradient = gradientOf(shape, kind);
-            int color = color(shape, kind, gradient);
+            int gradient = gradientOf(shape, element, kind);
+            // Hidden: no alpha, its fragments discarded
+            int color = drawn(shape, element) ? color(shape, element, kind, gradient) : 0;
             float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
             float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
             int row = element * 6;
@@ -621,9 +705,10 @@ public final class SVGRenderer extends Renderer {
                     }
                     meshPaints[v * 2] = SVGGeometry.ShaderKind(kind);
                     meshPaints[v * 2 + 1] = unit;
-                    // Its rows stay those of the geometry while it is held
-                    meshGradients[v] = gradient;
                 }
+                // Its rows stay those of the geometry while it is held; a handle may replace the paint
+                if (writeGradients)
+                    meshGradients[v] = gradient;
                 meshModel0[v * 3] = rows[row];
                 meshModel0[v * 3 + 1] = rows[row + 1];
                 meshModel0[v * 3 + 2] = rows[row + 2];
@@ -647,9 +732,10 @@ public final class SVGRenderer extends Renderer {
             mesh.updateVbo(meshExtrusions, vbos[1]);
             mesh.updateVbo(meshCoverages, vbos[2]);
             mesh.updateVbo(meshPaints, vbos[3]);
-            mesh.updateVbo(meshGradients, vbos[8]);
             mesh.setEbo(meshIndices);
         }
+        if (writeGradients)
+            mesh.updateVbo(meshGradients, vbos[8]);
         mesh.updateVbo(meshModel0, vbos[4]);
         mesh.updateVbo(meshModel1, vbos[5]);
         mesh.updateVbo(meshColors, vbos[6]);

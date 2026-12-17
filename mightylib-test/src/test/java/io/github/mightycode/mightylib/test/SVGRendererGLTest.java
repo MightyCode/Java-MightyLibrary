@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGElementState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.Views;
@@ -13,6 +14,7 @@ import io.github.mightycode.mightylib.resources.svg.SVGDataLoader;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.test.BatchPictures.Capture;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
@@ -32,7 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /*
  * The SVG files drawn by SVGRenderer (src/test/sources/svg): drawn alone = batched in every mode, the files of one
  * state in one draw call, nothing before the first geometry, the nearest level while a level builds, currentColor and
- * opacity, the strokes in pixels at two zooms, the culling, no allocation per draw
+ * opacity, the strokes in pixels at two zooms, the culling, no allocation per draw; the handles of the elements
  */
 @MightySceneTest(config = SVGRendererGLTest.Config.class, sources = "src/test/sources/svg")
 class SVGRendererGLTest {
@@ -47,6 +49,10 @@ class SVGRendererGLTest {
     private static final String FIRST = "kitFirst";
     // The square of currentColor, prepared by one test only
     private static final String PREPARED = "kitPrepared";
+    // A robot with ids (body, arm, eye copied twice by <use>, alert hidden), and the same with the values of the
+    // handles of the tests written in it
+    private static final String ROBOT = "kitRobot";
+    private static final String ROBOT_WRITTEN = "kitRobotWritten";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -562,6 +568,148 @@ class SVGRendererGLTest {
                     renderers.forEach(Renderer::unload);
                 }
             }
+        });
+    }
+
+    // ---- Handles of the elements ----
+
+    private static SVGRenderer robot(String file, Vector2i screen) {
+        SVGRenderer svg = new SVGRenderer(file);
+        svg.setReferenceDirection(EDirection.None);
+        svg.setX(screen.x / 2f);
+        svg.setY(screen.y / 2f);
+        svg.setSize(240, 240);
+        return svg;
+    }
+
+    // The values written in kitRobotWritten: arm turned around a pivot, body faded, eyes recolored (both copies), the
+    // right eye moved through its <use>, the alert (display: none) shown; the gradient fill and currentColor stroke of
+    // the badge replaced, the gradient of the lamp tinted (its stops multiplied in the file)
+    private static void drive(SVGRenderer robot) {
+        robot.element("arm").setPivot(40, 23).setRotation((float) Math.toRadians(30));
+        robot.element("body").setOpacity(0.5f);
+        robot.element("eye").setFillColor(new Color4f(32 / 255f, 1f, 32 / 255f, 1f));
+        robot.element("rightEye").setPosition(0, 5);
+        robot.element("alert").setVisible(true);
+        robot.element("badge").setFillColor(new Color4f(1f, 1f, 0f, 1f)).setStrokeColor(new Color4f(1f, 0f, 1f, 1f));
+        robot.element("lamp").setTint(new Color4f(1f, 0.5f, 1f, 1f));
+    }
+
+    @Test
+    void theHandlesDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            List<SVGRenderer> renderers = ready(runner, scene, () -> List.of(robot(ROBOT, screen),
+                    robot(ROBOT_WRITTEN, screen), robot(ROBOT, screen)), SVGRendererGLTest::prepareAll);
+            SVGRenderer driven = renderers.get(0), written = renderers.get(1), plain = renderers.get(2);
+            requestBatchProgram(runner, scene, renderers);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                // Drawn first without handle, then driven: drawn alone, its mesh is sent again
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                CapturedDrawing before = capture.draw(driven::display);
+                capture.assertSame(capture.draw(plain::display), before, BatchPictures.SAME, "no handle yet");
+                drive(driven);
+                for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                    Views.engine().setBatch2DMode(mode);
+                    CapturedDrawing expected = capture.draw(written::display);
+                    capture.assertSame(expected, capture.draw(driven::display), BatchPictures.SAME,
+                            mode + ": the handles = the values written in the file");
+                }
+                capture.assertEveryModeDrawsTheSame(driven::display);
+                assertTrue(driven.element("alert").isResolved());
+                assertTrue(driven.element("alert").isVisible());
+
+                // Reset: the file again, in both modes
+                for (String id : new String[]{"arm", "body", "eye", "rightEye", "alert", "badge", "lamp"})
+                    driven.element(id).reset();
+                for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                    Views.engine().setBatch2DMode(mode);
+                    capture.assertSame(capture.draw(plain::display), capture.draw(driven::display),
+                            BatchPictures.SAME, mode + ": reset = the file");
+                }
+                assertFalse(driven.element("alert").isVisible());
+            }
+            unload(scene, renderers);
+        });
+    }
+
+    @Test
+    void anElementScaledUpByItsHandleIsDrawnFiner(SceneRunner runner) {
+        inScene(runner, scene -> {
+            SVGRenderer svg = ready(runner, scene, () -> {
+                SVGRenderer robot = new SVGRenderer(ROBOT);
+                robot.setX(100);
+                robot.setY(100);
+                return robot;
+            }, SVGRenderer::prepare);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                capture.draw(svg::display);
+                // The size of the document: a pixel per unit, the level 0
+                assertEquals(0, svg.getDetailLevel());
+                // Four times as large: two levels finer, once the handles are composed
+                svg.element("arm").setScale(4f);
+                capture.draw(svg::display);
+                capture.draw(svg::display);
+                assertEquals(2, svg.getDetailLevel());
+                svg.element("arm").setScale(0.5f);
+                capture.draw(svg::display);
+                capture.draw(svg::display);
+                assertEquals(0, svg.getDetailLevel());
+            }
+            unload(scene, List.of(svg));
+        });
+    }
+
+    @Test
+    void anElementMovedOutOfTheBoxOfTheFileIsNotCulled(SceneRunner runner) {
+        inScene(runner, scene -> {
+            SVGRenderer svg = ready(runner, scene, () -> {
+                SVGRenderer robot = new SVGRenderer(ROBOT);
+                // The file left of the screen, its arm moved onto it
+                robot.setX(-80);
+                robot.setY(60);
+                robot.element("arm").setPosition(120, 0);
+                return robot;
+            }, SVGRenderer::prepare);
+            requestBatchProgram(runner, scene, List.of(svg));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                try {
+                    Views.engine().setViewCulling2D(false);
+                    CapturedDrawing unculled = capture.draw(svg::display);
+                    assertTrue(unculled.drawnPixels() > 50, "drawn: " + unculled.drawnPixels());
+                    Views.engine().setViewCulling2D(true);
+                    capture.assertSame(unculled, capture.draw(svg::display), BatchPictures.SAME, "culled");
+                } finally {
+                    Views.engine().setViewCulling2D(true);
+                }
+            }
+            unload(scene, List.of(svg));
+        });
+    }
+
+    @Test
+    void aHandleOfAnUnknownIdDoesNothingWithAWarning(SceneRunner runner) {
+        runner.engine().expectProblem(ELogLevel.WARNING, "no element with the id \"missing\"");
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            List<SVGRenderer> renderers = ready(runner, scene, () -> List.of(robot(ROBOT, screen),
+                    robot(ROBOT, screen)), SVGRendererGLTest::prepareAll);
+            SVGRenderer driven = renderers.get(0), plain = renderers.get(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                SVGElementState missing = driven.element("missing").setRotation(1f).setVisible(false);
+                assertSame(missing, driven.element("missing"));
+                Capture capture = new Capture(runner);
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                capture.assertSame(capture.draw(plain::display), capture.draw(driven::display), BatchPictures.SAME,
+                        "an empty handle");
+                assertFalse(missing.isResolved());
+            }
+            unload(scene, renderers);
         });
     }
 

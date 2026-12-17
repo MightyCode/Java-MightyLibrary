@@ -2,9 +2,12 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
+
+import java.util.Map;
 
 /*
  * The geometry of a whole SVG document at one level of detail, for utils/stroke2DVertex.glsl: immutable once built
@@ -25,6 +28,12 @@ import org.joml.Matrix3x2fc;
  * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
  * row once the geometry is published, and the ramps are then dropped from here (releaseGradientRamps: the table
  * keeps the only copy).
+ *
+ * The nodes a handle reaches (each node with an id among SVGDocument.findAll: originals and copies by <use>, groups and
+ * shapes) are in a table (Node), in the order of the document: the contiguous range of their elements (nested like
+ * the tree), the transformation from the space of their parent to the root and its inverse, the box of their elements
+ * in the space of their parent, their visibility in the file and whether a group above is clipped. The table is the
+ * same at every level of a document.
  */
 public final class SVGGeometry {
     // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
@@ -52,6 +61,9 @@ public final class SVGGeometry {
     // Rough size of an Element and its matrix (headers, fields, references)
     private static final long ELEMENT_BYTES = 160;
     private static final long OBJECT_BYTES = 96;
+    // Rough size of a Node, its two matrices, its box and its index entry
+    private static final long NODE_BYTES = 240;
+    private static final int[] NO_NODES = new int[0];
 
     private final SVGDocument document;
     private final int level;
@@ -61,6 +73,9 @@ public final class SVGGeometry {
     private final int[] indices;
     private final int[] parts;
     private final Element[] elements;
+    private final Node[] nodes;
+    private final int[] innermostNodes;
+    private final Map<String, int[]> nodesById;
     private final float[] box;
     private final float pixelMargin;
     // Main thread only once published (releaseGradientRamps)
@@ -69,8 +84,8 @@ public final class SVGGeometry {
     private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
-                int[] parts, Element[] elements, float[] box, float pixelMargin, byte[] gradientRamps,
-                float[] gradientParams) {
+                int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
+                float[] box, float pixelMargin, byte[] gradientRamps, float[] gradientParams) {
         this.document = document;
         this.level = level;
         this.bases = bases;
@@ -79,13 +94,17 @@ public final class SVGGeometry {
         this.indices = indices;
         this.parts = parts;
         this.elements = elements;
+        this.nodes = nodes;
+        this.innermostNodes = innermostNodes;
+        this.nodesById = nodesById;
         this.box = box;
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
         this.gradientParams = gradientParams;
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
-                + 8L * elements.length + ELEMENT_BYTES * elements.length;
+                + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
+                + NODE_BYTES * nodes.length + 64L * nodesById.size();
     }
 
     public SVGDocument document() {
@@ -143,6 +162,26 @@ public final class SVGGeometry {
 
     public Element element(int index) {
         return elements[index];
+    }
+
+    // The nodes reached by a handle, in the order of the document
+    public int nodeCount() {
+        return nodes.length;
+    }
+
+    public Node node(int index) {
+        return nodes[index];
+    }
+
+    // The indices of the nodes of an id in the table, in the order of the document (never written); empty when none
+    public int[] nodesOf(String id) {
+        int[] found = nodesById.get(id);
+        return found == null ? NO_NODES : found;
+    }
+
+    // The innermost node of the table whose range holds the element, -1 when none
+    public int innermostNode(int element) {
+        return innermostNodes[element];
     }
 
     /*
@@ -242,10 +281,12 @@ public final class SVGGeometry {
         private final float strokeOpacity;
         private final float strokeWidth;
         private final boolean nonScalingStroke;
+        private final boolean visibleInFile;
+        private final int visibilityNode;
 
         Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, int fillGradient,
                 float fillOpacity, ESVGPaintType strokeType, int strokeColor, int strokeGradient, float strokeOpacity,
-                float strokeWidth, boolean nonScalingStroke) {
+                float strokeWidth, boolean nonScalingStroke, boolean visibleInFile, int visibilityNode) {
             this.shape = shape;
             this.transform = transform;
             this.fillType = fillType;
@@ -258,6 +299,8 @@ public final class SVGGeometry {
             this.strokeOpacity = strokeOpacity;
             this.strokeWidth = strokeWidth;
             this.nonScalingStroke = nonScalingStroke;
+            this.visibleInFile = visibleInFile;
+            this.visibilityNode = visibilityNode;
         }
 
         public SVGShape shape() {
@@ -305,6 +348,18 @@ public final class SVGGeometry {
             return nonScalingStroke;
         }
 
+        // False for a shape hidden by the file (built because a handle may show it): display: none of a node above,
+        // or its visibility
+        public boolean visibleInFile() {
+            return visibleInFile;
+        }
+
+        // For a shape hidden by its visibility: the node of the table that shows it (the highest reached among the
+        // shape and the groups it inherits visibility: hidden from, else the nearest reached above them); -1 otherwise
+        public int visibilityNode() {
+            return visibilityNode;
+        }
+
         // The paint of a kind of part: the one of the stroke for its parts (PaintsStroke), else the one of the fill
         public ESVGPaintType type(int kind) {
             return PaintsStroke(kind) ? strokeType : fillType;
@@ -321,6 +376,118 @@ public final class SVGGeometry {
 
         public float opacity(int kind) {
             return PaintsStroke(kind) ? strokeOpacity : fillOpacity;
+        }
+    }
+
+    /*
+     * A node reached by a handle: the elements of its range (its shapes and those of its descendants), its nearest
+     * ancestor in the table, the transformation from the space of its parent to the user units of the root (P) and its
+     * inverse (isInvertible false when P is not), the box of its elements in the space of its parent (the box of the
+     * file, the default pivot), and whether a strict ancestor is clipped (the clip, intersected in the geometry, does
+     * not follow a moved node)
+     */
+    public static final class Node {
+        private final SVGNode node;
+        private final int parent;
+        private final int firstElement, endElement;
+        private final Matrix3x2f parentToRoot;
+        private final Matrix3x2f rootToParent;
+        private final boolean invertible;
+        private final float[] box;
+        private final boolean clippedAncestor;
+
+        Node(SVGNode node, int parent, int firstElement, int endElement, Matrix3x2f parentToRoot,
+             Matrix3x2f rootToParent, boolean invertible, float[] box, boolean clippedAncestor) {
+            this.node = node;
+            this.parent = parent;
+            this.firstElement = firstElement;
+            this.endElement = endElement;
+            this.parentToRoot = parentToRoot;
+            this.rootToParent = rootToParent;
+            this.invertible = invertible;
+            this.box = box;
+            this.clippedAncestor = clippedAncestor;
+        }
+
+        public SVGNode node() {
+            return node;
+        }
+
+        public String id() {
+            return node.id();
+        }
+
+        // The index of the nearest ancestor in the table, -1 when none
+        public int parent() {
+            return parent;
+        }
+
+        // The first element of its range
+        public int firstElement() {
+            return firstElement;
+        }
+
+        // After the last element of its range (firstElement when it has none)
+        public int endElement() {
+            return endElement;
+        }
+
+        // P: from the space of its parent to the user units of the root (read only)
+        public Matrix3x2fc parentToRoot() {
+            return parentToRoot;
+        }
+
+        // The inverse of P (read only), the identity when P is not invertible
+        public Matrix3x2fc rootToParent() {
+            return rootToParent;
+        }
+
+        public boolean isInvertible() {
+            return invertible;
+        }
+
+        // The box of its elements in the space of its parent; false without vertex
+        public boolean hasBox() {
+            return box[0] <= box[2];
+        }
+
+        public float minX() {
+            return box[0];
+        }
+
+        public float minY() {
+            return box[1];
+        }
+
+        public float maxX() {
+            return box[2];
+        }
+
+        public float maxY() {
+            return box[3];
+        }
+
+        // The default pivot, in the space of its parent: the center of its box, else its origin
+        public float pivotX() {
+            return hasBox() ? 0.5f * (box[0] + box[2]) : node.transform().m20();
+        }
+
+        public float pivotY() {
+            return hasBox() ? 0.5f * (box[1] + box[3]) : node.transform().m21();
+        }
+
+        // false for display: none in the file
+        public boolean displayedInFile() {
+            return node.displayed();
+        }
+
+        // Shown by the file: displayed and visible
+        public boolean visibleInFile() {
+            return node.displayed() && node.style().visible();
+        }
+
+        public boolean hasClippedAncestor() {
+            return clippedAncestor;
         }
     }
 }

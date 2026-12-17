@@ -4,6 +4,9 @@ import io.github.mightycode.mightylib.resources.ResourceException;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.Collections;
+
 import static io.github.mightycode.mightylib.resources.svg.SVGStyleCascadeTest.read;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -89,7 +92,69 @@ class SVGReferencesTest {
     void duplicateIdsKeepTheFirst() {
         SVGDocument document = read("<rect id='x' width='1' height='1'/><circle id='x' r='1'/>");
         assertEquals("rect", document.find("x").element());
+        assertEquals(Collections.singletonList(document.find("x")), document.findAll("x"));
         assertEquals(1, (int) document.problems().get("duplicate id"));
+    }
+
+    @Test
+    void copiesOfAGroupAndOfAShapeAreLinkedToTheirOriginal() {
+        // The original is defined after the <use> that copies it
+        SVGDocument document = read("<use id='u' href='#g'/><use id='v' href='#r'/>"
+                + "<g id='g'><rect id='r' width='1' height='1'/></g>");
+        SVGGroup group = (SVGGroup) document.find("g");
+        SVGShape rect = (SVGShape) document.find("r");
+        assertFalse(group.isCopy());
+        assertNull(group.original());
+        SVGGroup groupCopy = (SVGGroup) ((SVGGroup) document.find("u")).children().get(0);
+        assertTrue(groupCopy.isCopy());
+        assertSame(group, groupCopy.original());
+        // The descendants of a copy are copies too
+        SVGNode rectInGroupCopy = groupCopy.children().get(0);
+        assertTrue(rectInGroupCopy.isCopy());
+        assertSame(rect, rectInGroupCopy.original());
+        SVGNode rectCopy = ((SVGGroup) document.find("v")).children().get(0);
+        assertSame(rect, rectCopy.original());
+        // The <use> themselves are originals
+        assertFalse(document.find("u").isCopy());
+        // All the nodes of an id, in the order of the document
+        assertEquals(Arrays.asList(rectInGroupCopy, rectCopy, rect), document.findAll("r"));
+        assertEquals(Arrays.asList(groupCopy, group), document.findAll("g"));
+        assertTrue(document.findAll("missing").isEmpty());
+    }
+
+    @Test
+    void copyOfAUseAndOfASymbol() {
+        SVGDocument document = read("<defs><circle id='c' r='1'/></defs><use id='u1' href='#c'/>"
+                + "<use id='u2' href='#u1'/>"
+                + "<symbol id='s' viewBox='0 0 1 1'><rect id='r' width='1' height='1'/></symbol><use href='#s'/>");
+        // A copy of a <use>: the copied <use> is linked to the original <use>, its content has no drawn original
+        SVGGroup u2 = (SVGGroup) document.find("u2");
+        SVGGroup u1Copy = (SVGGroup) u2.children().get(0);
+        assertSame(document.find("u1"), u1Copy.original());
+        SVGNode circleCopy = u1Copy.children().get(0);
+        assertTrue(circleCopy.isCopy());
+        assertNull(circleCopy.original());
+        // An element of <defs>: not found, but its copies are
+        assertNull(document.find("c"));
+        assertEquals(2, document.findAll("c").size());
+        // A symbol and its content: copies without a drawn original
+        assertEquals(1, document.findAll("s").size());
+        SVGNode symbol = document.findAll("s").get(0);
+        assertTrue(symbol.isCopy());
+        assertNull(symbol.original());
+        assertSame(((SVGGroup) symbol).children().get(0), document.findAll("r").get(0));
+        assertTrue(document.problems().isEmpty(), document.problems().toString());
+    }
+
+    @Test
+    void secondElementOfADuplicateIdIsNotFound() {
+        // The first element holds the id, even inside <defs>: the drawn second one is found by neither
+        SVGDocument document = read("<defs><rect id='x' width='1' height='1'/></defs><circle id='x' r='1'/>"
+                + "<use href='#x'/>");
+        assertNull(document.find("x"));
+        assertEquals(1, document.findAll("x").size());
+        assertEquals("rect", document.findAll("x").get(0).element());
+        assertTrue(document.findAll("x").get(0).isCopy());
     }
 
     @Test

@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -66,15 +67,192 @@ class SVGGeometryTest {
     }
 
     @Test
-    void hiddenShapesAreLeftOut() {
-        SVGGeometry geometry = build("<g display='none'><rect id='h1' width='10' height='10'/></g>"
-                + "<rect id='h2' width='10' height='10' visibility='hidden'/>"
+    void shapesThatDrawNothingAreLeftOut() {
+        // Hidden without a node with an id to show them: never drawn
+        SVGGeometry geometry = build("<g display='none'><rect width='10' height='10'/></g>"
+                + "<g visibility='hidden'><rect width='10' height='10'/></g>"
                 + "<g visibility='hidden'><rect id='v' width='10' height='10' visibility='visible'/></g>"
                 + "<rect id='nothing' width='10' height='10' fill='none'/>"
                 + "<rect id='noWidth' width='10' height='10' fill='none' stroke='red' stroke-width='0'/>"
                 + "<rect id='empty' width='0' height='10'/>", 0);
         assertEquals(1, geometry.elementCount());
         assertEquals("v", geometry.element(0).shape().id());
+        assertTrue(geometry.element(0).visibleInFile());
+    }
+
+    @Test
+    void hiddenShapesThatAHandleMayShowAreBuiltHidden() {
+        SVGDocument document = SVGTestAccess.readBody(
+                "<g id='alert' display='none'><rect id='a1' width='10' height='10'/>"
+                        + "<rect id='a2' x='100' y='100' width='10' height='10' visibility='hidden'/></g>"
+                        + "<g id='layer' visibility='hidden'><rect id='l1' width='10' height='10'/>"
+                        + "<rect id='l2' width='10' height='10' visibility='visible'/>"
+                        + "<g><rect width='10' height='10'/></g></g>"
+                        + "<g id='outer'><g visibility='hidden'><rect width='10' height='10'/></g></g>"
+                        + "<rect id='self' width='10' height='10' visibility='hidden'/>");
+        SVGGeometry geometry = builder.build(document, 0, "test");
+        assertConsistent(geometry);
+        assertEquals(6, geometry.elementCount());
+        // Under display: none of a node with an id: built hidden, shown by the display of that node
+        assertFalse(geometry.element(0).visibleInFile());
+        assertEquals(-1, geometry.element(0).visibilityNode());
+        // Also hidden by its own visibility: shown by itself
+        assertFalse(geometry.element(1).visibleInFile());
+        assertSame(document.find("a2"), visibilityNode(geometry, 1));
+        // A group hidden by its visibility: its shapes shown by it (even one with an id), unless one is visible by
+        // itself
+        assertSame(document.find("layer"), visibilityNode(geometry, 2));
+        assertTrue(geometry.element(3).visibleInFile());
+        assertEquals(-1, geometry.element(3).visibilityNode());
+        assertSame(document.find("layer"), visibilityNode(geometry, 4));
+        // Hidden by a group without id: not built, a visible group above keeps it hidden (like the DOM); by itself
+        // only: by itself
+        SVGGeometry.Node outer = geometry.node(geometry.nodesOf("outer")[0]);
+        assertEquals(outer.firstElement(), outer.endElement());
+        assertSame(document.find("self"), visibilityNode(geometry, 5));
+
+        // Hidden shapes count in the box and the bytes
+        assertBox(geometry, 0, 0, 110, 110, grid(0, 1));
+        SVGGeometry withoutAlert = build("<g id='layer' visibility='hidden'><rect id='l1' width='10' height='10'/>"
+                + "<rect id='l2' width='10' height='10' visibility='visible'/>"
+                + "<g><rect width='10' height='10'/></g></g>"
+                + "<g id='outer'><g visibility='hidden'><rect width='10' height='10'/></g></g>"
+                + "<rect id='self' width='10' height='10' visibility='hidden'/>", 0);
+        assertTrue(geometry.bytes() > withoutAlert.bytes());
+    }
+
+    @Test
+    void aGroupWithAnIdUnderAHiddenGroupWithoutIdShowsItsShapes() {
+        SVGDocument document = SVGTestAccess.readBody(
+                "<g id='outer'><g visibility='hidden'><g id='mid'><rect width='10' height='10'/></g></g></g>");
+        SVGGeometry geometry = builder.build(document, 0, "test");
+        assertSame(document.find("mid"), visibilityNode(geometry, 0));
+    }
+
+    private static SVGNode visibilityNode(SVGGeometry geometry, int element) {
+        int node = geometry.element(element).visibilityNode();
+        return node < 0 ? null : geometry.node(node).node();
+    }
+
+    @Test
+    void tableOfTheNodesWithAnIdNestedInTheOrderOfTheDocument() {
+        SVGDocument document = SVGTestAccess.readBody("<rect width='1' height='1'/>"
+                + "<g id='robot' transform='translate(100 0)'><rect id='body' width='10' height='20'/>"
+                + "<g id='arm' transform='translate(10 0)'><rect width='2' height='8'/><rect id='hand' y='8'"
+                + " width='2' height='2'/></g></g><rect id='empty' width='0' height='1'/><g id='none'/>");
+        SVGGeometry geometry = builder.build(document, 0, "test");
+        assertEquals(4, geometry.elementCount());
+        // A shape without geometry and a group without shape are in the table, with an empty range
+        assertEquals(6, geometry.nodeCount());
+        String[] ids = {"robot", "body", "arm", "hand", "empty", "none"};
+        int[][] ranges = {{1, 4}, {1, 2}, {2, 4}, {3, 4}, {4, 4}, {4, 4}};
+        int[] parents = {-1, 0, 0, 2, -1, -1};
+        for (int i = 0; i < ids.length; ++i) {
+            SVGGeometry.Node node = geometry.node(i);
+            assertEquals(ids[i], node.id());
+            assertEquals(ranges[i][0], node.firstElement(), ids[i]);
+            assertEquals(ranges[i][1], node.endElement(), ids[i]);
+            assertEquals(parents[i], node.parent(), ids[i]);
+            assertArrayEquals(new int[]{i}, geometry.nodesOf(ids[i]));
+        }
+        assertEquals(0, geometry.nodesOf("missing").length);
+        assertArrayEquals(new int[]{-1, 1, 2, 3}, new int[]{geometry.innermostNode(0),
+                geometry.innermostNode(1), geometry.innermostNode(2), geometry.innermostNode(3)});
+        // P of the arm: its parent robot moved by 100
+        SVGGeometry.Node arm = geometry.node(2);
+        assertEquals(100, arm.parentToRoot().m20(), EPSILON);
+        assertEquals(-100, arm.rootToParent().m20(), EPSILON);
+        // Boxes in the space of the parent: the arm in the robot, the robot in the root
+        assertNodeBox(arm, 10, 0, 12, 10);
+        assertEquals(11, arm.pivotX(), 1e-3f);
+        assertEquals(5, arm.pivotY(), 1e-3f);
+        assertNodeBox(geometry.node(0), 100, 0, 112, 20);
+        // Without box: the pivot at the origin of the node
+        assertFalse(geometry.node(5).hasBox());
+        assertEquals(0, geometry.node(5).pivotX(), EPSILON);
+        assertFalse(geometry.node(0).hasClippedAncestor());
+    }
+
+    @Test
+    void tableOfACopiedGroupAndOfARotatedGroup() {
+        SVGGeometry geometry = build("<defs><g id='eye'><circle id='pupil' r='1'/></g></defs>"
+                + "<use id='left' href='#eye' x='10'/><use id='right' href='#eye' x='20'/>"
+                + "<g transform='rotate(90)'><g id='turned'><rect width='4' height='2'/></g></g>", 0);
+        // The copies of an id: each one its node
+        assertEquals(2, geometry.nodesOf("eye").length);
+        assertEquals(2, geometry.nodesOf("pupil").length);
+        int leftEye = geometry.nodesOf("eye")[0];
+        int rightEye = geometry.nodesOf("eye")[1];
+        assertEquals(geometry.nodesOf("left")[0], geometry.node(leftEye).parent());
+        // The parent of the copy of the eye: the <use>, moved by its x
+        assertEquals(10, geometry.node(leftEye).parentToRoot().m20(), EPSILON);
+        assertEquals(20, geometry.node(rightEye).parentToRoot().m20(), EPSILON);
+        assertNodeBox(geometry.node(leftEye), -1, -1, 1, 1);
+        // The box of a group under a rotation stays in the space of its parent: not turned
+        SVGGeometry.Node turned = geometry.node(geometry.nodesOf("turned")[0]);
+        assertNodeBox(turned, 0, 0, 4, 2);
+        assertEquals(1, turned.parentToRoot().m01(), EPSILON);
+    }
+
+    @Test
+    void nodeUnderAClippedGroup() {
+        SVGGeometry geometry = build("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
+                + "<g id='clipped' clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"
+                + "<rect id='own' width='10' height='10' clip-path='url(#c)'/>", 0);
+        // Its own clip moves with it; the clip of an ancestor does not
+        assertFalse(geometry.node(geometry.nodesOf("clipped")[0]).hasClippedAncestor());
+        assertTrue(geometry.node(geometry.nodesOf("inside")[0]).hasClippedAncestor());
+        assertFalse(geometry.node(geometry.nodesOf("own")[0]).hasClippedAncestor());
+    }
+
+    @Test
+    void sameTableAtEveryLevel() {
+        SVGDocument document = SVGTestAccess.readBody(
+                "<g id='a'><circle id='b' r='10' stroke='black'/></g><use href='#a' x='30'/>");
+        SVGGeometry coarse = builder.build(document, 0, "test");
+        SVGGeometry fine = builder.build(document, 6, "test");
+        assertEquals(4, coarse.nodeCount());
+        assertEquals(coarse.nodeCount(), fine.nodeCount());
+        for (int i = 0; i < coarse.nodeCount(); ++i) {
+            assertSame(coarse.node(i).node(), fine.node(i).node());
+            assertEquals(coarse.node(i).firstElement(), fine.node(i).firstElement());
+            assertEquals(coarse.node(i).endElement(), fine.node(i).endElement());
+        }
+    }
+
+    @Test
+    void theBoxOfANodeHoldsItsStroke() {
+        // A stroke in user units is turned into a fill: its outline is in the box, half a pixel of the level in (the
+        // fringe drawing the rest, in the margin in pixels of the geometry)
+        SVGGeometry geometry = build("<rect id='r' width='10' height='10' fill='none' stroke='red'"
+                + " stroke-width='4'/>", 6);
+        SVGGeometry.Node node = geometry.node(geometry.nodesOf("r")[0]);
+        assertArrayEquals(new float[]{-2, -2, 12, 12},
+                new float[]{node.minX(), node.minY(), node.maxX(), node.maxY()}, 0.1f);
+    }
+
+    private static void assertNodeBox(SVGGeometry.Node node, float minX, float minY, float maxX, float maxY) {
+        assertTrue(node.hasBox());
+        // The fringe of a fill goes no further: only the points of the fill (grid of the tessellator)
+        assertArrayEquals(new float[]{minX, minY, maxX, maxY},
+                new float[]{node.minX(), node.minY(), node.maxX(), node.maxY()}, 0.05f);
+    }
+
+    @Test
+    void aSecondElementWithTheSameIdShowsNothing() {
+        // Its id is not the one a handle reaches: like a node without id
+        SVGGeometry geometry = build("<rect id='x' width='1' height='1'/>"
+                + "<g id='x' display='none'><rect width='10' height='10'/></g>", 0);
+        assertEquals(1, geometry.elementCount());
+    }
+
+    @Test
+    void copiesOfAHiddenNodeWithAnIdAreBuiltHidden() {
+        SVGGeometry geometry = build("<defs><g id='eye' display='none'><circle r='2'/></g></defs>"
+                + "<use href='#eye'/><use href='#eye' x='10'/>", 0);
+        assertEquals(2, geometry.elementCount());
+        assertFalse(geometry.element(0).visibleInFile());
+        assertFalse(geometry.element(1).visibleInFile());
     }
 
     @Test

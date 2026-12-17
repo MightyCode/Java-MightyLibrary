@@ -14,8 +14,10 @@ import java.util.List;
  * Reference scene of the image tests (ReferenceImagesGLTest): the SVG files of the demo drawn by SVGRenderer. The coin
  * at three sizes, hearts tinted by their currentColor, buttons faded, a turned gear, mirrored and stretched files (the
  * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
- * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves. Still: no help text, no
- * animation. Do not change it without generating its references again (tools/references.py --update).
+ * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves, a robot posed by the
+ * handles of its elements (an arm raised, a body recolored, a head turned, both copies of an eye looking aside, an eye
+ * grown, its hidden alert shown) next to a robot tinted. Still: no help text, no animation. Do not change it without
+ * generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
@@ -53,6 +55,16 @@ public class ReferenceSVG2D extends Scene {
         file("outline", 360, 240).setSize(120, 72).setAntialiasing(false);
         file("button", 500, 250).setSize(120, 40).setRotationZ(-0.4f);
         file("gradients", 492, 306).setSize(140, 42);
+
+        // Elements changed for one renderer: the same file posed, then tinted
+        SVGRenderer posed = file("robot", 20, 305).setSize(40, 47);
+        posed.element("arm").setPivot(105, 70).setRotation(-2f);
+        posed.element("body").setFillColor(new Color4f(0.3f, 0.75f, 0.35f, 1f));
+        posed.element("head").setRotation(-0.2f);
+        posed.element("pupil").setPosition(3, -1);
+        posed.element("rightEye").setScale(1.6f);
+        posed.element("alert").setVisible(true);
+        file("robot", 66, 305).setSize(40, 47).element("robot").setTint(new Color4f(1f, 0.85f, 0.4f, 1f));
 
         files.forEach(SVGRenderer::prepare);
     }

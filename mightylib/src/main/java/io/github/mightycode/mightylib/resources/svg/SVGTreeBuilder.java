@@ -82,6 +82,8 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     private final Set<String> failedClipPaths = new HashSet<>();
     private final Map<String, SVGClipPath> usedClipPaths = new LinkedHashMap<>();
     private final Map<String, SVGNode> nodesById = new HashMap<>();
+    // Nodes built for each element, in the order of the document: the original (drawn where it is) and its copies
+    private final IdentityHashMap<SVGElement, List<SVGNode>> nodesByElement = new IdentityHashMap<>();
 
     private int nodeCount;
     private int pathCount;
@@ -97,8 +99,9 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         viewport();
         buildGradients(rootElement);
         SVGNode root = node(rootElement, SVGStyle.INITIAL, false, true, 0);
+        Map<String, List<SVGNode>> allNodesById = linkCopies();
         return new SVGDocument(width, height, hasViewBox, viewBox, align, slice, (SVGGroup) root, nodesById,
-                gradientsById, new ArrayList<>(gradientsById.values()), usedClipPaths,
+                allNodesById, gradientsById, new ArrayList<>(gradientsById.values()), usedClipPaths,
                 new ArrayList<>(usedClipPaths.values()), problems.counts(), pathCount, coordinateCount);
     }
 
@@ -639,9 +642,39 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             pathCount++;
             node = new SVGShape(element.id(), name, transform, style, path);
         }
-        if (!copy && element.id() != null)
-            nodesById.putIfAbsent(element.id(), node);
+        built(element, node, copy);
         return node;
+    }
+
+    // A node built for an element: found by its id when it is the original of the element that holds the id
+    private void built(SVGElement element, SVGNode node, boolean copy) {
+        if (copy)
+            node.markCopy();
+        else if (element.id() != null && elementsById.get(element.id()) == element)
+            nodesById.put(element.id(), node);
+        nodesByElement.computeIfAbsent(element, key -> new ArrayList<>(1)).add(node);
+    }
+
+    // Each copy linked to the original of its element (forward references included, once the whole tree is built);
+    // the nodes of each id: those of the element that holds it
+    private Map<String, List<SVGNode>> linkCopies() {
+        for (List<SVGNode> nodes : nodesByElement.values()) {
+            SVGNode original = null;
+            for (SVGNode node : nodes)
+                if (!node.isCopy())
+                    original = node;
+            if (original != null)
+                for (SVGNode node : nodes)
+                    if (node.isCopy())
+                        node.setOriginal(original);
+        }
+        Map<String, List<SVGNode>> allNodesById = new HashMap<>();
+        for (Map.Entry<String, SVGElement> entry : elementsById.entrySet()) {
+            List<SVGNode> nodes = nodesByElement.get(entry.getValue());
+            if (nodes != null)
+                allNodesById.put(entry.getKey(), Collections.unmodifiableList(nodes));
+        }
+        return allNodesById;
     }
 
     // The copy shown by a <use>: none when its reference is unknown, not drawable or a cycle
@@ -716,7 +749,9 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             if (childNode != null)
                 children.add(childNode);
         }
-        return new SVGGroup(symbol.id(), "symbol", transform, style, children);
+        SVGGroup node = new SVGGroup(symbol.id(), "symbol", transform, style, children);
+        built(symbol, node, true);
+        return node;
     }
 
     // ---- Geometry ----
