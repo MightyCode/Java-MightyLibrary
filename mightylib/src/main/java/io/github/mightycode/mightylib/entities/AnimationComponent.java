@@ -181,6 +181,7 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #point(String, Vector2f)} by the index of the point in the clip played. */
     public boolean point(int index, Vector2f out) {
         if (renderer != null) {
+            placeOnce();
             if (!renderer.point(index, out))
                 return false;
             out.add(tickGapX(), tickGapY());
@@ -204,6 +205,7 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #box(String, Vector4f)} by the index of the box in the clip played. */
     public boolean box(int index, Vector4f out) {
         if (renderer != null) {
+            placeOnce();
             if (!renderer.box(index, out))
                 return false;
             out.x += tickGapX();
@@ -263,17 +265,18 @@ public final class AnimationComponent extends EntityComponent {
         renderer.display();
     }
 
-    // The place of the tick (the rules: points and boxes) minus the place of the renderer, which stays where it is
-    // drawn: placed there first when it never was
-    private float tickGapX() {
+    // The renderer stays where it is drawn for the points and boxes: placed there first when it never was
+    private void placeOnce() {
         if (Float.isNaN(placedX))
             placeDrawnRenderer();
+    }
+
+    // The place of the tick (the rules: points and boxes) minus the place of the renderer
+    private float tickGapX() {
         return entity().x() + offsetX - placedX;
     }
 
     private float tickGapY() {
-        if (Float.isNaN(placedY))
-            placeDrawnRenderer();
         return entity().y() + offsetY - placedY;
     }
 
