@@ -15,7 +15,10 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static org.lwjgl.opengl.GL11C.GL_NO_ERROR;
+import static org.lwjgl.opengl.GL11C.GL_OUT_OF_MEMORY;
 import static org.lwjgl.opengl.GL11C.glFlush;
+import static org.lwjgl.opengl.GL11C.glGetError;
 import static org.lwjgl.opengl.GL15C.GL_STATIC_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL15C.glBufferData;
@@ -174,7 +177,13 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             int vertexCount = bytes / vertexBytes;
             int indexCount = indices.remaining();
             int handle = ranges.allocate(vertexCount, indexCount, frame());
-            fitBuffers();
+            try {
+                fitBuffers();
+            } catch (IllegalStateException e) {
+                // No buffer of the new capacity: the range given back, never sent nor drawn
+                ranges.release(handle, frame());
+                throw e;
+            }
 
             glBindBuffer(GL_COPY_WRITE_BUFFER, vertexBuffer);
             glBufferSubData(GL_COPY_WRITE_BUFFER, (long) ranges.firstVertex(handle) * vertexBytes, vertices);
@@ -242,33 +251,61 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             return (long) vertexCapacity * vertexBytes + (long) indexCapacity * Integer.BYTES;
         }
 
-        // The buffers made, or made again at the capacity of the ranges with their content
+        /*
+         * The buffers made, or made again at the capacity of the ranges with their content.
+         * IllegalStateException when the GL has no memory for a new buffer: the old one is kept with its ranges (the
+         * capacity of the ranges stays above it: the next allocation tries again)
+         */
         private void fitBuffers() {
-            if (vertexBuffer != -1 && vertexCapacity == ranges.vertexCapacity()
-                    && indexCapacity == ranges.indexCapacity())
+            boolean verticesFit = vertexBuffer != -1 && vertexCapacity == ranges.vertexCapacity();
+            boolean indicesFit = indexBuffer != -1 && indexCapacity == ranges.indexCapacity();
+            if (verticesFit && indicesFit)
                 return;
 
-            int newVertices = remake(vertexBuffer, (long) vertexCapacity * vertexBytes,
-                    (long) ranges.vertexCapacity() * vertexBytes, false);
-            int newIndices = remake(indexBuffer, (long) indexCapacity * Integer.BYTES,
-                    (long) ranges.indexCapacity() * Integer.BYTES, true);
-            vertexBuffer = newVertices;
-            indexBuffer = newIndices;
-            vertexCapacity = ranges.vertexCapacity();
-            indexCapacity = ranges.indexCapacity();
-            ++generation;
-            stamp = STAMPS.incrementAndGet();
+            try {
+                if (!verticesFit) {
+                    vertexBuffer = remake(vertexBuffer, (long) vertexCapacity * vertexBytes,
+                            (long) ranges.vertexCapacity() * vertexBytes, false);
+                    vertexCapacity = ranges.vertexCapacity();
+                }
+                if (!indicesFit) {
+                    indexBuffer = remake(indexBuffer, (long) indexCapacity * Integer.BYTES,
+                            (long) ranges.indexCapacity() * Integer.BYTES, true);
+                    indexCapacity = ranges.indexCapacity();
+                }
+            } finally {
+                // Even when the indices failed after the vertices: the vertex arrays read the buffers made
+                ++generation;
+                stamp = STAMPS.incrementAndGet();
+            }
             if (Logger.isGLErrorCheck())
                 Logger.CheckOpenGLError("Grow the shared geometry " + format.name());
         }
 
-        // A buffer of newBytes holding the oldBytes of buffer (deleted); the same buffer when its size is kept
+        /*
+         * A buffer of newBytes holding the oldBytes of buffer (deleted); the same buffer when its size is kept.
+         * IllegalStateException when the GL has no memory for it: buffer kept, nothing made
+         */
         private int remake(int buffer, long oldBytes, long newBytes, boolean elements) {
             if (buffer != -1 && oldBytes == newBytes)
                 return buffer;
             int made = elements ? GenDeleteResources.GenBuffersEBO() : GenDeleteResources.GenBuffers();
             glBindBuffer(GL_COPY_WRITE_BUFFER, made);
             glBufferData(GL_COPY_WRITE_BUFFER, newBytes, GL_STATIC_DRAW);
+            // Read whatever the error check (rare): copied into a buffer without storage, every range would be lost
+            int error = glGetError();
+            if (error == GL_OUT_OF_MEMORY) {
+                glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+                if (elements)
+                    GenDeleteResources.DeleteBuffersEBO(made);
+                else
+                    GenDeleteResources.DeleteBuffers(made);
+                throw new IllegalStateException("The shared geometry " + format.name() + " cannot grow to "
+                        + newBytes + " bytes of " + (elements ? "indices" : "vertices") + ": GL out of memory");
+            }
+            if (error != GL_NO_ERROR)
+                Logger.Error(Logger.CATEGORY_GL, "GL error 0x" + Integer.toHexString(error)
+                        + " when the shared geometry " + format.name() + " grows");
             if (buffer != -1) {
                 glBindBuffer(GL_COPY_READ_BUFFER, buffer);
                 glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, oldBytes);
