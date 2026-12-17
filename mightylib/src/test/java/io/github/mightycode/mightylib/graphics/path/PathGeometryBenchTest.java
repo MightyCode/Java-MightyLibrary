@@ -17,7 +17,8 @@ import java.util.Locale;
 /*
  * Bench of the CPU cost of the geometry of a path: a typical icon (the heart and the wheel of the gear of the demo,
  * at four times their size), a path of 10 000 segments that crosses itself, 4 000 separate disks, a polyline cut into
- * a hundred dashes, the heart and the large path clipped by a disk, then their strokes turned into fills.
+ * a hundred dashes, the heart and the large path clipped by a disk, then their strokes turned into fills, a trim that
+ * moves along the heart and the large path.
  * Only with -Dmightylib.bench=true: it measures, it checks nothing. One JSON line per case: ms per operation (median
  * of the passes after a warm-up) and bytes allocated per operation. Indicative bounds: an icon under 0.1 ms, the
  * large path under 20 ms.
@@ -180,6 +181,42 @@ class PathGeometryBenchTest {
         }
         bench("4000 disks, fill NON_ZERO", 5, 20, () -> tessellator.fill(dots, EFillRule.NON_ZERO, 0.01f, "dots",
                 fill));
+    }
+
+    // A trim that moves along the heart (flattened at four times its size) and along a path of 10 000 segments, then
+    // stroked: the cost of a line that draws itself, rebuilt at each change
+    @Test
+    void trim() {
+        PolylineTrim trim = new PolylineTrim();
+        Polylines heart = new Polylines();
+        heart.addAll(flattener.flatten(HEART, PathDetail.tolerance(PathDetail.level(4f))));
+        Polylines pieces = new Polylines();
+        float[] offset = {0};
+        bench("trim icon heart, stroke", 2000, 20000, () -> {
+            offset[0] += 0.001f;
+            trim.trim(heart, 0, 0.6f, offset[0], pieces);
+            stroke.clear();
+            Stroker.stroke(pieces, EStrokeJoin.ROUND, EStrokeCap.ROUND, EStrokeCap.ROUND,
+                    Stroker.DEFAULT_MITER_LIMIT, stroke);
+        });
+        Polylines curve = new Polylines();
+        curve.beginSubpath();
+        for (int i = 0; i < 10_000; ++i) {
+            double t = 2 * Math.PI * i / 10_000;
+            curve.addPoint((float) (500 * Math.sin(3 * t + 0.5)), (float) (500 * Math.sin(4 * t)), false);
+        }
+        curve.endSubpath(true);
+        bench("trim 10000 segments", 200, 2000, () -> {
+            offset[0] += 0.001f;
+            trim.trim(curve, 0, 0.6f, offset[0], pieces);
+        });
+        bench("trim 10000 segments, stroke", 5, 20, () -> {
+            offset[0] += 0.001f;
+            trim.trim(curve, 0, 0.6f, offset[0], pieces);
+            stroke.clear();
+            Stroker.stroke(pieces, EStrokeJoin.MITER, EStrokeCap.BUTT, EStrokeCap.BUTT, Stroker.DEFAULT_MITER_LIMIT,
+                    stroke);
+        });
     }
 
     // A zigzag of 1 000 units cut into a hundred dashes, then stroked
