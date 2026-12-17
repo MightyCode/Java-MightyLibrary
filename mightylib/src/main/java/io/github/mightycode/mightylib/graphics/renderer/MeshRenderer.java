@@ -154,9 +154,10 @@ public class MeshRenderer extends Renderer {
     }
 
     /**
-     * The texture of this name bound on the unit channelNumber (1 to MAX_TEXTURE_CHANNELS), sent to the sampler
+     * The texture of this name bound on the unit channelNumber (1 to MAX_TEXTURE_CHANNELS, except
+     * {@link io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D#TABLE_UNIT}), sent to the sampler
      * nameOfUniform (both in the material); the texture already on this unit is released.
-     * @throws IllegalArgumentException if channelNumber is out of range
+     * @throws IllegalArgumentException if channelNumber is out of range or the unit of the table of the 2D batch
      */
     public final void addTextureChannel(String name, String nameOfUniform, int channelNumber) {
         checkTextureChannel(channelNumber);

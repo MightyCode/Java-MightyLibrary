@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.internal.RefCount;
 import io.github.mightycode.mightylib.graphics.internal.SharedObjects;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
@@ -223,15 +224,19 @@ public final class Material implements IUniformTarget {
         return mainTexture;
     }
 
-    /** The shared texture of this name on the unit (1 to MAX_TEXTURE_CHANNELS). */
+    /**
+     * The shared texture of this name on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT}).
+     * @throws IllegalArgumentException if unit is out of range or the unit of the table of the 2D batch
+     */
     public Material setTextureChannel(String name, int unit) {
         checkTextureChannel(unit);
         return setTextureChannel(acquireTexture(name), unit);
     }
 
     /**
-     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS), the one already there released (when a GL element).
-     * @throws IllegalArgumentException if unit is out of range
+     * The texture on the unit (1 to MAX_TEXTURE_CHANNELS, except {@link DrawBatch2D#TABLE_UNIT}), the one already
+     * there released (when a GL element).
+     * @throws IllegalArgumentException if unit is out of range or the unit of the table of the 2D batch
      */
     public Material setTextureChannel(IRenderTextureBindable texture, int unit) {
         checkTextureChannel(unit);
@@ -260,6 +265,10 @@ public final class Material implements IUniformTarget {
         if (unit <= 0 || unit > MAX_TEXTURE_CHANNELS)
             throw new IllegalArgumentException("Texture channel " + unit + " out of 1.." + MAX_TEXTURE_CHANNELS
                     + " (unit 0 is the main texture: setMainTexture)");
+        // Bound by the 2D batch to the table of its draws before the draw calls: a texture there would replace it
+        if (unit == DrawBatch2D.TABLE_UNIT)
+            throw new IllegalArgumentException("Texture channel " + unit
+                    + " is the table of the 2D batch (DrawBatch2D.TABLE_UNIT)");
     }
 
     // Binds the textures to their units (before the draw)
