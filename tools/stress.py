@@ -55,11 +55,14 @@ CASES = [
     ("mix-16k-sorted", "mix", 4, False, True, 3.4, 5),
     ("mix-16k-10%", "mix", 4, True, False, 2.2, None),
     ("mix-16k-10%-sorted", "mix", 4, True, True, 1.9, 5),
-    # Every vertex of an SVG file written at each draw (hundreds of vertices of 84 bytes per small icon, its strokes
-    # turned into fills): 1 000 files only. Measures of 2026-12-16 (median of 3 runs: 84.2 ms, from 75.6 to 90.2, and
-    # 11.3 ms) + ~15 %
-    ("svg-1k", "svg", 0, False, False, 97.0, 3),
-    ("svg-1k-10%", "svg", 0, True, False, 13.0, None),
+    # The static vertices of each SVG file on the GPU, each draw writes its table and one instance: one call per run of
+    # draws of one file at one level, so unsorted (5 files in turn) one call per file drawn, sorted by state one per
+    # file and level (19 calls measured: the levels follow the sizes on screen). Measures of 2026-12-17 (medians of
+    # 5 runs: 1.19 ms, runs from 1.01 to 2.75; sorted 0.87 ms, up to 1.0; 10 %: 0.65 ms, up to 0.70): the highest + ~15 %
+    # (a first run can land on a slower plateau)
+    ("svg-1k", "svg", 0, False, False, 3.2, 1002),
+    ("svg-1k-sorted", "svg", 0, False, True, 1.2, None),
+    ("svg-1k-10%", "svg", 0, True, False, 0.8, None),
 ]
 
 
