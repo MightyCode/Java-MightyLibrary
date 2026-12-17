@@ -26,7 +26,8 @@ class SharedGeometryRangesTest {
         assertEquals(2, ranges.rangeCount());
         assertEquals(30, ranges.usedVertices());
         assertEquals(90, ranges.usedIndices());
-        assertEquals(0, ranges.version());
+        assertEquals(100, ranges.vertexCapacity());
+        assertEquals(200, ranges.indexCapacity());
     }
 
     @Test
@@ -60,8 +61,8 @@ class SharedGeometryRangesTest {
         // The three runs merged: one range of the whole capacity fits without growing
         int whole = ranges.allocate(30, 30, REUSE);
         assertEquals(0, ranges.firstVertex(whole));
-        assertEquals(0, ranges.version());
         assertEquals(30, ranges.vertexCapacity());
+        assertEquals(30, ranges.indexCapacity());
     }
 
     @Test
@@ -69,7 +70,6 @@ class SharedGeometryRangesTest {
         SharedGeometryRanges ranges = new SharedGeometryRanges(16, 16);
         ranges.allocate(10, 4, 0);
         int big = ranges.allocate(30, 4, 0);
-        assertEquals(1, ranges.version());
         // 16 -> 32 leaves 22 free at the end, too few: 64
         assertEquals(64, ranges.vertexCapacity());
         assertEquals(16, ranges.indexCapacity());
@@ -77,7 +77,7 @@ class SharedGeometryRangesTest {
         // The free run at the end grows with the space
         int next = ranges.allocate(24, 4, 0);
         assertEquals(40, ranges.firstVertex(next));
-        assertEquals(1, ranges.version());
+        assertEquals(64, ranges.vertexCapacity());
         assertThrows(IllegalArgumentException.class,
                 () -> ranges.allocate(SharedGeometryRanges.MAX_CAPACITY + 1, 1, 0));
     }

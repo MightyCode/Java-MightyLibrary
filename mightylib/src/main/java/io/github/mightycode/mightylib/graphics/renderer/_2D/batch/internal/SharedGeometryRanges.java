@@ -6,7 +6,7 @@ import java.util.Arrays;
  * The ranges of the shared geometry of one batch format, without GL: which vertices and which indices of its two shared
  * buffers (SharedGeometryBuffers) each range holds. A range is a handle (an int, reused once free): its first vertex
  * and vertex count, its first index and index count. Each space keeps its free runs sorted, neighbors merged, and
- * gives the first one that fits; when none fits its capacity doubles (version() changes: the buffers on the GPU are
+ * gives the first one that fits; when none fits its capacity doubles (the buffers on the GPU are
  * made again at the new capacity, their content copied). A range given back is free only FRAMES_BEFORE_REUSE frames
  * later (the frames the GPU may still draw with it), collected at the next allocation. Never compacted. Once the arrays
  * are large enough, allocate and release allocate nothing. Main thread only.
@@ -39,7 +39,6 @@ public final class SharedGeometryRanges {
     private int pendingEnd;
 
     private int heldRanges;
-    private int version;
 
     public SharedGeometryRanges() {
         this(FIRST_VERTICES, FIRST_INDICES);
@@ -53,7 +52,7 @@ public final class SharedGeometryRanges {
 
     /*
      * A range of vertexCount vertices and indexCount indices (both at least 1) during the frame frame: its handle. The
-     * capacity grows when needed (version changes).
+     * capacity grows when needed.
      * IllegalArgumentException beyond MAX_CAPACITY
      */
     public int allocate(int vertexCount, int indexCount, long frame) {
@@ -65,8 +64,6 @@ public final class SharedGeometryRanges {
                     + " indices: at most " + MAX_CAPACITY + " each");
         collect(frame);
 
-        int vertexCapacity = vertices.capacity;
-        int indexCapacity = indices.capacity;
         int firstVertex = vertices.take(vertexCount);
         int firstIndex;
         try {
@@ -76,8 +73,6 @@ public final class SharedGeometryRanges {
             vertices.give(firstVertex, vertexCount);
             throw e;
         }
-        if (vertices.capacity != vertexCapacity || indices.capacity != indexCapacity)
-            ++version;
 
         int handle;
         if (freeHandleCount > 0) {
@@ -174,11 +169,6 @@ public final class SharedGeometryRanges {
 
     public int usedIndices() {
         return indices.capacity - indices.free;
-    }
-
-    // Changes when a capacity changes
-    public int version() {
-        return version;
     }
 
     private void checkHeld(int handle) {

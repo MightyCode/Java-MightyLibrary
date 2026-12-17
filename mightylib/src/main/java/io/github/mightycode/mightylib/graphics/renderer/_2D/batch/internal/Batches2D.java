@@ -273,8 +273,8 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     }
 
     /**
-     * For the command batch: the mode, the table of the states, the contexts, and each view with a batch (the
-     * counters of its last frame).
+     * For the command batch: the mode, the table of the states, the contexts, the shared geometry of each format, and
+     * each view with a batch (the counters of its last frame).
      */
     public JSONObject describe() {
         JSONArray viewArray = new JSONArray();
@@ -296,6 +296,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
                         .put("cameras", table.cameras()).put("generation", table.generation())
                         .put("partsGeneration", table.partsGeneration()).put("resets", table.resets()))
                 .put("contexts", contextArray)
+                .put("sharedGeometry", SharedGeometryBuffers.of(glResources).describe())
                 .put("views", viewArray);
     }
 
