@@ -100,6 +100,11 @@ public final class SVGGeometryBuilder {
     private final List<PendingNode> pendingNodes = new ArrayList<>();
     private final IdentityHashMap<SVGNode, Integer> nodeIndices = new IdentityHashMap<>();
     private int[] innermostNodes = new int[16];
+    // The layers of opacity (SVGGeometry.Layer) being built, in the order of the document: first element, end element
+    // (-1 while open), parent layer, and their opacities
+    private int[] layerRanges = new int[3 * 8];
+    private float[] layerOpacities = new float[8];
+    private int layerCount;
 
     // A node of the table until its range is known
     private static final class PendingNode {
@@ -158,7 +163,7 @@ public final class SVGGeometryBuilder {
             throw new IllegalArgumentException("The document of an SVG geometry can't be null");
         this.level = level;
         this.name = name;
-        vertexCount = extraCount = indexCount = partCount = elementCount = gradientCount = 0;
+        vertexCount = extraCount = indexCount = partCount = elementCount = gradientCount = layerCount = 0;
         box[0] = box[1] = Float.POSITIVE_INFINITY;
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
@@ -168,13 +173,13 @@ public final class SVGGeometryBuilder {
         nodeIndices.clear();
 
         rootClips.clear();
-        visit(document.root(), 0, IDENTITY, 1f, false, -1);
+        visit(document.root(), 0, IDENTITY, 1f, false, -1, -1);
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
                 Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
-                nodesById(), box.clone(), pixelMargin,
+                nodesById(), layerTable(), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
@@ -188,10 +193,10 @@ public final class SVGGeometryBuilder {
 
     /*
      * hidden: a node above has display: none (kept only when it holds an id); innermost: the nearest node of the table
-     * above, -1 when none
+     * above, -1 when none; layer: the innermost layer of opacity open above, -1 when none
      */
     private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity, boolean hidden,
-                       int innermost) {
+                       int innermost, int layer) {
         boolean reached = reached(node);
         if (!node.displayed() && !reached)
             return;
@@ -212,10 +217,14 @@ public final class SVGGeometryBuilder {
             addRootClip(node.style().clipPath(), node, transform);
 
         if (node instanceof SVGGroup) {
+            // A group of opacity under 1 is a layer: drawn apart into a texture, its opacity laid on the whole
+            int groupLayer = node.opacity() < 1f ? openLayer(node.opacity(), layer) : layer;
             for (SVGNode child : ((SVGGroup) node).children())
-                visit(child, depth + 1, transform, opacity, hidden, innermost);
+                visit(child, depth + 1, transform, opacity, hidden, innermost, groupLayer);
+            if (groupLayer != layer)
+                closeLayer(groupLayer);
         } else if (node instanceof SVGShape) {
-            addShape((SVGShape) node, transform, opacity, hidden, innermost);
+            addShape((SVGShape) node, transform, opacity, hidden, innermost, layer);
         }
         while (rootClips.size() > clipsBefore)
             rootClips.remove(rootClips.size() - 1);
@@ -241,6 +250,37 @@ public final class SVGGeometryBuilder {
                 nodeBox[3] = Math.max(nodeBox[3], py);
             }
         }
+    }
+
+    // Opens a layer of opacity at the next element, inside the parent layer (-1 when none); returns its index
+    private int openLayer(float opacity, int parent) {
+        if (layerCount == layerOpacities.length) {
+            layerOpacities = Arrays.copyOf(layerOpacities, layerCount * 2);
+            layerRanges = Arrays.copyOf(layerRanges, layerCount * 2 * 3);
+        }
+        layerRanges[layerCount * 3] = elementCount;
+        layerRanges[layerCount * 3 + 1] = -1;
+        layerRanges[layerCount * 3 + 2] = parent;
+        layerOpacities[layerCount] = Math.max(0f, opacity);
+        return layerCount++;
+    }
+
+    // Closes a layer at the current element; a layer without element is removed (the last one: the layers inside it,
+    // without element either, were removed before)
+    private void closeLayer(int layer) {
+        if (layerRanges[layer * 3] == elementCount) {
+            layerCount = layer;
+            return;
+        }
+        layerRanges[layer * 3 + 1] = elementCount;
+    }
+
+    private SVGGeometry.Layer[] layerTable() {
+        SVGGeometry.Layer[] table = new SVGGeometry.Layer[layerCount];
+        for (int i = 0; i < layerCount; ++i)
+            table[i] = new SVGGeometry.Layer(layerRanges[i * 3], layerRanges[i * 3 + 1], layerOpacities[i],
+                    layerRanges[i * 3 + 2]);
+        return table;
     }
 
     private SVGGeometry.Node[] nodeTable() {
@@ -441,9 +481,10 @@ public final class SVGGeometryBuilder {
 
     /*
      * hidden: under a node with display: none; a shape hidden by its visibility is built only when a node shows it;
-     * innermost: the nearest node of the table, this one included
+     * innermost: the nearest node of the table, this one included; layer: the innermost layer open around it
      */
-    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden, int innermost) {
+    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden, int innermost,
+                          int layer) {
         SVGStyle style = shape.style();
         if (shape.path().isEmpty())
             return;
@@ -489,14 +530,23 @@ public final class SVGGeometryBuilder {
         if (fillType == ESVGPaintType.NONE && strokeType == ESVGPaintType.NONE)
             return;
 
+        // A shape of opacity under 1 with both paints is a layer (its stroke over its fill seen through); otherwise
+        // its opacity stays multiplied into its paints, in a layer too
+        boolean shapeLayer = shape.opacity() < 1f && fillType != ESVGPaintType.NONE
+                && strokeType != ESVGPaintType.NONE;
         int element = elementCount;
+        int elementLayer = shapeLayer ? openLayer(shape.opacity(), layer) : layer;
+        float inLayer = shapeLayer ? 1f : shape.opacity();
         ensureElements(element + 1);
         elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
                 fillGradientIndex, style.fillOpacity() * opacity, strokeType, strokeColor, strokeGradientIndex,
                 style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke(),
-                !hidden && style.visible(), visibilityNode == null ? -1 : nodeIndices.get(visibilityNode));
+                !hidden && style.visible(), visibilityNode == null ? -1 : nodeIndices.get(visibilityNode),
+                style.fillOpacity() * inLayer, style.strokeOpacity() * inLayer, elementLayer);
         innermostNodes[element] = innermost;
         ++elementCount;
+        if (shapeLayer)
+            closeLayer(elementLayer);
 
         if (style.strokeBeforeFill()) {
             addStroke(element, style, strokeType, tolerance, transform);
