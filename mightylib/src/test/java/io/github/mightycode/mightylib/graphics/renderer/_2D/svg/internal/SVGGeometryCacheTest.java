@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -307,13 +308,16 @@ class SVGGeometryCacheTest {
         assertEquals(List.of(), problems);
     }
 
-    // A level its sender refuses (the shared geometry full): a failed level, never drawn nor asked again
+    /*
+     * A level its sender refuses (no memory for the shared geometry, a table too large for the GL): a failed level,
+     * never drawn nor asked again, one WARNING naming the file and the level
+     */
     @Test
     void levelNotSentIsAFailedLevel() {
         cache.setSender(new ISVGRangeSender() {
             @Override
             public SharedRange send(SVGGeometry geometry) {
-                throw new IllegalArgumentException("The shared geometry is full");
+                throw new IllegalStateException("The shared geometry is full");
             }
 
             @Override
@@ -333,6 +337,14 @@ class SVGGeometryCacheTest {
             assertEquals(0, workers.size());
             assertEquals(0, cache.bytes());
             assertEquals(1, cache.totalFailures());
+            List<LogEntry> warnings = new ArrayList<>();
+            for (LogEntry log : logged) {
+                if (log.level() == ELogLevel.WARNING)
+                    warnings.add(log);
+            }
+            assertEquals(1, warnings.size(), String.valueOf(logged));
+            assertTrue(warnings.get(0).message().contains("full.svg"), warnings.get(0).message());
+            assertTrue(warnings.get(0).message().contains("The shared geometry is full"));
         } finally {
             Logger.RemoveListener(all);
         }

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.main.Views;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,7 @@ import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL15C.glGetBufferSubData;
 import static org.lwjgl.opengl.GL31C.GL_COPY_READ_BUFFER;
 
-// The shared geometry of the 2D batch on OpenGL: a range sent, then read back after the buffers grew
+// The shared geometry of the 2D batch on OpenGL: a range sent, then read back after the buffers grew; ranges refused
 @MightySceneTest(config = SceneRunnerTest.Config.class)
 class SharedGeometryBuffersGLTest {
     // Vertices of 8 bytes: two floats
@@ -77,6 +78,31 @@ class SharedGeometryBuffersGLTest {
             assertTrue(shared.describe().has("sharedGeometryTest"));
             shared.delete(FORMAT);
             assertFalse(shared.describe().has("sharedGeometryTest"));
+        }
+    }
+
+    // SharedGeometry2D.add checks what it sends: an index outside of the vertices or a partial triangle is refused
+    // before any buffer of the format is made
+    @Test
+    void indicesOutsideOfTheVerticesRefused(SceneRunner runner) {
+        BatchFormat format = BatchFormat.builder("sharedGeometryRefusedTest")
+                .vertex("aPosition", 2, EBatchAttributeType.FLOAT)
+                .instance("aValue", 1, EBatchAttributeType.FLOAT)
+                .sharedGeometry().build();
+        runner.frames(1);
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            SharedGeometry2D shared = SharedGeometry2D.of(Views.engine());
+            IntBuffer outside = BufferUtils.createIntBuffer(3).put(0).put(1).put(3);
+            outside.flip();
+            assertThrows(IllegalArgumentException.class, () -> shared.add(format, vertices(3, 0f), outside));
+            IntBuffer negative = BufferUtils.createIntBuffer(3).put(0).put(-1).put(2);
+            negative.flip();
+            assertThrows(IllegalArgumentException.class, () -> shared.add(format, vertices(3, 0f), negative));
+            assertThrows(IllegalArgumentException.class, () -> shared.add(format, vertices(3, 0f), indices(4, 3)));
+            assertThrows(IllegalArgumentException.class, () -> shared.add(FORMAT, vertices(3, 0f), indices(3, 3)));
+            assertFalse(SharedGeometryBuffers.of(Views.engine().glResources()).describe()
+                    .has("sharedGeometryRefusedTest"));
+            assertTrue(shared.maxTableTexels() >= 65_536);
         }
     }
 }
