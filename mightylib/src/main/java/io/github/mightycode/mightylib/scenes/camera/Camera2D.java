@@ -158,6 +158,18 @@ public class Camera2D extends Camera {
         view.rotateZ(rotation);
     }
 
+    /**
+     * Rounds a point in units to the virtual pixel of this camera when it rounds its view ({@link #isPixelSnapped()}:
+     * the step 1 / (pixels per unit × zoom)), unchanged otherwise: a point drawn between two ticks stays on the grid
+     * of the pixels the view is on. No allocation.
+     * @return point
+     */
+    public Vector2f snapToPixel(Vector2f point) {
+        if (isPixelSnapped())
+            point.set(snap(point.x, pixelsPerUnit * zoomLevel.x), snap(point.y, pixelsPerUnit * zoomLevel.y));
+        return point;
+    }
+
     // To the nearest multiple of 1 / pixelsPerStep
     private static float snap(float value, float pixelsPerStep) {
         return (float) Math.floor(value * pixelsPerStep + 0.5f) / pixelsPerStep;

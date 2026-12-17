@@ -38,6 +38,7 @@ public final class AnimationComponent extends EntityComponent {
     private boolean visible = true;
     private final Vector4i frameBox = new Vector4i();
     private final Vector2f place = new Vector2f();
+    private final Vector2f drawn = new Vector2f();
     private float placedX = Float.NaN;
     private float placedY = Float.NaN;
     private float offsetX;
@@ -243,7 +244,7 @@ public final class AnimationComponent extends EntityComponent {
     void debugDraw(DebugDraw2D draw) {
         if (renderer == null)
             return;
-        placeRenderer();
+        placeDrawnRenderer();
         renderer.debugDraw(draw);
     }
 
@@ -252,16 +253,25 @@ public final class AnimationComponent extends EntityComponent {
     protected void draw() {
         if (renderer == null)
             return;
-        placeRenderer();
+        placeDrawnRenderer();
         SpriteComponent.OrderRenderer(renderer, entity());
         renderer.display();
     }
 
-    // At the top left corner of the entity plus the offset, moved only when it changed
+    // At the top left corner of the entity plus the offset (the rules: points and boxes at the place of the tick)
     private void placeRenderer() {
         Entity entity = entity();
-        float x = entity.x() + offsetX;
-        float y = entity.y() + offsetY;
+        placeRenderer(entity.x() + offsetX, entity.y() + offsetY);
+    }
+
+    // At the drawn corner of the entity plus the offset, rounded to the pixel of its camera (SpriteComponent)
+    private void placeDrawnRenderer() {
+        SpriteComponent.DrawnPlace(renderer, entity(), offsetX, offsetY, drawn);
+        placeRenderer(drawn.x, drawn.y);
+    }
+
+    // Moved only when it changed
+    private void placeRenderer(float x, float y) {
         if (x != placedX || y != placedY) {
             placedX = x;
             placedY = y;

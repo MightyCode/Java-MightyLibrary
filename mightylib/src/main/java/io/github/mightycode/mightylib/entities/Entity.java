@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,6 +43,10 @@ public class Entity {
     private String name;
     private float x;
     private float y;
+    // The position at the start of the last update of its world: drawn from there (without body nor carrier)
+    private float previousX;
+    private float previousY;
+    private boolean interpolated = true;
     private float width;
     private float height;
     private int layer;
@@ -346,7 +351,71 @@ public class Entity {
         return y + height / 2;
     }
 
-    /** Moves the top left corner to (x, y), units. */
+    /**
+     * The top left corner drawn by the frame drawn now, units: by its body when it has one in its physics world
+     * ({@link ArcadeBodyComponent}, {@code ArcadeBody.drawPosition}), by its carrier when carried (the carrier drawn
+     * plus the offset), otherwise between its position at the start of the last update of its world and its position
+     * ({@link EntityWorld#drawFraction()}). Its position outside of a frame, out of a world, when the interpolation is
+     * off ({@link #setInterpolated}, {@code EngineConfig.setInterpolation}). For what draws the entity (sprites,
+     * animations, a game that draws itself); no allocation; on the thread of its world. The rules read {@link #x()}.
+     * @return out
+     */
+    public final Vector2f drawPosition(Vector2f out) {
+        if (!interpolated || world == null)
+            return out.set(x, y);
+        if (carrier != null) {
+            carrier.drawPosition(out);
+            return out.add(carryOffsetX, carryOffsetY);
+        }
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (component instanceof ArcadeBodyComponent && component.isAttached()
+                    && ((ArcadeBodyComponent) component).drawPosition(out))
+                return out;
+        }
+        float fraction = world.drawFraction();
+        return out.set(previousX + (x - previousX) * fraction, previousY + (y - previousY) * fraction);
+    }
+
+    /**
+     * Draws the entity at its position from now on, without coming from where it was, its body too: a room built
+     * again, a respawn (adding it to a world, {@code ArcadeBody.setPosition} already do it). A carried entity follows
+     * its carrier.
+     */
+    public final Entity resetInterpolation() {
+        previousX = x;
+        previousY = y;
+        for (int i = 0; i < components.size(); ++i) {
+            EntityComponent component = components.get(i);
+            if (component instanceof ArcadeBodyComponent)
+                ((ArcadeBodyComponent) component).resetInterpolation();
+        }
+        return this;
+    }
+
+    /**
+     * False: the entity is drawn at its position, never between two updates (true by default; what it carries
+     * follows it).
+     */
+    public final Entity setInterpolated(boolean interpolated) {
+        this.interpolated = interpolated;
+        return this;
+    }
+
+    public final boolean isInterpolated() {
+        return interpolated;
+    }
+
+    // At the start of an update of its world: the state drawn from
+    final void keepPreviousPosition() {
+        previousX = x;
+        previousY = y;
+    }
+
+    /**
+     * Moves the top left corner to (x, y), units: drawn from where it was between two updates (its world updates it
+     * at each tick, its body copies itself there); {@link #resetInterpolation()} for a teleport.
+     */
     public final Entity setPosition(float x, float y) {
         this.x = x;
         this.y = y;

@@ -7,14 +7,19 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import io.github.mightycode.mightylib.scenes.camera.Camera;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.geometry.EFlip;
+import org.joml.Vector2f;
 
 import java.util.Objects;
 
 /**
  * Draws a 2D renderer (a textured rectangle, a shape, an SVG, a text) at its entity: before each draw, the renderer
- * is placed at the top left corner of the entity plus an offset (units; with the reference direction
- * {@code LeftUp}, the top left corner of the renderer is there), its layer and sort depth are those of the entity.
+ * is placed at the drawn top left corner of the entity ({@link Entity#drawPosition}) plus an offset (units; with the
+ * reference direction {@code LeftUp}, the top left corner of the renderer is there), rounded to the virtual pixel of
+ * its camera when the camera rounds its view ({@code Camera2D.snapToPixel}); its layer and sort depth are those of the
+ * entity.
  * The component owns the renderer: it unloads it when the entity leaves its world, unless told otherwise. Main thread.
  * An animation goes in an {@link AnimationComponent}.
  */
@@ -23,6 +28,7 @@ public final class SpriteComponent extends EntityComponent {
     private float offsetX;
     private float offsetY;
     private boolean ownsRenderer = true;
+    private final Vector2f drawn = new Vector2f();
 
     /**
      * @param renderer the renderer drawn, its texture, size, camera and reference direction set by the game
@@ -128,8 +134,19 @@ public final class SpriteComponent extends EntityComponent {
     @Override
     protected void draw() {
         Entity entity = entity();
-        PlaceRenderer(renderer, entity, entity.x() + offsetX, entity.y() + offsetY);
+        DrawnPlace(renderer, entity, offsetX, offsetY, drawn);
+        PlaceRenderer(renderer, entity, drawn.x, drawn.y);
         renderer.display();
+    }
+
+    // The drawn corner of the entity plus the offset, rounded to the pixel of the camera of the renderer when it rounds
+    // its view: after the interpolation, never before
+    static Vector2f DrawnPlace(Renderer renderer, Entity entity, float offsetX, float offsetY, Vector2f out) {
+        entity.drawPosition(out).add(offsetX, offsetY);
+        Camera camera = renderer.getCamera();
+        if (camera instanceof Camera2D)
+            ((Camera2D) camera).snapToPixel(out);
+        return out;
     }
 
     // Moves the renderer only when its place changed (a move rebuilds its model), and orders it like the entity
