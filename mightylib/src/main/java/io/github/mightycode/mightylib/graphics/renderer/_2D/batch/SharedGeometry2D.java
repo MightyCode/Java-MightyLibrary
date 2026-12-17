@@ -81,10 +81,12 @@ public final class SharedGeometry2D {
      * Draws instanceCount instances of the range now, outside of the batch (a renderer drawn alone: the batch off, a
      * depth test), with the program in use (its camera and values sent by the caller): the instances (from position to
      * limit, in the instance attributes of the format) and the table of the draw (texels 4 ints each, the instances
-     * reading their table from texel 0; tableTexels 0 for none) on unit {@link DrawBatch2D#TABLE_UNIT}. The draws of
-     * the batch waiting in this context are sent first.
+     * reading their table from texel 0; tableTexels 0 for none) on unit {@link DrawBatch2D#TABLE_UNIT}. Like a renderer
+     * drawn alone, send the draws of the batch waiting in this context before using the program: draws still waiting
+     * here are sent first, with their own states.
      *
      * @throws IllegalArgumentException a released range, instances of another size than the count, a table too short
+     *                                  or beyond the texels of a buffer texture of this GL
      */
     public void drawAlone(SharedRange range, ByteBuffer instances, int instanceCount, int[] table, int tableTexels) {
         if (range.isReleased())
@@ -94,6 +96,9 @@ public final class SharedGeometry2D {
                     + " instances of the format " + range.format().name());
         if (tableTexels < 0 || (tableTexels > 0 && (table == null || table.length < tableTexels * 4)))
             throw new IllegalArgumentException("A table of " + tableTexels + " texels too short");
+        int maxTexels = Batches2D.of(engine).target().maxTableTexels();
+        if (tableTexels > maxTexels)
+            throw new IllegalArgumentException("A table of " + tableTexels + " texels: a draw holds " + maxTexels);
 
         GLContext.FlushCurrentDraws(Batches2D.CAUSE_ALONE);
         IntBuffer values = tableTexels == 0 ? null : drawnTable(table, tableTexels);

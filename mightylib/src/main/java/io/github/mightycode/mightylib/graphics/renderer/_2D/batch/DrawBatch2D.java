@@ -1186,6 +1186,9 @@ public final class DrawBatch2D {
             indexCount = 0;
             instanceBytes = 0;
             tableValues = 0;
+            // The ranges drawn are not kept alive by the batch (the entries are only written when sorted)
+            Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
+            Arrays.fill(runRanges, 0, Math.min(runCount, runRanges.length), null);
             drawCount = 0;
             runCount = 0;
 

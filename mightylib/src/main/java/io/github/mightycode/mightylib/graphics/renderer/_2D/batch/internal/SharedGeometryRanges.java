@@ -46,9 +46,9 @@ public final class SharedGeometryRanges {
     }
 
     // Small capacities for the tests
-    SharedGeometryRanges(int firstVertices, int firstIndices) {
-        vertices = new Space(firstVertices);
-        indices = new Space(firstIndices);
+    SharedGeometryRanges(int vertexCapacity, int indexCapacity) {
+        vertices = new Space(vertexCapacity);
+        indices = new Space(indexCapacity);
     }
 
     /*
@@ -68,7 +68,14 @@ public final class SharedGeometryRanges {
         int vertexCapacity = vertices.capacity;
         int indexCapacity = indices.capacity;
         int firstVertex = vertices.take(vertexCount);
-        int firstIndex = indices.take(indexCount);
+        int firstIndex;
+        try {
+            firstIndex = indices.take(indexCount);
+        } catch (IllegalArgumentException e) {
+            // The indices are full: the vertices taken are given back
+            vertices.give(firstVertex, vertexCount);
+            throw e;
+        }
         if (vertices.capacity != vertexCapacity || indices.capacity != indexCapacity)
             ++version;
 

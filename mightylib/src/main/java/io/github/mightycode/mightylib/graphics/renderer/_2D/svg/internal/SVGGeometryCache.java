@@ -240,7 +240,18 @@ public final class SVGGeometryCache {
             geometry.releaseGradientRamps();
         if (sender != null && !geometry.isEmpty()) {
             geometry.putGradientRows(entry.rows[slot]);
-            geometry.sent(sender.send(geometry));
+            try {
+                geometry.sent(sender.send(geometry));
+            } catch (RuntimeException e) {
+                // Not on the GPU (the shared geometry full): a failed level, never drawn nor built again
+                Logger.LogException(Logger.CATEGORY_RESOURCES, e);
+                gradientRows.release(entry.rows[slot]);
+                entry.rows[slot] = null;
+                entry.geometries[slot] = null;
+                entry.states[slot] = FAILED;
+                ++totalFailures;
+                return;
+            }
         }
         entry.lastFrames[slot] = frame;
         bytes += geometry.bytes();

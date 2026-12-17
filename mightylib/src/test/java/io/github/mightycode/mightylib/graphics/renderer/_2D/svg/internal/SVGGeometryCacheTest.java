@@ -307,6 +307,39 @@ class SVGGeometryCacheTest {
         assertEquals(List.of(), problems);
     }
 
+    // A level its sender refuses (the shared geometry full): a failed level, never drawn nor asked again
+    @Test
+    void levelNotSentIsAFailedLevel() {
+        cache.setSender(new ISVGRangeSender() {
+            @Override
+            public SharedRange send(SVGGeometry geometry) {
+                throw new IllegalArgumentException("The shared geometry is full");
+            }
+
+            @Override
+            public void release(SVGGeometry geometry) {
+                fail("A level not sent is not given back");
+            }
+        });
+        List<LogEntry> logged = new ArrayList<>();
+        ILogListener all = logged::add;
+        Logger.AddListener(all);
+        try {
+            SVGGeometryCache.Entry entry = cache.entry(data("full.svg"));
+            entry.draw(0);
+            build();
+            assertNull(entry.draw(0));
+            assertEquals("failed", entry.state(0));
+            assertEquals(0, workers.size());
+            assertEquals(0, cache.bytes());
+            assertEquals(1, cache.totalFailures());
+        } finally {
+            Logger.RemoveListener(all);
+        }
+        problems.clear();
+        cache.close();
+    }
+
     // Records the geometries sent (with the gradients of their static vertices) and given back
     private static final class RecordingSender implements ISVGRangeSender {
         final List<SVGGeometry> sent = new ArrayList<>();

@@ -103,6 +103,8 @@ public final class SVGRenderer extends Renderer {
     // The table of a draw (4 ints per texel, 3 texels per element) and the instance drawn alone, reused
     private int[] table = new int[12 * 16];
     private final ByteBuffer instance = BufferUtils.createByteBuffer(BatchFormats.SVG.instanceBytes());
+    // The shared geometry of the engine of its first draw alone (an engine per renderer)
+    private SharedGeometry2D sharedGeometry;
 
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
@@ -441,14 +443,14 @@ public final class SVGRenderer extends Renderer {
     private void useGradientTable() {
         if (gradientTableBound && gradientRows == null)
             return;
-        SVGGradientTable table = SVGGradientTable.of(Views.engine().glResources());
+        SVGGradientTable gradientTable = SVGGradientTable.of(Views.engine().glResources());
         if (!gradientTableBound) {
-            material().setTextureChannel(table.ramps(), SVGGradientTable.RAMP_UNIT);
-            material().setTextureChannel(table.params(), SVGGradientTable.PARAMS_UNIT);
+            material().setTextureChannel(gradientTable.ramps(), SVGGradientTable.RAMP_UNIT);
+            material().setTextureChannel(gradientTable.params(), SVGGradientTable.PARAMS_UNIT);
             gradientTableBound = true;
         }
         if (gradientRows != null)
-            table.sync(cache.gradientRows());
+            gradientTable.sync(cache.gradientRows());
     }
 
     // Drawn: shown by the file, or by the handles once there are some
@@ -599,7 +601,9 @@ public final class SVGRenderer extends Renderer {
         int texels = fillTable();
         instance.clear();
         instance.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
-        SharedGeometry2D.of(Views.engine()).drawAlone(range, instance, 1, table, texels);
+        if (sharedGeometry == null)
+            sharedGeometry = SharedGeometry2D.of(Views.engine());
+        sharedGeometry.drawAlone(range, instance, 1, table, texels);
     }
 
     /** Frees its material; the geometries stay in the cache of the engine. */

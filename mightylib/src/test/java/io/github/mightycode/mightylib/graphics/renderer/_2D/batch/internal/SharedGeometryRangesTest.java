@@ -155,4 +155,14 @@ class SharedGeometryRangesTest {
             heldVertices += ranges.vertexCount(handle);
         assertTrue(ranges.usedVertices() >= heldVertices);
     }
+
+    // Indices full: the vertices taken for the range are given back
+    @Test
+    void indicesFullGiveTheVerticesBack() {
+        SharedGeometryRanges ranges = new SharedGeometryRanges(16, 16);
+        ranges.allocate(1, SharedGeometryRanges.MAX_CAPACITY, 0);
+        assertThrows(IllegalArgumentException.class, () -> ranges.allocate(8, 1, 0));
+        assertEquals(1, ranges.usedVertices());
+        assertEquals(1, ranges.rangeCount());
+    }
 }

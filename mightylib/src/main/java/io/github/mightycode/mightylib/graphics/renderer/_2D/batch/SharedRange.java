@@ -54,9 +54,9 @@ public final class SharedRange {
         return indexCount;
     }
 
-    /** Released ({@link SharedGeometry2D#release}): no longer drawn. */
+    /** Released ({@link SharedGeometry2D#release}), or its geometry deleted with its format: no longer drawn. */
     public boolean isReleased() {
-        return released;
+        return released || (geometry != null && geometry.isDeleted());
     }
 
     SharedGeometryBuffers.Geometry geometry() {

@@ -15,6 +15,7 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static org.lwjgl.opengl.GL11C.glFlush;
 import static org.lwjgl.opengl.GL15C.GL_STATIC_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
 import static org.lwjgl.opengl.GL15C.glBufferData;
@@ -149,6 +150,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
         private int indexCapacity;
         private int generation;
         private long stamp = -1;
+        private boolean deleted;
 
         private Geometry(BatchFormat format) {
             this.format = format;
@@ -180,6 +182,9 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             glBufferSubData(GL_COPY_WRITE_BUFFER, (long) ranges.firstIndex(handle) * Integer.BYTES, indices);
             glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
             Engine.current().stats().countBufferUpload(bytes + (long) indexCount * Integer.BYTES);
+            // Shared with the other windows: their contexts only see it once the commands are issued (rare: a range
+            // per level of a file)
+            glFlush();
             if (Logger.isGLErrorCheck())
                 Logger.CheckOpenGLError("Send a range of the shared geometry " + format.name());
             return handle;
@@ -253,7 +258,8 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             indexCapacity = ranges.indexCapacity();
             ++generation;
             stamp = STAMPS.incrementAndGet();
-            Logger.CheckOpenGLError("Grow the shared geometry " + format.name());
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("Grow the shared geometry " + format.name());
         }
 
         // A buffer of newBytes holding the oldBytes of buffer (deleted); the same buffer when its size is kept
@@ -284,6 +290,12 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             }
             stamp = -1;
             vertexCapacity = indexCapacity = 0;
+            deleted = true;
+        }
+
+        // Its buffers deleted with its format: its ranges are no longer drawn
+        public boolean isDeleted() {
+            return deleted;
         }
     }
 }

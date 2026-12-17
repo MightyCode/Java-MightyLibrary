@@ -270,7 +270,8 @@ public final class SVGGeometry {
         return range;
     }
 
-    // The arrays themselves, never written (shared by every thread); empty once sent
+    // The arrays themselves, never written (read by the worker that builds, then the main thread); replaced by empty
+    // arrays once sent (main thread)
     public float[] bases() {
         return bases;
     }
