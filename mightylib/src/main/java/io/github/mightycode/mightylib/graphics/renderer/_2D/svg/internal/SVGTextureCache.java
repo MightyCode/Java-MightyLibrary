@@ -24,7 +24,9 @@ import java.util.IdentityHashMap;
  * frame, the renderers drawing in vector meanwhile. Bounded by a budget in bytes (texels of the images placed, 4 bytes
  * each): beyond it, the shared images drawn the longest ago are dropped (never one drawn during the current or the last
  * frame, never an image of its own). A document replaced (reload) or unloaded drops its shared images at the next
- * frame. Without backend (no OpenGL) nothing is made: the renderers draw in vector.
+ * frame. A shared image held by renderers (retain) is dropped once the last one lets it go (release: unloaded, another
+ * size or state), so that a scene that ends leaves no image behind. Without backend (no OpenGL) nothing is made: the
+ * renderers draw in vector.
  */
 public final class SVGTextureCache {
     public static final long DEFAULT_BUDGET = 64L << 20;
@@ -91,6 +93,23 @@ public final class SVGTextureCache {
         SVGTextureImage image = new SVGTextureImage(key, true);
         own.add(image);
         return image;
+    }
+
+    // A renderer draws the shared image (until release)
+    public void retain(SVGTextureImage image) {
+        if (!image.isOwn())
+            image.addUsers(1);
+    }
+
+    // The renderer no longer draws the shared image: dropped with its last renderer
+    public void release(SVGTextureImage image) {
+        if (image == null || image.isOwn() || image.users() <= 0)
+            return;
+        image.addUsers(-1);
+        if (image.users() == 0 && !image.isDropped() && shared.get(image.key()) == image) {
+            shared.remove(image.key());
+            drop(image);
+        }
     }
 
     // The image of its own is no longer drawn: its place given back

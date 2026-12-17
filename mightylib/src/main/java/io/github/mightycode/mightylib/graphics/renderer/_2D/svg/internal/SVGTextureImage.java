@@ -36,6 +36,8 @@ public final class SVGTextureImage {
     private boolean requested;
     private boolean dropped;
     private long lastFrame;
+    // The renderers that draw a shared image (SVGTextureCache.retain)
+    private int users;
 
     SVGTextureImage(Key key, boolean own) {
         this.key = key;
@@ -192,6 +194,14 @@ public final class SVGTextureImage {
     void setDropped() {
         dropped = true;
         requested = false;
+    }
+
+    int users() {
+        return users;
+    }
+
+    void addUsers(int count) {
+        users += count;
     }
 
     long lastFrame() {

@@ -129,6 +129,8 @@ public final class SVGRenderer extends Renderer {
     private SVGTextureSteps steps;
     private int fixedTextureWidth, fixedTextureHeight;
     private final SVGTextureImage.Key sharedKey = new SVGTextureImage.Key();
+    // The shared image this renderer holds (retained in the cache), null when none
+    private SVGTextureImage sharedImage;
     // The image of its own while a handle is changed, and its key (set at each draw)
     private SVGTextureImage ownImage;
     private final SVGTextureImage.Key ownKey = new SVGTextureImage.Key();
@@ -183,7 +185,7 @@ public final class SVGRenderer extends Renderer {
             throw new IllegalArgumentException("The SVG data of a renderer can't be null");
         this.data = data;
         entry = null;
-        releaseOwnImage();
+        releaseImages();
         // Loaded already: its size at once (else at the first draw or prepare once loaded)
         followDocumentSize(drawnDocument());
         return this;
@@ -355,7 +357,7 @@ public final class SVGRenderer extends Renderer {
             return this;
         drawMode = mode;
         if (mode == ESVGDrawMode.VECTOR) {
-            releaseOwnImage();
+            releaseImages();
             drawnImage = null;
         }
         return this;
@@ -742,7 +744,7 @@ public final class SVGRenderer extends Renderer {
     @Override
     public void unload() {
         gradientTableBound = false;
-        releaseOwnImage();
+        releaseImages();
         drawnImage = null;
         if (vectorMaterial != null) {
             if (material() != vectorMaterial)
@@ -823,6 +825,7 @@ public final class SVGRenderer extends Renderer {
             sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
                     linear);
             SVGTextureImage image = textures.shared(sharedKey);
+            holdShared(image);
             if (!image.isReady()) {
                 aim(width, height, minX, minY, maxX, maxY, geometry.pixelMargin(), 1f);
                 image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3], 0);
@@ -833,6 +836,7 @@ public final class SVGRenderer extends Renderer {
             return true;
         }
         ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+        holdShared(null);
         if (ownImage == null || ownImage.isDropped())
             ownImage = textures.newOwn(ownKey);
         textures.drawn(ownImage);
@@ -882,15 +886,34 @@ public final class SVGRenderer extends Renderer {
         }
     }
 
+    // Holds this shared image (null: none), the one held before let go (dropped with its last renderer)
+    private void holdShared(SVGTextureImage image) {
+        if (image == sharedImage)
+            return;
+        if (sharedImage != null)
+            textures.release(sharedImage);
+        sharedImage = image;
+        if (image != null)
+            textures.retain(image);
+    }
+
+    // No image held: back in vector, another file, unloaded
+    private void releaseImages() {
+        releaseOwnImage();
+        holdShared(null);
+    }
+
     /*
      * A handle changed (during the update, or anywhere on the main thread): in texture mode, the image of its own is
      * asked for the next rendering, at the size of the last draw (drawn in texture from that frame on)
      */
     private void onHandleChanged() {
-        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || sharedKey.data() == null
-                || states.atFileState())
+        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState())
             return;
         if (ownImage == null || ownImage.isDropped()) {
+            // The key of the last draw, shared (an image of its own is made at its first draw otherwise)
+            if (sharedKey.data() == null)
+                return;
             ownKey.set(sharedKey.data(), sharedKey.document(), sharedKey.width(), sharedKey.height(),
                     sharedKey.currentColor(), sharedKey.currentColorSet(), sharedKey.antialiasing(),
                     sharedKey.linear());

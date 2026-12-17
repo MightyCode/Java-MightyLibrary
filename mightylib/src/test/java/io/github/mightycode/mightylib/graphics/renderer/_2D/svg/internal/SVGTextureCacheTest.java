@@ -159,6 +159,25 @@ class SVGTextureCacheTest {
         assertEquals(2, backend.releasedCount(), "the first image's place given back, then the second's");
     }
 
+    // A shared image held by renderers is dropped with the last one that lets it go
+    @Test
+    void sharedImageDroppedWithItsLastRenderer() {
+        SVGTextureImage image = cache.shared(key(16, 16));
+        cache.retain(image);
+        cache.retain(image);
+        cache.request(image, new Source());
+        frame();
+        cache.release(image);
+        assertFalse(image.isDropped());
+        cache.release(image);
+        assertTrue(image.isDropped());
+        assertEquals(0, cache.sharedCount());
+        assertEquals(0L, cache.bytes());
+        assertEquals(1, backend.releasedCount());
+        cache.release(image);
+        assertEquals(1, backend.releasedCount(), "released once");
+    }
+
     @Test
     void ownImageReleasedAndItsSizeChanges() {
         SVGTextureImage.Key key = key(20, 20);

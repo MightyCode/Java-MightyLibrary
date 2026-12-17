@@ -141,7 +141,12 @@ class SVGTextureGLTest {
                 Capture capture = new Capture(runner);
                 Runnable drawing = () -> renderers.forEach(SVGRenderer::display);
                 CapturedDrawing texture = capture.draw(drawing);
+                // The size of an image: at least the size on screen with its margins, by steps
+                SVGRenderer tint = renderers.get(0);
+                assertTrue(tint.getTextureWidth() >= 40 && tint.getTextureWidth() <= 64, "" + tint.getTextureWidth());
+                int shared = textures().sharedCount();
                 mode(renderers, ESVGDrawMode.VECTOR);
+                assertEquals(0, textures().sharedCount(), "the images let go by their last renderers: " + shared);
                 CapturedDrawing vector = capture.draw(drawing);
                 renderers.forEach(svg -> assertEquals(0, svg.getTextureWidth(), "back in vector"));
                 System.out.println("--Texture against vector: "
@@ -157,11 +162,6 @@ class SVGTextureGLTest {
                     }
                 }
                 assertTrue(largest <= 1, "an image 1 to 1 differs by " + largest + " levels");
-                // The size of an image: at least the size on screen with its margins, by steps
-                SVGRenderer tint = renderers.get(0);
-                mode(renderers, ESVGDrawMode.TEXTURE);
-                capture.draw(drawing);
-                assertTrue(tint.getTextureWidth() >= 40 && tint.getTextureWidth() <= 64, "" + tint.getTextureWidth());
             }
             unload(runner, scene, renderers);
         });
