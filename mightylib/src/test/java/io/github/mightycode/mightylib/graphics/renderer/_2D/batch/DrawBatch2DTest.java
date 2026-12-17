@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -1458,6 +1459,23 @@ class DrawBatch2DTest {
         assertEquals(Float.floatToRawIntBits(1f), table[5]);
         assertEquals(Float.floatToRawIntBits(2f), table[9]);
         assertEquals(1, batch.lastFrameDrawCalls());
+    }
+
+    @Test
+    void discardedSharedDrawsKeepNoRange() throws ReflectiveOperationException {
+        // Sorted: the entries of the draws, their ranges among them, are written
+        batch.setDrawSortKey(DrawSortKeys.layerThenState());
+        int state = state("g", SHARED);
+        shared(state, RANGE_A, 1f, 1);
+        shared(state, RANGE_B, 2f, 1);
+        // The context of the waiting draws destroyed: nothing sent, and their ranges not kept alive by the batch
+        batch.discard();
+
+        assertTrue(target.tables.isEmpty());
+        Field entryRanges = DrawBatch2D.class.getDeclaredField("entryRanges");
+        entryRanges.setAccessible(true);
+        for (Object range : (Object[]) entryRanges.get(batch))
+            assertNull(range);
     }
 
     @Test

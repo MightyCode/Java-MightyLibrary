@@ -1143,6 +1143,8 @@ public final class DrawBatch2D {
             return;
 
         inDraw = false;
+        // The ranges of the draws dropped are not kept alive (send only clears those of the draws it sends)
+        Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
         drawCount = 0;
         send(true);
     }
