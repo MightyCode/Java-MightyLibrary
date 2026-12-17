@@ -16,6 +16,9 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.tweaks.BoolTweak;
+import io.github.mightycode.mightylib.tweaks.Tweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.color.ColorList;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -31,6 +34,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_A;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_D;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_E;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_I;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
@@ -43,7 +48,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * each entry, a gem taken is not made again, the exits lead to the next room and back; the room C is drawn by slices,
  * its crates (a Tiled template) on half tiles and quarters, the grass of its layer Front over them and the player.
  * What the rooms remember is written in the data of the player (entities.json). The sample game in Java, next to
- * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}.
+ * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}. Everything that moves
+ * is drawn between two ticks (the bodies, the entities, the camera); a slow motion at 0.25 and the switch of the
+ * interpolation compare it with the state of the tick.
  */
 public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
@@ -68,8 +75,12 @@ public class JavaPlatformer2D extends Scene {
                                 + "next room and back (A, B, C)",
                         demoHelp.key(GLFW_KEY_R) + " makes the room new again, " + demoHelp.key(GLFW_KEY_T)
                                 + " reads its map again (edited in Tiled): the room as it was, on the new map",
-                        demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera")
+                        demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera",
+                        demoHelp.key(GLFW_KEY_L) + " slow motion (0.25) or back, " + demoHelp.key(GLFW_KEY_I)
+                                + " draws between two ticks or not (the tweak mightylib:render.interpolation)")
                 .commands("window \"Java platformer\"",
+                        "tweak set mightylib:render.interpolation false",
+                        "time scale 0.25",
                         "camera follow",
                         "entities list",
                         "entities info",
@@ -116,6 +127,8 @@ public class JavaPlatformer2D extends Scene {
     @Override
     public void unload() {
         super.unload();
+        // The slow motion is the time of the game of the engine: back to its speed for the next scene
+        engine().time().game().setScale(1f);
         if (caption != null)
             caption.unload();
     }
@@ -136,6 +149,8 @@ public class JavaPlatformer2D extends Scene {
         private String statusShown = "";
         private TileMap shownMap;
         private boolean drawing;
+        // A jump pressed during a tick without step (slow motion) waits for the next step
+        private boolean jumpWaiting;
 
         EntitiesView(JavaPlatformer2D scene) {
             this.scene = scene;
@@ -185,13 +200,29 @@ public class JavaPlatformer2D extends Scene {
                 level.physics().setDebugDrawEnabled(drawing);
                 camera.follow().setDebugDrawEnabled(drawing);
             }
+            if (keyboard.keyPressed(GLFW_KEY_L)) {
+                float scale = scene.engine().time().game().scale();
+                scene.engine().time().game().setScale(scale < 1f ? 1f : 0.25f);
+            }
+            if (keyboard.keyPressed(GLFW_KEY_I)) {
+                Tweak<?> interpolation = Tweaks.find("mightylib:render.interpolation");
+                if (interpolation instanceof BoolTweak)
+                    ((BoolTweak) interpolation).set(!((BoolTweak) interpolation).get());
+            }
 
+            jumpWaiting |= inputs.inputPressed(ActionId.MOVE_UP_2D) || keyboard.keyPressed(GLFW_KEY_SPACE);
             input.clear()
                     .setLeft(inputs.getState(ActionId.MOVE_LEFT_2D))
                     .setRight(inputs.getState(ActionId.MOVE_RIGHT_2D))
-                    .setJump(inputs.inputPressed(ActionId.MOVE_UP_2D) || keyboard.keyPressed(GLFW_KEY_SPACE))
+                    .setJump(jumpWaiting)
                     .setInteract(keyboard.getKeyState(GLFW_KEY_E));
-            level.tick(input);
+            // The steps the time of the game grants: one per tick, one out of four in slow motion
+            int steps = level.physics().stepsDue();
+            for (int i = 0; i < steps; ++i) {
+                level.tick(input);
+                input.setJump(false);
+                jumpWaiting = false;
+            }
             camera.update();
 
             String text = level.room() + "   gems: " + level.gems();
@@ -205,9 +236,6 @@ public class JavaPlatformer2D extends Scene {
         public void postUpdate() {
             // The camera follows here, after the tick of the level
             super.postUpdate();
-            level.world().debugDraw(debugDraw());
-            level.physics().debugDraw(debugDraw());
-            camera.follow().debugDraw(debugDraw());
             if (shownMap != level.map()) {
                 shownMap = level.map();
                 slices.setTileMap(shownMap);
@@ -218,7 +246,8 @@ public class JavaPlatformer2D extends Scene {
         // In the units of the world; the sizes of the shapes in pixels
         private void paint(Entity entity, EntityKind kind) {
             rectangle.setColorMode(kind.color());
-            rectangle.setPosition(position.set(entity.x(), entity.y()));
+            // Where the frame shows it, between two ticks, on the pixels of the view
+            rectangle.setPosition(camera2D().snapToPixel(entity.drawPosition(position)));
             rectangle.setSizePix(entity.width() * PPU, entity.height() * PPU);
             rectangle.display();
         }
@@ -227,6 +256,10 @@ public class JavaPlatformer2D extends Scene {
         public void display() {
             setVirtualScene();
             clear();
+            // Drawn at each frame: the boxes stay on what is drawn between two ticks
+            level.world().debugDraw(debugDraw());
+            level.physics().debugDraw(debugDraw());
+            camera.follow().debugDraw(debugDraw());
             level.world().draw(slices);
             status.display();
             setAndDisplayRealScene();
