@@ -248,12 +248,26 @@ class SVGElementStatesTest {
         int version = states.version();
         assertFalse(states.update(geometry, null));
         // The same value again changes nothing
-        handle.setPosition(0, 0).setOpacity(1f).setScale(1f);
+        handle.setPosition(0, 0).setOpacity(1f).setScale(1f).setTransform(null).reset().clearVisible();
         assertFalse(states.update(geometry, null));
         assertEquals(version, states.version());
         handle.setPosition(1, 0);
         assertTrue(states.update(geometry, null));
         assertEquals(version + 1, states.version());
+
+        // Colors and matrices given again each frame: composed once
+        Color4f red = new Color4f(1, 0, 0, 1);
+        Matrix3x2f matrix = new Matrix3x2f().translate(2, 3);
+        handle.setFillColor(red).setStrokeColor(red).setTint(red).setTransform(matrix);
+        assertTrue(states.update(geometry, null));
+        Color4f redAgain = new Color4f(1, 0, 0, 1);
+        handle.setFillColor(redAgain).setStrokeColor(redAgain).setTint(redAgain)
+                .setTransform(new Matrix3x2f(matrix));
+        assertFalse(states.update(geometry, null));
+        handle.reset();
+        assertTrue(states.update(geometry, null));
+        handle.reset();
+        assertFalse(states.update(geometry, null));
     }
 
     @Test

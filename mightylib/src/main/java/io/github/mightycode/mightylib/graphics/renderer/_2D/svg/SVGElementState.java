@@ -123,6 +123,10 @@ public final class SVGElementState {
      * position, rotation and scale, which it sets back to none; null: none.
      */
     public SVGElementState setTransform(Matrix3x2fc transform) {
+        boolean same = x == 0f && y == 0f && rotation == 0f && scaleX == 1f && scaleY == 1f
+                && (transform == null ? !matrixSet : matrixSet && matrix.equals(transform, 0f));
+        if (same)
+            return this;
         x = y = rotation = 0f;
         scaleX = scaleY = 1f;
         matrixSet = transform != null;
@@ -171,9 +175,12 @@ public final class SVGElementState {
     public SVGElementState setFillColor(Color4f color) {
         if (color == null)
             return clearFillColor();
-        fillSet = true;
-        fillColor = Pack(color);
-        owner.changed();
+        int packed = Pack(color);
+        if (!fillSet || fillColor != packed) {
+            fillSet = true;
+            fillColor = packed;
+            owner.changed();
+        }
         return this;
     }
 
@@ -190,9 +197,12 @@ public final class SVGElementState {
     public SVGElementState setStrokeColor(Color4f color) {
         if (color == null)
             return clearStrokeColor();
-        strokeSet = true;
-        strokeColor = Pack(color);
-        owner.changed();
+        int packed = Pack(color);
+        if (!strokeSet || strokeColor != packed) {
+            strokeSet = true;
+            strokeColor = packed;
+            owner.changed();
+        }
         return this;
     }
 
@@ -209,12 +219,14 @@ public final class SVGElementState {
     public SVGElementState setTint(Color4f color) {
         if (color == null)
             return clearTint();
-        tintSet = true;
-        tintRed = color.x;
-        tintGreen = color.y;
-        tintBlue = color.z;
-        tintAlpha = color.w;
-        owner.changed();
+        if (!tintSet || tintRed != color.x || tintGreen != color.y || tintBlue != color.z || tintAlpha != color.w) {
+            tintSet = true;
+            tintRed = color.x;
+            tintGreen = color.y;
+            tintBlue = color.z;
+            tintAlpha = color.w;
+            owner.changed();
+        }
         return this;
     }
 
@@ -230,6 +242,9 @@ public final class SVGElementState {
 
     /** Everything back to the file: no move, opacity 1, the visibility and colors of the file. */
     public SVGElementState reset() {
+        if (x == 0f && y == 0f && rotation == 0f && scaleX == 1f && scaleY == 1f && !pivotSet && !matrixSet
+                && opacity == 1f && visibility == VISIBILITY_FILE && !fillSet && !strokeSet && !tintSet)
+            return this;
         x = y = rotation = 0f;
         scaleX = scaleY = 1f;
         pivotSet = false;
