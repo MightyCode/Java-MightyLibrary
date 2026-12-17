@@ -16,7 +16,8 @@ Steps are game commands (see `help` in the game) plus:
     sleep:SECONDS                   wait, for example sleep:0.5
     leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default Menu2D),
                                     print "no leak" or only the counters that changed (OpenGL objects,
-                                    owned sound sources)
+                                    owned sound sources); a scene with its words between quotes:
+                                    leakcheck 'room prototype 0' 3 menu
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
                                     ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
@@ -48,6 +49,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -387,13 +389,35 @@ def change_scene(connection, reader, timeout, scene):
     return answer, not timed_out
 
 
-def leak_check(connection, reader, timeout, words):
-    if len(words) < 2:
-        print("> leakcheck\n  ERR usage: leakcheck SCENE [N] [VIA]")
-        return False
-    scene = words[1]
-    trips = int(words[2]) if len(words) > 2 else 2
+LEAK_CHECK_USAGE = "usage: leakcheck SCENE [N] [VIA] (a scene with its words between quotes: \"room prototype 0\")"
+
+
+def leak_check_arguments(step):
+    # (scene, trips, via) of a leakcheck step, None if it is invalid; the scene and VIA keep their words when
+    # quoted ('...' or "..."), so that a scene with arguments is checked with them
+    try:
+        words = shlex.split(step)
+    except ValueError:
+        return None
+    if len(words) < 2 or len(words) > 4 or not words[1].strip():
+        return None
+    trips = 2
+    if len(words) > 2:
+        if not words[2].isdigit() or int(words[2]) < 1:
+            return None
+        trips = int(words[2])
     via = words[3] if len(words) > 3 else "Menu2D"
+    if not via.strip():
+        return None
+    return " ".join(words[1].split()), trips, " ".join(via.split())
+
+
+def leak_check(connection, reader, timeout, step):
+    arguments = leak_check_arguments(step)
+    if arguments is None:
+        print(f"> {step}\n  ERR {LEAK_CHECK_USAGE}")
+        return False
+    scene, trips, via = arguments
 
     answer, loaded = change_scene(connection, reader, timeout, scene)
     if not loaded:
@@ -497,7 +521,7 @@ def run_steps(port, steps, timeout, log_path=None):
 
             words = step.split()
             if words and words[0] == "leakcheck":
-                success = leak_check(connection, reader, timeout, words) and success
+                success = leak_check(connection, reader, timeout, step) and success
                 continue
             # "log level ..." and "log file" are the command log of the game
             if words and words[0] == "log" and (len(words) < 2 or words[1] not in GAME_LOG_SUBCOMMANDS):

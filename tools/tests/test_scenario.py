@@ -307,3 +307,35 @@ class RunStepsTest(unittest.TestCase):
     def test_game_closed_without_exit_is_an_error(self):
         with self.assertRaises(OSError):
             self.run_steps(FakeGame(close_on="stats"), ["stats"])
+
+    def test_leakcheck_of_a_scene_with_arguments(self):
+        game = FakeGame()
+        success, output = self.run_steps(game, ["leakcheck 'room prototype  0' 1 \"menu main\""])
+        self.assertTrue(success)
+        scenes = [command for command in game.commands if command.startswith("scene ")]
+        self.assertEqual(["scene room prototype 0", "scene menu main", "scene room prototype 0"], scenes)
+        self.assertIn("> leakcheck room prototype 0  no leak (1 round trip(s) via menu main)", output)
+
+    def test_invalid_leakcheck_prints_the_usage(self):
+        game = FakeGame()
+        success, output = self.run_steps(game, ["leakcheck 'room prototype"])
+        self.assertFalse(success)
+        self.assertIn("ERR usage: leakcheck SCENE [N] [VIA]", output)
+        self.assertEqual(["problems"], game.commands)
+
+
+class LeakCheckArgumentsTest(unittest.TestCase):
+    def test_defaults(self):
+        self.assertEqual(("Sprites2D", 2, "Menu2D"), scenario.leak_check_arguments("leakcheck Sprites2D"))
+
+    def test_scene_and_via_with_their_words(self):
+        self.assertEqual(("room prototype 0", 3, "menu"),
+                         scenario.leak_check_arguments('leakcheck "room prototype 0" 3 menu'))
+        self.assertEqual(("DevTools2D 3", 1, "DevTools2D 12"),
+                         scenario.leak_check_arguments("leakcheck 'DevTools2D 3' 1 'DevTools2D 12'"))
+
+    def test_invalid(self):
+        for step in ("leakcheck", "leakcheck ''", "leakcheck A two", "leakcheck A 0", "leakcheck A -1",
+                     "leakcheck A 2 B C", "leakcheck 'A", "leakcheck A 2 ' '"):
+            with self.subTest(step=step):
+                self.assertIsNone(scenario.leak_check_arguments(step))
