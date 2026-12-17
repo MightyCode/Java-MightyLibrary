@@ -13,6 +13,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.lwjgl.opengl.GL15C.GL_STATIC_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
@@ -33,6 +34,9 @@ import static org.lwjgl.opengl.GL31C.glCopyBufferSubData;
  * Deleted with GLResources. Main thread, a context of the share group current.
  */
 public final class SharedGeometryBuffers implements IGLSharedState {
+    // Stamps of the buffers made, unique in the process: a vertex array knows the buffers it reads
+    private static final AtomicLong STAMPS = new AtomicLong();
+
     private final GLResources glResources;
     private final Map<BatchFormat, Geometry> geometries = new IdentityHashMap<>();
 
@@ -67,11 +71,14 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             geometry(format).fitBuffers();
     }
 
-    // The buffers of this format deleted, its ranges lost (a format of a test, of a project unloaded)
+    // The buffers of this format deleted, its ranges lost, the vertex arrays of the format in every context with them
+    // (a format of a test, of a project unloaded)
     public void delete(BatchFormat format) {
         Geometry geometry = geometries.remove(format);
-        if (geometry != null)
+        if (geometry != null) {
+            Batches2D.of(glResources).forget(format);
             geometry.deleteBuffers();
+        }
     }
 
     // The geometry of this format, null when none was made
@@ -137,6 +144,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
         private int vertexCapacity;
         private int indexCapacity;
         private int generation;
+        private long stamp = -1;
 
         private Geometry(BatchFormat format) {
             this.format = format;
@@ -207,9 +215,14 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             return indexBuffer;
         }
 
-        // Changes each time the buffers are made again (a vertex array reading them is pointed again)
+        // Changes each time the buffers are made again
         public int generation() {
             return generation;
+        }
+
+        // Unique to the buffers made now, in every format and engine: a vertex array reading other ones is pointed again
+        public long stamp() {
+            return stamp;
         }
 
         public long usedBytes() {
@@ -235,6 +248,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             vertexCapacity = ranges.vertexCapacity();
             indexCapacity = ranges.indexCapacity();
             ++generation;
+            stamp = STAMPS.incrementAndGet();
             Logger.CheckOpenGLError("Grow the shared geometry " + format.name());
         }
 
@@ -264,6 +278,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
                 GenDeleteResources.DeleteBuffersEBO(indexBuffer);
                 vertexBuffer = indexBuffer = -1;
             }
+            stamp = -1;
             vertexCapacity = indexCapacity = 0;
         }
     }

@@ -24,4 +24,13 @@ public interface IDrawSortKey {
      *              state, camera, color mode), a non-negative int
      */
     long key(int layer, float depth, int state);
+
+    /**
+     * Draws of equal keys are regrouped by their range of the shared geometry ({@link DrawBatch2D#beginShared}): one
+     * draw call per range instead of one per run. For an order where draws of equal keys have no visible order between
+     * them ({@link DrawSortKeys#layerThenState()}); false by default (equal keys in the order of the draws).
+     */
+    default boolean groupsSharedRanges() {
+        return false;
+    }
 }

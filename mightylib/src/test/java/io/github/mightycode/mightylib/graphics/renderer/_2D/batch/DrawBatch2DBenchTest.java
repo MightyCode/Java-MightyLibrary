@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
@@ -74,6 +75,11 @@ class DrawBatch2DBenchTest {
 
         @Override
         public void drawInstances(BatchFormat format, int firstByte, int count) {
+        }
+
+        @Override
+        public void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex,
+                               int indexCount, int firstByte, int count) {
         }
     }
 

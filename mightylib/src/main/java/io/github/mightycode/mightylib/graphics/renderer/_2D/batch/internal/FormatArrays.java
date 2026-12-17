@@ -11,12 +11,15 @@ import java.util.List;
 import static org.lwjgl.opengl.GL15C.*;
 import static org.lwjgl.opengl.GL30C.glBindVertexArray;
 import static org.lwjgl.opengl.GL31C.glDrawElementsInstanced;
+import static org.lwjgl.opengl.GL32C.glDrawElementsInstancedBaseVertex;
 
 /**
  * The vertex arrays of an uploader, one per format (created at its first draw, in the context of the uploader): for
  * a format without instances, its vertex attributes on the vertex buffer of the uploader and its element buffer; for
  * a format with instances, its template (vertex and element buffers made once) and its instance attributes, pointed
- * at each draw at the instances of the uploader.
+ * at each draw at the instances of the uploader; for a format of shared geometry, its vertex attributes and its
+ * element buffer on the buffers of the shared geometry of the format (pointed again when they are made again: their
+ * stamp), its instance attributes pointed at each draw.
  */
 final class FormatArrays {
     private static final class Arrays {
@@ -26,6 +29,8 @@ final class FormatArrays {
         final int templateIndexCount;
         // Offset the vertex attributes point at (formats without instances), -1 before
         long pointedAt = -1;
+        // Shared geometry: the stamp of the buffers the vertex array reads, -1 before
+        long sharedStamp = -1;
 
         Arrays(int vao, int templateVertices, int templateIndices, int templateIndexCount) {
             this.vao = vao;
@@ -71,7 +76,11 @@ final class FormatArrays {
         int vao = GenDeleteResources.GenVertexArrays();
         glBindVertexArray(vao);
         Arrays created;
-        if (!format.hasInstances()) {
+        if (format.hasSharedGeometry()) {
+            BatchLayouts.EnableAttributes(format, false);
+            BatchLayouts.EnableAttributes(format, true);
+            created = new Arrays(vao, -1, -1, 0);
+        } else if (!format.hasInstances()) {
             glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer);
             BatchLayouts.EnableAttributes(format, false);
             glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, elementBuffer);
@@ -129,10 +138,44 @@ final class FormatArrays {
         glDrawElementsInstanced(GL_TRIANGLES, found.templateIndexCount, GL_UNSIGNED_INT, 0, count);
     }
 
+    /*
+     * Draws count instances of a range of the shared geometry (of its format: its first vertex, its indices) from byte
+     * instanceOffset of the instance buffer: the indices of the range, relative to its first vertex
+     */
+    void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex, int indexCount,
+                    long instanceOffset, int count) {
+        BatchFormat format = geometry.format();
+        Arrays found = bind(format);
+        if (found.sharedStamp != geometry.stamp()) {
+            glBindBuffer(GL_ARRAY_BUFFER, geometry.vertexBuffer());
+            BatchLayouts.PointAttributes(format, false, 0);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, geometry.indexBuffer());
+            found.sharedStamp = geometry.stamp();
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, instanceBuffer);
+        BatchLayouts.PointAttributes(format, true, instanceOffset);
+        glDrawElementsInstancedBaseVertex(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT,
+                (long) firstIndex * Integer.BYTES, count, firstVertex);
+    }
+
     // Unbound: an element buffer bound later by other code can't land in these vertex arrays
     void unbind() {
         glBindVertexArray(0);
         bound = null;
+    }
+
+    // The vertex array of the format deleted in its context (later when another one is current), its template now
+    void forget(BatchFormat format) {
+        Arrays found = arrays.remove(format);
+        if (found == null)
+            return;
+        if (bound == found)
+            unbind();
+        owner.deleteVertexArray(found.vao);
+        if (found.templateVertices != -1)
+            GenDeleteResources.DeleteBuffers(found.templateVertices);
+        if (found.templateIndices != -1)
+            GenDeleteResources.DeleteBuffersEBO(found.templateIndices);
     }
 
     // The vertex arrays in their context (later when another one is current), the template buffers now

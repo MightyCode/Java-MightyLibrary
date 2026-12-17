@@ -8,10 +8,13 @@ import io.github.mightycode.mightylib.graphics.renderer.RenderState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatchAttributeType;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.graphics.shader.ShaderData;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
@@ -330,7 +333,9 @@ class DrawBatch2DGLTest {
 
         @Override
         public boolean equals(Object other) {
-            return other instanceof FormatPart && ((FormatPart) other).program == program;
+            // The format too: a program id is reused once deleted, by a program of another test
+            return other instanceof FormatPart && ((FormatPart) other).program == program
+                    && ((FormatPart) other).format == format;
         }
 
         @Override
@@ -430,4 +435,91 @@ class DrawBatch2DGLTest {
             }
         }
     }
+
+    // A square of a cell in two triangles, shared; per instance the texel of its color in the table, and its cell
+    private static final BatchFormat SHARED_SQUARE = BatchFormat.builder("sharedSquare")
+            .vertex("aCorner", 2, EBatchAttributeType.FLOAT)
+            .instance("aTable", 1, EBatchAttributeType.INT)
+            .instance("aCell", 2, EBatchAttributeType.FLOAT)
+            .sharedGeometry()
+            .build();
+    private static final String SHARED_VERTEX = "#version 330 core\n"
+            + "layout(location = 0) in vec2 aCorner;\nlayout(location = 1) in int aTable;\n"
+            + "layout(location = 2) in vec2 aCell;\nuniform mat4 projection;\nuniform usamplerBuffer batchTable;\n"
+            + "out vec4 color;\n"
+            + "void main() { color = vec4(texelFetch(batchTable, aTable)) / 255.0;"
+            + " gl_Position = projection * vec4((aCell + aCorner) * " + CELL + ".0, 0.0, 1.0); }\n";
+    private static final int SHARED_CELLS = 10;
+
+    private static int sharedColor(int x, int y) {
+        return x < SHARED_CELLS && y < SHARED_CELLS ? color(x, y, 7) : 0x000000FF;
+    }
+
+    // 100 instances of a range of shared geometry: drawn alone or by the batch in each mode, the same pixels, the
+    // batch in one draw call
+    @Test
+    void sharedGeometryIsDrawnAloneAndBatchedAlike(SceneRunner runner) {
+        try (Fixture fixture = fixture(runner); Views.Scope ignored = Views.enter(runner.scene())) {
+            int program = program(SHARED_VERTEX);
+            SharedGeometry2D shared = SharedGeometry2D.of(fixture.engine);
+            ByteBuffer corners = BufferUtils.createByteBuffer(4 * 8);
+            corners.putFloat(0).putFloat(0).putFloat(1).putFloat(0).putFloat(1).putFloat(1).putFloat(0).putFloat(1)
+                    .flip();
+            SharedRange range = shared.add(SHARED_SQUARE, corners, BufferUtils.createIntBuffer(6)
+                    .put(new int[]{0, 1, 2, 0, 2, 3}).flip());
+            try {
+                GLContext.currentState().useProgram(program);
+                glUniform1i(glGetUniformLocation(program, "batchTable"), DrawBatch2D.TABLE_UNIT);
+                FormatPart part = new FormatPart(SHARED_SQUARE, program);
+
+                // Alone: one draw per instance, its table of one texel
+                fixture.bind();
+                ByteBuffer instance = BufferUtils.createByteBuffer(SHARED_SQUARE.instanceBytes());
+                int[] texel = new int[4];
+                for (int y = 0; y < SHARED_CELLS; ++y) {
+                    for (int x = 0; x < SHARED_CELLS; ++x) {
+                        part.apply(false, fixture.projection, fixture.view);
+                        instance.clear();
+                        instance.putInt(0).putFloat(x).putFloat(y).flip();
+                        int rgba = sharedColor(x, y);
+                        texel[0] = rgba >>> 24;
+                        texel[1] = (rgba >>> 16) & 0xFF;
+                        texel[2] = (rgba >>> 8) & 0xFF;
+                        texel[3] = rgba & 0xFF;
+                        shared.drawAlone(range, instance, 1, texel, 1);
+                    }
+                }
+                fixture.assertCells(DrawBatch2DGLTest::sharedColor, "shared geometry alone");
+
+                for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.ORPHAN, EBatch2DMode.RING,
+                        EBatch2DMode.INSTANCED}) {
+                    fixture.batches.setMode(mode);
+                    fixture.bind();
+                    int state = formatState(fixture, SHARED_SQUARE, program);
+                    for (int y = 0; y < SHARED_CELLS; ++y) {
+                        for (int x = 0; x < SHARED_CELLS; ++x) {
+                            int rgba = sharedColor(x, y);
+                            int offset = fixture.batch.beginShared(state, 0, 0f, range, 1);
+                            fixture.batch.putTable(rgba >>> 24, (rgba >>> 16) & 0xFF, (rgba >>> 8) & 0xFF,
+                                    rgba & 0xFF);
+                            fixture.batch.putInt(offset);
+                            fixture.batch.put(x, y);
+                            fixture.batch.endDraw();
+                        }
+                    }
+                    BatchAccess.drawBatch().endView(fixture.batch);
+
+                    assertEquals(1, fixture.batch.lastFrameDrawCalls(), mode.toString());
+                    assertEquals(SHARED_CELLS * SHARED_CELLS, fixture.batch.lastFrameDraws());
+                    fixture.assertCells(DrawBatch2DGLTest::sharedColor, "shared geometry in " + mode);
+                }
+            } finally {
+                shared.release(range);
+                SharedGeometryBuffers.of(fixture.glResources).delete(SHARED_SQUARE);
+                GenDeleteResources.DeleteProgram(program);
+                RenderState.invalidateContextState();
+            }
+        }
+    }
 }
+
