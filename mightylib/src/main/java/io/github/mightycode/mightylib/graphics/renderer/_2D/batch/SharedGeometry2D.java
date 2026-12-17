@@ -21,6 +21,8 @@ import java.util.Objects;
 public final class SharedGeometry2D {
     private final Engine engine;
     private final SharedGeometryBuffers buffers;
+    // Read at the first draw alone: the batches of the engine exist from its start
+    private Batches2D batches;
 
     private SharedGeometry2D(Engine engine) {
         this.engine = engine;
@@ -96,21 +98,36 @@ public final class SharedGeometry2D {
                     + " instances of the format " + range.format().name());
         if (tableTexels < 0 || (tableTexels > 0 && (table == null || table.length < tableTexels * 4)))
             throw new IllegalArgumentException("A table of " + tableTexels + " texels too short");
-        int maxTexels = Batches2D.of(engine).target().maxTableTexels();
+        int maxTexels = maxTableTexels();
         if (tableTexels > maxTexels)
             throw new IllegalArgumentException("A table of " + tableTexels + " texels: a draw holds " + maxTexels);
 
         GLContext.FlushCurrentDraws(Batches2D.CAUSE_ALONE);
         IntBuffer values = tableTexels == 0 ? null : drawnTable(table, tableTexels);
-        Batches2D.of(engine).target().drawAlone(range.geometry(), range.firstVertex(), range.firstIndex(),
+        batches().target().drawAlone(range.geometry(), range.firstVertex(), range.firstIndex(),
                 range.indexCount(), instances, instanceCount, values);
     }
 
     // The table copied in a buffer of the engine reused from one draw to the next
     private IntBuffer drawnTable(int[] table, int texels) {
-        IntBuffer values = Batches2D.of(engine).aloneTable(texels * 4);
+        IntBuffer values = batches().aloneTable(texels * 4);
         values.put(table, 0, texels * 4).flip();
         return values;
+    }
+
+    /**
+     * The most texels the table of one draw holds ({@link DrawBatch2D#beginShared}, {@link #drawAlone}): the texels
+     * of a buffer texture of the OpenGL context current (at least 65 536 in OpenGL 3.3). A drawing whose table would
+     * be larger cannot be drawn.
+     */
+    public int maxTableTexels() {
+        return batches().target().maxTableTexels();
+    }
+
+    private Batches2D batches() {
+        if (batches == null)
+            batches = Batches2D.of(engine);
+        return batches;
     }
 
     /** Ranges held in every format. */

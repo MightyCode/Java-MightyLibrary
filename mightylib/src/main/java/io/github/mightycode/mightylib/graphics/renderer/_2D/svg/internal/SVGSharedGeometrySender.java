@@ -17,6 +17,12 @@ public final class SVGSharedGeometrySender implements ISVGRangeSender {
 
     @Override
     public SharedRange send(SVGGeometry geometry) {
+        // The table of a draw holds TABLE_TEXELS per element: a larger file could never be drawn
+        int texels = geometry.elementCount() * SVGGeometry.TABLE_TEXELS;
+        int maxTexels = shared.maxTableTexels();
+        if (texels > maxTexels)
+            throw new IllegalStateException(geometry.elementCount() + " elements: the table of a draw holds "
+                    + maxTexels / SVGGeometry.TABLE_TEXELS + " at most with this OpenGL");
         ByteBuffer vertices = geometry.staticVertices();
         IntBuffer indices = geometry.staticIndices();
         vertices.clear();

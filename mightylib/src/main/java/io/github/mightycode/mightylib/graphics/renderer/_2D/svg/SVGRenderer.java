@@ -498,7 +498,7 @@ public final class SVGRenderer extends Renderer {
     }
 
     /*
-     * The rows of the table of this draw, 3 texels per element: the rows of its model (float bits), its fill and
+     * The rows of the table of this draw, SVGGeometry.TABLE_TEXELS per element: the rows of its model (float bits), its fill and
      * stroke colors, its flags (drawn, fill paint replaced, stroke paint replaced). Its texel count.
      */
     private int fillTable() {
@@ -525,7 +525,7 @@ public final class SVGRenderer extends Renderer {
             table[at + 10] = 0;
             table[at + 11] = 0;
         }
-        return count * 3;
+        return count * SVGGeometry.TABLE_TEXELS;
     }
 
     /*

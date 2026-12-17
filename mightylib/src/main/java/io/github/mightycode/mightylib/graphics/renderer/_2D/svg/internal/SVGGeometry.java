@@ -58,6 +58,8 @@ public final class SVGGeometry {
     // The strokeKind of the shader for the fringe of a stroke turned into a fill (drawn full over the half pixel its
     // outline was built in when the antialiasing is off)
     public static final int SHADER_STROKE_FRINGE = 3;
+    // Texels (4 ints each) of an element in the table of a draw: its model, its colors and flags (svg2DV.glsl)
+    public static final int TABLE_TEXELS = 3;
 
     // Ints of a part: element, kind, first vertex, vertex count, first extra (extrusion, coverage; -1 for a fill),
     // first index, index count
