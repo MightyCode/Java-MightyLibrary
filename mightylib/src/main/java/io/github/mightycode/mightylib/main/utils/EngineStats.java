@@ -55,6 +55,11 @@ public final class EngineStats {
         public void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes) {
             stats.countSVGGradients(rows, capacity, bytes);
         }
+
+        @Override
+        public void countSharedGeometry(EngineStats stats, int ranges, long usedBytes, long capacityBytes) {
+            stats.countSharedGeometry(ranges, usedBytes, capacityBytes);
+        }
     }
 
     private EngineStats() {}
@@ -88,6 +93,10 @@ public final class EngineStats {
     private int svgGradientRows;
     private int svgGradientCapacity;
     private long svgGradientBytes;
+    // The shared geometry of the 2D batch: ranges held, bytes used, bytes of its buffers on the GPU
+    private int sharedGeometryRanges;
+    private long sharedGeometryUsedBytes;
+    private long sharedGeometryCapacityBytes;
     // Scripts: calls of Java to a script, of a script to a function of Java, time spent in the scripts
     private long scriptCalls;
     private long hostCalls;
@@ -220,6 +229,13 @@ public final class EngineStats {
         svgGradientBytes = bytes;
     }
 
+    // The shared geometry of the 2D batch (SharedGeometryBuffers), read at the start of each frame
+    void countSharedGeometry(int ranges, long usedBytes, long capacityBytes) {
+        sharedGeometryRanges = ranges;
+        sharedGeometryUsedBytes = usedBytes;
+        sharedGeometryCapacityBytes = capacityBytes;
+    }
+
     // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
     void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
         svgBuilds += builds;
@@ -337,6 +353,8 @@ public final class EngineStats {
         json.put("svgCacheBytes", svgCacheBytesRead);
         json.put("svgGradients", new JSONObject().put("rows", svgGradientRows).put("capacity", svgGradientCapacity)
                 .put("bytes", svgGradientBytes));
+        json.put("sharedGeometry", new JSONObject().put("ranges", sharedGeometryRanges)
+                .put("usedBytes", sharedGeometryUsedBytes).put("capacityBytes", sharedGeometryCapacityBytes));
         json.put("scriptCallsPerTick", round(scriptCallsPerTick));
         json.put("hostCallsPerTick", round(hostCallsPerTick));
         json.put("scriptMsPerTick", round(scriptMsPerTick));

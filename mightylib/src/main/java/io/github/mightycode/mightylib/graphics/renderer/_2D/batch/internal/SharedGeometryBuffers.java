@@ -1,0 +1,270 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
+
+import io.github.mightycode.mightylib.graphics.GLResources;
+import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
+import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
+import io.github.mightycode.mightylib.graphics.utils.GenDeleteResources;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.utils.Logger;
+import org.json.JSONObject;
+
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+import static org.lwjgl.opengl.GL15C.GL_STATIC_DRAW;
+import static org.lwjgl.opengl.GL15C.glBindBuffer;
+import static org.lwjgl.opengl.GL15C.glBufferData;
+import static org.lwjgl.opengl.GL15C.glBufferSubData;
+import static org.lwjgl.opengl.GL31C.GL_COPY_READ_BUFFER;
+import static org.lwjgl.opengl.GL31C.GL_COPY_WRITE_BUFFER;
+import static org.lwjgl.opengl.GL31C.glCopyBufferSubData;
+
+/*
+ * The shared geometry of the 2D batch of an engine (GLResources.shared: one per engine and share group): for each
+ * format of shared geometry, a vertex buffer and an index buffer holding the ranges of SharedGeometryRanges, drawn by
+ * glDrawElementsInstancedBaseVertex (indices relative to the first vertex of their range). A range is sent once
+ * (glBufferSubData). When the ranges outgrow a buffer, it is made again at the new capacity, its content copied
+ * (glCopyBufferSubData), the old one deleted: generation() changes, and the vertex arrays of each context that read it
+ * (FormatArrays) are pointed at the new buffers at their next draw. Uploads and copies go through GL_COPY_READ_BUFFER
+ * and GL_COPY_WRITE_BUFFER: no vertex array nor GL_ARRAY_BUFFER binding is touched. Never compacted nor made smaller.
+ * Deleted with GLResources. Main thread, a context of the share group current.
+ */
+public final class SharedGeometryBuffers implements IGLSharedState {
+    private final GLResources glResources;
+    private final Map<BatchFormat, Geometry> geometries = new IdentityHashMap<>();
+
+    private SharedGeometryBuffers(GLResources glResources) {
+        this.glResources = glResources;
+    }
+
+    // The shared geometry of these GL resources, made at the first call (its buffers at the first range)
+    public static SharedGeometryBuffers of(GLResources glResources) {
+        return GraphicsAccess.glResources().shared(glResources, SharedGeometryBuffers.class,
+                () -> new SharedGeometryBuffers(glResources));
+    }
+
+    // The geometry of this format, made at the first call
+    public Geometry geometry(BatchFormat format) {
+        Geometry geometry = geometries.get(format);
+        if (geometry == null) {
+            if (format.vertexBytes() == 0)
+                throw new IllegalArgumentException("Batch format " + format.name() + " has no vertex attribute");
+            geometry = new Geometry(format);
+            geometries.put(format, geometry);
+        }
+        return geometry;
+    }
+
+    /*
+     * The buffers of these formats made now, at their first capacity (those of the formats registered, at the start of
+     * the engine): a range sent later creates no GL object until they grow
+     */
+    public void prepare(Iterable<BatchFormat> formats) {
+        for (BatchFormat format : formats)
+            geometry(format).fitBuffers();
+    }
+
+    // The buffers of this format deleted, its ranges lost (a format of a test, of a project unloaded)
+    public void delete(BatchFormat format) {
+        Geometry geometry = geometries.remove(format);
+        if (geometry != null)
+            geometry.deleteBuffers();
+    }
+
+    // The geometry of this format, null when none was made
+    Geometry geometryOrNull(BatchFormat format) {
+        return geometries.get(format);
+    }
+
+    // The frame of the engine (the frames in flight of a range given back)
+    long frame() {
+        return Batches2D.of(glResources).frame();
+    }
+
+    // Ranges held, bytes of the vertices and indices used (held, or waiting to be reused), bytes of the buffers
+    public int rangeCount() {
+        int count = 0;
+        for (Geometry geometry : geometries.values())
+            count += geometry.ranges.rangeCount();
+        return count;
+    }
+
+    public long usedBytes() {
+        long bytes = 0;
+        for (Geometry geometry : geometries.values())
+            bytes += geometry.usedBytes();
+        return bytes;
+    }
+
+    public long capacityBytes() {
+        long bytes = 0;
+        for (Geometry geometry : geometries.values())
+            bytes += geometry.capacityBytes();
+        return bytes;
+    }
+
+    // For the command batch: each format, its ranges, its used bytes and its capacity
+    public JSONObject describe() {
+        JSONObject formats = new JSONObject();
+        for (Geometry geometry : geometries.values())
+            formats.put(geometry.format.name(), new JSONObject().put("ranges", geometry.ranges.rangeCount())
+                    .put("usedBytes", geometry.usedBytes()).put("capacityBytes", geometry.capacityBytes())
+                    .put("generation", geometry.generation));
+        return formats;
+    }
+
+    @Override
+    public void delete() {
+        for (Geometry geometry : geometries.values())
+            geometry.deleteBuffers();
+        geometries.clear();
+    }
+
+    /*
+     * The buffers of one format of shared geometry and its ranges. A range is a handle of SharedGeometryRanges: its
+     * vertices from firstVertex, its indices from firstIndex.
+     */
+    public final class Geometry {
+        private final BatchFormat format;
+        private final int vertexBytes;
+        private final SharedGeometryRanges ranges = new SharedGeometryRanges();
+        private int vertexBuffer = -1;
+        private int indexBuffer = -1;
+        // The capacities of the buffers made (vertices, indices), and the version of the ranges they hold
+        private int vertexCapacity;
+        private int indexCapacity;
+        private int generation;
+
+        private Geometry(BatchFormat format) {
+            this.format = format;
+            vertexBytes = format.vertexBytes();
+        }
+
+        public BatchFormat format() {
+            return format;
+        }
+
+        /*
+         * A new range holding these vertices (from position to limit, whole vertices of the format) and these indices
+         * (from position to limit, each a vertex of the range, 0 for its first): its handle. Sent now (a context of the
+         * share group current).
+         */
+        public int allocate(ByteBuffer vertices, IntBuffer indices) {
+            int bytes = vertices.remaining();
+            if (bytes == 0 || bytes % vertexBytes != 0)
+                throw new IllegalArgumentException(bytes + " bytes of vertices of the format " + format.name()
+                        + " (" + vertexBytes + " bytes each)");
+            int vertexCount = bytes / vertexBytes;
+            int indexCount = indices.remaining();
+            int handle = ranges.allocate(vertexCount, indexCount, frame());
+            fitBuffers();
+
+            glBindBuffer(GL_COPY_WRITE_BUFFER, vertexBuffer);
+            glBufferSubData(GL_COPY_WRITE_BUFFER, (long) ranges.firstVertex(handle) * vertexBytes, vertices);
+            glBindBuffer(GL_COPY_WRITE_BUFFER, indexBuffer);
+            glBufferSubData(GL_COPY_WRITE_BUFFER, (long) ranges.firstIndex(handle) * Integer.BYTES, indices);
+            glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+            Engine.current().stats().countBufferUpload(bytes + (long) indexCount * Integer.BYTES);
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("Send a range of the shared geometry " + format.name());
+            return handle;
+        }
+
+        // The range is no longer drawn after this frame: its space is reused once the GPU is done with it
+        public void release(int handle) {
+            ranges.release(handle, frame());
+        }
+
+        public int firstVertex(int handle) {
+            return ranges.firstVertex(handle);
+        }
+
+        public int firstIndex(int handle) {
+            return ranges.firstIndex(handle);
+        }
+
+        public int indexCount(int handle) {
+            return ranges.indexCount(handle);
+        }
+
+        public int vertexCount(int handle) {
+            return ranges.vertexCount(handle);
+        }
+
+        public boolean isHeld(int handle) {
+            return ranges.isHeld(handle);
+        }
+
+        // -1 before the first range
+        public int vertexBuffer() {
+            return vertexBuffer;
+        }
+
+        public int indexBuffer() {
+            return indexBuffer;
+        }
+
+        // Changes each time the buffers are made again (a vertex array reading them is pointed again)
+        public int generation() {
+            return generation;
+        }
+
+        public long usedBytes() {
+            return (long) ranges.usedVertices() * vertexBytes + (long) ranges.usedIndices() * Integer.BYTES;
+        }
+
+        public long capacityBytes() {
+            return (long) vertexCapacity * vertexBytes + (long) indexCapacity * Integer.BYTES;
+        }
+
+        // The buffers made, or made again at the capacity of the ranges with their content
+        private void fitBuffers() {
+            if (vertexBuffer != -1 && vertexCapacity == ranges.vertexCapacity()
+                    && indexCapacity == ranges.indexCapacity())
+                return;
+
+            int newVertices = remake(vertexBuffer, (long) vertexCapacity * vertexBytes,
+                    (long) ranges.vertexCapacity() * vertexBytes, false);
+            int newIndices = remake(indexBuffer, (long) indexCapacity * Integer.BYTES,
+                    (long) ranges.indexCapacity() * Integer.BYTES, true);
+            vertexBuffer = newVertices;
+            indexBuffer = newIndices;
+            vertexCapacity = ranges.vertexCapacity();
+            indexCapacity = ranges.indexCapacity();
+            ++generation;
+            Logger.CheckOpenGLError("Grow the shared geometry " + format.name());
+        }
+
+        // A buffer of newBytes holding the oldBytes of buffer (deleted); the same buffer when its size is kept
+        private int remake(int buffer, long oldBytes, long newBytes, boolean elements) {
+            if (buffer != -1 && oldBytes == newBytes)
+                return buffer;
+            int made = elements ? GenDeleteResources.GenBuffersEBO() : GenDeleteResources.GenBuffers();
+            glBindBuffer(GL_COPY_WRITE_BUFFER, made);
+            glBufferData(GL_COPY_WRITE_BUFFER, newBytes, GL_STATIC_DRAW);
+            if (buffer != -1) {
+                glBindBuffer(GL_COPY_READ_BUFFER, buffer);
+                glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, oldBytes);
+                glBindBuffer(GL_COPY_READ_BUFFER, 0);
+                if (elements)
+                    GenDeleteResources.DeleteBuffersEBO(buffer);
+                else
+                    GenDeleteResources.DeleteBuffers(buffer);
+            }
+            glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+            return made;
+        }
+
+        private void deleteBuffers() {
+            if (vertexBuffer != -1) {
+                GenDeleteResources.DeleteBuffers(vertexBuffer);
+                GenDeleteResources.DeleteBuffersEBO(indexBuffer);
+                vertexBuffer = indexBuffer = -1;
+            }
+            vertexCapacity = indexCapacity = 0;
+        }
+    }
+}
