@@ -217,6 +217,11 @@ public final class Engine implements IView {
     // Main thread
     SVGGeometryCache svgGeometries() { return svgGeometries; }
 
+    // The frames the GPU has not finished, at most FramesInFlight.MAX_FRAMES (main thread)
+    private final FramesInFlight framesInFlight = new FramesInFlight();
+
+    int framesInFlight() { return framesInFlight.pending(); }
+
     // Objects of other packages kept for the life of the engine, one per type (MainAccess.attachment)
     private final Map<Class<?>, Object> attachments = new ConcurrentHashMap<>();
 
@@ -1151,6 +1156,13 @@ public final class Engine implements IView {
         for (Context context : contexts.getContexts())
             context.swapWindows();
 
+        // The CPU never gets more than FramesInFlight.MAX_FRAMES frames ahead of the GPU (main context)
+        WindowContext mainWindow = contexts.getMainWindow();
+        if (mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated()) {
+            mainWindow.getWindow().bindWindow();
+            framesInFlight.frameSwapped(mainWindow.getWindow().getGLContext());
+        }
+
         GlfwProcess.PROCESS.readEvents(GLFW::glfwPollEvents);
 
         if (contexts.processClosures())
@@ -1233,8 +1245,10 @@ public final class Engine implements IView {
         // The sources of the sound, the GL objects of the console (in the main window when it exists)
         WindowContext mainWindow = contexts.getMainWindow();
         boolean windowExists = mainWindow != null && mainWindow.getWindow().getInfo().isWindowCreated();
-        if (windowExists)
+        if (windowExists) {
             mainWindow.getWindow().bindWindow();
+            framesInFlight.release();
+        }
         if (services != null && (windowExists || headless))
             services.unload();
 

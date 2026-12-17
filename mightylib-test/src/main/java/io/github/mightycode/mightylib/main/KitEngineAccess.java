@@ -59,6 +59,15 @@ public final class KitEngineAccess {
         MainLoop.frame(engine, deadlineNanos);
     }
 
+    // Frames whose fence is not deleted yet (the GPU may still draw them): FramesInFlight.MAX_FRAMES at most
+    public static int framesInFlight(Engine engine) {
+        return engine.framesInFlight();
+    }
+
+    public static int maxFramesInFlight() {
+        return FramesInFlight.MAX_FRAMES;
+    }
+
     public static boolean isStopRequested(Engine engine) {
         return engine.isStopRequested();
     }
