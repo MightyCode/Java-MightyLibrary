@@ -45,8 +45,8 @@ import java.util.Set;
  * units of the root and moved into the space of the shape; a clipped non-scaling stroke is turned into a fill at its
  * width in pixels of the level.
  * The shapes hidden by the file that a game may show are built too, marked hidden: those under a node with display:
- * none that holds an id (SVGDocument.findAll), and those with visibility: hidden that such a node may show
- * (visibilityNode). A shape hidden only by nodes without id is not built.
+ * none that holds an id (SVGDocument.findAll), and those with visibility: hidden set on a node with an id, the shape
+ * or a group it inherits it from (visibilityNode). A shape hidden only by nodes without id is not built.
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -289,8 +289,8 @@ public final class SVGGeometryBuilder {
 
     /*
      * The node that shows a shape hidden by its visibility, null when none: the highest node reached by a handle among
-     * the shape and the groups it inherits visibility: hidden from (setting that node visible shows the shape), else
-     * the nearest node reached above them
+     * the shape and the groups it inherits visibility: hidden from (setting that node visible shows the shape). A node
+     * above them does not show it: like the DOM, a visible group keeps the visibility: hidden of its content
      */
     private SVGNode visibilityNode(SVGShape shape) {
         SVGNode node = shape;
@@ -300,11 +300,7 @@ public final class SVGGeometryBuilder {
                 highest = node;
             node = node.parent();
         }
-        if (highest != null)
-            return highest;
-        while (node != null && !reached(node))
-            node = node.parent();
-        return node;
+        return highest;
     }
 
     // ---- Clips: the region of a clip path in the user units of the root, then in the space of each shape ----

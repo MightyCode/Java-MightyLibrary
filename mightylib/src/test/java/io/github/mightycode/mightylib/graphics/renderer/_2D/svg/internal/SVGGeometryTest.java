@@ -92,7 +92,7 @@ class SVGGeometryTest {
                         + "<rect id='self' width='10' height='10' visibility='hidden'/>");
         SVGGeometry geometry = builder.build(document, 0, "test");
         assertConsistent(geometry);
-        assertEquals(7, geometry.elementCount());
+        assertEquals(6, geometry.elementCount());
         // Under display: none of a node with an id: built hidden, shown by the display of that node
         assertFalse(geometry.element(0).visibleInFile());
         assertEquals(-1, geometry.element(0).visibilityNode());
@@ -105,9 +105,11 @@ class SVGGeometryTest {
         assertTrue(geometry.element(3).visibleInFile());
         assertEquals(-1, geometry.element(3).visibilityNode());
         assertSame(document.find("layer"), visibilityNode(geometry, 4));
-        // Hidden by a group without id: shown by the nearest node with an id above; by itself only: by itself
-        assertSame(document.find("outer"), visibilityNode(geometry, 5));
-        assertSame(document.find("self"), visibilityNode(geometry, 6));
+        // Hidden by a group without id: not built, a visible group above keeps it hidden (like the DOM); by itself
+        // only: by itself
+        SVGGeometry.Node outer = geometry.node(geometry.nodesOf("outer")[0]);
+        assertEquals(outer.firstElement(), outer.endElement());
+        assertSame(document.find("self"), visibilityNode(geometry, 5));
 
         // Hidden shapes count in the box and the bytes
         assertBox(geometry, 0, 0, 110, 110, grid(0, 1));

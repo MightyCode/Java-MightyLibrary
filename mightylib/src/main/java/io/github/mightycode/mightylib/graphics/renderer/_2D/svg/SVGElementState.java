@@ -158,6 +158,15 @@ public final class SVGElementState {
         return this;
     }
 
+    /** The visibility of the file back. */
+    public SVGElementState clearVisible() {
+        if (visibility != VISIBILITY_FILE) {
+            visibility = VISIBILITY_FILE;
+            owner.changed();
+        }
+        return this;
+    }
+
     /** Replaces the fill of the shapes of the element that have one by this color (a copy); null: the file's fill. */
     public SVGElementState setFillColor(Color4f color) {
         if (color == null)

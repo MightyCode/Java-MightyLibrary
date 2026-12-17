@@ -185,6 +185,28 @@ class SVGElementStatesTest {
         states.get("inLayer").setVisible(true);
         states.update(geometry, null);
         assertTrue(states.drawn(2));
+        // The visibility of the file back
+        states.get("inLayer").clearVisible();
+        states.get("alert").clearVisible();
+        states.update(geometry, null);
+        assertFalse(states.drawn(1));
+        assertFalse(states.drawn(2));
+        assertFalse(states.get("alert").isVisible());
+    }
+
+    @Test
+    void aVisibleGroupKeepsTheHiddenVisibilityOfItsContent() {
+        // Hidden without an id: never built, a group above showing itself does not show it (like the DOM)
+        SVGGeometry geometry = geometry("<g id='robot'><rect width='1' height='1'/>"
+                + "<rect width='1' height='1' visibility='hidden'/></g>");
+        assertEquals(1, geometry.elementCount());
+        SVGElementState robot = states.get("robot");
+        robot.setVisible(false);
+        states.update(geometry, null);
+        assertFalse(states.drawn(0));
+        robot.setVisible(true);
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
     }
 
     @Test
