@@ -97,7 +97,8 @@ Without Aseprite, write a `.anim` file by hand:
 restart it. [[api:Animator#playFor|playFor]] plays a clip in a given time (an attack that lasts what the game says).
 [[api:Animator#show|show]] poses a clip at a frame (its last one by default) without its events nor its end: a door
 found open when the player comes back is shown open, it does not play its opening again.
-On the current [[api:Animation]]: [[api:Animation#setAnimationSpeed|setAnimationSpeed]],
+On the current [[api:Animation]]: [[api:Animation#setAnimationSpeed|setAnimationSpeed]] (negative: backwards from
+the current frame, a lever pulled back; a clip that does not loop ends at the start of its first frame),
 [[api:Animation#setProgress(float)|setProgress]] (from 0 to 1, a charge bar that drives the frame) and
 [[api:Animation#progress|progress]], [[api:Animation#isAnimationFinished|isAnimationFinished]] for a clip that does not
 loop.

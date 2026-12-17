@@ -191,7 +191,7 @@ public final class EngineEntityScripting {
                 .function("isFinished", ScriptSignature.of("The clip played does not loop and is over")
                                 .returns("finished", EScriptType.BOOLEAN),
                         (animation, call) -> call.result(animation.animator().isCurrentAnimationFinished()))
-                .function("setSpeed", ScriptSignature.of("Multiplies the time of the clip played, 0 or more")
+                .function("setSpeed", ScriptSignature.of("Multiplies the time of the clip played, negative: backwards")
                                 .argument("speed", EScriptType.NUMBER),
                         (animation, call) -> {
                             try {
