@@ -122,6 +122,10 @@ public final class EntityWorld {
     private final GameTime time;
     // The time of the clock at the last update(): a second call in the same tick does nothing
     private double updatedAt = Double.NaN;
+    // The time of the clock at the last update(seconds) (NaN before, or without clock) and its seconds: the frames are
+    // drawn from that update, by hand or not
+    private double drawnFrom = Double.NaN;
+    private float drawnSpan;
 
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
@@ -896,22 +900,23 @@ public final class EntityWorld {
     public EntityWorld setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
         updatedAt = Double.NaN;
+        drawnFrom = Double.NaN;
         return this;
     }
 
     /**
      * Where the frame drawn now is between the start of the last update (0) and its end (1), for the entities drawn
-     * by their own position (neither a body nor a carrier): the time of its clock since its advance
-     * ({@code IClock.sinceAdvance}) over its delta, bounded; 1 when its clock did not move at the last tick, outside
-     * of a frame, when the interpolation is off ({@code GameTime.isInterpolating}) or without engine.
+     * by their own position (neither a body nor a carrier): the time of its clock since that update plus the time it
+     * passed since its advance ({@code IClock.sinceAdvance}), over the seconds of the update, bounded. Smooth for a
+     * world updated by hand once every few ticks (a fixed step of the game in slow motion), fixed in a pause or a
+     * freeze; 1 before the first update, after an update of 0 seconds, outside of a frame, when the interpolation is
+     * off ({@code GameTime.isInterpolating}) or without engine.
      */
     public float drawFraction() {
-        if (time == null || clock == null || !time.isInterpolating())
+        if (time == null || clock == null || !time.isInterpolating() || Double.isNaN(drawnFrom) || !(drawnSpan > 0))
             return 1f;
-        float delta = clock.delta();
-        if (!(delta > 0))
-            return 1f;
-        return Math.max(0f, Math.min(1f, clock.sinceAdvance() / delta));
+        double fraction = (clock.now() - drawnFrom + clock.sinceAdvance()) / drawnSpan;
+        return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
     /**
@@ -957,6 +962,10 @@ public final class EntityWorld {
             int count = entities.size();
             for (int i = 0; i < count; ++i)
                 entities.get(i).keepPreviousPosition();
+            if (clock != null) {
+                drawnFrom = clock.now();
+                drawnSpan = seconds;
+            }
             for (int i = 0; i < count; ++i) {
                 Entity entity = entities.get(i);
                 if (entity.place() != Entity.ADDED)

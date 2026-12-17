@@ -18,7 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /*
  * The entities drawn between two updates: by their own state without body, by their body, by their carrier, without
- * trail once added or reset, at their position when not interpolated or outside of a frame.
+ * trail once added or reset, at their position when not interpolated or outside of a frame, updated by hand in slow
+ * motion, paused.
  */
 @ExtendWith(BareEngineExtension.class)
 class EntityInterpolationTest {
@@ -143,5 +144,42 @@ class EntityInterpolationTest {
         MainUtilsAccess.time().endFrame(time);
         assertEquals(4f, walker.drawPosition(drawn).x, "outside of a frame");
         assertEquals(1f, world.drawFraction());
+    }
+
+    // A fixed step of the game in a quarter slow motion: updated by hand every four ticks, drawn on between them
+    @Test
+    void aWorldUpdatedByHandInSlowMotionIsDrawnOnBetweenItsUpdates() {
+        Walker walker = new Walker("walker", 4, 0);
+        world.add(walker);
+        clock.tick(fixed / 4);
+        world.update(fixed);
+        frame(0);
+        float last = walker.drawPosition(drawn).x;
+        for (int t = 1; t < 4; ++t) {
+            frame(fixed / 4);
+            float end = walker.drawPosition(drawn).x;
+            assertTrue(end > last, "moving during tick " + t);
+            clock.tick(fixed / 4);
+            frame(0);
+            assertEquals(end, walker.drawPosition(drawn).x, 1e-4f, "never back at tick " + t);
+            last = end;
+        }
+        assertEquals(0.75f, world.drawFraction(), 1e-5f);
+    }
+
+    // Paused: the entities without body stay where they were drawn, as the bodies do
+    @Test
+    void aPauseFixesTheDrawingOfAnEntityWithoutBody() {
+        Walker walker = new Walker("walker", 4, 0);
+        world.add(walker);
+        clock.tick(fixed / 2);
+        world.update(fixed);
+        clock.tick(fixed / 2);
+        clock.setPaused(true);
+        clock.tick(fixed);
+        world.update();
+        frame(fixed);
+        assertEquals(0.5f, world.drawFraction(), 1e-5f, "not the state of the update");
+        assertEquals(2f, walker.drawPosition(drawn).x, 1e-4f);
     }
 }
