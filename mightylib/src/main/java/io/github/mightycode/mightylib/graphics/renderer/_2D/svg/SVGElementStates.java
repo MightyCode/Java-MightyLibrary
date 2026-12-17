@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
@@ -27,6 +28,9 @@ import java.util.Map;
  * its visibility, a handle showing it or a group it inherits that visibility from), its colors and color factors.
  * Also: the largest scale the handles give to an element (finer level of detail), the box of the file once moved
  * (culling), a WARNING for a moved node under a clipped group. Flat arrays grown with the geometry: nothing allocated per frame.
+ * What the table of a draw can't hold goes into the overrides (SVGInstanceOverrides): the trim and the dash offset of
+ * each stroke (the innermost handle that sets one wins), and which elements need their own geometry: a stroke that
+ * loses a part to its trim, a dashed stroke whose dash offset is not the one of the file; only drawn elements.
  */
 final class SVGElementStates {
     private final Map<String, SVGElementState> byId = new HashMap<>();
@@ -57,6 +61,10 @@ final class SVGElementStates {
     private boolean[] nodeStrokeSet = new boolean[0];
     private float[] nodeFactors = new float[0];
     private boolean[] nodeMoved = new boolean[0];
+    // The node whose handle sets the trim, the dash offset that reaches it (itself or an ancestor), -1 when none
+    private int[] nodeTrim = new int[0];
+    private int[] nodeDash = new int[0];
+    private final SVGInstanceOverrides overrides = new SVGInstanceOverrides();
 
     // By element: transformation into the root (6 floats), drawn, replacing colors, factors (red, green, blue, alpha)
     private float[] matrices = new float[0];
@@ -210,6 +218,7 @@ final class SVGElementStates {
         ensureElements(elementCount);
         largestScale = 1f;
         boxMoved = false;
+        overrides.begin(elementCount);
         if (geometry.hasBox()) {
             box[0] = geometry.minX();
             box[1] = geometry.minY();
@@ -227,6 +236,7 @@ final class SVGElementStates {
                 nodeFillSet[i] = nodeStrokeSet[i] = false;
                 nodeFactors[i * 4] = nodeFactors[i * 4 + 1] = nodeFactors[i * 4 + 2] = nodeFactors[i * 4 + 3] = 1f;
                 nodeMoved[i] = false;
+                nodeTrim[i] = nodeDash[i] = -1;
             } else {
                 System.arraycopy(nodeMatrices, parent * 6, nodeMatrices, m, 6);
                 nodeShown[i] = nodeShown[parent];
@@ -236,6 +246,8 @@ final class SVGElementStates {
                 nodeStroke[i] = nodeStroke[parent];
                 System.arraycopy(nodeFactors, parent * 4, nodeFactors, i * 4, 4);
                 nodeMoved[i] = nodeMoved[parent];
+                nodeTrim[i] = nodeTrim[parent];
+                nodeDash[i] = nodeDash[parent];
             }
             int s = stateOfNode[i];
             SVGElementState state = s < 0 ? null : states.get(s);
@@ -244,6 +256,10 @@ final class SVGElementStates {
                     : visibility == SVGElementState.VISIBILITY_SHOWN;
             if (state == null)
                 continue;
+            if (state.isTrimSet())
+                nodeTrim[i] = i;
+            if (state.isDashOffsetSet())
+                nodeDash[i] = i;
 
             if (node.isInvertible() && state.transform(node.pivotX(), node.pivotY(), scratch, 0)) {
                 // C = C(parent) · P · T · P^-1
@@ -304,6 +320,28 @@ final class SVGElementStates {
             strokesSet[e] = nodeStrokeSet[k] && element.strokeType() != ESVGPaintType.NONE;
             strokes[e] = nodeStroke[k];
             System.arraycopy(nodeFactors, k * 4, factors, e * 4, 4);
+            if (drawn[e] && element.strokeType() != ESVGPaintType.NONE)
+                overrideStroke(e, element, k);
+        }
+        overrides.end();
+    }
+
+    // The trim and the dash offset of the stroke of a drawn element, its innermost node k
+    private void overrideStroke(int e, SVGGeometry.Element element, int k) {
+        int trimNode = nodeTrim[k];
+        if (trimNode >= 0) {
+            SVGElementState state = states.get(stateOfNode[trimNode]);
+            overrides.setTrim(e, trimNode, state.getTrimStart(), state.getTrimEnd(), state.getTrimOffset(),
+                    state.getTrimMode() == ESVGTrimMode.EACH);
+            if (SVGInstanceOverrides.TrimSpan(state.getTrimStart(), state.getTrimEnd()) < 1f)
+                overrides.markInstance(e);
+        }
+        int dashNode = nodeDash[k];
+        if (dashNode >= 0 && element.shape().style().dashed()) {
+            float offset = states.get(stateOfNode[dashNode]).getDashOffset();
+            overrides.setDashOffset(e, offset);
+            if (offset != element.shape().style().strokeDashOffset())
+                overrides.markInstance(e);
         }
     }
 
@@ -364,6 +402,11 @@ final class SVGElementStates {
         return factors[element * 4 + channel];
     }
 
+    // What the handles change in the geometry of the elements (trims, dash offsets, instance elements)
+    SVGInstanceOverrides overrides() {
+        return overrides;
+    }
+
     // The largest scale the handles give to an element of the file (at least 1)
     float largestScale() {
         return largestScale;
@@ -402,6 +445,8 @@ final class SVGElementStates {
         nodeStrokeSet = new boolean[capacity];
         nodeFactors = new float[capacity * 4];
         nodeMoved = new boolean[capacity];
+        nodeTrim = new int[capacity];
+        nodeDash = new int[capacity];
     }
 
     private void ensureElements(int count) {

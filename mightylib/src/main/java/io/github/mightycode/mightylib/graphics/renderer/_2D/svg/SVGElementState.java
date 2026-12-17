@@ -20,6 +20,12 @@ import org.joml.Matrix3x2fc;
  * or stroke color replaces the paint of the shapes that have one ({@code none} stays {@code none}; a gradient or
  * {@code currentColor} becomes the color), the innermost handle winning. A handle keeps its state when the renderer
  * draws another file or the file is reloaded: it then reaches the nodes of its id in the new document.
+ * <p>
+ * A trim ({@link #setTrim}) draws only a part of the length of the strokes, such as a line that draws itself; a dash
+ * offset ({@link #setDashOffset}) moves the dashes along them, such as marching ants. Both act on the strokes only,
+ * the innermost handle that sets one winning. They give this renderer its own geometry for the shapes they change,
+ * built on the main thread at the draw that follows a change, at the level of detail drawn, and kept until the next
+ * change.
  */
 public final class SVGElementState {
     static final byte VISIBILITY_FILE = 0;
@@ -43,6 +49,11 @@ public final class SVGElementState {
     private boolean fillSet, strokeSet, tintSet;
     private int fillColor, strokeColor;
     private float tintRed = 1f, tintGreen = 1f, tintBlue = 1f, tintAlpha = 1f;
+    private boolean trimSet;
+    private float trimStart, trimEnd = 1f, trimOffset;
+    private ESVGTrimMode trimMode = ESVGTrimMode.SEQUENCE;
+    private boolean dashOffsetSet;
+    private float dashOffset;
 
     SVGElementState(String id, SVGElementStates owner, int index) {
         this.id = id;
@@ -240,10 +251,109 @@ public final class SVGElementState {
         return this;
     }
 
-    /** Everything back to the file: no move, opacity 1, the visibility and colors of the file. */
+    /**
+     * Draws only a part of the length of the strokes of the element: from {@code start} to {@code end}, fractions of
+     * the length (clamped into [0, 1], swapped when the start is after the end; equal: no stroke), every subpath of a
+     * shape counted end to end. Shifted by {@link #setTrimOffset}; on a group, the shapes are cut as {@link
+     * #setTrimMode} says. The fills stay whole. Each cut end has the caps of the stroke; the dashes stay where they
+     * are on the whole line. Replaces the trim of a handle around this one for the shapes of this element.
+     *
+     * @throws IllegalArgumentException when a fraction is not finite
+     */
+    public SVGElementState setTrim(float start, float end) {
+        if (!Float.isFinite(start) || !Float.isFinite(end))
+            throw new IllegalArgumentException("The trim of an SVG element must be finite: " + start + ", " + end);
+        if (!trimSet || trimStart != start || trimEnd != end) {
+            trimSet = true;
+            trimStart = start;
+            trimEnd = end;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /**
+     * Shifts the trim along the strokes, a fraction of their length taken modulo 1 (0 by default): the part drawn goes
+     * on from the start of the line once it passes its end, so a growing offset makes the part run around a closed
+     * shape. Sets the trim of this handle (from 0 to 1 until {@link #setTrim} is called).
+     *
+     * @throws IllegalArgumentException when the offset is not finite
+     */
+    public SVGElementState setTrimOffset(float offset) {
+        if (!Float.isFinite(offset))
+            throw new IllegalArgumentException("The trim offset of an SVG element must be finite: " + offset);
+        if (!trimSet || trimOffset != offset) {
+            trimSet = true;
+            trimOffset = offset;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /**
+     * How a trim on a group cuts its shapes: {@link ESVGTrimMode#SEQUENCE} (by default) or {@link ESVGTrimMode#EACH}.
+     * Sets the trim of this handle (from 0 to 1 until {@link #setTrim} is called).
+     *
+     * @throws IllegalArgumentException when the mode is null
+     */
+    public SVGElementState setTrimMode(ESVGTrimMode mode) {
+        if (mode == null)
+            throw new IllegalArgumentException("The trim mode of an SVG element can't be null");
+        if (!trimSet || trimMode != mode) {
+            trimSet = true;
+            trimMode = mode;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /** No trim: the strokes whole, or the trim of a handle around this one. */
+    public SVGElementState clearTrim() {
+        if (trimSet) {
+            trimSet = false;
+            trimStart = trimOffset = 0f;
+            trimEnd = 1f;
+            trimMode = ESVGTrimMode.SEQUENCE;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /**
+     * Where the dash pattern starts along each subpath of the dashed strokes of the element, in user units of their
+     * shape, as {@code stroke-dashoffset}, which it replaces (a growing offset moves the dashes backwards along the
+     * line). No effect on a stroke without dashes.
+     *
+     * @throws IllegalArgumentException when the offset is not finite
+     */
+    public SVGElementState setDashOffset(float units) {
+        if (!Float.isFinite(units))
+            throw new IllegalArgumentException("The dash offset of an SVG element must be finite: " + units);
+        if (!dashOffsetSet || dashOffset != units) {
+            dashOffsetSet = true;
+            dashOffset = units;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /** The dash offset of the file back, or the one of a handle around this one. */
+    public SVGElementState clearDashOffset() {
+        if (dashOffsetSet) {
+            dashOffsetSet = false;
+            dashOffset = 0f;
+            owner.changed();
+        }
+        return this;
+    }
+
+    /**
+     * Everything back to the file: no move, opacity 1, the visibility and colors of the file, no trim nor dash offset.
+     */
     public SVGElementState reset() {
         if (x == 0f && y == 0f && rotation == 0f && scaleX == 1f && scaleY == 1f && !pivotSet && !matrixSet
-                && opacity == 1f && visibility == VISIBILITY_FILE && !fillSet && !strokeSet && !tintSet)
+                && opacity == 1f && visibility == VISIBILITY_FILE && !fillSet && !strokeSet && !tintSet && !trimSet
+                && !dashOffsetSet)
             return this;
         x = y = rotation = 0f;
         scaleX = scaleY = 1f;
@@ -255,6 +365,12 @@ public final class SVGElementState {
         visibility = VISIBILITY_FILE;
         fillSet = strokeSet = tintSet = false;
         tintRed = tintGreen = tintBlue = tintAlpha = 1f;
+        trimSet = false;
+        trimStart = trimOffset = 0f;
+        trimEnd = 1f;
+        trimMode = ESVGTrimMode.SEQUENCE;
+        dashOffsetSet = false;
+        dashOffset = 0f;
         owner.changed();
         return this;
     }
@@ -329,6 +445,40 @@ public final class SVGElementState {
     /** The tint given, null when none. A new object. */
     public Color4f getTint() {
         return tintSet ? new Color4f(tintRed, tintGreen, tintBlue, tintAlpha) : null;
+    }
+
+    /** True once a trim, a trim offset or a trim mode is given, until {@link #clearTrim}. */
+    public boolean isTrimSet() {
+        return trimSet;
+    }
+
+    /** The start given to {@link #setTrim}, as given (0 when none). */
+    public float getTrimStart() {
+        return trimStart;
+    }
+
+    /** The end given to {@link #setTrim}, as given (1 when none). */
+    public float getTrimEnd() {
+        return trimEnd;
+    }
+
+    /** The offset given to {@link #setTrimOffset}, as given (0 when none). */
+    public float getTrimOffset() {
+        return trimOffset;
+    }
+
+    public ESVGTrimMode getTrimMode() {
+        return trimMode;
+    }
+
+    /** True once a dash offset is given, until {@link #clearDashOffset}. */
+    public boolean isDashOffsetSet() {
+        return dashOffsetSet;
+    }
+
+    /** The dash offset given, in user units of the shapes (0 when none). */
+    public float getDashOffset() {
+        return dashOffset;
     }
 
     @Override
