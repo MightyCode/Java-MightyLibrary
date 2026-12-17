@@ -104,7 +104,8 @@ the slices of the map, as in [Tiled maps](tiled-maps.md): `draw(slices)`.
 | `entities state` / `entities state reset <map>` | what the world remembers |
 | `entities draw on` | the boxes (active green, inactive grey), the links and the carried objects drawn |
 
-Call [[api:EntityWorld#debugDraw|debugDraw]] in the `postUpdate` of your scene to see the drawings. A world you create is
+Call [[api:EntityWorld#debugDraw|debugDraw]] in the `display` of your scene to see the drawings: there they stay on
+the sprites drawn between two ticks. A world you create is
 listed by the commands until it is [[api:EntityWorld#unregister|unregistered]]: do it when the scene unloads.
 
 ## See also

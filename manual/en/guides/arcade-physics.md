@@ -178,8 +178,8 @@ start it again. While a tick grants no step (a pause, a slow motion), [[api:Arca
 false: skip the commands of the player then (a press, a timer in ticks), or they are applied again at each frame of
 the pause.
 
-The drawing needs the world to give it to the debug drawings of its view, after the step:
-`world.debugDraw(debugDraw())` in the `postUpdate` of your scene. The gravity of a world is a tweakable value of its
+The drawing needs the world to give it to the debug drawings of its view: `world.debugDraw(debugDraw())` in the
+`display` of your scene, where the boxes stay on the bodies drawn between two steps. The gravity of a world is a tweakable value of its
 group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-values.md)).
 
 ## Not there yet

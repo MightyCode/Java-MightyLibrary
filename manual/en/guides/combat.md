@@ -122,7 +122,7 @@ then downward. Java places the goblin and gives nothing more:
 | `entities draw on` | the boxes drawn: the hitboxes in red (thick while active), the hurtboxes in yellow (dim while invincible or disabled), an arrow along the last hit while the knockback lasts |
 
 `combat hit` is how you try a reaction without an attacker: `onHit` is called with a `null` attacker. Call
-[[api:EntityWorld#debugDraw|debugDraw]] in the `postUpdate` of your scene to see the boxes
+[[api:EntityWorld#debugDraw|debugDraw]] in the `display` of your scene to see the boxes
 ([Entities](entities.md#look-at-it-while-it-runs)).
 
 ## See also
