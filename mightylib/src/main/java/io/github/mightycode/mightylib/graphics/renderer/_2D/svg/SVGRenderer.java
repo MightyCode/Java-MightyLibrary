@@ -1,13 +1,13 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
-import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
-import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
@@ -29,13 +29,16 @@ import org.joml.Matrix4fc;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector4f;
+import org.lwjgl.BufferUtils;
 
-import java.util.Arrays;
+import java.nio.ByteBuffer;
 
 /**
  * A whole SVG file ({@link SVGData}) drawn as vectors: the fills, with a fringe of anti-aliasing, and the strokes of
- * its shapes, written in the 2D batch in one draw (renderers of SVG files of the same state share a draw call), or
- * drawn alone with the same vertices when the batch is off. Main thread.
+ * its shapes, sent once per level of detail to the GPU (the shared geometry of the 2D batch); each draw of the file
+ * writes only its table (the model, colors and flags of each shape) and one instance in the 2D batch (the renderers of
+ * a file at a level and of the same state share a draw call), or draws that range alone when the batch is off. Main
+ * thread.
  * <p>
  * Size: the size of the document (its pixels at 96 dpi, divided by the pixels per unit of the camera of the renderer,
  * read again at each draw: one pixel of the document is one virtual pixel at zoom 1) until {@link #setSize} is called,
@@ -86,6 +89,10 @@ public final class SVGRenderer extends Renderer {
     private final Matrix3x2f inner = new Matrix3x2f();
     private final Matrix4f worldToClip = new Matrix4f();
     private float[] rows = new float[6 * 16];
+    // The flags of an element in the table
+    private static final int DRAWN = 1;
+    private static final int FILL_REPLACED = 2;
+    private static final int STROKE_REPLACED = 4;
     // The rows of the gradient table of the gradients of the geometry, null without gradients or when it was full
     private int[] gradientRows;
     // The two textures of the gradient table are on the units of the material
@@ -93,20 +100,9 @@ public final class SVGRenderer extends Renderer {
     // The handles of the elements, null until the first one is asked (the draw then stays as without)
     private SVGElementStates states;
 
-    // Drawn alone: a mesh of its own made at its first draw, sent again when what it shows changes
-    private Mesh mesh;
-    private int[] vbos;
-    private SVGGeometry meshGeometry;
-    // The rows of the elements sent last (meshRowCount values)
-    private float[] meshRows = new float[0];
-    private int meshRowCount = -1;
-    private boolean meshColorSet;
-    private int meshColor;
-    private float meshOpacity;
-    private boolean meshAntialiasing;
-    private int meshStatesVersion;
-    private float[] meshBases, meshExtrusions, meshCoverages, meshPaints, meshModel0, meshModel1, meshStrokes;
-    private int[] meshColors, meshGradients, meshIndices;
+    // The table of a draw (4 ints per texel, 3 texels per element) and the instance drawn alone, reused
+    private int[] table = new int[12 * 16];
+    private final ByteBuffer instance = BufferUtils.createByteBuffer(BatchFormats.SVG.instanceBytes());
 
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
@@ -486,62 +482,48 @@ public final class SVGRenderer extends Renderer {
         if (viewCulled(batch, place))
             return true;
 
-        int state = batchState(place);
-        batch.beginDraw(state, getLayer(), getSortDepth());
-        writeBatchDraw(batch);
+        SharedRange range = geometry.range();
+        // Not on the GPU (an engine without OpenGL): nothing to draw
+        if (range == null)
+            return true;
+        int texels = fillTable();
+        int first = batch.beginShared(batchState(place), getLayer(), getSortDepth(), range, texels);
+        batch.putTable(table, 0, texels);
+        batch.putInt(first);
+        batch.put(antialiasing ? 1f : 0f);
         batch.endDraw();
         return true;
     }
 
-    private void writeBatchDraw(DrawBatch2D batch) {
-        float[] bases = geometry.bases();
-        float[] extrusions = geometry.extrusions();
-        float[] coverages = geometry.coverages();
-        int[] indices = geometry.indices();
-        float antialiased = antialiasing ? 1f : 0f;
-        int written = 0;
-        for (int part = 0; part < geometry.partCount(); ++part) {
-            int kind = geometry.part(part, SVGGeometry.PART_KIND);
-            int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
+    /*
+     * The rows of the table of this draw, 3 texels per element: the rows of its model (float bits), its fill and
+     * stroke colors, its flags (drawn, fill paint replaced, stroke paint replaced). Its texel count.
+     */
+    private int fillTable() {
+        int count = geometry.elementCount();
+        if (table.length < count * 12)
+            table = new int[Math.max(count * 12, table.length * 2)];
+        for (int element = 0; element < count; ++element) {
             SVGGeometry.Element shape = geometry.element(element);
-            // Hidden, or nothing covered: not written (drawn alone, its fragments are all discarded)
-            if (!drawn(shape, element))
-                continue;
-            int gradient = gradientOf(shape, element, kind);
-            int color = color(shape, element, kind, gradient);
-            if ((color & 0xFF) == 0)
-                continue;
-
-            float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
-            float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
-            float shaderKind = SVGGeometry.ShaderKind(kind);
             int row = element * 6;
-            int first = geometry.part(part, SVGGeometry.PART_FIRST_VERTEX);
-            int count = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
-            int extra = geometry.part(part, SVGGeometry.PART_FIRST_EXTRA);
-            for (int v = 0; v < count; ++v) {
-                batch.put(bases[(first + v) * 2], bases[(first + v) * 2 + 1]);
-                if (extra < 0) {
-                    batch.put(0f, 0f, 0f, 0f);
-                    batch.put(0f, 0f, -1f, StrokeGeometry.NO_LIMIT);
-                } else {
-                    int at = (extra + v) * 4;
-                    batch.put(extrusions[at], extrusions[at + 1], extrusions[at + 2], extrusions[at + 3]);
-                    batch.put(coverages[at], coverages[at + 1], coverages[at + 2], coverages[at + 3]);
-                }
-                batch.put(shaderKind, unit);
-                batch.put(rows[row], rows[row + 1], rows[row + 2]);
-                batch.put(rows[row + 3], rows[row + 4], rows[row + 5]);
-                batch.putInt(color);
-                batch.put(width, antialiased);
-                batch.putInt(gradient);
-            }
-            int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
-            int indexCount = geometry.part(part, SVGGeometry.PART_INDEX_COUNT);
-            for (int i = firstIndex; i < firstIndex + indexCount; ++i)
-                batch.index(written + indices[i]);
-            written += count;
+            int at = element * 12;
+            for (int k = 0; k < 6; ++k)
+                table[at + k] = Float.floatToRawIntBits(rows[row + k]);
+            table[at + 6] = color(shape, element, SVGGeometry.KIND_FILL,
+                    gradientOf(shape, element, SVGGeometry.KIND_FILL));
+            table[at + 7] = color(shape, element, SVGGeometry.KIND_STROKE,
+                    gradientOf(shape, element, SVGGeometry.KIND_STROKE));
+            int flags = drawn(shape, element) ? DRAWN : 0;
+            if (states != null && states.replaced(element, false))
+                flags |= FILL_REPLACED;
+            if (states != null && states.replaced(element, true))
+                flags |= STROKE_REPLACED;
+            table[at + 8] = flags;
+            table[at + 9] = 0;
+            table[at + 10] = 0;
+            table[at + 11] = 0;
         }
+        return count * 3;
     }
 
     /*
@@ -607,156 +589,22 @@ public final class SVGRenderer extends Renderer {
     // ---- Drawn alone ----
 
     /**
-     * Draws the same vertices as in the batch with a mesh of its own, sent again when what it shows changes: all of
-     * them for a new geometry, else only the models, colors and widths (a file that moves or is tinted) and, with
-     * handles, the gradients.
+     * Draws the range of its geometry alone, as one instance, with the same table as in the batch.
      */
     @Override
     public void draw() {
-        if (mesh == null)
-            createMesh();
-        int elementRows = geometry.elementCount() * 6;
-        int statesVersion = states == null ? 0 : states.version();
-        if (meshGeometry != geometry || meshOpacity != opacity || meshAntialiasing != antialiasing
-                || meshColorSet != currentColorSet || meshColor != currentColor || meshRowCount != elementRows
-                || meshStatesVersion != statesVersion
-                || !Arrays.equals(meshRows, 0, elementRows, rows, 0, elementRows)) {
-            fillMesh(meshGeometry != geometry);
-            meshStatesVersion = statesVersion;
-            meshGeometry = geometry;
-            meshOpacity = opacity;
-            meshAntialiasing = antialiasing;
-            meshColorSet = currentColorSet;
-            meshColor = currentColor;
-            // The rows kept in an array that only grows: a moving file allocates nothing per frame
-            if (meshRows.length < elementRows)
-                meshRows = new float[Math.max(elementRows, meshRows.length * 2)];
-            System.arraycopy(rows, 0, meshRows, 0, elementRows);
-            meshRowCount = elementRows;
-        }
-        mesh.bind();
-        mesh.draw();
+        SharedRange range = geometry.range();
+        if (range == null)
+            return;
+        int texels = fillTable();
+        instance.clear();
+        instance.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
+        SharedGeometry2D.of(Views.engine()).drawAlone(range, instance, 1, table, texels);
     }
 
-    private void createMesh() {
-        mesh = new Mesh(true);
-        mesh.retain();
-        vbos = new int[9];
-        vbos[0] = mesh.addVboFloat(0, new float[0], 2, Mesh.DYNAMIC_STORE);
-        vbos[1] = mesh.addVboFloat(1, new float[0], 4, Mesh.DYNAMIC_STORE);
-        vbos[2] = mesh.addVboFloat(2, new float[0], 4, Mesh.DYNAMIC_STORE);
-        vbos[3] = mesh.addVboFloat(3, new float[0], 2, Mesh.DYNAMIC_STORE);
-        vbos[4] = mesh.addVboFloat(4, new float[0], 3, Mesh.DYNAMIC_STORE);
-        vbos[5] = mesh.addVboFloat(5, new float[0], 3, Mesh.DYNAMIC_STORE);
-        vbos[6] = mesh.addVboInt(6, new int[0], 1, Mesh.DYNAMIC_STORE);
-        vbos[7] = mesh.addVboFloat(7, new float[0], 2, Mesh.DYNAMIC_STORE);
-        vbos[8] = mesh.addVboInt(8, new int[0], 1, Mesh.DYNAMIC_STORE);
-        mesh.setEboStorage(Mesh.DYNAMIC_STORE);
-    }
-
-    /*
-     * The values the batch would write, every part included, into the vertex buffers of the mesh; the bases,
-     * extrusions, coverages, kinds and indices only for a new geometry (they depend on nothing else)
-     */
-    private void fillMesh(boolean newGeometry) {
-        int count = geometry.vertexCount();
-        if (meshBases == null || meshBases.length != count * 2) {
-            meshBases = new float[count * 2];
-            meshExtrusions = new float[count * 4];
-            meshCoverages = new float[count * 4];
-            meshPaints = new float[count * 2];
-            meshModel0 = new float[count * 3];
-            meshModel1 = new float[count * 3];
-            meshStrokes = new float[count * 2];
-            meshColors = new int[count];
-            meshGradients = new int[count];
-        }
-        if (meshIndices == null || meshIndices.length != geometry.indexCount())
-            meshIndices = new int[geometry.indexCount()];
-
-        float[] bases = geometry.bases();
-        float[] extrusions = geometry.extrusions();
-        float[] coverages = geometry.coverages();
-        int[] indices = geometry.indices();
-        float antialiased = antialiasing ? 1f : 0f;
-        // Without handles the gradient of a vertex depends on the geometry only
-        boolean writeGradients = newGeometry || states != null;
-        for (int part = 0; part < geometry.partCount(); ++part) {
-            int kind = geometry.part(part, SVGGeometry.PART_KIND);
-            int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
-            SVGGeometry.Element shape = geometry.element(element);
-            int gradient = gradientOf(shape, element, kind);
-            // Hidden: no alpha, its fragments discarded
-            int color = drawn(shape, element) ? color(shape, element, kind, gradient) : 0;
-            float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
-            float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
-            int row = element * 6;
-            int first = geometry.part(part, SVGGeometry.PART_FIRST_VERTEX);
-            int vertices = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
-            int extra = geometry.part(part, SVGGeometry.PART_FIRST_EXTRA);
-            for (int v = first; v < first + vertices; ++v) {
-                if (newGeometry) {
-                    meshBases[v * 2] = bases[v * 2];
-                    meshBases[v * 2 + 1] = bases[v * 2 + 1];
-                    for (int k = 0; k < 4; ++k) {
-                        meshExtrusions[v * 4 + k] = extra < 0 ? 0f : extrusions[(extra + v - first) * 4 + k];
-                        meshCoverages[v * 4 + k] = extra < 0 ? FillCoverage(k)
-                                : coverages[(extra + v - first) * 4 + k];
-                    }
-                    meshPaints[v * 2] = SVGGeometry.ShaderKind(kind);
-                    meshPaints[v * 2 + 1] = unit;
-                }
-                // Its rows stay those of the geometry while it is held; a handle may replace the paint
-                if (writeGradients)
-                    meshGradients[v] = gradient;
-                meshModel0[v * 3] = rows[row];
-                meshModel0[v * 3 + 1] = rows[row + 1];
-                meshModel0[v * 3 + 2] = rows[row + 2];
-                meshModel1[v * 3] = rows[row + 3];
-                meshModel1[v * 3 + 1] = rows[row + 4];
-                meshModel1[v * 3 + 2] = rows[row + 5];
-                meshColors[v] = color;
-                meshStrokes[v * 2] = width;
-                meshStrokes[v * 2 + 1] = antialiased;
-            }
-            if (newGeometry) {
-                int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
-                int indexCount = geometry.part(part, SVGGeometry.PART_INDEX_COUNT);
-                for (int i = firstIndex; i < firstIndex + indexCount; ++i)
-                    meshIndices[i] = first + indices[i];
-            }
-        }
-
-        if (newGeometry) {
-            mesh.updateVbo(meshBases, vbos[0]);
-            mesh.updateVbo(meshExtrusions, vbos[1]);
-            mesh.updateVbo(meshCoverages, vbos[2]);
-            mesh.updateVbo(meshPaints, vbos[3]);
-            mesh.setEbo(meshIndices);
-        }
-        if (writeGradients)
-            mesh.updateVbo(meshGradients, vbos[8]);
-        mesh.updateVbo(meshModel0, vbos[4]);
-        mesh.updateVbo(meshModel1, vbos[5]);
-        mesh.updateVbo(meshColors, vbos[6]);
-        mesh.updateVbo(meshStrokes, vbos[7]);
-    }
-
-    // The coverage of a vertex of a fill: inside along, no limit
-    private static float FillCoverage(int component) {
-        return component == 2 ? -1f : component == 3 ? StrokeGeometry.NO_LIMIT : 0f;
-    }
-
-    /** Frees its mesh (drawn alone), then its material; the geometries stay in the cache of the engine. */
+    /** Frees its material; the geometries stay in the cache of the engine. */
     @Override
     public void unload() {
-        if (mesh != null) {
-            mesh.release();
-            mesh = null;
-            // A mesh made again is filled entirely
-            meshGeometry = null;
-            meshRowCount = -1;
-        }
         gradientTableBound = false;
         super.unload();
     }

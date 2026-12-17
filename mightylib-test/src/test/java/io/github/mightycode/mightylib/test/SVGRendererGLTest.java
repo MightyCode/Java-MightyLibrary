@@ -2,7 +2,9 @@ package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGElementState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
@@ -144,13 +146,60 @@ class SVGRendererGLTest {
                 renderers.forEach(svg -> assertTrue(svg.isReady(), svg.getSVG().getDataName()));
                 capture.assertEveryModeDrawsTheSame(drawing);
 
-                // Every file of one state: one draw, one call
+                // Every file of one state: one draw each, one call per run of draws of one file at one level (its
+                // range of the shared geometry: no draw indirect in GL 3.3), in the order of the draws
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
                 capture.draw(drawing);
                 DrawBatch2D batch = scene.batch2D();
+                int ranges = 0;
+                String previous = null;
+                for (SVGRenderer svg : renderers) {
+                    String range = svg.getSVG().getDataName() + "@" + svg.getDrawnDetailLevel();
+                    if (!range.equals(previous))
+                        ++ranges;
+                    previous = range;
+                }
                 assertEquals(renderers.size(), batch.lastFrameDraws());
-                assertEquals(1, batch.lastFrameDrawCalls());
-                assertEquals(Integer.valueOf(1), batch.lastFrameFormatCalls().get("svg"));
+                assertEquals(ranges, batch.lastFrameDrawCalls());
+                assertEquals(Integer.valueOf(ranges), batch.lastFrameFormatCalls().get("svg"));
+            }
+            unload(scene, renderers);
+        });
+    }
+
+    // 100 draws of two files alternated: sorted by state, the draws of each file regrouped, one call per file
+    @Test
+    void alternatedFilesSortedByStateAreOneCallPerFile(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = ready(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                for (int i = 0; i < 100; ++i) {
+                    SVGRenderer svg = new SVGRenderer(i % 2 == 0 ? BADGE : TINT);
+                    svg.setSize(24, 24);
+                    svg.setX(20 + (i % 10) * 30);
+                    svg.setY(20 + (i / 10) * 30);
+                    made.add(svg);
+                }
+                return made;
+            }, SVGRendererGLTest::prepareAll);
+            requestBatchProgram(runner, scene, renderers);
+
+            try (Views.Scope ignored = Views.enter(scene)) {
+                DrawBatch2D batch = scene.batch2D();
+                IDrawSortKey before = batch.getDrawSortKey();
+                batch.setDrawSortKey(DrawSortKeys.layerThenState());
+                try {
+                    Capture capture = new Capture(runner);
+                    Runnable drawing = () -> renderers.forEach(SVGRenderer::display);
+                    capture.assertEveryModeDrawsTheSame(drawing);
+
+                    Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                    capture.draw(drawing);
+                    assertEquals(100, batch.lastFrameDraws());
+                    assertEquals(2, batch.lastFrameDrawCalls());
+                } finally {
+                    batch.setDrawSortKey(before);
+                }
             }
             unload(scene, renderers);
         });

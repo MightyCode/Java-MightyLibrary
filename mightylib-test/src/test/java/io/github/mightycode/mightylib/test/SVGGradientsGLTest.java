@@ -137,7 +137,8 @@ class SVGGradientsGLTest {
                 capture.draw(drawing);
                 DrawBatch2D batch = scene.batch2D();
                 assertEquals(renderers.size(), batch.lastFrameDraws());
-                assertEquals(1, batch.lastFrameDrawCalls());
+                // One call per file (its range of the shared geometry): the two gradients files, then the badge
+                assertEquals(2, batch.lastFrameDrawCalls());
             }
             unload(scene, renderers);
         });
