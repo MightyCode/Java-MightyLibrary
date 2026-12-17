@@ -14,7 +14,8 @@ Usage:
 Steps are game commands (see `help` in the game) plus:
     wait-loaded                     wait until any scene change (command or game) is done and the scene is loaded
     sleep:SECONDS                   wait, for example sleep:0.5
-    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default Menu2D),
+    leakcheck SCENE [N] [VIA]       load SCENE, do one round trip through VIA (default Menu2D) to warm up,
+                                    count, do N round trips (default 2), count again and
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources); a scene with its words between quotes:
                                     leakcheck 'room prototype 0' 3 menu
@@ -413,6 +414,17 @@ def leak_check_arguments(step):
     return " ".join(words[1].split()), trips, " ".join(via.split())
 
 
+def round_trips(connection, reader, timeout, scene, via, trips):
+    # trips round trips from scene to via and back; False, the error printed, when a scene does not load
+    for _ in range(trips):
+        for target in (via, scene):
+            answer, loaded = change_scene(connection, reader, timeout, target)
+            if not loaded:
+                print(f"> leakcheck {scene}\n  ERR loading {target}: {compact(answer)}")
+                return False
+    return True
+
+
 def leak_check(connection, reader, timeout, step):
     arguments = leak_check_arguments(step)
     if arguments is None:
@@ -424,14 +436,14 @@ def leak_check(connection, reader, timeout, step):
     if not loaded:
         print(f"> leakcheck {scene}\n  ERR {compact(answer)}")
         return False
+    # One round trip before the first count: an object created or released late by the first load or the first
+    # unload (a shared shader, for example) is settled, so it is not seen as a leak of one
+    if not round_trips(connection, reader, timeout, scene, via, 1):
+        return False
     before = leak_snapshot(connection, reader, timeout)
 
-    for _ in range(trips):
-        for target in (via, scene):
-            answer, loaded = change_scene(connection, reader, timeout, target)
-            if not loaded:
-                print(f"> leakcheck {scene}\n  ERR loading {target}: {compact(answer)}")
-                return False
+    if not round_trips(connection, reader, timeout, scene, via, trips):
+        return False
     after = leak_snapshot(connection, reader, timeout)
 
     changes = [f"{key} {before.get(key, 0)}->{after.get(key, 0)}"
