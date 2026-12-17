@@ -372,6 +372,10 @@ class AnimationPlaybackTest {
         assertEquals(0f, animation.progress());
         animation.update(10f);
         assertEquals(5, heard.size(), "the end is heard once");
+        animation.update(0f);
+        assertTrue(animation.isAnimationFinished(), "a pause keeps the end");
+        animation.update(10f);
+        assertEquals(5, heard.size(), "the end is heard once, after a pause too");
     }
 
     // A ping-pong goes back over its sequence: from its last step (the first frame again) to its first one

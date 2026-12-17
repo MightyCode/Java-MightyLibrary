@@ -39,8 +39,10 @@ public final class Animation {
     private boolean finishedAtStart;
     // The current frame is entered but its events are not sent yet: the next update sends them
     private boolean entryPending;
-    // The frame shown once the set is loaded (show while it loads), NO_POSE if none
+    // The frame shown once the set is loaded (show while it loads), NO_POSE if none, AT_END for a play backwards from
+    // the end (startAtEnd while it loads)
     private static final int NO_POSE = -2;
+    private static final int AT_END = -3;
     private int pendingPose = NO_POSE;
 
     private IAnimationListener listener;
@@ -125,8 +127,12 @@ public final class Animation {
             if (pendingPose != NO_POSE && !isSetLoading()) {
                 int pose = pendingPose;
                 pendingPose = NO_POSE;
-                if (playedSet == set)
-                    applyPose(found, pose);
+                if (playedSet == set) {
+                    if (pose == AT_END)
+                        placeAtEnd(found);
+                    else
+                        applyPose(found, pose);
+                }
             }
         }
 
@@ -221,7 +227,7 @@ public final class Animation {
         if (clipSeconds < 0) {
             if (!animationFinished || !finishedAtStart)
                 retreat(played, -clipSeconds, true);
-        } else if (!animationFinished || finishedAtStart) {
+        } else if (clipSeconds > 0 && (!animationFinished || finishedAtStart)) {
             advance(played, clipSeconds, true);
         }
     }
@@ -343,10 +349,14 @@ public final class Animation {
     }
 
     // Back to the end of the clip, its last frame entered again (its events sent by the next update), not finished: a
-    // play backwards from there (a state of negative speed)
+    // play backwards from there (a state of negative speed); while the set is loading, again once it is loaded
     void startAtEnd(){
-        pendingPose = NO_POSE;
         AnimationClip played = clip();
+        pendingPose = isSetLoading() ? AT_END : NO_POSE;
+        placeAtEnd(played);
+    }
+
+    private void placeAtEnd(AnimationClip played) {
         rewind();
         if (played.isLooping()) {
             step = played.turnLength() - 1;

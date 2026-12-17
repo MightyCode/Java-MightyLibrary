@@ -210,6 +210,25 @@ class AnimationStateMachineTest {
         assertEquals("idle", machine.current());
     }
 
+    // Entered while its set loads: from the end of its clip once loaded, not from its start (finished at once)
+    @Test
+    void aStateOfNegativeSpeedEnteredWhileTheSetLoadsPlaysFromTheEnd() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("later"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        AnimationStateMachine ofMachine = new AnimationStateMachine(ofSet);
+        ofMachine.state("rewind", WALK).speed(-1f).toWhenFinished("idle");
+        ofMachine.state("idle", WALK_LOOP);
+        ofMachine.start("rewind");
+
+        loading.load();
+        ofSet.update(0f);
+        Animation rewind = ofSet.getCurrentAnimation();
+        assertEquals(WALK, rewind.clipPlayed().name());
+        assertFalse(rewind.isAnimationFinished());
+        assertEquals(1f, rewind.progress(), 1e-6f);
+        assertFalse(ofMachine.update(), "not finished at its entry");
+    }
+
     // Two states of the same clip: the one without a speed plays at 1, not at the speed the other left
     @Test
     void aStateWithoutSpeedPlaysAtOne() {
