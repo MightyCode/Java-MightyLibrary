@@ -15,6 +15,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Share
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGSharedGeometrySender;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureAtlas;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
@@ -159,6 +161,9 @@ public final class Engine implements IView {
         workers = new Workers(this, config.getMaxThreads());
         svgGeometries = new SVGGeometryCache(workers.executor(), mainThread.executor());
         svgGeometries.setBudget(config.getSVGGeometryBudget());
+        svgTextures = new SVGTextureCache(svgGeometries);
+        svgTextures.setBudget(config.getSVGTextureBudget());
+        svgTextures.setRasterBudget(config.getSVGTextureRasterBudget());
     }
 
     /** The time of this engine: duration of its last tick and of a tick. Read on its thread. */
@@ -221,6 +226,13 @@ public final class Engine implements IView {
 
     // Main thread
     SVGGeometryCache svgGeometries() { return svgGeometries; }
+
+    // The images of the SVG files drawn into textures by this engine, made at the start of each rendering; closed at
+    // its shutdown
+    private final SVGTextureCache svgTextures;
+
+    // Main thread
+    SVGTextureCache svgTextures() { return svgTextures; }
 
     // The shared geometry of the 2D batch, kept for the statistics of each frame; null without OpenGL (main thread)
     private SharedGeometryBuffers sharedGeometryBuffers;
@@ -494,6 +506,9 @@ public final class Engine implements IView {
 
         @Override
         public SVGGeometryCache svgGeometries(Engine engine) { return engine.svgGeometries; }
+
+        @Override
+        public SVGTextureCache svgTextures(Engine engine) { return engine.svgTextures; }
 
         @Override
         public <T> T attachment(Engine engine, Class<T> type, Supplier<? extends T> factory) {
@@ -909,6 +924,8 @@ public final class Engine implements IView {
         SVGGradientTable.of(glResources).sync(svgGeometries.gradientRows());
         // The levels of the SVG files are sent to the shared geometry of the 2D batch once published
         svgGeometries.setSender(new SVGSharedGeometrySender(SharedGeometry2D.of(this)));
+        // The SVG images drawn into textures are made in the pages of an atlas, in the main context
+        svgTextures.setBackend(new SVGTextureAtlas(this, glResources, resources));
         sharedGeometryBuffers = SharedGeometryBuffers.of(glResources);
 
         Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
@@ -1275,8 +1292,9 @@ public final class Engine implements IView {
 
         if (resources != null)
             resources.unload();
-        // The SVG geometries still building are ignored when they end; their ranges given back before the GL
-        // resources go
+        // The SVG textures deleted, then the SVG geometries still building are ignored when they end; their ranges
+        // given back before the GL resources go
+        svgTextures.close();
         svgGeometries.close();
         if (glResources != null)
             glResources.unload();

@@ -116,6 +116,8 @@ public final class EngineConfig {
     private int maxThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
     private int maxGLUploadMillisecondsPerFrame = -1;
     private long svgGeometryBudget = 64L << 20;
+    private long svgTextureBudget = 64L << 20;
+    private long svgTextureRasterBudget = 1L << 20;
     private float inGameLoadingShare = 0.3f;
     private ETextureUpload textureUpload = ETextureUpload.DIRECT;
 
@@ -598,6 +600,35 @@ public final class EngineConfig {
         return this;
     }
 
+    /**
+     * The memory, in bytes, of the images of the SVG files drawn into textures (SVGRenderer in texture mode), 4 bytes
+     * per texel (64 MiB by default): beyond it, the shared images drawn the longest ago are dropped, made again when
+     * drawn again (never one drawn during the current or the last frame, never the image of a renderer whose handles
+     * are changed).
+     *
+     * @throws IllegalArgumentException for a negative budget
+     */
+    public EngineConfig setSVGTextureBudget(long bytes) {
+        if (bytes < 0)
+            throw new IllegalArgumentException("The budget of the SVG textures can't be negative: " + bytes);
+        this.svgTextureBudget = bytes;
+        return this;
+    }
+
+    /**
+     * The pixels of SVG images made into textures per frame, at the start of its rendering (about one million by
+     * default): the images asked beyond it wait for the next frame, drawn in vector meanwhile. At least one image is
+     * made per frame, even larger.
+     *
+     * @throws IllegalArgumentException for a budget under 1
+     */
+    public EngineConfig setSVGTextureRasterBudget(long pixels) {
+        if (pixels < 1)
+            throw new IllegalArgumentException("The budget of the SVG rasterizations is at least 1 pixel: " + pixels);
+        this.svgTextureRasterBudget = pixels;
+        return this;
+    }
+
     // GL elements (textures...) are sent with the time left in each frame, at least one step per frame.
     // This caps that time, for instance to keep a margin while streaming in game. -1: no cap (default).
     public EngineConfig setMaxGLUploadMillisecondsPerFrame(int maxGLUploadMillisecondsPerFrame) {
@@ -988,5 +1019,7 @@ public final class EngineConfig {
     public int getMaxThreads() { return maxThreads; }
     public int getMaxGLUploadMillisecondsPerFrame() { return maxGLUploadMillisecondsPerFrame; }
     public long getSVGGeometryBudget() { return svgGeometryBudget; }
+    public long getSVGTextureBudget() { return svgTextureBudget; }
+    public long getSVGTextureRasterBudget() { return svgTextureRasterBudget; }
     public float getInGameLoadingShare() { return inGameLoadingShare; }
 }

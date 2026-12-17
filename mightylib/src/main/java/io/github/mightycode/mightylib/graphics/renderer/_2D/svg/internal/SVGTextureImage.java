@@ -1,0 +1,318 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
+
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.resources.svg.SVGData;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+
+/*
+ * An image of an SVG file drawn into a texture (SVGTextureCache): its key (file and document, size in pixels,
+ * currentColor, anti-aliasing, color space of its draws), what it was made of (level of the geometry, box in the user
+ * units of the root with its margins, version of the handles for an image of its own) and its place (a region of a page
+ * of the atlas, or a texture of its own for a large image: given by the backend). Shared by the renderers of its key
+ * while none of their handles is changed; else of its own renderer. Main thread.
+ */
+public final class SVGTextureImage {
+    private final Key key;
+    private final boolean own;
+
+    // What the next rasterization makes, then what the image holds once ready
+    private int level;
+    private final float[] box = new float[4];
+    private int version;
+    private int madeLevel = Integer.MIN_VALUE;
+    private int madeVersion;
+    private final float[] madeBox = new float[4];
+    private boolean ready;
+
+    // The place given by the backend: its texture coordinates (u0, v0 at the root's minimum corner), its material
+    private Object placement;
+    private Material material;
+    private float u0, v0, u1, v1;
+    private int placedWidth, placedHeight;
+
+    // Cache state
+    private ISVGImageSource source;
+    private boolean requested;
+    private boolean dropped;
+    private long lastFrame;
+    private long requestFrame;
+
+    SVGTextureImage(Key key, boolean own) {
+        this.key = key;
+        this.own = own;
+    }
+
+    public Key key() {
+        return key;
+    }
+
+    // An image of its own renderer (its handles are changed), never shared
+    public boolean isOwn() {
+        return own;
+    }
+
+    public int width() {
+        return key.width;
+    }
+
+    public int height() {
+        return key.height;
+    }
+
+    // Dropped by the cache (budget, document replaced, closed): look up again
+    public boolean isDropped() {
+        return dropped;
+    }
+
+    // Made once at least: something can be drawn (maybe of an older level, version or box: isMade)
+    public boolean isReady() {
+        return ready && !dropped;
+    }
+
+    // Ready and made of this level and version of the handles (0 for a shared image)
+    public boolean isMade(int level, int version) {
+        return isReady() && madeLevel == level && madeVersion == version;
+    }
+
+    // ---- What the next rasterization makes (set by the renderer when it asks the image) ----
+
+    /*
+     * The level of the geometry and the box (user units of the root, margins included: minimum x, y, maximum x, y)
+     * the next rasterization makes, and the version of the handles (0 for a shared image)
+     */
+    public void aim(int level, float minX, float minY, float maxX, float maxY, int version) {
+        this.level = level;
+        box[0] = minX;
+        box[1] = minY;
+        box[2] = maxX;
+        box[3] = maxY;
+        this.version = version;
+    }
+
+    public int level() {
+        return level;
+    }
+
+    public int version() {
+        return version;
+    }
+
+    // The box the next rasterization makes (read only)
+    public float[] box() {
+        return box;
+    }
+
+    // The box the image holds once ready (read only): where its quad goes
+    public float[] madeBox() {
+        return madeBox;
+    }
+
+    public int madeLevel() {
+        return madeLevel;
+    }
+
+    // ---- Set by the cache and the backend ----
+
+    void made() {
+        madeLevel = level;
+        madeVersion = version;
+        System.arraycopy(box, 0, madeBox, 0, 4);
+        ready = true;
+    }
+
+    // The place given by the backend: its object, the material its quads are drawn with, its texture coordinates
+    public void place(Object placement, Material material, float u0, float v0, float u1, float v1) {
+        this.placement = placement;
+        this.material = material;
+        this.u0 = u0;
+        this.v0 = v0;
+        this.u1 = u1;
+        this.v1 = v1;
+        placedWidth = key.width;
+        placedHeight = key.height;
+    }
+
+    void unplace() {
+        placement = null;
+        material = null;
+        ready = false;
+        madeLevel = Integer.MIN_VALUE;
+    }
+
+    public Object placement() {
+        return placement;
+    }
+
+    boolean isPlaced() {
+        return placement != null && placedWidth == key.width && placedHeight == key.height;
+    }
+
+    // The material of the page (texture2D, premultiplied blending): what its quads are drawn with; null until placed
+    public Material material() {
+        return material;
+    }
+
+    public float u0() {
+        return u0;
+    }
+
+    public float v0() {
+        return v0;
+    }
+
+    public float u1() {
+        return u1;
+    }
+
+    public float v1() {
+        return v1;
+    }
+
+    ISVGImageSource source() {
+        return source;
+    }
+
+    void setSource(ISVGImageSource source) {
+        this.source = source;
+    }
+
+    boolean isRequested() {
+        return requested;
+    }
+
+    void setRequested(boolean requested, long frame) {
+        this.requested = requested;
+        if (requested)
+            requestFrame = frame;
+    }
+
+    long requestFrame() {
+        return requestFrame;
+    }
+
+    void setDropped() {
+        dropped = true;
+        requested = false;
+    }
+
+    long lastFrame() {
+        return lastFrame;
+    }
+
+    void drawnAt(long frame) {
+        lastFrame = frame;
+    }
+
+    // The texels it takes: its pixels with a margin of a texel around
+    public long texels() {
+        return (long) (key.width + 2) * (key.height + 2);
+    }
+
+    // The texels of its place, at the size it was placed (its key may have changed since)
+    long placedTexels() {
+        return (long) (placedWidth + 2) * (placedHeight + 2);
+    }
+
+    @Override
+    public String toString() {
+        return "SVGTextureImage(" + key + (own ? ", own" : "") + (ready ? ", level " + madeLevel : ", not made") + ")";
+    }
+
+    /*
+     * The key of an image: the data and its document (by identity), the size in pixels, currentColor (0 and unset:
+     * the color property of the file), the anti-aliasing and the color space of its draws (linear: blended in linear
+     * and stored encoded, as the vector draw)
+     */
+    public static final class Key {
+        private SVGData data;
+        private SVGDocument document;
+        private int width, height;
+        private int currentColor;
+        private boolean currentColorSet;
+        private boolean antialiasing;
+        private boolean linear;
+
+        public Key() {
+        }
+
+        Key(Key from) {
+            set(from.data, from.document, from.width, from.height, from.currentColor, from.currentColorSet,
+                    from.antialiasing, from.linear);
+        }
+
+        public Key set(SVGData data, SVGDocument document, int width, int height, int currentColor,
+                       boolean currentColorSet, boolean antialiasing, boolean linear) {
+            if (width < 1 || height < 1)
+                throw new IllegalArgumentException("An SVG texture of " + width + " x " + height + " pixels");
+            this.data = data;
+            this.document = document;
+            this.width = width;
+            this.height = height;
+            this.currentColor = currentColorSet ? currentColor : 0;
+            this.currentColorSet = currentColorSet;
+            this.antialiasing = antialiasing;
+            this.linear = linear;
+            return this;
+        }
+
+        public SVGData data() {
+            return data;
+        }
+
+        public SVGDocument document() {
+            return document;
+        }
+
+        public int width() {
+            return width;
+        }
+
+        public int height() {
+            return height;
+        }
+
+        public int currentColor() {
+            return currentColor;
+        }
+
+        public boolean currentColorSet() {
+            return currentColorSet;
+        }
+
+        public boolean antialiasing() {
+            return antialiasing;
+        }
+
+        public boolean linear() {
+            return linear;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (!(other instanceof Key))
+                return false;
+            Key key = (Key) other;
+            return data == key.data && document == key.document && width == key.width && height == key.height
+                    && currentColor == key.currentColor && currentColorSet == key.currentColorSet
+                    && antialiasing == key.antialiasing && linear == key.linear;
+        }
+
+        @Override
+        public int hashCode() {
+            // No allocation: looked up at each draw
+            int hash = System.identityHashCode(data);
+            hash = 31 * hash + System.identityHashCode(document);
+            hash = 31 * hash + width;
+            hash = 31 * hash + height;
+            hash = 31 * hash + currentColor;
+            return 31 * hash + (currentColorSet ? 1 : 0) + (antialiasing ? 2 : 0) + (linear ? 4 : 0);
+        }
+
+        @Override
+        public String toString() {
+            return (data == null ? "?" : data.getDataName()) + ", " + width + " x " + height
+                    + (currentColorSet ? String.format(", color #%08X", currentColor) : "")
+                    + (antialiasing ? "" : ", aliased") + (linear ? ", linear" : "");
+        }
+    }
+}
