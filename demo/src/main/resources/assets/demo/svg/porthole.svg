@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140">
+  <!-- A porthole of the demo: the game swings the arm (its handle) under the round clip path, which stays in place -->
+  <defs><clipPath id="window"><circle cx="70" cy="70" r="50"/></clipPath></defs>
+  <circle cx="70" cy="70" r="60" fill="#5a6478" stroke="#3a4458" stroke-width="4"/>
+  <g clip-path="url(#window)">
+    <rect x="0" y="0" width="140" height="140" fill="#9fd4ff"/>
+    <g id="arm">
+      <rect x="62" y="62" width="16" height="70" rx="8" fill="#8a97b3" stroke="#3a4458" stroke-width="2"/>
+      <circle cx="70" cy="128" r="12" fill="#ffcc40" stroke="#a07812" stroke-width="2"/>
+    </g>
+  </g>
+  <circle cx="70" cy="70" r="50" fill="none" stroke="#3a4458" stroke-width="4"/>
+</svg>

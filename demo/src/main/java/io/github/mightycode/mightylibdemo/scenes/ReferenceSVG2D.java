@@ -16,7 +16,9 @@ import java.util.List;
  * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
  * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves, a robot posed by the
  * handles of its elements (an arm raised, a body recolored, a head turned, both copies of an eye looking aside, an eye
- * grown, its hidden alert shown) next to a robot tinted. Still: no help text, no animation. Do not change it without
+ * grown, its hidden alert shown) next to a robot tinted, and the geometry renderers build for themselves: a logo
+ * trimmed in sequence, a selection with its dashes moved, a progress bar shown by its clip path slid, an arm turned
+ * under the round clip path of a porthole. Still: no help text, no animation. Do not change it without
  * generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
@@ -65,6 +67,12 @@ public class ReferenceSVG2D extends Scene {
         posed.element("rightEye").setScale(1.6f);
         posed.element("alert").setVisible(true);
         file("robot", 66, 305).setSize(40, 47).element("robot").setTint(new Color4f(1f, 0.85f, 0.4f, 1f));
+
+        // A geometry of their own: trim, dash offset, a clip moved, an element moved under a clip
+        file("logo", 274, 140).setSize(36, 36).element("logo").setTrim(0f, 0.6f);
+        file("ants", 314, 140).setSize(54, 37).element("selection").setDashOffset(3f);
+        file("progress", 372, 149).setSize(66, 18).element("progress").setPosition(-80f, 0f);
+        file("porthole", 442, 140).setSize(34, 34).element("arm").setPivot(70, 68).setRotation(0.6f);
 
         files.forEach(SVGRenderer::prepare);
     }

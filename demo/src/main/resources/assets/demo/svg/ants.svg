@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 110" width="160" height="110">
+  <!-- A selection of the demo: its dashes march, moved by the game with the dash offset of their handle -->
+  <rect x="0" y="0" width="160" height="110" rx="6" fill="#f4f4f8"/>
+  <circle cx="60" cy="55" r="28" fill="#40c080"/>
+  <rect x="85" y="30" width="45" height="45" fill="#ffcc40"/>
+  <rect x="20" y="15" width="125" height="80" fill="none" stroke="#ffffff" stroke-width="2"/>
+  <rect id="selection" x="20" y="15" width="125" height="80" fill="none" stroke="#202838" stroke-width="2"
+        stroke-dasharray="6 4"/>
+</svg>

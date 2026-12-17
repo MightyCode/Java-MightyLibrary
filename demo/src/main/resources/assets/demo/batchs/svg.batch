@@ -10,7 +10,11 @@
                 "outline",
                 "gradients",
                 "clips",
-                "robot"
+                "robot",
+                "logo",
+                "ants",
+                "progress",
+                "porthole"
             ],
             "regex" : [
             ]

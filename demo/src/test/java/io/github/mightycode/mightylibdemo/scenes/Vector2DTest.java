@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
  * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
- * given back its own), the key of the unit of the strokes, the robots of the zone elements; and the box of a moved
+ * given back its own), the key of the unit of the strokes, the robots of the zone elements, the files of the zone
+ * instances (a geometry of their own, given back with the scene); and the box of a moved
  * Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
@@ -134,6 +135,33 @@ class Vector2DTest {
 
         runner.key(ElementsZone.ALERT_KEY, 1).frames(2);
         robots.forEach(robot -> assertFalse(robot.element("alert").isVisible()));
+    }
+
+    // The zone instances: the four files draw a geometry of their own (the logo once its trim shows something), which
+    // changes with the time, and give their ranges back with the scene
+    @Test
+    void theFilesOfTheZoneInstancesDrawAGeometryOfTheirOwn(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        List<SVGRenderer> files = scene.instances().files();
+        assertEquals(4, files.size());
+        assertTrue(runner.execute("zone instances").isSuccess());
+        runner.frames(30);
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        assertTrue(files.get(0).element("logo").isTrimSet());
+        float trim = files.get(0).element("logo").getTrimEnd();
+        assertTrue(trim > 0f, "the logo is drawn: " + trim);
+        assertEquals(4, instanceRanges(runner));
+        runner.frames(10);
+        assertNotEquals(trim, files.get(0).element("logo").getTrimEnd());
+
+        runner.start("Stress2D").untilLoaded();
+        runner.frames(2);
+        assertEquals(0, instanceRanges(runner));
+    }
+
+    private static int instanceRanges(SceneRunner runner) {
+        return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
     }
 
     // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses
