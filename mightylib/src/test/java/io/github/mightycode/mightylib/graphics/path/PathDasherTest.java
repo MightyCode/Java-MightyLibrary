@@ -51,6 +51,15 @@ class PathDasherTest {
     }
 
     @Test
+    void aPieceOfALineKeepsThePatternOfTheLine() {
+        // The part [12, 40] of a line of 40, dashed 10 5: the dashes of the whole line from 12 on
+        Polylines piece = new PolylineTrim().trim(line(false, 0, 0, 40, 0), 0.3f, 1, 0);
+        assertSegments(dasher.dash(piece, new float[]{10, 5}, 0), 15, 25, 30, 40);
+        // With an offset of 3: the whole line gives 0-7, 12-22, 27-37
+        assertSegments(dasher.dash(piece, new float[]{10, 5}, 3), 12, 22, 27, 37);
+    }
+
+    @Test
     void simplePattern() {
         assertSegments(dasher.dash(line(false, 0, 0, 40, 0), new float[]{10, 5}, 0), 0, 10, 15, 25, 30, 40);
     }
@@ -176,7 +185,8 @@ class PathDasherTest {
     @Test
     void distancesOfTheLineAreKept() {
         Polylines line = new Polylines();
-        line.beginSubpath(100);
+        // Starting at 105, three patterns into the line: the pattern starts with it
+        line.beginSubpath(105);
         line.addPoint(0, 0, false);
         line.addPoint(0, 20, true);
         line.addPoint(0, 40, false);
@@ -184,9 +194,9 @@ class PathDasherTest {
         Polylines dashes = dasher.dash(line, new float[]{30, 5}, 0);
         assertEquals(2, dashes.subpathCount());
         // The smooth point inside a dash stays smooth
-        assertDash(dashes, 0, 0, 0, 100, 0, 20, 120, 0, 30, 130);
+        assertDash(dashes, 0, 0, 0, 105, 0, 20, 125, 0, 30, 135);
         assertTrue(dashes.isSmooth(dashes.start(0) + 1));
-        assertDash(dashes, 1, 0, 35, 135, 0, 40, 140);
+        assertDash(dashes, 1, 0, 35, 140, 0, 40, 145);
     }
 
     @Test

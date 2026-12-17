@@ -115,6 +115,9 @@ public final class SVGGeometry {
     private final int[] innermostNodes;
     private final Map<String, int[]> nodesById;
     private final ClipUse[] clipUses;
+    // The first index of the parts of each element, and one more entry: the index count (an element without part: the
+    // first index of the next one)
+    private final int[] elementIndexStarts;
     private final float[] box;
     private final float pixelMargin;
     // Main thread only once published (releaseGradientRamps)
@@ -143,30 +146,46 @@ public final class SVGGeometry {
         this.gradientParams = gradientParams;
         vertexCount = bases.length / 2;
         indexCount = indices.length;
-        if (indexCount > 0)
-            writeStatic();
+        elementIndexStarts = new int[elements.length + 1];
+        elementIndexStarts[elements.length] = indexCount;
+        for (int part = partCount() - 1, e = elements.length - 1; e >= 0; --e) {
+            elementIndexStarts[e] = elementIndexStarts[e + 1];
+            for (; part >= 0 && parts[part * PART_STRIDE + PART_ELEMENT] == e; --part)
+                elementIndexStarts[e] = parts[part * PART_STRIDE + PART_FIRST_INDEX];
+        }
+        if (indexCount > 0) {
+            staticVertices = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
+            staticIndices = BufferUtils.createIntBuffer(indexCount);
+            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, staticVertices,
+                    staticIndices);
+        }
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
-                + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length + gpuBytes();
+                + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length
+                + 4L * elementIndexStarts.length + gpuBytes();
     }
 
-    // The static vertices and the indices of the level, from the arrays and the parts (on the worker)
-    private void writeStatic() {
-        ByteBuffer out = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
-        IntBuffer outIndices = BufferUtils.createIntBuffer(indexCount);
-        for (int part = 0; part < partCount(); ++part) {
-            int kind = part(part, PART_KIND);
-            int element = part(part, PART_ELEMENT);
+    /*
+     * The static vertices and the indices of parts (vertices from 0, indices relative to the first vertex of their
+     * part), written from position 0 of out and outIndices (large enough): the vertex attributes of the shader, the
+     * local gradient + 1 of the element (putGradientRows gives the rows)
+     */
+    static void WriteStatic(float[] bases, float[] extrusions, float[] coverages, int[] indices, int[] parts,
+                            int partCount, Element[] elements, ByteBuffer out, IntBuffer outIndices) {
+        for (int part = 0; part < partCount; ++part) {
+            int at0 = part * PART_STRIDE;
+            int kind = parts[at0 + PART_KIND];
+            int element = parts[at0 + PART_ELEMENT];
             Element shape = elements[element];
             float shaderKind = ShaderKind(kind);
             float paint = !PaintsStroke(kind) ? PAINT_FILL
                     : kind == KIND_STROKE && shape.nonScalingStroke() ? PAINT_STROKE_PIXELS : PAINT_STROKE;
             float width = kind == KIND_STROKE ? shape.strokeWidth() : 0f;
             int gradient = shape.gradient(kind) + 1;
-            int first = part(part, PART_FIRST_VERTEX);
-            int count = part(part, PART_VERTEX_COUNT);
-            int extra = part(part, PART_FIRST_EXTRA);
+            int first = parts[at0 + PART_FIRST_VERTEX];
+            int count = parts[at0 + PART_VERTEX_COUNT];
+            int extra = parts[at0 + PART_FIRST_EXTRA];
             for (int v = 0; v < count; ++v) {
                 int at = (first + v) * STATIC_VERTEX_BYTES;
                 out.putFloat(at, bases[(first + v) * 2]);
@@ -182,13 +201,22 @@ public final class SVGGeometry {
                 out.putInt(at + STATIC_ELEMENT, element);
                 out.putInt(at + STATIC_GRADIENT, gradient);
             }
-            int firstIndex = part(part, PART_FIRST_INDEX);
-            int partIndices = part(part, PART_INDEX_COUNT);
+            int firstIndex = parts[at0 + PART_FIRST_INDEX];
+            int partIndices = parts[at0 + PART_INDEX_COUNT];
             for (int i = firstIndex; i < firstIndex + partIndices; ++i)
                 outIndices.put(i, first + indices[i]);
         }
-        staticVertices = out;
-        staticIndices = outIndices;
+    }
+
+    // Replaces the local gradient + 1 of count static vertices by the row + 1 of the gradient table (0: none, or the
+    // average color when rows is null)
+    static void PutGradientRows(ByteBuffer vertices, int count, int[] rows) {
+        for (int v = 0; v < count; ++v) {
+            int at = v * STATIC_VERTEX_BYTES + STATIC_GRADIENT;
+            int local = vertices.getInt(at);
+            if (local > 0)
+                vertices.putInt(at, rows == null ? 0 : rows[local - 1] + 1);
+        }
     }
 
     // The coverage of a vertex of a fill: inside along, no limit
@@ -246,14 +274,8 @@ public final class SVGGeometry {
      * of its gradients; null: the gradients in their average color (aGradient 0). Main thread, before sending.
      */
     void putGradientRows(int[] rows) {
-        if (staticVertices == null)
-            return;
-        for (int v = 0; v < vertexCount; ++v) {
-            int at = v * STATIC_VERTEX_BYTES + STATIC_GRADIENT;
-            int local = staticVertices.getInt(at);
-            if (local > 0)
-                staticVertices.putInt(at, rows == null ? 0 : rows[local - 1] + 1);
-        }
+        if (staticVertices != null)
+            PutGradientRows(staticVertices, vertexCount, rows);
     }
 
     /*
@@ -332,6 +354,17 @@ public final class SVGGeometry {
 
     public ClipUse clipUse(int index) {
         return clipUses[index];
+    }
+
+    // The first index of the parts of the element in the indices of the level; elementCount gives the index count.
+    // The indices of an element, and those of a range of elements, are contiguous
+    public int elementIndexStart(int element) {
+        return elementIndexStarts[element];
+    }
+
+    // The elements themselves (never written), for the instance geometry of the same package
+    Element[] elements() {
+        return elements;
     }
 
     // The innermost node of the table whose range holds the element, -1 when none
