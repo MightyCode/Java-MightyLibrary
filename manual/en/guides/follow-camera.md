@@ -23,6 +23,10 @@ this tick, never the one of the tick before. It counts in the units of its camer
    without allocation. Give the point where the body is drawn: its pixel, not its exact position. A target `null`
    leaves the camera where it is. [[api:FollowCamera2DComponent#setOffset|setOffset]] adds a fixed offset, in units:
    `(0, -1)` looks a tile above the player.
+   Between two ticks, the camera is drawn at the target as drawn plus its gap of the tick: give the target its
+   [[api:ICameraTarget2D#drawPosition(Vector2f)|drawPosition]] too (the drawn point of the body or the entity,
+   [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]]); a target that gives only `position` is shown at the
+   state of the tick while its sprite moves on.
 2. **Dead zone**: [[api:FollowCamera2DComponent#setDeadZone|setDeadZone]] is a rectangle centered on the view, in parts
    of the view: `(0.1, 0.2)` is 10 % of its width and 20 % of its height. The target moves in it without moving the
    camera: a small step or a jump does not shake the view.

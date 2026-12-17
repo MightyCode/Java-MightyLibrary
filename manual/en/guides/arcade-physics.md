@@ -156,6 +156,12 @@ pushes what is in its way, then its passengers follow by the same pixel.
 A tile blocks only the pixel that enters it: a body put inside a wall by your code (a respawn, a crushed body) gets out
 freely instead of being stuck.
 
+The frames between two steps draw each body between its position before the step and its position now
+([[api:ArcadeBody#drawPosition(Vector2f)|drawPosition]], [[api:ArcadeWorld2D#drawFraction()|drawFraction]]): smooth in
+slow motion, fixed in a pause. [[api:ArcadeBody#setPosition(float,float)|setPosition]] is a teleport, drawn at once;
+the speed and [[api:ArcadeBody#moveTo(float,float)|moveTo]] are drawn on the way. See
+[The time of the game](game-time.md).
+
 ## Debug
 
 In debug mode, the command `physics` lists the worlds of the engine (call
