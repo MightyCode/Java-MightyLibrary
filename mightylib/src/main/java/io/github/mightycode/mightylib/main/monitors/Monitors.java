@@ -71,7 +71,7 @@ public final class Monitors {
     /**
      * Refresh rate in Hz of the screen that shows the window: its screen in fullscreen, otherwise the one whose area
      * contains its center (the primary screen where windows cannot be placed, Wayland); 0 when unknown (no window,
-     * window between screens). Reads the screens without allocating on the heap.
+     * window between screens). Main thread; LWJGL allocates a little at each call: read it now and then, not per frame.
      */
     public static int RefreshRateOfWindow(long windowId) {
         if (windowId == NULL)

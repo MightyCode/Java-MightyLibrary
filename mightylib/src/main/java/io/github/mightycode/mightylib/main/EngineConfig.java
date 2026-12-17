@@ -656,8 +656,9 @@ public final class EngineConfig {
     // SCREEN_RATE (0): the refresh rate of the screen of the main window
     public int getFps() { return fps; }
     public int getTps() { return tps; }
-    /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
+    /** Whether the frames are drawn between the last two ticks ({@link #setInterpolation}). */
     public boolean isInterpolation() { return interpolation; }
+    /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
     public float getMaxGameDelta() { return maxGameDelta > 0 ? maxGameDelta : 4f / tps; }
     public String getIconName() { return iconName; }
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }
