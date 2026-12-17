@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import org.joml.Vector2f;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -37,6 +38,9 @@ public final class ArcadeBody {
     int height;
     float remainderX;
     float remainderY;
+    // The position at the start of the last step, in physics pixels (remainder included): drawn from there
+    float previousX;
+    float previousY;
 
     // Velocity in units per second
     float velocityX;
@@ -182,8 +186,41 @@ public final class ArcadeBody {
     }
 
     /**
+     * The top left corner drawn by the frame drawn now, in units: between its position at the start of the last step
+     * and its position, by the fraction of its world ({@link ArcadeWorld2D#drawFraction()}); its position outside of
+     * a frame or when the interpolation is off. For a game that draws the body itself; no allocation; on the thread
+     * of the engine. The rules of the game (collisions, scripts) read {@link #x()} and {@link #y()}.
+     * @return out
+     */
+    public Vector2f drawPosition(Vector2f out) {
+        float fraction = world.drawFraction();
+        float ppu = world.pixelsPerUnit();
+        float currentX = x + remainderX;
+        float currentY = y + remainderY;
+        return out.set((previousX + (currentX - previousX) * fraction) / ppu,
+                (previousY + (currentY - previousY) * fraction) / ppu);
+    }
+
+    /**
+     * Draws the body at its position from now on, without coming from where it was (a teleport not done by
+     * {@link #setPosition}, which already does it).
+     */
+    public ArcadeBody resetInterpolation() {
+        previousX = x + remainderX;
+        previousY = y + remainderY;
+        return this;
+    }
+
+    // Before a step: the state drawn from
+    void keepPreviousPosition() {
+        previousX = x + remainderX;
+        previousY = y + remainderY;
+    }
+
+    /**
      * Places the top left corner, in units, without any collision (a teleport: the game places the body where it
-     * fits). The nearest pixel becomes the position, the rest the remainder.
+     * fits, drawn there at once: {@link #resetInterpolation()}). The nearest pixel becomes the position, the rest the
+     * remainder.
      */
     public ArcadeBody setPosition(float x, float y) {
         float ppu = world.pixelsPerUnit();
@@ -196,7 +233,7 @@ public final class ArcadeBody {
         this.y = Math.round(pixelY);
         this.remainderX = pixelX - this.x;
         this.remainderY = pixelY - this.y;
-        return this;
+        return resetInterpolation();
     }
 
     /**
