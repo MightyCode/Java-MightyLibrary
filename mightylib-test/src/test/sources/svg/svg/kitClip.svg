@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+  <!-- Driven by the handles of SVGRendererGLTest (the clip moved, the hand moved under it, partly out of it): the same
+       picture as kitClipWritten.svg -->
+  <defs><clipPath id="window"><rect id="pane" x="10" y="10" width="30" height="30"/></clipPath></defs>
+  <rect x="0" y="0" width="60" height="60" fill="#203040"/>
+  <g clip-path="url(#window)">
+    <rect x="0" y="0" width="60" height="60" fill="#ffffff"/>
+    <rect id="hand" x="15" y="15" width="10" height="10" fill="#ff0000"/>
+  </g>
+</svg>

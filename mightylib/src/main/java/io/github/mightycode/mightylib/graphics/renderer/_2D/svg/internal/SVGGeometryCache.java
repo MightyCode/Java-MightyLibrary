@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -27,6 +28,10 @@ import java.util.concurrent.Executor;
  * (free from the next frame on). Then, with a sender (an engine with OpenGL), its static vertices are put in a range
  * of the shared geometry of the 2D batch and its arrays of vertices dropped: its bytes are those of the GPU and what
  * stays on the CPU. The range is released when the level is dropped (reload, budget, close).
+ *
+ * It also builds the instance geometries of the renderers (SVGInstanceGeometry: the elements their handles change), on
+ * the main thread with one builder of its own, and sends each one in a range of its own that the renderer gives back
+ * (buildInstance, releaseInstance); counted apart from the budget: ranges, bytes, builds and their time by frame.
  */
 public final class SVGGeometryCache {
     public static final long DEFAULT_BUDGET = 64L << 20;
@@ -55,6 +60,14 @@ public final class SVGGeometryCache {
     private int buildsThisFrame, nearestThisFrame;
     private int lastFrameBuilds, lastFrameNearest;
     private long totalBuilds, totalFailures, totalDropped;
+
+    // The instance geometries of the renderers: built on the main thread, their ranges held and bytes, the builds and
+    // their time in nanoseconds of the frame being drawn and of the last complete one
+    private SVGGeometryBuilder instanceBuilder;
+    private int instanceRanges;
+    private long instanceBytes;
+    private int instanceBuildsThisFrame, lastFrameInstanceBuilds;
+    private long instanceNanosThisFrame, lastFrameInstanceNanos;
 
     /*
      * workers: where the geometries are built (the workers of the engine); mainThread: where they are published (the
@@ -102,6 +115,10 @@ public final class SVGGeometryCache {
         lastFrameBuilds = buildsThisFrame;
         lastFrameNearest = nearestThisFrame;
         buildsThisFrame = nearestThisFrame = 0;
+        lastFrameInstanceBuilds = instanceBuildsThisFrame;
+        lastFrameInstanceNanos = instanceNanosThisFrame;
+        instanceBuildsThisFrame = 0;
+        instanceNanosThisFrame = 0;
         gradientRows.beginFrame();
     }
 
@@ -181,6 +198,73 @@ public final class SVGGeometryCache {
     // Levels dropped by the budget, a reload or an unload
     public long totalDropped() {
         return totalDropped;
+    }
+
+    /*
+     * The instance geometry of a renderer built into out (SVGGeometryBuilder.buildInstance, its gradient rows put) and
+     * sent in a range of its own: the previous range of the renderer given the new content in place, or given back
+     * when it is empty, without sender (no OpenGL) or once closed (null then). Main thread.
+     */
+    public SharedRange buildInstance(SVGGeometry geometry, SVGInstanceOverrides overrides, float[] elementMatrices,
+                                     String name, int[] rows, SVGInstanceGeometry out, SharedRange previous) {
+        long start = System.nanoTime();
+        if (instanceBuilder == null)
+            instanceBuilder = new SVGGeometryBuilder();
+        instanceBuilder.buildInstance(geometry, overrides, elementMatrices, name, out);
+        out.putGradientRows(rows);
+        SharedRange range = null;
+        if (!out.isEmpty() && sender != null && !closed) {
+            boolean held = previous != null && !previous.isReleased();
+            if (!held)
+                releaseInstance(previous);
+            long previousBytes = held ? bytes(previous) : 0;
+            range = sender.sendInstance(out, held ? previous : null);
+            if (range != null) {
+                if (!held)
+                    ++instanceRanges;
+                instanceBytes += out.bytes() - previousBytes;
+            } else if (held) {
+                --instanceRanges;
+                instanceBytes -= previousBytes;
+            }
+        } else {
+            releaseInstance(previous);
+        }
+        ++instanceBuildsThisFrame;
+        instanceNanosThisFrame += System.nanoTime() - start;
+        return range;
+    }
+
+    // The range of an instance geometry given back (null: nothing)
+    public void releaseInstance(SharedRange range) {
+        if (range == null || sender == null)
+            return;
+        --instanceRanges;
+        instanceBytes -= bytes(range);
+        if (!range.isReleased())
+            sender.releaseInstance(range);
+    }
+
+    private static long bytes(SharedRange range) {
+        return (long) range.vertexCount() * SVGGeometry.STATIC_VERTEX_BYTES + 4L * range.indexCount();
+    }
+
+    // The ranges of instance geometries held by renderers, and their bytes (as many on the CPU and on the GPU)
+    public int instanceRanges() {
+        return instanceRanges;
+    }
+
+    public long instanceBytes() {
+        return instanceBytes;
+    }
+
+    // Instance geometries built during the last complete frame, and their time in milliseconds
+    public int lastFrameInstanceBuilds() {
+        return lastFrameInstanceBuilds;
+    }
+
+    public double lastFrameInstanceMillis() {
+        return lastFrameInstanceNanos / 1e6;
     }
 
     // The entries, for the command svg cache (a copy)

@@ -1462,6 +1462,72 @@ class DrawBatch2DTest {
     }
 
     @Test
+    void slicesOfARangeAreDrawnWithTheirIndices() {
+        int state = state("g", SHARED);
+        SharedRange first = RANGE_A.slice(0, 3);
+        SharedRange second = RANGE_B.slice(0, 3);
+        SharedRange last = RANGE_A.slice(3, 3);
+        assertTrue(first.isSlice());
+        assertEquals(3, last.indexCount());
+        // A drawing cut in three: the table written once, read by the pieces after the first
+        int offset = batch.beginShared(state, 0, 0f, first, 2);
+        batch.putTable(0, 0, 0, 0);
+        batch.putTable(1, 0, 0, 0);
+        batch.putInt(offset);
+        batch.put(1f);
+        batch.endDraw();
+        for (SharedRange piece : new SharedRange[]{second, last}) {
+            assertEquals(offset, batch.beginSharedWithPreviousTable(state, 0, 0f, piece));
+            batch.putInt(offset);
+            batch.put(1f);
+            batch.endDraw();
+        }
+        batch.endView();
+
+        // Vertices of the range, indices of the slice: 0 0 3, then 0 3 3 of A after the piece of B
+        assertEquals(List.of("apply g", "shared 0 0 3 0 1", "shared 4 6 3 8 1", "shared 0 3 3 16 1"), calls());
+        assertEquals(1, target.tables.size());
+        assertEquals(8, target.tables.get(0).length);
+    }
+
+    @Test
+    void thePreviousTableIsNotReadAcrossAFlush() {
+        int state = state("g", SHARED);
+        // Nothing before
+        assertEquals(-1, batch.beginSharedWithPreviousTable(state, 0, 0f, RANGE_A));
+        shared(state, RANGE_A, 1f, 1);
+        batch.endView();
+        state = state("g", SHARED);
+        assertEquals(-1, batch.beginSharedWithPreviousTable(state, 0, 0f, RANGE_A));
+        // A draw without table, or one dropped, is not a table to read
+        shared(state, RANGE_A, 1f, 0);
+        assertEquals(-1, batch.beginSharedWithPreviousTable(state, 0, 0f, RANGE_A));
+        batch.beginShared(state, 0, 0f, RANGE_A, 1);
+        batch.putTable(0, 0, 0, 0);
+        batch.endDraw();
+        assertEquals(-1, batch.beginSharedWithPreviousTable(state, 0, 0f, RANGE_A));
+        batch.endView();
+    }
+
+    @Test
+    void aSliceStaysInsideItsRangeAndIsReleasedWithIt() {
+        SharedRange range = new SharedRange(SHARED, 2, 0, 4, 12, 9);
+        assertThrows(IllegalArgumentException.class, () -> range.slice(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> range.slice(0, 4));
+        assertThrows(IllegalArgumentException.class, () -> range.slice(6, 6));
+        assertThrows(IllegalArgumentException.class, () -> range.slice(-3, 3));
+        SharedRange slice = range.slice(3, 6);
+        // A slice of a slice: counted from the slice
+        SharedRange inner = slice.slice(3, 3);
+        assertEquals(3, inner.indexCount());
+        assertFalse(inner.isReleased());
+        range.markReleased();
+        assertTrue(slice.isReleased());
+        assertTrue(inner.isReleased());
+        assertFalse(range.isSlice());
+    }
+
+    @Test
     void discardedSharedDrawsKeepNoRange() throws ReflectiveOperationException {
         // Sorted: the entries of the draws, their ranges among them, are written
         batch.setDrawSortKey(DrawSortKeys.layerThenState());

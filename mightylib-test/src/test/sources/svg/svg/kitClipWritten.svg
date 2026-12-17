@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
+  <!-- kitClip.svg with the values of the handles of SVGRendererGLTest written in the file -->
+  <defs><clipPath id="window"><rect id="pane" x="20" y="15" width="30" height="30"/></clipPath></defs>
+  <rect x="0" y="0" width="60" height="60" fill="#203040"/>
+  <g clip-path="url(#window)">
+    <rect x="0" y="0" width="60" height="60" fill="#ffffff"/>
+    <rect id="hand" x="43" y="15" width="10" height="10" fill="#ff0000"/>
+  </g>
+</svg>

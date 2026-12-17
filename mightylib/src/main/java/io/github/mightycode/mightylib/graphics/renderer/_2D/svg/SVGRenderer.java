@@ -8,11 +8,14 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -32,6 +35,7 @@ import org.joml.Vector2fc;
 import org.joml.Vector4f;
 
 import java.nio.ByteBuffer;
+import java.util.Arrays;
 
 /**
  * A whole SVG file ({@link SVGData}) drawn as vectors: the fills, with a fringe of anti-aliasing, and the strokes of
@@ -61,7 +65,10 @@ import java.nio.ByteBuffer;
  * the file).
  * <p>
  * Each element with an id can be moved, turned, scaled, faded, hidden, shown or recolored for this renderer only
- * through its handle ({@link #element}), without building a new geometry.
+ * through its handle ({@link #element}), without building a new geometry. A trim, a dash offset, a moved clip path or
+ * a node moved under a clip path give this renderer its own geometry for the shapes they change: built on the main
+ * thread at the draw after a change, drawn in the place of those shapes in the order of the file, given back by
+ * {@link #unload()}.
  */
 public final class SVGRenderer extends Renderer {
     private static final Vector4f REFERENCE_RANGE = new Vector4f(0, 0, 1, 1);
@@ -106,6 +113,24 @@ public final class SVGRenderer extends Renderer {
     // instance drawn alone is written in a buffer of the engine
     private SharedGeometry2D sharedGeometry;
     private Batches2D batches;
+
+    // The instance geometry (the elements the handles change), null until one is needed; the geometry and version of
+    // the overrides it was built for; its range of the shared geometry (rewritten in place at each build); the pieces
+    // drawn in order, cut from the range of the level and from its own range by slices kept from one build to the
+    // next (cut again in place: an animated trim allocates nothing)
+    private SVGInstanceGeometry instance;
+    private SVGGeometry instanceBuiltOn;
+    private int instanceVersion;
+    private SharedRange instanceRange;
+    private SharedRange[] pieces = new SharedRange[0];
+    private int pieceCount;
+    private boolean instanceDrawn;
+    private SharedRange slicedLevel;
+    private SharedRange[] levelSlices = new SharedRange[0];
+    private int levelSliceCount;
+    private SharedRange slicedOwn;
+    private SharedRange[] ownSlices = new SharedRange[0];
+    private int ownSliceCount;
 
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
@@ -367,9 +392,100 @@ public final class SVGRenderer extends Renderer {
         if (geometry.isEmpty())
             return;
         gradientRows = current.gradientRows(geometry);
+        prepareInstance(current);
         useGradientTable();
         computeRows();
         super.display();
+    }
+
+    /*
+     * The instance geometry of the handles brought to the geometry drawn now: built again (and its range sent again)
+     * only when the geometry or what it is built from changed; given back when no element needs it
+     */
+    private void prepareInstance(SVGGeometryCache.Entry current) {
+        instanceDrawn = false;
+        if (states == null || states.overrides().instanceCount() == 0 || geometry.range() == null) {
+            dropInstance();
+            return;
+        }
+        SVGInstanceOverrides overrides = states.overrides();
+        if (instanceBuiltOn != geometry || instanceVersion != overrides.version()) {
+            if (instance == null)
+                instance = new SVGInstanceGeometry();
+            instanceRange = cache.buildInstance(geometry, overrides, states.matrices(), current.name(), gradientRows,
+                    instance, instanceRange);
+            instanceBuiltOn = geometry;
+            instanceVersion = overrides.version();
+            cutPieces();
+        }
+        instanceDrawn = true;
+    }
+
+    // The pieces in the order of the file: the range of the level around the runs replaced, the runs of its own range
+    private void cutPieces() {
+        pieceCount = 0;
+        levelSliceCount = 0;
+        ownSliceCount = 0;
+        SharedRange shared = geometry.range();
+        if (slicedLevel != shared) {
+            Arrays.fill(levelSlices, null);
+            slicedLevel = shared;
+        }
+        if (slicedOwn != instanceRange) {
+            Arrays.fill(ownSlices, null);
+            slicedOwn = instanceRange;
+        }
+        int position = 0;
+        for (int run = 0; run < instance.runCount(); ++run) {
+            int sharedFirst = instance.run(run, SVGInstanceGeometry.RUN_SHARED_FIRST_INDEX);
+            if (sharedFirst > position)
+                addPiece(shared, position, sharedFirst - position, false);
+            int first = instance.run(run, SVGInstanceGeometry.RUN_FIRST_INDEX);
+            int end = instance.run(run, SVGInstanceGeometry.RUN_END_INDEX);
+            if (end > first && instanceRange != null)
+                addPiece(instanceRange, first, end - first, true);
+            position = instance.run(run, SVGInstanceGeometry.RUN_SHARED_END_INDEX);
+        }
+        if (position < shared.indexCount())
+            addPiece(shared, position, shared.indexCount() - position, false);
+    }
+
+    // A slice of the range of the level or of its own range: the one of this place kept from the last build, cut again
+    private void addPiece(SharedRange range, int first, int count, boolean own) {
+        SharedRange[] slices = own ? ownSlices : levelSlices;
+        int at = own ? ownSliceCount++ : levelSliceCount++;
+        SharedRange slice;
+        if (at < slices.length && slices[at] != null) {
+            slice = slices[at];
+            BatchAccess.sharedRanges().recut(slice, first, count);
+        } else {
+            slice = range.slice(first, count);
+            if (at == slices.length)
+                slices = Arrays.copyOf(slices, Math.max(4, slices.length * 2));
+            slices[at] = slice;
+            if (own)
+                ownSlices = slices;
+            else
+                levelSlices = slices;
+        }
+        if (pieceCount == pieces.length)
+            pieces = Arrays.copyOf(pieces, Math.max(4, pieces.length * 2));
+        pieces[pieceCount++] = slice;
+    }
+
+    // No instance geometry: its range given back, the level drawn whole
+    private void dropInstance() {
+        if (instanceRange != null)
+            cache.releaseInstance(instanceRange);
+        instanceRange = null;
+        instanceBuiltOn = null;
+        instanceDrawn = false;
+        Arrays.fill(pieces, 0, pieceCount, null);
+        pieceCount = 0;
+        Arrays.fill(ownSlices, null);
+        Arrays.fill(levelSlices, null);
+        slicedLevel = null;
+        slicedOwn = null;
     }
 
     /*
@@ -492,11 +608,27 @@ public final class SVGRenderer extends Renderer {
         if (range == null)
             return true;
         int texels = fillTable();
-        int first = batch.beginShared(batchState(place), getLayer(), getSortDepth(), range, texels);
-        batch.putTable(table, 0, texels);
-        batch.putInt(first);
-        batch.put(antialiasing ? 1f : 0f);
-        batch.endDraw();
+        int state = batchState(place);
+        if (!instanceDrawn) {
+            int first = batch.beginShared(state, getLayer(), getSortDepth(), range, texels);
+            batch.putTable(table, 0, texels);
+            batch.putInt(first);
+            batch.put(antialiasing ? 1f : 0f);
+            batch.endDraw();
+            return true;
+        }
+        // The pieces around the elements of its own geometry: the table written once, read by every piece
+        for (int piece = 0; piece < pieceCount; ++piece) {
+            int first = piece == 0 ? -1
+                    : batch.beginSharedWithPreviousTable(state, getLayer(), getSortDepth(), pieces[piece]);
+            if (first < 0) {
+                first = batch.beginShared(state, getLayer(), getSortDepth(), pieces[piece], texels);
+                batch.putTable(table, 0, texels);
+            }
+            batch.putInt(first);
+            batch.put(antialiasing ? 1f : 0f);
+            batch.endDraw();
+        }
         return true;
     }
 
@@ -560,12 +692,20 @@ public final class SVGRenderer extends Renderer {
     protected boolean viewCullBounds(ViewCullBounds out) {
         if (geometry == null || !geometry.hasBox())
             return false;
-        // Widened by the elements the handles moved out of it
+        // Widened by the elements the handles moved out of it, and by its own geometry (a clip moved away)
         boolean moved = states != null && states.boxMoved();
         float boxMinX = moved ? states.boxMinX() : geometry.minX();
         float boxMinY = moved ? states.boxMinY() : geometry.minY();
         float boxMaxX = moved ? states.boxMaxX() : geometry.maxX();
         float boxMaxY = moved ? states.boxMaxY() : geometry.maxY();
+        float pixelMargin = geometry.pixelMargin();
+        if (instanceDrawn && instance.hasBox()) {
+            boxMinX = Math.min(boxMinX, instance.minX());
+            boxMinY = Math.min(boxMinY, instance.minY());
+            boxMaxX = Math.max(boxMaxX, instance.maxX());
+            boxMaxY = Math.max(boxMaxY, instance.maxY());
+            pixelMargin = Math.max(pixelMargin, instance.pixelMargin());
+        }
         float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
         for (int corner = 0; corner < 4; ++corner) {
@@ -587,14 +727,15 @@ public final class SVGRenderer extends Renderer {
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
         float smallest = SmallestScale(a, b, c, d);
         float anisotropy = smallest > 0f ? LargestScale(a, b, c, d) / smallest : 1f;
-        out.margin(0f, geometry.pixelMargin() * anisotropy);
+        out.margin(0f, pixelMargin * anisotropy);
         return true;
     }
 
     // ---- Drawn alone ----
 
     /**
-     * Draws the range of its geometry alone, as one instance, with the same table as in the batch.
+     * Draws the range of its geometry alone, as one instance, with the same table as in the batch (each piece in turn
+     * around the shapes of its own geometry).
      */
     @Override
     public void draw() {
@@ -606,15 +747,22 @@ public final class SVGRenderer extends Renderer {
             sharedGeometry = SharedGeometry2D.of(Views.engine());
             batches = Batches2D.of(Views.engine());
         }
-        ByteBuffer instance = batches.aloneInstances(BatchFormats.SVG.instanceBytes());
-        instance.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
-        sharedGeometry.drawAlone(range, instance, 1, table, texels);
+        int count = instanceDrawn ? pieceCount : 1;
+        for (int piece = 0; piece < count; ++piece) {
+            ByteBuffer one = batches.aloneInstances(BatchFormats.SVG.instanceBytes());
+            one.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
+            sharedGeometry.drawAlone(instanceDrawn ? pieces[piece] : range, one, 1, table, texels);
+        }
     }
 
-    /** Frees its material; the geometries stay in the cache of the engine. */
+    /**
+     * Frees its material and gives back the range of its own geometry (a trim, a dash offset, a clip moved); the
+     * geometries of the file stay in the cache of the engine.
+     */
     @Override
     public void unload() {
         gradientTableBound = false;
+        dropInstance();
         super.unload();
     }
 

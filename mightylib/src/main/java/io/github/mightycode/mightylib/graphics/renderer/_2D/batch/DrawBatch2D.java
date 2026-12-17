@@ -133,6 +133,8 @@ public final class DrawBatch2D {
     private int drawTableEnd;
     // beginDraw called by beginShared (a plain beginDraw of a format of shared geometry is refused)
     private boolean beginningShared;
+    // The first value of the table of the last draw of shared geometry that reserved one in this flush, -1 when none
+    private int previousTableStart = -1;
     // Region of the texture written by vertex (left, right, top, bottom; no limit when right <= left), no limit at
     // each beginDraw
     private float regionLeft, regionRight, regionTop, regionBottom;
@@ -394,7 +396,43 @@ public final class DrawBatch2D {
         if (drawTableEnd > tableData.capacity())
             tableData = grow(tableData, tableValues, Math.max(tableData.capacity() * 2, drawTableEnd));
         tableValues = drawTableEnd;
+        if (tableTexels > 0)
+            previousTableStart = drawTableStart;
         return drawTableStart / 4;
+    }
+
+    /**
+     * A draw of instances of a range of the shared geometry that reads the table of the previous draw of shared
+     * geometry which reserved one (the pieces of one drawing, such as the slices around a range of its own): no texel
+     * reserved; returns the first texel of that table. Returns -1 without beginning a draw when that table can't be
+     * read: none yet in the draws waiting, or the batch would be sent first (then call {@link #beginShared} and write
+     * the table again). Then its instances, endDraw, as beginShared.
+     *
+     * @throws IllegalArgumentException a released range, a range of another format than the state
+     */
+    public int beginSharedWithPreviousTable(int state, int layer, float depth, SharedRange range) {
+        if (inDraw)
+            throw new IllegalStateException("beginSharedWithPreviousTable before the endDraw of the previous draw");
+        Objects.requireNonNull(range, "range");
+        if (range.isReleased())
+            throw new IllegalArgumentException("Draw of a released shared range " + range);
+        if (previousTableStart < 0 || target == null || drawCount == MAX_DRAWS)
+            return -1;
+        int tableStart = previousTableStart;
+        beginningShared = true;
+        try {
+            beginDraw(state, layer, depth);
+        } finally {
+            beginningShared = false;
+        }
+        if (drawFormat != range.format()) {
+            inDraw = false;
+            throw new IllegalArgumentException("A shared range of the batch format " + range.format().name()
+                    + " drawn in a state of the format " + drawFormat.name());
+        }
+        drawRange = range;
+        drawTableStart = drawTableAt = drawTableEnd = tableValues;
+        return tableStart / 4;
     }
 
     /** The next texel of the table of the draw (beginShared): 4 ints. */
@@ -663,6 +701,8 @@ public final class DrawBatch2D {
             vertexBytes = drawStartBytes;
         indexCount = drawFirstIndex;
         if (drawRange != null) {
+            if (drawTableEnd > drawTableStart)
+                previousTableStart = -1;
             tableValues = drawTableStart;
             drawRange = null;
         }
@@ -1188,6 +1228,7 @@ public final class DrawBatch2D {
             indexCount = 0;
             instanceBytes = 0;
             tableValues = 0;
+            previousTableStart = -1;
             // The ranges drawn are not kept alive by the batch (the entries are only written when sorted)
             Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
             Arrays.fill(runRanges, 0, Math.min(runCount, runRanges.length), null);

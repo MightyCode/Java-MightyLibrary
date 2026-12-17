@@ -1,11 +1,16 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import org.joml.Matrix4fc;
 import org.joml.Vector4fc;
 import org.json.JSONObject;
+
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 
 /** The access of the engine to the package-private members of the 2D batch (AccessSlot). */
 public final class BatchAccess {
@@ -44,12 +49,28 @@ public final class BatchAccess {
         ViewCullBounds clear(ViewCullBounds bounds, Matrix4fc model, Class<?> owner);
     }
 
+    public interface ISharedRangeAccess {
+        // The range of its own given a new place holding these vertices and indices (the checks of
+        // SharedGeometry2D.add), its old place given back as by release: rebuilt at each frame, it allocates nothing.
+        // The draws of this frame asked before draw the new place too; its slices are cut again by recut
+        void rewrite(SharedGeometry2D shared, SharedRange range, ByteBuffer vertices, IntBuffer indices);
+
+        // The slice cut again from its range as it is now (the checks of SharedRange.slice)
+        void recut(SharedRange slice, int firstIndex, int indexCount);
+    }
+
     private static final AccessSlot<IDrawBatchAccess> DRAW_BATCH = new AccessSlot<>(DrawBatch2D.class);
     private static final AccessSlot<IViewCullBoundsAccess> VIEW_CULL_BOUNDS = new AccessSlot<>(ViewCullBounds.class);
 
     public static IDrawBatchAccess drawBatch() { return DRAW_BATCH.get(); }
 
     public static void setDrawBatch(IDrawBatchAccess access) { DRAW_BATCH.set(access); }
+
+    private static final AccessSlot<ISharedRangeAccess> SHARED_RANGES = new AccessSlot<>(SharedGeometry2D.class);
+
+    public static ISharedRangeAccess sharedRanges() { return SHARED_RANGES.get(); }
+
+    public static void setSharedRanges(ISharedRangeAccess access) { SHARED_RANGES.set(access); }
 
     public static IViewCullBoundsAccess viewCullBounds() { return VIEW_CULL_BOUNDS.get(); }
 
