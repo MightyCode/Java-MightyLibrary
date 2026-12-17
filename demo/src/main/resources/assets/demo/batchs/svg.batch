@@ -9,7 +9,8 @@
                 "gear",
                 "outline",
                 "gradients",
-                "clips"
+                "clips",
+                "robot"
             ],
             "regex" : [
             ]

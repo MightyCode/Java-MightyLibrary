@@ -40,10 +40,12 @@ public final class VectorHover {
     private static final class Hoverable {
         private final CollisionRectangle bounds;
         private final String label;
+        private final Object drawing;
 
-        private Hoverable(CollisionRectangle bounds, String label) {
+        private Hoverable(CollisionRectangle bounds, String label, Object drawing) {
             this.bounds = bounds;
             this.label = label;
+            this.drawing = drawing;
         }
     }
 
@@ -53,6 +55,8 @@ public final class VectorHover {
     private Text tooltip;
     private RoundedRectangleRenderer background;
     private String hovered;
+    // The renderer under the mouse, null when none
+    private Object hoveredDrawing;
     // The text of the tooltip, set again only when it changes
     private String shownLabel;
 
@@ -96,22 +100,22 @@ public final class VectorHover {
 
     /** The same, its rectangle widened by reach world units on each side: a shape that moves around its place. */
     public void add(VectorShape2DRenderer shape, float reach) {
-        hoverables.add(new Hoverable(bounds(shape, reach, false), label(shape)));
+        hoverables.add(new Hoverable(bounds(shape, reach, false), label(shape), shape));
     }
 
     /** Registers a shape turning around its center: the rectangle around the circle of its corners. */
     public void addTurning(VectorShape2DRenderer shape) {
-        hoverables.add(new Hoverable(bounds(shape, 0f, true), label(shape)));
+        hoverables.add(new Hoverable(bounds(shape, 0f, true), label(shape), shape));
     }
 
     /** Registers an SVG file where it is now, with its size: named by its renderer and the name of the file. */
     public void add(SVGRenderer file, String name) {
-        hoverables.add(new Hoverable(bounds(file, false), label(file, name)));
+        hoverables.add(new Hoverable(bounds(file, false), label(file, name), file));
     }
 
     /** Registers an SVG file turning around its reference point: the rectangle around the circle of its corners. */
     public void addTurning(SVGRenderer file, String name) {
-        hoverables.add(new Hoverable(bounds(file, true), label(file, name)));
+        hoverables.add(new Hoverable(bounds(file, true), label(file, name), file));
     }
 
     private static CollisionRectangle bounds(VectorShape2DRenderer shape, float reach, boolean turning) {
@@ -205,10 +209,16 @@ public final class VectorHover {
         return file.getClass().getSimpleName() + " (" + name + ".svg)";
     }
 
+    /** True when this renderer is the drawing under the mouse (at the last update). */
+    public boolean isHovered(Object drawing) {
+        return drawing != null && drawing == hoveredDrawing;
+    }
+
     // The drawing under the mouse, the tooltip next to the mouse
     public void update() {
         MouseManager mouse = scene.context().getMouseManager();
         String label = null;
+        Object drawing = null;
         if (!mouse.isCaptured()) {
             Vector2f world = scene.camera2D().transformPosition(mouse.pos());
             mouseBounds.setX(world.x);
@@ -217,12 +227,14 @@ public final class VectorHover {
                 Hoverable hoverable = hoverables.get(i);
                 if (hoverable.bounds.isColliding(mouseBounds)) {
                     label = hoverable.label;
+                    drawing = hoverable.drawing;
                     break;
                 }
             }
         }
 
         hovered = label;
+        hoveredDrawing = drawing;
         if (label == null)
             return;
 
@@ -246,6 +258,7 @@ public final class VectorHover {
     public void unload() {
         hoverables.clear();
         hovered = null;
+        hoveredDrawing = null;
         shownLabel = null;
         if (tooltip != null) {
             tooltip.unload();

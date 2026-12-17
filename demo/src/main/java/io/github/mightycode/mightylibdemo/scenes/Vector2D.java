@@ -9,6 +9,7 @@ import io.github.mightycode.mightylibdemo.main.DemoZones;
 import io.github.mightycode.mightylibdemo.scenes.vector.ClipsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.CurvesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.DashesZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.GradientsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.LinesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.PathsZone;
@@ -22,7 +23,7 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 /**
  * The vector drawing of the engine, zones of one world (DemoZones), a class each in scenes/vector: the shapes of
  * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes, then the
- * SVG files of the demo, their gradients and their clip paths. X switches the unit of the strokes of the shapes of the
+ * SVG files of the demo, their gradients, their clip paths and their elements changed by the game. X switches the unit of the strokes of the shapes of the
  * whole scene (world units or screen pixels), W the anti-aliasing of the shapes and the files (VectorStyle); the mouse
  * over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
  * camera main2D rotation. ESCAPE goes back to the menu.
@@ -41,6 +42,7 @@ public class Vector2D extends Scene {
     private static final float[] SVG = {2420, 90, 960, 580};
     private static final float[] GRADIENTS = {2420, 730, 560, 200};
     private static final float[] CLIPS = {2420, 990, 660, 340};
+    private static final float[] ELEMENTS = {3140, 730, 580, 340};
 
     private VectorHover hover;
     private VectorStyle style;
@@ -54,6 +56,7 @@ public class Vector2D extends Scene {
     private SVGZone svg;
     private GradientsZone gradients;
     private ClipsZone clips;
+    private ElementsZone elements;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -72,6 +75,7 @@ public class Vector2D extends Scene {
                         demoHelp.key(VectorStyle.STROKE_UNIT_KEY)
                                 + " switches the unit of the strokes (world units or screen pixels)",
                         demoHelp.key(VectorStyle.ANTIALIASING_KEY) + " switches the anti-aliasing",
+                        demoHelp.key(ElementsZone.ALERT_KEY) + " shows or hides the alert of the robots",
                         "The mouse over a drawing names its renderer")
                 .commands("camera main2D rotation 25 turns the camera");
         setClearColor(225, 225, 232, 1f);
@@ -91,6 +95,7 @@ public class Vector2D extends Scene {
         svg = new SVGZone(SVG, hover, style);
         gradients = new GradientsZone(GRADIENTS, hover, style);
         clips = new ClipsZone(CLIPS, hover, style);
+        elements = new ElementsZone(ELEMENTS, hover, style);
         place("shapes", SHAPES);
         place("strokes", STROKES);
         place("points", POINTS);
@@ -101,6 +106,7 @@ public class Vector2D extends Scene {
         place("svg", SVG);
         place("gradients", GRADIENTS);
         place("clips", CLIPS);
+        place("elements", ELEMENTS);
 
         shapes.launch();
         strokes.launch();
@@ -112,6 +118,7 @@ public class Vector2D extends Scene {
         svg.launch();
         gradients.launch();
         clips.launch();
+        elements.launch();
     }
 
     private void place(String name, float[] rect) {
@@ -134,6 +141,7 @@ public class Vector2D extends Scene {
         dashes.update(delta);
         svg.update(delta);
         hover.update();
+        elements.update(delta, context().getKeyboardManager());
     }
 
     @Override
@@ -151,6 +159,7 @@ public class Vector2D extends Scene {
         svg.display();
         gradients.display();
         clips.display();
+        elements.display();
         zones.display();
 
         style.display();
@@ -176,6 +185,7 @@ public class Vector2D extends Scene {
             svg.unload();
             gradients.unload();
             clips.unload();
+            elements.unload();
         }
         // Launched before the zones: unloaded even if a zone failed to be made
         if (style != null)
