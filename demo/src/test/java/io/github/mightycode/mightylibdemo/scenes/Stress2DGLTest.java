@@ -106,8 +106,8 @@ class Stress2DGLTest {
         }
     }
 
-    // The SVG files of the demo mixed, turning: batched = drawn alone in every mode, in one draw call (the texts on
-    // the screen of the scene add theirs)
+    // The SVG files of the demo mixed, turning: batched = drawn alone in every mode; one call per draw in their order
+    // (5 files in turn: one call per run of draws of one range), one per file and level sorted by state
     @Test
     void theSVGFilesBatchedAreTheFilesDrawnAlone(SceneRunner runner) {
         Stress2D scene = start(runner, 3, -1);
@@ -121,10 +121,16 @@ class Stress2DGLTest {
                     Views.engine().setBatch2DMode(mode);
                     CapturedDrawing batched = runner.captureDrawing(scene::displayObjects);
                     assertSamePicture(alone, batched, BATCHED_PICTURE, "svg " + mode);
-                    assertEquals(1, scene.batch2D().lastFrameDrawCalls(), mode.toString());
+                    assertEquals(500, scene.batch2D().lastFrameDrawCalls(), mode.toString());
                     assertEquals(500, scene.batch2D().lastFrameDraws(), mode.toString());
                 }
+                scene.setDrawSortKey(DrawSortKeys.layerThenState());
+                runner.captureDrawing(scene::displayObjects);
+                int sorted = scene.batch2D().lastFrameDrawCalls();
+                assertTrue(sorted >= 5 && sorted <= 25, sorted + " calls sorted by state");
+                assertEquals(500, scene.batch2D().lastFrameDraws());
             } finally {
+                scene.setDrawSortKey(null);
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
             }
         }

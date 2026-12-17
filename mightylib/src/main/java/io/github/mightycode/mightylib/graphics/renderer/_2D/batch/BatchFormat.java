@@ -19,7 +19,10 @@ import java.util.Set;
  * A format without instance attributes: each draw writes its vertices (their attributes in order) and the indices of
  * its triangles. A format with instance attributes: each draw writes instances (their attributes in order), each
  * instance drawn as the template of the format (its vertices, whose attributes are the vertex attributes, floats
- * only, and the indices of its triangles; gl_VertexID is the index of the template vertex). Immutable.
+ * only, and the indices of its triangles; gl_VertexID is the index of the template vertex). A format of shared
+ * geometry ({@link Builder#sharedGeometry()}): its vertices and indices are sent once in a range of the shared geometry
+ * of the engine ({@link SharedGeometry2D}), each draw writes the instances of one range
+ * ({@link DrawBatch2D#beginShared}). Immutable.
  */
 public final class BatchFormat {
     // Most attributes of a format (GL_MAX_VERTEX_ATTRIBS is at least 16)
@@ -85,6 +88,8 @@ public final class BatchFormat {
     private final float[] templateVertices;
     private final int[] templateIndices;
     private final int templateVertexCount;
+    // Vertices from a range of the shared geometry, instances written by the draws
+    private final boolean sharedGeometry;
 
     private BatchFormat(Builder builder) {
         name = builder.name;
@@ -127,8 +132,19 @@ public final class BatchFormat {
             }
         }
         spriteValues = instance == 0 && Arrays.equals(vertexSlots, SPRITE_SLOTS);
+        sharedGeometry = builder.sharedGeometry;
 
-        if (instance > 0) {
+        if (sharedGeometry) {
+            if (builder.templateIndices != null)
+                throw new IllegalArgumentException("Batch format " + name
+                        + ": a template with a shared geometry (its vertices come from a range)");
+            if (vertex == 0 || instance == 0)
+                throw new IllegalArgumentException("Batch format " + name
+                        + ": a shared geometry needs vertex attributes and instance attributes");
+            templateVertices = null;
+            templateIndices = null;
+            templateVertexCount = 0;
+        } else if (instance > 0) {
             if (builder.templateIndices == null)
                 throw new IllegalArgumentException("Batch format " + name + ": instance attributes without template");
             templateIndices = builder.templateIndices.clone();
@@ -198,9 +214,17 @@ public final class BatchFormat {
         return instanceBytes;
     }
 
-    // Draws write instances (and no index)
+    // Draws write instances (and no index): of the template, or of a range of the shared geometry
     public boolean hasInstances() {
         return instanceBytes > 0;
+    }
+
+    /**
+     * Its vertices and indices are in ranges of the shared geometry ({@link SharedGeometry2D}), each draw writes the
+     * instances of one range ({@link DrawBatch2D#beginShared}); no template.
+     */
+    public boolean hasSharedGeometry() {
+        return sharedGeometry;
     }
 
     // Values a draw writes per vertex (or per instance): a float or an int per component, one int per color
@@ -297,6 +321,7 @@ public final class BatchFormat {
         private int instanceOffset;
         private float[] templateVertices;
         private int[] templateIndices;
+        private boolean sharedGeometry;
 
         private Builder(String name) {
             Objects.requireNonNull(name, "name");
@@ -348,6 +373,16 @@ public final class BatchFormat {
         public Builder template(float[] vertexValues, int[] indices) {
             templateVertices = vertexValues == null ? null : vertexValues.clone();
             templateIndices = Objects.requireNonNull(indices, "indices").clone();
+            return this;
+        }
+
+        /**
+         * A format of shared geometry: the vertex attributes are read from a range of the shared geometry of the
+         * engine (sent once, {@link SharedGeometry2D}), the instance attributes are written by each draw
+         * ({@link DrawBatch2D#beginShared}); needs both, and no template.
+         */
+        public Builder sharedGeometry() {
+            sharedGeometry = true;
             return this;
         }
 

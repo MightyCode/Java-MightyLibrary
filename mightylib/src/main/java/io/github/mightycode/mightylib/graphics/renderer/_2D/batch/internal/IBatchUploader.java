@@ -23,6 +23,11 @@ public interface IBatchUploader {
     // One instanced draw call: count instances of format from byte firstByte of the instances of the last upload
     void drawInstances(BatchFormat format, int firstByte, int count);
 
+    // One instanced draw call of a range of the shared geometry (its first vertex and its indices): count instances
+    // from byte firstByte of the instances of the last upload
+    void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex, int indexCount,
+                    int firstByte, int count);
+
     // The flush is done: what the uploader needs to know before the next one (a fence of its region)
     default void flushEnded() {}
 }

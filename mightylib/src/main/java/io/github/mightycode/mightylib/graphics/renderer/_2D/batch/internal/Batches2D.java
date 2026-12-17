@@ -18,7 +18,10 @@ import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.lwjgl.BufferUtils;
 
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -34,6 +37,10 @@ import java.util.WeakHashMap;
 public final class Batches2D implements IBatchBackend, IGLSharedState {
     // Cause of the barrier when the mode changes
     public static final String CAUSE_MODE = "mode";
+    // Cause of the barrier before a range of the shared geometry drawn alone (SharedGeometry2D.drawAlone)
+    public static final String CAUSE_ALONE = "sharedAlone";
+    // Cause of the barrier before the vertex arrays of a format are deleted
+    public static final String CAUSE_FORGET = "formatForgotten";
 
     private final BatchStateTable table = new BatchStateTable();
     private final ViewCullTools cullTools = new ViewCullTools();
@@ -55,11 +62,19 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
 
     // The formats of the batch programs registered: their vertex arrays are made with the buffers of a mode
     private final List<BatchFormat> formats;
+    // The GL resources of the engine (its shared geometry)
+    private final GLResources glResources;
+    // The table of a range drawn alone, reused
+    private IntBuffer aloneTable = BufferUtils.createIntBuffer(1024);
+    // The instances of a range drawn alone, reused
+    private ByteBuffer aloneInstances = BufferUtils.createByteBuffer(256);
 
-    private Batches2D(EBatch2DMode mode, boolean viewCulling, Collection<BatchFormat> formats) {
+    private Batches2D(EBatch2DMode mode, boolean viewCulling, Collection<BatchFormat> formats,
+                      GLResources glResources) {
         this.mode = Objects.requireNonNull(mode, "mode");
         this.viewCulling = viewCulling;
         this.formats = new ArrayList<>(new LinkedHashSet<>(formats));
+        this.glResources = glResources;
     }
 
     /**
@@ -69,7 +84,8 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     public static Batches2D of(Engine engine) {
         return GraphicsAccess.glResources().shared(engine.glResources(), Batches2D.class,
                 () -> new Batches2D(engine.config().getBatch2DMode(), engine.config().isViewCulling2D(),
-                        engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values()));
+                        engine.registrations() == null ? List.of() : engine.registrations().batchFormats().values(),
+                        engine.glResources()));
     }
 
     // The formats whose vertex arrays are made with the buffers of each mode (the others at their first draw)
@@ -195,6 +211,13 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
         BatchContext batchContext = target();
         if (mode.isBatched())
             batchContext.uploader();
+        batchContext.prepareShared();
+        List<BatchFormat> shared = new ArrayList<>();
+        for (BatchFormat format : formats) {
+            if (format.hasSharedGeometry())
+                shared.add(format);
+        }
+        SharedGeometryBuffers.of(glResources).prepare(shared);
     }
 
     @Override
@@ -225,6 +248,29 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
         return created;
     }
 
+    // A buffer of at least ints values for the table of a range drawn alone, cleared (reused by each draw)
+    public IntBuffer aloneTable(int ints) {
+        if (aloneTable.capacity() < ints)
+            aloneTable = BufferUtils.createIntBuffer(Math.max(ints, aloneTable.capacity() * 2));
+        aloneTable.clear();
+        return aloneTable;
+    }
+
+    // A buffer of at least bytes bytes for the instances of a range drawn alone, cleared (reused by each draw)
+    public ByteBuffer aloneInstances(int bytes) {
+        if (aloneInstances.capacity() < bytes)
+            aloneInstances = BufferUtils.createByteBuffer(Math.max(bytes, aloneInstances.capacity() * 2));
+        aloneInstances.clear();
+        return aloneInstances;
+    }
+
+    // The vertex arrays of the format deleted in every context (its shared geometry deleted)
+    void forget(BatchFormat format) {
+        GLContext.FlushCurrentDraws(CAUSE_FORGET);
+        for (BatchContext batchContext : contexts)
+            batchContext.forget(format);
+    }
+
     // The batch contexts alive (command batch)
     public List<BatchContext> contexts() {
         return new ArrayList<>(contexts);
@@ -238,8 +284,8 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     }
 
     /**
-     * For the command batch: the mode, the table of the states, the contexts, and each view with a batch (the
-     * counters of its last frame).
+     * For the command batch: the mode, the table of the states, the contexts, the shared geometry of each format, and
+     * each view with a batch (the counters of its last frame).
      */
     public JSONObject describe() {
         JSONArray viewArray = new JSONArray();
@@ -261,6 +307,7 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
                         .put("cameras", table.cameras()).put("generation", table.generation())
                         .put("partsGeneration", table.partsGeneration()).put("resets", table.resets()))
                 .put("contexts", contextArray)
+                .put("sharedGeometry", SharedGeometryBuffers.of(glResources).describe())
                 .put("views", viewArray);
     }
 

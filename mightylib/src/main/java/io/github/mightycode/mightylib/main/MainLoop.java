@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.FrameEvent;
@@ -129,6 +130,9 @@ public final class MainLoop {
         MainUtilsAccess.stats().countSVGGradients(engine.stats(), svgGeometries.gradientRows().rowCount(),
                 svgGeometries.gradientRows().capacity(), svgGeometries.gradientRows().bytes());
         if (windowed) {
+            SharedGeometryBuffers sharedGeometry = engine.sharedGeometryBuffers();
+            MainUtilsAccess.stats().countSharedGeometry(engine.stats(), sharedGeometry.rangeCount(),
+                    sharedGeometry.usedBytes(), sharedGeometry.capacityBytes());
             long renderStart = System.nanoTime();
             engine.displayWindows();
             MainUtilsAccess.stats().countRenderNanos(engine.stats(), System.nanoTime() - renderStart);

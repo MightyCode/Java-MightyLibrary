@@ -90,6 +90,18 @@ final class OrphanUploader implements IBatchUploader {
         arrays.drawInstances(format, firstByte, count);
     }
 
+    @Override
+    public void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex, int indexCount,
+                           int firstByte, int count) {
+        Engine.current().stats().countDrawCall();
+        arrays.drawShared(geometry, firstVertex, firstIndex, indexCount, firstByte, count);
+    }
+
+    // The vertex array of the format deleted (a format forgotten by the engine)
+    void forget(BatchFormat format) {
+        arrays.forget(format);
+    }
+
     // The vertex arrays of the registered formats, made at the creation of the uploader
     void prepare(List<BatchFormat> formats) {
         arrays.prepare(formats);

@@ -24,7 +24,9 @@ import java.util.concurrent.Executor;
  * (never built again in a loop). Once closed (the engine stops), the builds that end are ignored.
  *
  * The gradients of a level get their rows of the gradient table when it is published, given back when it is dropped
- * (free from the next frame on).
+ * (free from the next frame on). Then, with a sender (an engine with OpenGL), its static vertices are put in a range
+ * of the shared geometry of the 2D batch and its arrays of vertices dropped: its bytes are those of the GPU and what
+ * stays on the CPU. The range is released when the level is dropped (reload, budget, close).
  */
 public final class SVGGeometryCache {
     public static final long DEFAULT_BUDGET = 64L << 20;
@@ -40,6 +42,8 @@ public final class SVGGeometryCache {
     private final IdentityHashMap<SVGData, Entry> entries = new IdentityHashMap<>();
     private final ConcurrentLinkedQueue<SVGGeometryBuilder> builders = new ConcurrentLinkedQueue<>();
     private final SVGGradientRows gradientRows = new SVGGradientRows();
+    // Null without OpenGL: the levels are not sent
+    private ISVGRangeSender sender;
     private long budget = DEFAULT_BUDGET;
     private long bytes;
     private long frame;
@@ -99,6 +103,11 @@ public final class SVGGeometryCache {
         lastFrameNearest = nearestThisFrame;
         buildsThisFrame = nearestThisFrame = 0;
         gradientRows.beginFrame();
+    }
+
+    // Where the levels published from now on send their static vertices (the engine once it has OpenGL)
+    public void setSender(ISVGRangeSender sender) {
+        this.sender = sender;
     }
 
     // The rows of the gradient table of the engine, which SVGGradientTable sends to the GPU
@@ -229,6 +238,26 @@ public final class SVGGeometryCache {
         // The table holds the only copy of the ramps (kept by the geometry when the table is full)
         if (entry.rows[slot] != null)
             geometry.releaseGradientRamps();
+        if (sender != null && !geometry.isEmpty()) {
+            geometry.putGradientRows(entry.rows[slot]);
+            try {
+                geometry.sent(sender.send(geometry));
+            } catch (RuntimeException e) {
+                // Not on the GPU: a failed level, never drawn nor built again. Expected (IllegalStateException): no
+                // memory for the shared geometry, a table larger than this GL allows; anything else is a bug
+                if (e instanceof IllegalStateException)
+                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": geometry at the level of "
+                            + "detail " + level + " not sent to the GPU, not drawn at that level: " + e.getMessage());
+                else
+                    Logger.LogException(Logger.CATEGORY_RESOURCES, e);
+                gradientRows.release(entry.rows[slot]);
+                entry.rows[slot] = null;
+                entry.geometries[slot] = null;
+                entry.states[slot] = FAILED;
+                ++totalFailures;
+                return;
+            }
+        }
         entry.lastFrames[slot] = frame;
         bytes += geometry.bytes();
         ++buildsThisFrame;
@@ -264,6 +293,7 @@ public final class SVGGeometryCache {
                 return;
             bytes -= oldest.geometries[oldestSlot].bytes();
             gradientRows.release(oldest.rows[oldestSlot]);
+            releaseRange(oldest.geometries[oldestSlot]);
             ++totalDropped;
             oldest.remove(oldestSlot);
             if (oldest.count == 0) {
@@ -271,6 +301,12 @@ public final class SVGGeometryCache {
                 oldest.dropped = true;
             }
         }
+    }
+
+    // The range of a level dropped given back (drawn until the end of this frame, reused once the GPU is done)
+    private void releaseRange(SVGGeometry geometry) {
+        if (geometry.isSent() && sender != null)
+            sender.release(geometry);
     }
 
     private void drop(Entry entry) {
@@ -284,6 +320,7 @@ public final class SVGGeometryCache {
             if (entry.states[slot] == BUILT) {
                 bytes -= entry.geometries[slot].bytes();
                 gradientRows.release(entry.rows[slot]);
+                releaseRange(entry.geometries[slot]);
                 ++totalDropped;
             }
         }

@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 
+import java.nio.IntBuffer;
+
 /**
  * Where a DrawBatch2D sends its draws: the OpenGL context current when the batch gets its first draw since its last
  * flush. A context draws the batches of its views one after the other: at most one batch has draws waiting in it.
@@ -22,6 +24,14 @@ public interface IBatchTarget {
 
     // The states of the draws (of the engine of the context)
     BatchStateTable table();
+
+    // The table of the draws of a flush (4 ints per texel, from position to limit) sent before its draw calls
+    default void uploadTable(IntBuffer values) {}
+
+    // Texels the table of a flush holds at most
+    default int maxTableTexels() {
+        return Integer.MAX_VALUE;
+    }
 
     // Size in pixels of the viewport of the context (margins in pixels of the view culling), 0 when unknown
     default int viewportWidth() {

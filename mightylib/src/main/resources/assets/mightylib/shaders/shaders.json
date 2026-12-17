@@ -107,7 +107,7 @@
 				"2D/svg/svg2DV.glsl",
 				"2D/svg/svg2DF.glsl"
 			],
-			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2, "batchTable": 15},
 			"tags" : ["2D"],
 			"batch": "svg2DBatch"
 		},
@@ -116,7 +116,7 @@
 				"2D/svg/svg2DV.glsl",
 				"2D/svg/svg2DF.glsl"
 			],
-			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2},
+			"samplers": {"svgGradientRamps": 1, "svgGradientParams": 2, "batchTable": 15},
 			"tags" : ["2D", "batch2D"]
 		},
 		"texture2D": {

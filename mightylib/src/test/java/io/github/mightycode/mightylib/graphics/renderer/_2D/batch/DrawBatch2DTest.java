@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -170,6 +172,12 @@ class DrawBatch2DTest {
             else
                 log.add("instances " + format.name() + " " + firstByte + " " + count);
         }
+
+        @Override
+        public void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex,
+                               int indexCount, int firstByte, int count) {
+            log.add("shared " + firstVertex + " " + firstIndex + " " + indexCount + " " + firstByte + " " + count);
+        }
     }
 
     // One context: flushes the other batch with waiting draws, like the real target
@@ -205,6 +213,23 @@ class DrawBatch2DTest {
         @Override
         public BatchStateTable table() {
             return table;
+        }
+
+        // The tables sent, and the texels one holds
+        final List<int[]> tables = new ArrayList<>();
+        int maxTableTexels = 1 << 20;
+
+        @Override
+        public void uploadTable(IntBuffer values) {
+            assertEquals(0, values.position());
+            int[] read = new int[values.remaining()];
+            values.get(read);
+            tables.add(read);
+        }
+
+        @Override
+        public int maxTableTexels() {
+            return maxTableTexels;
         }
     }
 
@@ -1022,7 +1047,8 @@ class DrawBatch2DTest {
     private List<String> calls() {
         List<String> calls = new ArrayList<>();
         for (String line : log) {
-            if (line.startsWith("instances") || line.startsWith("apply") || line.startsWith("draw"))
+            if (line.startsWith("instances") || line.startsWith("apply") || line.startsWith("draw")
+                    || line.startsWith("shared"))
                 calls.add(line);
         }
 
@@ -1387,5 +1413,193 @@ class DrawBatch2DTest {
             target.uploader.vertexBytes.clear();
             log.clear();
         }, 2000);
+    }
+
+    // ---- Shared geometry ----
+
+    // Two triangles of a range; per instance a table offset and a float
+    private static final BatchFormat SHARED = BatchFormat.builder("sharedTest")
+            .vertex("aPos", 2, EBatchAttributeType.FLOAT)
+            .instance("aTable", 1, EBatchAttributeType.INT)
+            .instance("aValue", 1, EBatchAttributeType.FLOAT)
+            .sharedGeometry()
+            .build();
+    private static final SharedRange RANGE_A = new SharedRange(SHARED, 0, 0, 4, 0, 6);
+    private static final SharedRange RANGE_B = new SharedRange(SHARED, 1, 4, 3, 6, 3);
+
+    // One instance of the range, its table of texels (texel t holds t, value, 0, 0)
+    private void shared(int state, SharedRange range, float value, int texels) {
+        int offset = batch.beginShared(state, 0, 0f, range, texels);
+        for (int t = 0; t < texels; ++t)
+            batch.putTable(t, Float.floatToRawIntBits(value), 0, 0);
+        batch.putInt(offset);
+        batch.put(value);
+        batch.endDraw();
+    }
+
+    @Test
+    void sharedDrawsOfOneRangeAreOneCall() {
+        int state = state("g", SHARED);
+        shared(state, RANGE_A, 1f, 2);
+        shared(state, RANGE_A, 2f, 1);
+        shared(state, RANGE_A, 3f, 0);
+        batch.endView();
+
+        assertEquals(List.of("apply g", "shared 0 0 6 0 3"), calls());
+        ByteBuffer instances = target.uploader.instanceBytes.get(0);
+        // Table offsets 0, 2 and 3, each followed by its value
+        assertEquals(0, instances.getInt(0));
+        assertEquals(2, instances.getInt(8));
+        assertEquals(3, instances.getInt(16));
+        assertEquals(3f, instances.getFloat(20));
+        assertEquals(1, target.tables.size());
+        int[] table = target.tables.get(0);
+        assertEquals(12, table.length);
+        assertEquals(1, table[4]);
+        assertEquals(Float.floatToRawIntBits(1f), table[5]);
+        assertEquals(Float.floatToRawIntBits(2f), table[9]);
+        assertEquals(1, batch.lastFrameDrawCalls());
+    }
+
+    @Test
+    void discardedSharedDrawsKeepNoRange() throws ReflectiveOperationException {
+        // Sorted: the entries of the draws, their ranges among them, are written
+        batch.setDrawSortKey(DrawSortKeys.layerThenState());
+        int state = state("g", SHARED);
+        shared(state, RANGE_A, 1f, 1);
+        shared(state, RANGE_B, 2f, 1);
+        // The context of the waiting draws destroyed: nothing sent, and their ranges not kept alive by the batch
+        batch.discard();
+
+        assertTrue(target.tables.isEmpty());
+        Field entryRanges = DrawBatch2D.class.getDeclaredField("entryRanges");
+        entryRanges.setAccessible(true);
+        for (Object range : (Object[]) entryRanges.get(batch))
+            assertNull(range);
+    }
+
+    @Test
+    void alternatedRangesAreOneCallEachWithoutApplyingAgain() {
+        int state = state("g", SHARED);
+        for (int i = 0; i < 4; ++i)
+            shared(state, i % 2 == 0 ? RANGE_A : RANGE_B, i, 1);
+        batch.endView();
+
+        assertEquals(List.of("apply g", "shared 0 0 6 0 1", "shared 4 6 3 8 1", "shared 0 0 6 16 1",
+                "shared 4 6 3 24 1"), calls());
+    }
+
+    @Test
+    void sortedByStateTheRangesAreRegrouped() {
+        batch.setDrawSortKey(DrawSortKeys.layerThenState());
+        int state = state("g", SHARED);
+        int sprite = state("s");
+        for (int i = 0; i < 6; ++i) {
+            shared(state, i % 2 == 0 ? RANGE_A : RANGE_B, i, 1);
+            quad(sprite, i);
+        }
+        batch.endView();
+
+        List<String> calls = calls();
+        // One call per range, one for the sprites
+        assertEquals(3, calls.stream().filter(call -> call.startsWith("shared") || call.startsWith("draw")).count(),
+                calls.toString());
+        assertTrue(calls.contains("shared 0 0 6 0 3"), calls.toString());
+        assertTrue(calls.contains("shared 4 6 3 24 3"), calls.toString());
+        // The instances of a range in the order of their draws, the table where they wrote it
+        ByteBuffer instances = target.uploader.instanceBytes.get(0);
+        assertEquals(0f, instances.getFloat(4));
+        assertEquals(2f, instances.getFloat(12));
+        assertEquals(4f, instances.getFloat(20));
+        assertEquals(1, instances.getInt(24));
+        assertEquals(1f, instances.getFloat(28));
+    }
+
+    @Test
+    void sortedByDepthTheRangesKeepTheirOrder() {
+        batch.setDrawSortKey(DrawSortKeys.layerThenDepth());
+        int state = state("g", SHARED);
+        for (int i = 0; i < 4; ++i)
+            shared(state, i % 2 == 0 ? RANGE_A : RANGE_B, i, 1);
+        batch.endView();
+
+        assertEquals(List.of("apply g", "shared 0 0 6 0 1", "shared 4 6 3 8 1", "shared 0 0 6 16 1",
+                "shared 4 6 3 24 1"), calls());
+        assertFalse(DrawSortKeys.layerThenDepth().groupsSharedRanges());
+        assertTrue(DrawSortKeys.layerThenState().groupsSharedRanges());
+    }
+
+    @Test
+    void misusesOfTheSharedGeometryAreRefused() {
+        int state = state("g", SHARED);
+        int sprite = state("s");
+        assertThrows(IllegalArgumentException.class, () -> batch.beginDraw(state));
+        assertThrows(IllegalArgumentException.class, () -> batch.beginShared(sprite, 0, 0f, RANGE_A, 0));
+        BatchFormat other = BatchFormat.builder("otherShared").vertex("aPos", 2, EBatchAttributeType.FLOAT)
+                .instance("aValue", 1, EBatchAttributeType.FLOAT).sharedGeometry().build();
+        SharedRange otherRange = new SharedRange(other, 0, 0, 3, 0, 3);
+        assertThrows(IllegalArgumentException.class, () -> batch.beginShared(state, 0, 0f, otherRange, 0));
+        SharedRange released = new SharedRange(SHARED, 2, 0, 3, 0, 3);
+        released.markReleased();
+        assertThrows(IllegalArgumentException.class, () -> batch.beginShared(state, 0, 0f, released, 0));
+        assertThrows(IllegalStateException.class, () -> batch.putTable(1, 2, 3, 4));
+
+        batch.beginShared(state, 0, 0f, RANGE_A, 1);
+        batch.putTable(1, 2, 3, 4);
+        assertThrows(IllegalStateException.class, () -> batch.putTable(1, 2, 3, 4));
+        batch.putInt(0);
+        batch.put(1f);
+        batch.endDraw();
+
+        batch.beginShared(state, 0, 0f, RANGE_A, 2);
+        batch.putTable(1, 2, 3, 4);
+        batch.putInt(0);
+        batch.put(1f);
+        assertThrows(IllegalStateException.class, () -> batch.endDraw());
+        // The refused draws left nothing: one draw, one texel
+        batch.endView();
+        assertEquals(1, batch.lastFrameDraws());
+        assertEquals(4, target.tables.get(0).length);
+
+        target.maxTableTexels = 4;
+        assertThrows(IllegalArgumentException.class, () -> batch.beginShared(state, 0, 0f, RANGE_A, 5));
+    }
+
+    @Test
+    void aFullTableFlushesFirst() {
+        target.maxTableTexels = 4;
+        int state = state("g", SHARED);
+        shared(state, RANGE_A, 1f, 3);
+        shared(state, RANGE_A, 2f, 2);
+        batch.endView();
+
+        assertEquals(2, target.tables.size());
+        assertEquals(12, target.tables.get(0).length);
+        assertEquals(8, target.tables.get(1).length);
+        assertEquals(2, batch.lastFrameDrawCalls());
+        assertEquals(1, batch.lastFrameBarriers());
+    }
+
+    @Test
+    void sharedDrawsAllocateNothing() {
+        int[] values = new int[16];
+        double bytes = Allocations.bytesPerOperation(count -> {
+            int state = state("g", SHARED);
+            for (int i = 0; i < count; ++i) {
+                int offset = batch.beginShared(state, 0, 0f, (i & 1) == 0 ? RANGE_A : RANGE_B, 4);
+                batch.putTable(values, 0, 4);
+                batch.putInt(offset);
+                batch.put(i);
+                batch.endDraw();
+            }
+        }, () -> {
+            batch.endView();
+            target.uploader.instanceBytes.clear();
+            target.uploader.instanceUploads.clear();
+            target.uploader.instanceRegionUploads.clear();
+            target.tables.clear();
+            log.clear();
+        }, 2000);
+        assertTrue(bytes < 1, bytes + " bytes per shared draw");
     }
 }

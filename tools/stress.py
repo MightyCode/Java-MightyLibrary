@@ -7,6 +7,7 @@ Usage:
     python tools/stress.py --json              # one JSON line per case instead of the table
     python tools/stress.py --list              # the cases and their thresholds, without launching the game
     python tools/stress.py --no-compile        # skip the compilation of scenario.py
+    python tools/stress.py --repeat 5          # 5 game launches per case: median of the medians, spread reported
 
 Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg -> culling,
 the last one not measured here), a number of objects N (K doubles the 1 000
@@ -15,7 +16,9 @@ by state). The game runs with the vsync off and the batch in mode `orphan`; afte
 are taken 1.2 s apart and the median is compared with the thresholds of the case: renderCpuMs (CPU time of the
 rendering per frame) and, when known, drawCallsPerFrame. The cases of one game launch share the mode, N and view
 (sorted after unsorted). The thresholds are those of the user's machine: on another machine, only the draw calls
-mean something. Exit code: 0 if every case passes, 1 otherwise. A window of the game opens for each launch.
+mean something. With --repeat N, each launch runs N times and the case is judged on the median of the N medians
+(the lowest and highest medians are reported as the spread): a single launch can land on a slow plateau (JIT, GC).
+Exit code: 0 if every case passes, 1 otherwise. A window of the game opens for each launch.
 """
 import argparse
 import json
@@ -52,11 +55,14 @@ CASES = [
     ("mix-16k-sorted", "mix", 4, False, True, 3.4, 5),
     ("mix-16k-10%", "mix", 4, True, False, 2.2, None),
     ("mix-16k-10%-sorted", "mix", 4, True, True, 1.9, 5),
-    # Every vertex of an SVG file written at each draw (hundreds of vertices of 84 bytes per small icon, its strokes
-    # turned into fills): 1 000 files only. Measures of 2026-12-16 (median of 3 runs: 84.2 ms, from 75.6 to 90.2, and
-    # 11.3 ms) + ~15 %
-    ("svg-1k", "svg", 0, False, False, 97.0, 3),
-    ("svg-1k-10%", "svg", 0, True, False, 13.0, None),
+    # The static vertices of each SVG file on the GPU, each draw writes its table and one instance: one call per run of
+    # draws of one file at one level, so unsorted (5 files in turn) one call per file drawn, sorted by state one per
+    # file and level (19 calls measured: the levels follow the sizes on screen). Measures of 2026-12-17 (medians of
+    # 5 runs: 1.19 ms, runs from 1.01 to 2.75; sorted 0.87 ms, up to 1.0; 10 %: 0.65 ms, up to 0.70): the highest + ~15 %
+    # (a first run can land on a slower plateau). Sorted: at most 25 calls, a run of draws per file and level
+    ("svg-1k", "svg", 0, False, False, 3.2, 1002),
+    ("svg-1k-sorted", "svg", 0, False, True, 1.2, 25),
+    ("svg-1k-10%", "svg", 0, True, False, 0.8, None),
 ]
 
 
@@ -95,6 +101,7 @@ def stats_lines(output):
 
 
 def run_launch(cases, compile_sources):
+    """Launches the game once for the cases (same mode, N and view); one row of medians per case."""
     _, mode, doublings, zoomed, _, _, _ = cases[0]
     sorts = [case[4] for case in cases]
     command = [sys.executable, os.path.join(scenario.ROOT, "tools", "scenario.py")]
@@ -114,21 +121,43 @@ def run_launch(cases, compile_sources):
         for key in KEYS:
             row[key] = statistics.median(sample.get(key, 0) for sample in part)
         row["samplesRenderCpuMs"] = [sample.get("renderCpuMs", 0) for sample in part]
-        passed = row["maxRenderCpuMs"] is None or row["renderCpuMs"] <= row["maxRenderCpuMs"]
-        if row["maxDrawCalls"] is not None:
-            passed = passed and row["drawCallsPerFrame"] <= row["maxDrawCalls"]
-        row["pass"] = passed
         rows.append(row)
     return rows
 
 
+def combine_runs(runs):
+    """One row from the rows of the same case in several launches: median of each key, spread of renderCpuMs."""
+    row = dict(runs[0])
+    for key in KEYS:
+        row[key] = statistics.median(run[key] for run in runs)
+    medians = [run["renderCpuMs"] for run in runs]
+    row["runsRenderCpuMs"] = medians
+    row["minRenderCpuMs"] = min(medians)
+    row["maxRunRenderCpuMs"] = max(medians)
+    row.pop("samplesRenderCpuMs", None)
+    if len(runs) == 1:
+        row["samplesRenderCpuMs"] = runs[0]["samplesRenderCpuMs"]
+    return judge(row)
+
+
+def judge(row):
+    """Sets row["pass"] from the thresholds of the case."""
+    passed = row["maxRenderCpuMs"] is None or row["renderCpuMs"] <= row["maxRenderCpuMs"]
+    if row["maxDrawCalls"] is not None:
+        passed = passed and row["drawCallsPerFrame"] <= row["maxDrawCalls"]
+    row["pass"] = passed
+    return row
+
+
 def print_table(rows):
-    print(f"{'case':18} {'n':>7} {'cpu ms':>7} {'max':>6} {'calls':>7} {'max':>6} {'frame ms':>8}  result")
+    print(f"{'case':18} {'n':>7} {'cpu ms':>7} {'spread':>13} {'max':>6} {'calls':>7} {'max':>6} {'frame ms':>8}"
+          "  result")
     for row in rows:
         max_ms = "" if row["maxRenderCpuMs"] is None else f"{row['maxRenderCpuMs']:.1f}"
         max_calls = "" if row["maxDrawCalls"] is None else row["maxDrawCalls"]
         checked = row["maxRenderCpuMs"] is not None or row["maxDrawCalls"] is not None
-        print(f"{row['case']:18} {row['n']:7} {row['renderCpuMs']:7.2f} {max_ms:>6} "
+        spread = f"{row['minRenderCpuMs']:.1f}-{row['maxRunRenderCpuMs']:.1f}"
+        print(f"{row['case']:18} {row['n']:7} {row['renderCpuMs']:7.2f} {spread:>13} {max_ms:>6} "
               f"{row['drawCallsPerFrame']:7.0f} {max_calls:>6} {row['frameMs']:8.2f}  "
               + (("PASS" if row["pass"] else "FAIL") if checked else "-"))
 
@@ -139,7 +168,10 @@ def main():
     parser.add_argument("--json", action="store_true", help="one JSON line per case")
     parser.add_argument("--list", action="store_true", help="print the cases and their thresholds, run nothing")
     parser.add_argument("--no-compile", action="store_true", help="skip the compilation")
+    parser.add_argument("--repeat", type=int, default=1, help="game launches per case (median of the medians)")
     args = parser.parse_args()
+    if args.repeat < 1:
+        parser.error("--repeat must be at least 1")
 
     cases = [case for case in CASES if not args.case or any(word in case[0] for word in args.case)]
     if not cases:
@@ -158,8 +190,11 @@ def main():
     compile_sources = not args.no_compile
     for group in launches.values():
         group.sort(key=lambda case: case[4])
-        group_rows = run_launch(group, compile_sources)
-        compile_sources = False
+        runs = []
+        for _ in range(args.repeat):
+            runs.append(run_launch(group, compile_sources))
+            compile_sources = False
+        group_rows = [combine_runs([run[index] for run in runs]) for index in range(len(group))]
         rows += group_rows
         if args.json:
             for row in group_rows:

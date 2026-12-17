@@ -80,18 +80,20 @@ class BatchFormatTest {
     // The SVG files: per vertex, the values of the strokes (base, extrusions, coverage, kind and unit), the rows of the
     // model of its shape, its color, its stroke and its gradient row; the locations of svg2DV.glsl, no instances
     @Test
-    void theSVGFormatHoldsAVertexOfAFile() {
+    void theSVGFormatHoldsTheStaticVerticesOfAFileAndADrawPerInstance() {
         BatchFormat svg = BatchFormats.SVG;
-        assertEquals(4 * (2 + 4 + 4 + 2 + 3 + 3 + 1 + 2 + 1), svg.vertexBytes());
-        assertEquals(88, svg.vertexBytes());
-        assertEquals(0, svg.instanceBytes());
-        String[] names = {"aBase", "aExtrusion", "aCoverage", "aPaint", "aModel0", "aModel1", "aColor", "aStroke",
-                "aGradient"};
+        assertTrue(svg.hasSharedGeometry());
+        assertEquals(4 * (2 + 4 + 4 + 2 + 1 + 1 + 1), svg.vertexBytes());
+        assertEquals(60, svg.vertexBytes());
+        assertEquals(8, svg.instanceBytes());
+        String[] names = {"aBase", "aExtrusion", "aCoverage", "aPaint", "aWidth", "aElement", "aGradient", "aTable",
+                "aAntialiasing"};
         for (int i = 0; i < names.length; ++i) {
             assertEquals(i, svg.attribute(names[i]).location(), names[i]);
-            assertFalse(svg.attribute(names[i]).perInstance(), names[i]);
+            assertEquals(i >= 7, svg.attribute(names[i]).perInstance(), names[i]);
         }
-        assertEquals(EBatchAttributeType.INT, svg.attribute("aColor").type());
+        assertEquals(EBatchAttributeType.INT, svg.attribute("aElement").type());
+        assertEquals(EBatchAttributeType.INT, svg.attribute("aTable").type());
         assertSame(svg, BatchFormats.engineFormats().get("svg2DBatch"));
     }
 
@@ -171,5 +173,30 @@ class BatchFormatTest {
         assertNotNull(SHAPE.check(List.of(new ShaderAttribute("aColor", 1, ShaderAttribute.GL_INT_VEC4))));
         // A matrix is not an attribute of a format
         assertNotNull(SHAPE.check(List.of(new ShaderAttribute("aRow0", 0, 0x8B5B))));
+    }
+
+    @Test
+    void aFormatOfSharedGeometryReadsItsVerticesFromARange() {
+        BatchFormat shared = BatchFormat.builder("shared")
+                .vertex("aPos", 2, EBatchAttributeType.FLOAT)
+                .vertex("aKind", 1, EBatchAttributeType.INT)
+                .instance("aTable", 1, EBatchAttributeType.INT)
+                .sharedGeometry()
+                .build();
+        assertTrue(shared.hasSharedGeometry());
+        assertTrue(shared.hasInstances());
+        assertEquals(12, shared.vertexBytes());
+        assertEquals(4, shared.instanceBytes());
+        assertNull(shared.templateIndices());
+        assertFalse(SHAPE.hasSharedGeometry());
+
+        // Vertices and instances both needed, no template, INT vertices accepted
+        assertThrows(IllegalArgumentException.class, () -> BatchFormat.builder("s")
+                .vertex("aPos", 2, EBatchAttributeType.FLOAT).sharedGeometry().build());
+        assertThrows(IllegalArgumentException.class, () -> BatchFormat.builder("s")
+                .instance("aTable", 1, EBatchAttributeType.INT).sharedGeometry().build());
+        assertThrows(IllegalArgumentException.class, () -> BatchFormat.builder("s")
+                .vertex("aPos", 2, EBatchAttributeType.FLOAT).instance("aTable", 1, EBatchAttributeType.INT)
+                .template(new float[]{0, 0, 1, 0, 0, 1}, new int[]{0, 1, 2}).sharedGeometry().build());
     }
 }

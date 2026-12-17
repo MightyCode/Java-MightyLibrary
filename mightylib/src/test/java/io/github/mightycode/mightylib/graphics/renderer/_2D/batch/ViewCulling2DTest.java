@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchMaterial;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import org.joml.Matrix4f;
@@ -53,6 +54,10 @@ class ViewCulling2DTest {
 
         @Override
         public void drawInstances(BatchFormat format, int firstByte, int count) {}
+
+        @Override
+        public void drawShared(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex,
+                               int indexCount, int firstByte, int count) {}
     }
 
     private final BatchStateTable table = new BatchStateTable();

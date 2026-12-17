@@ -2,8 +2,12 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.IPendingDraws;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 
 /**
  * The 2D batches in one OpenGL context: the batch whose draws wait in it (one at a time: a view that starts a batch
@@ -22,6 +26,9 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
     // Modes ORPHAN and INSTANCED
     private OrphanUploader orphan;
     private RingUploader ring;
+    // The table of the draws of a flush, and the ranges of the shared geometry drawn alone (made by prepareShared)
+    private BatchTableBuffer tableBuffer;
+    private SharedAloneDrawer aloneDrawer;
 
     BatchContext(GLContext context, Batches2D owner) {
         this.context = context;
@@ -67,6 +74,41 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
         return orphan;
     }
 
+    // The table and the drawing alone of the shared geometry made now (at the start of the engine, at the opening
+    // of a context): a draw later creates no GL object
+    void prepareShared() {
+        if (tableBuffer == null)
+            tableBuffer = new BatchTableBuffer();
+        if (aloneDrawer == null) {
+            aloneDrawer = new SharedAloneDrawer();
+            aloneDrawer.prepare(owner.formats());
+        }
+    }
+
+    @Override
+    public void uploadTable(IntBuffer values) {
+        prepareShared();
+        tableBuffer.upload(values);
+    }
+
+    @Override
+    public int maxTableTexels() {
+        prepareShared();
+        return tableBuffer.maxTexels();
+    }
+
+    /*
+     * count instances (from position to limit) of a range (its first vertex, its indices) drawn now with the program
+     * in use, the table (from position to limit, null or empty: none) on its unit
+     */
+    public void drawAlone(SharedGeometryBuffers.Geometry geometry, int firstVertex, int firstIndex, int indexCount,
+                          ByteBuffer instances, int count, IntBuffer table) {
+        prepareShared();
+        if (table != null && table.hasRemaining())
+            tableBuffer.upload(table);
+        aloneDrawer.draw(geometry, firstVertex, firstIndex, indexCount, instances, count);
+    }
+
     @Override
     public BatchStateTable table() {
         return owner.table();
@@ -109,8 +151,27 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
         }
     }
 
+    // The vertex arrays of the format deleted in every uploader of this context
+    void forget(BatchFormat format) {
+        if (orphan != null)
+            orphan.forget(format);
+        if (ring != null)
+            ring.forget(format);
+        if (aloneDrawer != null)
+            aloneDrawer.forget(format);
+    }
+
     // With a context of the engine current: the buffers; the vertex arrays too when their context is alive
     void delete(boolean contextAlive) {
+        if (tableBuffer != null) {
+            tableBuffer.delete();
+            tableBuffer = null;
+        }
+        if (aloneDrawer != null) {
+            aloneDrawer.delete(contextAlive);
+            aloneDrawer = null;
+        }
+
         if (orphan != null) {
             if (contextAlive)
                 orphan.delete();

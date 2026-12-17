@@ -45,7 +45,9 @@ import java.util.Objects;
  * Low level, for a renderer of its own: beginDraw with a state, then its values in the order of the attributes of its
  * format (put, putInt, putColor: each vertex, or each instance for a format with instances, is complete once its
  * last attribute is written; vertex writes one of BatchFormats.SPRITE, limited to the textureRegion of the draw),
- * the indices of its triangles (index, formats without instances), endDraw (or quad).
+ * the indices of its triangles (index, formats without instances), endDraw (or quad). A draw of a format of shared
+ * geometry: beginShared with a range of the shared geometry (its vertices and triangles, sent once) and the texels of
+ * the table of the draw it reserves, then its table (putTable) and its instances (put, putInt, putColor), endDraw.
  * <p>
  * View culling: a draw whose box is wholly outside the view of the camera of its state is not written (isCulled,
  * asked by the renderers and the drawing without renderer before they write). Main thread only.
@@ -63,6 +65,13 @@ public final class DrawBatch2D {
     public static final long CALL_INDEX_MASK = (1L << CALL_INDEX_BITS) - 1;
     /** Most draws of a segment: one more flushes the batch first (a barrier). */
     public static final int MAX_DRAWS = 1 << CALL_INDEX_BITS;
+    /**
+     * Texture unit of the table of the draws of a flush ({@link #beginShared}): a buffer texture GL_RGBA32UI, read in
+     * GLSL by a {@code usamplerBuffer} set to this unit (the {@code "samplers"} of the entry in shaders.json) and
+     * {@code texelFetch}, floats by {@code uintBitsToFloat}. Valid during the draw calls of the flush; never used by a
+     * material.
+     */
+    public static final int TABLE_UNIT = 15;
 
     // Causes of the barriers that are not a renderer
     public static final String CAUSE_FLUSH = "flush";
@@ -91,6 +100,9 @@ public final class DrawBatch2D {
     // Instances of the formats with instances, in the order of the draws
     private ByteBuffer instances = BufferUtils.createByteBuffer(64 * INSTANCE_BYTES);
     private int instanceBytes;
+    // The table of the draws of shared geometry: 4 ints per texel, in the order of the draws (never sorted)
+    private IntBuffer tableData = BufferUtils.createIntBuffer(1024);
+    private int tableValues;
 
     // The draw being asked
     private boolean inDraw;
@@ -114,6 +126,13 @@ public final class DrawBatch2D {
     // Formats with instances: the byte of its first instance, its instances
     private int drawFirstInstanceByte;
     private int drawInstanceCount;
+    // Formats of shared geometry: its range, the values of its table (from, written up to, reserved up to)
+    private SharedRange drawRange;
+    private int drawTableStart;
+    private int drawTableAt;
+    private int drawTableEnd;
+    // beginDraw called by beginShared (a plain beginDraw of a format of shared geometry is refused)
+    private boolean beginningShared;
     // Region of the texture written by vertex (left, right, top, bottom; no limit when right <= left), no limit at
     // each beginDraw
     private float regionLeft, regionRight, regionTop, regionBottom;
@@ -129,6 +148,8 @@ public final class DrawBatch2D {
     private int[] runStates = new int[64];
     private int[] runFirsts = new int[64];
     private int[] runCounts = new int[64];
+    // The range of the shared geometry of each run, null for the other formats
+    private SharedRange[] runRanges = new SharedRange[64];
     private int runCount;
 
     // Sorted segment: the draws are kept, then sorted at the flush
@@ -138,7 +159,10 @@ public final class DrawBatch2D {
     private float[] entryDepths = new float[0];
     private int[] entryFirsts = new int[0];
     private int[] entryCounts = new int[0];
+    private SharedRange[] entryRanges = new SharedRange[0];
     private long[] keys = new long[0];
+    // The keys of a group of equal keys regrouped by range (IDrawSortKey.groupsSharedRanges)
+    private long[] groupKeys = new long[0];
     private IntBuffer sortedIndices;
     private ByteBuffer sortedInstances;
     private int sortedInstanceBytes;
@@ -294,6 +318,14 @@ public final class DrawBatch2D {
         drawDepth = depth;
         regionLeft = regionRight = regionTop = regionBottom = 0f;
         BatchFormat format = table.formatOf(state);
+        if (format.hasSharedGeometry() != beginningShared) {
+            inDraw = false;
+            throw new IllegalArgumentException(beginningShared
+                    ? "beginShared with a state of the batch format " + format.name() + ", without shared geometry"
+                    : "beginDraw with a state of the batch format " + format.name()
+                    + " of shared geometry: beginShared gives its range");
+        }
+        drawRange = null;
         if (format != drawFormat) {
             drawFormat = format;
             drawInstanced = format.hasInstances();
@@ -314,6 +346,93 @@ public final class DrawBatch2D {
             drawFirstVertex = vertexBytes / drawStride;
             drawVertexCount = 0;
         }
+    }
+
+    /**
+     * A draw of instances of a range of the shared geometry, in a state whose format is the one of the range (asked to
+     * this batch): reserves tableTexels texels of the table of the flush (0 for none) and returns the first one (the
+     * table offset its instances usually carry in an attribute); then the table (putTable, all the texels reserved),
+     * its instances (put, putInt, putColor, in the instance attributes of the format), endDraw. The draws of one state
+     * are one draw call per run of instances of the same range. Layer and depth are read by the sort key only.
+     *
+     * @throws IllegalArgumentException a released range, a range of another format than the state, a table larger
+     *                                  than a flush holds
+     */
+    public int beginShared(int state, int layer, float depth, SharedRange range, int tableTexels) {
+        if (inDraw)
+            throw new IllegalStateException("beginShared before the endDraw of the previous draw");
+        Objects.requireNonNull(range, "range");
+        if (range.isReleased())
+            throw new IllegalArgumentException("Draw of a released shared range " + range);
+        if (tableTexels < 0)
+            throw new IllegalArgumentException("A table of " + tableTexels + " texels");
+        start();
+        int maxTexels = target.maxTableTexels();
+        if (tableTexels > maxTexels)
+            throw new IllegalArgumentException("A table of " + tableTexels + " texels: a flush holds " + maxTexels);
+        if (tableTexels > maxTexels - tableValues / 4 && drawCount > 0) {
+            // The batch stays started: the state asked by the caller stays valid
+            current.countBarrier(CAUSE_FULL, sortKey != null);
+            Engine.current().stats().countBatchBarrier();
+            send(false);
+        }
+
+        beginningShared = true;
+        try {
+            beginDraw(state, layer, depth);
+        } finally {
+            beginningShared = false;
+        }
+        if (drawFormat != range.format()) {
+            inDraw = false;
+            throw new IllegalArgumentException("A shared range of the batch format " + range.format().name()
+                    + " drawn in a state of the format " + drawFormat.name());
+        }
+        drawRange = range;
+        drawTableStart = drawTableAt = tableValues;
+        drawTableEnd = tableValues + tableTexels * 4;
+        if (drawTableEnd > tableData.capacity())
+            tableData = grow(tableData, tableValues, Math.max(tableData.capacity() * 2, drawTableEnd));
+        tableValues = drawTableEnd;
+        return drawTableStart / 4;
+    }
+
+    /** The next texel of the table of the draw (beginShared): 4 ints. */
+    public void putTable(int x, int y, int z, int w) {
+        if (!inDraw || drawRange == null)
+            throw new IllegalStateException("putTable outside of beginShared and endDraw");
+        if (drawTableAt == drawTableEnd)
+            throw new IllegalStateException("putTable beyond the " + (drawTableEnd - drawTableStart) / 4
+                    + " texels reserved by beginShared");
+        IntBuffer out = tableData;
+        int at = drawTableAt;
+        out.put(at, x);
+        out.put(at + 1, y);
+        out.put(at + 2, z);
+        out.put(at + 3, w);
+        drawTableAt = at + 4;
+    }
+
+    /** The next texel of the table of the draw: 4 floats, read by uintBitsToFloat. */
+    public void putTable(float x, float y, float z, float w) {
+        putTable(Float.floatToRawIntBits(x), Float.floatToRawIntBits(y), Float.floatToRawIntBits(z),
+                Float.floatToRawIntBits(w));
+    }
+
+    /** The next texels of the table of the draw: 4 ints each, from values[from]. */
+    public void putTable(int[] values, int from, int texels) {
+        if (!inDraw || drawRange == null)
+            throw new IllegalStateException("putTable outside of beginShared and endDraw");
+        int count = texels * 4;
+        if (texels < 0 || from < 0 || from + count > values.length)
+            throw new IllegalArgumentException(texels + " texels from " + from + " of " + values.length + " values");
+        if (drawTableAt + count > drawTableEnd)
+            throw new IllegalStateException("putTable beyond the " + (drawTableEnd - drawTableStart) / 4
+                    + " texels reserved by beginShared");
+        tableData.position(drawTableAt);
+        tableData.put(values, from, count);
+        tableData.clear();
+        drawTableAt += count;
     }
 
     /** The format the draws of this state are written in (the one of its batch program), for a state of this batch. */
@@ -503,6 +622,12 @@ public final class DrawBatch2D {
                     + " of the batch format " + drawFormat.name() + " (" + drawSlots.length + " values each)");
         }
 
+        if (drawRange != null && drawTableAt != drawTableEnd) {
+            dropDraw();
+            throw new IllegalStateException("endDraw with " + (drawTableEnd - drawTableAt) / 4 + " texels of the table"
+                    + " reserved by beginShared not written");
+        }
+
         int count = drawInstanced ? drawInstanceCount : indexCount - drawFirstIndex;
         if (count == 0) {
             dropDraw();
@@ -511,19 +636,20 @@ public final class DrawBatch2D {
 
         int first = drawInstanced ? drawFirstInstanceByte : drawFirstIndex;
         if (sortKey == null) {
-            // Same state as the previous draw, and its data right after: the same draw call
+            // Same state (and range) as the previous draw, and its data right after: the same draw call
             int last = runCount - 1;
-            if (last >= 0 && runStates[last] == drawState
+            if (last >= 0 && runStates[last] == drawState && runRanges[last] == drawRange
                     && (!drawInstanced || runFirsts[last] + runCounts[last] * drawStride == first))
                 runCounts[last] += count;
             else
-                addRun(drawState, first, count);
+                addRun(drawState, first, count, drawRange);
         } else {
             addEntry(first, count);
         }
 
-        // What the draw wrote: its vertices and indices, or its instances
-        current.countWritten(drawFormat, drawInstanced ? (long) drawInstanceCount * drawStride
+        // What the draw wrote: its vertices and indices, or its instances (and its table)
+        current.countWritten(drawFormat, drawInstanced
+                ? (long) drawInstanceCount * drawStride + (long) (drawTableEnd - drawTableStart) * Integer.BYTES
                 : (long) drawVertexCount * drawStride + (long) (indexCount - drawFirstIndex) * Integer.BYTES);
         ++drawCount;
         ++current.draws;
@@ -536,6 +662,10 @@ public final class DrawBatch2D {
         else
             vertexBytes = drawStartBytes;
         indexCount = drawFirstIndex;
+        if (drawRange != null) {
+            tableValues = drawTableStart;
+            drawRange = null;
+        }
     }
 
     /**
@@ -674,17 +804,19 @@ public final class DrawBatch2D {
         endDraw();
     }
 
-    private void addRun(int state, int first, int count) {
+    private void addRun(int state, int first, int count, SharedRange range) {
         if (runCount == runStates.length) {
             int size = runStates.length * 2;
             runStates = Arrays.copyOf(runStates, size);
             runFirsts = Arrays.copyOf(runFirsts, size);
             runCounts = Arrays.copyOf(runCounts, size);
+            runRanges = Arrays.copyOf(runRanges, size);
         }
 
         runStates[runCount] = state;
         runFirsts[runCount] = first;
         runCounts[runCount] = count;
+        runRanges[runCount] = range;
         ++runCount;
     }
 
@@ -696,6 +828,7 @@ public final class DrawBatch2D {
             entryDepths = Arrays.copyOf(entryDepths, size);
             entryFirsts = Arrays.copyOf(entryFirsts, size);
             entryCounts = Arrays.copyOf(entryCounts, size);
+            entryRanges = Arrays.copyOf(entryRanges, size);
             keys = Arrays.copyOf(keys, size);
         }
 
@@ -704,6 +837,7 @@ public final class DrawBatch2D {
         entryDepths[drawCount] = drawDepth;
         entryFirsts[drawCount] = first;
         entryCounts[drawCount] = count;
+        entryRanges[drawCount] = drawRange;
         // Computed when the draw is asked: the function reads values that may change before the flush
         keys[drawCount] = (sortKey.key(drawLayer, drawDepth, drawState) & ~CALL_INDEX_MASK) | drawCount;
     }
@@ -1009,6 +1143,8 @@ public final class DrawBatch2D {
             return;
 
         inDraw = false;
+        // The ranges of the draws dropped are not kept alive (send only clears those of the draws it sends)
+        Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
         drawCount = 0;
         send(true);
     }
@@ -1051,6 +1187,10 @@ public final class DrawBatch2D {
             vertexBytes = 0;
             indexCount = 0;
             instanceBytes = 0;
+            tableValues = 0;
+            // The ranges drawn are not kept alive by the batch (the entries are only written when sorted)
+            Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
+            Arrays.fill(runRanges, 0, Math.min(runCount, runRanges.length), null);
             drawCount = 0;
             runCount = 0;
 
@@ -1090,35 +1230,53 @@ public final class DrawBatch2D {
         vertices.position(0).limit(regularRuns ? vertexBytes : 0);
         drawnIndices.position(0).limit(regularRuns ? indexCount : 0);
         drawnInstances.position(0).limit(drawnInstanceBytes);
-        long sentBytes = vertices.limit() + (long) drawnIndices.limit() * Integer.BYTES + drawnInstanceBytes;
+        long sentBytes = vertices.limit() + (long) drawnIndices.limit() * Integer.BYTES + drawnInstanceBytes
+                + (long) tableValues * Integer.BYTES;
         current.bytesSent += sentBytes;
         Engine.current().stats().countBatchBytes(sentBytes);
         try {
             uploader.upload(vertices, drawnIndices, drawnInstances);
+            if (tableValues > 0) {
+                tableData.position(0).limit(tableValues);
+                target.uploadTable(tableData);
+            }
         } finally {
             vertices.clear();
             drawnIndices.clear();
             drawnInstances.clear();
+            tableData.clear();
         }
 
+        // The state applied by the previous run (-1: none, or another program): runs of the same state one after the
+        // other (ranges of the shared geometry) apply it once
+        int applied = -1;
         for (int run = 0; run < runCount; ++run) {
             int state = runStates[run];
             BatchFormat format = table.formatOf(state);
             if (converted && runInstanceFirsts[run] >= 0) {
                 table.applyInstanced(state);
+                applied = -1;
                 uploader.drawInstances(BatchFormats.SPRITE_INSTANCED, runInstanceFirsts[run], runCounts[run] / 6);
                 ++current.instancedDrawCalls;
                 current.countFormat(BatchFormats.SPRITE_INSTANCED);
-            } else if (format.hasInstances()) {
+                continue;
+            }
+            if (state != applied) {
                 table.apply(state);
+                applied = state;
+            }
+            SharedRange range = runRanges[run];
+            if (range != null) {
+                uploader.drawShared(range.geometry(), range.firstVertex(), range.firstIndex(), range.indexCount(),
+                        runFirsts[run], runCounts[run]);
+                ++current.instancedDrawCalls;
+            } else if (format.hasInstances()) {
                 uploader.drawInstances(format, runFirsts[run], runCounts[run]);
                 ++current.instancedDrawCalls;
-                current.countFormat(format);
             } else {
-                table.apply(state);
                 uploader.draw(format, runFirsts[run], runCounts[run]);
-                current.countFormat(format);
             }
+            current.countFormat(format);
         }
         uploader.flushEnded();
 
@@ -1242,6 +1400,8 @@ public final class DrawBatch2D {
     // The indices and the instances in the order of the keys, the runs of the same state in it
     private void sortRuns() {
         Arrays.sort(keys, 0, drawCount);
+        if (sortKey.groupsSharedRanges())
+            groupSharedRanges();
 
         if (sortedIndices == null || sortedIndices.capacity() < indexCount)
             sortedIndices = BufferUtils.createIntBuffer(Math.max(indexCount, indices.capacity()));
@@ -1266,10 +1426,11 @@ public final class DrawBatch2D {
                 instances.clear();
                 sortedInstances.clear();
 
-                if (last >= 0 && runStates[last] == state)
+                SharedRange range = entryRanges[entry];
+                if (last >= 0 && runStates[last] == state && runRanges[last] == range)
                     runCounts[last] += count;
                 else
-                    addRun(state, outBytes, count);
+                    addRun(state, outBytes, count, range);
                 outBytes += bytes;
             } else {
                 for (int i = 0; i < count; ++i)
@@ -1278,11 +1439,42 @@ public final class DrawBatch2D {
                 if (last >= 0 && runStates[last] == state)
                     runCounts[last] += count;
                 else
-                    addRun(state, out, count);
+                    addRun(state, out, count, null);
                 out += count;
             }
         }
         sortedInstanceBytes = outBytes;
+    }
+
+    /*
+     * The sorted keys: in each group of equal keys (the call index aside), the draws of the shared geometry regrouped
+     * by range, the other draws first, each in the order of the draws
+     */
+    private void groupSharedRanges() {
+        int start = 0;
+        while (start < drawCount) {
+            long high = keys[start] & ~CALL_INDEX_MASK;
+            int end = start + 1;
+            boolean shared = entryRanges[(int) (keys[start] & CALL_INDEX_MASK)] != null;
+            while (end < drawCount && (keys[end] & ~CALL_INDEX_MASK) == high) {
+                shared |= entryRanges[(int) (keys[end] & CALL_INDEX_MASK)] != null;
+                ++end;
+            }
+            if (shared && end - start > 1) {
+                if (groupKeys.length < end - start)
+                    groupKeys = new long[Math.max(end - start, groupKeys.length * 2)];
+                for (int k = start; k < end; ++k) {
+                    int entry = (int) (keys[k] & CALL_INDEX_MASK);
+                    SharedRange range = entryRanges[entry];
+                    long rangeKey = range == null ? 0 : range.handle() + 1L;
+                    groupKeys[k - start] = rangeKey << CALL_INDEX_BITS | entry;
+                }
+                Arrays.sort(groupKeys, 0, end - start);
+                for (int k = start; k < end; ++k)
+                    keys[k] = high | (groupKeys[k - start] & CALL_INDEX_MASK);
+            }
+            start = end;
+        }
     }
 
     // used may go past the buffer: the padding before the first vertex of a draw (nothing written there yet)

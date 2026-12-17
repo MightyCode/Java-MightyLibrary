@@ -13,6 +13,8 @@ import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -670,5 +672,67 @@ class SVGGeometryTest {
         assertEquals(geometry.vertexCount(), vertices);
         assertEquals(geometry.extrusions().length / 4, extras);
         assertEquals(geometry.indexCount(), indices);
+    }
+
+    /*
+     * The static vertices of the GPU: per part, its vertices with their extrusion and coverage (a fill: none, inside,
+     * no limit), its kind and paint, its stroke width, its element and its local gradient + 1; the indices of the level
+     * relative to its first vertex
+     */
+    @Test
+    void staticVerticesHoldEveryPartOfTheLevel() {
+        SVGGeometry geometry = build("<defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>"
+                + "<rect width='10' height='10' fill='url(#g)' stroke='black' stroke-width='2'/>"
+                + "<path d='M0 20H30' stroke='blue' stroke-width='3' vector-effect='non-scaling-stroke'/>", 0);
+        ByteBuffer vertices = geometry.staticVertices();
+        IntBuffer indices = geometry.staticIndices();
+        assertEquals(geometry.vertexCount() * SVGGeometry.STATIC_VERTEX_BYTES, vertices.capacity());
+        assertEquals(geometry.indexCount(), indices.capacity());
+        for (int i = 0; i < indices.capacity(); ++i)
+            assertTrue(indices.get(i) >= 0 && indices.get(i) < geometry.vertexCount());
+
+        boolean pixelStroke = false;
+        for (int part = 0; part < geometry.partCount(); ++part) {
+            int kind = geometry.part(part, SVGGeometry.PART_KIND);
+            int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
+            int first = geometry.part(part, SVGGeometry.PART_FIRST_VERTEX);
+            int count = geometry.part(part, SVGGeometry.PART_VERTEX_COUNT);
+            int extra = geometry.part(part, SVGGeometry.PART_FIRST_EXTRA);
+            int firstIndex = geometry.part(part, SVGGeometry.PART_FIRST_INDEX);
+            SVGGeometry.Element shape = geometry.element(element);
+            for (int v = 0; v < count; ++v) {
+                int at = (first + v) * SVGGeometry.STATIC_VERTEX_BYTES;
+                assertEquals(geometry.bases()[(first + v) * 2], vertices.getFloat(at));
+                assertEquals(geometry.bases()[(first + v) * 2 + 1], vertices.getFloat(at + 4));
+                if (extra < 0) {
+                    assertEquals(0f, vertices.getFloat(at + 8));
+                    assertEquals(-1f, vertices.getFloat(at + 24 + 8));
+                } else {
+                    assertEquals(geometry.extrusions()[(extra + v) * 4], vertices.getFloat(at + 8));
+                    assertEquals(geometry.coverages()[(extra + v) * 4 + 3], vertices.getFloat(at + 24 + 12));
+                }
+                assertEquals(SVGGeometry.ShaderKind(kind), vertices.getFloat(at + 40));
+                float paint = vertices.getFloat(at + 44);
+                assertEquals(SVGGeometry.PaintsStroke(kind), paint > 0f);
+                pixelStroke |= paint == SVGGeometry.PAINT_STROKE_PIXELS;
+                assertEquals(kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f, vertices.getFloat(at + 48));
+                assertEquals(element, vertices.getInt(at + 52));
+                assertEquals(shape.gradient(kind) + 1, vertices.getInt(at + 56));
+            }
+            for (int i = 0; i < geometry.part(part, SVGGeometry.PART_INDEX_COUNT); ++i)
+                assertEquals(first + geometry.indices()[firstIndex + i], indices.get(firstIndex + i));
+        }
+        assertTrue(pixelStroke);
+        // The rows of the gradient table put in: the local gradient 0 at the row 5
+        geometry.putGradientRows(new int[]{5});
+        for (int v = 0; v < geometry.vertexCount(); ++v) {
+            int gradient = vertices.getInt(v * SVGGeometry.STATIC_VERTEX_BYTES + 56);
+            assertTrue(gradient == 0 || gradient == 6, "gradient " + gradient);
+        }
+        // Without rows (the table full): the average colors
+        geometry.putGradientRows(null);
+        for (int v = 0; v < geometry.vertexCount(); ++v)
+            assertEquals(0, vertices.getInt(v * SVGGeometry.STATIC_VERTEX_BYTES + 56));
     }
 }

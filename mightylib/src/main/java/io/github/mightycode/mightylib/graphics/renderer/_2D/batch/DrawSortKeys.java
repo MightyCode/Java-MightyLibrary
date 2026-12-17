@@ -28,6 +28,12 @@ public final class DrawSortKeys {
             return layerBits(layer) | (state & MIDDLE_MASK) << MIDDLE_SHIFT;
         }
 
+        // The draws of a state have no order between them: those of the same range together
+        @Override
+        public boolean groupsSharedRanges() {
+            return true;
+        }
+
         @Override
         public String toString() {
             return "layerThenState";
@@ -46,8 +52,9 @@ public final class DrawSortKeys {
     }
 
     /**
-     * Higher layers over lower ones; in a layer, the draws of the same state together (fewer draw calls), the order
-     * between draws of different states of a layer is lost: for a layer whose draws do not overlap, or overlap
+     * Higher layers over lower ones; in a layer, the draws of the same state together (fewer draw calls), and in a
+     * state the draws of the same range of the shared geometry together; the order between draws of a layer is lost
+     * (kept only between the draws of one state and one range): for a layer whose draws do not overlap, or overlap
      * without a visible order (same sprite).
      */
     public static IDrawSortKey layerThenState() {

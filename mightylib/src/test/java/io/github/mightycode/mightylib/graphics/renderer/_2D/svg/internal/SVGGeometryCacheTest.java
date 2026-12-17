@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
@@ -10,8 +12,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
+import java.util.TreeSet;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
 
@@ -250,6 +254,124 @@ class SVGGeometryCacheTest {
         assertEquals(1, cache.gradientRows().rowCount());
         cache.close();
         assertEquals(0, cache.gradientRows().rowCount());
+    }
+
+    /*
+     * With a sender (an engine with OpenGL): each level published sends its static vertices, the rows of the gradient
+     * table put in them, then drops its arrays of vertices (its bytes those of the GPU and of the CPU); a level dropped
+     * (reload, budget, close) gives its range back
+     */
+    @Test
+    void publishedLevelsAreSentAndGivenBackWhenDropped() {
+        RecordingSender sender = new RecordingSender();
+        cache.setSender(sender);
+        // A first file takes the row 0: the gradient of the second one is at the row 1
+        SVGData first = SVGTestAccess.data("first.svg", SVGTestAccess.readBody("<defs><radialGradient id='g'>"
+                + "<stop offset='0' stop-color='#ffffff'/><stop offset='1' stop-color='#000000'/></radialGradient>"
+                + "</defs><circle cx='5' cy='5' r='5' fill='url(#g)'/>"));
+        String linear = "<defs><linearGradient id='g'><stop offset='0' stop-color='#ff0000'/>"
+                + "<stop offset='1' stop-color='#0000ff'/></linearGradient></defs>"
+                + "<rect width='10' height='10' fill='url(#g)' stroke='black'/>";
+        SVGData second = SVGTestAccess.data("second.svg", SVGTestAccess.readBody(linear));
+        cache.entry(first).draw(0);
+        build();
+        SVGGeometryCache.Entry entry = cache.entry(second);
+        entry.draw(0);
+        build();
+
+        assertEquals(2, sender.sent.size());
+        SVGGeometry geometry = entry.draw(0);
+        assertSame(geometry, sender.sent.get(1));
+        assertEquals(new TreeSet<>(List.of(0, 2)), sender.gradients.get(1));
+        assertTrue(geometry.isSent());
+        assertNull(geometry.staticVertices());
+        assertEquals(0, geometry.bases().length);
+        assertEquals(0, geometry.indices().length);
+        assertTrue(geometry.vertexCount() > 0 && geometry.partCount() > 0);
+        assertTrue(geometry.bytes() >= (long) geometry.vertexCount() * SVGGeometry.STATIC_VERTEX_BYTES);
+        long both = cache.bytes();
+        assertEquals(sender.sent.get(0).bytes() + geometry.bytes(), both);
+
+        // A reload drops the level: its range given back
+        SVGTestAccess.setDocument(second, SVGTestAccess.readBody(linear));
+        cache.entry(second);
+        assertEquals(List.of(geometry), sender.released);
+        // The budget, then the close
+        cache.beginFrame();
+        cache.setBudget(0);
+        assertEquals(2, sender.released.size());
+        cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
+        cache.entry(first).draw(0);
+        build();
+        cache.close();
+        assertEquals(3, sender.released.size());
+        assertEquals(List.of(), problems);
+    }
+
+    /*
+     * A level its sender refuses (no memory for the shared geometry, a table too large for the GL): a failed level,
+     * never drawn nor asked again, one WARNING naming the file and the level
+     */
+    @Test
+    void levelNotSentIsAFailedLevel() {
+        cache.setSender(new ISVGRangeSender() {
+            @Override
+            public SharedRange send(SVGGeometry geometry) {
+                throw new IllegalStateException("The shared geometry is full");
+            }
+
+            @Override
+            public void release(SVGGeometry geometry) {
+                fail("A level not sent is not given back");
+            }
+        });
+        List<LogEntry> logged = new ArrayList<>();
+        ILogListener all = logged::add;
+        Logger.AddListener(all);
+        try {
+            SVGGeometryCache.Entry entry = cache.entry(data("full.svg"));
+            entry.draw(0);
+            build();
+            assertNull(entry.draw(0));
+            assertEquals("failed", entry.state(0));
+            assertEquals(0, workers.size());
+            assertEquals(0, cache.bytes());
+            assertEquals(1, cache.totalFailures());
+            List<LogEntry> warnings = new ArrayList<>();
+            for (LogEntry log : logged) {
+                if (log.level() == ELogLevel.WARNING)
+                    warnings.add(log);
+            }
+            assertEquals(1, warnings.size(), String.valueOf(logged));
+            assertTrue(warnings.get(0).message().contains("full.svg"), warnings.get(0).message());
+            assertTrue(warnings.get(0).message().contains("The shared geometry is full"));
+        } finally {
+            Logger.RemoveListener(all);
+        }
+        problems.clear();
+        cache.close();
+    }
+
+    // Records the geometries sent (with the gradients of their static vertices) and given back
+    private static final class RecordingSender implements ISVGRangeSender {
+        final List<SVGGeometry> sent = new ArrayList<>();
+        final List<TreeSet<Integer>> gradients = new ArrayList<>();
+        final List<SVGGeometry> released = new ArrayList<>();
+
+        @Override
+        public SharedRange send(SVGGeometry geometry) {
+            sent.add(geometry);
+            TreeSet<Integer> values = new TreeSet<>();
+            for (int v = 0; v < geometry.vertexCount(); ++v)
+                values.add(geometry.staticVertices().getInt(v * SVGGeometry.STATIC_VERTEX_BYTES + 56));
+            gradients.add(values);
+            return null;
+        }
+
+        @Override
+        public void release(SVGGeometry geometry) {
+            released.add(geometry);
+        }
     }
 
     @Test

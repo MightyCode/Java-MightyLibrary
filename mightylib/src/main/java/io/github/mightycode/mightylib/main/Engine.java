@@ -9,9 +9,12 @@ import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraws;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGSharedGeometrySender;
 import io.github.mightycode.mightylib.graphics.color.IColorService;
 import io.github.mightycode.mightylib.graphics.shader.IShaderService;
 import io.github.mightycode.mightylib.graphics.text.DrawnTexts;
@@ -216,6 +219,11 @@ public final class Engine implements IView {
 
     // Main thread
     SVGGeometryCache svgGeometries() { return svgGeometries; }
+
+    // The shared geometry of the 2D batch, kept for the statistics of each frame; null without OpenGL (main thread)
+    private SharedGeometryBuffers sharedGeometryBuffers;
+
+    SharedGeometryBuffers sharedGeometryBuffers() { return sharedGeometryBuffers; }
 
     // The frames the GPU has not finished, at most FramesInFlight.MAX_FRAMES (main thread)
     private final FramesInFlight framesInFlight = new FramesInFlight();
@@ -889,6 +897,9 @@ public final class Engine implements IView {
         // The SVG gradient table holds as many rows as a texture of this GL allows; its textures exist from the start
         svgGeometries.gradientRows().setMaxRows(SVGGradientTable.MaxRows());
         SVGGradientTable.of(glResources).sync(svgGeometries.gradientRows());
+        // The levels of the SVG files are sent to the shared geometry of the 2D batch once published
+        svgGeometries.setSender(new SVGSharedGeometrySender(SharedGeometry2D.of(this)));
+        sharedGeometryBuffers = SharedGeometryBuffers.of(glResources);
 
         Logger.Info(Logger.CATEGORY_SCENES, "Create the scene manager");
         sceneManager = registrations.sceneManagerFactory().create(this, mainContext, true, config.getLoadingScene());
@@ -1254,14 +1265,14 @@ public final class Engine implements IView {
 
         if (resources != null)
             resources.unload();
+        // The SVG geometries still building are ignored when they end; their ranges given back before the GL
+        // resources go
+        svgGeometries.close();
         if (glResources != null)
             glResources.unload();
         // After the resources: their workers may still read the sources until their unload
         if (resourceSources != null)
             resourceSources.close();
-
-        // The SVG geometries still building are ignored when they end
-        svgGeometries.close();
 
         // Tasks still waiting can free GL objects: run them while the context exists
         mainThread.processAll();
