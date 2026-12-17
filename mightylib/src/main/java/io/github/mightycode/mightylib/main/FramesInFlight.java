@@ -30,9 +30,16 @@ final class FramesInFlight {
     // After the buffers of a frame are swapped, with the main context of the engine current
     void frameSwapped(GLContext current) {
         if (current != context) {
-            // A new main context (the window made again): the fences of the old one went with its share group
+            // A new main context (the window made again): the fences of the old one are deleted in it while it exists,
+            // they went with its share group otherwise
+            if (context != null && !context.isDestroyed()) {
+                context.makeCurrent();
+                deleteAll();
+                current.makeCurrent();
+            }
             Arrays.fill(fences, 0L);
             context = current;
+            next = 0;
         }
 
         long oldest = fences[next];
@@ -58,13 +65,18 @@ final class FramesInFlight {
 
     // At the release of the engine, with its main context current
     void release() {
-        for (long fence : fences) {
-            if (fence != 0L)
-                glDeleteSync(fence);
-        }
-        Arrays.fill(fences, 0L);
+        deleteAll();
         context = null;
         next = 0;
+    }
+
+    // In the context of the fences (current)
+    private void deleteAll() {
+        for (int i = 0; i < fences.length; i++) {
+            if (fences[i] != 0L)
+                glDeleteSync(fences[i]);
+            fences[i] = 0L;
+        }
     }
 
     // Fences not deleted yet (frames the GPU may still be drawing)
