@@ -471,8 +471,9 @@ public final class SVGRenderer extends Renderer {
     // ---- 2D batch ----
 
     /**
-     * Writes every part of the geometry in one draw of format {@link BatchFormats#SVG}; drawn alone with a depth test,
-     * a model that is not a 2D affine transformation, or a material of another format.
+     * Writes one instance of format {@link BatchFormats#SVG} over the geometry of the file on the GPU, with the table
+     * of its elements (model, colors, drawn or not); drawn alone with a depth test, a model that is not a 2D affine
+     * transformation, or a material of another format.
      */
     @Override
     protected boolean submitToBatch(DrawBatch2D batch) {
