@@ -92,3 +92,32 @@ Les étapes 1 à 3 sont fusionnables seules (rien de visible) ; 4 et 5 vont ense
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-elements`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Vérifications manuelles : celles du « Bilan » (zone `elements` de `Vector2D`, `ReferenceSVG2D`, `Stress2D` cas svg).
+
+## Bilan
+### Fait
+- Étape 1 (`044df920`) : `SVGNode.isCopy()`, `original()` ; `SVGDocument.findAll(id)` (nœuds dessinés de l'élément qui porte l'`id` : original puis copies, même d'un élément de `<defs>`). `find(id)` ne rend plus un second élément au même `id` (il rendait le nœud dessiné du doublon quand le premier était dans `<defs>`).
+- Étape 2 (`e4be80b1`) : formes cachées qu'une poignée peut montrer construites, marquées cachées (`Element.visibleInFile`, `visibilityNode`).
+- Étape 3 (`ee9062fa`) : table `SVGGeometry.Node`, `nodesOf(id)`, `innermostNode(element)`.
+- Étapes 4-5 (`ac1f4c67`) : `SVGElementState` (public `final`), `SVGElementStates`, `SVGRenderer.element(id)` ; écriture par lot et dessin seul, niveau, culling, WARNING (`id` absent, clip d'un ancêtre).
+- Étape 6 (`27ea3895`) : `robot.svg`, zone `elements` de `Vector2D` (`ElementsZone`, `VectorHover.isHovered`, touche L), deux robots dans `ReferenceSVG2D`, série `linux-mesa-llvmpipe` régénérée.
+- Étape 7 (`5ebe8ad1`) : docs et `Vector2DTest` ; `4eea9e88` : niveau des poignées dès `prepare()` et dans la même frame, référence régénérée.
+
+### Écarts au plan et raisons
+- `SVGElementStates` est package-private dans `graphics/renderer/_2D/svg`, pas dans `svg/internal` : il lit l'état des poignées (accesseurs package-private) sans membre public ni classe d'accès. Test : `SVGElementStatesTest` dans le même package.
+- `findAll(id)` et `isCopy()` ajoutés à `original()` : un élément de `<defs>` ou d'un `<symbol>` n'a pas de nœud original, `original()` seul ne permettait pas de savoir ce qu'une poignée vise.
+- Forme cachée par `visibility` : le nœud qui la montre est le plus haut nœud à `id` parmi la forme et les groupes dont elle hérite `hidden` (montrer un calque montre ses formes, même celles à `id`), sinon le plus proche au-dessus (approximation du plan, notée dans `limites.md`) ; une poignée visible sur n'importe quel nœud entre la forme et ce nœud la montre (comme le DOM). Le plan disait « le plus proche nœud à `id` parmi lui et ses ancêtres », ce qui empêchait un calque de montrer une forme à `id`.
+- Un nœud à `id` sans géométrie (forme à chemin vide, groupe vide) a sa place dans la table (plage vide).
+- `setTransform` compose : `T = translate(position) · pivot · rotate · scale · pivot⁻¹ · matrice` ; la matrice remet position, rotation et échelle à zéro, un `setPosition` ensuite s'y ajoute.
+- Niveau de détail : une composition qui change l'échelle redemande le niveau dans la même frame, et `prepare()` mesure l'échelle des poignées sur l'arbre du document avant toute géométrie (la partie linéaire de `P · T · P⁻¹` ne dépend ni du pivot ni de la géométrie). Trouvé par `aReferenceSceneGivesTheSameImageEachTime` : le robot posé de `ReferenceSVG2D` était d'abord dessiné au niveau sans les poignées, puis plus fin.
+- `robot.svg` ajouté au lot `svg` de la démo (sans lui, jamais chargé).
+
+### Vérifié
+- Tests ciblés à chaque étape ; `SVGRendererGLTest` : robot piloté par ses poignées = `kitRobotWritten.svg` au pixel près (seul et regroupé), contre-épreuve sans les poignées en échec ; `Vector2DTest`, `DemoScenesTest`, tests d'API publique.
+- `ReferenceSVG2D` inchangée par les étapes 1-5, puis nouvelle référence : comparaison avec llvmpipe local (`LIBGL_ALWAYS_SOFTWARE=1`), qui rend `ReferenceSVG2D` comme la CI (seule `ReferenceSprites2D` diffère, autre version de Mesa : sans lien).
+- Suite complète `mvn -o -q test` (2026-12-17) : tout passe. `python tools/manual.py build` : construit.
+- En jeu (`scenario.py`) : zone `elements`, trois états, L montre l'alerte, `ReferenceSVG2D`, `leakcheck Vector2D` sans fuite ; 0 ERROR, 0 WARNING.
+
+### À vérifier à la main
+- `Vector2D`, zone `elements` (Page Down) : bras du premier robot qui se lève et redescend, corps vert et tête tournée du deuxième (pupilles des deux yeux de côté), troisième estompé avec l'œil droit agrandi et l'antenne levée ; robot sous la souris teinté jaune ; L montre puis cache l'alerte rouge des trois.
+- `ReferenceSVG2D` : deux petits robots en bas à gauche (posé : bras levé, corps vert, alerte ; teinté). **Série `windows-nvidia` à régénérer sur Windows** (`python tools/references.py --update --module demo --test ReferenceImagesGLTest`, puis ne garder que `ReferenceSVG2D-default.png`).
+- `Stress2D` cas svg sans hausse : `python tools/stress.py --case svg` sur cette branche et sur `dev`, machine au repos. Mesuré le 2026-12-17 avec un programme Java d'IntelliJ en cours : bruit du simple au double (branche 134 / 334 / 169 ms, `dev` 113 / 214 / 132 ms tout visible), rien à conclure ; sans poignée, le rendu ne fait que quelques tests de plus par partie, aucun par sommet.
