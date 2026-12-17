@@ -21,7 +21,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
  * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
- * given back its own), the key of the unit of the strokes, the robots of the zone elements; and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
+ * given back its own), the key of the unit of the strokes, the robots of the zone elements; and the box of a moved
+ * Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class Vector2DTest {

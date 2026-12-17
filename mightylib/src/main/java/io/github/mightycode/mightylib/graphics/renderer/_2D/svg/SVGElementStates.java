@@ -24,9 +24,9 @@ import java.util.Map;
  * from the pose of the file), the visibility (all the nodes of the chain shown: the handle, else display of the file),
  * the replacing colors (the innermost handle wins), the tint and opacity (multiplied). Then for each element: its
  * transformation into the root C(innermost node) · E, whether it is drawn (its chain shown and, for a shape hidden by
- * its visibility, a handle showing it or a group it inherits that visibility from), its colors and color factors. Also: the largest scale the
- * handles give to an element (finer level of detail), the box of the file once moved (culling), a WARNING for a moved
- * node under a clipped group. Flat arrays grown with the geometry: nothing allocated per frame.
+ * its visibility, a handle showing it or a group it inherits that visibility from), its colors and color factors.
+ * Also: the largest scale the handles give to an element (finer level of detail), the box of the file once moved
+ * (culling), a WARNING for a moved node under a clipped group. Flat arrays grown with the geometry: nothing allocated per frame.
  */
 final class SVGElementStates {
     private final Map<String, SVGElementState> byId = new HashMap<>();

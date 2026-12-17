@@ -16,7 +16,8 @@ import java.util.List;
  * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
  * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves, a robot posed by the
  * handles of its elements (an arm raised, a body recolored, a head turned, both copies of an eye looking aside, an eye
- * grown, its hidden alert shown) next to a robot tinted. Still: no help text, no animation. Do not change it without generating its references again (tools/references.py --update).
+ * grown, its hidden alert shown) next to a robot tinted. Still: no help text, no animation. Do not change it without
+ * generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();

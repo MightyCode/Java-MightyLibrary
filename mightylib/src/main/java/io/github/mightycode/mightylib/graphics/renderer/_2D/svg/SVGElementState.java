@@ -12,7 +12,7 @@ import org.joml.Matrix3x2fc;
  * <p>
  * The transformation is relative to the pose of the file, in the space of the parent of the node, in user units of
  * the file: {@code translate(position) · translate(pivot) · rotate(rotation) · scale(scale) · translate(-pivot) ·}
- * {@link #setTransform matrix}, applied before the transformation of the node written in the file. The pivot is the
+ * {@link #setTransform matrix}, as if written in front of the transform of the node in the file. The pivot is the
  * center of the box of the node in the space of its parent unless {@link #setPivot} is called. A handle inside a
  * moved one moves with it. A clip path of a group above a moved node stays where the file puts it (a WARNING says so).
  * <p>

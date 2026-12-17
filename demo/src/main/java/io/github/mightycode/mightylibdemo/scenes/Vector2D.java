@@ -23,9 +23,9 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 /**
  * The vector drawing of the engine, zones of one world (DemoZones), a class each in scenes/vector: the shapes of
  * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes, then the
- * SVG files of the demo, their gradients, their clip paths and their elements changed by the game. X switches the unit of the strokes of the shapes of the
- * whole scene (world units or screen pixels), W the anti-aliasing of the shapes and the files (VectorStyle); the mouse
- * over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
+ * SVG files of the demo, their gradients, their clip paths and their elements changed by the game. X switches the unit
+ * of the strokes of the shapes of the whole scene (world units or screen pixels), W the anti-aliasing of the shapes
+ * and the files (VectorStyle); the mouse over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
  * camera main2D rotation. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Vector2D" wait-loaded "zone svg" "camera main2D zoom 3" "input key Z"
  */

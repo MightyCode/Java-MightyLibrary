@@ -251,6 +251,8 @@ public final class SVGRenderer extends Renderer {
      * The handle of the element of this id in the file (the same object at each call): its transformation, opacity,
      * visibility and colors for this renderer only. It does nothing while the file has no element of this id (one
      * WARNING by document), and keeps its state when the file changes or is reloaded.
+     *
+     * @throws IllegalArgumentException for a null or empty id
      */
     public SVGElementState element(String id) {
         if (id == null || id.isEmpty())
