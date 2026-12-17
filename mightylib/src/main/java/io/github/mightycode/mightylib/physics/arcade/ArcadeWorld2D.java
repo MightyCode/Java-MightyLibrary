@@ -96,6 +96,11 @@ public final class ArcadeWorld2D {
     // The time of the clock when its last tick was cut into steps, and the steps of that tick not run yet
     private double cutAt = Double.NaN;
     private int due;
+    // The time of the clock at the last tick that granted steps (NaN before), the time of these steps, and whether the
+    // next step is the first of them (the state before it is the one drawn from): the drawing goes from that tick
+    private double steppedAt = Double.NaN;
+    private double steppedSpan;
+    private boolean firstStepPending;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
@@ -456,6 +461,8 @@ public final class ArcadeWorld2D {
         accumulated = 0;
         cutAt = Double.NaN;
         due = 0;
+        steppedAt = Double.NaN;
+        firstStepPending = false;
         return this;
     }
 
@@ -508,6 +515,11 @@ public final class ArcadeWorld2D {
             accumulated -= count * (double) fixed;
         }
         due = Math.max(0, count);
+        if (due > 0) {
+            steppedAt = now;
+            steppedSpan = due * (double) fixed;
+            firstStepPending = true;
+        }
         return due;
     }
 
@@ -530,8 +542,13 @@ public final class ArcadeWorld2D {
         stepping = true;
         try {
             ++stepCount;
-            for (int i = 0; i < bodies.size(); ++i)
-                bodies.get(i).keepPreviousPosition();
+            // The state before the first step of a tick (several steps of a tick drawn as one move); every step of
+            // a game that steps the world without stepsDue
+            if (firstStepPending || Double.isNaN(steppedAt)) {
+                for (int i = 0; i < bodies.size(); ++i)
+                    bodies.get(i).keepPreviousPosition();
+            }
+            firstStepPending = false;
             solver.step(seconds);
             events.dispatch(listener);
         } finally {
@@ -541,18 +558,22 @@ public final class ArcadeWorld2D {
     }
 
     /**
-     * Where the frame drawn now is between the state before the last step (0) and the current one (1): the time of
-     * its clock not stepped yet plus the time it passed since its advance ({@code IClock.sinceAdvance}), in steps,
-     * bounded. Smooth in slow motion, fixed in a pause or a freeze; just after a step taken early (the jitter of the
-     * ticks) it waits at 0 for the part taken early (a quarter of a step at most), never drawn before the state before
-     * the step. 1 outside of a frame, when the interpolation is off ({@code GameTime.isInterpolating}) or without
-     * engine. The same for every body of the world: a passenger and its platform move together.
+     * Where the frame drawn now is between the state before the steps of the last tick that granted some (0) and the
+     * current one (1): the time of its clock since that tick plus the time it passed since its advance
+     * ({@code IClock.sinceAdvance}), over the time of these steps, bounded. Even at full speed whatever the time not
+     * stepped yet, smooth in a slow motion of one step every few ticks, fixed in a pause or a freeze; a world stepped
+     * by the game without {@link #stepsDue()} goes from its last step, over one fixed step. 1 outside of a frame, when
+     * the interpolation is off ({@code GameTime.isInterpolating}) or without engine. The same for every body of the
+     * world: a passenger and its platform move together.
      */
     public float drawFraction() {
         if (time == null || clock == null || !time.isInterpolating())
             return 1f;
 
-        double fraction = (accumulated + clock.sinceAdvance()) / time.fixedDeltaTime();
+        double since = clock.sinceAdvance();
+        double fraction = Double.isNaN(steppedAt)
+                ? since / time.fixedDeltaTime()
+                : (clock.now() - steppedAt + since) / steppedSpan;
         return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 

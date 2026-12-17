@@ -15,9 +15,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import static org.junit.jupiter.api.Assertions.*;
 
 /*
- * The bodies drawn between the state before the last step and the current one, by the fraction of their world (the
- * time not stepped yet and the time of the clock since its tick): halfway, in slow motion, paused, teleported,
- * a passenger with its platform, the setting off, a step taken early, without allocation.
+ * The bodies drawn between the state before the steps of a tick and the current one, by the fraction of their world
+ * (the time of the clock since that tick): halfway, in slow motion, paused, teleported, a passenger with its platform,
+ * the setting off, a step taken early, even with time not stepped, two steps of a tick, without allocation.
  */
 @ExtendWith(BareEngineExtension.class)
 class ArcadeInterpolationTest {
@@ -162,18 +162,68 @@ class ArcadeInterpolationTest {
         assertEquals(body.x(), drawnX(body), "outside of a frame");
     }
 
-    // A short tick takes its step a bit early: the fraction waits at 0 for the part taken early, never below
+    // A short tick takes its step a bit early: drawn from that tick, never before the state before the step
     @Test
-    void afterAStepTakenEarlyTheFractionIsNeverNegative() {
+    void aStepTakenEarlyIsDrawnFromItsTick() {
         ArcadeBody body = mover();
         tick(0.8f);
         assertEquals(10f, body.x(), 1e-4f, "the step taken early");
 
         frame(0);
         assertEquals(0f, world.drawFraction());
-        assertEquals(0f, drawnX(body), 1e-4f, "never drawn before the state before the step");
+        assertEquals(0f, drawnX(body), 1e-4f);
         frame(fixed / 2);
-        assertEquals(0.3f, world.drawFraction(), 1e-5f);
+        assertEquals(0.5f, world.drawFraction(), 1e-5f);
+    }
+
+    // Time not stepped yet left by a freeze or a slow motion: at full speed, the frames still move evenly
+    @Test
+    void atFullSpeedTheDrawingIsEvenWhateverTheTimeNotStepped() {
+        ArcadeBody body = mover();
+        tick(0.4f);
+        assertEquals(0f, body.x(), "no step yet: 0.4 of a step not stepped");
+        float last = Float.NaN;
+        for (int t = 0; t < 4; ++t) {
+            tick(1);
+            for (int quarter = 0; quarter < 4; ++quarter) {
+                frame(fixed * quarter / 4);
+                float x = drawnX(body);
+                if (!Float.isNaN(last))
+                    assertEquals(2.5f, x - last, 1e-3f, "tick " + t + ", quarter " + quarter);
+                last = x;
+            }
+        }
+    }
+
+    // A quarter speed: a step every four ticks, drawn without a jump nor a stop between them
+    @Test
+    void inAQuarterSlowMotionTheDrawingNeverStops() {
+        ArcadeBody body = mover();
+        while (body.x() == 0f)
+            tick(0.25f);
+        frame(0);
+        float last = drawnX(body);
+        for (int t = 0; t < 8; ++t) {
+            frame(fixed / 4);
+            float end = drawnX(body);
+            assertTrue(end > last, "moving during tick " + t);
+            tick(0.25f);
+            frame(0);
+            assertEquals(end, drawnX(body), 1e-3f, "no jump at the tick after tick " + t);
+            last = drawnX(body);
+        }
+    }
+
+    // Two steps of one tick (a high scale): drawn as one move from the state before the first
+    @Test
+    void theStepsOfATickAreDrawnAsOneMove() {
+        ArcadeBody body = mover();
+        tick(2);
+        assertEquals(20f, body.x(), 1e-4f, "two steps");
+        frame(0);
+        assertEquals(0f, drawnX(body), 1e-4f);
+        frame(fixed);
+        assertEquals(10f, drawnX(body), 1e-3f);
     }
 
     @Test
