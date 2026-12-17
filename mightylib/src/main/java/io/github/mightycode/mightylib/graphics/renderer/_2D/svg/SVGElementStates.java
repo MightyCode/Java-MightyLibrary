@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeom
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGGroup;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Matrix3x2fc;
 
@@ -123,6 +125,50 @@ final class SVGElementStates {
         changed = false;
         ++version;
         return true;
+    }
+
+    /*
+     * Before the first draw (SVGRenderer.prepare): the largest scale the handles give to an element of this document,
+     * composed on the geometry drawn last when it is of this document, else measured on its tree (the linear part of
+     * P · T · P^-1 does not depend on the pivot nor on the geometry)
+     */
+    void prepare(SVGDocument document) {
+        if (geometry != null && geometry.document() == document) {
+            update(geometry, null);
+            return;
+        }
+        largestScale = 1f;
+        measure(document, document.root(), 1, 0, 0, 1, 1, 0, 0, 1);
+    }
+
+    // The tree walked with the linear part from the parent of the node to the root (p) and the one composed by the
+    // handles above (c), as columns (a, b) and (c, d)
+    private void measure(SVGDocument document, SVGNode node, double pa, double pb, double pc, double pd,
+                         double ca, double cb, double cc, double cd) {
+        SVGElementState state = node.id() == null ? null : byId.get(node.id());
+        if (state != null && document.findAll(node.id()).contains(node) && state.transform(0f, 0f, scratch, 0)) {
+            double determinant = pa * pd - pb * pc;
+            if (determinant != 0) {
+                // P · T · P^-1, then composed: c · (P · T · P^-1)
+                double ta = pa * scratch[0] + pc * scratch[1], tb = pb * scratch[0] + pd * scratch[1];
+                double tc = pa * scratch[2] + pc * scratch[3], td = pb * scratch[2] + pd * scratch[3];
+                double ia = pd / determinant, ib = -pb / determinant, ic = -pc / determinant, id = pa / determinant;
+                double ma = ta * ia + tc * ib, mb = tb * ia + td * ib, mc = ta * ic + tc * id, md = tb * ic + td * id;
+                double na = ca * ma + cc * mb, nb = cb * ma + cd * mb, nc = ca * mc + cc * md, nd = cb * mc + cd * md;
+                ca = na;
+                cb = nb;
+                cc = nc;
+                cd = nd;
+                largestScale = Math.max(largestScale, (float) LargestScale(ca, cb, cc, cd));
+            }
+        }
+        if (!(node instanceof SVGGroup))
+            return;
+        Matrix3x2fc t = node.transform();
+        double na = pa * t.m00() + pc * t.m01(), nb = pb * t.m00() + pd * t.m01();
+        double nc = pa * t.m10() + pc * t.m11(), nd = pb * t.m10() + pd * t.m11();
+        for (SVGNode child : ((SVGGroup) node).children())
+            measure(document, child, na, nb, nc, nd, ca, cb, cc, cd);
     }
 
     private void resolve() {
@@ -389,10 +435,13 @@ final class SVGElementStates {
 
     // The largest singular value of the linear part
     private static float LargestScale(float[] m, int at) {
-        double a = m[at], b = m[at + 1], c = m[at + 2], d = m[at + 3];
+        return (float) LargestScale(m[at], m[at + 1], m[at + 2], m[at + 3]);
+    }
+
+    private static double LargestScale(double a, double b, double c, double d) {
         double sum = a * a + b * b + c * c + d * d;
         double determinant = a * d - b * c;
         double root = Math.sqrt(Math.max(sum * sum - 4 * determinant * determinant, 0));
-        return (float) Math.sqrt(0.5 * (sum + root));
+        return Math.sqrt(0.5 * (sum + root));
     }
 }

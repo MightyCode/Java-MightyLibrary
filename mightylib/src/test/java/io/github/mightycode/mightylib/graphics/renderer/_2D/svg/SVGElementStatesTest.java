@@ -257,6 +257,24 @@ class SVGElementStatesTest {
     }
 
     @Test
+    void theScaleMeasuredOnTheTreeBeforeAnyGeometryIsTheComposedOne() {
+        // Nested handles under a stretched and turned parent, a copy by <use>
+        SVGGeometry geometry = geometry("<g transform='scale(3 1) rotate(20)'><g id='outer'><rect id='inner'"
+                + " width='4' height='2'/></g></g><use href='#inner' x='50'/>");
+        states.get("outer").setScale(2f, 1f).setRotation(0.4f);
+        states.get("inner").setScale(1.5f);
+        states.prepare(geometry.document());
+        float measured = states.largestScale();
+        assertTrue(measured > 2f, String.valueOf(measured));
+        states.update(geometry, null);
+        assertEquals(states.largestScale(), measured, 1e-3f);
+        // Once a geometry of the document is known: composed on it
+        states.get("inner").setScale(1f);
+        states.prepare(geometry.document());
+        assertTrue(states.largestScale() < measured);
+    }
+
+    @Test
     void movedUnderAClippedGroupWarnsOnce() {
         SVGGeometry geometry = geometry("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
                 + "<g clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"

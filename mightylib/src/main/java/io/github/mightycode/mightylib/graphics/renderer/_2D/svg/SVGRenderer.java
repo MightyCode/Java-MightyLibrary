@@ -275,6 +275,8 @@ public final class SVGRenderer extends Renderer {
         if (current == null)
             return this;
         followDocumentSize(current.document());
+        if (states != null)
+            states.prepare(current.document());
         if (computeInner(current.document()))
             current.prepare(level());
         return this;
@@ -347,8 +349,19 @@ public final class SVGRenderer extends Renderer {
         geometry = current.draw(askedLevel);
         if (geometry == null)
             return;
-        if (states != null)
-            states.update(geometry, current);
+        if (states != null && states.update(geometry, current)) {
+            // The handles changed the largest scale of an element: the level of that scale, asked in this frame (the
+            // table of the nodes is the same at every level)
+            int scaled = level();
+            if (scaled != askedLevel) {
+                askedLevel = scaled;
+                SVGGeometry finer = current.draw(askedLevel);
+                if (finer != null) {
+                    geometry = finer;
+                    states.update(geometry, current);
+                }
+            }
+        }
         if (geometry.isEmpty())
             return;
         gradientRows = current.gradientRows(geometry);
@@ -380,7 +393,7 @@ public final class SVGRenderer extends Renderer {
         float b = model.m01() * inner.m00() + model.m11() * inner.m01();
         float c = model.m00() * inner.m10() + model.m10() * inner.m11();
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
-        // An element scaled up by its handle stays smooth (the scale of the last composition)
+        // An element scaled up by its handle stays smooth (the scale of the handles composed last)
         float handles = states == null ? 1f : states.largestScale();
         return PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
     }
