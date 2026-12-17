@@ -103,3 +103,9 @@ Les étapes 2 et 3 peuvent être fusionnées seules (rien ne s'en sert encore) ;
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-gpu-instancing`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Étape 1 : mesures avant (`dev`, 2026-12-17, `stress.py --case svg --repeat 5`)
+- `svg-1k` : médiane 134,7 ms (passes : 138,4, 134,7, 141,9, 119,6, 132,0), au-dessus du seuil de 97 ms (machine plus chargée que le 2026-12-16 : 4 Go de mémoire disponible). Profil JFR : frame ≈ 100 ms, dont `BatchSend` ≈ 24 ms (≈ 98 Mo de sommets envoyés par frame) ; le reste est l'écriture valeur par valeur (`DrawBatch2D.slotAt`, `slotDone`, `put` ≈ 55 % des échantillons, `SVGRenderer.writeBatchDraw` ≈ 6 %).
+- `svg-1k-10%` : deux paliers nets, 12,7 et 13,5 ms ou 33,5 à 34,2 ms (3 passes sur 5 au palier haut), médiane 33,5 ms.
+- **Cause du palier haut** : les deux paliers écrivent autant (même écriture CPU ≈ 12 ms, ≈ 13,9 Mo de sommets envoyés par frame) ; au palier haut, `BatchSend` (envoi `glBufferSubData` du tampon orphelin, appels) prend ≈ 18 ms par frame (médiane) contre ≈ 1 ms au palier bas, selon le lancement : le pilote traite l'envoi de ces ≈ 14 Mo par frame de deux façons (stockage ou copie). Le palier vient donc du volume des sommets écrits à chaque frame : la géométrie GPU le supprime (le plan continue).
