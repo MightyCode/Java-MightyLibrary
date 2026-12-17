@@ -238,6 +238,13 @@ class SVGElementStatesTest {
         assertEquals(Logger.CATEGORY_RESOURCES, warnings.get(0).category());
         // Keeps its state
         assertEquals(3, arm.getX());
+
+        // In the file but under display: none of a group without id: never built, the WARNING says so
+        states.update(geometry("<g display='none'><rect id='arm' width='1' height='1'/></g>"), null);
+        assertFalse(arm.isResolved());
+        assertEquals(2, warnings.size(), warnings.toString());
+        assertTrue(warnings.get(1).message().contains("display: none of a group without id"),
+                warnings.get(1).message());
     }
 
     @Test

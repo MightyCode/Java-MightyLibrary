@@ -193,8 +193,12 @@ final class SVGElementStates {
                 stateOfNode[node] = s;
             if (nodes.length == 0 && warnedMissing[s] != document) {
                 warnedMissing[s] = document;
-                Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + name + ": no element with the id \""
-                        + state.id() + "\", its handle does nothing");
+                // Drawn nodes of the id left out of the geometry: under display: none of a node without id
+                String reason = document.findAll(state.id()).isEmpty() ? "no element with the id \"" + state.id() + "\""
+                        : "the element with the id \"" + state.id() + "\" is hidden by display: none of a group"
+                        + " without id, never drawn";
+                Logger.Warn(Logger.CATEGORY_RESOURCES,
+                        "SVG file " + name + ": " + reason + ", its handle does nothing");
             }
         }
     }
