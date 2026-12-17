@@ -14,7 +14,6 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
-- **`leakcheck` d'une scène à arguments** (relevé par Historia, scène `historia:room`) : l'étape `leakcheck <scène> [n] <scène du retour>` de `scenario.py` ouvre la scène sans mots, donc une scène à arguments (`historia:room prototype 0`) n'est contrôlée qu'avec ses valeurs par défaut. Cible : `leakcheck "room prototype" 3 menu` (la scène et ses mots entre guillemets). Urgence basse.
 
 ## Import Tiled : monde et salles voisines
 La lecture des cartes de Tiled est faite (`resources/map/tiled`, `architecture/cartes.md`). Historia a un monde de salles voisines (`tiled/map.world`) :
