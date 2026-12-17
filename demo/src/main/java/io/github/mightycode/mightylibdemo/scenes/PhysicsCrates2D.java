@@ -362,8 +362,6 @@ public class PhysicsCrates2D extends Scene {
         public void postUpdate() {
             // The camera follows here, after the tick of the level
             super.postUpdate();
-            level.world().debugDraw(debugDraw());
-            crateCamera.follow().debugDraw(debugDraw());
             if (drawing)
                 info.postUpdate();
         }
@@ -395,6 +393,9 @@ public class PhysicsCrates2D extends Scene {
         public void display() {
             setVirtualScene();
             clear();
+            // Drawn at each frame: the boxes stay on what is drawn between two ticks
+            level.world().debugDraw(debugDraw());
+            crateCamera.follow().debugDraw(debugDraw());
 
             // The tiles in the view only
             Camera2D camera = camera2D();
