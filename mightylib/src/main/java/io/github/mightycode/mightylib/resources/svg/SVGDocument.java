@@ -18,6 +18,7 @@ public final class SVGDocument {
     private final boolean slice;
     private final SVGGroup root;
     private final Map<String, SVGNode> nodesById;
+    private final Map<String, List<SVGNode>> allNodesById;
     private final Map<String, SVGGradient> gradientsById;
     private final List<SVGGradient> gradients;
     private final Map<String, SVGClipPath> clipPathsById;
@@ -28,7 +29,8 @@ public final class SVGDocument {
     private final long coordinateCount;
 
     SVGDocument(float width, float height, boolean hasViewBox, float[] viewBox, ESVGAlign align, boolean slice,
-                SVGGroup root, Map<String, SVGNode> nodesById, Map<String, SVGGradient> gradientsById,
+                SVGGroup root, Map<String, SVGNode> nodesById, Map<String, List<SVGNode>> allNodesById,
+                Map<String, SVGGradient> gradientsById,
                 List<SVGGradient> gradients, Map<String, SVGClipPath> clipPathsById, List<SVGClipPath> clipPaths,
                 Map<String, Integer> problems, int pathCount, long coordinateCount) {
         this.width = width;
@@ -42,6 +44,7 @@ public final class SVGDocument {
         this.slice = slice;
         this.root = root;
         this.nodesById = Collections.unmodifiableMap(nodesById);
+        this.allNodesById = Collections.unmodifiableMap(allNodesById);
         this.gradientsById = Collections.unmodifiableMap(gradientsById);
         this.gradients = Collections.unmodifiableList(gradients);
         this.clipPathsById = Collections.unmodifiableMap(clipPathsById);
@@ -104,6 +107,17 @@ public final class SVGDocument {
      */
     public SVGNode find(String id) {
         return nodesById.get(id);
+    }
+
+    /**
+     * The nodes drawn for the element with this id, in the order of the document (unmodifiable, empty when none): the
+     * one found by {@link #find(String)} when it is drawn where it is, and its copies made by {@code <use>}, also
+     * those of an element inside {@code <defs>} or a {@code <symbol>}. A second element with the same id is not
+     * included.
+     */
+    public List<SVGNode> findAll(String id) {
+        List<SVGNode> nodes = allNodesById.get(id);
+        return nodes == null ? Collections.emptyList() : nodes;
     }
 
     /** The gradient with this id, null when none. */
@@ -187,7 +201,9 @@ public final class SVGDocument {
     }
 
     long estimatedBytes() {
-        long bytes = 256L + root.estimatedBytes() + nodesById.size() * 48L;
+        long bytes = 256L + root.estimatedBytes() + nodesById.size() * 48L + allNodesById.size() * 64L;
+        for (List<SVGNode> nodes : allNodesById.values())
+            bytes += nodes.size() * 8L;
         for (SVGGradient gradient : gradients)
             bytes += gradient.estimatedBytes();
         for (SVGClipPath clipPath : clipPaths)
