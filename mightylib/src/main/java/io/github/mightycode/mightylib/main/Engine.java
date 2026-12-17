@@ -136,6 +136,8 @@ public final class Engine implements IView {
     private boolean glfwStarted;
     // Started without window nor GL (setupHeadless); read from any thread (exit --all, describe)
     private volatile boolean headless;
+    // Refresh rate of the screen of the main window, read by the loop (EngineConfig.SCREEN_RATE), 0 when unknown
+    private int screenRate;
     // Run by the test kit: silent sound, neither standard input nor debug server (setUnderTest, before the start,
     // like hiddenWindows)
     private volatile boolean underTest;
@@ -667,6 +669,14 @@ public final class Engine implements IView {
 
     // Started without window (setupHeadless): no scene manager, the commands run for the engine
     boolean isHeadless() { return headless; }
+
+    // Reads again the refresh rate of the screen of the main window (main thread), 0 without window
+    void readScreenRate() {
+        WindowContext main = headless ? null : contexts().getMainWindow();
+        screenRate = main == null ? 0 : Monitors.RefreshRateOfWindow(main.getWindow().getInfo().getWindowId());
+    }
+
+    int screenRate() { return screenRate; }
 
     // Before the setup, by the test kit: silent sound, neither standard input nor debug server; strict or lenient
     // resources whatever the mode

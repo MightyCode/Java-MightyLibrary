@@ -68,6 +68,54 @@ public final class Monitors {
         return list;
     }
 
+    /**
+     * Refresh rate in Hz of the screen that shows the window: its screen in fullscreen, otherwise the one whose area
+     * contains its center (the primary screen where windows cannot be placed, Wayland); 0 when unknown (no window,
+     * window between screens). Reads the screens without allocating on the heap.
+     */
+    public static int RefreshRateOfWindow(long windowId) {
+        if (windowId == NULL)
+            return 0;
+
+        long monitor = glfwGetWindowMonitor(windowId);
+        if (monitor == NULL && !WindowPlatform.CanPlaceWindows())
+            monitor = glfwGetPrimaryMonitor();
+        if (monitor == NULL)
+            monitor = MonitorOfCenter(windowId);
+
+        GLFWVidMode mode = monitor == NULL ? null : glfwGetVideoMode(monitor);
+        return mode == null ? 0 : mode.refreshRate();
+    }
+
+    // The screen whose current mode contains the center of the window, NULL if none
+    private static long MonitorOfCenter(long windowId) {
+        PointerBuffer handles = glfwGetMonitors();
+        if (handles == null)
+            return NULL;
+
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            IntBuffer x = stack.mallocInt(1), y = stack.mallocInt(1);
+            IntBuffer width = stack.mallocInt(1), height = stack.mallocInt(1);
+            glfwGetWindowPos(windowId, x, y);
+            glfwGetWindowSize(windowId, width, height);
+            int centerX = x.get(0) + width.get(0) / 2;
+            int centerY = y.get(0) + height.get(0) / 2;
+
+            for (int i = 0; i < handles.limit(); ++i) {
+                long handle = handles.get(i);
+                GLFWVidMode mode = glfwGetVideoMode(handle);
+                if (mode == null)
+                    continue;
+                glfwGetMonitorPos(handle, x, y);
+                if (centerX >= x.get(0) && centerX < x.get(0) + mode.width()
+                        && centerY >= y.get(0) && centerY < y.get(0) + mode.height())
+                    return handle;
+            }
+        }
+
+        return NULL;
+    }
+
     // Monitor whose area contains the center of the window, null if none (window between screens or not created)
     public static MonitorInfo OfWindow(long windowId, List<MonitorInfo> monitors) {
         if (windowId == NULL)

@@ -33,6 +33,18 @@ public final class MainLoop {
         return Math.min(frameDeadline, now + (long) (frameTime * inGameShare));
     }
 
+    // Nanoseconds of a frame: the frames per second of the configuration, or the refresh rate of the screen
+    // (EngineConfig.SCREEN_RATE; the ticks per second when the screen is unknown)
+    static double FrameNanos(int fps, int screenRate, int tps) {
+        int rate = fps != EngineConfig.SCREEN_RATE ? fps : screenRate > 0 ? screenRate : tps;
+        return EngineLoop.NANO_IN_SECOND / rate;
+    }
+
+    private static double FrameNanos(Engine engine) {
+        EngineConfig config = engine.config();
+        return FrameNanos(config.getFps(), engine.screenRate(), config.getTps());
+    }
+
     private MainLoop() {}
 
     /**
@@ -121,7 +133,7 @@ public final class MainLoop {
 
     private static long frameActivated(Engine engine, long deadline) {
         EngineConfig config = engine.config();
-        double frameTime = NANO_IN_SECOND / config.getFps();
+        double frameTime = FrameNanos(engine);
 
         FrameEvent frameEvent = new FrameEvent();
         frameEvent.begin();
@@ -183,22 +195,26 @@ public final class MainLoop {
     private static final class EngineEntry implements EngineLoop.ILoopEntry {
         private final Engine engine;
         private final double tickTime;
-        private final double frameTime;
 
         EngineEntry(Engine engine) {
             this.engine = engine;
             tickTime = EngineLoop.NANO_IN_SECOND / engine.config().getTps();
-            frameTime = EngineLoop.NANO_IN_SECOND / engine.config().getFps();
         }
 
         @Override
-        public int setup() { return engine.setup(); }
+        public int setup() {
+            int status = engine.setup();
+            if (status == ListError.NO_ERROR)
+                engine.readScreenRate();
+            return status;
+        }
 
         @Override
         public double tickTime() { return tickTime; }
 
+        // The screen of the main window read each second (EngineConfig.SCREEN_RATE)
         @Override
-        public double frameTime() { return frameTime; }
+        public double frameTime() { return FrameNanos(engine); }
 
         @Override
         public boolean isStopped() {
@@ -221,6 +237,8 @@ public final class MainLoop {
         public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {
             EngineStats stats = engine.stats();
             MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
+            if (engine.config().getFps() == EngineConfig.SCREEN_RATE)
+                engine.readScreenRate();
 
             EngineConfig config = engine.config();
             if (config.getMode() == EEngineMode.DEBUG) {
