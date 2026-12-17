@@ -243,8 +243,13 @@ public final class SVGGeometryCache {
             try {
                 geometry.sent(sender.send(geometry));
             } catch (RuntimeException e) {
-                // Not on the GPU (the shared geometry full): a failed level, never drawn nor built again
-                Logger.LogException(Logger.CATEGORY_RESOURCES, e);
+                // Not on the GPU: a failed level, never drawn nor built again. Expected (IllegalStateException): no
+                // memory for the shared geometry, a table larger than this GL allows; anything else is a bug
+                if (e instanceof IllegalStateException)
+                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": geometry at the level of "
+                            + "detail " + level + " not sent to the GPU, not drawn at that level: " + e.getMessage());
+                else
+                    Logger.LogException(Logger.CATEGORY_RESOURCES, e);
                 gradientRows.release(entry.rows[slot]);
                 entry.rows[slot] = null;
                 entry.geometries[slot] = null;
