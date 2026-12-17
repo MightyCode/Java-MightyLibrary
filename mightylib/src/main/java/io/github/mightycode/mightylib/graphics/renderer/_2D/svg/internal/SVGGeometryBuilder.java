@@ -27,7 +27,12 @@ import org.joml.Matrix3x2fc;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /*
  * Builds the SVGGeometry of a document at a level of detail: each drawn shape (displayed, visible, with a fill or a
@@ -39,6 +44,9 @@ import java.util.List;
  * intersected with its fills and strokes (PathTessellator.fillClipped): one region per clipped node, built in the user
  * units of the root and moved into the space of the shape; a clipped non-scaling stroke is turned into a fill at its
  * width in pixels of the level.
+ * The shapes hidden by the file that a game may show are built too, marked hidden: those under a node with display:
+ * none that holds an id (SVGDocument.findAll), and those with visibility: hidden that such a node may show
+ * (visibilityNode). A shape hidden only by nodes without id is not built.
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -84,6 +92,9 @@ public final class SVGGeometryBuilder {
     private SVGGradient paintGradient;
     // Scales of the transformation of the shape being built: largest and smallest singular values
     private float largestScale, smallestScale;
+    // The document being built and, by id, the nodes a handle reaches (SVGDocument.findAll), for the long lists
+    private SVGDocument document;
+    private final Map<String, Set<SVGNode>> reachedById = new HashMap<>();
 
     // The clip regions of the nodes on the path from the root to the node visited, in the user units of the root: one
     // per clipped node (its polylines from the pool of the same index, its region from the pool of the same index and
@@ -120,9 +131,11 @@ public final class SVGGeometryBuilder {
         box[0] = box[1] = Float.POSITIVE_INFINITY;
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
+        this.document = document;
+        reachedById.clear();
 
         rootClips.clear();
-        visit(document.root(), 0, IDENTITY, 1f);
+        visit(document.root(), 0, IDENTITY, 1f, false);
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
@@ -132,12 +145,16 @@ public final class SVGGeometryBuilder {
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
+        this.document = null;
+        reachedById.clear();
         return geometry;
     }
 
-    private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity) {
-        if (!node.displayed())
+    // hidden: a node above has display: none (kept only when it holds an id)
+    private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity, boolean hidden) {
+        if (!node.displayed() && !reached(node))
             return;
+        hidden |= !node.displayed();
         ensureDepth(depth);
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
         float opacity = parentOpacity * node.opacity();
@@ -147,12 +164,53 @@ public final class SVGGeometryBuilder {
 
         if (node instanceof SVGGroup) {
             for (SVGNode child : ((SVGGroup) node).children())
-                visit(child, depth + 1, transform, opacity);
+                visit(child, depth + 1, transform, opacity, hidden);
         } else if (node instanceof SVGShape) {
-            addShape((SVGShape) node, transform, opacity);
+            addShape((SVGShape) node, transform, opacity, hidden);
         }
         while (rootClips.size() > clipsBefore)
             rootClips.remove(rootClips.size() - 1);
+    }
+
+    // True for a node that a handle on its id reaches: the original or a copy of the element that holds the id
+    private boolean reached(SVGNode node) {
+        String id = node.id();
+        if (id == null)
+            return false;
+        List<SVGNode> nodes = document.findAll(id);
+        if (nodes.size() <= 8) {
+            for (SVGNode candidate : nodes)
+                if (candidate == node)
+                    return true;
+            return false;
+        }
+        Set<SVGNode> set = reachedById.get(id);
+        if (set == null) {
+            set = Collections.newSetFromMap(new IdentityHashMap<>());
+            set.addAll(nodes);
+            reachedById.put(id, set);
+        }
+        return set.contains(node);
+    }
+
+    /*
+     * The node that shows a shape hidden by its visibility, null when none: the highest node reached by a handle among
+     * the shape and the groups it inherits visibility: hidden from (setting that node visible shows the shape), else
+     * the nearest node reached above them
+     */
+    private SVGNode visibilityNode(SVGShape shape) {
+        SVGNode node = shape;
+        SVGNode highest = null;
+        while (node != null && !node.style().visible()) {
+            if (reached(node))
+                highest = node;
+            node = node.parent();
+        }
+        if (highest != null)
+            return highest;
+        while (node != null && !reached(node))
+            node = node.parent();
+        return node;
     }
 
     // ---- Clips: the region of a clip path in the user units of the root, then in the space of each shape ----
@@ -291,9 +349,13 @@ public final class SVGGeometryBuilder {
         }
     }
 
-    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity) {
+    // hidden: under a node with display: none; a shape hidden by its visibility is built only when a node shows it
+    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden) {
         SVGStyle style = shape.style();
-        if (!style.visible() || shape.path().isEmpty())
+        if (shape.path().isEmpty())
+            return;
+        SVGNode visibilityNode = style.visible() ? null : visibilityNode(shape);
+        if (!style.visible() && visibilityNode == null)
             return;
 
         resolvePaint(style.fill(), style);
@@ -338,7 +400,8 @@ public final class SVGGeometryBuilder {
         ensureElements(element + 1);
         elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
                 fillGradientIndex, style.fillOpacity() * opacity, strokeType, strokeColor, strokeGradientIndex,
-                style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke());
+                style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke(),
+                !hidden && style.visible(), visibilityNode);
         ++elementCount;
 
         if (style.strokeBeforeFill()) {

@@ -66,15 +66,81 @@ class SVGGeometryTest {
     }
 
     @Test
-    void hiddenShapesAreLeftOut() {
-        SVGGeometry geometry = build("<g display='none'><rect id='h1' width='10' height='10'/></g>"
-                + "<rect id='h2' width='10' height='10' visibility='hidden'/>"
+    void shapesThatDrawNothingAreLeftOut() {
+        // Hidden without a node with an id to show them: never drawn
+        SVGGeometry geometry = build("<g display='none'><rect width='10' height='10'/></g>"
+                + "<g visibility='hidden'><rect width='10' height='10'/></g>"
                 + "<g visibility='hidden'><rect id='v' width='10' height='10' visibility='visible'/></g>"
                 + "<rect id='nothing' width='10' height='10' fill='none'/>"
                 + "<rect id='noWidth' width='10' height='10' fill='none' stroke='red' stroke-width='0'/>"
                 + "<rect id='empty' width='0' height='10'/>", 0);
         assertEquals(1, geometry.elementCount());
         assertEquals("v", geometry.element(0).shape().id());
+        assertTrue(geometry.element(0).visibleInFile());
+    }
+
+    @Test
+    void hiddenShapesThatAHandleMayShowAreBuiltHidden() {
+        SVGDocument document = SVGTestAccess.readBody(
+                "<g id='alert' display='none'><rect id='a1' width='10' height='10'/>"
+                        + "<rect id='a2' x='100' y='100' width='10' height='10' visibility='hidden'/></g>"
+                        + "<g id='layer' visibility='hidden'><rect id='l1' width='10' height='10'/>"
+                        + "<rect id='l2' width='10' height='10' visibility='visible'/>"
+                        + "<g><rect width='10' height='10'/></g></g>"
+                        + "<g id='outer'><g visibility='hidden'><rect width='10' height='10'/></g></g>"
+                        + "<rect id='self' width='10' height='10' visibility='hidden'/>");
+        SVGGeometry geometry = builder.build(document, 0, "test");
+        assertConsistent(geometry);
+        assertEquals(7, geometry.elementCount());
+        // Under display: none of a node with an id: built hidden, shown by the display of that node
+        assertFalse(geometry.element(0).visibleInFile());
+        assertNull(geometry.element(0).visibilityNode());
+        // Also hidden by its own visibility: shown by itself
+        assertFalse(geometry.element(1).visibleInFile());
+        assertSame(document.find("a2"), geometry.element(1).visibilityNode());
+        // A group hidden by its visibility: its shapes shown by it (even one with an id), unless one is visible by
+        // itself
+        assertSame(document.find("layer"), geometry.element(2).visibilityNode());
+        assertTrue(geometry.element(3).visibleInFile());
+        assertNull(geometry.element(3).visibilityNode());
+        assertSame(document.find("layer"), geometry.element(4).visibilityNode());
+        // Hidden by a group without id: shown by the nearest node with an id above; by itself only: by itself
+        assertSame(document.find("outer"), geometry.element(5).visibilityNode());
+        assertSame(document.find("self"), geometry.element(6).visibilityNode());
+
+        // Hidden shapes count in the box and the bytes
+        assertBox(geometry, 0, 0, 110, 110, grid(0, 1));
+        SVGGeometry withoutAlert = build("<g id='layer' visibility='hidden'><rect id='l1' width='10' height='10'/>"
+                + "<rect id='l2' width='10' height='10' visibility='visible'/>"
+                + "<g><rect width='10' height='10'/></g></g>"
+                + "<g id='outer'><g visibility='hidden'><rect width='10' height='10'/></g></g>"
+                + "<rect id='self' width='10' height='10' visibility='hidden'/>", 0);
+        assertTrue(geometry.bytes() > withoutAlert.bytes());
+    }
+
+    @Test
+    void aGroupWithAnIdUnderAHiddenGroupWithoutIdShowsItsShapes() {
+        SVGDocument document = SVGTestAccess.readBody(
+                "<g id='outer'><g visibility='hidden'><g id='mid'><rect width='10' height='10'/></g></g></g>");
+        SVGGeometry geometry = builder.build(document, 0, "test");
+        assertSame(document.find("mid"), geometry.element(0).visibilityNode());
+    }
+
+    @Test
+    void aSecondElementWithTheSameIdShowsNothing() {
+        // Its id is not the one a handle reaches: like a node without id
+        SVGGeometry geometry = build("<rect id='x' width='1' height='1'/>"
+                + "<g id='x' display='none'><rect width='10' height='10'/></g>", 0);
+        assertEquals(1, geometry.elementCount());
+    }
+
+    @Test
+    void copiesOfAHiddenNodeWithAnIdAreBuiltHidden() {
+        SVGGeometry geometry = build("<defs><g id='eye' display='none'><circle r='2'/></g></defs>"
+                + "<use href='#eye'/><use href='#eye' x='10'/>", 0);
+        assertEquals(2, geometry.elementCount());
+        assertFalse(geometry.element(0).visibleInFile());
+        assertFalse(geometry.element(1).visibleInFile());
     }
 
     @Test

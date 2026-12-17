@@ -442,9 +442,11 @@ public final class SVGRenderer extends Renderer {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
+            // Hidden, or nothing covered: not written (drawn alone, its fragments are all discarded)
+            if (!shape.visibleInFile())
+                continue;
             int gradient = gradientOf(shape, kind);
             int color = color(shape, kind, gradient);
-            // Nothing covered: not written (drawn alone, its fragments are all discarded)
             if ((color & 0xFF) == 0)
                 continue;
 
@@ -603,7 +605,8 @@ public final class SVGRenderer extends Renderer {
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
             SVGGeometry.Element shape = geometry.element(element);
             int gradient = gradientOf(shape, kind);
-            int color = color(shape, kind, gradient);
+            // Hidden: no alpha, its fragments discarded
+            int color = shape.visibleInFile() ? color(shape, kind, gradient) : 0;
             float unit = kind == SVGGeometry.KIND_STROKE && shape.nonScalingStroke() ? 1f : 0f;
             float width = kind == SVGGeometry.KIND_STROKE ? shape.strokeWidth() : 0f;
             int row = element * 6;

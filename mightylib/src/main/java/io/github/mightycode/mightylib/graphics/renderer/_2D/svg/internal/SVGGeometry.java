@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
@@ -242,10 +243,12 @@ public final class SVGGeometry {
         private final float strokeOpacity;
         private final float strokeWidth;
         private final boolean nonScalingStroke;
+        private final boolean visibleInFile;
+        private final SVGNode visibilityNode;
 
         Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, int fillGradient,
                 float fillOpacity, ESVGPaintType strokeType, int strokeColor, int strokeGradient, float strokeOpacity,
-                float strokeWidth, boolean nonScalingStroke) {
+                float strokeWidth, boolean nonScalingStroke, boolean visibleInFile, SVGNode visibilityNode) {
             this.shape = shape;
             this.transform = transform;
             this.fillType = fillType;
@@ -258,6 +261,8 @@ public final class SVGGeometry {
             this.strokeOpacity = strokeOpacity;
             this.strokeWidth = strokeWidth;
             this.nonScalingStroke = nonScalingStroke;
+            this.visibleInFile = visibleInFile;
+            this.visibilityNode = visibilityNode;
         }
 
         public SVGShape shape() {
@@ -303,6 +308,18 @@ public final class SVGGeometry {
 
         public boolean nonScalingStroke() {
             return nonScalingStroke;
+        }
+
+        // False for a shape hidden by the file (built because a handle may show it): display: none of a node above,
+        // or its visibility
+        public boolean visibleInFile() {
+            return visibleInFile;
+        }
+
+        // For a shape hidden by its visibility: the node with an id that shows it (the highest among the shape and the
+        // groups it inherits visibility: hidden from, else the nearest above them); null otherwise
+        public SVGNode visibilityNode() {
+            return visibilityNode;
         }
 
         // The paint of a kind of part: the one of the stroke for its parts (PaintsStroke), else the one of the fill
