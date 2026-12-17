@@ -1,12 +1,17 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
+import org.lwjgl.BufferUtils;
 
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
 import java.util.Map;
 
 /*
@@ -28,6 +33,13 @@ import java.util.Map;
  * the shape) has its ramp and its parameters here (SVGGradientMath), at its local index; the gradient table gives it a
  * row once the geometry is published, and the ramps are then dropped from here (releaseGradientRamps: the table
  * keeps the only copy).
+ *
+ * The static vertices of the GPU (BatchFormats.SVG, 60 bytes each: base, extrusion, coverage, kind and paint, stroke
+ * width, element, local gradient + 1) and the indices of the whole level (relative to its first vertex) are written
+ * here on the worker. When the level is published, the rows of its gradients are put in the vertices
+ * (putGradientRows), the vertices sent to the shared geometry of the 2D batch (sent: its range), then the arrays of
+ * vertices and indices are dropped (the parts, the elements, the nodes, the box and the margin stay). Without GL they
+ * are kept.
  *
  * The nodes a handle reaches (each node with an id among SVGDocument.findAll: originals and copies by <use>, groups and
  * shapes) are in a table (Node), in the order of the document: the contiguous range of their elements (nested like
@@ -58,6 +70,16 @@ public final class SVGGeometry {
     public static final int PART_FIRST_INDEX = 5;
     public static final int PART_INDEX_COUNT = 6;
 
+    // Bytes of a static vertex (BatchFormats.SVG) and offsets of its values
+    public static final int STATIC_VERTEX_BYTES = 60;
+    static final int STATIC_PAINT = 40;
+    static final int STATIC_ELEMENT = 52;
+    static final int STATIC_GRADIENT = 56;
+    // aPaint.y of a static vertex: the fill paint, the stroke paint with a width in the units of the shape, in pixels
+    public static final float PAINT_FILL = 0f;
+    public static final float PAINT_STROKE = 1f;
+    public static final float PAINT_STROKE_PIXELS = 2f;
+
     // Rough size of an Element and its matrix (headers, fields, references)
     private static final long ELEMENT_BYTES = 160;
     private static final long OBJECT_BYTES = 96;
@@ -67,10 +89,18 @@ public final class SVGGeometry {
 
     private final SVGDocument document;
     private final int level;
-    private final float[] bases;
-    private final float[] extrusions;
-    private final float[] coverages;
-    private final int[] indices;
+    // Dropped (empty) once sent
+    private float[] bases;
+    private float[] extrusions;
+    private float[] coverages;
+    private int[] indices;
+    private final int vertexCount;
+    private final int indexCount;
+    // The vertices and indices of the GPU, null once sent; then its range of the shared geometry (main thread)
+    private ByteBuffer staticVertices;
+    private IntBuffer staticIndices;
+    private SharedRange range;
+    private boolean sent;
     private final int[] parts;
     private final Element[] elements;
     private final Node[] nodes;
@@ -101,10 +131,64 @@ public final class SVGGeometry {
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
         this.gradientParams = gradientParams;
+        vertexCount = bases.length / 2;
+        indexCount = indices.length;
+        if (indexCount > 0)
+            writeStatic();
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
-                + NODE_BYTES * nodes.length + 64L * nodesById.size();
+                + NODE_BYTES * nodes.length + 64L * nodesById.size() + gpuBytes();
+    }
+
+    // The static vertices and the indices of the level, from the arrays and the parts (on the worker)
+    private void writeStatic() {
+        ByteBuffer out = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
+        IntBuffer outIndices = BufferUtils.createIntBuffer(indexCount);
+        for (int part = 0; part < partCount(); ++part) {
+            int kind = part(part, PART_KIND);
+            int element = part(part, PART_ELEMENT);
+            Element shape = elements[element];
+            float shaderKind = ShaderKind(kind);
+            float paint = !PaintsStroke(kind) ? PAINT_FILL
+                    : kind == KIND_STROKE && shape.nonScalingStroke() ? PAINT_STROKE_PIXELS : PAINT_STROKE;
+            float width = kind == KIND_STROKE ? shape.strokeWidth() : 0f;
+            int gradient = shape.gradient(kind) + 1;
+            int first = part(part, PART_FIRST_VERTEX);
+            int count = part(part, PART_VERTEX_COUNT);
+            int extra = part(part, PART_FIRST_EXTRA);
+            for (int v = 0; v < count; ++v) {
+                int at = (first + v) * STATIC_VERTEX_BYTES;
+                out.putFloat(at, bases[(first + v) * 2]);
+                out.putFloat(at + 4, bases[(first + v) * 2 + 1]);
+                for (int k = 0; k < 4; ++k) {
+                    // A fill: no extrusion, inside along, no limit
+                    out.putFloat(at + 8 + 4 * k, extra < 0 ? 0f : extrusions[(extra + v) * 4 + k]);
+                    out.putFloat(at + 24 + 4 * k, extra < 0 ? FillCoverage(k) : coverages[(extra + v) * 4 + k]);
+                }
+                out.putFloat(at + STATIC_PAINT, shaderKind);
+                out.putFloat(at + STATIC_PAINT + 4, paint);
+                out.putFloat(at + 48, width);
+                out.putInt(at + STATIC_ELEMENT, element);
+                out.putInt(at + STATIC_GRADIENT, gradient);
+            }
+            int firstIndex = part(part, PART_FIRST_INDEX);
+            int partIndices = part(part, PART_INDEX_COUNT);
+            for (int i = firstIndex; i < firstIndex + partIndices; ++i)
+                outIndices.put(i, first + indices[i]);
+        }
+        staticVertices = out;
+        staticIndices = outIndices;
+    }
+
+    // The coverage of a vertex of a fill: inside along, no limit
+    private static float FillCoverage(int component) {
+        return component == 2 ? -1f : component == 3 ? StrokeGeometry.NO_LIMIT : 0f;
+    }
+
+    // The bytes of the static vertices and indices (on the CPU until sent, then on the GPU)
+    private long gpuBytes() {
+        return (long) vertexCount * STATIC_VERTEX_BYTES + 4L * indexCount;
     }
 
     public SVGDocument document() {
@@ -116,11 +200,11 @@ public final class SVGGeometry {
     }
 
     public int vertexCount() {
-        return bases.length / 2;
+        return vertexCount;
     }
 
     public int indexCount() {
-        return indices.length;
+        return indexCount;
     }
 
     public int partCount() {
@@ -132,10 +216,61 @@ public final class SVGGeometry {
     }
 
     public boolean isEmpty() {
-        return indices.length == 0;
+        return indexCount == 0;
     }
 
-    // The arrays themselves, never written (shared by every thread)
+    /*
+     * The static vertices of the GPU (STATIC_VERTEX_BYTES each, from 0 to the capacity) and the indices of the level
+     * (relative to its first vertex); null when empty, and once sent. Main thread once published.
+     */
+    public ByteBuffer staticVertices() {
+        return staticVertices;
+    }
+
+    public IntBuffer staticIndices() {
+        return staticIndices;
+    }
+
+    /*
+     * The rows of the gradient table of the level put in its static vertices (aGradient: the row + 1), by local index
+     * of its gradients; null: the gradients in their average color (aGradient 0). Main thread, before sending.
+     */
+    void putGradientRows(int[] rows) {
+        if (staticVertices == null)
+            return;
+        for (int v = 0; v < vertexCount; ++v) {
+            int at = v * STATIC_VERTEX_BYTES + STATIC_GRADIENT;
+            int local = staticVertices.getInt(at);
+            if (local > 0)
+                staticVertices.putInt(at, rows == null ? 0 : rows[local - 1] + 1);
+        }
+    }
+
+    /*
+     * The static vertices and indices sent in this range of the shared geometry: the arrays of vertices and indices
+     * dropped, the bytes of the GPU counted instead. Main thread, before the cache counts the geometry.
+     */
+    void sent(SharedRange sentRange) {
+        range = sentRange;
+        sent = true;
+        bytes -= 4L * (bases.length + extrusions.length + coverages.length + indices.length);
+        bases = extrusions = coverages = new float[0];
+        indices = new int[0];
+        staticVertices = null;
+        staticIndices = null;
+    }
+
+    // Sent to the GPU (sent called). Main thread
+    public boolean isSent() {
+        return sent;
+    }
+
+    // Its range of the shared geometry, null when not sent (no GL, empty). Main thread
+    public SharedRange range() {
+        return range;
+    }
+
+    // The arrays themselves, never written (shared by every thread); empty once sent
     public float[] bases() {
         return bases;
     }

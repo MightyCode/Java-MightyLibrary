@@ -80,21 +80,23 @@ public final class BatchFormats {
             .build();
 
     /**
-     * The format of svg2DBatch (2D/svg/svg2DV.glsl, SVGRenderer): every vertex of the fills, fringes and strokes of the
-     * shapes of an SVG file in the space of its shape, kind and unit (aPaint), the rows of the model of its shape, its
-     * color, its stroke width with the anti-aliasing, and the row of its gradient (aGradient, 0 for a plain color): a
-     * whole file, all its colors, gradients and widths, in one series (88 bytes per vertex).
+     * The format of svg2D and svg2DBatch (2D/svg/svg2DV.glsl, SVGRenderer), of shared geometry: each level of an SVG
+     * file is a range (60 bytes per vertex, sent once): the vertices of the fills, fringes and strokes of its shapes in
+     * the space of their shape, kind and paint (aPaint), stroke width, element and row of the gradient + 1 (aGradient, 0
+     * for a plain color). Each draw of a file is one instance: its rows of the table of the draws (aTable, 3 texels per
+     * element: model, colors, flags) and its anti-aliasing.
      */
     public static final BatchFormat SVG = BatchFormat.builder("svg")
             .vertex("aBase", 2, EBatchAttributeType.FLOAT)
             .vertex("aExtrusion", 4, EBatchAttributeType.FLOAT)
             .vertex("aCoverage", 4, EBatchAttributeType.FLOAT)
             .vertex("aPaint", 2, EBatchAttributeType.FLOAT)
-            .vertex("aModel0", 3, EBatchAttributeType.FLOAT)
-            .vertex("aModel1", 3, EBatchAttributeType.FLOAT)
-            .vertex("aColor", 1, EBatchAttributeType.INT)
-            .vertex("aStroke", 2, EBatchAttributeType.FLOAT)
+            .vertex("aWidth", 1, EBatchAttributeType.FLOAT)
+            .vertex("aElement", 1, EBatchAttributeType.INT)
             .vertex("aGradient", 1, EBatchAttributeType.INT)
+            .instance("aTable", 1, EBatchAttributeType.INT)
+            .instance("aAntialiasing", 1, EBatchAttributeType.FLOAT)
+            .sharedGeometry()
             .build();
 
     private static BatchFormat.Builder shape(String name, String placeName, int placeComponents) {

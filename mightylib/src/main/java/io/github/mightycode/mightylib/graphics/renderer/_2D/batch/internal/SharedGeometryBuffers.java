@@ -39,6 +39,8 @@ public final class SharedGeometryBuffers implements IGLSharedState {
 
     private final GLResources glResources;
     private final Map<BatchFormat, Geometry> geometries = new IdentityHashMap<>();
+    // Kept once read: a range is released after the GL resources are unloaded when the engine stops
+    private Batches2D batches;
 
     private SharedGeometryBuffers(GLResources glResources) {
         this.glResources = glResources;
@@ -88,7 +90,9 @@ public final class SharedGeometryBuffers implements IGLSharedState {
 
     // The frame of the engine (the frames in flight of a range given back)
     long frame() {
-        return Batches2D.of(glResources).frame();
+        if (batches == null)
+            batches = Batches2D.of(glResources);
+        return batches.frame();
     }
 
     // Ranges held, bytes of the vertices and indices used (held, or waiting to be reused), bytes of the buffers

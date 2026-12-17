@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.lwjgl.opengl.GL15C.GL_ARRAY_BUFFER;
 import static org.lwjgl.opengl.GL15C.GL_STREAM_DRAW;
@@ -50,6 +52,16 @@ final class SharedAloneDrawer {
         arrays.unbind();
         if (Logger.isGLErrorCheck())
             Logger.CheckOpenGLError("Draw a range of the shared geometry alone");
+    }
+
+    // The vertex arrays of the formats of shared geometry among these made now: a draw later creates no GL object
+    void prepare(List<BatchFormat> formats) {
+        List<BatchFormat> shared = new ArrayList<>();
+        for (BatchFormat format : formats) {
+            if (format.hasSharedGeometry())
+                shared.add(format);
+        }
+        arrays.prepare(shared);
     }
 
     // The vertex array of the format deleted (a format forgotten by the engine)

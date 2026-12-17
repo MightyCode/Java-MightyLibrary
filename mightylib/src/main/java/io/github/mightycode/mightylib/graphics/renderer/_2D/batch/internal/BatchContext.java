@@ -79,8 +79,10 @@ public final class BatchContext implements IBatchTarget, IPendingDraws {
     void prepareShared() {
         if (tableBuffer == null)
             tableBuffer = new BatchTableBuffer();
-        if (aloneDrawer == null)
+        if (aloneDrawer == null) {
             aloneDrawer = new SharedAloneDrawer();
+            aloneDrawer.prepare(owner.formats());
+        }
     }
 
     @Override
