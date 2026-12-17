@@ -313,8 +313,19 @@ class RunStepsTest(unittest.TestCase):
         success, output = self.run_steps(game, ["leakcheck 'room prototype  0' 1 \"menu main\""])
         self.assertTrue(success)
         scenes = [command for command in game.commands if command.startswith("scene ")]
-        self.assertEqual(["scene room prototype 0", "scene menu main", "scene room prototype 0"], scenes)
+        self.assertEqual(["scene room prototype 0"] + ["scene menu main", "scene room prototype 0"] * 2, scenes)
         self.assertIn("> leakcheck room prototype 0  no leak (1 round trip(s) via menu main)", output)
+
+    def test_leakcheck_counts_after_a_round_trip_to_warm_up(self):
+        # A shader created or released late by the first load must not be counted as a leak of one
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck Sprites2D 1"])
+        self.assertTrue(success)
+        counts = [i for i, command in enumerate(game.commands) if command == "sounds"]
+        scenes = [i for i, command in enumerate(game.commands) if command.startswith("scene ")]
+        self.assertEqual(2, len(counts))
+        self.assertEqual(3, len([i for i in scenes if i < counts[0]]))
+        self.assertEqual(2, len([i for i in scenes if counts[0] < i < counts[1]]))
 
     def test_invalid_leakcheck_prints_the_usage(self):
         game = FakeGame()
