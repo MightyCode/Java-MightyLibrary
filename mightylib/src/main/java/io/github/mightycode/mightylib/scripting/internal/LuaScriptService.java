@@ -65,6 +65,8 @@ import java.util.Objects;
  */
 public final class LuaScriptService implements IScriptService {
     public static final String LANGUAGE = "Lua 5.4";
+    // The LC_NUMERIC of the process while a state runs: reals written with a point, whatever the system
+    private static final String NUMERIC_LOCALE = "C";
     // The group of the tweakable values of the service, and its values
     public static final String TWEAKS = "scripting";
     public static final String BUDGET_TWEAK = "budget";
@@ -207,6 +209,9 @@ public final class LuaScriptService implements IScriptService {
         owner = Thread.currentThread();
         Lua created;
         try {
+            if (!NUMERIC_LOCALE.equals(NumericLocale(NUMERIC_LOCALE)))
+                Logger.Error(Logger.CATEGORY_SCRIPTS, "the numbers of " + LANGUAGE + " cannot be written with a "
+                        + "point: the C library refuses the locale " + NUMERIC_LOCALE);
             created = new Lua54();
         } catch (LinkageError e) {
             throw new LinkageError(NativesHint(), e);
@@ -284,6 +289,26 @@ public final class LuaScriptService implements IScriptService {
         } catch (RuntimeException e) {
             terminate();
             throw e;
+        }
+    }
+
+    /*
+     * Sets the LC_NUMERIC of the process and returns the locale now in place, null when the C library refuses it.
+     * Lua writes and reads its reals (tostring, string.format, tonumber, the numbers given to Java as text) in this
+     * locale, which the JVM takes from the system at its start: "3,0" on a system in French. Done by os.setlocale in a
+     * state of its own, so that it is the C library that Lua uses (a native may link its own). Only the numbers: the
+     * characters, the messages and the dates of the process keep the locale of the system, and Java formats its
+     * numbers with its own Locale. Package-private: a test puts a locale with a comma
+     */
+    static String NumericLocale(String locale) {
+        try (Lua setter = new Lua54()) {
+            setter.openLibrary("os");
+            setter.getGlobal("os");
+            setter.getField(-1, "setlocale");
+            setter.push(locale);
+            setter.push("numeric");
+            setter.pCall(2, 1);
+            return setter.isNil(-1) ? null : setter.toString(-1);
         }
     }
 
