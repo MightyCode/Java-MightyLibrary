@@ -677,6 +677,8 @@ public final class SVGRenderer extends Renderer {
         float[] coverages = geometry.coverages();
         int[] indices = geometry.indices();
         float antialiased = antialiasing ? 1f : 0f;
+        // Without handles the gradient of a vertex depends on the geometry only
+        boolean writeGradients = newGeometry || states != null;
         for (int part = 0; part < geometry.partCount(); ++part) {
             int kind = geometry.part(part, SVGGeometry.PART_KIND);
             int element = geometry.part(part, SVGGeometry.PART_ELEMENT);
@@ -703,7 +705,8 @@ public final class SVGRenderer extends Renderer {
                     meshPaints[v * 2 + 1] = unit;
                 }
                 // Its rows stay those of the geometry while it is held; a handle may replace the paint
-                meshGradients[v] = gradient;
+                if (writeGradients)
+                    meshGradients[v] = gradient;
                 meshModel0[v * 3] = rows[row];
                 meshModel0[v * 3 + 1] = rows[row + 1];
                 meshModel0[v * 3 + 2] = rows[row + 2];
@@ -729,7 +732,7 @@ public final class SVGRenderer extends Renderer {
             mesh.updateVbo(meshPaints, vbos[3]);
             mesh.setEbo(meshIndices);
         }
-        if (newGeometry || states != null)
+        if (writeGradients)
             mesh.updateVbo(meshGradients, vbos[8]);
         mesh.updateVbo(meshModel0, vbos[4]);
         mesh.updateVbo(meshModel1, vbos[5]);
