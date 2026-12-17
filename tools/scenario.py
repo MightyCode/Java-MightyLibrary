@@ -403,7 +403,8 @@ def leak_check_arguments(step):
         return None
     trips = 2
     if len(words) > 2:
-        if not words[2].isdigit() or int(words[2]) < 1:
+        # isdecimal, not isdigit: "²" is a digit that int() refuses
+        if not words[2].isdecimal() or int(words[2]) < 1:
             return None
         trips = int(words[2])
     via = words[3] if len(words) > 3 else "Menu2D"

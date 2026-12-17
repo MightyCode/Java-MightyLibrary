@@ -336,6 +336,6 @@ class LeakCheckArgumentsTest(unittest.TestCase):
 
     def test_invalid(self):
         for step in ("leakcheck", "leakcheck ''", "leakcheck A two", "leakcheck A 0", "leakcheck A -1",
-                     "leakcheck A 2 B C", "leakcheck 'A", "leakcheck A 2 ' '"):
+                     "leakcheck A ²", "leakcheck A 2 B C", "leakcheck 'A", "leakcheck A 2 ' '"):
             with self.subTest(step=step):
                 self.assertIsNone(scenario.leak_check_arguments(step))
