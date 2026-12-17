@@ -20,6 +20,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.lwjgl.BufferUtils;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -65,6 +66,8 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
     private final GLResources glResources;
     // The table of a range drawn alone, reused
     private IntBuffer aloneTable = BufferUtils.createIntBuffer(1024);
+    // The instances of a range drawn alone, reused
+    private ByteBuffer aloneInstances = BufferUtils.createByteBuffer(256);
 
     private Batches2D(EBatch2DMode mode, boolean viewCulling, Collection<BatchFormat> formats,
                       GLResources glResources) {
@@ -251,6 +254,14 @@ public final class Batches2D implements IBatchBackend, IGLSharedState {
             aloneTable = BufferUtils.createIntBuffer(Math.max(ints, aloneTable.capacity() * 2));
         aloneTable.clear();
         return aloneTable;
+    }
+
+    // A buffer of at least bytes bytes for the instances of a range drawn alone, cleared (reused by each draw)
+    public ByteBuffer aloneInstances(int bytes) {
+        if (aloneInstances.capacity() < bytes)
+            aloneInstances = BufferUtils.createByteBuffer(Math.max(bytes, aloneInstances.capacity() * 2));
+        aloneInstances.clear();
+        return aloneInstances;
     }
 
     // The vertex arrays of the format deleted in every context (its shared geometry deleted)

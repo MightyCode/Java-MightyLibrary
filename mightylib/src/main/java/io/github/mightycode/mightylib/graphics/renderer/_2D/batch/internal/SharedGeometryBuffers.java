@@ -11,7 +11,9 @@ import org.json.JSONObject;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -43,6 +45,8 @@ public final class SharedGeometryBuffers implements IGLSharedState {
 
     private final GLResources glResources;
     private final Map<BatchFormat, Geometry> geometries = new IdentityHashMap<>();
+    // The same geometries, read by index: the totals of each frame create no iterator
+    private final List<Geometry> geometryList = new ArrayList<>();
     // Kept once read: a range is released after the GL resources are unloaded when the engine stops
     private Batches2D batches;
 
@@ -64,6 +68,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
                 throw new IllegalArgumentException("Batch format " + format.name() + " has no vertex attribute");
             geometry = new Geometry(format);
             geometries.put(format, geometry);
+            geometryList.add(geometry);
         }
         return geometry;
     }
@@ -82,6 +87,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
     public void delete(BatchFormat format) {
         Geometry geometry = geometries.remove(format);
         if (geometry != null) {
+            geometryList.remove(geometry);
             Batches2D.of(glResources).forget(format);
             geometry.deleteBuffers();
         }
@@ -102,22 +108,22 @@ public final class SharedGeometryBuffers implements IGLSharedState {
     // Ranges held, bytes of the vertices and indices used (held, or waiting to be reused), bytes of the buffers
     public int rangeCount() {
         int count = 0;
-        for (Geometry geometry : geometries.values())
-            count += geometry.ranges.rangeCount();
+        for (int i = 0; i < geometryList.size(); ++i)
+            count += geometryList.get(i).ranges.rangeCount();
         return count;
     }
 
     public long usedBytes() {
         long bytes = 0;
-        for (Geometry geometry : geometries.values())
-            bytes += geometry.usedBytes();
+        for (int i = 0; i < geometryList.size(); ++i)
+            bytes += geometryList.get(i).usedBytes();
         return bytes;
     }
 
     public long capacityBytes() {
         long bytes = 0;
-        for (Geometry geometry : geometries.values())
-            bytes += geometry.capacityBytes();
+        for (int i = 0; i < geometryList.size(); ++i)
+            bytes += geometryList.get(i).capacityBytes();
         return bytes;
     }
 
@@ -136,6 +142,7 @@ public final class SharedGeometryBuffers implements IGLSharedState {
         for (Geometry geometry : geometries.values())
             geometry.deleteBuffers();
         geometries.clear();
+        geometryList.clear();
     }
 
     /*

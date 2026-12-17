@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
@@ -29,7 +30,6 @@ import org.joml.Matrix4fc;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 import org.joml.Vector4f;
-import org.lwjgl.BufferUtils;
 
 import java.nio.ByteBuffer;
 
@@ -100,11 +100,12 @@ public final class SVGRenderer extends Renderer {
     // The handles of the elements, null until the first one is asked (the draw then stays as without)
     private SVGElementStates states;
 
-    // The table of a draw (4 ints per texel, 3 texels per element) and the instance drawn alone, reused
+    // The table of a draw (4 ints per texel, 3 texels per element), reused
     private int[] table = new int[12 * 16];
-    private final ByteBuffer instance = BufferUtils.createByteBuffer(BatchFormats.SVG.instanceBytes());
-    // The shared geometry of the engine of its first draw alone (an engine per renderer)
+    // The shared geometry and the batches of the engine of its first draw alone (an engine per renderer): the
+    // instance drawn alone is written in a buffer of the engine
     private SharedGeometry2D sharedGeometry;
+    private Batches2D batches;
 
     /**
      * The SVG file of this name, among the resources of the engine of the current view (its fallback for an unknown
@@ -599,10 +600,12 @@ public final class SVGRenderer extends Renderer {
         if (range == null)
             return;
         int texels = fillTable();
-        instance.clear();
-        instance.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
-        if (sharedGeometry == null)
+        if (sharedGeometry == null) {
             sharedGeometry = SharedGeometry2D.of(Views.engine());
+            batches = Batches2D.of(Views.engine());
+        }
+        ByteBuffer instance = batches.aloneInstances(BatchFormats.SVG.instanceBytes());
+        instance.putInt(0).putFloat(antialiasing ? 1f : 0f).flip();
         sharedGeometry.drawAlone(range, instance, 1, table, texels);
     }
 

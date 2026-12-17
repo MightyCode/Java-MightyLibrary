@@ -130,7 +130,7 @@ public final class MainLoop {
         MainUtilsAccess.stats().countSVGGradients(engine.stats(), svgGeometries.gradientRows().rowCount(),
                 svgGeometries.gradientRows().capacity(), svgGeometries.gradientRows().bytes());
         if (windowed) {
-            SharedGeometryBuffers sharedGeometry = SharedGeometryBuffers.of(engine.glResources());
+            SharedGeometryBuffers sharedGeometry = engine.sharedGeometryBuffers();
             MainUtilsAccess.stats().countSharedGeometry(engine.stats(), sharedGeometry.rangeCount(),
                     sharedGeometry.usedBytes(), sharedGeometry.capacityBytes());
             long renderStart = System.nanoTime();
