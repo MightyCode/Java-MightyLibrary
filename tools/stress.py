@@ -59,9 +59,9 @@ CASES = [
     # draws of one file at one level, so unsorted (5 files in turn) one call per file drawn, sorted by state one per
     # file and level (19 calls measured: the levels follow the sizes on screen). Measures of 2026-12-17 (medians of
     # 5 runs: 1.19 ms, runs from 1.01 to 2.75; sorted 0.87 ms, up to 1.0; 10 %: 0.65 ms, up to 0.70): the highest + ~15 %
-    # (a first run can land on a slower plateau)
+    # (a first run can land on a slower plateau). Sorted: at most 25 calls, a run of draws per file and level
     ("svg-1k", "svg", 0, False, False, 3.2, 1002),
-    ("svg-1k-sorted", "svg", 0, False, True, 1.2, None),
+    ("svg-1k-sorted", "svg", 0, False, True, 1.2, 25),
     ("svg-1k-10%", "svg", 0, True, False, 0.8, None),
 ]
 
