@@ -56,11 +56,30 @@ add up: the freeze that ends the latest wins. A freeze is not a pause: the sound
 
 [[api:Clock#setScale(float)|setScale]] multiplies the delta of the game: 0.5 is half speed, 2 double, 0 stopped. The
 entities get the scaled `dt`. The physics cuts the time of its clock into steps of a fixed duration: at half speed it
-steps one tick out of two, so the crates jump exactly as high as at normal speed, a little jerkily (the engine does not
-draw between two steps yet).
+steps one tick out of two, so the crates jump exactly as high as at normal speed, and they stay smooth: the engine
+draws them between two steps (see below).
 
 After a long tick (a hitch, a window dragged), the game moves 4 ticks at most, the real time stays exact:
 `EngineConfig.setMaxGameDelta` changes that cap.
+
+## Drawn between two ticks
+
+The game moves at fixed ticks (60 per second by default), the screen often shows more frames (144 Hz). Each frame
+draws what moves between its state before the last tick and its state now: the arcade bodies, the entities and the
+follow camera are smooth whatever the frames per second and the speed of the game, one tick late (about 16 ms). Only
+the drawing changes: collisions, scripts and tests read the positions of the tick.
+
+- It is on by default: `EngineConfig.setInterpolation(false)` turns it off, and the tweak
+  `mightylib:render.interpolation` (`tweak set mightylib:render.interpolation false`) while the game runs, to compare.
+- A teleport is drawn at once: [[api:ArcadeBody#setPosition(float,float)|ArcadeBody.setPosition]], an entity added to
+  a world and [[api:FollowCamera2DComponent#snapToTarget|snapToTarget]] start again from where they are; for the
+  rest (a room built again), [[api:Entity#resetInterpolation()|Entity.resetInterpolation()]].
+- A game that draws a body or an entity itself reads [[api:ArcadeBody#drawPosition(Vector2f)|drawPosition]] or
+  [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]] instead of `x()` and `y()`.
+- `EngineConfig.setFps(EngineConfig.SCREEN_RATE)` draws at the refresh rate of the screen of the window.
+
+To see the difference, play at `time scale 0.25`, or give your game few ticks per second for a test
+(`EngineConfig.setTps(10)`).
 
 ## A world with its own clock
 

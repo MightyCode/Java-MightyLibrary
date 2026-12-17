@@ -20,8 +20,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The play of a clip: directions, turns, events of every frame entered and the end, playFor, setProgress, without
-// allocation
+// The play of a clip: directions, turns, events of every frame entered and the end, backwards (negative speed),
+// playFor, setProgress, without allocation
 @ExtendWith(BareEngineExtension.class)
 class AnimationPlaybackTest {
     // Three frames of 0.25, 0.5 and 1 s (exact in binary), events e0, e1, e2
@@ -217,10 +217,13 @@ class AnimationPlaybackTest {
     }
 
     @Test
-    void aNegativeSpeedIsRefused() {
+    void aSpeedThatIsNotAFiniteNumberIsRefused() {
         Animation animation = play("forward1");
-        assertThrows(IllegalArgumentException.class, () -> animation.setAnimationSpeed(-1f));
         assertThrows(IllegalArgumentException.class, () -> animation.setAnimationSpeed(Float.NaN));
+        assertThrows(IllegalArgumentException.class,
+                () -> animation.setAnimationSpeed(Float.NEGATIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class,
+                () -> animation.setAnimationSpeed(Float.POSITIVE_INFINITY));
         assertThrows(IllegalArgumentException.class, () -> animation.setTimeScale(-1f));
         assertThrows(IllegalArgumentException.class, () -> animation.playFor(0f));
         assertEquals(1f, animation.getAnimationSpeed());
@@ -320,6 +323,103 @@ class AnimationPlaybackTest {
         assertEquals(List.of("e2"), heard);
     }
 
+    // Backwards from the middle of a frame: the time of the frame first, then the previous frame entered at its end
+    @Test
+    void aNegativeSpeedGoesBackFromTheCurrentPoint() {
+        Animation animation = play("forward1");
+        animation.update(D0 + 0.25f);
+        assertEquals(1, animation.getCurrentFrame());
+        heard.clear();
+
+        animation.setAnimationSpeed(-1f);
+        animation.update(0.125f);
+        assertEquals(1, animation.getCurrentFrame());
+        assertTrue(heard.isEmpty(), "still in the frame");
+        animation.update(0.25f);
+        assertEquals(0, animation.getCurrentFrame());
+        assertEquals(List.of("e0"), heard, "the frame entered going back");
+        assertEquals(0.125f / TURN, animation.progress(), 1e-6f, "at the end of the frame, less the time left");
+        assertFalse(animation.isAnimationFinished());
+    }
+
+    @Test
+    void aLoopGoesBackFromItsFirstFrameToItsLast() {
+        Animation loop = play("loop");
+        loop.setAnimationSpeed(-1f);
+        loop.update(0.125f);
+        assertEquals(2, loop.getCurrentFrame());
+        loop.update(D2 + D1);
+        assertEquals(List.of("e0", "e2", "e1", "e0"), heard, "the first frame, then those entered going back");
+        assertEquals(0, loop.getCurrentFrame());
+        assertEquals(0, loop.getTurn());
+        assertFalse(loop.isAnimationFinished(), "a loop never ends");
+    }
+
+    // A clip that ends stops at the start of its first frame: the end, heard once, every turn gone back on the way
+    @Test
+    void aClipThatEndsStopsAtTheStartOfItsFirstFrame() {
+        Animation animation = play("forward3");
+        animation.update(TURN + D0 + 0.25f);
+        assertEquals(1, animation.getTurn());
+        heard.clear();
+
+        animation.setAnimationSpeed(-2f);
+        animation.update(50f);
+        assertEquals(List.of("e0", "e2", "e1", "e0", "end"), heard);
+        assertTrue(animation.isAnimationFinished());
+        assertEquals(0, animation.getCurrentFrame());
+        assertEquals(0, animation.getTurn());
+        assertEquals(0f, animation.progress());
+        animation.update(10f);
+        assertEquals(5, heard.size(), "the end is heard once");
+        animation.update(0f);
+        assertTrue(animation.isAnimationFinished(), "a pause keeps the end");
+        animation.update(10f);
+        assertEquals(5, heard.size(), "the end is heard once, after a pause too");
+    }
+
+    // A ping-pong goes back over its sequence: from its last step (the first frame again) to its first one
+    @Test
+    void aPingPongGoesBackOverItsSequence() {
+        Animation pingPong = play("pingpong1");
+        pingPong.update(100f);
+        heard.clear();
+
+        pingPong.setAnimationSpeed(-1f);
+        pingPong.update(100f);
+        assertEquals(List.of("e1", "e2", "e1", "e0", "end"), heard);
+        assertTrue(pingPong.isAnimationFinished());
+        assertEquals(0, pingPong.getCurrentFrame());
+    }
+
+    // Positive again: on from the current point; a clip finished at one end goes on the other way
+    @Test
+    void theDirectionChangesFromTheCurrentPoint() {
+        Animation animation = play("forward1");
+        animation.update(D0 + D1 + 0.5f);
+        animation.setAnimationSpeed(-1f);
+        animation.update(0.75f);
+        assertEquals(1, animation.getCurrentFrame());
+        animation.setAnimationSpeed(1f);
+        animation.update(0.25f);
+        assertEquals(2, animation.getCurrentFrame());
+        assertEquals(List.of("e0", "e1", "e2", "e1", "e2"), heard);
+
+        animation.update(100f);
+        assertTrue(animation.isAnimationFinished());
+        animation.setAnimationSpeed(-1f);
+        animation.update(0.5f);
+        assertFalse(animation.isAnimationFinished(), "on again backwards");
+        assertEquals(2, animation.getCurrentFrame());
+        animation.update(100f);
+        assertTrue(animation.isAnimationFinished());
+        assertEquals(0f, animation.progress());
+        animation.setAnimationSpeed(1f);
+        animation.update(0.125f);
+        assertFalse(animation.isAnimationFinished(), "on again forward");
+        assertEquals(0, animation.getCurrentFrame());
+    }
+
     @Test
     void playingAllocatesNothing() {
         int[] events = new int[1];
@@ -334,5 +434,16 @@ class AnimationPlaybackTest {
             }
         }, 2000);
         assertTrue(events[0] > 0);
+
+        Animation backwards = resources.animation("pingpong3");
+        backwards.setAnimationSpeed(-1f);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                backwards.setProgress(0.9f);
+                backwards.update(0.3f);
+                backwards.update(10f);
+                backwards.lateUpdate();
+            }
+        }, 2000);
     }
 }

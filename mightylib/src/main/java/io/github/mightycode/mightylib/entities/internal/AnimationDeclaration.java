@@ -25,7 +25,7 @@ public final class AnimationDeclaration {
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: drawn at the top left corner of the entity plus "
                     + "this offset, units; {0, 0} by default")
             .field("flipX", EScriptFieldType.BOOLEAN, "Mirrored left to right")
-            .field("speed", EScriptFieldType.NUMBER, "Multiplies the time of every clip, 0 or more; 1 by default")
+            .field("speed", EScriptFieldType.NUMBER, "Multiplies the time of every clip, negative: backwards; 1 by default")
             .field("signalEvents", EScriptFieldType.BOOLEAN, "Each event is also a signal to the entity itself");
 
     public final String set;
@@ -63,8 +63,8 @@ public final class AnimationDeclaration {
         if (offset != null && offset.length != 2)
             throw new ScriptException("offset: 2 numbers {x, y}, got " + offset.length);
         double speed = fields.number("speed", 1);
-        if (!(speed >= 0) || Double.isInfinite(speed))
-            throw new ScriptException("speed: 0 or more, got " + speed);
+        if (Double.isNaN(speed) || Double.isInfinite(speed))
+            throw new ScriptException("speed: a finite number, got " + speed);
         return new AnimationDeclaration(set, clip, offset == null ? 0 : (float) offset[0],
                 offset == null ? 0 : (float) offset[1], fields.bool("flipX", false), (float) speed,
                 fields.bool("signalEvents", false));

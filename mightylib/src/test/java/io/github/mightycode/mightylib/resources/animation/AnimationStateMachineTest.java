@@ -186,8 +186,47 @@ class AnimationStateMachineTest {
         animator.update(0.25f);
         assertTrue(jump.isAnimationFinished());
 
-        assertThrows(IllegalArgumentException.class, () -> machine.state("idle").speed(-1f));
+        assertThrows(IllegalArgumentException.class, () -> machine.state("idle").speed(Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> machine.state("idle").playFor(-1f));
+    }
+
+    // A negative speed plays the clip backwards from its end: its last frame entered, then the end at its start
+    @Test
+    void aStateOfNegativeSpeedPlaysFromTheEnd() {
+        machine.state("rewind", WALK).speed(-1f).toWhenFinished("idle");
+        machine.state("idle", WALK_LOOP);
+        machine.start("rewind");
+        Animation rewind = animator.getCurrentAnimation();
+        assertFalse(rewind.isAnimationFinished());
+        assertEquals(1f, rewind.progress(), 1e-6f);
+        assertFalse(machine.update(), "not finished at its entry");
+
+        animator.update(WALK_TIME - 0.25f);
+        assertFalse(rewind.isAnimationFinished());
+        animator.update(0.25f);
+        assertTrue(rewind.isAnimationFinished());
+        assertEquals(0f, rewind.progress());
+        assertTrue(machine.update());
+        assertEquals("idle", machine.current());
+    }
+
+    // Entered while its set loads: from the end of its clip once loaded, not from its start (finished at once)
+    @Test
+    void aStateOfNegativeSpeedEnteredWhileTheSetLoadsPlaysFromTheEnd() throws IOException, InterruptedException {
+        AnimationResources loading = AnimationResources.create(folder.resolve("later"));
+        Animator ofSet = new Animator(loading.resources(), loading.set());
+        AnimationStateMachine ofMachine = new AnimationStateMachine(ofSet);
+        ofMachine.state("rewind", WALK).speed(-1f).toWhenFinished("idle");
+        ofMachine.state("idle", WALK_LOOP);
+        ofMachine.start("rewind");
+
+        loading.load();
+        ofSet.update(0f);
+        Animation rewind = ofSet.getCurrentAnimation();
+        assertEquals(WALK, rewind.clipPlayed().name());
+        assertFalse(rewind.isAnimationFinished());
+        assertEquals(1f, rewind.progress(), 1e-6f);
+        assertFalse(ofMachine.update(), "not finished at its entry");
     }
 
     // Two states of the same clip: the one without a speed plays at 1, not at the speed the other left

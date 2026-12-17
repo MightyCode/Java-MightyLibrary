@@ -25,6 +25,13 @@ public final class MainUtilsAccess {
 
         // Longest delta of the game for one tick, in seconds
         void setMaxGameDelta(GameTime time, float seconds);
+
+        // The start of a frame: the real time since the last tick kept for the whole frame, and whether what moves is
+        // drawn between its two last states
+        void beginFrame(GameTime time, boolean interpolate);
+
+        // The end of the drawing of a frame: back to the state of the tick
+        void endFrame(GameTime time);
     }
 
     public interface IStatsAccess {

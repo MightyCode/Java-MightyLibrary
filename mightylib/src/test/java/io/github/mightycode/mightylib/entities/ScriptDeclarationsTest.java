@@ -179,7 +179,7 @@ class ScriptDeclarationsTest {
         assertRefused(scripted("animationoffset"), "scripts/declare/animationoffset.lua:2: components.animation: "
                 + "offset: 2 numbers {x, y}, got 3");
         assertRefused(scripted("animationspeed"), "scripts/declare/animationspeed.lua:2: components.animation: "
-                + "speed: 0 or more, got -1.0");
+                + "speed: a finite number, got NaN");
     }
 
     @Test

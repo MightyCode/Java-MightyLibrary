@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.entities;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
+import org.joml.Vector2f;
 
 import java.util.Objects;
 
@@ -128,6 +129,21 @@ public final class ArcadeBodyComponent extends EntityComponent {
     public void follow() {
         if (body != null && body.isInWorld() && entity() != null)
             copyBox();
+    }
+
+    // The drawn position of the entity by its body in the physics world; false without it (out unchanged)
+    boolean drawPosition(Vector2f out) {
+        if (body == null || !body.isInWorld())
+            return false;
+        body.drawPosition(out);
+        if (offset)
+            out.sub(offsetX, offsetY);
+        return true;
+    }
+
+    void resetInterpolation() {
+        if (body != null)
+            body.resetInterpolation();
     }
 
     private void copyBox() {

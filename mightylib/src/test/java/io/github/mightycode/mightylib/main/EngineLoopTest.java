@@ -35,7 +35,7 @@ class EngineLoopTest {
     private class FakeEntry implements EngineLoop.ILoopEntry {
         final String name;
         final double tickTime;
-        final double frameTime;
+        double frameTime;
         int ticks;
         int frames;
         int setupStatus = ListError.NO_ERROR;
@@ -157,6 +157,37 @@ class EngineLoopTest {
         assertEquals(10, slow.ticks, 1);
         assertEquals(120, fast.frames, 4);
         assertEquals(30, slow.frames, 2);
+    }
+
+    // The frame time is read at each turn: a rate that changes (the screen of the window) is followed at once
+    @Test
+    void aFrameTimeThatChangesIsFollowed() {
+        FakeEntry entry = new FakeEntry("screen", 60, 60);
+        loop.launch(entry);
+        runFor(1_000 * MS);
+        assertEquals(60, entry.frames, 2);
+
+        entry.frameTime = EngineLoop.NANO_IN_SECOND / 144;
+        int before = entry.frames;
+        runFor(1_000 * MS);
+        assertEquals(144, entry.frames - before, 4);
+    }
+
+    // SCREEN_RATE: the refresh rate of the screen, the ticks per second when it is unknown
+    @Test
+    void theFramesFollowTheScreenWhenAsked() {
+        assertEquals(EngineLoop.NANO_IN_SECOND / 75, MainLoop.FrameNanos(75, 144, 60), 1e-6);
+        assertEquals(EngineLoop.NANO_IN_SECOND / 144, MainLoop.FrameNanos(EngineConfig.SCREEN_RATE, 144, 60), 1e-6);
+        assertEquals(EngineLoop.NANO_IN_SECOND / 60, MainLoop.FrameNanos(EngineConfig.SCREEN_RATE, 0, 60), 1e-6);
+    }
+
+    @Test
+    void negativeFramesOrTicksPerSecondAreRefused() {
+        EngineConfig config = new EngineConfig();
+        assertThrows(IllegalArgumentException.class, () -> config.setFps(-1));
+        assertThrows(IllegalArgumentException.class, () -> config.setTps(0));
+        assertThrows(IllegalArgumentException.class, () -> config.setTps(-60));
+        assertEquals(EngineConfig.SCREEN_RATE, config.setFps(EngineConfig.SCREEN_RATE).getFps());
     }
 
     @Test

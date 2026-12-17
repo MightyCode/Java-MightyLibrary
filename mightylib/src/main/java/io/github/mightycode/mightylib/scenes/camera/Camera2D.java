@@ -14,7 +14,9 @@ import java.util.Objects;
  * The 2D camera: a position, a zoom around a reference point and a rotation; converts points between the screen and the
  * world. Its unit is set by its pixels per unit (virtual pixels covered by one unit at zoom 1, 1 by default): the
  * position, the sizes of what it shows and the world coordinates are in units. Its position can be rounded to the
- * virtual pixel when the view is written (setPixelSnap).
+ * virtual pixel when the view is written (setPixelSnap). A drawn position may replace it in the view until the next
+ * move ({@link #setDrawnViewCenter}, set by a {@link ICamera2DFrameHook} at each frame): the position kept stays that
+ * of the tick.
  */
 public class Camera2D extends Camera {
     private final Vector2f camPos;
@@ -32,6 +34,12 @@ public class Camera2D extends Camera {
     private EPixelSnap pixelSnap = EPixelSnap.AUTO;
     // The rounding used by the last writeView: an AUTO camera writes its view again when its window changes mode
     private boolean snapWritten;
+
+    // Placed at each frame drawn (the camera that follows), null for none
+    private ICamera2DFrameHook frameHook;
+    // The top left corner drawn by the view instead of camPos until the next move, when drawn
+    private final Vector2f drawnPos = new Vector2f();
+    private boolean drawn;
 
     public Camera2D(WindowInfo windowInfo, Vector2f pos){
         this(windowInfo, pos, false);
@@ -146,7 +154,7 @@ public class Camera2D extends Camera {
     @Override
     protected void writeView(){
         snapWritten = isPixelSnapped();
-        float x = camPos.x, y = camPos.y;
+        float x = drawn ? drawnPos.x : camPos.x, y = drawn ? drawnPos.y : camPos.y;
         if (snapWritten) {
             x = snap(x, pixelsPerUnit * zoomLevel.x);
             y = snap(y, pixelsPerUnit * zoomLevel.y);
@@ -156,6 +164,18 @@ public class Camera2D extends Camera {
         view.translate(-x, -y, 0f);
         view.scaleLocal(zoomLevel.x, zoomLevel.y, 1);
         view.rotateZ(rotation);
+    }
+
+    /**
+     * Rounds a point in units to the virtual pixel of this camera when it rounds its view ({@link #isPixelSnapped()}:
+     * the step 1 / (pixels per unit × zoom)), unchanged otherwise: a point drawn between two ticks stays on the grid
+     * of the pixels the view is on. No allocation.
+     * @return point
+     */
+    public Vector2f snapToPixel(Vector2f point) {
+        if (isPixelSnapped())
+            point.set(snap(point.x, pixelsPerUnit * zoomLevel.x), snap(point.y, pixelsPerUnit * zoomLevel.y));
+        return point;
     }
 
     // To the nearest multiple of 1 / pixelsPerStep
@@ -235,12 +255,70 @@ public class Camera2D extends Camera {
         setPos(newPos.x, newPos.y);
     }
 
-    /** Moves the top left corner of the view to this point of the world, in units; allocates nothing. */
+    /**
+     * Moves the top left corner of the view to this point of the world, in units; allocates nothing. The drawn
+     * position ends ({@link #setDrawnViewCenter}).
+     */
     public void setPos(float x, float y){
         camPos.x = x;
         camPos.y = y;
+        drawn = false;
 
         updateView();
+    }
+
+    /**
+     * What places this camera at each frame drawn ({@link #prepareFrame()}), null for none: the camera that follows
+     * sets itself. One at a time.
+     */
+    public void setFrameHook(ICamera2DFrameHook hook) {
+        frameHook = hook;
+    }
+
+    public ICamera2DFrameHook getFrameHook() {
+        return frameHook;
+    }
+
+    /**
+     * Called by each view that draws this camera, before its display: its frame hook places it, then the view is
+     * refreshed (the AUTO rounding). Main thread of its engine.
+     */
+    public void prepareFrame() {
+        if (frameHook != null)
+            frameHook.beforeFrame(this);
+        getView();
+    }
+
+    /**
+     * Draws the view centered on this point of the world (units) until the next move of the camera ({@link #setPos},
+     * {@link #setViewCenter}...): the matrix of the view, its rounding, what it culls and {@link #worldToScreen} /
+     * {@link #screenToWorld} follow it, while the position kept ({@link #getCamPosRef}, {@link #getViewCenter}) stays
+     * that of the tick. Set by a frame hook between two ticks; allocates nothing.
+     */
+    public void setDrawnViewCenter(float x, float y) {
+        drawnPos.set(x - getViewWidth() * 0.5f, y - getViewHeight() * 0.5f);
+        drawn = true;
+        updateView();
+    }
+
+    /** Back to the view of the position kept, when a drawn position was set ({@link #setDrawnViewCenter}). */
+    public void clearDrawnPosition() {
+        if (!drawn)
+            return;
+        drawn = false;
+        updateView();
+    }
+
+    /** Whether the view draws a drawn position ({@link #setDrawnViewCenter}) instead of the position kept. */
+    public boolean isDrawnPosition() {
+        return drawn;
+    }
+
+    /** The center of the view drawn now, in units: the drawn one when set, otherwise the kept one. */
+    public Vector2f getDrawnViewCenter(Vector2f out) {
+        if (!drawn)
+            return getViewCenter(out);
+        return out.set(drawnPos.x + getViewWidth() * 0.5f, drawnPos.y + getViewHeight() * 0.5f);
     }
 
     /** Width of the world seen by this camera, in units: the virtual width of its window / pixels per unit / zoom. */
@@ -271,12 +349,14 @@ public class Camera2D extends Camera {
 
     public void setX(float x){
         camPos.x = x;
+        drawn = false;
 
         updateView();
     }
 
     public void setY(float y){
         camPos.y = y;
+        drawn = false;
 
         updateView();
     }

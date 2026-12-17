@@ -283,12 +283,12 @@ public final class Animator {
         return currentAnimation.getAnimationSpeed();
     }
     /**
-     * The speed of every animation, those added or found in the set later included.
-     * @throws IllegalArgumentException if negative or not a number
+     * The speed of every animation, those added or found in the set later included; negative: backwards
+     * ({@link Animation#setAnimationSpeed}).
+     * @throws IllegalArgumentException if not a number or infinite
      */
     public void setAllAnimationSpeed(float newSpeed){
-        if (!(newSpeed >= 0) || Float.isInfinite(newSpeed))
-            throw new IllegalArgumentException("The speed of an animation is 0 or more, got " + newSpeed);
+        Animation.CheckSpeed(newSpeed, "The speed of an animation");
         allSpeed = newSpeed;
         for (Animation animation : animations.values()){
             animation.setAnimationSpeed(newSpeed);

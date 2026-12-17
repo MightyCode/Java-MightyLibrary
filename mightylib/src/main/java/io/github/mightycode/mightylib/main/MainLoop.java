@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
+import io.github.mightycode.mightylib.tweaks.BoolTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.concurrent.CompletableFuture;
@@ -19,12 +21,28 @@ import java.util.concurrent.CompletableFuture;
 public final class MainLoop {
     private final static float NANO_IN_SECOND = 1000000000.0f;
 
+    // Turns off the drawing between two ticks in a game that runs (EngineConfig.setInterpolation), to compare
+    private static final BoolTweak INTERPOLATION = Tweaks.boolValue("mightylib:render.interpolation", true)
+            .describe("Draws what moves between its two last ticks (off: the state of the tick)");
+
     // Deadline of the loading queues: the frame deadline under a loading screen, a share of the frame from now otherwise
     static long loadingDeadline(long now, long frameDeadline, double frameTime, float inGameShare, boolean loadingScreen) {
         if (loadingScreen)
             return frameDeadline;
 
         return Math.min(frameDeadline, now + (long) (frameTime * inGameShare));
+    }
+
+    // Nanoseconds of a frame: the frames per second of the configuration, or the refresh rate of the screen
+    // (EngineConfig.SCREEN_RATE; the ticks per second when the screen is unknown)
+    static double FrameNanos(int fps, int screenRate, int tps) {
+        int rate = fps != EngineConfig.SCREEN_RATE ? fps : screenRate > 0 ? screenRate : tps;
+        return EngineLoop.NANO_IN_SECOND / rate;
+    }
+
+    private static double FrameNanos(Engine engine) {
+        EngineConfig config = engine.config();
+        return FrameNanos(config.getFps(), engine.screenRate(), config.getTps());
     }
 
     private MainLoop() {}
@@ -115,13 +133,15 @@ public final class MainLoop {
 
     private static long frameActivated(Engine engine, long deadline) {
         EngineConfig config = engine.config();
-        double frameTime = NANO_IN_SECOND / config.getFps();
+        double frameTime = FrameNanos(engine);
 
         FrameEvent frameEvent = new FrameEvent();
         frameEvent.begin();
         long frameStart = System.nanoTime();
         // Without window (Engine.setupHeadless): no display, the GL elements stay in the sink
         boolean windowed = !engine.isHeadless();
+        // The real time since the last tick is kept for the whole frame: every drawing places what moves alike
+        MainUtilsAccess.time().beginFrame(engine.time(), config.isInterpolation() && INTERPOLATION.get());
         TextAccess.drawnTexts().beginFrame(engine.drawnTexts());
         SVGGeometryCache svgGeometries = engine.svgGeometries();
         svgGeometries.beginFrame();
@@ -140,6 +160,9 @@ public final class MainLoop {
             // What follows (loading queues, main thread tasks, screenshots) works in the main window
             engine.contexts().requireMainWindow().getWindow().bindWindow();
         }
+
+        // The loading and the tasks of the main thread read the state of the tick
+        MainUtilsAccess.time().endFrame(engine.time());
 
         // GL elements are sent with the time left in this frame, before the next tick or frame.
         // No tick is due now (the tick branch would have run), at least one step is done anyway.
@@ -172,22 +195,26 @@ public final class MainLoop {
     private static final class EngineEntry implements EngineLoop.ILoopEntry {
         private final Engine engine;
         private final double tickTime;
-        private final double frameTime;
 
         EngineEntry(Engine engine) {
             this.engine = engine;
             tickTime = EngineLoop.NANO_IN_SECOND / engine.config().getTps();
-            frameTime = EngineLoop.NANO_IN_SECOND / engine.config().getFps();
         }
 
         @Override
-        public int setup() { return engine.setup(); }
+        public int setup() {
+            int status = engine.setup();
+            if (status == ListError.NO_ERROR)
+                engine.readScreenRate();
+            return status;
+        }
 
         @Override
         public double tickTime() { return tickTime; }
 
+        // The screen of the main window read each second (EngineConfig.SCREEN_RATE)
         @Override
-        public double frameTime() { return frameTime; }
+        public double frameTime() { return FrameNanos(engine); }
 
         @Override
         public boolean isStopped() {
@@ -210,6 +237,8 @@ public final class MainLoop {
         public void secondEnded(int frames, int ticks, long frameNanos, long tickNanos) {
             EngineStats stats = engine.stats();
             MainUtilsAccess.stats().endSecond(stats, frames, ticks, frameNanos, tickNanos);
+            if (engine.config().getFps() == EngineConfig.SCREEN_RATE)
+                engine.readScreenRate();
 
             EngineConfig config = engine.config();
             if (config.getMode() == EEngineMode.DEBUG) {

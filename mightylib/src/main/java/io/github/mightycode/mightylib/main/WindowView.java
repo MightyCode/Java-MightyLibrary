@@ -408,10 +408,14 @@ public abstract class WindowView extends UUID implements IView, IUpdatableDispla
             // A 2D camera rounded with the scale mode of the window (EPixelSnap.AUTO) writes its view again when the
             // mode changed: the renderers read the matrix itself, not Camera.getView()
             if (main2DCamera != null) {
-                for (Camera camera : cameras.list())
-                    camera.getView();
-                main2DCamera.getView();
-                screen2DCamera.getView();
+                for (Camera camera : cameras.list()) {
+                    if (camera instanceof Camera2D)
+                        ((Camera2D) camera).prepareFrame();
+                    else
+                        camera.getView();
+                }
+                main2DCamera.prepareFrame();
+                screen2DCamera.prepareFrame();
             }
 
             debugDrawn = false;

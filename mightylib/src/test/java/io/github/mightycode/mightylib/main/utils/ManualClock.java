@@ -5,12 +5,25 @@ public final class ManualClock implements IClock {
     private float delta;
     private double now;
     private boolean paused;
+    // Seconds since the last tick at the frame drawn (sinceAdvance)
+    private float since;
 
     // One tick of so many seconds (0 while paused)
     public ManualClock tick(float seconds) {
         delta = paused ? 0 : seconds;
         now += delta;
         return this;
+    }
+
+    // The time of the clock passed since its last tick at the frame drawn
+    public ManualClock setSinceAdvance(float seconds) {
+        since = seconds;
+        return this;
+    }
+
+    @Override
+    public float sinceAdvance() {
+        return paused ? 0 : since;
     }
 
     public ManualClock setPaused(boolean paused) {

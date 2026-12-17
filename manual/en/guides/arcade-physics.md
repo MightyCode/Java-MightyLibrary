@@ -156,6 +156,12 @@ pushes what is in its way, then its passengers follow by the same pixel.
 A tile blocks only the pixel that enters it: a body put inside a wall by your code (a respawn, a crushed body) gets out
 freely instead of being stuck.
 
+The frames between two steps draw each body between its position before the step and its position now
+([[api:ArcadeBody#drawPosition(Vector2f)|drawPosition]], [[api:ArcadeWorld2D#drawFraction()|drawFraction]]): smooth in
+slow motion, fixed in a pause. [[api:ArcadeBody#setPosition(float,float)|setPosition]] is a teleport, drawn at once;
+the speed and [[api:ArcadeBody#moveTo(float,float)|moveTo]] are drawn on the way. See
+[The time of the game](game-time.md).
+
 ## Debug
 
 In debug mode, the command `physics` lists the worlds of the engine (call
@@ -172,8 +178,8 @@ start it again. While a tick grants no step (a pause, a slow motion), [[api:Arca
 false: skip the commands of the player then (a press, a timer in ticks), or they are applied again at each frame of
 the pause.
 
-The drawing needs the world to give it to the debug drawings of its view, after the step:
-`world.debugDraw(debugDraw())` in the `postUpdate` of your scene. The gravity of a world is a tweakable value of its
+The drawing needs the world to give it to the debug drawings of its view: `world.debugDraw(debugDraw())` in the
+`display` of your scene, where the boxes stay on the bodies drawn between two steps. The gravity of a world is a tweakable value of its
 group (`tweak set platformer.gravity 0 40`, see [Tweak values in game](tweak-values.md)).
 
 ## Not there yet

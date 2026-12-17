@@ -107,7 +107,8 @@ Sans Aseprite, écrivez un fichier `.anim` à la main :
 recommencer. [[api:Animator#playFor|playFor]] joue un clip en un temps donné (une attaque qui dure ce que le jeu
 décide). [[api:Animator#show|show]] pose un clip à une frame (sa dernière par défaut) sans ses événements ni sa fin :
 une porte trouvée ouverte quand le joueur revient est montrée ouverte, elle ne rejoue pas son ouverture.
-Sur l'[[api:Animation]] en cours : [[api:Animation#setAnimationSpeed|setAnimationSpeed]],
+Sur l'[[api:Animation]] en cours : [[api:Animation#setAnimationSpeed|setAnimationSpeed]] (négative : à l'envers depuis
+la frame courante, un levier qu'on ramène ; un clip qui ne boucle pas finit au début de sa première frame),
 [[api:Animation#setProgress(float)|setProgress]] (de 0 à 1, une jauge de charge qui pilote la frame) et
 [[api:Animation#progress|progress]], [[api:Animation#isAnimationFinished|isAnimationFinished]] pour un clip qui ne
 boucle pas.

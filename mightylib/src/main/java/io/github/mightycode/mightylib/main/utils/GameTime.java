@@ -12,7 +12,9 @@ import java.util.function.LongSupplier;
  * and {@link #currentTime()} read the time of the game. Both clocks move at the start of each tick, read from a source
  * of nanoseconds (the machine, or the manual source of the test kit); read on the thread of its engine. The static
  * methods are the same values for the engine of the current thread ({@link Engine#current()}), and throw outside of
- * it.
+ * it. At the start of each frame, the real time since the last tick is kept for the whole frame
+ * ({@link #tickFraction()}, {@link IClock#sinceAdvance()}): what moves at each tick is drawn between its two last
+ * states ({@link #isInterpolating()}).
  */
 public final class GameTime {
     private static final float NANO_TO_SEC = 1_000_000_000.0f;
@@ -41,6 +43,11 @@ public final class GameTime {
 
     // Duration of one tick (1 / TPS), to use for deterministic simulations like physics
     private float fixedDeltaTime;
+
+    // Real seconds since the last tick kept at the start of the frame drawn, 0 outside of a frame
+    private float frameSinceTick;
+    // During a frame drawn between two states (EngineConfig.setInterpolation, tweak mightylib:render.interpolation)
+    private boolean interpolating;
 
     // The other packages of the engine reach the members reserved to it through MainUtilsAccess
     static {
@@ -72,6 +79,16 @@ public final class GameTime {
         public void setMaxGameDelta(GameTime time, float seconds) {
             time.maxGameDelta = seconds;
         }
+
+        @Override
+        public void beginFrame(GameTime time, boolean interpolate) {
+            time.beginFrame(interpolate);
+        }
+
+        @Override
+        public void endFrame(GameTime time) {
+            time.endFrame();
+        }
     }
 
     private final class RealClock implements IClock {
@@ -98,6 +115,11 @@ public final class GameTime {
         @Override
         public boolean isFrozen() {
             return false;
+        }
+
+        @Override
+        public float sinceAdvance() {
+            return frameSinceTick;
         }
     }
 
@@ -161,6 +183,28 @@ public final class GameTime {
         return ((float) Math.max(0, clock.getAsLong() - currentTime)) / NANO_TO_SEC;
     }
 
+    /**
+     * Whether the frame drawn now places what moves at each tick between its two last states (the bodies, the
+     * entities, the camera that follows): during a frame, unless {@code EngineConfig.setInterpolation(false)} or the
+     * tweak {@code mightylib:render.interpolation} turns it off. False during a tick and without a frame: the state
+     * of the tick is drawn.
+     */
+    public boolean isInterpolating() {
+        return interpolating;
+    }
+
+    /**
+     * Where the frame drawn now is between the last tick (0) and a whole tick later (1, {@link #fixedDeltaTime()}),
+     * by the real time kept at the start of the frame, bounded; 1 when not interpolating ({@link #isInterpolating()}:
+     * the state of the tick). For what moves by a tick at each tick, whatever the clock (the camera that follows).
+     */
+    public float tickFraction() {
+        if (!interpolating)
+            return 1f;
+
+        return Math.max(0f, Math.min(1f, frameSinceTick / fixedDeltaTime));
+    }
+
     // ---- The engine of the current thread ----
 
     /**
@@ -211,15 +255,38 @@ public final class GameTime {
         return Engine.current().time().sinceLastTick();
     }
 
+    /**
+     * Where the frame drawn now by the engine of the current thread is between two of its ticks
+     * ({@link #tickFraction()}).
+     * @throws IllegalStateException outside the thread of an engine
+     */
+    public static float TickFraction() {
+        return Engine.current().time().tickFraction();
+    }
+
     // ---- Reserved to the engine ----
 
     // One tick: the real time since the last one becomes the real delta, then the time of the game moves; a source
     // that goes back (a manual one) never moves the real time backward
     private void tick() {
+        endFrame();
         long passed = Math.max(0, clock.getAsLong() - currentTime);
         realDeltaTime = ((float) passed) / NANO_TO_SEC;
         currentTime += passed;
         game.advance(passed, maxGameDelta, fixedDeltaTime);
+    }
+
+    // The real time since the last tick kept for the frame (the time of the game capped as its delta)
+    private void beginFrame(boolean interpolate) {
+        frameSinceTick = sinceLastTick();
+        interpolating = interpolate;
+        game.setFrameSeconds(Math.min(frameSinceTick, maxGameDelta));
+    }
+
+    private void endFrame() {
+        frameSinceTick = 0;
+        interpolating = false;
+        game.setFrameSeconds(0);
     }
 
     // The time starts again from the clock as it is, at 0: the next tick measures from now, not from what came before
@@ -228,6 +295,7 @@ public final class GameTime {
         currentTime = origin;
         realDeltaTime = 0;
         game.restart();
+        endFrame();
     }
 
     // Test access (package-private): the test kit reaches it through a bridge in this package

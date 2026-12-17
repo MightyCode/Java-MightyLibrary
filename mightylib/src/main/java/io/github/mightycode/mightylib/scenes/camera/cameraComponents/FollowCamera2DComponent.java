@@ -1,9 +1,11 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.camera.ICamera2DFrameHook;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.internal.CameraFollowers;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
@@ -32,6 +34,14 @@ import java.util.Random;
  * world moved there is followed without a tick of delay), by the fixed duration of a tick
  * ({@link GameTime#FixedDeltaTime()}): the camera moves at the pace of the world it follows. The component owns the
  * position of its camera; the rotation of the camera is ignored. Allocates nothing per tick.
+ * <p>
+ * Between two ticks, at each frame ({@link Camera2D#setFrameHook}): when the gap between the center shown and the point
+ * of the target is the same at the last two ticks (stuck to its target, or pushed by the edge of its dead zone), the
+ * drawn center is the point of the target as drawn ({@link ICameraTarget2D#drawPosition}) plus that gap, the camera
+ * follows exactly the target drawn; otherwise (smoothing, still in its dead zone, against a bound) it goes from the
+ * center shown at the last tick to the one of this tick by the fraction of the tick ({@code GameTime.tickFraction}).
+ * Then the bounds and the shake. The position kept by the camera ({@code Camera2D.getCamPosRef}) stays that of the
+ * tick. {@link #snapToTarget()} and a new target are drawn at once.
  * <p>
  * Its settings are tweakable values of a group {@code follow_camera} (command {@code tweak}): {@code smoothing},
  * {@code dead_zone}, {@code offset} and {@code bounds} (the bounds given kept or not); the setters give their defaults,
@@ -76,6 +86,19 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Vector2f gap = new Vector2f();
     private final Vector2f previousGoal = new Vector2f();
     private final Vector2f shown = new Vector2f();
+    // The center shown minus the aimed point at the last tick and at the one before, and the centers shown at these
+    // ticks: the frames are drawn between them
+    private final Vector2f targetGap = new Vector2f();
+    private final Vector2f previousTargetGap = new Vector2f();
+    private final Vector2f tickShown = new Vector2f();
+    private final Vector2f previousShown = new Vector2f();
+    // The next tick starts the gap drawn anew (a new target)
+    private boolean gapReset = true;
+    private final Vector2f drawnAim = new Vector2f();
+    private final Vector2f drawnCenter = new Vector2f();
+    // The time of the engine of its creation (frame drawn), null without engine
+    private final GameTime time;
+    private final ICamera2DFrameHook frameHook = ignored -> placeForFrame();
 
     /** Follows nothing until a target is given: the camera stays where it is. */
     public FollowCamera2DComponent(Camera2D camera) {
@@ -93,6 +116,9 @@ public final class FollowCamera2DComponent implements IUpdatable {
         camera.getViewCenter(center);
         rest(center);
         aim.set(center);
+        Engine engine = Engine.currentOrNull();
+        time = engine != null ? engine.time() : null;
+        camera.setFrameHook(frameHook);
         CameraFollowers.register(camera, this);
     }
 
@@ -108,13 +134,13 @@ public final class FollowCamera2DComponent implements IUpdatable {
     /** The point followed, read at each tick; null: the camera stays where it is (a target lost). */
     public FollowCamera2DComponent setTarget(ICameraTarget2D target) {
         this.target = target;
+        gapReset = true;
         return this;
     }
 
     /** Follows this point, read at each tick (the vector is kept, not copied); null: the camera stays where it is. */
     public FollowCamera2DComponent setTarget(Vector2fc point) {
-        target = point == null ? null : out -> out.set(point);
-        return this;
+        return setTarget(point == null ? null : (ICameraTarget2D) out -> out.set(point));
     }
 
     public ICameraTarget2D getTarget() {
@@ -239,6 +265,7 @@ public final class FollowCamera2DComponent implements IUpdatable {
         goal.set(aim);
         bound(goal);
         rest(goal);
+        keepTargetGap(true);
         apply();
         return this;
     }
@@ -293,8 +320,42 @@ public final class FollowCamera2DComponent implements IUpdatable {
             shown.set(center);
         }
         previousGoal.set(goal);
+        keepTargetGap(gapReset);
 
         apply();
+    }
+
+    // The gap of this tick between the center shown and the aimed point; anew: drawn from it at once
+    private void keepTargetGap(boolean anew) {
+        if (anew) {
+            previousTargetGap.set(shown).sub(aim);
+            previousShown.set(shown);
+        } else {
+            previousTargetGap.set(targetGap);
+            previousShown.set(tickShown);
+        }
+        targetGap.set(shown).sub(aim);
+        tickShown.set(shown);
+        gapReset = false;
+    }
+
+    // A frame drawn between two ticks: the target as drawn plus its gap when the gap did not change (stuck to it),
+    // else between the last two centers shown by the fraction of the tick (a target that gives no drawPosition stays
+    // still in the dead zone); bounded, then the shake; the view only, the position kept stays that of the tick
+    private void placeForFrame() {
+        if (target == null || gapReset || time == null || !time.isInterpolating()) {
+            camera.clearDrawnPosition();
+            return;
+        }
+
+        if (previousTargetGap.equals(targetGap)) {
+            target.drawPosition(drawnAim);
+            drawnCenter.set(drawnAim.x + offset.x() + targetGap.x, drawnAim.y + offset.y() + targetGap.y);
+        } else {
+            drawnCenter.set(previousShown).lerp(tickShown, time.tickFraction());
+        }
+        bound(drawnCenter);
+        camera.setDrawnViewCenter(drawnCenter.x + shakeOffset.x, drawnCenter.y + shakeOffset.y);
     }
 
     // Updates the shake; true when the view must be set for it (a shake now or in the last view set)
@@ -436,6 +497,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     @Override
     public void unload() {
         tweaks.close();
+        if (camera.getFrameHook() == frameHook) {
+            camera.setFrameHook(null);
+            camera.clearDrawnPosition();
+        }
         CameraFollowers.unregister(camera, this);
     }
 }
