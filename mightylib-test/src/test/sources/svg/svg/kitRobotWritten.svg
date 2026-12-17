@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="60" height="60" viewBox="0 0 60 60">
   <!-- kitRobot.svg with the values of the handles of SVGRendererGLTest written in the file -->
-  <defs><circle id="eye" r="4" fill="#20ff20"/></defs>
+  <defs><circle id="eye" r="4" fill="#20ff20"/>
+    <linearGradient id="lampGradient"><stop offset="0" stop-color="#ff4040"/><stop offset="1" stop-color="#4060ff"/></linearGradient></defs>
   <g id="body" opacity="0.5"><rect x="10" y="10" width="30" height="30" fill="#3060c0" stroke="#000000" stroke-width="2"/></g>
   <g id="arm" transform="rotate(30 40 23)"><rect x="40" y="20" width="15" height="6" rx="2" fill="#c08030"/></g>
   <use id="leftEye" href="#eye" x="20" y="20"/>
   <use id="rightEye" href="#eye" x="30" y="25"/>
   <g id="alert"><circle cx="50" cy="8" r="6" fill="#ff0000"/></g>
+  <rect id="badge" x="12" y="44" width="12" height="10" fill="#ffff00" stroke="#ff00ff" stroke-width="2"/>
+  <rect id="lamp" x="30" y="44" width="20" height="10" fill="url(#lampGradient)"/>
 </svg>

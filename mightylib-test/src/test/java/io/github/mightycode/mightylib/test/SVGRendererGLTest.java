@@ -583,13 +583,16 @@ class SVGRendererGLTest {
     }
 
     // The values written in kitRobotWritten: arm turned around a pivot, body faded, eyes recolored (both copies), the
-    // right eye moved through its <use>, the alert (display: none) shown
+    // right eye moved through its <use>, the alert (display: none) shown; the gradient fill and currentColor stroke of
+    // the badge replaced, the gradient of the lamp tinted (its stops multiplied in the file)
     private static void drive(SVGRenderer robot) {
         robot.element("arm").setPivot(40, 23).setRotation((float) Math.toRadians(30));
         robot.element("body").setOpacity(0.5f);
         robot.element("eye").setFillColor(new Color4f(32 / 255f, 1f, 32 / 255f, 1f));
         robot.element("rightEye").setPosition(0, 5);
         robot.element("alert").setVisible(true);
+        robot.element("badge").setFillColor(new Color4f(1f, 1f, 0f, 1f)).setStrokeColor(new Color4f(1f, 0f, 1f, 1f));
+        robot.element("lamp").setTint(new Color4f(1f, 0.5f, 1f, 1f));
     }
 
     @Test
@@ -619,7 +622,7 @@ class SVGRendererGLTest {
                 assertTrue(driven.element("alert").isVisible());
 
                 // Reset: the file again, in both modes
-                for (String id : new String[]{"arm", "body", "eye", "rightEye", "alert"})
+                for (String id : new String[]{"arm", "body", "eye", "rightEye", "alert", "badge", "lamp"})
                     driven.element(id).reset();
                 for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
                     Views.engine().setBatch2DMode(mode);
