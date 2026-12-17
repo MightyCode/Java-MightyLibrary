@@ -95,6 +95,37 @@ public final class SVGGeometryBuilder {
     // The document being built and, by id, the nodes a handle reaches (SVGDocument.findAll), for the long lists
     private SVGDocument document;
     private final Map<String, Set<SVGNode>> reachedById = new HashMap<>();
+    // The table of the nodes reached (SVGGeometry.Node), being built: their index by node, the innermost node of each
+    // element
+    private final List<PendingNode> pendingNodes = new ArrayList<>();
+    private final IdentityHashMap<SVGNode, Integer> nodeIndices = new IdentityHashMap<>();
+    private int[] innermostNodes = new int[16];
+
+    // A node of the table until its range is known
+    private static final class PendingNode {
+        final SVGNode node;
+        final int parent;
+        final int firstElement;
+        final Matrix3x2f parentToRoot;
+        final Matrix3x2f rootToParent = new Matrix3x2f();
+        final boolean invertible;
+        final boolean clippedAncestor;
+        final float[] box = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY,
+                Float.NEGATIVE_INFINITY};
+        int endElement;
+
+        PendingNode(SVGNode node, int parent, int firstElement, Matrix3x2fc parentToRoot, boolean clippedAncestor) {
+            this.node = node;
+            this.parent = parent;
+            this.firstElement = firstElement;
+            this.parentToRoot = new Matrix3x2f(parentToRoot);
+            float determinant = parentToRoot.determinant();
+            invertible = determinant != 0f && Float.isFinite(determinant);
+            if (invertible)
+                parentToRoot.invert(rootToParent);
+            this.clippedAncestor = clippedAncestor;
+        }
+    }
 
     // The clip regions of the nodes on the path from the root to the node visited, in the user units of the root: one
     // per clipped node (its polylines from the pool of the same index, its region from the pool of the same index and
@@ -133,28 +164,46 @@ public final class SVGGeometryBuilder {
         pixelMargin = 0f;
         this.document = document;
         reachedById.clear();
+        pendingNodes.clear();
+        nodeIndices.clear();
 
         rootClips.clear();
-        visit(document.root(), 0, IDENTITY, 1f, false);
+        visit(document.root(), 0, IDENTITY, 1f, false, -1);
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
-                Arrays.copyOf(elements, elementCount), box.clone(), pixelMargin,
+                Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
+                nodesById(), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
         this.document = null;
         reachedById.clear();
+        pendingNodes.clear();
+        nodeIndices.clear();
         return geometry;
     }
 
-    // hidden: a node above has display: none (kept only when it holds an id)
-    private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity, boolean hidden) {
-        if (!node.displayed() && !reached(node))
+    /*
+     * hidden: a node above has display: none (kept only when it holds an id); innermost: the nearest node of the table
+     * above, -1 when none
+     */
+    private void visit(SVGNode node, int depth, Matrix3x2fc parentTransform, float parentOpacity, boolean hidden,
+                       int innermost) {
+        boolean reached = reached(node);
+        if (!node.displayed() && !reached)
             return;
         hidden |= !node.displayed();
+        PendingNode pending = null;
+        int firstPart = partCount;
+        if (reached) {
+            pending = new PendingNode(node, innermost, elementCount, parentTransform, !rootClips.isEmpty());
+            innermost = pendingNodes.size();
+            pendingNodes.add(pending);
+            nodeIndices.put(node, innermost);
+        }
         ensureDepth(depth);
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
         float opacity = parentOpacity * node.opacity();
@@ -164,12 +213,57 @@ public final class SVGGeometryBuilder {
 
         if (node instanceof SVGGroup) {
             for (SVGNode child : ((SVGGroup) node).children())
-                visit(child, depth + 1, transform, opacity, hidden);
+                visit(child, depth + 1, transform, opacity, hidden, innermost);
         } else if (node instanceof SVGShape) {
-            addShape((SVGShape) node, transform, opacity, hidden);
+            addShape((SVGShape) node, transform, opacity, hidden, innermost);
         }
         while (rootClips.size() > clipsBefore)
             rootClips.remove(rootClips.size() - 1);
+        if (pending != null)
+            endNode(pending, firstPart);
+    }
+
+    // The range of a node of the table, and the box of its elements in the space of its parent
+    private void endNode(PendingNode pending, int firstPart) {
+        pending.endElement = elementCount;
+        float[] nodeBox = pending.box;
+        for (int part = firstPart; part < partCount; ++part) {
+            int at = part * SVGGeometry.PART_STRIDE;
+            shapeMatrix.set(pending.rootToParent).mul(elements[parts[at + SVGGeometry.PART_ELEMENT]].transform());
+            int first = parts[at + SVGGeometry.PART_FIRST_VERTEX];
+            for (int i = first; i < first + parts[at + SVGGeometry.PART_VERTEX_COUNT]; ++i) {
+                float x = bases[i * 2], y = bases[i * 2 + 1];
+                float px = shapeMatrix.m00() * x + shapeMatrix.m10() * y + shapeMatrix.m20();
+                float py = shapeMatrix.m01() * x + shapeMatrix.m11() * y + shapeMatrix.m21();
+                nodeBox[0] = Math.min(nodeBox[0], px);
+                nodeBox[1] = Math.min(nodeBox[1], py);
+                nodeBox[2] = Math.max(nodeBox[2], px);
+                nodeBox[3] = Math.max(nodeBox[3], py);
+            }
+        }
+    }
+
+    private SVGGeometry.Node[] nodeTable() {
+        SVGGeometry.Node[] table = new SVGGeometry.Node[pendingNodes.size()];
+        for (int i = 0; i < table.length; ++i) {
+            PendingNode pending = pendingNodes.get(i);
+            table[i] = new SVGGeometry.Node(pending.node, pending.parent, pending.firstElement, pending.endElement,
+                    pending.parentToRoot, pending.rootToParent, pending.invertible, pending.box,
+                    pending.clippedAncestor);
+        }
+        return table;
+    }
+
+    private Map<String, int[]> nodesById() {
+        Map<String, int[]> byId = new HashMap<>();
+        for (int i = 0; i < pendingNodes.size(); ++i) {
+            String id = pendingNodes.get(i).node.id();
+            int[] previous = byId.get(id);
+            int[] next = previous == null ? new int[1] : Arrays.copyOf(previous, previous.length + 1);
+            next[next.length - 1] = i;
+            byId.put(id, next);
+        }
+        return byId;
     }
 
     // True for a node that a handle on its id reaches: the original or a copy of the element that holds the id
@@ -349,8 +443,11 @@ public final class SVGGeometryBuilder {
         }
     }
 
-    // hidden: under a node with display: none; a shape hidden by its visibility is built only when a node shows it
-    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden) {
+    /*
+     * hidden: under a node with display: none; a shape hidden by its visibility is built only when a node shows it;
+     * innermost: the nearest node of the table, this one included
+     */
+    private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden, int innermost) {
         SVGStyle style = shape.style();
         if (shape.path().isEmpty())
             return;
@@ -401,7 +498,8 @@ public final class SVGGeometryBuilder {
         elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
                 fillGradientIndex, style.fillOpacity() * opacity, strokeType, strokeColor, strokeGradientIndex,
                 style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke(),
-                !hidden && style.visible(), visibilityNode);
+                !hidden && style.visible(), visibilityNode == null ? -1 : nodeIndices.get(visibilityNode));
+        innermostNodes[element] = innermost;
         ++elementCount;
 
         if (style.strokeBeforeFill()) {
@@ -705,6 +803,8 @@ public final class SVGGeometryBuilder {
     private void ensureElements(int count) {
         if (count > elements.length)
             elements = Arrays.copyOf(elements, Math.max(count, elements.length * 2));
+        if (count > innermostNodes.length)
+            innermostNodes = Arrays.copyOf(innermostNodes, Math.max(count, innermostNodes.length * 2));
     }
 
     private void ensureVertices(int more) {
