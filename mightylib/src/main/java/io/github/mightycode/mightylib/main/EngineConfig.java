@@ -59,6 +59,7 @@ public final class EngineConfig {
     private int tps = 60;
     // Longest delta of the game for one tick, in seconds; 0 = 4 ticks
     private float maxGameDelta;
+    private boolean interpolation = true;
     private String iconName;
     private IMonitorSelector monitorSelector = MonitorSelectors.Primary();
 
@@ -196,6 +197,17 @@ public final class EngineConfig {
 
     public EngineConfig setTps(int tps) {
         this.tps = tps;
+        return this;
+    }
+
+    /**
+     * Whether each frame draws what moves at each tick between its two last states (the arcade bodies, the entities,
+     * the camera that follows), smooth whatever the frames per second and the speed of the game, one tick late; true
+     * by default. Off: the state of the tick is drawn. The tweak {@code mightylib:render.interpolation} turns it off
+     * while the game runs.
+     */
+    public EngineConfig setInterpolation(boolean interpolation) {
+        this.interpolation = interpolation;
         return this;
     }
 
@@ -628,6 +640,7 @@ public final class EngineConfig {
     public int getFps() { return fps; }
     public int getTps() { return tps; }
     /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
+    public boolean isInterpolation() { return interpolation; }
     public float getMaxGameDelta() { return maxGameDelta > 0 ? maxGameDelta : 4f / tps; }
     public String getIconName() { return iconName; }
     public IMonitorSelector getMonitorSelector() { return monitorSelector; }

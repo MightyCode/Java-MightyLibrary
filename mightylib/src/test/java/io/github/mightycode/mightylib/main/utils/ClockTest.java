@@ -259,4 +259,19 @@ class ClockTest {
         // A day at most
         assertEquals(24 * 3600f, game.freezeLeft(), 1f);
     }
+
+    // Outside of a frame (no time of the frame given to the root): 0 whatever its settings
+    @Test
+    void noTimeSinceTheAdvanceOutsideOfAFrame() {
+        Clock child = game.child();
+        tick();
+        assertEquals(0f, game.sinceAdvance());
+        assertEquals(0f, child.sinceAdvance());
+
+        game.setFrameSeconds(0.01f);
+        assertEquals(0.01f, game.sinceAdvance(), 1e-6f);
+        assertEquals(0.01f, child.sinceAdvance(), 1e-6f);
+        game.restart();
+        assertEquals(0f, game.sinceAdvance(), "a restart ends the frame");
+    }
 }

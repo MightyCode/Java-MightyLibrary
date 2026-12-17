@@ -33,6 +33,9 @@ public final class Clock implements IClock {
     private float delta;
     private double now;
 
+    // Root only: real seconds since the last tick kept for the frame drawn (capped as the delta), 0 outside of a frame
+    private float frameSeconds;
+
     Clock(Clock parent) {
         this.parent = parent;
     }
@@ -60,6 +63,15 @@ public final class Clock implements IClock {
     @Override
     public boolean isFrozen() {
         return freezeLeft > 0 || (parent != null && parent.isFrozen());
+    }
+
+    @Override
+    public float sinceAdvance() {
+        if (paused || freezeLeft > 0)
+            return 0;
+
+        double base = parent == null ? frameSeconds : parent.sinceAdvance();
+        return (float) (base * scale);
     }
 
     /** Real seconds left to the freeze of this clock itself (0 when it is not frozen). */
@@ -178,10 +190,16 @@ public final class Clock implements IClock {
         }
     }
 
+    // Root only: the real seconds since the last tick of the frame drawn, capped; 0 outside of a frame
+    void setFrameSeconds(float seconds) {
+        frameSeconds = seconds;
+    }
+
     // The time starts again at 0 (settings kept), with the children
     void restart() {
         delta = 0;
         now = 0;
+        frameSeconds = 0;
         for (WeakReference<Clock> reference : children) {
             Clock child = reference.get();
             if (child != null)

@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.main.internal.TickEvent;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
 import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.ISceneManager;
+import io.github.mightycode.mightylib.tweaks.BoolTweak;
+import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.utils.Logger;
 
 import java.util.concurrent.CompletableFuture;
@@ -18,6 +20,10 @@ import java.util.concurrent.CompletableFuture;
  */
 public final class MainLoop {
     private final static float NANO_IN_SECOND = 1000000000.0f;
+
+    // Turns off the drawing between two ticks in a game that runs (EngineConfig.setInterpolation), to compare
+    private static final BoolTweak INTERPOLATION = Tweaks.boolValue("mightylib:render.interpolation", true)
+            .describe("Draws what moves between its two last ticks (off: the state of the tick)");
 
     // Deadline of the loading queues: the frame deadline under a loading screen, a share of the frame from now otherwise
     static long loadingDeadline(long now, long frameDeadline, double frameTime, float inGameShare, boolean loadingScreen) {
@@ -122,6 +128,8 @@ public final class MainLoop {
         long frameStart = System.nanoTime();
         // Without window (Engine.setupHeadless): no display, the GL elements stay in the sink
         boolean windowed = !engine.isHeadless();
+        // The real time since the last tick is kept for the whole frame: every drawing places what moves alike
+        MainUtilsAccess.time().beginFrame(engine.time(), config.isInterpolation() && INTERPOLATION.get());
         TextAccess.drawnTexts().beginFrame(engine.drawnTexts());
         SVGGeometryCache svgGeometries = engine.svgGeometries();
         svgGeometries.beginFrame();
@@ -140,6 +148,9 @@ public final class MainLoop {
             // What follows (loading queues, main thread tasks, screenshots) works in the main window
             engine.contexts().requireMainWindow().getWindow().bindWindow();
         }
+
+        // The loading and the tasks of the main thread read the state of the tick
+        MainUtilsAccess.time().endFrame(engine.time());
 
         // GL elements are sent with the time left in this frame, before the next tick or frame.
         // No tick is due now (the tick branch would have run), at least one step is done anyway.
