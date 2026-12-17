@@ -181,8 +181,10 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #point(String, Vector2f)} by the index of the point in the clip played. */
     public boolean point(int index, Vector2f out) {
         if (renderer != null) {
-            placeRenderer();
-            return renderer.point(index, out);
+            if (!renderer.point(index, out))
+                return false;
+            out.add(tickGapX(), tickGapY());
+            return true;
         }
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
@@ -202,8 +204,11 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #box(String, Vector4f)} by the index of the box in the clip played. */
     public boolean box(int index, Vector4f out) {
         if (renderer != null) {
-            placeRenderer();
-            return renderer.box(index, out);
+            if (!renderer.box(index, out))
+                return false;
+            out.x += tickGapX();
+            out.y += tickGapY();
+            return true;
         }
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
@@ -258,10 +263,18 @@ public final class AnimationComponent extends EntityComponent {
         renderer.display();
     }
 
-    // At the top left corner of the entity plus the offset (the rules: points and boxes at the place of the tick)
-    private void placeRenderer() {
-        Entity entity = entity();
-        placeRenderer(entity.x() + offsetX, entity.y() + offsetY);
+    // The place of the tick (the rules: points and boxes) minus the place of the renderer, which stays where it is
+    // drawn: placed there first when it never was
+    private float tickGapX() {
+        if (Float.isNaN(placedX))
+            placeDrawnRenderer();
+        return entity().x() + offsetX - placedX;
+    }
+
+    private float tickGapY() {
+        if (Float.isNaN(placedY))
+            placeDrawnRenderer();
+        return entity().y() + offsetY - placedY;
     }
 
     // At the drawn corner of the entity plus the offset, rounded to the pixel of its camera (SpriteComponent)

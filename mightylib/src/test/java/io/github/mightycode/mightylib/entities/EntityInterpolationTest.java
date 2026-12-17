@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.entities;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
@@ -181,5 +182,27 @@ class EntityInterpolationTest {
         frame(fixed);
         assertEquals(0.5f, world.drawFraction(), 1e-5f, "not the state of the update");
         assertEquals(2f, walker.drawPosition(drawn).x, 1e-4f);
+    }
+
+    // Without body, with a body, carried: reading the place drawn allocates nothing
+    @Test
+    void drawPositionAllocatesNothing() {
+        Walker walker = new Walker("walker", 4, 0);
+        Entity box = new Entity("box").setBox(0, 0, 4, 4);
+        box.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+        Entity carried = new Entity("carried").setBox(0, 0, 2, 2);
+        world.add(walker);
+        world.add(box);
+        world.add(carried);
+        carried.attachTo(walker, 1, 1);
+        tick();
+        frame(fixed / 2);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i) {
+                walker.drawPosition(drawn);
+                box.drawPosition(drawn);
+                carried.drawPosition(drawn);
+            }
+        }, 2000);
     }
 }
