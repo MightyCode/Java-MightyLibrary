@@ -100,3 +100,29 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/render-interpolation`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étapes 1 à 9, un commit chacune (branche `feature/render-interpolation`) : animation à l'envers ; temps de la frame (`GameTime.isInterpolating`, `tickFraction`, `IClock.sinceAdvance`, `EngineConfig.setInterpolation`, tweak `mightylib:render.interpolation`) ; FPS = écran (`EngineConfig.SCREEN_RATE`, `Monitors.RefreshRateOfWindow`) ; corps arcade (`drawFraction`, `drawPosition`, `resetInterpolation`) ; entités (`drawPosition`, `resetInterpolation`, `setInterpolated`, arrondi par `Camera2D.snapToPixel`) ; caméra qui suit (`ICamera2DFrameHook`, `Camera2D.prepareFrame`, `setDrawnViewCenter`, `ICameraTarget2D.drawPosition`) ; démo `JavaPlatformer2D` (touches L et I) ; documents, manuel, notes d'Historia.
+
+### Écarts au plan et raisons
+- **Fraction d'un monde de physique** : bornée à [0, 1] sans ajouter la tolérance d'un quart de pas. L'ajouter décalerait toute la courbe d'un quart : à vitesse normale le dessin calerait un quart de tick à chaque tick. Juste après un pas pris en avance, la fraction attend donc à 0 la part prise en avance (au plus un quart de pas), jamais dessinée avant l'état d'avant le pas ; testé (`afterAStepTakenEarlyTheFractionIsNeverNegative`) et écrit dans la Javadoc, `physique-arcade.md` et `decisions.md`.
+- **État de vitesse négative** : entre par la fin de son clip (dernière frame entrée), sinon un clip qui finit serait fini dès l'entrée (le « point courant » d'un état neuf est son début).
+- **Lua** : `animation:setSpeed` et le champ `speed` d'une déclaration acceptent aussi une vitesse négative (même règle que Java).
+- **Relecture de la fréquence de l'écran** : chaque seconde (et à la fin du setup), plutôt qu'au déplacement de la fenêtre ; elle couvre aussi le changement de mode de l'écran, sans rappel GLFW pour ce cas.
+- **`IClock.sinceAdvance` par défaut 0** : une horloge du jeu qui ne le mesure pas est dessinée à l'état d'avant sa dernière avance (un tick de retard, sans fluidité), pas à l'état courant comme le disait le plan (le défaut 0 ne peut pas donner l'état courant) ; écrit dans `limites.md`.
+- **`GameTime.tickFraction()` vaut 1 hors interpolation** (état du tick), `sinceAdvance` 0 hors frame comme prévu.
+- **Dessins de debug** : à la position dessinée quand ils sont demandés pendant la frame ; la démo les demande maintenant dans `display` (dans `postUpdate`, ils montrent l'état du tick).
+- **Démo** : le niveau avance par `physics.stepsDue()` (un appui de saut attend le pas suivant), pour que le ralenti 0,25 passe par l'horloge.
+- **Test de la caméra** : classe à part `FollowCamera2DInterpolationTest` (il faut un moteur nu et une source de temps manuelle, `FollowCamera2DComponentTest` tourne sans moteur).
+- Bugs relevés hors sujet, notés dans `limites.md` : le lieu de déclaration du tweak global du moteur (celui du `Main` du jeu) ; la Javadoc pas régénérée par un premier `manual.py build`.
+
+### Vérifié
+- Tests du système à chaque étape, puis suite complète `mvn -o -q test` (verte), `python -m unittest discover -s tools/tests` (171 tests), `manual.py build` (après un `javadoc:javadoc` à part, voir le bug relevé), `tools/install.py`.
+- En jeu : `scenario.py "scene JavaPlatformer2D" wait-loaded … "tweak set mightylib:render.interpolation false" … "time scale 0.25" … "leakcheck JavaPlatformer2D"` : tweak lu et changé, aucune erreur ni avertissement, aucune fuite.
+- Non fait : couverture (`tools/coverage.py`, plancher non relevé).
+
+### À vérifier à la main
+- `JavaPlatformer2D` sur un écran > 60 Hz : joueur, caisses portées, plateformes et caméra fluides ; touche I (interpolation coupée puis remise) et L (ralenti 0,25) ; aucun tremblement relatif d'un pixel entre le joueur et la caméra collée ; boîtes de debug (G) sur les sprites.
+- FPS qui suivent l'écran (`setFps(EngineConfig.SCREEN_RATE)` dans un jeu) en déplaçant la fenêtre d'un écran à l'autre (titre de la fenêtre en debug : FPS).
+- Historia à 60 ticks avec les FPS de l'écran (notes dans `docs/notes-moteur.md` du jeu).
