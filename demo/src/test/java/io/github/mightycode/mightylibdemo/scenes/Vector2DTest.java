@@ -9,16 +9,19 @@ import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
+import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
  * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
- * given back its own), the key of the unit of the strokes; and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
+ * given back its own), the key of the unit of the strokes, the robots of the zone elements; and the box of a moved Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
 class Vector2DTest {
@@ -99,6 +102,37 @@ class Vector2DTest {
 
         runner.key(VectorStyle.ANTIALIASING_KEY, 1).frames(2);
         assertTrue(file.isAntialiasing());
+    }
+
+    // Zone elements: three robots of one file (left 3140, top 730; 175 apart from 30, 150 by 175 under 90)
+    @Test
+    void theRobotsHaveTheirOwnStatesTheAlertKeyAndTheTintUnderTheMouse(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        List<SVGRenderer> robots = scene.elements().robots();
+        assertEquals(3, robots.size());
+        robots.forEach(robot -> assertTrue(robot.element("arm").isResolved()));
+        assertFalse(robots.get(0).element("alert").isVisible());
+        // Three states of one file: the green body of the second only
+        assertNotNull(robots.get(1).element("body").getFillColor());
+        assertNull(robots.get(0).element("body").getFillColor());
+
+        // The arm waves
+        float before = robots.get(0).element("arm").getRotation();
+        runner.frames(10);
+        assertNotEquals(before, robots.get(0).element("arm").getRotation());
+
+        runner.key(ElementsZone.ALERT_KEY, 1).frames(2);
+        assertTrue(scene.elements().isAlertShown());
+        robots.forEach(robot -> assertTrue(robot.element("alert").isVisible()));
+
+        // The robot under the mouse tinted, the others not
+        mouseOver(runner, scene, "elements", 3140 + 30 + 175 + 75, 730 + 90 + 90);
+        assertEquals("SVGRenderer (robot.svg)", scene.hover().hoveredLabel());
+        assertNotNull(robots.get(1).element("robot").getTint());
+        assertNull(robots.get(0).element("robot").getTint());
+
+        runner.key(ElementsZone.ALERT_KEY, 1).frames(2);
+        robots.forEach(robot -> assertFalse(robot.element("alert").isVisible()));
     }
 
     // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses
