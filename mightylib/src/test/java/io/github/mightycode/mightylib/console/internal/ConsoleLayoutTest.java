@@ -356,7 +356,7 @@ class ConsoleLayoutTest {
         layout.scroll(3);
         assertEquals(List.of("l4", "l5"), shown(layout));
         assertEquals(3, layout.linesBelow());
-        assertEquals("v 3 lines", layout.linesBelowText());
+        assertEquals("\u2193 3 lines", layout.linesBelowText());
         assertFalse(layout.isAtEnd());
 
         // Hidden lines are not counted
@@ -386,7 +386,7 @@ class ConsoleLayoutTest {
 
         assertEquals(List.of("abcdefghij", "klmnopqrst"), shown(layout));
         assertEquals(1, layout.linesBelow());
-        assertEquals("v 1 line", layout.linesBelowText());
+        assertEquals("\u2193 1 line", layout.linesBelowText());
     }
 
     @Test
@@ -398,13 +398,13 @@ class ConsoleLayoutTest {
         layout.scrollToTop();
 
         assertEquals(ConsoleLayout.MAX_LINES_BELOW + 1, layout.linesBelow());
-        assertEquals("v 999+ lines", layout.linesBelowText());
+        assertEquals("\u2193 999+ lines", layout.linesBelowText());
 
         // Below the maximum: the exact count
         layout.scroll(-600);
         shown(layout);
         assertEquals(898, layout.linesBelow());
-        assertEquals("v 898 lines", layout.linesBelowText());
+        assertEquals("\u2193 898 lines", layout.linesBelowText());
     }
 
     @Test
