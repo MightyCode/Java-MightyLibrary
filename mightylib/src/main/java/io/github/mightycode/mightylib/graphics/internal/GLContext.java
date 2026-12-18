@@ -52,6 +52,9 @@ public final class GLContext {
     // Only set when OpenGL error checks are enabled
     private Callback debugMessageCallback;
     private boolean destroyed;
+    // Objects shared with the other contexts written since the last flush: flushed once before another context is
+    // made current (the others see them only once the commands are issued)
+    private boolean sharedWritesPending;
 
     // State last set in this context: a change equal to it is not sent again
     private final GLStateCache state;
@@ -80,6 +83,9 @@ public final class GLContext {
 
     // The context of the window, made current on this thread: it must be for the capabilities to be created
     private static GLContext Create(String name, long windowHandle, boolean root, GLShareGroup group) {
+        GLContext previous = CURRENT.getOrNull();
+        if (previous != null)
+            previous.flushSharedWrites();
         glfwMakeContextCurrent(windowHandle);
         GLContext context = new GLContext(name, windowHandle, root, group, GL.createCapabilities());
         CURRENT.set(context);
@@ -277,6 +283,21 @@ public final class GLContext {
             pendingDraws.flush(cause);
     }
 
+    /**
+     * Objects shared with the other contexts of its group were written in this context: one glFlush before another
+     * context is made current on the thread, instead of one by write.
+     */
+    public void sharedObjectsWritten() {
+        sharedWritesPending = true;
+    }
+
+    private void flushSharedWrites() {
+        if (!sharedWritesPending)
+            return;
+        sharedWritesPending = false;
+        glFlush();
+    }
+
     /** Sends the draws waiting in the current context, if there is one (before a draw alone, a clear...). */
     public static void FlushCurrentDraws(Object cause) {
         GLContext current = CURRENT.getOrNull();
@@ -309,8 +330,10 @@ public final class GLContext {
         GLContext current = CURRENT.getOrNull();
         if (current != this) {
             // Sent in the context they were asked in, before it stops being current
-            if (current != null)
+            if (current != null) {
                 current.flushDraws(CAUSE_CONTEXT);
+                current.flushSharedWrites();
+            }
 
             glfwMakeContextCurrent(windowHandle);
             GL.setCapabilities(capabilities);
@@ -455,6 +478,7 @@ public final class GLContext {
             dropped.contextDestroyed();
         }
         if (CURRENT.getOrNull() == this) {
+            flushSharedWrites();
             CURRENT.set(null);
             glfwMakeContextCurrent(NULL);
             GL.setCapabilities(null);
