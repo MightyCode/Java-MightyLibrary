@@ -287,6 +287,48 @@ class SVGTextureGLTest {
         });
     }
 
+    // A handle changed by the game at every frame (a tween): one image per frame, its own (the shared image of values
+    // already gone is not made), then the shared image of the last values once they hold
+    @Test
+    void aHandleChangedAtEveryFrameMakesOneImagePerFrame(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(ROBOT);
+                svg.setX(50);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer svg = renderers.get(0);
+            // The count of the frame that made the first image left behind (each frame reads the one before)
+            runner.frames(1);
+            final int changes = 6;
+            int total = 0;
+            for (int i = 0; i < changes; ++i) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    svg.element("arm").setRotation(0.1f * (i + 1));
+                    new Capture(runner).draw(svg::display);
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                total += textures().lastFrameRasterized();
+            }
+            // The shared image of the last values made, then counted
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(svg::display);
+            }
+            runner.frames(1);
+            total += textures().lastFrameRasterized();
+            runner.frames(1);
+            total += textures().lastFrameRasterized();
+            assertTrue(total <= changes + 1, total + " images for " + changes + " changes");
+            unload(runner, scene, renderers);
+        });
+    }
+
     // One renderer drawn several times in a frame, moved between its draws (a drawing shared by GUI elements): each
     // draw where it was asked, in vector and in texture (at one size: it holds one image)
     @Test

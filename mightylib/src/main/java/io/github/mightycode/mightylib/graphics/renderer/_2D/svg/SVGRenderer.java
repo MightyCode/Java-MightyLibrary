@@ -1285,14 +1285,17 @@ public final class SVGRenderer extends Renderer {
                 drawnImage = image;
                 return true;
             }
-            // Made from the handles of this renderer (OwnSource checks they still hold the values of the key)
-            textures.request(image, ownSource());
-            if (ownImage == null || ownImage.isDropped())
+            // Made from the handles of this renderer (OwnSource checks they still hold the values of the key); while
+            // its own image of these values is still asked, only that one: both would be made by the same rendering
+            if (ownImage == null || ownImage.isDropped()) {
+                textures.request(image, ownSource());
                 return false;
+            }
             ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
             textures.drawn(ownImage);
             if (!ownImage.isMade(states.handlesVersion()))
                 return false;
+            textures.request(image, ownSource());
             drawnImage = ownImage;
             return true;
         }
