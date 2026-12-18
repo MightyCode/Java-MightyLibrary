@@ -116,9 +116,11 @@ public final class ShaderValue {
             getObjectTyped(Vector2f.class).set(source.getObjectTyped(Vector2f.class));
         } else if (type == Vector3f.class) {
             getObjectTyped(Vector3f.class).set(source.getObjectTyped(Vector3f.class));
-        } else if (type == Vector4f.class) {
+        } else if (type == Vector4f.class || type == Color4f.class) {
+            // A color is a Vector4f: copied in place too (it changes at each draw of renderers of other colors)
             getObjectTyped(Vector4f.class).set(source.getObjectTyped(Vector4f.class));
-        } else if (type == Float.class || type == float.class || type == Integer.class || type == int.class) {
+        } else if (type == Float.class || type == float.class || type == Integer.class || type == int.class
+                || type == Boolean.class || type == boolean.class) {
             // Immutable boxed values can be shared
             object = source.object;
         } else {
