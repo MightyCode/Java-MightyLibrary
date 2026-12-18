@@ -13,9 +13,11 @@ import io.github.mightycode.mightylib.main.WindowConfig;
 import io.github.mightycode.mightylib.main.WindowView;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.resources.map.MapWorldPreloader;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.scenes.transition.ScreenFade2D;
 import io.github.mightycode.mightylib.tweaks.BoolTweak;
 import io.github.mightycode.mightylib.tweaks.Tweak;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
@@ -50,12 +52,20 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_W;
  * What the rooms remember is written in the data of the player (entities.json). The sample game in Java, next to
  * LuaPlatformer2D in Lua. The camera of that window is registered in its view as {@code follow}. Everything that moves
  * is drawn between two ticks (the bodies, the entities, the camera); a slow motion at 0.25 and the switch of the
- * interpolation compare it with the state of the tick.
+ * interpolation compare it with the state of the tick. The rooms are placed in a world of Tiled
+ * (tiled/entitiesWorld.world): only the current room and its neighbours are loaded (a MapWorldPreloader), and an exit
+ * fades the screen to black, changes the room once it is covered and its map loaded, then fades back.
  */
 public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
+    static final String WORLD = "entitiesWorld";
+    private static final float FADE_SECONDS = 0.25f;
+    // Holds the room an exit leads to during the fade: it may not be a neighbour of the current one in the world
+    static final String NEXT_ROOM_OWNER = "JavaPlatformer2D/next";
 
     private Text caption;
+    // The rooms of the world held from init (the first one before the launch), released by release
+    private MapWorldPreloader rooms;
 
     @Override
     protected String[] getInvolvedBatch() {
@@ -65,6 +75,13 @@ public class JavaPlatformer2D extends Scene {
     private DemoHelp demoHelp;
 
     @Override
+    public void init(String[] args) {
+        // The first room is wanted now: the loading waits for it, its neighbours come after
+        rooms = new MapWorldPreloader(resources(), WORLD, "JavaPlatformer2D");
+        rooms.setCurrent(EntitiesLevel.FIRST_ROOM);
+    }
+
+    @Override
     public void launch(String[] args) {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("In the window of the game: the arrows or " + demoHelp.key(GLFW_KEY_W) + " "
@@ -72,7 +89,7 @@ public class JavaPlatformer2D extends Scene {
                                 + demoHelp.key(GLFW_KEY_SPACE) + " jumps",
                         demoHelp.key(GLFW_KEY_E) + " pulls a lever or picks up and drops a box",
                         "A box on the plate opens the gate; the exits at the right and the left lead to the "
-                                + "next room and back (A, B, C)",
+                                + "next room and back (A, B, C), through a fade; the next room is already loaded",
                         demoHelp.key(GLFW_KEY_R) + " makes the room new again, " + demoHelp.key(GLFW_KEY_T)
                                 + " reads its map again (edited in Tiled): the room as it was, on the new map",
                         demoHelp.key(GLFW_KEY_G) + " draws the entities, the bodies and the camera",
@@ -88,6 +105,8 @@ public class JavaPlatformer2D extends Scene {
                         "entities signal",
                         "entities draw",
                         "map info entitiesRoomC",
+                        "map world " + WORLD + " entitiesRoomA",
+                        "resources TileMap entitiesRoomC",
                         "reload TileMap entitiesRoomC");
 
         setClearColor(0.1f, 0.12f, 0.16f);
@@ -131,6 +150,14 @@ public class JavaPlatformer2D extends Scene {
         engine().time().game().setScale(1f);
         if (caption != null)
             caption.unload();
+        // A change of room left during its fade
+        resources().releaseAll(NEXT_ROOM_OWNER);
+    }
+
+    @Override
+    public void release() {
+        if (rooms != null)
+            rooms.close();
     }
 
     // The window of 480 x 270 virtual pixels: the room, its entities, the camera that follows the player
@@ -139,6 +166,10 @@ public class JavaPlatformer2D extends Scene {
 
         private final JavaPlatformer2D scene;
         private final EntitiesInput input = new EntitiesInput();
+        private final ScreenFade2D fade = new ScreenFade2D();
+        // The change of room the fade waits for: run once the screen is covered and the room loaded
+        private Runnable pendingEnter;
+        private String pendingRoom;
         private final Vector2f position = new Vector2f();
 
         private EntitiesLevel level;
@@ -168,6 +199,13 @@ public class JavaPlatformer2D extends Scene {
             level = new EntitiesLevel("entities", GameTime.FixedDeltaTime(),
                     name -> scene.resources().getResource(TileMap.class, name), scene.engine().playerData());
             level.setPainter(this::paint);
+            fade.holdWhile(() -> pendingEnter != null);
+            level.setTransition((room, enter) -> {
+                pendingRoom = room;
+                pendingEnter = enter;
+                scene.resources().reference(TileMap.class, room, NEXT_ROOM_OWNER);
+                fade.play(FADE_SECONDS, FADE_SECONDS, null);
+            });
             camera = new EntitiesCamera(level, camera2D);
             // The follow component (an updatable) follows in postUpdate, after the tick of the level
             addUpdatable(camera.follow());
@@ -216,13 +254,15 @@ public class JavaPlatformer2D extends Scene {
                     .setRight(inputs.getState(ActionId.MOVE_RIGHT_2D))
                     .setJump(jumpWaiting)
                     .setInteract(keyboard.getKeyState(GLFW_KEY_E));
-            // The steps the time of the game grants: one per tick, one out of four in slow motion
+            // The steps the time of the game grants: one per tick, one out of four in slow motion; none while a
+            // change of room plays (the room stands still under the fade)
             int steps = level.physics().stepsDue();
-            for (int i = 0; i < steps; ++i) {
+            for (int i = 0; i < steps && !level.isChangingRoom(); ++i) {
                 level.tick(input);
                 input.setJump(false);
                 jumpWaiting = false;
             }
+            changeRoom();
             camera.update();
 
             String text = level.room() + "   gems: " + level.gems();
@@ -230,6 +270,28 @@ public class JavaPlatformer2D extends Scene {
                 statusShown = text;
                 status.setText(text);
             }
+        }
+
+        // The fade in real time; the room changes once the screen is covered and its map loaded (held from the
+        // exit, preloaded or not), then the preloader follows the room the level is in
+        private void changeRoom() {
+            fade.update();
+            String entered = null;
+            if (pendingEnter != null && fade.state() == ScreenFade2D.EState.COVERED
+                    && scene.rooms.isReady(pendingRoom)) {
+                Runnable enter = pendingEnter;
+                entered = pendingRoom;
+                pendingEnter = null;
+                pendingRoom = null;
+                // The camera follows the new room in camera.update (bounds, snapped to the player)
+                enter.run();
+            }
+            if (!level.room().equals(scene.rooms.current()))
+                scene.rooms.setCurrent(level.room());
+            // Held by the preloader now
+            if (entered != null)
+                scene.resources().release(TileMap.class, entered, NEXT_ROOM_OWNER);
+            scene.rooms.update();
         }
 
         @Override
@@ -262,6 +324,7 @@ public class JavaPlatformer2D extends Scene {
             camera.follow().debugDraw(debugDraw());
             level.world().draw(slices);
             status.display();
+            fade.draw();
             setAndDisplayRealScene();
         }
 
@@ -278,6 +341,7 @@ public class JavaPlatformer2D extends Scene {
             slices.unload();
             rectangle.unload();
             status.unload();
+            fade.release();
         }
     }
 }

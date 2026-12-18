@@ -1,0 +1,33 @@
+{
+    "maps": [
+        {
+            "fileName": "hall.tmj",
+            "height": 180,
+            "width": 320,
+            "x": 0,
+            "y": 0
+        },
+        {
+            "fileName": "region-0-1.tmj",
+            "height": 180,
+            "width": 320,
+            "x": 320,
+            "y": 0
+        },
+        {
+            "fileName": "hall.tmj",
+            "height": 180,
+            "width": 320,
+            "x": 0,
+            "y": 900
+        }
+    ],
+    "patterns": [
+        {
+            "regexp": "region-(\\d+)-(\\d+)\\.tmj",
+            "multiplierX": 320,
+            "multiplierY": 180
+        }
+    ],
+    "type": "world"
+}

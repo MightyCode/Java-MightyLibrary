@@ -77,6 +77,7 @@ public final class Resources {
     private final ResourceWatcher watcher = new ResourceWatcher(this);
     private final ResourceDescriber describer = new ResourceDescriber(this);
     private final BatchManager batches = new BatchManager(this);
+    private final OwnerReferences owners = new OwnerReferences(this);
     private final FallbackRegistry fallbacks = new FallbackRegistry(this);
     private final ReloadManager reloads = new ReloadManager(this);
     private final DependencyGraph dependencies = new DependencyGraph(this);
@@ -886,6 +887,48 @@ public final class Resources {
             return;
 
         batches.unload(batchName);
+    }
+
+    // ---- Data held one by one by an owner (see OwnerReferences) ----
+
+    /**
+     * The owner wants this data now: it is loaded with what it depends on, its GL element sent during the loading
+     * (a loading screen waits for it), and kept until release or releaseAll by the same owner. Taking it twice holds
+     * it once. An unknown name is an error, and nothing is held. Posted to the main thread from another thread.
+     * @param owner any name (a scene, a system), distinct from the other owners
+     */
+    public void reference(Class<? extends DataType> type, String name, String owner) {
+        runOnMainThread(() -> owners.hold(type, name, owner, true));
+    }
+
+    /**
+     * The owner will want this data soon: it is loaded after everything wanted now (like preloadBatch), and kept
+     * until release or releaseAll by the same owner. Held beside a reference of the same owner: both are kept. Posted
+     * to the main thread from another thread.
+     */
+    public void preload(Class<? extends DataType> type, String name, String owner) {
+        runOnMainThread(() -> owners.hold(type, name, owner, false));
+    }
+
+    /**
+     * Releases what the owner holds on this data, its reference and its preload: a data nothing else wants is
+     * unloaded. Nothing if the owner does not hold it. Posted to the main thread from another thread.
+     */
+    public void release(Class<? extends DataType> type, String name, String owner) {
+        runOnMainThread(() -> owners.release(type, name, owner));
+    }
+
+    /**
+     * Releases every data the owner holds (the unload of a scene): those nothing else wants are unloaded. Posted to
+     * the main thread from another thread.
+     */
+    public void releaseAll(String owner) {
+        runOnMainThread(() -> owners.releaseAll(owner));
+    }
+
+    // Main thread: the names of the data of this type the owner holds now (reference) or in advance (preload)
+    List<String> heldBy(String owner, Class<? extends DataType> type, boolean now) {
+        return owners.held(owner, type, now);
     }
 
     // ---- Whole types ----

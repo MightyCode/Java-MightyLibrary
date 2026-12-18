@@ -101,9 +101,9 @@ public final class DemoScenes {
             scene(Menu2D.class, Menu2D::new, EDemoGroup.MENU, EDemoKind.TESTBED,
                     "The menu of the demo: the registered scenes, filtered, sorted and described."),
             scene(JavaPlatformer2D.class, JavaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
-                    "The sample game of the entities in Java: rooms made with Tiled where a lever opens a door, a "
-                            + "box on a plate opens a gate, a gem stays taken and crates rest on half tiles behind "
-                            + "the grass. What each room remembers is written in the data of the player."),
+                    "The sample game of the entities in Java: rooms of a Tiled world, the next one loaded in "
+                            + "advance and reached through a fade, where a lever opens a door, a box on a plate opens "
+                            + "a gate and a gem stays taken. What each room remembers is saved."),
             scene(LuaPlatformer2D.class, LuaPlatformer2D::new, EDemoGroup.GAMES, EDemoKind.SAMPLE_GAME,
                     "The sample game of the entities in Lua: a room of Tiled whose objects, the player included, "
                             + "are scripts, a sword striking in four directions, a dummy, a script read again while "

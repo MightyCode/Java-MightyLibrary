@@ -103,11 +103,12 @@ In debug mode, the command `map` shows what the engine read:
 ## Not read yet
 
 Image layers and text objects are skipped with a warning. The opacity, the offset, the tint and the parallax of a
-layer are kept in the model but not drawn. Worlds (`.world`), infinite maps and the isometric or hexagonal
-orientations are not read.
+layer are kept in the model but not drawn. Infinite maps and the isometric or hexagonal orientations are not
+read. The worlds (`.world`) are read: see [Worlds of maps](map-world.md).
 
 ## See also
 
 - [Arcade physics](arcade-physics.md): the bodies that move on the grid of the tiles.
 - [Pixel-perfect display](pixel-perfect-display.md): the virtual resolution and the pixels per unit of a tile game.
 - [Follow camera](follow-camera.md): a camera bounded to the room.
+- [Worlds of maps](map-world.md): the rooms placed side by side, the next one loaded in advance.
