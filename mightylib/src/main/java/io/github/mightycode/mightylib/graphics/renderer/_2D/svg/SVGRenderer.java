@@ -23,6 +23,7 @@ import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.Direction;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -125,6 +126,10 @@ public final class SVGRenderer extends Renderer {
     private SharedRange[] pieces = new SharedRange[0];
     private int pieceCount;
     private boolean instanceDrawn;
+    // The last build not sent to the GPU (no memory for the shared geometry): the level drawn whole until the handles
+    // change; warned once by renderer
+    private boolean instanceSendFailed;
+    private boolean instanceFailureWarned;
     private SharedRange slicedLevel;
     private SharedRange[] levelSlices = new SharedRange[0];
     private int levelSliceCount;
@@ -416,9 +421,20 @@ public final class SVGRenderer extends Renderer {
                     instance, instanceRange);
             instanceBuiltOn = geometry;
             instanceVersion = overrides.version();
-            cutPieces();
+            instanceSendFailed = instance.sendFailure() != null;
+            if (instanceSendFailed) {
+                pieceCount = 0;
+                if (!instanceFailureWarned) {
+                    instanceFailureWarned = true;
+                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + current.name() + ": the instance geometry"
+                            + " of a renderer is not on the GPU, drawn without its trims, dash offsets and moved"
+                            + " clips: " + instance.sendFailure());
+                }
+            } else {
+                cutPieces();
+            }
         }
-        instanceDrawn = true;
+        instanceDrawn = !instanceSendFailed;
     }
 
     // The pieces in the order of the file: the range of the level around the runs replaced, the runs of its own range
@@ -480,6 +496,7 @@ public final class SVGRenderer extends Renderer {
         instanceRange = null;
         instanceBuiltOn = null;
         instanceDrawn = false;
+        instanceSendFailed = false;
         Arrays.fill(pieces, 0, pieceCount, null);
         pieceCount = 0;
         Arrays.fill(ownSlices, null);

@@ -218,7 +218,15 @@ public final class SVGGeometryCache {
             if (!held)
                 releaseInstance(previous);
             long previousBytes = held ? bytes(previous) : 0;
-            range = sender.sendInstance(out, held ? previous : null);
+            try {
+                range = sender.sendInstance(out, held ? previous : null);
+            } catch (IllegalStateException e) {
+                // No memory for the shared geometry (expected): nothing of its own held, its renderer warned
+                if (held)
+                    releaseInstance(previous);
+                out.failSending(e.getMessage());
+                held = false;
+            }
             if (range != null) {
                 if (!held)
                     ++instanceRanges;

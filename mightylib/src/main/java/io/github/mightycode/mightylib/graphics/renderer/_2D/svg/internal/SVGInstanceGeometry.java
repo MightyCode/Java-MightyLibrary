@@ -32,6 +32,8 @@ public final class SVGInstanceGeometry {
     private int runCount;
     final float[] box = new float[4];
     float pixelMargin;
+    // Why the last build was not sent to the GPU (SVGGeometryCache.buildInstance), null when sent or not asked to
+    private String sendFailure;
 
     // The root lengths of the elements of the geometry measured last (NaN: not measured), for the trims in sequence
     private SVGGeometry measured;
@@ -42,6 +44,16 @@ public final class SVGInstanceGeometry {
         box[0] = box[1] = Float.POSITIVE_INFINITY;
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
+        sendFailure = null;
+    }
+
+    void failSending(String reason) {
+        sendFailure = reason;
+    }
+
+    // Why the last build is not on the GPU (no memory for the shared geometry): its renderer draws the level whole
+    public String sendFailure() {
+        return sendFailure;
     }
 
     // The parts built (vertices from 0, indices relative to the first vertex of their part) written as static vertices

@@ -1,8 +1,13 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRangeTestAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.ISVGRangeSender;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import org.junit.jupiter.api.Disabled;
@@ -10,6 +15,8 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
+import java.util.ArrayList;
+import java.util.List;
 
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -199,5 +206,111 @@ class SVGInstanceGeometryTest {
                 build(geometry);
             }
         }, 200);
+    }
+
+    // ---- Its range of the shared geometry (SVGGeometryCache.buildInstance) ----
+
+    // Ranges without buffers: a new one for a build without range held, the one held rewritten in place; or a failure
+    private static final class InstanceSender implements ISVGRangeSender {
+        final List<SharedRange> released = new ArrayList<>();
+        int sent;
+        boolean full;
+
+        @Override
+        public SharedRange send(SVGGeometry geometry) {
+            return null;
+        }
+
+        @Override
+        public void release(SVGGeometry geometry) {
+        }
+
+        @Override
+        public SharedRange sendInstance(SVGInstanceGeometry instance, SharedRange previous) {
+            if (full)
+                throw new IllegalStateException("no buffer of the new capacity");
+            ++sent;
+            return previous != null ? previous : SharedRangeTestAccess.range(BatchFormats.SVG, sent,
+                    instance.vertexCount(), instance.indices().remaining());
+        }
+
+        @Override
+        public void releaseInstance(SharedRange range) {
+            released.add(range);
+            SharedRangeTestAccess.release(range);
+        }
+    }
+
+    private SharedRange buildIn(SVGGeometryCache cache, SVGGeometry geometry, SharedRange previous) {
+        states.update(geometry, null);
+        return cache.buildInstance(geometry, states.overrides(), states.matrices(), "test", null, instance, previous);
+    }
+
+    @Test
+    void theRangeOfAnInstanceIsCountedHeldAndGivenBack() {
+        SVGGeometryCache cache = new SVGGeometryCache(Runnable::run, Runnable::run);
+        InstanceSender sender = new InstanceSender();
+        cache.setSender(sender);
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L100 0' stroke='black' stroke-width='2' fill='none'/>");
+        SVGElementState trim = states.get("p").setTrim(0, 0.5f);
+
+        SharedRange range = buildIn(cache, geometry, null);
+        assertNotNull(range);
+        assertEquals(1, cache.instanceRanges());
+        assertEquals(instance.bytes(), cache.instanceBytes());
+        // The builds of the frame counted once it is complete
+        cache.beginFrame();
+        assertEquals(1, cache.lastFrameInstanceBuilds());
+        // Built again: the range held rewritten, still one
+        trim.setTrim(0, 0.75f);
+        assertSame(range, buildIn(cache, geometry, range));
+        assertEquals(1, cache.instanceRanges());
+        assertEquals(instance.bytes(), cache.instanceBytes());
+        // Nothing drawn: the range given back
+        trim.setTrim(0.5f, 0.5f);
+        assertNull(buildIn(cache, geometry, range));
+        assertTrue(instance.isEmpty());
+        assertEquals(List.of(range), sender.released);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        // Drawn again: a new range, then given back by its renderer
+        trim.setTrim(0, 0.5f);
+        SharedRange again = buildIn(cache, geometry, null);
+        assertNotSame(range, again);
+        assertEquals(1, cache.instanceRanges());
+        cache.releaseInstance(again);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        assertTrue(again.isReleased());
+    }
+
+    // No memory for the shared geometry: nothing held, the failure kept for the renderer (drawn whole), until a build
+    // sent
+    @Test
+    void anInstanceNotSentHoldsNothingAndSaysWhy() {
+        SVGGeometryCache cache = new SVGGeometryCache(Runnable::run, Runnable::run);
+        InstanceSender sender = new InstanceSender();
+        cache.setSender(sender);
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L100 0' stroke='black' stroke-width='2' fill='none'/>");
+        SVGElementState trim = states.get("p").setTrim(0, 0.5f);
+        SharedRange range = buildIn(cache, geometry, null);
+        assertNull(instance.sendFailure());
+
+        sender.full = true;
+        trim.setTrim(0, 0.75f);
+        assertNull(buildIn(cache, geometry, range));
+        assertEquals("no buffer of the new capacity", instance.sendFailure());
+        assertEquals(List.of(range), sender.released);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        // Without a range held either
+        assertNull(buildIn(cache, geometry, null));
+        assertNotNull(instance.sendFailure());
+        assertEquals(0, cache.instanceRanges());
+
+        sender.full = false;
+        assertNotNull(buildIn(cache, geometry, null));
+        assertNull(instance.sendFailure());
+        assertEquals(1, cache.instanceRanges());
     }
 }
