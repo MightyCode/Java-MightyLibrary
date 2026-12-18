@@ -76,24 +76,29 @@ public final class Button extends GUI {
         return this;
     }
 
+    /** The size of the rectangle, in units of the camera of the button (negative values are taken as 0). */
     public Button setSize(float width, float height) {
         this.width = Math.max(0, width);
         this.height = Math.max(0, height);
         return this;
     }
 
+    /** The left side of the rectangle, in units of the camera of the button. */
     public float getX() {
         return x;
     }
 
+    /** The top side of the rectangle, in units of the camera of the button (y down on the screen camera). */
     public float getY() {
         return y;
     }
 
+    /** The width of the rectangle, in units of the camera of the button. */
     public float getWidth() {
         return width;
     }
 
+    /** The height of the rectangle, in units of the camera of the button. */
     public float getHeight() {
         return height;
     }

@@ -89,7 +89,8 @@ public abstract class GUI {
     /**
      * Computes the state and the activation of this tick from the mouse, the selection and the actions: once a tick,
      * before display (a GUIList does it for its elements, with its activation actions). PRESSED while one of the
-     * actions is held during the selection; activated at the tick one of them is in the trigger state.
+     * actions is held during the selection, wherever the press began (a click held elsewhere then moved over it shows
+     * it pressed); activated at the tick one of them is in the trigger state.
      */
     public final void update(IInputManager inputManager, InputAction... actionIds) {
         activated = false;

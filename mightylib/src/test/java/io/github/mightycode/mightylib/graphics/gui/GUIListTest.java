@@ -562,6 +562,23 @@ class GUIListTest {
     }
 
     @Test
+    void aListOfDisabledElementsSelectsNothing() {
+        first.setEnabled(false);
+        second.setEnabled(false);
+        third.setEnabled(false);
+        second.hovered = true;
+
+        press(down);
+        press(up);
+        tick();
+        validate.pressed = true;
+        tick();
+        assertNull(list.getSelected());
+        assertNull(list.getActivated());
+        assertEquals(EGUIState.DISABLED, second.state());
+    }
+
+    @Test
     void aSelectedElementDisabledIsNotActivated() {
         press(down);
         first.setEnabled(false);

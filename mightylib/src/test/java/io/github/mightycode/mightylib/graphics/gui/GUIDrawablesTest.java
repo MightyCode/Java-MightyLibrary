@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.gui;
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
@@ -147,6 +148,36 @@ class GUIDrawablesTest {
         assertEquals("over", drawable.stateId(EGUIState.HOVERED));
         assertEquals(EGUIState.HOVERED.ordinal(), drawable.look(EGUIState.HOVERED));
         assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.PRESSED));
+    }
+
+    @Test
+    void aButtonContainsItsRectangleAndItsSides() {
+        assertTrue(Button.Contains(10, 20, 100, 40, 10, 20));
+        assertTrue(Button.Contains(10, 20, 100, 40, 110, 60));
+        assertTrue(Button.Contains(10, 20, 100, 40, 50, 30));
+        assertFalse(Button.Contains(10, 20, 100, 40, 9.9f, 30));
+        assertFalse(Button.Contains(10, 20, 100, 40, 50, 60.1f));
+    }
+
+    @Test
+    void theTextOfAButtonIsCenteredInTheContentAfterTheIcon() {
+        Vector2f center = new Vector2f();
+        // Padding of 4 on each side
+        ButtonStyle style = new ButtonStyle();
+        Button.textCenter(center, style, 10, 20, 100, 40);
+        assertEquals(new Vector2f(60, 40), center);
+
+        // An icon of 16 at the left, 4 before the text
+        style.setIcon(new ColorDrawable(new Color4f(1f)));
+        Button.textCenter(center, style, 10, 20, 100, 40);
+        assertEquals(new Vector2f(70, 40), center);
+        style.setIconPlace(EIconPlace.ALONE);
+        Button.textCenter(center, style, 10, 20, 100, 40);
+        assertEquals(new Vector2f(60, 40), center);
+
+        // Smaller than its padding: at the start of the content, never past it
+        Button.textCenter(center, new ButtonStyle(), 10, 20, 6, 4);
+        assertEquals(new Vector2f(14, 24), center);
     }
 
     @Test

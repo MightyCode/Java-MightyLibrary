@@ -27,6 +27,7 @@ public final class ColorDrawable implements IGUIDrawable {
     private final Vector2f position = new Vector2f();
     private final Vector3f scale = new Vector3f();
 
+    /** A rectangle of this color in every state (copied, not null), until a state is given its own. */
     public ColorDrawable(Color4f normal) {
         colors = new StateColors(normal);
     }

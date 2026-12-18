@@ -15,7 +15,8 @@ import java.util.Set;
 /**
  * A list of GUI elements by id, whose selection follows the mouse and the navigation actions: the selected element is
  * the one activated. Its update updates every element with the activation actions (GUI.update); a disabled element
- * is skipped by the mouse and the navigation.
+ * is skipped by the mouse and the navigation. A selected element disabled keeps the selection (never activated, shown
+ * HOVERED again once enabled) until the navigation or the mouse moves it.
  */
 public final class GUIList {
     private final IInputManager inputManager;
