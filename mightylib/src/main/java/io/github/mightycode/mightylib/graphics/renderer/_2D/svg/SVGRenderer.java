@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGColors;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.ISVGImageSource;
@@ -922,16 +923,12 @@ public final class SVGRenderer extends Renderer {
             return;
         quadTintOpacity = opacity;
         quadTintLinear = linear;
-        float rgb = linear ? ToSRGB(opacity) : opacity;
+        float rgb = SVGColors.Premultiplied(1f, opacity, linear);
         quadTint.setR(rgb);
         quadTint.setG(rgb);
         quadTint.setB(rgb);
         quadTint.setA(opacity);
         setTintColor(quadTint);
-    }
-
-    private static float ToSRGB(float c) {
-        return c <= 0.0031308f ? c * 12.92f : (float) (1.055 * Math.pow(c, 1.0 / 2.4) - 0.055);
     }
 
     // The corners of the box of the image in the space of the model (inner), with their texture coordinates

@@ -267,7 +267,8 @@ final class SVGRasterizer {
         send(textureShader, modelValue);
         linearValue.setObject(linear ? 1 : 0);
         send(textureShader, linearValue);
-        tintValue.setObject(PremultipliedTint(1f, 1f, 1f, opacity, linear));
+        // Packed for the programs of texture (decoded by colorIn: the sRGB values in a linear draw)
+        tintValue.setObject(SVGColors.PremultipliedTint(1f, 1f, 1f, opacity, linear));
         send(textureShader, tintValue);
         state.bindTexture(0, GL_TEXTURE_2D, workTexture);
 
@@ -283,37 +284,6 @@ final class SVGRasterizer {
         Mesh mesh = quad();
         mesh.updateVbo(texCoords, quadTexCoords);
         mesh.draw();
-    }
-
-    /*
-     * The tint packed for the programs of texture (decoded by colorIn: the sRGB values in a linear draw): the color
-     * times the opacity, premultiplied, so that a premultiplied texture times it is the image faded and tinted
-     */
-    static int PremultipliedTint(float red, float green, float blue, float opacity, boolean linear) {
-        float r = red, g = green, b = blue;
-        if (linear) {
-            r = ToSRGB(ToLinear(r) * opacity);
-            g = ToSRGB(ToLinear(g) * opacity);
-            b = ToSRGB(ToLinear(b) * opacity);
-        } else {
-            r *= opacity;
-            g *= opacity;
-            b *= opacity;
-        }
-        return (Byte(r) << 24) | (Byte(g) << 16) | (Byte(b) << 8) | Byte(opacity);
-    }
-
-    static float ToLinear(float c) {
-        return c <= 0.04045f ? c / 12.92f : (float) Math.pow((c + 0.055) / 1.055, 2.4);
-    }
-
-    static float ToSRGB(float c) {
-        c = Math.max(c, 0f);
-        return c <= 0.0031308f ? c * 12.92f : (float) (1.055 * Math.pow(c, 1.0 / 2.4) - 0.055);
-    }
-
-    private static int Byte(float value) {
-        return Math.round(Math.max(0f, Math.min(1f, value)) * 255f);
     }
 
     // A uniform the program has (a value the compiler removed is ignored, not reported)
