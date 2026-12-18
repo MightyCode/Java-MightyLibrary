@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.entities.internal.EntityWorlds;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
 import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.registry.Registrations;
@@ -21,6 +22,7 @@ import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -66,6 +68,8 @@ public final class EntityWorld {
     // The worlds of the command entities listing this one, null when not listed
     private EntityWorlds registry;
     private boolean debugDrawEnabled;
+    // A drawn position, for the debug drawing
+    private final Vector2f debugPosition = new Vector2f();
     private boolean animationDebugDrawEnabled;
 
     private final ArrayList<Entity> entities;
@@ -114,8 +118,14 @@ public final class EntityWorld {
 
     // Read by update(): the time of the game of the engine of its creation by default, null without engine
     private IClock clock;
+    // The time of the engine of its creation (frame drawn, interpolation), null without engine
+    private final GameTime time;
     // The time of the clock at the last update(): a second call in the same tick does nothing
     private double updatedAt = Double.NaN;
+    // The time of the clock at the last update(seconds) (NaN before, or without clock) and its seconds: the frames are
+    // drawn from that update, by hand or not
+    private double drawnFrom = Double.NaN;
+    private float drawnSpan;
 
     /** A world named {@link #DEFAULT_NAME}. */
     public EntityWorld() {
@@ -148,6 +158,7 @@ public final class EntityWorld {
             this.name = name;
         }
         clock = engine != null ? engine.time().game() : null;
+        time = engine != null ? engine.time() : null;
         Registrations registrations = engine != null ? engine.registrations() : null;
         // The factories of the plugins (EngineRegistry.entities), none without engine
         factories = registrations != null ? registrations.entityFactories() : EntityFactories.NONE;
@@ -205,9 +216,10 @@ public final class EntityWorld {
     /**
      * Draws the boxes of the entities (green when active, grey when not), an arrow along each link, a line from each
      * carrier to what it carries, the active area and the boxes of its combat ({@link EntityCombat#debugDraw}), in
-     * units of the game, when {@link #isDebugDrawEnabled}, and the
-     * points and boxes of the frames of the animations when {@link #isAnimationDebugDrawEnabled}: call it at each
-     * update (the drawings last one frame). The camera of the view shows units of the game.
+     * units of the game, when {@link #isDebugDrawEnabled}, and the points and boxes of the frames of the animations
+     * when {@link #isAnimationDebugDrawEnabled}; the entities at their drawn position ({@link Entity#drawPosition}):
+     * called in the display of the scene, the boxes stay on the sprites; called in the update, at the state of the
+     * tick. The drawings last one frame. The camera of the view shows units of the game.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (draw == null || !draw.isEnabled())
@@ -222,19 +234,29 @@ public final class EntityWorld {
             Entity entity = entities.get(i);
             if (entity.place() != Entity.ADDED)
                 continue;
+            entity.drawPosition(debugPosition);
+            float x = debugPosition.x;
+            float y = debugPosition.y;
             if (entity.width() > 0 || entity.height() > 0)
-                draw.rect(entity.x(), entity.y(), entity.width(), entity.height(),
-                        entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+                draw.rect(x, y, entity.width(), entity.height(), entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
             else
-                draw.cross(entity.x(), entity.y(), cellSize() / 16, entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+                draw.cross(x, y, cellSize() / 16, entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
+            float centerX = x + entity.width() / 2;
+            float centerY = y + entity.height() / 2;
             for (int link = 0; link < entity.linkNames().size(); ++link) {
                 Entity target = entity.link(entity.linkNames().get(link));
-                if (target != null)
-                    draw.arrow(entity.centerX(), entity.centerY(), target.centerX(), target.centerY(), LINK_COLOR);
+                if (target != null) {
+                    target.drawPosition(debugPosition);
+                    draw.arrow(centerX, centerY, debugPosition.x + target.width() / 2,
+                            debugPosition.y + target.height() / 2, LINK_COLOR);
+                }
             }
             Entity carrier = entity.carrier();
-            if (carrier != null)
-                draw.line(carrier.centerX(), carrier.centerY(), entity.centerX(), entity.centerY(), CARRY_COLOR);
+            if (carrier != null) {
+                carrier.drawPosition(debugPosition);
+                draw.line(debugPosition.x + carrier.width() / 2, debugPosition.y + carrier.height() / 2, centerX,
+                        centerY, CARRY_COLOR);
+            }
         }
         if (combat != null)
             combat.debugDraw(draw);
@@ -453,6 +475,9 @@ public final class EntityWorld {
                     continue;
                 awake(entity);
             }
+            // Drawn where its hooks placed it, without coming from elsewhere
+            for (int i = 0; i < batch.size(); ++i)
+                batch.get(i).resetInterpolation();
         } finally {
             passing = false;
             batch.clear();
@@ -875,7 +900,23 @@ public final class EntityWorld {
     public EntityWorld setClock(IClock clock) {
         this.clock = Objects.requireNonNull(clock, "clock");
         updatedAt = Double.NaN;
+        drawnFrom = Double.NaN;
         return this;
+    }
+
+    /**
+     * Where the frame drawn now is between the start of the last update (0) and its end (1), for the entities drawn
+     * by their own position (neither a body nor a carrier): the time of its clock since that update plus the time it
+     * passed since its advance ({@code IClock.sinceAdvance}), over the seconds of the update, bounded. Smooth for a
+     * world updated by hand once every few ticks (a fixed step of the game in slow motion), fixed in a pause or a
+     * freeze; 1 before the first update, after an update of 0 seconds, outside of a frame, when the interpolation is
+     * off ({@code GameTime.isInterpolating}) or without engine.
+     */
+    public float drawFraction() {
+        if (time == null || clock == null || !time.isInterpolating() || Double.isNaN(drawnFrom) || !(drawnSpan > 0))
+            return 1f;
+        double fraction = (clock.now() - drawnFrom + clock.sinceAdvance()) / drawnSpan;
+        return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
     /**
@@ -919,6 +960,12 @@ public final class EntityWorld {
             if (followedCamera != null)
                 readCameraArea();
             int count = entities.size();
+            for (int i = 0; i < count; ++i)
+                entities.get(i).keepPreviousPosition();
+            if (clock != null) {
+                drawnFrom = clock.now();
+                drawnSpan = seconds;
+            }
             for (int i = 0; i < count; ++i) {
                 Entity entity = entities.get(i);
                 if (entity.place() != Entity.ADDED)

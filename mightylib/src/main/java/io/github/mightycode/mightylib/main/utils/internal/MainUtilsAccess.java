@@ -25,6 +25,13 @@ public final class MainUtilsAccess {
 
         // Longest delta of the game for one tick, in seconds
         void setMaxGameDelta(GameTime time, float seconds);
+
+        // The start of a frame: the real time since the last tick kept for the whole frame, and whether what moves is
+        // drawn between its two last states
+        void beginFrame(GameTime time, boolean interpolate);
+
+        // The end of the drawing of a frame: back to the state of the tick
+        void endFrame(GameTime time);
     }
 
     public interface IStatsAccess {
@@ -56,6 +63,10 @@ public final class MainUtilsAccess {
         // The instance geometries of the SVG renderers: ranges and bytes held, builds of the previous frame and their
         // milliseconds
         void countSVGInstances(EngineStats stats, int ranges, long bytes, int rebuilds, double rebuildMs);
+
+        // At the start of each frame: the SVG images made into textures during the last frame, their pixels, the draws
+        // in vector while an image waits; the pages of the atlas and the bytes of its textures
+        void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages, long gpuBytes);
 
         // The shared geometry of the 2D batch: ranges held, bytes used, bytes of its buffers
         void countSharedGeometry(EngineStats stats, int ranges, long usedBytes, long capacityBytes);

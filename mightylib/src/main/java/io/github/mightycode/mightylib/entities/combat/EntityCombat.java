@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
 import org.joml.Vector4f;
 
 import java.util.ArrayList;
@@ -78,6 +79,8 @@ public final class EntityCombat {
     private final ArrayList<Entity> simulatedTargets = new ArrayList<>();
     private float[] simulatedValues = new float[6];
     private final Vector4f debugBox = new Vector4f();
+    // Where the entity of a box is drawn now (the boxes of debug follow the sprites)
+    private final Vector2f debugDrawn = new Vector2f();
 
     static {
         CombatAccess.setCombat(new CombatAccess.ICombat() {
@@ -201,7 +204,8 @@ public final class EntityCombat {
     /**
      * Draws the boxes for debug ({@link EntityWorld#debugDraw} calls it when its drawing is on): the hitboxes in red
      * (a thick outline while active), the hurtboxes in yellow (dim while invincible or disabled), an arrow along the
-     * last hit while the knockback lasts. One frame; nothing when the drawings are off. Main thread.
+     * last hit while the knockback lasts. Asked during a frame, at the place of their entity drawn
+     * ({@code Entity.drawPosition}), on its sprite. One frame; nothing when the drawings are off. Main thread.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (draw == null || !draw.isEnabled())
@@ -211,6 +215,7 @@ public final class EntityCombat {
             Hurtbox hurtbox = hurtboxes.get(i);
             if (!hurtbox.box(debugBox))
                 continue;
+            toDrawnPlace(hurtbox.entity());
             boolean dim = hurtbox.isInvincible() || !hurtbox.isEnabled();
             draw.rect(debugBox.x, debugBox.y, debugBox.z, debugBox.w, dim ? HURTBOX_DIM_COLOR : HURTBOX_COLOR);
             if (hurtbox.knockbackRemaining() > 0) {
@@ -223,10 +228,19 @@ public final class EntityCombat {
         }
         for (int i = 0; i < hitboxes.size(); ++i) {
             Hitbox hitbox = hitboxes.get(i);
-            if (hitbox.box(debugBox))
-                draw.rect(EDebugSpace.WORLD, debugBox.x, debugBox.y, debugBox.z, debugBox.w, HITBOX_COLOR,
-                        hitbox.isActive() ? ACTIVE_WIDTH : DebugDraw2D.DEFAULT_WIDTH, DebugLifetimes.oneFrame());
+            if (!hitbox.box(debugBox))
+                continue;
+            toDrawnPlace(hitbox.entity());
+            draw.rect(EDebugSpace.WORLD, debugBox.x, debugBox.y, debugBox.z, debugBox.w, HITBOX_COLOR,
+                    hitbox.isActive() ? ACTIVE_WIDTH : DebugDraw2D.DEFAULT_WIDTH, DebugLifetimes.oneFrame());
         }
+    }
+
+    // The box of the tick moved as its entity is drawn
+    private void toDrawnPlace(Entity entity) {
+        entity.drawPosition(debugDrawn);
+        debugBox.x += debugDrawn.x - entity.x();
+        debugBox.y += debugDrawn.y - entity.y();
     }
 
     @Override

@@ -14,9 +14,12 @@ Usage:
 Steps are game commands (see `help` in the game) plus:
     wait-loaded                     wait until any scene change (command or game) is done and the scene is loaded
     sleep:SECONDS                   wait, for example sleep:0.5
-    leakcheck SCENE [N] [VIA]       load SCENE, do N round trips (default 2) through VIA (default Menu2D),
+    leakcheck SCENE [N] [VIA]       load SCENE, do one round trip through VIA (default Menu2D) to warm up,
+                                    count, do N round trips (default 2), count again and
                                     print "no leak" or only the counters that changed (OpenGL objects,
-                                    owned sound sources)
+                                    owned sound sources); a scene with its words between quotes:
+                                    leakcheck 'room prototype 0' 3 menu
+                                    (the window of the tweaks is closed during the check, opened again after)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
                                     ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
@@ -48,6 +51,7 @@ import json
 import math
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -387,26 +391,82 @@ def change_scene(connection, reader, timeout, scene):
     return answer, not timed_out
 
 
-def leak_check(connection, reader, timeout, words):
-    if len(words) < 2:
-        print("> leakcheck\n  ERR usage: leakcheck SCENE [N] [VIA]")
-        return False
-    scene = words[1]
-    trips = int(words[2]) if len(words) > 2 else 2
+LEAK_CHECK_USAGE = "usage: leakcheck SCENE [N] [VIA] (a scene with its words between quotes: \"room prototype 0\")"
+
+
+def leak_check_arguments(step):
+    # (scene, trips, via) of a leakcheck step, None if it is invalid; the scene and VIA keep their words when
+    # quoted ('...' or "..."), so that a scene with arguments is checked with them
+    try:
+        words = shlex.split(step)
+    except ValueError:
+        return None
+    if len(words) < 2 or len(words) > 4 or not words[1].strip():
+        return None
+    trips = 2
+    if len(words) > 2:
+        # isdecimal, not isdigit: "²" is a digit that int() refuses
+        if not words[2].isdecimal() or int(words[2]) < 1:
+            return None
+        trips = int(words[2])
     via = words[3] if len(words) > 3 else "Menu2D"
+    if not via.strip():
+        return None
+    return " ".join(words[1].split()), trips, " ".join(via.split())
 
-    answer, loaded = change_scene(connection, reader, timeout, scene)
-    if not loaded:
-        print(f"> leakcheck {scene}\n  ERR {compact(answer)}")
-        return False
-    before = leak_snapshot(connection, reader, timeout)
 
+def round_trips(connection, reader, timeout, scene, via, trips):
+    # trips round trips from scene to via and back; False, the error printed, when a scene does not load
     for _ in range(trips):
         for target in (via, scene):
             answer, loaded = change_scene(connection, reader, timeout, target)
             if not loaded:
                 print(f"> leakcheck {scene}\n  ERR loading {target}: {compact(answer)}")
                 return False
+    return True
+
+
+# Title of the window of the tweaks (TweakWindowView.TITLE)
+TWEAKS_WINDOW = "Tweaks"
+
+
+def tweak_windows(windows):
+    # The ids of the windows of the tweaks in the data of the command "windows"
+    return [window["id"] for context in windows.get("contexts", []) for window in context.get("windows", [])
+            if window.get("title") == TWEAKS_WINDOW]
+
+
+def leak_check(connection, reader, timeout, step):
+    arguments = leak_check_arguments(step)
+    if arguments is None:
+        print(f"> {step}\n  ERR {LEAK_CHECK_USAGE}")
+        return False
+    # The window of the tweaks makes the rows that fit it: the groups of the scene created in another order (its
+    # scripts loaded again) fit other rows, so its objects change without a leak. Closed during the check (its
+    # objects go with it), opened again after
+    tweaks = tweak_windows(mighty.send(connection, reader, "windows").get("data", {}))
+    for window in tweaks:
+        mighty.send(connection, reader, f"window close {window}")
+    try:
+        return leak_check_counts(connection, reader, timeout, *arguments)
+    finally:
+        if tweaks:
+            mighty.send(connection, reader, "tweak window")
+
+
+def leak_check_counts(connection, reader, timeout, scene, trips, via):
+    answer, loaded = change_scene(connection, reader, timeout, scene)
+    if not loaded:
+        print(f"> leakcheck {scene}\n  ERR {compact(answer)}")
+        return False
+    # One round trip before the first count: an object created or released late by the first load or the first
+    # unload (a shared shader, for example) is settled, so it is not seen as a leak of one
+    if not round_trips(connection, reader, timeout, scene, via, 1):
+        return False
+    before = leak_snapshot(connection, reader, timeout)
+
+    if not round_trips(connection, reader, timeout, scene, via, trips):
+        return False
     after = leak_snapshot(connection, reader, timeout)
 
     changes = [f"{key} {before.get(key, 0)}->{after.get(key, 0)}"
@@ -497,7 +557,7 @@ def run_steps(port, steps, timeout, log_path=None):
 
             words = step.split()
             if words and words[0] == "leakcheck":
-                success = leak_check(connection, reader, timeout, words) and success
+                success = leak_check(connection, reader, timeout, step) and success
                 continue
             # "log level ..." and "log file" are the command log of the game
             if words and words[0] == "log" and (len(words) < 2 or words[1] not in GAME_LOG_SUBCOMMANDS):

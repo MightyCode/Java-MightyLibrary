@@ -5,7 +5,7 @@ package io.github.mightycode.mightylib.main.utils;
  * its game ({@link GameTime#game()}), a child of it, or one of the game (replay, network). Read on the thread of its
  * engine. Its delta and time are those of the last tick: a setting changed during a tick ({@link Clock#pause()},
  * {@link Clock#setScale(float)}...) changes them from the next tick on, while the state ({@link #isPaused()},
- * {@link #scale()}...) reads the setting at once.
+ * {@link #scale()}...) reads the setting at once. {@link #sinceAdvance()} places the frame drawn between two ticks.
  */
 public interface IClock {
     /** Seconds this clock moved at the last tick: 0 when it was paused or frozen, scaled otherwise. */
@@ -31,5 +31,16 @@ public interface IClock {
     /** Whether this clock moved at the last tick ({@link #delta()} above 0): what follows it runs only then. */
     default boolean advanced() {
         return delta() > 0;
+    }
+
+    /**
+     * Seconds of this clock passed between its last advance and the frame drawn now: the real time the engine kept at
+     * the start of the frame ({@link GameTime#isInterpolating()}), times the scales of this clock and those it
+     * follows; 0 while paused or frozen, and outside of a frame (during a tick, without window). The same value for
+     * the whole frame. What is drawn between two states uses it; 0 by default: a clock of the game that does not
+     * measure it is drawn at the state before its last advance.
+     */
+    default float sinceAdvance() {
+        return 0;
     }
 }

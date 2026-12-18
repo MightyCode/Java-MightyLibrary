@@ -35,10 +35,14 @@ public final class Animation {
     private int lastFrame;
     private int currentFrame;
     private boolean animationFinished;
+    // Finished by going back: at the start of the first frame (a negative speed), otherwise at the end of the last one
+    private boolean finishedAtStart;
     // The current frame is entered but its events are not sent yet: the next update sends them
     private boolean entryPending;
-    // The frame shown once the set is loaded (show while it loads), NO_POSE if none
+    // The frame shown once the set is loaded (show while it loads), NO_POSE if none, AT_END for a play backwards from
+    // the end (startAtEnd while it loads)
     private static final int NO_POSE = -2;
+    private static final int AT_END = -3;
     private int pendingPose = NO_POSE;
 
     private IAnimationListener listener;
@@ -123,8 +127,12 @@ public final class Animation {
             if (pendingPose != NO_POSE && !isSetLoading()) {
                 int pose = pendingPose;
                 pendingPose = NO_POSE;
-                if (playedSet == set)
-                    applyPose(found, pose);
+                if (playedSet == set) {
+                    if (pose == AT_END)
+                        placeAtEnd(found);
+                    else
+                        applyPose(found, pose);
+                }
             }
         }
 
@@ -206,14 +214,22 @@ public final class Animation {
 
     /**
      * Moves by this time in seconds (times the speed and the time scale), over as many frames as it covers: the
-     * events of the first frame after a start, then of each frame entered, in order, then the end. The set that
-     * became usable since the last call (loaded, or failed to the fallback) restarts the animation first.
+     * events of the first frame after a start, then of each frame entered, in order, then the end. A negative speed
+     * goes back from the current point: a clip that loops from its first frame to its last one, a clip that ends
+     * stops at the start of its first frame (the end then); a clip finished at one end goes on when the time goes the
+     * other way. The set that became usable since the last call (loaded, or failed to the fallback) restarts the
+     * animation first.
      */
     public void update(float seconds){
         AnimationClip played = clip();
         sendPendingEntry(played);
-        if (!animationFinished)
-            advance(played, seconds * speed * timeScale, true);
+        float clipSeconds = seconds * speed * timeScale;
+        if (clipSeconds < 0) {
+            if (!animationFinished || !finishedAtStart)
+                retreat(played, -clipSeconds, true);
+        } else if (clipSeconds > 0 && (!animationFinished || finishedAtStart)) {
+            advance(played, clipSeconds, true);
+        }
     }
 
     private void sendPendingEntry(AnimationClip played) {
@@ -225,6 +241,8 @@ public final class Animation {
 
     // Moves by this time of the clip; the frame times are > 0 (refused at loading otherwise): the loop ends
     private void advance(AnimationClip played, float clipSeconds, boolean events) {
+        if (animationFinished && finishedAtStart)
+            animationFinished = false;
         elapsedTime += clipSeconds;
         int stepCount = played.stepCount();
         int length = played.turnLength();
@@ -233,6 +251,7 @@ public final class Animation {
                 // The end: kept on the last frame, at its end
                 elapsedTime = played.frame(currentFrame).duration();
                 animationFinished = true;
+                finishedAtStart = false;
                 if (events)
                     sendEnd();
                 return;
@@ -246,6 +265,39 @@ public final class Animation {
                     ++turn;
             }
             currentFrame = played.turnFrame(step);
+            if (events)
+                sendEvents(played);
+        }
+    }
+
+    // Moves back by this time of the clip (> 0): the frames entered going back send their events, in that order; a
+    // clip that ends stops at the start of its first frame (reached exactly: the end, as the end of the last frame)
+    private void retreat(AnimationClip played, float clipSeconds, boolean events) {
+        animationFinished = false;
+        elapsedTime -= clipSeconds;
+        int length = played.turnLength();
+        boolean looping = played.stepCount() < 0;
+        while (elapsedTime <= 0) {
+            if (!looping && turn == 0 && step == 0) {
+                // The start: the end of a play backwards
+                elapsedTime = 0;
+                animationFinished = true;
+                finishedAtStart = true;
+                if (events)
+                    sendEnd();
+                return;
+            }
+            if (elapsedTime == 0)
+                return;
+
+            // The time before the start of a frame goes on from the end of the previous one
+            if (--step < 0) {
+                step = length - 1;
+                if (!looping)
+                    --turn;
+            }
+            currentFrame = played.turnFrame(step);
+            elapsedTime += played.frame(currentFrame).duration();
             if (events)
                 sendEvents(played);
         }
@@ -296,9 +348,30 @@ public final class Animation {
         rewind();
     }
 
+    // Back to the end of the clip, its last frame entered again (its events sent by the next update), not finished: a
+    // play backwards from there (a state of negative speed); while the set is loading, again once it is loaded
+    void startAtEnd(){
+        AnimationClip played = clip();
+        pendingPose = isSetLoading() ? AT_END : NO_POSE;
+        placeAtEnd(played);
+    }
+
+    private void placeAtEnd(AnimationClip played) {
+        rewind();
+        if (played.isLooping()) {
+            step = played.turnLength() - 1;
+            currentFrame = played.turnFrame(step);
+            elapsedTime = played.frame(currentFrame).duration();
+        } else {
+            moveTo(played, played.playDuration(), true);
+            animationFinished = false;
+        }
+    }
+
     private void rewind(){
         elapsedTime = 0;
         animationFinished = false;
+        finishedAtStart = false;
         turn = 0;
         step = 0;
         currentFrame = clip == null ? 0 : clip.turnFrame(0);
@@ -310,24 +383,33 @@ public final class Animation {
     public boolean isCurrentFrameChanged(){ return lastFrame != currentFrame; }
 
 
-    /** True once the last turn of a clip that does not loop is over (never for a clip that loops). */
+    /**
+     * True once the last turn of a clip that does not loop is over, or its start reached by a negative speed (never
+     * for a clip that loops).
+     */
     public boolean isAnimationFinished(){
         return animationFinished;
     }
 
 
     /**
-     * Multiplies the time, apart from the time scale of {@link #playFor}; 1 by default.
-     * @throws IllegalArgumentException if negative or not a number (a clip plays backwards by its direction)
+     * Multiplies the time, apart from the time scale of {@link #playFor}; 1 by default. A negative speed plays
+     * backwards from the current point ({@link #update(float)}).
+     * @throws IllegalArgumentException if not a number or infinite
      */
     public void setAnimationSpeed(float newSpeed){
-        if (!(newSpeed >= 0) || Float.isInfinite(newSpeed))
-            throw new IllegalArgumentException("The speed of an animation is 0 or more, got " + newSpeed);
+        CheckSpeed(newSpeed, "The speed of an animation");
 
         speed = newSpeed;
     }
     public float getAnimationSpeed(){
         return speed;
+    }
+
+    // A speed of an animation, a state or an animator: any finite number, negative ones backwards
+    static void CheckSpeed(float speed, String what) {
+        if (Float.isNaN(speed) || Float.isInfinite(speed))
+            throw new IllegalArgumentException(what + " is a finite number, got " + speed);
     }
 
     /**
@@ -408,6 +490,7 @@ public final class Animation {
             currentFrame = played.turnFrame(step);
             elapsedTime = played.frame(currentFrame).duration();
             animationFinished = true;
+            finishedAtStart = false;
             return;
         }
 

@@ -44,7 +44,13 @@ public final class ContextManager {
     // The inputs of an engine without window: no device, only the simulated actions and axes (null with windows)
     private IInputManager headlessInputs;
 
-    ContextManager() {}
+    // The engine of these contexts: its gamepads are read as its configuration says, whatever engine the thread that
+    // asks for them first rests on
+    private final Engine engine;
+
+    ContextManager(Engine engine) {
+        this.engine = engine;
+    }
 
     void setInputRegistry(InputRegistry inputRegistry) {
         this.inputRegistry = inputRegistry;
@@ -212,7 +218,7 @@ public final class ContextManager {
     // Gamepads don't belong to a window : one manager for all the contexts, created with the first one (GLFW initialized)
     public GamepadManager getGamepadManager(){
         if (gamepadManager == null) {
-            gamepadManager = new GamepadManager();
+            gamepadManager = new GamepadManager(engine);
             gamepadManager.init();
             String mappings = ReadMappings(resourceSources);
             if (mappings != null && gamepadManager.addMappings(mappings))

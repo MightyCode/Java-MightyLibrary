@@ -112,14 +112,18 @@ final class UniformValues {
      * name sent by another set after this one). Each location is found once per program.
      */
     void send(IUniformSink sink, UniformValues skipped) {
+        // Indexed loops, at each draw: the iterator of the list is not always removed by the JIT (about 32 bytes a
+        // loop, two sets of values a draw, once many renderers run)
+        int count = entries.size();
         if (sink != resolvedFor || sink.programStamp() != resolvedStamp) {
-            for (Entry entry : entries)
-                entry.location = UNRESOLVED;
+            for (int i = 0; i < count; ++i)
+                entries.get(i).location = UNRESOLVED;
             resolvedFor = sink;
             resolvedStamp = sink.programStamp();
         }
 
-        for (Entry entry : entries) {
+        for (int i = 0; i < count; ++i) {
+            Entry entry = entries.get(i);
             if (entry.location == UNRESOLVED) {
                 entry.location = sink.location(entry.value.getName());
                 if (entry.location == -1 && !entry.optional)

@@ -38,14 +38,27 @@ final class TweakKey {
     /**
      * The first caller outside of the engine, "File.java:42 (package.Class)", null when unknown: the line of the game
      * to change, also when the engine declares for it (a world created by the game, its gravity set by the game).
-     * Captured at the declaration (always: the mode is only known with an engine, and a global is declared before) and
-     * at a new default of a tweak of a group.
+     * Captured at the declaration of a tweak of a group (always: the mode is only known with an engine) and at its new
+     * default.
      */
     static String CaptureSite() {
+        return CaptureSite(true);
+    }
+
+    /**
+     * The line of the static field of a global, "File.java:42 (package.Class)", null when unknown: that of the engine
+     * when the engine declares it (its default changes there), not the first line of the game that loaded its class.
+     * Captured at the declaration (always: a global is declared before any engine).
+     */
+    static String CaptureGlobalSite() {
+        return CaptureSite(false);
+    }
+
+    private static String CaptureSite(boolean skipEngine) {
         return StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE).walk(frames -> frames
                 .filter(frame -> !DECLARING.contains(frame.getDeclaringClass())
                         && !Tweak.class.isAssignableFrom(frame.getDeclaringClass())
-                        && !isEngineCode(frame.getDeclaringClass()))
+                        && !(skipEngine && isEngineCode(frame.getDeclaringClass())))
                 .findFirst()
                 .map(frame -> (frame.getFileName() != null ? frame.getFileName() : "?") + ":"
                         + frame.getLineNumber() + " (" + frame.getClassName() + ")")

@@ -19,10 +19,13 @@ import java.util.function.Supplier;
 /**
  * The scripts: every scripts/**.lua of the sources, named after its path in the folder without the extension
  * ("scripts/mechanisms/lever.lua" is "mechanisms/lever"). The script used in place of one that failed returns an
- * empty table.
+ * empty table, read-only (a write is an error of the script that writes).
  */
 public final class ScriptDataLoader extends ResourceLoader {
-    private static final byte[] FALLBACK = "return {}".getBytes(StandardCharsets.UTF_8);
+    // An empty table, read-only: every script that requires a failed one receives it (rawset aside)
+    private static final byte[] FALLBACK = ("return setmetatable({}, {__metatable = false, __newindex = function()"
+            + " error(\"the value of a script that failed (its fallback) is read-only\", 2) end})")
+            .getBytes(StandardCharsets.UTF_8);
 
     private final Supplier<IScriptService> scripts;
 

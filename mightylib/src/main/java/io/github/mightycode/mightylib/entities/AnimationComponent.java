@@ -38,6 +38,7 @@ public final class AnimationComponent extends EntityComponent {
     private boolean visible = true;
     private final Vector4i frameBox = new Vector4i();
     private final Vector2f place = new Vector2f();
+    private final Vector2f drawn = new Vector2f();
     private float placedX = Float.NaN;
     private float placedY = Float.NaN;
     private float offsetX;
@@ -180,8 +181,11 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #point(String, Vector2f)} by the index of the point in the clip played. */
     public boolean point(int index, Vector2f out) {
         if (renderer != null) {
-            placeRenderer();
-            return renderer.point(index, out);
+            placeOnce();
+            if (!renderer.point(index, out))
+                return false;
+            out.add(tickGapX(), tickGapY());
+            return true;
         }
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
@@ -201,8 +205,12 @@ public final class AnimationComponent extends EntityComponent {
     /** {@link #box(String, Vector4f)} by the index of the box in the clip played. */
     public boolean box(int index, Vector4f out) {
         if (renderer != null) {
-            placeRenderer();
-            return renderer.box(index, out);
+            placeOnce();
+            if (!renderer.box(index, out))
+                return false;
+            out.x += tickGapX();
+            out.y += tickGapY();
+            return true;
         }
         Entity entity = entity();
         Animation animation = animator().getCurrentAnimation();
@@ -243,7 +251,7 @@ public final class AnimationComponent extends EntityComponent {
     void debugDraw(DebugDraw2D draw) {
         if (renderer == null)
             return;
-        placeRenderer();
+        placeDrawnRenderer();
         renderer.debugDraw(draw);
     }
 
@@ -252,16 +260,34 @@ public final class AnimationComponent extends EntityComponent {
     protected void draw() {
         if (renderer == null)
             return;
-        placeRenderer();
+        placeDrawnRenderer();
         SpriteComponent.OrderRenderer(renderer, entity());
         renderer.display();
     }
 
-    // At the top left corner of the entity plus the offset, moved only when it changed
-    private void placeRenderer() {
-        Entity entity = entity();
-        float x = entity.x() + offsetX;
-        float y = entity.y() + offsetY;
+    // The renderer stays where it is drawn for the points and boxes: placed there first when it never was
+    private void placeOnce() {
+        if (Float.isNaN(placedX))
+            placeDrawnRenderer();
+    }
+
+    // The place of the tick (the rules: points and boxes) minus the place of the renderer
+    private float tickGapX() {
+        return entity().x() + offsetX - placedX;
+    }
+
+    private float tickGapY() {
+        return entity().y() + offsetY - placedY;
+    }
+
+    // At the drawn corner of the entity plus the offset, rounded to the pixel of its camera (SpriteComponent)
+    private void placeDrawnRenderer() {
+        SpriteComponent.DrawnPlace(renderer, entity(), offsetX, offsetY, drawn);
+        placeRenderer(drawn.x, drawn.y);
+    }
+
+    // Moved only when it changed
+    private void placeRenderer(float x, float y) {
         if (x != placedX || y != placedY) {
             placedX = x;
             placedY = y;

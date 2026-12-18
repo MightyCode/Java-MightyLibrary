@@ -41,6 +41,8 @@ public final class EngineConfig {
     public static final int DEFAULT_DEBUG_SERVER_PORT = 7777;
     // First port tried by the HTTP debug server (command web), the next ones when taken
     public static final int DEFAULT_DEBUG_HTTP_PORT = 7780;
+    /** {@link #setFps} at the refresh rate of the screen of the main window. */
+    public static final int SCREEN_RATE = 0;
 
     private Supplier<Scene> startScene;
     private Supplier<TemplateSceneLoading> loadingScene = DefaultLoadingScene::new;
@@ -59,6 +61,7 @@ public final class EngineConfig {
     private int tps = 60;
     // Longest delta of the game for one tick, in seconds; 0 = 4 ticks
     private float maxGameDelta;
+    private boolean interpolation = true;
     private String iconName;
     private IMonitorSelector monitorSelector = MonitorSelectors.Primary();
 
@@ -113,6 +116,8 @@ public final class EngineConfig {
     private int maxThreads = Math.max(1, Runtime.getRuntime().availableProcessors() - 2);
     private int maxGLUploadMillisecondsPerFrame = -1;
     private long svgGeometryBudget = 64L << 20;
+    private long svgTextureBudget = 64L << 20;
+    private long svgTextureRasterBudget = 1L << 20;
     private float inGameLoadingShare = 0.3f;
     private ETextureUpload textureUpload = ETextureUpload.DIRECT;
 
@@ -189,13 +194,38 @@ public final class EngineConfig {
         return this;
     }
 
+    /**
+     * Frames drawn per second, 60 by default; {@link #SCREEN_RATE}: the refresh rate of the screen of the main window
+     * (read again each second: a window moved to another screen, a screen that changes its mode), with or without
+     * vsync; the ticks per second without window or when the screen gives none.
+     * @throws IllegalArgumentException when negative
+     */
     public EngineConfig setFps(int fps) {
+        if (fps < 0)
+            throw new IllegalArgumentException("EngineConfig: the frames per second are positive, or SCREEN_RATE: " + fps);
         this.fps = fps;
         return this;
     }
 
+    /**
+     * Ticks per second, 60 by default: the size of a fixed step ({@code GameTime.fixedDeltaTime}), set at the setup.
+     * @throws IllegalArgumentException when not positive
+     */
     public EngineConfig setTps(int tps) {
+        if (tps <= 0)
+            throw new IllegalArgumentException("EngineConfig: the ticks per second are positive: " + tps);
         this.tps = tps;
+        return this;
+    }
+
+    /**
+     * Whether each frame draws what moves at each tick between its two last states (the arcade bodies, the entities,
+     * the camera that follows), smooth whatever the frames per second and the speed of the game, one tick late; true
+     * by default. Off: the state of the tick is drawn. The tweak {@code mightylib:render.interpolation} turns it off
+     * while the game runs.
+     */
+    public EngineConfig setInterpolation(boolean interpolation) {
+        this.interpolation = interpolation;
         return this;
     }
 
@@ -570,6 +600,35 @@ public final class EngineConfig {
         return this;
     }
 
+    /**
+     * The memory, in bytes, of the images of the SVG files drawn into textures (SVGRenderer in texture mode), 4 bytes
+     * per texel (64 MiB by default): beyond it, the shared images drawn the longest ago are dropped, made again when
+     * drawn again (never one drawn during the current or the last frame, never the image of a renderer whose handles
+     * are changed).
+     *
+     * @throws IllegalArgumentException for a negative budget
+     */
+    public EngineConfig setSVGTextureBudget(long bytes) {
+        if (bytes < 0)
+            throw new IllegalArgumentException("The budget of the SVG textures can't be negative: " + bytes);
+        this.svgTextureBudget = bytes;
+        return this;
+    }
+
+    /**
+     * The pixels of SVG images made into textures per frame, at the start of its rendering (about one million by
+     * default): the images asked beyond it wait for the next frame, drawn in vector meanwhile. At least one image is
+     * made per frame, even larger.
+     *
+     * @throws IllegalArgumentException for a budget under 1
+     */
+    public EngineConfig setSVGTextureRasterBudget(long pixels) {
+        if (pixels < 1)
+            throw new IllegalArgumentException("The budget of the SVG rasterizations is at least 1 pixel: " + pixels);
+        this.svgTextureRasterBudget = pixels;
+        return this;
+    }
+
     // GL elements (textures...) are sent with the time left in each frame, at least one step per frame.
     // This caps that time, for instance to keep a margin while streaming in game. -1: no cap (default).
     public EngineConfig setMaxGLUploadMillisecondsPerFrame(int maxGLUploadMillisecondsPerFrame) {
@@ -608,8 +667,8 @@ public final class EngineConfig {
             throw new IllegalStateException("EngineConfig: no loading scene, keep the default one or call setLoadingScene");
         if (consoleLogCapacity < 1)
             throw new IllegalStateException("EngineConfig: the console log capacity must be positive");
-        if (fps <= 0 || tps <= 0)
-            throw new IllegalStateException("EngineConfig: fps and tps must be positive");
+        if (fps < 0 || tps <= 0)
+            throw new IllegalStateException("EngineConfig: fps (or SCREEN_RATE) and tps must be positive");
         if (logFileCount < 1 || logFileMaxBytes < 1)
             throw new IllegalStateException("EngineConfig: the log file keeps at least 1 session of at least 1 byte");
     }
@@ -625,8 +684,11 @@ public final class EngineConfig {
     public String getProjectName() { return projectName; }
     // The name asked: the one given by setName, else the project name
     public String getName() { return name != null ? name : projectName; }
+    // SCREEN_RATE (0): the refresh rate of the screen of the main window
     public int getFps() { return fps; }
     public int getTps() { return tps; }
+    /** Whether the frames are drawn between the last two ticks ({@link #setInterpolation}). */
+    public boolean isInterpolation() { return interpolation; }
     /** Longest time the game moves in one tick, in seconds: the one given, else 4 / TPS. */
     public float getMaxGameDelta() { return maxGameDelta > 0 ? maxGameDelta : 4f / tps; }
     public String getIconName() { return iconName; }
@@ -957,5 +1019,7 @@ public final class EngineConfig {
     public int getMaxThreads() { return maxThreads; }
     public int getMaxGLUploadMillisecondsPerFrame() { return maxGLUploadMillisecondsPerFrame; }
     public long getSVGGeometryBudget() { return svgGeometryBudget; }
+    public long getSVGTextureBudget() { return svgTextureBudget; }
+    public long getSVGTextureRasterBudget() { return svgTextureRasterBudget; }
     public float getInGameLoadingShare() { return inGameLoadingShare; }
 }

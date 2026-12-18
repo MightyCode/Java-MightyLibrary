@@ -28,6 +28,8 @@ class ReferenceImagesGLTest {
         final String name;
         final String[] commands;
         final ImageTolerance tolerance;
+        // The arguments of the scene
+        String[] args = new String[0];
 
         View(String name, String... commands) {
             this(name, ImageTolerance.STRICT, commands);
@@ -43,6 +45,12 @@ class ReferenceImagesGLTest {
     private static final View DEFAULT = new View("default");
     private static final View ZOOM = new View("zoom", "camera main2D zoom 2");
     private static final View ROTATION = new View("rotation", "camera main2D rotation 20");
+    // The SVG files drawn through their images in textures (ReferenceSVG2D texture), made frames after the first draw
+    private static final View TEXTURE = new View("texture");
+
+    static {
+        TEXTURE.args = new String[]{"texture"};
+    }
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
      * an AMD processor (48 pixels up to 5 levels apart between an Intel Xeon 6975P-C and an AMD EPYC 9V74 or 9V45, the
@@ -58,7 +66,7 @@ class ReferenceImagesGLTest {
     private static void assertViews(SceneRunner runner, String scene, View... views) {
         List<String> failures = new ArrayList<>();
         for (View view : views) {
-            runner.start(scene).untilLoaded();
+            runner.start(scene, view.args).untilLoaded();
             for (String command : view.commands) {
                 CommandResult result = runner.execute(command);
                 assertTrue(result.isSuccess(), command + ": " + result);
@@ -66,6 +74,12 @@ class ReferenceImagesGLTest {
             // What the view asks once drawn (the geometries of the SVG files at its zoom) built before the capture
             runner.frames(1);
             runner.engine().loadUntilDone();
+            if (view.args.length > 0) {
+                // The images asked by the first draw made at the next rendering, their levels built first
+                runner.frames(2);
+                runner.engine().loadUntilDone();
+                runner.frames(2);
+            }
 
             CapturedImage image = runner.capture();
             assertEquals(ReferenceTestConfig.WIDTH, image.width());
@@ -97,7 +111,7 @@ class ReferenceImagesGLTest {
 
     @Test
     void svgFiles(SceneRunner runner) {
-        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION);
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE);
     }
 
     @Test

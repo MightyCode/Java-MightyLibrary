@@ -208,7 +208,9 @@ class AnimatorTest {
         ofSet.setAllAnimationSpeed(0.5f);
         ofSet.play(RUN);
         assertEquals(0.5f, ofSet.getCurrentAnimationSpeed());
-        assertThrows(IllegalArgumentException.class, () -> ofSet.setAllAnimationSpeed(-1));
+        assertThrows(IllegalArgumentException.class, () -> ofSet.setAllAnimationSpeed(Float.NaN));
+        ofSet.setAllAnimationSpeed(-1);
+        assertEquals(-1f, ofSet.getCurrentAnimationSpeed(), "backwards");
     }
 
     @Test

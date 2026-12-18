@@ -14,6 +14,7 @@ import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.joml.Vector2f;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -88,16 +89,24 @@ public final class ArcadeWorld2D {
 
     // The clock cut into fixed steps by step(): the time of the game of the engine of its creation by default
     private IClock clock;
+    // The time of the engine of its creation (frame drawn, interpolation), null without engine
+    private final GameTime time;
     // Time of the clock not stepped yet, in seconds (slightly negative: a step taken a bit early)
     private double accumulated;
     // The time of the clock when its last tick was cut into steps, and the steps of that tick not run yet
     private double cutAt = Double.NaN;
     private int due;
+    // The time of the clock at the last tick that granted steps (NaN before), the time of these steps, and whether the
+    // next step is the first of them (the state before it is the one drawn from): the drawing goes from that tick
+    private double steppedAt = Double.NaN;
+    private double steppedSpan;
+    private boolean firstStepPending;
     private boolean debugDrawEnabled;
 
     private final ArcadeSolver solver;
-    // A box of a cell, for the debug drawing
+    // A box of a cell and a drawn position, for the debug drawing
     private final int[] debugBox = new int[4];
+    private final Vector2f debugPosition = new Vector2f();
 
     /** A world named {@link #DEFAULT_NAME}. */
     public ArcadeWorld2D() {
@@ -118,6 +127,7 @@ public final class ArcadeWorld2D {
         // Listed once complete, only on the main thread of its engine, where the command physics reads it
         Engine engine = Engine.currentOrNull();
         clock = engine != null ? engine.time().game() : null;
+        time = engine != null ? engine.time() : null;
         // The unit of the project (EngineConfig.setPixelsPerUnit), 1 without engine
         pixelsPerUnit = engine != null ? engine.config().getPixelsPerUnit() : 1;
         // The categories the plugins declared once the registrations are frozen, the reserved ones without engine
@@ -397,6 +407,8 @@ public final class ArcadeWorld2D {
         body.inWorld = true;
         body.index = bodies.size();
         bodies.add(body);
+        // Drawn where it is put, not from where it was taken out
+        body.resetInterpolation();
     }
 
     /**
@@ -449,6 +461,8 @@ public final class ArcadeWorld2D {
         accumulated = 0;
         cutAt = Double.NaN;
         due = 0;
+        steppedAt = Double.NaN;
+        firstStepPending = false;
         return this;
     }
 
@@ -501,6 +515,11 @@ public final class ArcadeWorld2D {
             accumulated -= count * (double) fixed;
         }
         due = Math.max(0, count);
+        if (due > 0) {
+            steppedAt = now;
+            steppedSpan = due * (double) fixed;
+            firstStepPending = true;
+        }
         return due;
     }
 
@@ -523,12 +542,39 @@ public final class ArcadeWorld2D {
         stepping = true;
         try {
             ++stepCount;
+            // The state before the first step of a tick (several steps of a tick drawn as one move); every step of
+            // a game that steps the world without stepsDue
+            if (firstStepPending || Double.isNaN(steppedAt)) {
+                for (int i = 0; i < bodies.size(); ++i)
+                    bodies.get(i).keepPreviousPosition();
+            }
+            firstStepPending = false;
             solver.step(seconds);
             events.dispatch(listener);
         } finally {
             events.clear();
             stepping = false;
         }
+    }
+
+    /**
+     * Where the frame drawn now is between the state before the steps of the last tick that granted some (0) and the
+     * current one (1): the time of its clock since that tick plus the time it passed since its advance
+     * ({@code IClock.sinceAdvance}), over the time of these steps, bounded. Even at full speed whatever the time not
+     * stepped yet, smooth in a slow motion of one step every few ticks, fixed in a pause or a freeze; a world stepped
+     * by the game without {@link #stepsDue()} goes from its last step, over one fixed step. 1 outside of a frame, when
+     * the interpolation is off ({@code GameTime.isInterpolating}) or without engine. The same for every body of the
+     * world: a passenger and its platform move together.
+     */
+    public float drawFraction() {
+        if (time == null || clock == null || !time.isInterpolating())
+            return 1f;
+
+        double since = clock.sinceAdvance();
+        double fraction = Double.isNaN(steppedAt)
+                ? since / time.fixedDeltaTime()
+                : (clock.now() - steppedAt + since) / steppedSpan;
+        return (float) Math.max(0.0, Math.min(1.0, fraction));
     }
 
     /**
@@ -568,9 +614,10 @@ public final class ArcadeWorld2D {
 
     /**
      * Draws the bodies (box by role and settings, top of the one-way ones, arrow to the body they stand on, sides in
-     * contact) and the blocking cells around them, in units of the game,
-     * when {@link #isDebugDrawEnabled}: call it at each update after the step (the drawings last one frame). The
-     * camera of the view shows units of the game.
+     * contact) and the blocking cells around them, in units of the game, when {@link #isDebugDrawEnabled}; the bodies
+     * at their drawn position ({@link ArcadeBody#drawPosition}): called in the display of the scene, the boxes stay
+     * on the sprites; called in the update, at the state of the tick. The drawings last one frame. The camera of the
+     * view shows units of the game.
      */
     public void debugDraw(DebugDraw2D draw) {
         if (!debugDrawEnabled || draw == null || !draw.isEnabled())
@@ -581,10 +628,11 @@ public final class ArcadeWorld2D {
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
-            float left = body.x / pixelsPerUnit;
-            float top = body.y / pixelsPerUnit;
-            float right = (body.x + body.width) / pixelsPerUnit;
-            float bottom = (body.y + body.height) / pixelsPerUnit;
+            body.drawPosition(debugPosition);
+            float left = debugPosition.x;
+            float top = debugPosition.y;
+            float right = left + body.width / pixelsPerUnit;
+            float bottom = top + body.height / pixelsPerUnit;
             draw.rect(left, top, right - left, bottom - top, debugColor(body));
             if (body.oneWay)
                 draw.line(left, top, right, top, ONE_WAY_CELL_COLOR);
@@ -593,7 +641,9 @@ public final class ArcadeWorld2D {
             ArcadeBody ground = body.ground;
             if (ground != null) {
                 float x = (left + right) / 2;
-                draw.arrow(x, (top + bottom) / 2, x, (ground.y + ground.height / 2f) / pixelsPerUnit, GROUND_COLOR);
+                ground.drawPosition(debugPosition);
+                draw.arrow(x, (top + bottom) / 2, x, debugPosition.y + ground.height / 2f / pixelsPerUnit,
+                        GROUND_COLOR);
             }
 
             if (body.isTouching(EArcadeSide.LEFT))

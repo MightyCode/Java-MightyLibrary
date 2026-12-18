@@ -62,6 +62,12 @@ public final class EngineStats {
         }
 
         @Override
+        public void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages,
+                                     long gpuBytes) {
+            stats.countSVGTextures(rasterized, pixels, fallbacks, pages, gpuBytes);
+        }
+
+        @Override
         public void countSharedGeometry(EngineStats stats, int ranges, long usedBytes, long capacityBytes) {
             stats.countSharedGeometry(ranges, usedBytes, capacityBytes);
         }
@@ -104,6 +110,15 @@ public final class EngineStats {
     private long svgInstanceBytes;
     private long svgInstanceRebuilds;
     private double svgInstanceRebuildMs;
+    // SVG images in textures: made, their pixels, draws in vector while waiting (by frame); pages, bytes (now)
+    private long svgRasterized;
+    private long svgRasterPixels;
+    private long svgFallbacks;
+    private int svgTexturePages;
+    private long svgTextureBytes;
+    private double svgRasterizedPerFrame;
+    private double svgRasterPixelsPerFrame;
+    private double svgFallbacksPerFrame;
     // The shared geometry of the 2D batch: ranges held, bytes used, bytes of its buffers on the GPU
     private int sharedGeometryRanges;
     private long sharedGeometryUsedBytes;
@@ -257,6 +272,15 @@ public final class EngineStats {
         sharedGeometryCapacityBytes = capacityBytes;
     }
 
+    // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG textures
+    void countSVGTextures(int rasterized, long pixels, int fallbacks, int pages, long gpuBytes) {
+        svgRasterized += rasterized;
+        svgRasterPixels += pixels;
+        svgFallbacks += fallbacks;
+        svgTexturePages = pages;
+        svgTextureBytes = gpuBytes;
+    }
+
     // Called by the main loop at the start of each frame with the counters of the previous frame of the SVG cache
     void countSVGGeometries(int builds, int nearestDraws, long cacheBytes) {
         svgBuilds += builds;
@@ -312,6 +336,10 @@ public final class EngineStats {
         svgInstanceRebuildMsPerFrame = svgInstanceRebuildMs / frameCount;
         svgInstanceRebuilds = 0;
         svgInstanceRebuildMs = 0;
+        svgRasterizedPerFrame = svgRasterized / frameCount;
+        svgRasterPixelsPerFrame = svgRasterPixels / frameCount;
+        svgFallbacksPerFrame = svgFallbacks / frameCount;
+        svgRasterized = svgRasterPixels = svgFallbacks = 0;
         double tickCount = Math.max(1, ticks);
         scriptCallsPerTick = scriptCalls / tickCount;
         hostCallsPerTick = hostCalls / tickCount;
@@ -381,6 +409,10 @@ public final class EngineStats {
         json.put("svgInstances", new JSONObject().put("ranges", svgInstanceRanges).put("bytes", svgInstanceBytes)
                 .put("rebuilds", round(svgInstanceRebuildsPerFrame))
                 .put("rebuildMs", round(svgInstanceRebuildMsPerFrame)));
+        json.put("svgTextures", new JSONObject().put("rasterizedPerFrame", round(svgRasterizedPerFrame))
+                .put("pixelsPerFrame", round(svgRasterPixelsPerFrame))
+                .put("vectorFallbacksPerFrame", round(svgFallbacksPerFrame)).put("pages", svgTexturePages)
+                .put("bytes", svgTextureBytes));
         json.put("sharedGeometry", new JSONObject().put("ranges", sharedGeometryRanges)
                 .put("usedBytes", sharedGeometryUsedBytes).put("capacityBytes", sharedGeometryCapacityBytes));
         json.put("scriptCallsPerTick", round(scriptCallsPerTick));

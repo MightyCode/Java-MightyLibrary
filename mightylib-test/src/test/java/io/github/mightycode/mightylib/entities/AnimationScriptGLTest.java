@@ -13,7 +13,6 @@ import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.parallel.Isolated;
 
 import java.nio.file.Paths;
 import java.util.List;
@@ -25,9 +24,6 @@ import static org.junit.jupiter.api.Assertions.*;
  * The sub-object animation of a script (a renderer needs GL) and the callbacks of the animation: play, show without
  * events, the clip and its end, the points and boxes, the refusals at the line of the script (scripts/animated.lua).
  */
-// Isolated: the command gamepad of a headless engine running alongside calls GLFW out of the main thread, which kills
-// the JVM now and then while a windowed engine starts or stops (a known bug, to fix in the engine)
-@Isolated
 @MightySceneTest(config = AnimationScriptGLTest.Config.class)
 class AnimationScriptGLTest {
     static final class Config implements Supplier<EngineConfig> {

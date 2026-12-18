@@ -80,6 +80,21 @@ class Camera2DTest {
             assertVector(screen, onScreen(camera, camera.transformPosition(screen)));
     }
 
+    // With invertView (y upwards in the world), the mouse (y downwards) is turned over like worldToScreen does it
+    @Test
+    void transformPositionTurnsYOverWithAnInvertedView() throws ReflectiveOperationException {
+        Camera2D camera = new Camera2D(windowInfo(), new Vector2f(30f, -20f), true);
+        camera.setZoomLevel(new Vector2f(1.5f, 1.5f));
+
+        for (Vector2f screen : new Vector2f[]{new Vector2f(), new Vector2f(1000f, 500f), new Vector2f(313f, 42f)}) {
+            Vector2f world = camera.transformPosition(screen);
+            assertVector(camera.screenToWorld(screen.x, screen.y, new Vector2f()), world);
+            assertVector(screen, camera.worldToScreen(world.x, world.y, new Vector2f()));
+        }
+        // The bottom of the screen is the lowest point of the world
+        assertTrue(camera.transformPosition(new Vector2f(0f, 500f)).y < camera.transformPosition(new Vector2f()).y);
+    }
+
     // The point of the screen at the zoom reference (parts of the virtual size) shows the same point of the world
     @Test
     void theZoomKeepsTheWorldPointUnderItsReference() throws ReflectiveOperationException {

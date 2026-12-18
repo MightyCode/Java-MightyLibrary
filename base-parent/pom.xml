@@ -31,6 +31,9 @@
              (the configuration of Surefire of the kit, the demo and the manual examples; a game sets its own): false
              on macOS (profile macos-first-thread), true elsewhere -->
         <mightylib.test.parallel>true</mightylib.test.parallel>
+        <!-- Replaced by the profile lwjgl-natives-* of this machine; left as is on a machine none of them recognizes,
+             it keeps the poms readable and the rule mightylib-known-platform stops the build with the reason -->
+        <lwjgl.natives>unrecognized-platform</lwjgl.natives>
     </properties>
 
     <profiles>
@@ -224,7 +227,9 @@
                 <plugin>
                     <groupId>org.apache.maven.plugins</groupId>
                     <artifactId>maven-surefire-plugin</artifactId>
-                    <version>3.2.5</version>
+                    <!-- 3.5.3 at least: before it, the reports of the classes run in parallel by JUnit mixed their
+                         cases (SUREFIRE-1643) -->
+                    <version>3.5.6</version>
                     <configuration>
                         <!-- Tests on the classpath, even for a module: the tests live in the packages of the code they
                              test (package-private access) and the tests of a game use the test kit (mightylib-test),
@@ -254,13 +259,46 @@
                     <version>3.12.0</version>
                 </plugin>
                 <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-enforcer-plugin</artifactId>
+                    <version>3.5.0</version>
+                </plugin>
+                <plugin>
                     <groupId>org.codehaus.mojo</groupId>
                     <artifactId>exec-maven-plugin</artifactId>
-                    <version>1.2.1</version>
+                    <version>3.5.0</version>
                 </plugin>
             </plugins>
         </pluginManagement>
         <plugins>
+            <!-- A machine that no profile lwjgl-natives-* recognizes (Linux x86 32 bits, FreeBSD...) leaves
+                 lwjgl.natives as unrecognized-platform: the build stops here with the reason, not at the resolution of
+                 the natives.
+                 Such a machine may give the classifier itself (-Dlwjgl.natives=natives-linux), at its own risk. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>mightylib-known-platform</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireProperty>
+                                    <property>lwjgl.natives</property>
+                                    <regex>natives-.+</regex>
+                                    <regexMessage>MightyLibrary: no LWJGL natives for this machine (${os.name}, ${os.arch}, lwjgl.natives = ${lwjgl.natives}):
+LWJGL has natives for Linux (amd64, aarch64), macOS (x86_64, aarch64) and Windows (amd64, aarch64) only, chosen by
+the profiles lwjgl-natives-* of mightylib-base-parent. Give a classifier with -Dlwjgl.natives=natives-... to try
+another one.</regexMessage>
+                                </requireProperty>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>

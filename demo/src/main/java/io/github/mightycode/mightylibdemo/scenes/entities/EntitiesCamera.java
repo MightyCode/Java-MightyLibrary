@@ -3,6 +3,8 @@ package io.github.mightycode.mightylibdemo.scenes.entities;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.cameraComponents.FollowCamera2DComponent;
+import io.github.mightycode.mightylib.scenes.camera.cameraComponents.ICameraTarget2D;
+import org.joml.Vector2f;
 
 /**
  * The camera of an {@link EntitiesLevel}: a {@link FollowCamera2DComponent} on the player, bounded to the room it is in
@@ -16,9 +18,19 @@ public final class EntitiesCamera {
     public EntitiesCamera(EntitiesLevel level, Camera2D camera) {
         this.level = level;
         follow = new FollowCamera2DComponent(camera).setSmoothing(0.15f).setDeadZone(0.1f, 0.2f).setOffset(0, -0.5f);
-        follow.setTarget(out -> {
-            Entity player = this.level.player();
-            out.set(player.centerX(), player.centerY());
+        follow.setTarget(new ICameraTarget2D() {
+            @Override
+            public void position(Vector2f out) {
+                Entity player = EntitiesCamera.this.level.player();
+                out.set(player.centerX(), player.centerY());
+            }
+
+            // The center of the player as the frame draws it: the camera follows what is seen
+            @Override
+            public void drawPosition(Vector2f out) {
+                Entity player = EntitiesCamera.this.level.player();
+                player.drawPosition(out).add(player.width() / 2, player.height() / 2);
+            }
         });
         update();
     }

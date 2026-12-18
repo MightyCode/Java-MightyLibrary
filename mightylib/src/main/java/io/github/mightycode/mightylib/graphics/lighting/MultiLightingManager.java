@@ -3,13 +3,14 @@ package io.github.mightycode.mightylib.graphics.lighting;
 import io.github.mightycode.mightylib.graphics.lighting.lights.DirectionalLight;
 import io.github.mightycode.mightylib.graphics.lighting.lights.PointLight;
 import io.github.mightycode.mightylib.graphics.lighting.lights.SpotLight;
-import io.github.mightycode.mightylib.graphics.renderer.Renderer;
+import io.github.mightycode.mightylib.graphics.renderer.IUniformTarget;
 
 import java.util.ArrayList;
 import java.util.List;
 
 public final class MultiLightingManager {
-    private final List<Renderer> renderers;
+    // The renderers (or materials) that receive the lights
+    private final List<IUniformTarget> renderers;
 
     private DirectionalLight directionalLight;
     private final String directionalStructName;
@@ -46,14 +47,14 @@ public final class MultiLightingManager {
         pointLights.add(pointLight);
 
         pointLight.setLightCurrentNumber(pointLights.size() - 1);
-        for (Renderer renderer : renderers) {
-            pointLight.addTo(renderer, directionalStructName);
+        for (IUniformTarget renderer : renderers) {
+            pointLight.addTo(renderer, pointStructName);
 
-            renderer.updateShaderValue(pointStructName + ".numberPointLights", pointLights.size());
+            renderer.updateShaderValue("numberPointLights", pointLights.size());
         }
     }
 
-    public void addRenderer(Renderer renderer){
+    public void addRenderer(IUniformTarget renderer){
         renderers.add(renderer);
 
         directionalLight.addTo(renderer, directionalStructName);
@@ -70,7 +71,7 @@ public final class MultiLightingManager {
         for (int i = 0; i < pointLights.size(); ++i)
             pointLights.get(i).setLightCurrentNumber(i);
 
-        for (Renderer renderer : renderers){
+        for (IUniformTarget renderer : renderers){
             directionalLight.update(renderer, directionalStructName);
 
             spotLight.update(renderer, spotStructName);

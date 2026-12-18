@@ -17,6 +17,12 @@ public final class BatchGeometry2D {
         return !depthTest && drawMode == EDrawMode.Triangles;
     }
 
+    // The batch program of this place (Renderer.batchPlace) takes the vertices of WriteTriangles and
+    // DrawBatch2D.vertex (the values of BatchFormats.SPRITE): a renderer that writes them draws alone otherwise
+    public static boolean TakesTriangles(DrawBatch2D batch, int place) {
+        return BatchAccess.drawBatch().takesTriangles(batch, place);
+    }
+
     /**
      * The model keeps the plane z = 0 (a translation, rotation and scale in it, any z translation): what the batch
      * programs of instances rebuild from its two rows (WriteModelRows).

@@ -23,7 +23,6 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -604,8 +603,6 @@ class SVGRendererGLTest {
     }
 
     // Drawn alone, a file that turns at each draw sends its models again without allocating
-    @Disabled("Any renderer drawn alone (RectangleRenderer included) allocates about 64 bytes per draw when the whole"
-            + " kit runs (not alone: it depends on the JIT): docs/limites.md, Rendu 2D")
     @Test
     void aMovingFileDrawnAloneAllocatesNothing(SceneRunner runner) {
         inScene(runner, scene -> {

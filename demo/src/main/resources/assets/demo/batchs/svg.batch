@@ -14,7 +14,8 @@
                 "logo",
                 "ants",
                 "progress",
-                "porthole"
+                "porthole",
+                "layers"
             ],
             "regex" : [
             ]

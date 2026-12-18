@@ -93,6 +93,8 @@ public final class SVGGeometry {
     private static final long NODE_BYTES = 240;
     // Rough size of a ClipUse and its matrix
     private static final long CLIP_USE_BYTES = 112;
+    // Rough size of a Layer and its reference
+    private static final long LAYER_BYTES = 40;
     private static final int[] NO_NODES = new int[0];
 
     private final SVGDocument document;
@@ -118,6 +120,7 @@ public final class SVGGeometry {
     // The first index of the parts of each element, and one more entry: the index count (an element without part: the
     // first index of the next one)
     private final int[] elementIndexStarts;
+    private final Layer[] layers;
     private final float[] box;
     private final float pixelMargin;
     // Main thread only once published (releaseGradientRamps)
@@ -127,7 +130,9 @@ public final class SVGGeometry {
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
-                ClipUse[] clipUses, float[] box, float pixelMargin, byte[] gradientRamps, float[] gradientParams) {
+                ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
+                float[] gradientParams) {
+        this.layers = layers;
         this.document = document;
         this.level = level;
         this.bases = bases;
@@ -163,7 +168,7 @@ public final class SVGGeometry {
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
                 + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length
-                + 4L * elementIndexStarts.length + gpuBytes();
+                + 4L * elementIndexStarts.length + LAYER_BYTES * layers.length + gpuBytes();
     }
 
     /*
@@ -372,6 +377,15 @@ public final class SVGGeometry {
         return innermostNodes[element];
     }
 
+    // The layers of opacity (Layer), in the order of the document
+    public int layerCount() {
+        return layers.length;
+    }
+
+    public Layer layer(int index) {
+        return layers[index];
+    }
+
     /*
      * The box of every vertex in the user units of the root (min x, min y, max x, max y), widened by the strokes whose
      * width is in user units (their longest extrusion); false when there is no vertex
@@ -453,8 +467,9 @@ public final class SVGGeometry {
     /*
      * A drawn shape: its transformation into the user units of the root (those of its groups and its own), its paints
      * (a color, a gradient with its local index and its average color, or the current color, given by the renderer or
-     * else the color property of the shape) and their opacities (fill-opacity or stroke-opacity times the opacity of the shape and of
-     * each of its groups: a group with an opacity is not drawn apart, its opacity is multiplied into each shape)
+     * else the color property of the shape) and their opacities (fill-opacity or stroke-opacity times the opacity of
+     * the shape and of each of its groups: in vector a group with an opacity is not drawn apart, its opacity is
+     * multiplied into each shape; drawn into a texture, its layer is: opacityInLayer, Layer)
      */
     public static final class Element {
         private final SVGShape shape;
@@ -471,10 +486,17 @@ public final class SVGGeometry {
         private final boolean nonScalingStroke;
         private final boolean visibleInFile;
         private final int visibilityNode;
+        private final float fillOpacityInLayer;
+        private final float strokeOpacityInLayer;
+        private final int layer;
 
         Element(SVGShape shape, Matrix3x2f transform, ESVGPaintType fillType, int fillColor, int fillGradient,
                 float fillOpacity, ESVGPaintType strokeType, int strokeColor, int strokeGradient, float strokeOpacity,
-                float strokeWidth, boolean nonScalingStroke, boolean visibleInFile, int visibilityNode) {
+                float strokeWidth, boolean nonScalingStroke, boolean visibleInFile, int visibilityNode,
+                float fillOpacityInLayer, float strokeOpacityInLayer, int layer) {
+            this.fillOpacityInLayer = fillOpacityInLayer;
+            this.strokeOpacityInLayer = strokeOpacityInLayer;
+            this.layer = layer;
             this.shape = shape;
             this.transform = transform;
             this.fillType = fillType;
@@ -564,6 +586,56 @@ public final class SVGGeometry {
 
         public float opacity(int kind) {
             return PaintsStroke(kind) ? strokeOpacity : fillOpacity;
+        }
+
+        // The opacity of a kind of part without the opacities of its layers (drawn into its layer): fill-opacity or
+        // stroke-opacity, times the opacity of the shape when the shape is not a layer itself
+        public float opacityInLayer(int kind) {
+            return PaintsStroke(kind) ? strokeOpacityInLayer : fillOpacityInLayer;
+        }
+
+        // The innermost layer whose range holds the element, -1 when none
+        public int layer() {
+            return layer;
+        }
+    }
+
+    /*
+     * A layer of opacity: a group or a <use> of opacity under 1, or a shape of opacity under 1 with both a fill and a
+     * stroke, with at least one element. Drawn into a texture, its elements are drawn apart then laid with its
+     * opacity (exact where its shapes overlap); in vector the opacity is multiplied into each shape instead
+     * (Element.opacity). Its range of elements is contiguous; the layers are in the order of the document (a layer
+     * before the layers inside it), nested like the tree.
+     */
+    public static final class Layer {
+        private final int firstElement, endElement;
+        private final float opacity;
+        private final int parent;
+
+        Layer(int firstElement, int endElement, float opacity, int parent) {
+            this.firstElement = firstElement;
+            this.endElement = endElement;
+            this.opacity = opacity;
+            this.parent = parent;
+        }
+
+        public int firstElement() {
+            return firstElement;
+        }
+
+        // Exclusive
+        public int endElement() {
+            return endElement;
+        }
+
+        // The opacity of the node, in [0, 1[
+        public float opacity() {
+            return opacity;
+        }
+
+        // The nearest layer around this one, -1 when none
+        public int parent() {
+            return parent;
         }
     }
 

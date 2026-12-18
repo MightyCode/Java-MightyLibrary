@@ -936,13 +936,29 @@ def maven_api_command(mvn, environ, data_dir):
         + ["-D%s=%s" % (DATA_PROPERTY, data_dir)]
 
 
+def clear_api_docs(api_docs=None):
+    """Removes the Javadoc of every folder of API_DOCS: Maven may succeed without writing it again (seen in the
+    reactor), and an old one would be read as new."""
+    for source in (API_DOCS if api_docs is None else api_docs).values():
+        if os.path.exists(source):
+            shutil.rmtree(source)
+
+
+def missing_api_docs(api_docs=None):
+    """The folders of API_DOCS (their keys) that have no Javadoc (no index.html), in order."""
+    return [name for name, source in (API_DOCS if api_docs is None else api_docs).items()
+            if not os.path.isfile(os.path.join(source, "index.html"))]
+
+
 def generate_api():
-    """Runs Maven; False when it fails (a doclint warning or a failed test included), after the end of its output.
-    Raises when Maven cannot be run (an error of the machine, not of the build)."""
+    """Runs Maven; False when it fails (a doclint warning or a failed test included), after the end of its output,
+    or when it did not write the Javadoc again. Raises when Maven cannot be run (an error of the machine, not of the
+    build)."""
     environment = install.maven_environment(os.environ, scenario.MAVEN_JDK)
     print("manual: generating the Javadoc and the data of the generated pages (Maven)", flush=True)
     if os.path.exists(DATA_DIR):
         shutil.rmtree(DATA_DIR)
+    clear_api_docs()
     try:
         result = subprocess.run(maven_api_command(scenario.MVN, os.environ, DATA_DIR), cwd=ROOT, env=environment,
                                 capture_output=True, text=True, encoding="utf-8", errors="replace")
@@ -953,6 +969,13 @@ def generate_api():
         print("\n".join(output[-MAVEN_TAIL:]), file=sys.stderr)
         print("manual: the Javadoc or the data of the generated pages failed (Maven, exit code %d); --no-api "
               "builds without them" % result.returncode, file=sys.stderr)
+        return False
+    missing = missing_api_docs()
+    if missing:
+        print("manual: Maven succeeded without writing the Javadoc of %s (%s); run it again, or "
+              "mvn -o javadoc:javadoc -pl mightylib,mightylib-test" % (", ".join(missing),
+                                                                        ", ".join(API_DOCS[m] for m in missing)),
+              file=sys.stderr)
         return False
     return True
 

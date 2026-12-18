@@ -1015,6 +1015,21 @@ class ApiTest(TempDirTest):
         finally:
             manual.generate_api, manual.stage_language = generate, stage
 
+    def test_old_javadoc_is_cleared_and_a_missing_one_found(self):
+        # Maven succeeded once without writing the Javadoc again: the old one was read as new
+        api_docs = {"api": os.path.join(self.tmp, "api"), "test-api": os.path.join(self.tmp, "test-api")}
+        write(os.path.join(api_docs["api"], "index.html"), "old")
+        write(os.path.join(api_docs["test-api"], "index.html"), "old")
+        self.assertEqual([], manual.missing_api_docs(api_docs))
+
+        manual.clear_api_docs(api_docs)
+        self.assertFalse(os.path.exists(api_docs["api"]))
+        self.assertEqual(["api", "test-api"], manual.missing_api_docs(api_docs))
+
+        write(os.path.join(api_docs["test-api"], "index.html"), "new")
+        self.assertEqual(["api"], manual.missing_api_docs(api_docs))
+        manual.clear_api_docs(api_docs)
+
     def test_folders_of_maven(self):
         self.assertEqual(os.path.join(manual.ROOT, "mightylib", "target", "reports", "apidocs"),
                          manual.API_DOCS["api"])

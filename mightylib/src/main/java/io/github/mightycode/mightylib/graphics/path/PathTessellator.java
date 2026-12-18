@@ -18,9 +18,10 @@ import java.util.List;
  * each face keeps a winding number per path, and a face is filled when it is inside every path under the rule of
  * that path. The outline is then the one of the intersection.
  * <p>
- * The points are rounded to a grid (a sixteenth of the flattening tolerance, or a millionth of the size of a polygon
- * given exactly) and every test on the grid is exact: the result does not depend on the machine, never has a
- * flipped or flat triangle, and is the same at each call. Beyond {@link #MAX_POINTS} points, nothing is filled and a
+ * The points are rounded to a grid (a sixteenth of the flattening tolerance, or for a polygon given exactly a power
+ * of ten at most a millionth of its size, which holds its whole and short decimal coordinates) and every test on the
+ * grid is exact: the result does not depend on the machine, never has a flipped or flat triangle, and is the same at
+ * each call. Beyond {@link #MAX_POINTS} points, or a million edges once cut at the crossings, nothing is filled and a
  * WARNING names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
  * (its fill may then be wrong).
  * <p>
@@ -36,6 +37,8 @@ public final class PathTessellator {
     // Largest coordinate on the grid: every product of the exact tests fits a long, every earcut test a double
     private static final double MAX_GRID_EXTENT = 1 << 25;
     private static final int MAX_SPLIT_PASSES = 8;
+    // Most edges once cut at the crossings: beyond them the fill is dropped with a WARNING
+    private static final int MAX_CUT_EDGES = 1_000_000;
     private static final int MAX_CELLS_PER_SIDE = 1024;
 
     private final FillGeometry output = new FillGeometry();
@@ -72,6 +75,10 @@ public final class PathTessellator {
 
     // Planar graph: vertices sorted by x then y, undirected edges with their winding from lo to hi
     private long[] keys = new long[128];
+    // Radix sort of the keys past RADIX_SORT_MIN (sortKeys): its second buffer and the counts of one byte
+    private static final int RADIX_SORT_MIN = 1024;
+    private long[] sortBuffer = new long[0];
+    private final int[] radixCounts = new int[256];
     private int vertexCount;
     private int[] vx = new int[64], vy = new int[64];
     private boolean[] vSmooth = new boolean[64];
@@ -189,6 +196,12 @@ public final class PathTessellator {
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
                 break;
             }
+            // Each cut adds an edge: the search of a pass stops at the bound, whatever the passes before it made
+            if (tooManyCuts()) {
+                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would have "
+                        + "more than " + MAX_CUT_EDGES + " edges once cut at its crossings: not filled");
+                return;
+            }
             applySplits();
             split = true;
             passes++;
@@ -245,11 +258,14 @@ public final class PathTessellator {
         double extent = Math.max(maxX - minX, maxY - minY);
         if (!(extent > 0) || Double.isInfinite(extent))
             return false;
-        grid = tolerance > 0 ? tolerance / GRID_PER_TOLERANCE : Math.hypot(maxX - minX, maxY - minY) * EXACT_GRID;
+        // A polygon given exactly: a power of ten at most a millionth of its size, and an origin on it, so that its
+        // whole or short decimal coordinates are on the grid (points rounded off their lines cut each other in cascade)
+        grid = tolerance > 0 ? tolerance / GRID_PER_TOLERANCE
+                : Math.pow(10, Math.floor(Math.log10(Math.hypot(maxX - minX, maxY - minY) * EXACT_GRID)));
         if (extent / grid > MAX_GRID_EXTENT)
             grid = extent / MAX_GRID_EXTENT;
-        originX = minX;
-        originY = minY;
+        originX = Math.floor(minX / grid) * grid;
+        originY = Math.floor(minY / grid) * grid;
 
         edgeCount = 0;
         subpathsLoaded = 0;
@@ -322,7 +338,8 @@ public final class PathTessellator {
         return Long.signum((bx - ax) * (py - ay) - (by - ay) * (px - ax));
     }
 
-    // True when the cuts to make were found (the splits)
+    // True when the cuts to make were found (the splits); stops as soon as they would make more than MAX_CUT_EDGES
+    // edges (tooManyCuts), without keeping the others
     private boolean findSplits() {
         splitCount = 0;
         buildCells();
@@ -332,11 +349,18 @@ public final class PathTessellator {
             int to = cellStart[cell + 1];
             for (int i = from; i < to; i++) {
                 int e = cellEdges[i];
-                for (int j = i + 1; j < to; j++)
+                for (int j = i + 1; j < to; j++) {
                     testPair(e, cellEdges[j]);
+                    if (tooManyCuts())
+                        return true;
+                }
             }
         }
         return splitCount > 0;
+    }
+
+    private boolean tooManyCuts() {
+        return edgeCount + splitCount > MAX_CUT_EDGES;
     }
 
     private void buildCells() {
@@ -605,7 +629,7 @@ public final class PathTessellator {
         ensureKeys(count);
         for (int e = 0; e < count; e++)
             keys[e] = ((long) ex0[e] << 32) | ey0[e];
-        Arrays.sort(keys, 0, count);
+        sortKeys(count);
         for (int i = 1; i < count; i++) {
             if (keys[i] == keys[i - 1])
                 return false;
@@ -653,6 +677,57 @@ public final class PathTessellator {
             keys = new long[Math.max(count, keys.length * 2)];
     }
 
+    // Sorts keys[0, count) without allocating once grown: Arrays.sort of a long[] allocates past 4 096 keys when it
+    // finds sorted runs (JDK 14 and later), so a large count goes through a radix sort on a reused buffer
+    private void sortKeys(int count) {
+        if (count < RADIX_SORT_MIN) {
+            Arrays.sort(keys, 0, count);
+            return;
+        }
+        if (sortBuffer.length < count)
+            sortBuffer = new long[Math.max(count, sortBuffer.length * 2)];
+        RadixSort(keys, count, sortBuffer, radixCounts);
+    }
+
+    // Sorts keys[0, count) as Arrays.sort, by bytes from the lowest; buffer: count values at least, counts: 256
+    static void RadixSort(long[] keys, int count, long[] buffer, int[] counts) {
+        if (count < 2)
+            return;
+
+        // The bytes every key shares are not sorted (the high bytes of coordinates in a small grid)
+        long first = keys[0];
+        long differ = 0;
+        for (int i = 1; i < count; i++)
+            differ |= keys[i] ^ first;
+
+        long[] from = keys;
+        long[] to = buffer;
+        for (int shift = 0; shift < Long.SIZE; shift += Byte.SIZE) {
+            if (((differ >>> shift) & 0xFF) == 0)
+                continue;
+            // The byte of the sign turned over: negative keys first, as Arrays.sort
+            int flip = shift == Long.SIZE - Byte.SIZE ? 0x80 : 0;
+            Arrays.fill(counts, 0);
+            for (int i = 0; i < count; i++)
+                ++counts[((int) (from[i] >>> shift) & 0xFF) ^ flip];
+            int start = 0;
+            for (int d = 0; d < counts.length; d++) {
+                int n = counts[d];
+                counts[d] = start;
+                start += n;
+            }
+            for (int i = 0; i < count; i++) {
+                long key = from[i];
+                to[counts[((int) (key >>> shift) & 0xFF) ^ flip]++] = key;
+            }
+            long[] swap = from;
+            from = to;
+            to = swap;
+        }
+        if (from != keys)
+            System.arraycopy(from, 0, keys, 0, count);
+    }
+
     private void ensurePolygon(int points) {
         if (polygon.length < points * 2)
             polygon = new double[Math.max(points * 2, polygon.length * 2)];
@@ -683,7 +758,7 @@ public final class PathTessellator {
             keys[e * 2] = ((long) ex0[e] << 33) | ((long) ey0[e] << 1) | (es0[e] ? 1 : 0);
             keys[e * 2 + 1] = ((long) ex1[e] << 33) | ((long) ey1[e] << 1) | (es1[e] ? 1 : 0);
         }
-        Arrays.sort(keys, 0, edgeCount * 2);
+        sortKeys(edgeCount * 2);
         vertexCount = 0;
         for (int i = 0; i < edgeCount * 2; i++) {
             long point = keys[i] >>> 1;
@@ -768,7 +843,7 @@ public final class PathTessellator {
             int lo = Math.min(u, v), hi = Math.max(u, v);
             keys[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
         }
-        Arrays.sort(keys, 0, edgeCount);
+        sortKeys(edgeCount);
         graphEdgeCount = 0;
         int i = 0;
         while (i < edgeCount) {
@@ -805,7 +880,7 @@ public final class PathTessellator {
             edgePair[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
             keys[e] = edgePair[e] >>> 1;
         }
-        Arrays.sort(keys, 0, edgeCount);
+        sortKeys(edgeCount);
         int pairs = 0;
         for (int i = 0; i < edgeCount; i++) {
             if (pairs == 0 || keys[i] != keys[pairs - 1])

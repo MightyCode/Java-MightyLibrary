@@ -18,14 +18,16 @@ import io.github.mightycode.mightylibdemo.scenes.vector.PointsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.SVGZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.ShapesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.StrokesZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.TextureZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorHover;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 
 /**
  * The vector drawing of the engine, zones of one world (DemoZones), a class each in scenes/vector: the shapes of
  * distance, their strokes, points, lines and polygons, filled paths and their fill rules, curves and dashes, then the
- * SVG files of the demo, their gradients, their clip paths, their elements changed by the game and the geometry a
- * renderer builds for itself (a trim, a dash offset, a clip path that moves or stays). X switches the unit
+ * SVG files of the demo, their gradients, their clip paths, their elements changed by the game, files drawn into
+ * textures next to the vector ones (T switches the textured column) and the geometry a renderer builds for itself (a
+ * trim, a dash offset, a clip path that moves or stays). X switches the unit
  * of the strokes of the shapes of the whole scene (world units or screen pixels), W the anti-aliasing of the shapes
  * and the files (VectorStyle); the mouse over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
  * camera main2D rotation. ESCAPE goes back to the menu.
@@ -46,6 +48,7 @@ public class Vector2D extends Scene {
     private static final float[] CLIPS = {2420, 990, 660, 340};
     private static final float[] ELEMENTS = {3140, 730, 580, 340};
     private static final float[] INSTANCES = {3440, 90, 900, 300};
+    private static final float[] TEXTURE = {3140, 1130, 720, 340};
 
     private VectorHover hover;
     private VectorStyle style;
@@ -61,6 +64,7 @@ public class Vector2D extends Scene {
     private ClipsZone clips;
     private ElementsZone elements;
     private InstancesZone instances;
+    private TextureZone texture;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -80,6 +84,8 @@ public class Vector2D extends Scene {
                                 + " switches the unit of the strokes (world units or screen pixels)",
                         demoHelp.key(VectorStyle.ANTIALIASING_KEY) + " switches the anti-aliasing",
                         demoHelp.key(ElementsZone.ALERT_KEY) + " shows or hides the alert of the robots",
+                        demoHelp.key(TextureZone.MODE_KEY) + " draws the right column of svg-texture in texture or in"
+                                + " vector",
                         "The mouse over a drawing names its renderer")
                 .commands("camera main2D rotation 25 turns the camera");
         setClearColor(225, 225, 232, 1f);
@@ -101,6 +107,7 @@ public class Vector2D extends Scene {
         clips = new ClipsZone(CLIPS, hover, style);
         elements = new ElementsZone(ELEMENTS, hover, style);
         instances = new InstancesZone(INSTANCES, hover, style);
+        texture = new TextureZone(TEXTURE, hover, style);
         place("shapes", SHAPES);
         place("strokes", STROKES);
         place("points", POINTS);
@@ -112,6 +119,7 @@ public class Vector2D extends Scene {
         place("gradients", GRADIENTS);
         place("clips", CLIPS);
         place("elements", ELEMENTS);
+        place("svg-texture", TEXTURE);
         place("instances", INSTANCES);
 
         shapes.launch();
@@ -126,6 +134,7 @@ public class Vector2D extends Scene {
         clips.launch();
         elements.launch();
         instances.launch();
+        texture.launch();
     }
 
     private void place(String name, float[] rect) {
@@ -150,6 +159,7 @@ public class Vector2D extends Scene {
         hover.update();
         elements.update(delta, context().getKeyboardManager());
         instances.update(delta);
+        texture.update(delta, context().getKeyboardManager());
     }
 
     @Override
@@ -169,6 +179,7 @@ public class Vector2D extends Scene {
         clips.display();
         elements.display();
         instances.display();
+        texture.display();
         zones.display();
 
         style.display();
@@ -196,6 +207,7 @@ public class Vector2D extends Scene {
             clips.unload();
             elements.unload();
             instances.unload();
+            texture.unload();
         }
         // Launched before the zones: unloaded even if a zone failed to be made
         if (style != null)
@@ -231,5 +243,9 @@ public class Vector2D extends Scene {
 
     InstancesZone instances() {
         return instances;
+    }
+
+    TextureZone texture() {
+        return texture;
     }
 }

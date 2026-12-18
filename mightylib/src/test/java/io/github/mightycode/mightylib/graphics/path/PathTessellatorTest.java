@@ -5,10 +5,10 @@ import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -267,12 +267,9 @@ class PathTessellatorTest {
         }
     }
 
-    // Collinear points on multiples of 20, given exactly: the grid (a millionth of the diagonal) does not hold them,
-    // they are rounded off their lines and each cut near an edge makes new points near others; the edges grow from
-    // 49 to about 500 000 in four passes and the fifth runs for minutes. At a tolerance of 0.25 (grid of 1/64, the
-    // points kept exact), one pass is enough
-    @Disabled("Known bug: the cuts of a polygon given exactly cascade on many collinear points (limites.md, "
-            + "\"Chemins vectoriels\")")
+    // Collinear points on multiples of 20, given exactly: on a grid that does not hold them (a millionth of the
+    // diagonal, 1.41e-4), they were rounded off their lines and each cut near an edge made new points near others,
+    // from 49 edges to about 500 000 in four passes. The grid of a power of ten keeps them on their lines
     @Test
     void manyCollinearPointsGivenExactlyAreFilledQuickly() {
         Polylines polylines = new Polylines();
@@ -338,6 +335,51 @@ class PathTessellatorTest {
 
     // ---- Bound ----
 
+    // 710 rows across 710 columns: 504 100 crossings, more than a million edges once cut
+    @Test
+    void tooManyCrossingsAreNotFilledWithAWarning() {
+        assertHatchingIsNotFilled(710, 10);
+    }
+
+    // 8000 rows across 8000 columns: 64 million crossings; the search of the cuts stops at the bound instead of
+    // keeping them all (128 million cuts, more than a gigabyte, over 5 s before the search was bounded)
+    @Test
+    void theSearchOfTheCutsStopsAtTheBound() {
+        assertHatchingIsNotFilled(8000, 5);
+    }
+
+    private void assertHatchingIsNotFilled(int lines, int seconds) {
+        Polylines hatching = new Polylines();
+        hatching.beginSubpath();
+        for (int i = 0; i < lines; i++) {
+            hatching.addPoint(i % 2 == 0 ? 0 : lines, i, false);
+            hatching.addPoint(i % 2 == 0 ? lines : 0, i, false);
+        }
+        hatching.endSubpath(true);
+        hatching.beginSubpath();
+        for (int i = 0; i < lines; i++) {
+            hatching.addPoint(i + 0.5f, i % 2 == 0 ? -1 : lines, false);
+            hatching.addPoint(i + 0.5f, i % 2 == 0 ? lines : -1, false);
+        }
+        hatching.endSubpath(true);
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        FillGeometry[] geometry = new FillGeometry[1];
+        try {
+            OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(seconds),
+                    () -> tessellator.fill(hatching, EFillRule.EVEN_ODD, 0, "the hatching test path")));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertTrue(geometry[0].isEmpty());
+        assertEquals(1, entries.stream().filter(entry -> entry.level().isProblem()
+                && Logger.CATEGORY_GL.equals(entry.category())
+                && entry.message().contains("the hatching test path")
+                && entry.message().contains("edges once cut")).count());
+    }
+
     @Test
     void tooManyPointsAreNotFilledWithAWarning() {
         Polylines huge = new Polylines();
@@ -387,9 +429,31 @@ class PathTessellatorTest {
         }, 200);
     }
 
-    // A polygon of 6 000 points: Arrays.sort of the keys of its edges allocates a buffer to merge the runs it finds
-    // past 4 096 keys (JDK 14 and later), at each fill
-    @Disabled("Bug noted in docs/limites.md (Chemins vectoriels): Arrays.sort of the keys allocates past 4 096 keys")
+    // The radix sort of the keys: the order of Arrays.sort, negative keys and shared bytes included
+    @Test
+    void theKeysAreSortedAsArraysSort() {
+        Random random = new Random(7);
+        long[] buffer = new long[5000];
+        int[] counts = new int[256];
+        for (int count : new int[] {0, 1, 2, 1024, 5000}) {
+            for (int kind = 0; kind < 3; kind++) {
+                long[] keys = new long[count];
+                for (int i = 0; i < count; i++) {
+                    long value = random.nextLong();
+                    // Every byte, small grid coordinates (high bytes shared), runs already sorted
+                    keys[i] = kind == 0 ? value : kind == 1 ? ((long) random.nextInt(300) << 33) | random.nextInt(300)
+                            : (i % 64 == 0 ? value : i - (count / 2));
+                }
+                long[] expected = keys.clone();
+                Arrays.sort(expected);
+                PathTessellator.RadixSort(keys, count, buffer, counts);
+                assertArrayEquals(expected, keys, count + " keys, kind " + kind);
+            }
+        }
+    }
+
+    // A polygon of 6 000 points: its keys are sorted without the buffers Arrays.sort allocates past 4 096 keys (JDK 14
+    // and later) when it finds sorted runs
     @Test
     void aLargeFillAllocatesNothingOnceGrown() {
         int points = 6000;

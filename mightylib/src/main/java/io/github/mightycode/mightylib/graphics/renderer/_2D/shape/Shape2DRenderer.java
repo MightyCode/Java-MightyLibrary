@@ -78,8 +78,9 @@ public abstract class Shape2DRenderer extends MeshRenderer {
         texturePosition = new Vector4f();
 
         Mesh mesh = getMesh();
-        positionIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.STATIC_STORE);
-        textureIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.STATIC_STORE);
+        // Written again at each change of size, reference or texture position: a hint of buffers that change
+        positionIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.DYNAMIC_STORE);
+        textureIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.DYNAMIC_STORE);
     }
 
     private void uploadGeometry() {
@@ -165,7 +166,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
             return false;
 
         int place = batchPlace(batch);
-        if (place < 0)
+        if (place < 0 || !BatchGeometry2D.TakesTriangles(batch, place))
             return false;
         if (viewCulled(batch, place))
             return true;

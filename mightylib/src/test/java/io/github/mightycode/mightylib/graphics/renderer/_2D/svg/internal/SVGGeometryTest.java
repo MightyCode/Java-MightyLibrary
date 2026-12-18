@@ -334,6 +334,91 @@ class SVGGeometryTest {
         assertEquals(element.strokeOpacity(), element.opacity(KIND_STROKE_FRINGE));
     }
 
+    // ---- Layers of opacity (drawn apart into a texture) ----
+
+    @Test
+    void groupOfOpacityIsALayerOfItsShapes() {
+        SVGGeometry geometry = build("<rect width='5' height='5'/><g opacity='0.5'><rect width='10' height='10'/>"
+                + "<rect x='5' width='10' height='10' fill-opacity='0.5'/></g><rect width='5' height='5'/>", 0);
+        assertEquals(1, geometry.layerCount());
+        SVGGeometry.Layer layer = geometry.layer(0);
+        assertEquals(1, layer.firstElement());
+        assertEquals(3, layer.endElement());
+        assertEquals(0.5f, layer.opacity(), EPSILON);
+        assertEquals(-1, layer.parent());
+        assertEquals(-1, geometry.element(0).layer());
+        assertEquals(0, geometry.element(1).layer());
+        assertEquals(0, geometry.element(2).layer());
+        assertEquals(-1, geometry.element(3).layer());
+        // Without the opacity of the layer in the layer, multiplied in vector
+        assertEquals(1f, geometry.element(1).opacityInLayer(KIND_FILL), EPSILON);
+        assertEquals(0.5f, geometry.element(1).opacity(KIND_FILL), EPSILON);
+        assertEquals(0.5f, geometry.element(2).opacityInLayer(KIND_FRINGE), EPSILON);
+        assertEquals(0.25f, geometry.element(2).opacity(KIND_FRINGE), EPSILON);
+    }
+
+    @Test
+    void useOfOpacityIsALayer() {
+        SVGGeometry geometry = build("<defs><g id='pair'><rect width='10' height='10'/>"
+                + "<rect x='5' width='10' height='10'/></g></defs><use href='#pair' opacity='0.25'/>"
+                + "<use href='#pair' x='20'/>", 0);
+        assertEquals(4, geometry.elementCount());
+        assertEquals(1, geometry.layerCount());
+        assertEquals(0, geometry.layer(0).firstElement());
+        assertEquals(2, geometry.layer(0).endElement());
+        assertEquals(0.25f, geometry.layer(0).opacity(), EPSILON);
+    }
+
+    @Test
+    void nestedLayersAndTheProductOfTheirOpacities() {
+        SVGGeometry geometry = build("<g opacity='0.5'><rect width='10' height='10' fill-opacity='0.5'/>"
+                + "<g opacity='0.5'><rect width='10' height='10' opacity='0.5' stroke='black' stroke-opacity='0.25'/>"
+                + "<rect width='10' height='10' opacity='0.5'/></g></g>", 0);
+        assertEquals(3, geometry.layerCount());
+        assertLayer(geometry.layer(0), 0, 3, 0.5f, -1);
+        assertLayer(geometry.layer(1), 1, 3, 0.5f, 0);
+        // The shape of opacity with a fill and a stroke
+        assertLayer(geometry.layer(2), 1, 2, 0.5f, 1);
+        assertEquals(0, geometry.element(0).layer());
+        assertEquals(2, geometry.element(1).layer());
+        assertEquals(1, geometry.element(2).layer());
+        // A shape with one paint only: its own opacity stays in its paint
+        assertEquals(0.5f, geometry.element(2).opacityInLayer(KIND_FILL), EPSILON);
+        assertEquals(1f, geometry.element(1).opacityInLayer(KIND_FILL), EPSILON);
+        assertEquals(0.25f, geometry.element(1).opacityInLayer(KIND_STROKE_FILL), EPSILON);
+        // The opacity in its layers times the opacities of its layers = the opacity in vector
+        for (int e = 0; e < geometry.elementCount(); ++e) {
+            SVGGeometry.Element element = geometry.element(e);
+            for (int kind : new int[]{KIND_FILL, KIND_STROKE_FILL}) {
+                float product = element.opacityInLayer(kind);
+                for (int layer = element.layer(); layer >= 0; layer = geometry.layer(layer).parent())
+                    product *= geometry.layer(layer).opacity();
+                assertEquals(element.opacity(kind), product, EPSILON, "element " + e + ", kind " + kind);
+            }
+        }
+    }
+
+    @Test
+    void noLayerForAShapeOfOnePaintNorForAnOpacityOfOne() {
+        SVGGeometry geometry = build("<rect width='10' height='10' opacity='0.5'/>"
+                + "<rect width='10' height='10' fill='none' stroke='black' opacity='0.5'/>"
+                + "<g opacity='1'><rect width='10' height='10' stroke='black'/></g>"
+                + "<g opacity='0.5'><rect width='10' height='10' fill='none'/></g>", 0);
+        assertEquals(3, geometry.elementCount());
+        assertEquals(0, geometry.layerCount(), "a group without drawn shape is no layer either");
+        assertEquals(0.5f, geometry.element(0).opacityInLayer(KIND_FILL), EPSILON);
+        assertEquals(0.5f, geometry.element(1).opacityInLayer(KIND_STROKE_FILL), EPSILON);
+        for (int e = 0; e < geometry.elementCount(); ++e)
+            assertEquals(-1, geometry.element(e).layer());
+    }
+
+    private static void assertLayer(SVGGeometry.Layer layer, int first, int end, float opacity, int parent) {
+        assertEquals(first, layer.firstElement());
+        assertEquals(end, layer.endElement());
+        assertEquals(opacity, layer.opacity(), EPSILON);
+        assertEquals(parent, layer.parent());
+    }
+
     // Two lines that cross, at any level: their strokes covered once (their two strips less the square they share),
     // drawn as a fill and a fringe
     @Test
@@ -736,6 +821,25 @@ class SVGGeometryTest {
         assertEquals(geometry.vertexCount(), vertices);
         assertEquals(geometry.extrusions().length / 4, extras);
         assertEquals(geometry.indexCount(), indices);
+        // Layers: non empty contiguous ranges nested like the tree, a parent before its children, each element in its
+        // innermost layer
+        for (int l = 0; l < geometry.layerCount(); ++l) {
+            SVGGeometry.Layer layer = geometry.layer(l);
+            assertTrue(layer.firstElement() < layer.endElement() && layer.endElement() <= geometry.elementCount());
+            assertTrue(layer.opacity() >= 0f && layer.opacity() < 1f);
+            assertTrue(layer.parent() < l);
+            if (layer.parent() >= 0) {
+                SVGGeometry.Layer parent = geometry.layer(layer.parent());
+                assertTrue(parent.firstElement() <= layer.firstElement() && layer.endElement() <= parent.endElement());
+            }
+        }
+        for (int e = 0; e < geometry.elementCount(); ++e) {
+            int innermost = -1;
+            for (int l = 0; l < geometry.layerCount(); ++l)
+                if (geometry.layer(l).firstElement() <= e && e < geometry.layer(l).endElement())
+                    innermost = l;
+            assertEquals(innermost, geometry.element(e).layer(), "layer of element " + e);
+        }
     }
 
     /*

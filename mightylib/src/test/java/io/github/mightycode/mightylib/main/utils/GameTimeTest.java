@@ -195,4 +195,128 @@ class GameTimeTest {
         assertEquals(0.25f, time.realDeltaTime(), 1e-6);
         assertEquals(1.25, time.realTime(), 1e-9);
     }
+
+    private void beginFrame(boolean interpolate) {
+        MainUtilsAccess.time().beginFrame(time, interpolate);
+    }
+
+    private void endFrame() {
+        MainUtilsAccess.time().endFrame(time);
+    }
+
+    // The real time since the last tick, kept at the start of the frame: the same value for the whole frame
+    @Test
+    void aFrameKeepsTheTimeSinceTheLastTick() {
+        now.addAndGet(SECOND / 50);
+        tick();
+        now.addAndGet(SECOND / 200);
+        beginFrame(true);
+        now.addAndGet(SECOND / 200);
+        assertTrue(time.isInterpolating());
+        assertEquals(0.25f, time.tickFraction(), 1e-5f, "a quarter of a tick, read at the start of the frame");
+        assertEquals(0.005f, time.real().sinceAdvance(), 1e-6f);
+        assertEquals(0.005f, time.game().sinceAdvance(), 1e-6f);
+        assertEquals(0.01f, time.sinceLastTick(), 1e-6f, "read from the source now");
+
+        endFrame();
+        assertFalse(time.isInterpolating());
+        assertEquals(1f, time.tickFraction(), "the state of the tick outside of a frame");
+        assertEquals(0f, time.real().sinceAdvance());
+        assertEquals(0f, time.game().sinceAdvance());
+    }
+
+    @Test
+    void theTickFractionIsBoundedAndTheTickEndsTheFrame() {
+        tick();
+        now.addAndGet(SECOND);
+        beginFrame(true);
+        assertEquals(1f, time.tickFraction(), "a late frame");
+        assertEquals(time.maxGameDelta(), time.game().sinceAdvance(), 1e-6f, "capped as the delta of the game");
+        assertEquals(1f, time.real().sinceAdvance(), 1e-6f, "the real time is not capped");
+
+        tick();
+        assertFalse(time.isInterpolating(), "a tick is outside of a frame");
+        assertEquals(0f, time.game().sinceAdvance());
+    }
+
+    // Off (EngineConfig.setInterpolation, the tweak): the state of the tick, the time of the frame still measured
+    @Test
+    void aFrameWithoutInterpolationDrawsTheStateOfTheTick() {
+        tick();
+        now.addAndGet(SECOND / 100);
+        beginFrame(false);
+        assertFalse(time.isInterpolating());
+        assertEquals(1f, time.tickFraction());
+        assertEquals(0.01f, time.game().sinceAdvance(), 1e-6f);
+    }
+
+    // The time of the game since its advance: scaled with its children, 0 in a pause or a freeze
+    @Test
+    void theTimeOfTheGameSinceItsAdvanceFollowsItsSettings() {
+        Clock child = time.game().child();
+        child.setScale(0.5f);
+        time.game().setScale(0.5f);
+        tick();
+        now.addAndGet(SECOND / 100);
+        beginFrame(true);
+        assertEquals(0.005f, time.game().sinceAdvance(), 1e-6f);
+        assertEquals(0.0025f, child.sinceAdvance(), 1e-6f, "the scales of its parent and its own");
+
+        child.pause();
+        assertEquals(0f, child.sinceAdvance());
+        child.resume();
+        time.game().freeze(1f);
+        assertEquals(0f, time.game().sinceAdvance());
+        assertEquals(0f, child.sinceAdvance(), "frozen with its parent");
+        time.game().unfreeze();
+        time.game().pause();
+        assertEquals(0f, child.sinceAdvance(), "paused with its parent");
+        assertEquals(0.01f, time.real().sinceAdvance(), 1e-6f, "the real time goes on");
+    }
+
+    // A clock of the game that does not measure it: 0
+    @Test
+    void aClockOfTheGameGivesNoTimeSinceItsAdvanceByDefault() {
+        IClock replay = new IClock() {
+            @Override public float delta() { return 0.02f; }
+            @Override public double now() { return 1; }
+            @Override public float scale() { return 1; }
+            @Override public boolean isPaused() { return false; }
+            @Override public boolean isFrozen() { return false; }
+        };
+        assertEquals(0f, replay.sinceAdvance());
+    }
+
+    @Test
+    void theTicksMovedByAClockAreItsDeltaOverTheOneOfTheGameAtTheNormalSpeed() {
+        Clock game = time.game();
+        Clock slow = game.child();
+        slow.setScale(0.5f);
+        assertEquals(1.0, time.ticksMoved(game), "a tick without real time (the first): one");
+
+        now.addAndGet(SECOND / 50 + SECOND / 200);
+        tick();
+        assertEquals(1.0, time.ticksMoved(game), 1e-6, "a tick a bit long: one");
+        assertEquals(0.5, time.ticksMoved(slow), 1e-6, "a child at half speed: half a tick");
+
+        now.addAndGet(2 * SECOND);
+        tick();
+        assertEquals(1.0, time.ticksMoved(game), 1e-6, "a hiccup, the game capped: one");
+        assertEquals(2f / time.maxGameDelta(), time.ticksMoved(time.real()), 1e-3, "the real clock: all of it");
+
+        game.pause();
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.0, time.ticksMoved(game));
+        assertEquals(0.0, time.ticksMoved(slow), "paused with its parent");
+        game.resume();
+
+        game.freeze(1.5f / 50f);
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.0, time.ticksMoved(game), "frozen");
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.5, time.ticksMoved(game), 1e-4, "the half of the tick left after the freeze");
+    }
 }

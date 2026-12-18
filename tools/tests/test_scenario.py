@@ -250,8 +250,10 @@ class FakeGame:
     """A debug server that answers each command with success, and closes the connection without answering when it
     receives close_on (the game ends); close_on None: it never closes (exit of a sub-window, the game goes on)."""
 
-    def __init__(self, close_on="exit"):
+    def __init__(self, close_on="exit", answers=None):
         self.close_on = close_on
+        # The data answered to a command, by its text ({} otherwise)
+        self.answers = answers or {}
         self.commands = []
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
@@ -266,7 +268,7 @@ class FakeGame:
                 self.commands.append(command)
                 if command.split()[0] == self.close_on:
                     return
-                data = {"errors": 0} if command == "problems" else {}
+                data = {"errors": 0} if command == "problems" else self.answers.get(command, {})
                 connection.sendall((json.dumps({"success": True, "message": "", "data": data}) + "\n").encode())
 
     def close(self):
@@ -307,3 +309,64 @@ class RunStepsTest(unittest.TestCase):
     def test_game_closed_without_exit_is_an_error(self):
         with self.assertRaises(OSError):
             self.run_steps(FakeGame(close_on="stats"), ["stats"])
+
+    def test_leakcheck_of_a_scene_with_arguments(self):
+        game = FakeGame()
+        success, output = self.run_steps(game, ["leakcheck 'room prototype  0' 1 \"menu main\""])
+        self.assertTrue(success)
+        scenes = [command for command in game.commands if command.startswith("scene ")]
+        self.assertEqual(["scene room prototype 0"] + ["scene menu main", "scene room prototype 0"] * 2, scenes)
+        self.assertIn("> leakcheck room prototype 0  no leak (1 round trip(s) via menu main)", output)
+
+    def test_leakcheck_counts_after_a_round_trip_to_warm_up(self):
+        # A shader created or released late by the first load must not be counted as a leak of one
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck Sprites2D 1"])
+        self.assertTrue(success)
+        counts = [i for i, command in enumerate(game.commands) if command == "sounds"]
+        scenes = [i for i, command in enumerate(game.commands) if command.startswith("scene ")]
+        self.assertEqual(2, len(counts))
+        self.assertEqual(3, len([i for i in scenes if i < counts[0]]))
+        self.assertEqual(2, len([i for i in scenes if counts[0] < i < counts[1]]))
+
+    def test_leakcheck_closes_the_window_of_the_tweaks_during_the_check(self):
+        # Its rows change with the order of the groups of the scene: its objects are not counted
+        windows = {"contexts": [{"windows": [{"id": 1, "title": "Game"}, {"id": 2, "title": "Tweaks"}]}]}
+        game = FakeGame(answers={"windows": windows})
+        success, _ = self.run_steps(game, ["leakcheck Sprites2D 1"])
+        self.assertTrue(success)
+        self.assertEqual(["windows", "window close 2"], game.commands[:2])
+        counts = [i for i, command in enumerate(game.commands) if command == "sounds"]
+        self.assertEqual("tweak window", game.commands[counts[-1] + 1])
+        self.assertEqual(1, game.commands.count("tweak window"))
+
+    def test_leakcheck_without_the_window_of_the_tweaks_opens_none(self):
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck Sprites2D 1"])
+        self.assertTrue(success)
+        self.assertNotIn("tweak window", game.commands)
+        self.assertFalse([command for command in game.commands if command.startswith("window close")])
+
+    def test_invalid_leakcheck_prints_the_usage(self):
+        game = FakeGame()
+        success, output = self.run_steps(game, ["leakcheck 'room prototype"])
+        self.assertFalse(success)
+        self.assertIn("ERR usage: leakcheck SCENE [N] [VIA]", output)
+        self.assertEqual(["problems"], game.commands)
+
+
+class LeakCheckArgumentsTest(unittest.TestCase):
+    def test_defaults(self):
+        self.assertEqual(("Sprites2D", 2, "Menu2D"), scenario.leak_check_arguments("leakcheck Sprites2D"))
+
+    def test_scene_and_via_with_their_words(self):
+        self.assertEqual(("room prototype 0", 3, "menu"),
+                         scenario.leak_check_arguments('leakcheck "room prototype 0" 3 menu'))
+        self.assertEqual(("DevTools2D 3", 1, "DevTools2D 12"),
+                         scenario.leak_check_arguments("leakcheck 'DevTools2D 3' 1 'DevTools2D 12'"))
+
+    def test_invalid(self):
+        for step in ("leakcheck", "leakcheck ''", "leakcheck A two", "leakcheck A 0", "leakcheck A -1",
+                     "leakcheck A ²", "leakcheck A 2 B C", "leakcheck 'A", "leakcheck A 2 ' '"):
+            with self.subTest(step=step):
+                self.assertIsNone(scenario.leak_check_arguments(step))

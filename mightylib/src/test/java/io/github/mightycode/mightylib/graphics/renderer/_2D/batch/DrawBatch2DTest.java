@@ -1341,6 +1341,24 @@ class DrawBatch2DTest {
         assertEquals(2, batch.lastFrameDraws());
     }
 
+    // The states whose program takes the triangles of the renderers of the engine: SPRITE, or another format of the
+    // same values without instance; the others make these renderers draw alone (never a refused draw)
+    @Test
+    void onlyTheValuesOfASpriteTakeTriangles() {
+        BatchFormat sameValues = BatchFormat.builder("tinted")
+                .vertex("aPos", 2, EBatchAttributeType.FLOAT)
+                .vertex("aUv", 2, EBatchAttributeType.FLOAT)
+                .vertex("aRegion", 4, EBatchAttributeType.FLOAT)
+                .vertex("aColor", 4, EBatchAttributeType.NORMALIZED_UBYTE)
+                .build();
+
+        assertTrue(batch.takesTriangles(state("s")));
+        assertTrue(batch.takesTriangles(state("t", sameValues)));
+        assertFalse(batch.takesTriangles(state("l", LINE)));
+        assertFalse(batch.takesTriangles(state("d", DOT)));
+        assertEquals(0, batch.pendingDraws());
+    }
+
     @Test
     void trianglesInTheMiddleOfADrawAreRefused() {
         int a = state("a");

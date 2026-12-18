@@ -47,6 +47,10 @@ final class SVGElementStates {
     private SVGDocument document;
     // Increased at each composition (what the renderer draws changed)
     private int version;
+    // Increased at each change of a handle (not of the geometry): the version of an image of its own
+    private int handlesVersion;
+    // Told at each change of a handle (the renderer in texture mode asks its image again), null when none
+    private Runnable listener;
 
     // By node of the table: the handle reaching it (index into states), -1 when none
     private int[] stateOfNode = new int[0];
@@ -74,6 +78,8 @@ final class SVGElementStates {
     private float[] nodeLocals = new float[0];
     private boolean[] nodeLocalMoved = new boolean[0];
     private final SVGInstanceOverrides overrides = new SVGInstanceOverrides();
+    // The alpha factor of a node without the opacities of the groups faded by a handle (layers drawn apart)
+    private float[] nodeAlphaInLayer = new float[0];
 
     // By element: transformation into the root (6 floats), drawn, replacing colors, factors (red, green, blue, alpha)
     private float[] matrices = new float[0];
@@ -83,6 +89,12 @@ final class SVGElementStates {
     private boolean[] fillsSet = new boolean[0];
     private boolean[] strokesSet = new boolean[0];
     private float[] factors = new float[0];
+    private float[] alphaInLayer = new float[0];
+    // The groups a handle fades (alpha factor under 1): layers drawn apart into a texture, in the order of the
+    // document: first and end element, opacity
+    private int[] handleLayerRanges = new int[8];
+    private float[] handleLayerOpacities = new float[4];
+    private int handleLayerCount;
 
     private float largestScale = 1f;
     private final float[] box = new float[4];
@@ -106,10 +118,30 @@ final class SVGElementStates {
 
     void changed() {
         changed = true;
+        ++handlesVersion;
+        if (listener != null)
+            listener.run();
     }
 
     int version() {
         return version;
+    }
+
+    int handlesVersion() {
+        return handlesVersion;
+    }
+
+    void setListener(Runnable listener) {
+        this.listener = listener;
+    }
+
+    // Every handle as the file has it: the renderer draws the file (a shared image in texture mode)
+    boolean atFileState() {
+        for (SVGElementState state : states) {
+            if (!state.atFileState())
+                return false;
+        }
+        return true;
     }
 
     boolean isResolved(SVGElementState state) {
@@ -228,6 +260,7 @@ final class SVGElementStates {
         largestScale = 1f;
         boxMoved = false;
         overrides.begin(elementCount);
+        handleLayerCount = 0;
         if (geometry.hasBox()) {
             box[0] = geometry.minX();
             box[1] = geometry.minY();
@@ -250,6 +283,7 @@ final class SVGElementStates {
                 nodeShown[i] = true;
                 nodeFillSet[i] = nodeStrokeSet[i] = false;
                 nodeFactors[i * 4] = nodeFactors[i * 4 + 1] = nodeFactors[i * 4 + 2] = nodeFactors[i * 4 + 3] = 1f;
+                nodeAlphaInLayer[i] = 1f;
                 nodeMoved[i] = false;
                 nodeTrim[i] = nodeDash[i] = -1;
             } else {
@@ -260,6 +294,7 @@ final class SVGElementStates {
                 nodeStrokeSet[i] = nodeStrokeSet[parent];
                 nodeStroke[i] = nodeStroke[parent];
                 System.arraycopy(nodeFactors, parent * 4, nodeFactors, i * 4, 4);
+                nodeAlphaInLayer[i] = nodeAlphaInLayer[parent];
                 nodeMoved[i] = nodeMoved[parent];
                 nodeTrim[i] = nodeTrim[parent];
                 nodeDash[i] = nodeDash[parent];
@@ -306,6 +341,12 @@ final class SVGElementStates {
             nodeFactors[i * 4 + 1] *= state.tintGreen();
             nodeFactors[i * 4 + 2] *= state.tintBlue();
             nodeFactors[i * 4 + 3] *= state.alphaFactor();
+            // A group faded by a handle is a layer into a texture (exact where its shapes overlap)
+            if (state.alphaFactor() < 1f && node.node() instanceof SVGGroup
+                    && node.firstElement() < node.endElement())
+                addHandleLayer(node.firstElement(), node.endElement(), state.alphaFactor());
+            else
+                nodeAlphaInLayer[i] *= state.alphaFactor();
         }
 
         for (int e = 0; e < elementCount; ++e) {
@@ -323,6 +364,7 @@ final class SVGElementStates {
                 drawn[e] = element.visibleInFile();
                 fillsSet[e] = strokesSet[e] = false;
                 factors[e * 4] = factors[e * 4 + 1] = factors[e * 4 + 2] = factors[e * 4 + 3] = 1f;
+                alphaInLayer[e] = 1f;
                 continue;
             }
             System.arraycopy(nodeMatrices, k * 6, matrices, m, 6);
@@ -333,6 +375,7 @@ final class SVGElementStates {
             strokesSet[e] = nodeStrokeSet[k] && element.strokeType() != ESVGPaintType.NONE;
             strokes[e] = nodeStroke[k];
             System.arraycopy(nodeFactors, k * 4, factors, e * 4, 4);
+            alphaInLayer[e] = nodeAlphaInLayer[k];
             if (drawn[e] && element.strokeType() != ESVGPaintType.NONE)
                 overrideStroke(e, element, k);
         }
@@ -431,6 +474,18 @@ final class SVGElementStates {
         }
     }
 
+
+    private void addHandleLayer(int first, int end, float opacity) {
+        if (handleLayerCount == handleLayerOpacities.length) {
+            handleLayerOpacities = Arrays.copyOf(handleLayerOpacities, handleLayerCount * 2);
+            handleLayerRanges = Arrays.copyOf(handleLayerRanges, handleLayerCount * 4);
+        }
+        handleLayerRanges[handleLayerCount * 2] = first;
+        handleLayerRanges[handleLayerCount * 2 + 1] = end;
+        handleLayerOpacities[handleLayerCount] = Math.max(0f, opacity);
+        ++handleLayerCount;
+    }
+
     /*
      * For a shape hidden by its visibility: true when a handle shows one of the nodes from its innermost node up to the
      * node that shows it (those it inherits visibility: hidden from)
@@ -493,6 +548,28 @@ final class SVGElementStates {
         return overrides;
     }
 
+    // The alpha factor of the element without the opacities of the groups faded by a handle (handleLayer...)
+    float alphaInLayer(int element) {
+        return alphaInLayer[element];
+    }
+
+    // The groups faded by a handle, in the order of the document: layers drawn apart into a texture
+    int handleLayerCount() {
+        return handleLayerCount;
+    }
+
+    int handleLayerFirst(int layer) {
+        return handleLayerRanges[layer * 2];
+    }
+
+    int handleLayerEnd(int layer) {
+        return handleLayerRanges[layer * 2 + 1];
+    }
+
+    float handleLayerOpacity(int layer) {
+        return handleLayerOpacities[layer];
+    }
+
     // The largest scale the handles give to an element of the file (at least 1)
     float largestScale() {
         return largestScale;
@@ -530,6 +607,7 @@ final class SVGElementStates {
         nodeFillSet = new boolean[capacity];
         nodeStrokeSet = new boolean[capacity];
         nodeFactors = new float[capacity * 4];
+        nodeAlphaInLayer = new float[capacity];
         nodeMoved = new boolean[capacity];
         nodeTrim = new int[capacity];
         nodeDash = new int[capacity];
@@ -549,6 +627,7 @@ final class SVGElementStates {
         fillsSet = new boolean[capacity];
         strokesSet = new boolean[capacity];
         factors = new float[capacity * 4];
+        alphaInLayer = new float[capacity];
     }
 
     private static void Identity(float[] m, int at) {

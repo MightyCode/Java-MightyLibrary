@@ -28,6 +28,9 @@ public final class BatchAccess {
                        float[] textures, float[] colors, int vertexCount, int color, int[] triangleIndices,
                        int indexCount, Vector4fc region);
 
+        // The draws of this state take triangles and vertices of SPRITE (DrawBatch2D.takesTriangles)
+        boolean takesTriangles(DrawBatch2D batch, int state);
+
         // The box reused by the draws of the batch, cleared for a draw of this state
         ViewCullBounds cullBounds(DrawBatch2D batch, int state, Matrix4fc model, Class<?> owner);
 

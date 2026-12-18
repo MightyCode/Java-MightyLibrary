@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.console.internal.ConsoleLog;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.ScreenshotRequests;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.PlayerData;
 import io.github.mightycode.mightylib.main.Window;
@@ -90,6 +91,9 @@ public final class MainAccess {
 
         // The geometries of the SVG files drawn by the engine (main thread)
         SVGGeometryCache svgGeometries(Engine engine);
+
+        // The images of the SVG files drawn into textures by the engine (main thread)
+        SVGTextureCache svgTextures(Engine engine);
 
         // An object of another package kept by the engine for its whole life, one per type, made by the factory at
         // the first call (the registry of the arcade worlds of the command physics); any thread

@@ -283,6 +283,7 @@ public final class DemoScenes {
                     .zone("clips", "Clip paths: turned, nested, evenodd, on strokes; strokes blended once")
                     .zone("elements", "SVG elements: one file in three states, an arm waving, colors, a tint under the "
                             + "mouse, an alert")
+                    .zone("svg-texture", "SVG in texture next to vector: a faded group exact, a coin, a waving arm")
                     .zone("instances", "SVG geometry of a renderer: a logo drawing itself, marching ants, a progress "
                             + "bar, a clipped arm"),
             scene(WaveFunctionCollapse2D.class, WaveFunctionCollapse2D::new, EDemoGroup.ALGORITHMS, EDemoKind.TESTBED,

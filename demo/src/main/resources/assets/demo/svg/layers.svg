@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <!-- Written for the demo (zone svg-texture of Vector2D): a faded group whose shapes overlap, exact in texture only;
+       a faded shape with a fill and a stroke, its stroke over its fill seen through in vector -->
+  <g id="trio" opacity="0.6">
+    <circle cx="42" cy="44" r="30" fill="#e03030"/>
+    <circle cx="78" cy="44" r="30" fill="#30a040"/>
+    <circle cx="60" cy="74" r="30" fill="#3050e0"/>
+  </g>
+  <rect x="20" y="96" width="80" height="16" rx="4" fill="#ffd040" stroke="#604000" stroke-width="6" opacity="0.6"/>
+</svg>

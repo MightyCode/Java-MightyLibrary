@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
 import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
@@ -18,9 +20,10 @@ import java.util.Random;
  * goes down to 0 ({@link #shake(float, float, float)}), or as a {@link Shaking2D} gives it.
  * <p>
  * Alone, added to a scene ({@code Scene.addUpdatable}): in its postUpdate, it takes the offset of the last tick out of
- * the view and adds the new one, by the fixed duration of a tick. A {@link FollowCamera2DComponent} has its own
- * ({@link FollowCamera2DComponent#shake()}), which it adds to the view it sets: that one never moves the camera itself.
- * Allocates nothing per tick (a shake started makes its tweening).
+ * the view and adds the new one, by the fixed duration of a tick at the pace of its clock ({@link #setClock}: the
+ * game clock of its engine by default; paused or frozen, the shake holds). A {@link FollowCamera2DComponent} has its
+ * own ({@link FollowCamera2DComponent#shake()}), which it adds to the view it sets: that one never moves the camera
+ * itself. Allocates nothing per tick (a shake started makes its tweening).
  */
 public final class ShakeCamera2DComponent implements IUpdatable {
     private final Camera2D camera;
@@ -32,6 +35,10 @@ public final class ShakeCamera2DComponent implements IUpdatable {
     // The offset in the view now (alone)
     private final Vector2f applied = new Vector2f();
     private final Vector2f center = new Vector2f();
+    // Alone: the clock its postUpdate advances at the pace of, and the time that weighs its ticks
+    // (GameTime.ticksMoved); null without engine (the fixed duration of a tick)
+    private IClock clock;
+    private GameTime clockTime;
 
     /** Shakes this camera, drawn from a new {@link Random}. */
     public ShakeCamera2DComponent(Camera2D camera) {
@@ -47,6 +54,25 @@ public final class ShakeCamera2DComponent implements IUpdatable {
         this.camera = Objects.requireNonNull(camera, "camera");
         this.random = Objects.requireNonNull(random, "random");
         this.driven = driven;
+        Engine engine = Engine.currentOrNull();
+        clockTime = engine != null ? engine.time() : null;
+        clock = clockTime != null ? clockTime.game() : null;
+    }
+
+    /**
+     * Alone, the clock whose time its postUpdate advances the shake by: that of the world shaken (a child clock that
+     * pauses with it), the real clock for a shake that goes on in a pause. The game clock of the engine of its
+     * creation by default (given again to come back to it); never null. Main thread of the engine.
+     */
+    public ShakeCamera2DComponent setClock(IClock clock) {
+        return setClock(clock, Engine.current().time());
+    }
+
+    // Package-private for the tests: the time whose ticks weigh those of the clock
+    ShakeCamera2DComponent setClock(IClock clock, GameTime time) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        clockTime = Objects.requireNonNull(time, "time");
+        return this;
     }
 
     /**
@@ -81,9 +107,12 @@ public final class ShakeCamera2DComponent implements IUpdatable {
         return out.set(offset);
     }
 
-    /** Draws the offset of a tick of this duration, in seconds; forgets the shake once finished. */
+    /**
+     * Draws the offset of a tick of this duration, in seconds; forgets the shake once finished. 0 or less (a pause):
+     * the offset stays, nothing is drawn.
+     */
     public void advance(float seconds) {
-        if (shaking == null)
+        if (shaking == null || !(seconds > 0f))
             return;
         shaking.update(seconds);
         shaking.value(offset);
@@ -98,13 +127,15 @@ public final class ShakeCamera2DComponent implements IUpdatable {
     public void update() {}
 
     /**
-     * Alone: the offset of the last tick out of the view, the new one in, by the fixed duration of a tick. Driven by
-     * a follow: nothing.
+     * Alone: the offset of the last tick out of the view, the new one in, by the fixed duration of a tick times the
+     * ticks of the game its clock moved ({@link GameTime#ticksMoved}: 0 in a pause or a freeze). Driven by a follow:
+     * nothing.
      */
     @Override
     public void postUpdate() {
         if (!driven)
-            shakeView(GameTime.FixedDeltaTime());
+            shakeView(clockTime != null ? (float) (clockTime.fixedDeltaTime() * clockTime.ticksMoved(clock))
+                                        : GameTime.FixedDeltaTime());
     }
 
     /**

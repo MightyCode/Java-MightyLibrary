@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ContextManagerTest {
     @Test
     void theMainWindowIsRequiredOnlyOnceTheEngineIsStarted() {
-        ContextManager contexts = new ContextManager();
+        ContextManager contexts = new ContextManager(null);
 
         assertNull(contexts.getMainWindow());
         assertThrows(IllegalStateException.class, contexts::requireMainWindow);

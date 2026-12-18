@@ -23,6 +23,11 @@ this tick, never the one of the tick before. It counts in the units of its camer
    without allocation. Give the point where the body is drawn: its pixel, not its exact position. A target `null`
    leaves the camera where it is. [[api:FollowCamera2DComponent#setOffset|setOffset]] adds a fixed offset, in units:
    `(0, -1)` looks a tile above the player.
+   Between two ticks, a camera stuck to its target (or pushed by the edge of its dead zone) is drawn at the target as
+   drawn plus its gap: give the target its [[api:ICameraTarget2D#drawPosition(Vector2f)|drawPosition]] too (the
+   drawn point of the body or the entity, [[api:Entity#drawPosition(Vector2f)|Entity.drawPosition]]); a target that
+   gives only `position` is shown at the state of the tick while its sprite moves on. A camera that smooths, waits
+   in its dead zone or stops at a bound goes from its position of the last tick to the one of this tick.
 2. **Dead zone**: [[api:FollowCamera2DComponent#setDeadZone|setDeadZone]] is a rectangle centered on the view, in parts
    of the view: `(0.1, 0.2)` is 10 % of its width and 20 % of its height. The target moves in it without moving the
    camera: a small step or a jump does not shake the view.
@@ -36,11 +41,17 @@ this tick, never the one of the tick before. It counts in the units of its camer
    and where it wants to be is rounded to the pixel of the screen, instead of the position of the camera.
 6. **Shake**: [[api:FollowCamera2DComponent#shake|shake()]] is the [[api:ShakeCamera2DComponent]] of the camera:
    `shake(seconds, amplitudeX, amplitudeY)` (or a [[api:Shaking2D]] of your own) adds a shake (an explosion, a hit)
-   after the bounds, until it ends. A camera that follows nothing is shaken by a `ShakeCamera2DComponent` added to the
-   scene.
+   after the bounds, until it ends. Its offsets are drawn at random:
+   `new FollowCamera2DComponent(camera, new Random(seed))` replays the same ones (a test, a replay). A camera that
+   follows nothing is shaken by a `ShakeCamera2DComponent` added to the scene.
 
 [[api:FollowCamera2DComponent#snapToTarget|snapToTarget()]] jumps to the target at once, without smoothing nor dead
 zone: at the start of a level, when the player appears again, when the camera changes room.
+
+The camera moves by the fixed duration of a tick at the pace of the game clock: the same step at each tick at the
+normal speed (a long tick too), a shorter one in a slow motion; in a pause or a freeze it holds, and its shake with it.
+A world that has its own clock (a child clock, paused alone) gives it with
+[[api:FollowCamera2DComponent#setClock|setClock]]; the real clock keeps the camera going in a pause.
 
 ## Why the gap is rounded
 

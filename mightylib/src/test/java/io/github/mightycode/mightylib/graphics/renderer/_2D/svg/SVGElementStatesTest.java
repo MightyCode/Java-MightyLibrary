@@ -510,4 +510,68 @@ class SVGElementStatesTest {
         assertEquals(0f, handle.getDashOffset());
         assertEquals("x", handle.id());
     }
+
+    // As the file while no handle changes anything (a pivot alone included); each change counted and told
+    @Test
+    void atTheFileStateAndTheVersionOfTheHandles() {
+        int[] told = {0};
+        states.setListener(() -> ++told[0]);
+        assertTrue(states.atFileState(), "no handle");
+        SVGElementState handle = states.get("r");
+        handle.setPivot(1, 1);
+        assertTrue(states.atFileState(), "a pivot alone changes nothing");
+        int version = states.handlesVersion();
+        handle.setRotation(0.5f);
+        assertFalse(states.atFileState());
+        assertTrue(states.handlesVersion() > version);
+        assertEquals(states.handlesVersion(), told[0], "the listener told at each change");
+        handle.reset();
+        assertTrue(states.atFileState(), "reset: the file again");
+        handle.setTint(new Color4f(1, 1, 1, 1));
+        assertFalse(states.atFileState(), "a tint set, even white");
+        handle.reset();
+        handle.setVisible(false);
+        assertFalse(states.atFileState());
+    }
+
+    // A group faded by a handle is a layer (exact where its shapes overlap); a shape faded alone is not
+    @Test
+    void aGroupFadedByAHandleIsALayer() {
+        SVGGeometry geometry = geometry("<g id='g'><rect width='4' height='4'/><rect x='2' width='4' height='4'/>"
+                + "</g><rect id='s' x='8' width='4' height='4'/>");
+        states.get("g").setOpacity(0.5f);
+        states.get("s").setOpacity(0.25f);
+        states.update(geometry, null);
+        assertEquals(1, states.handleLayerCount());
+        assertEquals(0, states.handleLayerFirst(0));
+        assertEquals(2, states.handleLayerEnd(0));
+        assertEquals(0.5f, states.handleLayerOpacity(0), EPSILON);
+        // The whole factor for the vector draw, without the layer in a texture
+        assertEquals(0.5f, states.factor(0, 3), EPSILON);
+        assertEquals(1f, states.alphaInLayer(0), EPSILON);
+        assertEquals(1f, states.alphaInLayer(1), EPSILON);
+        assertEquals(0.25f, states.alphaInLayer(2), EPSILON);
+        states.get("g").setOpacity(1f);
+        states.update(geometry, null);
+        assertEquals(0, states.handleLayerCount(), "no layer at an opacity of 1");
+    }
+
+    // More layers than the first arrays hold: grown, in the order of the document
+    @Test
+    void manyFadedGroups() {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < 6; ++i)
+            body.append("<g id='g").append(i).append("'><rect x='").append(i * 5)
+                    .append("' width='4' height='4'/></g>");
+        SVGGeometry geometry = geometry(body.toString());
+        for (int i = 0; i < 6; ++i)
+            states.get("g" + i).setOpacity(0.1f * (i + 1));
+        states.update(geometry, null);
+        assertEquals(6, states.handleLayerCount());
+        for (int i = 0; i < 6; ++i) {
+            assertEquals(i, states.handleLayerFirst(i));
+            assertEquals(i + 1, states.handleLayerEnd(i));
+            assertEquals(0.1f * (i + 1), states.handleLayerOpacity(i), EPSILON);
+        }
+    }
 }

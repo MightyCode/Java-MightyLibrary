@@ -2,6 +2,7 @@ package io.github.mightycode.mightylibdemo.scenes;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeUnit;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -10,6 +11,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.TextureZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
@@ -162,6 +164,31 @@ class Vector2DTest {
 
     private static int instanceRanges(SceneRunner runner) {
         return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
+    }
+
+    // svg-texture: the right column drawn through images (the waving robot through an image of its own, made again at
+    // each frame), T switches it to vector and back
+    @Test
+    void theTexturedFilesAreDrawnThroughImagesAndTSwitchesThem(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        assertTrue(runner.execute("zone svg-texture").isSuccess());
+        runner.frames(8);
+        List<SVGRenderer> textured = scene.texture().texturedFiles();
+        assertEquals(3, textured.size());
+        textured.forEach(file -> assertTrue(file.getTextureWidth() > 0, file.getSVG().getDataName()));
+        scene.texture().vectorFiles().forEach(file -> assertEquals(0, file.getTextureWidth()));
+        float before = textured.get(2).element("arm").getRotation();
+        runner.frames(3);
+        assertNotEquals(before, textured.get(2).element("arm").getRotation());
+        assertTrue(textured.get(2).getTextureWidth() > 0, "the waving arm drawn in texture at each frame");
+
+        runner.key(TextureZone.MODE_KEY, 1).frames(2);
+        textured.forEach(file -> {
+            assertEquals(ESVGDrawMode.VECTOR, file.getDrawMode());
+            assertEquals(0, file.getTextureWidth());
+        });
+        runner.key(TextureZone.MODE_KEY, 1).frames(3);
+        textured.forEach(file -> assertEquals(ESVGDrawMode.TEXTURE, file.getDrawMode()));
     }
 
     // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses

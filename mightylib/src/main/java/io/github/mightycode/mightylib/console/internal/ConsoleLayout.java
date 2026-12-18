@@ -216,8 +216,8 @@ public final class ConsoleLayout {
             return null;
 
         String count = linesBelow > MAX_LINES_BELOW ? MAX_LINES_BELOW + "+" : String.valueOf(linesBelow);
-        // The font of the console has no arrow glyph
-        return "v " + count + (linesBelow == 1 ? " line" : " lines");
+        // U+2193, a glyph of the fonts of the engine
+        return "\u2193 " + count + (linesBelow == 1 ? " line" : " lines");
     }
 
     private void build() {

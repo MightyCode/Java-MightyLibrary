@@ -9,12 +9,12 @@ import java.util.function.BooleanSupplier;
 
 /**
  * Chooses the clip an {@link Animator} plays from named states and the transitions between them, conditions written
- * in code: no GL, no entity. Each state plays a clip of the animator (from its start when entered), with a speed or a
- * duration if given, and hooks run when it is entered or left. At each {@link #update} the transitions from any state
- * ({@link #any}) are tried by priority, then those of the current state in the order they were added: the first whose
- * condition holds changes the state, one change per update at most. {@link #whenFinished()} is the condition of the
- * end of the clip. {@link #force} enters a state at once. No allocation per update. One thread, the one of the
- * animator.
+ * in code: no GL, no entity. Each state plays a clip of the animator (from its start when entered, from its end for a
+ * negative speed), with a speed or a duration if given, and hooks run when it is entered or left. At each
+ * {@link #update} the transitions from any state ({@link #any}) are tried by priority, then those of the current state
+ * in the order they were added: the first whose condition holds changes the state, one change per update at most.
+ * {@link #whenFinished()} is the condition of the end of the clip. {@link #force} enters a state at once. No
+ * allocation per update. One thread, the one of the animator.
  * <pre>{@code
  * AnimationStateMachine machine = new AnimationStateMachine(animator);
  * machine.state("idle").to("run", () -> moving);
@@ -175,9 +175,12 @@ public final class AnimationStateMachine {
                 animation.setTimeScale(1f);
         }
         Animation animation = animator.getCurrentAnimation();
-        // Never the speed another state left on the same clip
-        if (animation != null)
+        // Never the speed another state left on the same clip; backwards from the end of the clip
+        if (animation != null) {
             animation.setAnimationSpeed(state.speed);
+            if (state.speed < 0)
+                animation.startAtEnd();
+        }
         if (state.onEnter != null)
             state.onEnter.run();
     }
@@ -257,12 +260,11 @@ public final class AnimationStateMachine {
         /**
          * The speed of its animation when entered (Animation.setAnimationSpeed); 1 by default, set again at each entry
          * whatever another state of the same clip left (the game may change it after the entry, in {@link #onEnter}
-         * or at each tick).
-         * @throws IllegalArgumentException if negative or not a number
+         * or at each tick). Negative: backwards from the end of the clip (its last frame entered), to its start.
+         * @throws IllegalArgumentException if not a number or infinite
          */
         public State speed(float speed) {
-            if (!(speed >= 0) || Float.isInfinite(speed))
-                throw new IllegalArgumentException("The speed of a state is 0 or more, got " + speed);
+            Animation.CheckSpeed(speed, "The speed of a state");
 
             this.speed = speed;
             return this;

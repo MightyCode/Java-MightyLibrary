@@ -207,8 +207,6 @@ public class LuaPlatformer2D extends Scene {
     public void postUpdate() {
         // The camera follows here, after the step of the level
         super.postUpdate();
-        level.world().debugDraw(debugDraw());
-        level.physics().debugDraw(debugDraw());
         slices.update();
     }
 
@@ -259,6 +257,9 @@ public class LuaPlatformer2D extends Scene {
     public void display() {
         setVirtualScene();
         clear();
+        // Drawn at each frame: the boxes stay on what is drawn between two ticks
+        level.world().debugDraw(debugDraw());
+        level.physics().debugDraw(debugDraw());
         level.world().draw(slices);
         status.display();
         if (engine().time().game().isPaused())
