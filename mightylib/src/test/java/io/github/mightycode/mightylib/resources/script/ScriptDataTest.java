@@ -385,7 +385,8 @@ class ScriptDataTest {
         Files.write(folder.resolve("scripts/compiled.lua"), new byte[] {0x1B, 'L', 'u', 'a', 0x54});
         script("endless", "local i = 0\nwhile true do i = i + 1 end");
         script("user", "local broken = require(\"syntax\")\nreturn {kind = function() return type(broken) end,"
-                + "empty = function() return tostring(next(broken) == nil) end}");
+                + "empty = function() return tostring(next(broken) == nil) end,"
+                + "write = function() local ok, e = pcall(function() broken.x = 1 end) return tostring(e) end}");
         for (String name : List.of("syntax", "runtime", "undeclared", "compiled", "endless", "user"))
             batch(name, name);
         start();
@@ -413,6 +414,10 @@ class ScriptDataTest {
         // A script that requires it receives that empty table
         assertEquals(List.of(), warningsOf(() -> load("user")));
         assertEquals("table", call("user", "kind"));
+        assertEquals("true", call("user", "empty"));
+        // Read-only: shared by every script that requires a failed one, what one writes the others would read
+        String written = call("user", "write");
+        assertTrue(written.contains("read-only") && written.contains("scripts/user.lua:"), written);
         assertEquals("true", call("user", "empty"));
     }
 
