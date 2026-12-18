@@ -1,12 +1,15 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
-import io.github.mightycode.mightylib.main.utils.IClock;
+import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Random;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,58 +82,96 @@ class ShakeCamera2DComponentTest {
         follow.unload();
     }
 
-    // A clock set by the test: the delta of its last tick, 0 in a pause
-    private static final class TestClock implements IClock {
-        float delta = TICK;
+    // A time of the engine moved by the test, one tick of this real duration at each call
+    private final AtomicLong now = new AtomicLong();
+    private final GameTime time = MainUtilsAccess.time().create(now::get, TICK);
 
-        @Override public float delta() { return delta; }
-        @Override public double now() { return 0; }
-        @Override public float scale() { return 1f; }
-        @Override public boolean isPaused() { return delta == 0f; }
-        @Override public boolean isFrozen() { return false; }
+    private void tick(float realSeconds) {
+        now.addAndGet(Math.round(realSeconds * 1e9));
+        MainUtilsAccess.time().tick(time);
     }
 
     @Test
     void aShakeAloneHoldsInAPauseOfItsClock() {
-        TestClock clock = new TestClock();
-        ShakeCamera2DComponent shake = new ShakeCamera2DComponent(camera, new Random(3)).setClock(clock)
+        Clock clock = time.game();
+        ShakeCamera2DComponent shake = new ShakeCamera2DComponent(camera, new Random(3)).setClock(clock, time)
                 .shake(0.2f, 2f, 1f);
+        tick(TICK);
         shake.postUpdate();
         Vector2f shaken = center();
-        clock.delta = 0f;
-        for (int tick = 0; tick < 60; ++tick)
+        clock.pause();
+        for (int tick = 0; tick < 60; ++tick) {
+            tick(TICK);
             shake.postUpdate();
+        }
         assertTrue(shake.isShaking(), "a second of pause: the shake of 0.2 s still runs");
         assertEquals(shaken, center(), "the same offset");
 
-        clock.delta = TICK;
-        for (int tick = 0; tick < 20; ++tick)
+        clock.resume();
+        for (int tick = 0; tick < 20; ++tick) {
+            tick(TICK);
             shake.postUpdate();
+        }
         assertFalse(shake.isShaking());
         assertEquals(new Vector2f(10f, 5f), center());
     }
 
     @Test
     void aFollowHoldsWithItsShakeInAPauseOfItsClock() {
-        TestClock clock = new TestClock();
+        Clock clock = time.game();
         Vector2f target = new Vector2f(10f, 5f);
-        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setClock(clock).setSmoothing(0.5f)
-                .setTarget(target);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setClock(clock, time)
+                .setSmoothing(0.5f).setTarget(target);
         follow.snapToTarget();
         follow.shake().shake(0.2f, 1f, 1f);
+        tick(TICK);
         follow.postUpdate();
         Vector2f shown = center();
 
-        clock.delta = 0f;
+        clock.pause();
         target.set(20f, 5f);
-        for (int tick = 0; tick < 60; ++tick)
+        for (int tick = 0; tick < 60; ++tick) {
+            tick(TICK);
             follow.postUpdate();
+        }
         assertEquals(shown, center(), "paused: neither the smoothing nor the shake advance");
         assertTrue(follow.shake().isShaking());
 
-        clock.delta = TICK;
+        clock.resume();
+        tick(TICK);
         follow.postUpdate();
         assertTrue(center().x > shown.x, "resumed: on its way to the target");
         follow.unload();
+    }
+
+    @Test
+    void aFollowMovesByAFixedStepAtThePaceOfItsClock() throws ReflectiveOperationException {
+        Camera2D explicit = new Camera2D(TestCameraInputs.windowInfo(480, 270), new Vector2f());
+        explicit.setPixelsPerUnit(16f);
+        explicit.setViewCenter(10f, 5f);
+        Vector2f target = new Vector2f(30f, 5f);
+        FollowCamera2DComponent byClock = new FollowCamera2DComponent(camera).setClock(time.game(), time)
+                .setSmoothing(0.5f).setTarget(target);
+        FollowCamera2DComponent byStep = new FollowCamera2DComponent(explicit).setSmoothing(0.5f).setTarget(target);
+
+        tick(TICK * 1.3f);
+        byClock.postUpdate();
+        byStep.follow(TICK);
+        assertEquals(explicit.getViewCenter(new Vector2f()).x, center().x, 1e-4f,
+                "a tick a bit longer: the same step of a tick");
+
+        tick(2f);
+        byClock.postUpdate();
+        byStep.follow(TICK);
+        assertEquals(explicit.getViewCenter(new Vector2f()).x, center().x, 1e-4f,
+                "a hiccup of 2 s, the game capped: one step");
+
+        time.game().setScale(0.5f);
+        tick(TICK);
+        byClock.postUpdate();
+        byStep.follow(TICK * 0.5f);
+        assertEquals(explicit.getViewCenter(new Vector2f()).x, center().x, 1e-4f, "a slow motion: half a step");
+        byClock.unload();
+        byStep.unload();
     }
 }

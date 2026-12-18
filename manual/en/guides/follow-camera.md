@@ -47,7 +47,8 @@ this tick, never the one of the tick before. It counts in the units of its camer
 [[api:FollowCamera2DComponent#snapToTarget|snapToTarget()]] jumps to the target at once, without smoothing nor dead
 zone: at the start of a level, when the player appears again, when the camera changes room.
 
-The camera moves by the time of the game clock over the tick: in a pause or a freeze it holds, and its shake with it.
+The camera moves by the fixed duration of a tick at the pace of the game clock: the same step at each tick at the
+normal speed (a long tick too), a shorter one in a slow motion; in a pause or a freeze it holds, and its shake with it.
 A world that has its own clock (a child clock, paused alone) gives it with
 [[api:FollowCamera2DComponent#setClock|setClock]]; the real clock keeps the camera going in a pause.
 
