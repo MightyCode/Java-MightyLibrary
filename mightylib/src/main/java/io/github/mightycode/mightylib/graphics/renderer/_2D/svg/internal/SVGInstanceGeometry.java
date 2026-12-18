@@ -97,7 +97,7 @@ public final class SVGInstanceGeometry {
         return rootLengths;
     }
 
-    // Forgets the geometry measured last (released by the cache: its lengths no longer asked)
+    // Forgets the geometry measured last (its renderer needs no instance geometry): not kept alive by it
     public void forget() {
         measured = null;
     }

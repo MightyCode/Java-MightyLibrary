@@ -494,6 +494,9 @@ public final class SVGRenderer extends Renderer {
         if (instanceRange != null)
             cache.releaseInstance(instanceRange);
         instanceRange = null;
+        // The geometry measured last not kept alive (a level dropped from the cache): the buffers stay for a new build
+        if (instance != null)
+            instance.forget();
         instanceBuiltOn = null;
         instanceDrawn = false;
         instanceSendFailed = false;
