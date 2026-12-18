@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -573,5 +575,154 @@ class SVGElementStatesTest {
             assertEquals(i + 1, states.handleLayerEnd(i));
             assertEquals(0.1f * (i + 1), states.handleLayerOpacity(i), EPSILON);
         }
+    }
+
+    // ---- Animations of the file under the handles ----
+
+    // The animations of the geometry at a time, given to the handles and composed
+    private SVGTimelineState animate(SVGGeometry geometry, float time) {
+        SVGTimelineState play = SVGTimeline.of(geometry.document()).newState();
+        play.seek(time);
+        play.evaluate(time);
+        states.setAnimation(play);
+        states.animationChanged(true);
+        states.update(geometry, null);
+        return play;
+    }
+
+    private void assertSameMatrices(SVGGeometry written, int element) {
+        SVGElementStates file = new SVGElementStates();
+        file.get("unused");
+        file.update(written, null);
+        for (int k = 0; k < 6; k++)
+            assertEquals(file.matrices()[element * 6 + k], states.matrices()[element * 6 + k], EPSILON, "m" + k);
+    }
+
+    @Test
+    void animatedPoseThenRelativeHandle() {
+        SVGGeometry geometry = geometry("<g id='g' transform='translate(5 5)'><rect id='r' width='10' height='10'"
+                + " transform='scale(2)'><animateTransform attributeName='transform' type='translate' from='0 0'"
+                + " to='20 0' dur='1s' additive='sum'/></rect></g>");
+        animate(geometry, 0.5f);
+        // As written: scale(2) then translate(10, 0) in the space of the rect
+        assertSameMatrices(geometry("<g transform='translate(5 5)'><rect width='10' height='10'"
+                + " transform='scale(2) translate(10 0)'/></g>"), 0);
+        // A handle moves the animated pose, in the space of the parent
+        states.get("r").setPosition(0, 7);
+        states.update(geometry, null);
+        assertSameMatrices(geometry("<g transform='translate(5 5)'><rect width='10' height='10'"
+                + " transform='translate(0 7) scale(2) translate(10 0)'/></g>"), 0);
+        // The box holds the animated poses: up to x = 5 + 2 × (20 + 10)
+        assertTrue(states.boxMoved());
+        assertTrue(states.boxMaxX() >= 65 - EPSILON, String.valueOf(states.boxMaxX()));
+    }
+
+    @Test
+    void inheritedPropertyAnimatedOnAGroup() {
+        SVGGeometry geometry = geometry("<g fill='red' visibility='visible'><animate attributeName='fill' from='red'"
+                + " to='blue' dur='1s'/><set attributeName='visibility' to='hidden' begin='2s'/>"
+                + "<rect id='a' width='1' height='1'/><rect id='b' fill='green' width='1' height='1'/>"
+                + "<rect id='c' visibility='visible' width='1' height='1'/></g>");
+        animate(geometry, 0.5f);
+        assertTrue(states.replaced(0, false));
+        assertEquals(0x800080FF, states.replacement(0, false));
+        // b declares its fill: not animated
+        assertFalse(states.replaced(1, false));
+        animate(geometry, 2.5f);
+        assertFalse(states.drawn(0));
+        assertFalse(states.drawn(1));
+        // c declares its visibility
+        assertTrue(states.drawn(2));
+        // A handle color wins over the animation
+        states.get("a").setFillColor(new Color4f(0, 1, 0, 1));
+        animate(geometry, 0.5f);
+        assertEquals(0x00FF00FF, states.replacement(0, false));
+    }
+
+    @Test
+    void animatedDisplayShowsAHiddenNode() {
+        SVGGeometry geometry = geometry("<g display='none'><set attributeName='display' to='inline' begin='1s'/>"
+                + "<rect width='1' height='1'/></g><rect width='1' height='1' visibility='hidden'>"
+                + "<set attributeName='visibility' to='visible' begin='1s'/></rect>");
+        assertEquals(2, geometry.elementCount());
+        animate(geometry, 0.5f);
+        assertFalse(states.drawn(0));
+        assertFalse(states.drawn(1));
+        animate(geometry, 1.5f);
+        assertTrue(states.drawn(0));
+        assertTrue(states.drawn(1));
+    }
+
+    @Test
+    void animatedOpacitiesAreNotInTheGeometry() {
+        SVGGeometry geometry = geometry("<g opacity='0'><animate attributeName='opacity' from='0' to='1' dur='1s'"
+                + " fill='freeze'/><rect width='1' height='1' fill-opacity='0.5'/></g>"
+                + "<rect width='1' height='1' stroke='red' fill='none'><animate attributeName='fill' to='blue'"
+                + " dur='1s'/><animate attributeName='stroke-opacity' from='1' to='0' dur='1s'/></rect>");
+        // A fade in from 0: the element keeps its own opacity, the group's is applied by the composition
+        assertEquals(0.5f, geometry.element(0).opacity(SVGGeometry.KIND_FILL), EPSILON);
+        animate(geometry, 0.25f);
+        assertEquals(0.25f, states.factor(0, 3), EPSILON);
+        // A group below 1 is a layer, as for a handle
+        assertEquals(1, states.handleLayerCount());
+        animate(geometry, 2);
+        assertEquals(1, states.factor(0, 3), EPSILON);
+        assertEquals(0, states.handleLayerCount());
+        // A fill none colored by an animation: built, transparent until it is active
+        animate(geometry, 0.5f);
+        assertTrue(states.replaced(1, false));
+        assertEquals(0.5f, states.kindAlpha(1, true), EPSILON);
+        assertEquals(1, states.kindAlpha(1, false), EPSILON);
+        animate(geometry, 2);
+        assertFalse(states.replaced(1, false));
+        assertEquals(1, states.kindAlpha(1, true), EPSILON);
+        assertEquals(0, geometry.element(1).fillColor() & 0xFF);
+    }
+
+    @Test
+    void scaleBoundEntersTheLevelAtEveryFrame() {
+        SVGGeometry geometry = geometry("<g><animateTransform attributeName='transform' type='scale' values='1;3;1'"
+                + " dur='1s' repeatCount='indefinite'/><rect width='1' height='1'/></g>");
+        for (float t = 0; t < 1; t += 0.1f) {
+            animate(geometry, t);
+            assertEquals(3, states.largestScale(), EPSILON, "at " + t);
+        }
+        assertFalse(states.atFileState());
+    }
+
+    @Test
+    void animatedDashOffsetNeedsAnInstance() {
+        SVGGeometry geometry = geometry("<path d='M0 0 H100' stroke='black' stroke-dasharray='5 5'>"
+                + "<animate attributeName='stroke-dashoffset' from='0' to='10' dur='1s'/></path>");
+        animate(geometry, 0.5f);
+        assertTrue(states.overrides().isInstance(0));
+        assertTrue(states.setsTrimOrDashes());
+        animate(geometry, 2);
+        assertFalse(states.overrides().isInstance(0));
+    }
+
+    // A handle that shows a node wins over an animation that hides it
+    @Test
+    void aHandleShowsWhatAnAnimationHides() {
+        SVGGeometry geometry = geometry("<g id='g'><set attributeName='visibility' to='hidden'/>"
+                + "<rect width='1' height='1'/></g>");
+        animate(geometry, 0.5f);
+        assertFalse(states.drawn(0));
+        states.get("g").setVisible(true);
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
+    }
+
+    // A handle turns a node that an animation moves on itself: its pivot moved by the animation
+    @Test
+    void theHandleOfAMovingNodeTurnsAroundWhereItIs() {
+        SVGGeometry geometry = geometry("<rect id='ship' x='-1' y='-1' width='2' height='2'>"
+                + "<animateMotion values='0,0;20,0' dur='1s'/></rect>");
+        animate(geometry, 0.5f);
+        assertPoint(11, 0, moved(0, 1, 0));
+        states.get("ship").setRotation((float) (Math.PI / 2));
+        states.update(geometry, null);
+        assertPoint(10, 0, moved(0, 0, 0));
+        assertPoint(10, 1, moved(0, 1, 0));
     }
 }

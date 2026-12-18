@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- kitSmil.svg at 101 s, its values written in the file -->
+  <rect x="10" y="10" width="40" height="40" fill="#ff0000" opacity="0.5"/>
+  <rect x="60" y="10" width="40" height="40" fill="#800080"/>
+  <circle cx="130" cy="30" r="15" fill="none" stroke="#00ff00" stroke-width="6" stroke-opacity="0.75"/>
+  <g transform="translate(35 95) rotate(45)">
+    <rect x="-15" y="-10" width="30" height="20" fill="#0000ff"/>
+  </g>
+  <rect x="-6" y="-4" width="12" height="8" fill="#ff8800" transform="translate(100 110) rotate(90)"/>
+  <rect x="120" y="110" width="30" height="30" fill="#ff00ff"/>
+  <g>
+    <rect x="10" y="135" width="20" height="15" fill="#00ffff"/>
+  </g>
+  <g fill="#80ff00">
+    <rect x="60" y="60" width="15" height="15"/>
+    <rect x="80" y="60" width="15" height="15" fill="#ff0000"/>
+  </g>
+</svg>

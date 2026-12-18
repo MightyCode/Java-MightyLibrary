@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40" viewBox="0 0 80 40">
+  <!-- Opacities of the file that animations change, inactive (begun by the game): out of the geometry, applied by
+       the composition; a group faded over two squares apart (no overlap: the vector draw blends a faded group per
+       shape), a shape faded, a fill-opacity -->
+  <g opacity="0.5">
+    <animate attributeName="opacity" to="1" begin="indefinite" dur="1s"/>
+    <rect x="4" y="4" width="20" height="20" fill="#ff0000"/>
+    <rect x="4" y="26" width="30" height="10" fill="#0000ff"/>
+  </g>
+  <rect x="42" y="4" width="14" height="32" fill="#00ff00" opacity="0.3">
+    <animate attributeName="opacity" to="1" begin="indefinite" dur="1s"/>
+  </rect>
+  <rect x="60" y="4" width="14" height="32" fill="#ffff00" fill-opacity="0.4">
+    <animate attributeName="fill-opacity" to="1" begin="indefinite" dur="1s"/>
+  </rect>
+</svg>

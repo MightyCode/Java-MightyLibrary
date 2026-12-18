@@ -3,6 +3,9 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
+import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
@@ -35,6 +38,14 @@ import java.util.Map;
  * file, an element cut by a clip path that a handle moves, an element moved under a clipped node (its composition is
  * not the one of the node the clip follows); only drawn elements. A handle on a clip path that sets more than its
  * transformation: a WARNING by handle and by document.
+ * The animations of the file come first, as a new pose of the file under the handles (SVGTimelineState of the
+ * renderer): a node of the table that an animation changes has its animated transformation A = L(animated) · L(file)^-1
+ * in the space of its parent under the handle (C = C(ancestor) · P · T · A · P^-1), its animated display and opacity
+ * (an animated opacity is not in the geometry: applied here, a group below 1 a layer as for a handle); each element
+ * takes its animated fill, stroke, their opacities, its visibility and dash offset from the node its property is
+ * inherited from (SVGTimeline.AnimatedSource); a handle that sets a color, a visibility or a dash offset wins. The
+ * largest scale and the box hold the envelopes of the animated transformations (SVGTimeline: stable from frame to
+ * frame) besides the pose drawn.
  */
 final class SVGElementStates {
     private final Map<String, SVGElementState> byId = new HashMap<>();
@@ -80,6 +91,36 @@ final class SVGElementStates {
     private final SVGInstanceOverrides overrides = new SVGInstanceOverrides();
     // The alpha factor of a node without the opacities of the groups faded by a handle (layers drawn apart)
     private float[] nodeAlphaInLayer = new float[0];
+
+    // The animations of the file: the play of the renderer (null when its file has none) and its timeline
+    private SVGTimelineState animation;
+    private SVGTimeline timeline;
+    private boolean animationResolved;
+    // An animation is active or frozen: not the pose of the file
+    private boolean animationActive;
+    // An opacity of the file is animated: out of its geometry, so the image of the file (no handles) would miss it
+    private boolean opacityAnimated;
+    // By node of the table: its slot in the timeline (-1 when no animation changes it); its transformation of the
+    // file inverted (6 floats, invertible or not); its box widened by its animated transformations (parent space)
+    private int[] slotOfNode = new int[0];
+    private float[] fileInverses = new float[0];
+    private boolean[] fileInvertible = new boolean[0];
+    private float[] animatedBoxes = new float[0];
+    private boolean[] hasAnimatedBox = new boolean[0];
+    // By node: its composition without the animated transformations (6 floats) and the bound of their scale: a level
+    // of detail that does not change at each frame
+    private float[] nodeStable = new float[0];
+    private float[] nodeBounds = new float[0];
+    // By element: the slot its inherited animated properties come from (SOURCES order), -1 when none
+    private static final ESVGAnimatedAttribute[] SOURCES = {ESVGAnimatedAttribute.FILL, ESVGAnimatedAttribute.STROKE,
+            ESVGAnimatedAttribute.FILL_OPACITY, ESVGAnimatedAttribute.STROKE_OPACITY,
+            ESVGAnimatedAttribute.VISIBILITY, ESVGAnimatedAttribute.STROKE_DASHOFFSET};
+    private int[] elementSources = new int[0];
+    // By element: the alpha factors of its fill and its stroke (animated fill-opacity and stroke-opacity)
+    private float[] kindAlphas = new float[0];
+    private final float[] animated = new float[6];
+    private final float[] widened = new float[4];
+    private final float[] widenInput = new float[4];
 
     // By element: transformation into the root (6 floats), drawn, replacing colors, factors (red, green, blue, alpha)
     private float[] matrices = new float[0];
@@ -135,17 +176,57 @@ final class SVGElementStates {
         this.listener = listener;
     }
 
-    // Every handle as the file has it: the renderer draws the file (a shared image in texture mode)
-    // A handle sets a trim or a dash offset: its elements may need an instance geometry (known at the composition)
+    /*
+     * The play of the animations of the file (null when none), the same object from frame to frame; resolved again on
+     * the geometry when it changes
+     */
+    void setAnimation(SVGTimelineState play) {
+        if (play == animation)
+            return;
+        animation = play;
+        timeline = play == null ? null : play.timeline();
+        animationResolved = false;
+        animationActive = false;
+        opacityAnimated = false;
+        for (int slot = 0; timeline != null && slot < timeline.slotCount(); slot++)
+            opacityAnimated |= timeline.animates(slot, ESVGAnimatedAttribute.OPACITY)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.FILL_OPACITY)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.STROKE_OPACITY);
+        changed = true;
+    }
+
+    /*
+     * The play evaluated a pose that differs from the last one: composed again at the next update, and a new version
+     * of the handles (an image of its own made again); active: an animation is active or frozen
+     */
+    void animationChanged(boolean active) {
+        animationActive = active;
+        changed();
+    }
+
+    // A handle sets a trim or a dash offset, or an animation a dash offset: its elements may need an instance
+    // geometry (known at the composition)
     boolean setsTrimOrDashes() {
         for (SVGElementState state : states) {
             if (state.isTrimSet() || state.isDashOffsetSet())
                 return true;
         }
+        if (timeline != null) {
+            for (int slot = 0; slot < timeline.slotCount(); slot++) {
+                if (timeline.animates(slot, ESVGAnimatedAttribute.STROKE_DASHOFFSET))
+                    return true;
+            }
+        }
         return false;
     }
 
+    /*
+     * Every handle as the file has it and no animation active: the renderer draws the file (a shared image); never
+     * for a file whose opacity is animated, even inactive (its geometry does not hold it: an image of its own)
+     */
     boolean atFileState() {
+        if (animationActive || opacityAnimated)
+            return false;
         for (SVGElementState state : states) {
             if (!state.atFileState())
                 return false;
@@ -170,7 +251,7 @@ final class SVGElementStates {
      * again for another geometry, composed when anything changed. True when the arrays changed.
      */
     boolean update(SVGGeometry drawnGeometry, SVGGeometryCache.Entry entry) {
-        if (drawnGeometry != geometry) {
+        if (drawnGeometry != geometry || !animationResolved) {
             geometry = drawnGeometry;
             if (entry != null)
                 name = entry.name();
@@ -259,6 +340,72 @@ final class SVGElementStates {
                         "SVG file " + name + ": " + reason + ", its handle does nothing");
             }
         }
+        resolveAnimation();
+    }
+
+    /*
+     * The animated nodes and elements of the geometry: the slot of each node, its transformation of the file inverted
+     * and its widened box; the slot each element takes its inherited animated properties from
+     */
+    private void resolveAnimation() {
+        animationResolved = true;
+        int nodeCount = geometry.nodeCount();
+        int elementCount = geometry.elementCount();
+        if (slotOfNode.length < nodeCount) {
+            int capacity = Math.max(nodeCount, slotOfNode.length * 2);
+            slotOfNode = new int[capacity];
+            fileInverses = new float[capacity * 6];
+            fileInvertible = new boolean[capacity];
+            animatedBoxes = new float[capacity * 4];
+            hasAnimatedBox = new boolean[capacity];
+        }
+        if (elementSources.length < elementCount * SOURCES.length)
+            elementSources = new int[Math.max(elementCount, elementSources.length / SOURCES.length * 2)
+                    * SOURCES.length];
+        if (timeline == null || timeline.document() != geometry.document()) {
+            Arrays.fill(slotOfNode, 0, nodeCount, -1);
+            Arrays.fill(elementSources, 0, elementCount * SOURCES.length, -1);
+            return;
+        }
+        for (int i = 0; i < nodeCount; ++i) {
+            SVGGeometry.Node node = geometry.node(i);
+            int slot = node.isClip() || node.node() == null ? -1 : timeline.slotOf(node.node());
+            slotOfNode[i] = slot;
+            hasAnimatedBox[i] = false;
+            if (slot < 0)
+                continue;
+            Matrix3x2fc t = node.node().transform();
+            float determinant = t.m00() * t.m11() - t.m01() * t.m10();
+            fileInvertible[i] = determinant != 0 && Float.isFinite(determinant);
+            if (fileInvertible[i]) {
+                float inverse = 1f / determinant;
+                int m = i * 6;
+                fileInverses[m] = t.m11() * inverse;
+                fileInverses[m + 1] = -t.m01() * inverse;
+                fileInverses[m + 2] = -t.m10() * inverse;
+                fileInverses[m + 3] = t.m00() * inverse;
+                fileInverses[m + 4] = -(fileInverses[m] * t.m20() + fileInverses[m + 2] * t.m21());
+                fileInverses[m + 5] = -(fileInverses[m + 1] * t.m20() + fileInverses[m + 3] * t.m21());
+            }
+            boolean moves = timeline.animates(slot, ESVGAnimatedAttribute.TRANSFORM)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.MOTION);
+            if (moves && node.hasBox()) {
+                widenInput[0] = node.minX();
+                widenInput[1] = node.minY();
+                widenInput[2] = node.maxX();
+                widenInput[3] = node.maxY();
+                timeline.widen(slot, widenInput, widened);
+                System.arraycopy(widened, 0, animatedBoxes, i * 4, 4);
+                hasAnimatedBox[i] = true;
+            }
+        }
+        for (int e = 0; e < elementCount; ++e) {
+            SVGNode shape = geometry.element(e).shape();
+            for (int k = 0; k < SOURCES.length; ++k) {
+                SVGNode source = SVGTimeline.AnimatedSource(shape, SOURCES[k]);
+                elementSources[e * SOURCES.length + k] = source == null ? -1 : timeline.slotOf(source);
+            }
+        }
     }
 
     private void compose() {
@@ -277,6 +424,7 @@ final class SVGElementStates {
             box[3] = geometry.maxY();
         }
 
+        float[] pose = animation == null ? null : animation.pose();
         for (int i = 0; i < nodeCount; ++i) {
             SVGGeometry.Node node = geometry.node(i);
             int parent = node.parent();
@@ -289,6 +437,8 @@ final class SVGElementStates {
             }
             if (parent < 0) {
                 Identity(nodeMatrices, m);
+                Identity(nodeStable, m);
+                nodeBounds[i] = 1f;
                 nodeShown[i] = true;
                 nodeFillSet[i] = nodeStrokeSet[i] = false;
                 nodeFactors[i * 4] = nodeFactors[i * 4 + 1] = nodeFactors[i * 4 + 2] = nodeFactors[i * 4 + 3] = 1f;
@@ -297,6 +447,8 @@ final class SVGElementStates {
                 nodeTrim[i] = nodeDash[i] = -1;
             } else {
                 System.arraycopy(nodeMatrices, parent * 6, nodeMatrices, m, 6);
+                System.arraycopy(nodeStable, parent * 6, nodeStable, m, 6);
+                nodeBounds[i] = nodeBounds[parent];
                 nodeShown[i] = nodeShown[parent];
                 nodeFillSet[i] = nodeFillSet[parent];
                 nodeFill[i] = nodeFill[parent];
@@ -308,24 +460,53 @@ final class SVGElementStates {
                 nodeTrim[i] = nodeTrim[parent];
                 nodeDash[i] = nodeDash[parent];
             }
+            int slot = slotOfNode[i];
+            int at = slot * SVGTimeline.POSE_STRIDE;
             int s = stateOfNode[i];
             SVGElementState state = s < 0 ? null : states.get(s);
             byte visibility = state == null ? SVGElementState.VISIBILITY_FILE : state.visibility();
-            nodeShown[i] &= visibility == SVGElementState.VISIBILITY_FILE ? node.displayedInFile()
+            boolean displayed = slot >= 0 && animation.animatedNow(slot, ESVGAnimatedAttribute.DISPLAY)
+                    ? pose[at + SVGTimeline.POSE_DISPLAY] > 0.5f : node.displayedInFile();
+            nodeShown[i] &= visibility == SVGElementState.VISIBILITY_FILE ? displayed
                     : visibility == SVGElementState.VISIBILITY_SHOWN;
-            if (state == null)
-                continue;
-            if (state.isTrimSet())
-                nodeTrim[i] = i;
-            if (state.isDashOffsetSet())
-                nodeDash[i] = i;
+            if (state != null) {
+                if (state.isTrimSet())
+                    nodeTrim[i] = i;
+                if (state.isDashOffsetSet())
+                    nodeDash[i] = i;
+            }
 
-            if (node.isInvertible() && state.transform(node.pivotX(), node.pivotY(), scratch, 0)) {
-                // L = P · T · P^-1, C = C(parent) · L
+            // The animated transformation of the file, then the handle above it: L = P · T · A · P^-1, the pivot of
+            // the handle moved by A (a handle turns a moving node on itself)
+            boolean animatedTransform = slot >= 0 && fileInvertible[i]
+                    && animation.animatedNow(slot, ESVGAnimatedAttribute.TRANSFORM);
+            float pivotX = node.pivotX(), pivotY = node.pivotY();
+            if (animatedTransform) {
+                // A = L(animated) · L(file)^-1
+                int f = i * 6;
+                System.arraycopy(pose, at + SVGTimeline.POSE_TRANSFORM, animated, 0, 6);
+                MulInto(animated, 0, fileInverses[f], fileInverses[f + 1], fileInverses[f + 2],
+                        fileInverses[f + 3], fileInverses[f + 4], fileInverses[f + 5]);
+                pivotX = animated[0] * node.pivotX() + animated[2] * node.pivotY() + animated[4];
+                pivotY = animated[1] * node.pivotX() + animated[3] * node.pivotY() + animated[5];
+            }
+            boolean handleTransform = state != null && node.isInvertible()
+                    && state.transform(pivotX, pivotY, scratch, 0);
+            if (node.isInvertible() && (handleTransform || animatedTransform)) {
                 Matrix3x2fc p = node.parentToRoot();
-                MulInto(nodeLocals, m, p.m00(), p.m01(), p.m10(), p.m11(), p.m20(), p.m21());
-                MulInto(nodeLocals, m, scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5]);
                 Matrix3x2fc inverse = node.rootToParent();
+                MulInto(nodeLocals, m, p.m00(), p.m01(), p.m10(), p.m11(), p.m20(), p.m21());
+                if (handleTransform) {
+                    MulInto(nodeLocals, m, scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5]);
+                    // Without the animation: P · T · P^-1, for the level of detail and the envelope
+                    MulInto(nodeStable, m, p.m00(), p.m01(), p.m10(), p.m11(), p.m20(), p.m21());
+                    MulInto(nodeStable, m, scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5]);
+                    MulInto(nodeStable, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(),
+                            inverse.m20(), inverse.m21());
+                }
+                if (animatedTransform)
+                    MulInto(nodeLocals, m, animated[0], animated[1], animated[2], animated[3], animated[4],
+                            animated[5]);
                 MulInto(nodeLocals, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(), inverse.m20(),
                         inverse.m21());
                 MulInto(nodeMatrices, m, nodeLocals[m], nodeLocals[m + 1], nodeLocals[m + 2], nodeLocals[m + 3],
@@ -333,29 +514,43 @@ final class SVGElementStates {
                 nodeLocalMoved[i] = true;
                 nodeMoved[i] = true;
             }
-            if (nodeMoved[i]) {
-                largestScale = Math.max(largestScale, LargestScale(nodeMatrices, m));
-                if (node.hasBox())
-                    widenBox(node, m);
+            if (slot >= 0 && timeline.animates(slot, ESVGAnimatedAttribute.TRANSFORM))
+                nodeBounds[i] *= timeline.scaleBound(slot);
+            if (nodeMoved[i] || nodeBounds[i] > 1f) {
+                largestScale = Math.max(largestScale, LargestScale(nodeStable, m) * nodeBounds[i]);
+                if (nodeMoved[i] && node.hasBox())
+                    widenBox(node, nodeMatrices, m, node.minX(), node.minY(), node.maxX(), node.maxY());
+                if (slot >= 0 && hasAnimatedBox[i])
+                    widenBox(node, nodeStable, m, animatedBoxes[i * 4], animatedBoxes[i * 4 + 1],
+                            animatedBoxes[i * 4 + 2], animatedBoxes[i * 4 + 3]);
             }
-            if (state.fillSet()) {
-                nodeFillSet[i] = true;
-                nodeFill[i] = state.fillColor();
+
+            // Opacity: the animated one (not in the geometry) times the one of the handle
+            float alpha = state == null ? 1f : state.alphaFactor();
+            if (slot >= 0 && timeline.animates(slot, ESVGAnimatedAttribute.OPACITY))
+                alpha *= animation.animatedNow(slot, ESVGAnimatedAttribute.OPACITY)
+                        ? pose[at + SVGTimeline.POSE_OPACITY] : node.node().opacity();
+            if (state != null) {
+                if (state.fillSet()) {
+                    nodeFillSet[i] = true;
+                    nodeFill[i] = state.fillColor();
+                }
+                if (state.strokeSet()) {
+                    nodeStrokeSet[i] = true;
+                    nodeStroke[i] = state.strokeColor();
+                }
+                nodeFactors[i * 4] *= state.tintRed();
+                nodeFactors[i * 4 + 1] *= state.tintGreen();
+                nodeFactors[i * 4 + 2] *= state.tintBlue();
             }
-            if (state.strokeSet()) {
-                nodeStrokeSet[i] = true;
-                nodeStroke[i] = state.strokeColor();
-            }
-            nodeFactors[i * 4] *= state.tintRed();
-            nodeFactors[i * 4 + 1] *= state.tintGreen();
-            nodeFactors[i * 4 + 2] *= state.tintBlue();
-            nodeFactors[i * 4 + 3] *= state.alphaFactor();
-            // A group faded by a handle is a layer into a texture (exact where its shapes overlap)
-            if (state.alphaFactor() < 1f && node.node() instanceof SVGGroup
-                    && node.firstElement() < node.endElement())
-                addHandleLayer(node.firstElement(), node.endElement(), state.alphaFactor());
+            if (alpha == 1f)
+                continue;
+            nodeFactors[i * 4 + 3] *= alpha;
+            // A group faded by a handle or an animation is a layer into a texture (exact where its shapes overlap)
+            if (alpha < 1f && node.node() instanceof SVGGroup && node.firstElement() < node.endElement())
+                addHandleLayer(node.firstElement(), node.endElement(), alpha);
             else
-                nodeAlphaInLayer[i] *= state.alphaFactor();
+                nodeAlphaInLayer[i] *= alpha;
         }
 
         for (int e = 0; e < elementCount; ++e) {
@@ -374,15 +569,35 @@ final class SVGElementStates {
                 fillsSet[e] = strokesSet[e] = false;
                 factors[e * 4] = factors[e * 4 + 1] = factors[e * 4 + 2] = factors[e * 4 + 3] = 1f;
                 alphaInLayer[e] = 1f;
+                kindAlphas[e * 2] = kindAlphas[e * 2 + 1] = 1f;
                 continue;
             }
             System.arraycopy(nodeMatrices, k * 6, matrices, m, 6);
             MulInto(matrices, m, t.m00(), t.m01(), t.m10(), t.m11(), t.m20(), t.m21());
-            drawn[e] = nodeShown[k] && (element.visibilityNode() < 0 || shownByAHandle(k, element.visibilityNode()));
+            int sources = e * SOURCES.length;
+            int visibilitySource = elementSources[sources + 4];
+            boolean visibilityAnimated = visibilitySource >= 0
+                    && animation.animatedNow(visibilitySource, ESVGAnimatedAttribute.VISIBILITY);
+            boolean visible = visibilityAnimated
+                    ? pose[visibilitySource * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_VISIBILITY] > 0.5f
+                    : element.shape().style().visible();
+            // Hidden: a handle that shows a node from the shape up to the one it takes its visibility from shows it
+            drawn[e] = nodeShown[k] && (visible || (visibilityAnimated
+                    ? shownByAHandleUpTo(k, timeline.slotNode(visibilitySource))
+                    : element.visibilityNode() >= 0 && shownByAHandle(k, element.visibilityNode())));
             fillsSet[e] = nodeFillSet[k] && element.fillType() != ESVGPaintType.NONE;
             fills[e] = nodeFill[k];
             strokesSet[e] = nodeStrokeSet[k] && element.strokeType() != ESVGPaintType.NONE;
             strokes[e] = nodeStroke[k];
+            // The animated paints under the colors of the handles
+            if (!fillsSet[e] && element.fillType() != ESVGPaintType.NONE)
+                animatedPaint(e, elementSources[sources], ESVGAnimatedAttribute.FILL, false);
+            if (!strokesSet[e] && element.strokeType() != ESVGPaintType.NONE)
+                animatedPaint(e, elementSources[sources + 1], ESVGAnimatedAttribute.STROKE, true);
+            kindAlphas[e * 2] = kindAlpha(elementSources[sources + 2], ESVGAnimatedAttribute.FILL_OPACITY,
+                    element.shape().style().fillOpacity());
+            kindAlphas[e * 2 + 1] = kindAlpha(elementSources[sources + 3], ESVGAnimatedAttribute.STROKE_OPACITY,
+                    element.shape().style().strokeOpacity());
             System.arraycopy(nodeFactors, k * 4, factors, e * 4, 4);
             alphaInLayer[e] = nodeAlphaInLayer[k];
             if (drawn[e] && element.strokeType() != ESVGPaintType.NONE)
@@ -396,6 +611,8 @@ final class SVGElementStates {
     private void composeClip(int i, SVGGeometry.Node node) {
         int m = i * 6;
         Identity(nodeMatrices, m);
+        Identity(nodeStable, m);
+        nodeBounds[i] = 1f;
         nodeMoved[i] = false;
         nodeTrim[i] = nodeDash[i] = -1;
         if (node.isClipPath())
@@ -464,6 +681,37 @@ final class SVGElementStates {
         return false;
     }
 
+    // An animated paint (none: transparent) replaces the paint of the file while it is active
+    private void animatedPaint(int e, int slot, ESVGAnimatedAttribute attribute, boolean stroke) {
+        if (slot < 0 || !animation.animatedNow(slot, attribute))
+            return;
+        float[] pose = animation.pose();
+        int at = slot * SVGTimeline.POSE_STRIDE + (stroke ? SVGTimeline.POSE_STROKE : SVGTimeline.POSE_FILL);
+        int rgba = Float.isNaN(pose[at]) ? 0 : (Byte(pose[at]) << 24) | (Byte(pose[at + 1]) << 16)
+                | (Byte(pose[at + 2]) << 8) | Byte(pose[at + 3]);
+        if (stroke) {
+            strokesSet[e] = true;
+            strokes[e] = rgba;
+        } else {
+            fillsSet[e] = true;
+            fills[e] = rgba;
+        }
+    }
+
+    private static int Byte(float value) {
+        return Math.round(Math.max(0f, Math.min(1f, value)) * 255f);
+    }
+
+    // The alpha factor of an animated fill-opacity or stroke-opacity: not in the geometry, the file's when inactive
+    private float kindAlpha(int slot, ESVGAnimatedAttribute attribute, float file) {
+        if (slot < 0)
+            return 1f;
+        if (!animation.animatedNow(slot, attribute))
+            return file;
+        return animation.pose()[slot * SVGTimeline.POSE_STRIDE + (attribute == ESVGAnimatedAttribute.FILL_OPACITY
+                ? SVGTimeline.POSE_FILL_OPACITY : SVGTimeline.POSE_STROKE_OPACITY)];
+    }
+
     // The trim and the dash offset of the stroke of a drawn element, its innermost node k
     private void overrideStroke(int e, SVGGeometry.Element element, int k) {
         int trimNode = nodeTrim[k];
@@ -475,8 +723,13 @@ final class SVGElementStates {
                 overrides.markInstance(e);
         }
         int dashNode = nodeDash[k];
-        if (dashNode >= 0 && element.shape().style().dashed()) {
-            float offset = states.get(stateOfNode[dashNode]).getDashOffset();
+        int dashSource = elementSources[e * SOURCES.length + 5];
+        boolean animatedDash = dashSource >= 0
+                && animation.animatedNow(dashSource, ESVGAnimatedAttribute.STROKE_DASHOFFSET);
+        if ((dashNode >= 0 || animatedDash) && element.shape().style().dashed()) {
+            // The dash offset of a handle wins over the one of an animation
+            float offset = dashNode >= 0 ? states.get(stateOfNode[dashNode]).getDashOffset()
+                    : animation.pose()[dashSource * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_DASH_OFFSET];
             overrides.setDashOffset(e, offset);
             if (offset != element.shape().style().strokeDashOffset())
                 overrides.markInstance(e);
@@ -510,15 +763,27 @@ final class SVGElementStates {
         return false;
     }
 
-    // Widens the box by the box of the node (in the space of its parent) moved into the root by P, then by C
-    private void widenBox(SVGGeometry.Node node, int m) {
+    // True when a handle shows one of the nodes from innermost up to source (included), the node of an animation
+    private boolean shownByAHandleUpTo(int innermost, SVGNode source) {
+        for (int node = innermost; node >= 0; node = geometry.node(node).parent()) {
+            int s = stateOfNode[node];
+            if (s >= 0 && states.get(s).visibility() == SVGElementState.VISIBILITY_SHOWN)
+                return true;
+            if (geometry.node(node).node() == source)
+                break;
+        }
+        return false;
+    }
+
+    // Widens the box by a box in the space of the parent of the node moved into the root by P, then by c
+    private void widenBox(SVGGeometry.Node node, float[] c, int m, float minX, float minY, float maxX, float maxY) {
         Matrix3x2fc p = node.parentToRoot();
         for (int corner = 0; corner < 4; ++corner) {
-            float x = (corner & 1) == 0 ? node.minX() : node.maxX();
-            float y = (corner & 2) == 0 ? node.minY() : node.maxY();
+            float x = (corner & 1) == 0 ? minX : maxX;
+            float y = (corner & 2) == 0 ? minY : maxY;
             float rx = p.m00() * x + p.m10() * y + p.m20(), ry = p.m01() * x + p.m11() * y + p.m21();
-            float cx = nodeMatrices[m] * rx + nodeMatrices[m + 2] * ry + nodeMatrices[m + 4];
-            float cy = nodeMatrices[m + 1] * rx + nodeMatrices[m + 3] * ry + nodeMatrices[m + 5];
+            float cx = c[m] * rx + c[m + 2] * ry + c[m + 4];
+            float cy = c[m + 1] * rx + c[m + 3] * ry + c[m + 5];
             box[0] = Math.min(box[0], cx);
             box[1] = Math.min(box[1], cy);
             box[2] = Math.max(box[2], cx);
@@ -555,6 +820,11 @@ final class SVGElementStates {
     // What the handles change in the geometry of the elements (trims, dash offsets, instance elements)
     SVGInstanceOverrides overrides() {
         return overrides;
+    }
+
+    // The alpha factor of the fill or the stroke of the element: its animated fill-opacity or stroke-opacity
+    float kindAlpha(int element, boolean stroke) {
+        return kindAlphas[element * 2 + (stroke ? 1 : 0)];
     }
 
     // The alpha factor of the element without the opacities of the groups faded by a handle (handleLayer...)
@@ -623,6 +893,8 @@ final class SVGElementStates {
         clipMoved = new boolean[capacity];
         nodeLocals = new float[capacity * 6];
         nodeLocalMoved = new boolean[capacity];
+        nodeStable = new float[capacity * 6];
+        nodeBounds = new float[capacity];
     }
 
     private void ensureElements(int count) {
@@ -637,6 +909,7 @@ final class SVGElementStates {
         strokesSet = new boolean[capacity];
         factors = new float[capacity * 4];
         alphaInLayer = new float[capacity];
+        kindAlphas = new float[capacity * 2];
     }
 
     private static void Identity(float[] m, int at) {

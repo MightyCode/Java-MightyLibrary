@@ -25,8 +25,12 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImag
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureSteps;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
+import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
@@ -46,6 +50,7 @@ import org.joml.Vector4f;
 
 import java.nio.ByteBuffer;
 import java.util.Arrays;
+import java.util.function.Supplier;
 
 /**
  * A whole SVG file ({@link SVGData}) drawn as vectors: the fills, with a fringe of anti-aliasing, and the strokes of
@@ -122,8 +127,12 @@ public final class SVGRenderer extends Renderer {
     private int[] gradientRows;
     // The two textures of the gradient table are on the units of the material
     private boolean gradientTableBound;
-    // The handles of the elements, null until the first one is asked (the draw then stays as without)
+    // The handles of the elements, null until the first one is asked or the file is animated (the draw then stays as
+    // without)
     private SVGElementStates states;
+    // The play of the animations of the file, its time on the game clock of the engine of the renderer
+    private final SVGAnimationPlayer animation = new SVGAnimationPlayer(cache.animations(),
+            GameClock(Views.engine()), this::documentTimeline);
 
     // The table of a draw (4 ints per texel, 3 texels per element), reused
     private int[] table = new int[12 * 16];
@@ -349,6 +358,26 @@ public final class SVGRenderer extends Renderer {
         return states.get(id);
     }
 
+    /**
+     * The play of the animations written in the file (SMIL: {@code <animate>}, {@code <set>},
+     * {@code <animateTransform>}, {@code <animateMotion>}), the same object at each call, never null: it has nothing
+     * to play when the file has no animation. It starts at the first draw (autoplay); its values are the pose of the
+     * file under the handles of {@link #element(String)}.
+     */
+    public SVGAnimationPlayer animation() {
+        return animation;
+    }
+
+    // The timeline of the document drawn, null while it loads: begin(id) works before the first draw
+    private SVGTimeline documentTimeline() {
+        SVGGeometryCache.Entry current = currentEntry();
+        return current == null ? null : current.timeline();
+    }
+
+    private static Supplier<IClock> GameClock(Engine engine) {
+        return () -> engine.time().game();
+    }
+
     /** True once a geometry of the current document of the file is built: from now on, something is drawn. */
     public boolean isReady() {
         SVGGeometryCache.Entry current = currentEntry();
@@ -498,6 +527,7 @@ public final class SVGRenderer extends Renderer {
         geometry = current.draw(askedLevel);
         if (geometry == null)
             return;
+        animate(current);
         if (states != null && states.update(geometry, current)) {
             // The handles changed the largest scale of an element: the level of that scale, asked in this frame (the
             // table of the nodes is the same at every level)
@@ -534,6 +564,23 @@ public final class SVGRenderer extends Renderer {
         useGradientTable();
         computeRows();
         super.display();
+    }
+
+    // The animations of the file at the time of this draw: their pose given to the handles (created for them)
+    private void animate(SVGGeometryCache.Entry current) {
+        animation.setTimeline(current.timeline());
+        SVGTimelineState play = animation.timelineState();
+        if (play == null) {
+            if (states != null)
+                states.setAnimation(null);
+            return;
+        }
+        if (states == null) {
+            states = new SVGElementStates();
+            states.setListener(handleChanged);
+        }
+        states.setAnimation(play);
+        animation.frame(states, current.name());
     }
 
     /*
@@ -830,7 +877,8 @@ public final class SVGRenderer extends Renderer {
                 : gradient > 0 ? 0xFFFFFFFF
                 : shape.type(kind) == ESVGPaintType.CURRENT_COLOR && currentColorSet ? currentColor
                 : shape.color(kind);
-        float alpha = (rgba & 0xFF) / 255f * shape.opacity(kind) * opacity;
+        float alpha = (rgba & 0xFF) / 255f * shape.opacity(kind) * opacity
+                * (states == null ? 1f : states.kindAlpha(element, stroke));
         if (states == null)
             return (rgba & 0xFFFFFF00) | Math.round(Math.max(0f, Math.min(1f, alpha)) * 255f);
         return Pack(((rgba >>> 24) & 0xFF) / 255f * states.factor(element, 0),
@@ -1300,6 +1348,11 @@ public final class SVGRenderer extends Renderer {
         @Override
         public float alphaInLayer(int element) {
             return states.alphaInLayer(element);
+        }
+
+        @Override
+        public float kindAlpha(int element, boolean stroke) {
+            return states.kindAlpha(element, stroke);
         }
     }
 

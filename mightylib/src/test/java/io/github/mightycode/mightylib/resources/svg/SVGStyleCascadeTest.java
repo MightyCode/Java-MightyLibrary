@@ -197,4 +197,33 @@ class SVGStyleCascadeTest {
         assertEquals("rect", a.element());
         assertEquals("svg", document.root().element());
     }
+
+    @Test
+    void inheritedPropertiesKnowWhereTheyAreDeclared() {
+        SVGDocument document = read("<style>.c { stroke: red }</style><g id='g' fill='red' visibility='hidden'>"
+                + "<rect id='a' width='1' height='1'/>"
+                + "<rect id='b' fill='blue' style='fill-opacity: 0.5' class='c' width='1' height='1'/>"
+                + "<rect id='c' fill='inherit' visibility='initial' width='1' height='1'/>"
+                + "<rect id='d' fill='nonsense' stroke-dashoffset='2' width='1' height='1'/></g>");
+        SVGStyle a = style(document, "a");
+        assertFalse(a.declares(ESVGAnimatedAttribute.FILL));
+        assertFalse(a.declares(ESVGAnimatedAttribute.VISIBILITY));
+        assertTrue(style(document, "g").declares(ESVGAnimatedAttribute.FILL));
+        SVGStyle b = style(document, "b");
+        assertTrue(b.declares(ESVGAnimatedAttribute.FILL));
+        assertTrue(b.declares(ESVGAnimatedAttribute.FILL_OPACITY));
+        assertTrue(b.declares(ESVGAnimatedAttribute.STROKE));
+        assertFalse(b.declares(ESVGAnimatedAttribute.STROKE_OPACITY));
+        SVGStyle c = style(document, "c");
+        // inherit takes the parent, initial is a value of its own
+        assertFalse(c.declares(ESVGAnimatedAttribute.FILL));
+        assertTrue(c.declares(ESVGAnimatedAttribute.VISIBILITY));
+        SVGStyle d = style(document, "d");
+        // An invalid value is no declaration
+        assertFalse(d.declares(ESVGAnimatedAttribute.FILL));
+        assertTrue(d.declares(ESVGAnimatedAttribute.STROKE_DASHOFFSET));
+        // Not inherited: always the node's own
+        assertTrue(a.declares(ESVGAnimatedAttribute.OPACITY));
+        assertTrue(a.declares(ESVGAnimatedAttribute.DISPLAY));
+    }
 }

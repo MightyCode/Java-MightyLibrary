@@ -3,6 +3,10 @@ package io.github.mightycode.mightylib.resources.svg;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
  * Immutable node of the tree of an SVG file: a group ({@link SVGGroup}) or a shape ({@link SVGShape}), with its id,
  * its transformation in the space of its parent and its computed style.
@@ -17,6 +21,8 @@ public abstract class SVGNode {
     // Set once by the tree builder, before the document is published (forward references included)
     private boolean copy;
     private SVGNode original;
+    // Set by the tree builder, before the document is published
+    private List<SVGAnimation> animations = Collections.emptyList();
 
     SVGNode(String id, String element, Matrix3x2f transform, SVGStyle style) {
         this.id = id;
@@ -35,6 +41,17 @@ public abstract class SVGNode {
 
     void setOriginal(SVGNode original) {
         this.original = original;
+    }
+
+    void addAnimation(SVGAnimation animation) {
+        if (animations.isEmpty())
+            animations = new ArrayList<>(1);
+        animations.add(animation);
+    }
+
+    void publishAnimations() {
+        if (!animations.isEmpty())
+            animations = Collections.unmodifiableList(animations);
     }
 
     /**
@@ -79,6 +96,14 @@ public abstract class SVGNode {
      */
     public SVGNode original() {
         return original;
+    }
+
+    /**
+     * The animations of the file that change this node, in the order of the document (unmodifiable, empty when none):
+     * a copy made by {@code <use>} has those of its original.
+     */
+    public List<SVGAnimation> animations() {
+        return animations;
     }
 
     /** Shortcut for {@code style().opacity()}. */

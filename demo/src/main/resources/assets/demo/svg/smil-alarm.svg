@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Alarm of the demo (SMIL): waits for the game (begin="indefinite", started by beginElement): the bell shakes,
+       its color flashes, a wave shows then fades -->
+  <g id="bell">
+    <animateTransform id="ring" attributeName="transform" type="rotate" values="0 32 12;18 32 12;-14 32 12;10 32 12;
+                      -6 32 12;0 32 12" begin="indefinite" dur="0.8s"/>
+    <path d="M18 44 C18 26 22 16 32 16 C42 16 46 26 46 44 Z" fill="#c9cfdc" stroke="#3a4a6b" stroke-width="2">
+      <animate attributeName="fill" values="#c9cfdc;#ff5d73;#c9cfdc;#ff5d73;#c9cfdc" begin="ring.begin"
+               dur="0.8s"/>
+    </path>
+    <rect x="14" y="44" width="36" height="5" rx="2" fill="#3a4a6b"/>
+    <circle cx="32" cy="52" r="4" fill="#3a4a6b"/>
+  </g>
+  <g transform="translate(32 32)">
+    <circle r="28" fill="none" stroke="#ff5d73" stroke-width="2" opacity="0">
+      <animate attributeName="opacity" values="0.8;0" begin="ring.begin" dur="0.8s"/>
+      <animateTransform attributeName="transform" type="scale" values="0.7;1" begin="ring.begin" dur="0.8s"/>
+    </circle>
+  </g>
+</svg>

@@ -64,6 +64,9 @@ class SVGRendererGLTest {
     // A group cut by a clip path, a square in it, and the same with the clip and the square moved
     private static final String CLIP = "kitClip";
     private static final String CLIP_WRITTEN = "kitClipWritten";
+    // Each kind of SMIL animation (begun at 100 s), and the same with the values of 101 s written in it
+    private static final String SMIL = "kitSmil";
+    private static final String SMIL_WRITTEN = "kitSmilWritten";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -833,6 +836,17 @@ class SVGRendererGLTest {
             svg.element("window").reset();
             svg.element("hand").reset();
         }));
+    }
+
+    // The animations of the file stopped by a seek: drawn as their values written in the file (opacity, fill, stroke
+    // opacity, an additive rotation, a motion turned along its path, visibility and display set, a fill inherited);
+    // before their begin, the file
+    @Test
+    void animationsStoppedByASeekDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> assertDrivenIsWritten(runner, scene, SMIL, SMIL_WRITTEN, 160, 160, svg -> {
+            svg.animation().pause();
+            svg.animation().seek(101f);
+        }, svg -> svg.animation().seek(0f)));
     }
 
     // The range of its own geometry: one while a trim needs it (rewritten when the trim changes), given back when the

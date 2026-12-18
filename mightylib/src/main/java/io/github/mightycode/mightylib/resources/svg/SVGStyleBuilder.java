@@ -108,6 +108,8 @@ final class SVGStyleBuilder {
     private int stopColor;
     private boolean stopCurrentColor;
     private float stopOpacity;
+    // SVGStyle.DECLARED_* of the properties declared by this element
+    private int declared;
 
     SVGStyleBuilder(SVGStyle parent, float viewportWidth, float viewportHeight, SVGProblems problems, boolean report) {
         this.parent = parent;
@@ -236,18 +238,43 @@ final class SVGStyleBuilder {
         String keyword = value.toLowerCase(Locale.ROOT);
         if (keyword.equals("inherit")) {
             copy(property, parent);
+            declared &= ~declaredBit(property);
             return;
         }
         if (keyword.equals("initial")) {
             copy(property, SVGStyle.INITIAL);
+            declared |= declaredBit(property);
             return;
         }
         if (keyword.equals("unset")) {
             copy(property, isInherited(property) ? parent : SVGStyle.INITIAL);
+            declared &= ~declaredBit(property);
             return;
         }
-        if (!applyValue(property, value, keyword))
+        if (applyValue(property, value, keyword))
+            declared |= declaredBit(property);
+        else
             invalid(property);
+    }
+
+    // The bit of an inherited property an animation may change, 0 for the others
+    private static int declaredBit(String property) {
+        switch (property) {
+            case "fill":
+                return SVGStyle.DECLARED_FILL;
+            case "stroke":
+                return SVGStyle.DECLARED_STROKE;
+            case "fill-opacity":
+                return SVGStyle.DECLARED_FILL_OPACITY;
+            case "stroke-opacity":
+                return SVGStyle.DECLARED_STROKE_OPACITY;
+            case "visibility":
+                return SVGStyle.DECLARED_VISIBILITY;
+            case "stroke-dashoffset":
+                return SVGStyle.DECLARED_STROKE_DASHOFFSET;
+            default:
+                return 0;
+        }
     }
 
     private boolean applyValue(String property, String value, String keyword) {
@@ -585,7 +612,7 @@ final class SVGStyleBuilder {
         SVGClipPath clip = clipPath instanceof String ? resolver.clipPath((String) clipPath) : (SVGClipPath) clipPath;
         return new SVGStyle(fillPaint, fillOpacity, fillRule, strokePaint, strokeOpacity, resolve(strokeWidth),
                 join, cap, miterLimit, dashes(), resolve(dashOffset), nonScaling, color, clip, clipRule,
-                strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor(), stopOpacity);
+                strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor(), stopOpacity, declared);
     }
 
     private float resolve(Object length) {

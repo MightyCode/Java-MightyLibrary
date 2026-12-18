@@ -55,7 +55,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * files of the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning,
  * the hearts tinted one in two by their currentColor, each file one draw of every vertex of its geometry (T draws them
  * through their images in textures instead: one call per page of the atlas; R trims the dashed ring of one coin in ten
- * and turns the trim: their geometry built again at each frame); or, after F
+ * and turns the trim: their geometry built again at each frame; N draws the animated files of the demo instead,
+ * spinner, pulse, dots and orbit, their SMIL animations played by each renderer); or, after F
  * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
  * population, K and J do nothing). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
  * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
@@ -91,6 +92,8 @@ public class Stress2D extends Scene {
     private static final int INSET = 200;
     // The SVG files of the svg mode (assets/demo/svg), in the order of the calls
     private static final String[] SVG_FILES = {"coin", "heart", "button", "gear", "outline"};
+    // The animated ones (N): each renderer plays the animations of its file
+    private static final String[] SVG_ANIMATED_FILES = {"smil-spinner", "smil-pulse", "smil-dots", "smil-orbit"};
     // Pattern of the mix, by index % MIX_PATTERN: slimes, then tiles, then shapes (the last with a stroke), then a text
     private static final int MIX_PATTERN = 16;
     private static final int MIX_TILES = 8;
@@ -104,6 +107,8 @@ public class Stress2D extends Scene {
     private final List<Renderer> renderers = new ArrayList<>();
     // The SVG files drawn through their images in textures (T)
     private boolean svgTexture;
+    // The animated SVG files instead of the still ones (N, svg mode)
+    private boolean animatedFiles;
     // Turning speed of each renderer, 0 for the texts
     private final List<Float> speeds = new ArrayList<>();
     // The slimes of the mix, in the order of the renderers, updated each frame
@@ -173,6 +178,7 @@ public class Stress2D extends Scene {
                                 + " freezes the boxes of the views",
                         demoHelp.key(GLFW_KEY_T) + " draws the SVG files in texture or in vector",
                         demoHelp.key(GLFW_KEY_R) + " trims the ring of one coin in ten and turns it (SVG files)",
+                        demoHelp.key(GLFW_KEY_N) + " draws the animated SVG files of the demo (SMIL) or the still ones",
                         demoHelp.key(GLFW_KEY_Q) + " and " + demoHelp.key(GLFW_KEY_E) + " turn the camera")
                 .commands("stats",
                         "batch",
@@ -231,6 +237,7 @@ public class Stress2D extends Scene {
         int count = mode == CULLING ? renderedCount : renderers.size();
         resize(0);
         animatedTrim = false;
+        animatedFiles = false;
         if (mode == CULLING) {
             world.unload();
             world = null;
@@ -360,7 +367,8 @@ public class Stress2D extends Scene {
 
     // A file of the demo at a random size (its longest side 12 to 56 pixels), turning; a heart in two tinted
     private SVGRenderer createSVG(int index) {
-        SVGRenderer svg = new SVGRenderer(SVG_FILES[index % SVG_FILES.length]);
+        String[] files = animatedFiles ? SVG_ANIMATED_FILES : SVG_FILES;
+        SVGRenderer svg = new SVGRenderer(files[index % files.length]);
         // The size of the document first, then the same proportions at the size drawn
         svg.prepare();
         float longest = 12 + random.nextFloat() * 44;
@@ -432,8 +440,15 @@ public class Stress2D extends Scene {
         }
         if (keyboard.keyPressed(GLFW_KEY_O))
             setDrawSortKey(batch2D().getDrawSortKey() == null ? DrawSortKeys.layerThenState() : null);
-        if (keyboard.keyPressed(GLFW_KEY_R) && mode == SVG)
+        if (keyboard.keyPressed(GLFW_KEY_R) && mode == SVG && !animatedFiles)
             setAnimatedTrim(!animatedTrim);
+        if (keyboard.keyPressed(GLFW_KEY_N) && mode == SVG) {
+            setAnimatedTrim(false);
+            animatedFiles = !animatedFiles;
+            int count = renderers.size();
+            resize(0);
+            resize(count);
+        }
         if (keyboard.keyPressed(GLFW_KEY_M)) {
             EBatch2DMode[] modes = EBatch2DMode.values();
             engine().setBatch2DMode(modes[(engine().batch2DMode().ordinal() + 1) % modes.length]);
@@ -510,7 +525,9 @@ public class Stress2D extends Scene {
 
     private String describeCounters() {
         JSONObject stats = engine().stats().toJson();
-        return MODE_NAMES[mode] + (mode == SVG && svgTexture ? " in texture" : "") + " " + objectCount()
+        return MODE_NAMES[mode] + (mode == SVG && animatedFiles ? " animated (" + stats.getJSONObject("svgAnimations")
+                .optDouble("evaluated") + " animations evaluated)" : "")
+                + (mode == SVG && svgTexture ? " in texture" : "") + " " + objectCount()
                 + "   mode " + engine().batch2DMode().optionName()
                 + (batch2D().getDrawSortKey() == null ? "" : " sorted by state") + "   fps "
                 + stats.optInt("fps") + "   frame " + stats.optDouble("frameMs") + " ms   render CPU "

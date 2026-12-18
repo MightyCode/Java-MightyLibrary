@@ -63,6 +63,11 @@ class SVGImageTableTest {
             public float alphaInLayer(int element) {
                 return element == 0 ? 0.5f : 1f;
             }
+
+            @Override
+            public float kindAlpha(int element, boolean stroke) {
+                return 1f;
+            }
         }, GREEN, true, 0, 2);
         int[] t = table.table();
         assertEquals(Float.floatToRawIntBits(3f), t[2], "moved by its handle");

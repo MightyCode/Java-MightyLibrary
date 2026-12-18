@@ -41,6 +41,10 @@ class SVGTextureGLTest {
     private static final String ROBOT = "kitRobot";
     // A line trimmed by a handle (SVGRendererGLTest)
     private static final String TRIM = "kitTrim";
+    // Each kind of SMIL animation, begun at 100 s (SVGRendererGLTest)
+    private static final String SMIL = "kitSmil";
+    // Opacities of the file animated, inactive until the game begins them
+    private static final String SMIL_FADE = "kitSmilFade";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
     private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
             .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
@@ -313,6 +317,83 @@ class SVGTextureGLTest {
     private static int instanceRanges(SceneRunner runner) {
         runner.frames(1);
         return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
+    }
+
+    // An animation of the file changes the image as a handle does: an image of its own made again when a value changes
+    // (always its own here: an opacity of the file is animated, out of the geometry of the shared image)
+    @Test
+    void anAnimationMakesAnImageOfItsOwn(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(SMIL);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer animated = renderers.get(0);
+            int own = textures().ownCount();
+            for (float time : new float[]{100.5f, 101f}) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    animated.animation().pause();
+                    animated.animation().seek(time);
+                    // The value changed at this draw: its image asked for the next rendering
+                    new Capture(runner).draw(animated::display);
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    Capture capture = new Capture(runner);
+                    CapturedDrawing texture = capture.draw(animated::display);
+                    assertTrue(animated.getTextureWidth() > 0, "drawn in texture at " + time + " s");
+                    assertEquals(own, textures().ownCount(), "its image of its own made again");
+                    animated.setDrawMode(ESVGDrawMode.VECTOR);
+                    CapturedDrawing vector = capture.draw(animated::display);
+                    capture.assertSame(vector, texture, RESAMPLED, "the animated file in texture at " + time + " s");
+                    animated.setDrawMode(ESVGDrawMode.TEXTURE);
+                }
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // Opacities of the file that animations change are not in its geometry: inactive, the file is drawn through an
+    // image of its own where the composition gives them back (the colors of the vector draw, on black)
+    @Test
+    void inactiveAnimatedOpacitiesAreInTheImage(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(SMIL_FADE);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setSize(160, 80);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer faded = renderers.get(0);
+            // The group at 0.5 (red, blue), the shape at 0.3 (green), the fill-opacity 0.4 (yellow)
+            int[][] points = {{100, 100}, {110, 142}, {178, 120}, {214, 120}};
+            int[] expected = {0x80_00_00, 0x00_00_80, 0x00_4D_00, 0x66_66_00};
+            CapturedDrawing vector, texture;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                vector = runner.captureDrawing(0x000000, faded::display);
+                faded.setDrawMode(ESVGDrawMode.TEXTURE);
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                texture = runner.captureDrawing(0x000000, faded::display);
+                assertTrue(faded.getTextureWidth() > 0, "drawn in texture");
+            }
+            for (int i = 0; i < points.length; ++i) {
+                assertColor(expected[i], vector.image().rgb(points[i][0], points[i][1]), "vector " + i);
+                assertColor(expected[i], texture.image().rgb(points[i][0], points[i][1]), "texture " + i);
+            }
+            unload(runner, scene, renderers);
+        });
     }
 
     // A handle changed at every frame from the start (never drawn as the file): drawn in texture from its second frame

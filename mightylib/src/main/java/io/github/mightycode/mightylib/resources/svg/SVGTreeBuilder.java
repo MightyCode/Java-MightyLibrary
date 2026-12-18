@@ -100,9 +100,10 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         buildGradients(rootElement);
         SVGNode root = node(rootElement, SVGStyle.INITIAL, false, true, 0);
         Map<String, List<SVGNode>> allNodesById = linkCopies();
+        List<SVGAnimation> animations = readAnimations();
         return new SVGDocument(width, height, hasViewBox, viewBox, align, slice, (SVGGroup) root, nodesById,
                 allNodesById, gradientsById, new ArrayList<>(gradientsById.values()), usedClipPaths,
-                new ArrayList<>(usedClipPaths.values()), problems.counts(), pathCount, coordinateCount);
+                new ArrayList<>(usedClipPaths.values()), animations, problems.counts(), pathCount, coordinateCount);
     }
 
     // ---- Ids and style sheets ----
@@ -373,7 +374,8 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
                         length(child, "y", SVGLength.AXIS_Y, useStyle.fontSize(), 0, false));
                 transform.mul(transform(target));
                 shapes.add(clipShape(target, style, transform));
-            } else {
+            } else if (!SVGAnimationReader.isAnimation(child.name)) {
+                // An animation of the clip path is reported once, with the animations
                 problems.report("<" + child.name + "> inside a clipPath");
             }
         }
@@ -752,6 +754,88 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         SVGGroup node = new SVGGroup(symbol.id(), "symbol", transform, style, children);
         built(symbol, node, true);
         return node;
+    }
+
+    // ---- Animations ----
+
+    /*
+     * The animations of the file, in the order of the document, once the tree is built: each one read for the nodes
+     * of its target element (its href, else its parent: the original and the copies made by <use>), counted in the
+     * bounds for each of them; then the sync bases (id.begin, id.end) linked to the animation of their id
+     */
+    private List<SVGAnimation> readAnimations() throws ResourceException {
+        List<SVGAnimation> animations = new ArrayList<>();
+        Map<String, SVGAnimation> animationsById = new HashMap<>();
+        SVGAnimationReader reader = new SVGAnimationReader(problems, viewBox[2], viewBox[3], this::shapePath);
+        collectAnimations(rootElement, reader, animations, animationsById);
+        for (SVGAnimation animation : animations) {
+            link(animation.timing().begins(), animationsById);
+            link(animation.timing().ends(), animationsById);
+            for (SVGNode node : animation.targets())
+                node.publishAnimations();
+        }
+        return animations;
+    }
+
+    private void collectAnimations(SVGElement element, SVGAnimationReader reader, List<SVGAnimation> animations,
+                                   Map<String, SVGAnimation> animationsById) throws ResourceException {
+        if (!SVGAnimationReader.isAnimation(element.name)) {
+            for (SVGElement child : element.children)
+                collectAnimations(child, reader, animations, animationsById);
+            return;
+        }
+        ESVGAnimatedAttribute attribute = reader.attribute(element);
+        if (attribute == null)
+            return;
+        SVGElement target = element.parent;
+        if (element.href() != null) {
+            String id = SVGStyleBuilder.hrefId(element.href());
+            target = id == null ? null : elementsById.get(id);
+            if (target == null) {
+                problems.report("animation of an unknown id");
+                return;
+            }
+        }
+        List<SVGNode> nodes = nodesByElement.get(target);
+        if (nodes == null || nodes.isEmpty()) {
+            problems.report("animation of an element not drawn");
+            return;
+        }
+        SVGAnimation animation = reader.read(element, attribute, nodes.get(0).style());
+        if (animation == null)
+            return;
+        for (int i = 0; i < nodes.size(); i++)
+            countNode();
+        coordinateCount += animation.coordinateCount();
+        if (coordinateCount > SVGReader.MAX_COORDINATES)
+            throw new ResourceException("SVG file of more than " + SVGReader.MAX_COORDINATES + " path coordinates");
+        animation.setTargets(nodes, animations.size());
+        animations.add(animation);
+        for (SVGNode node : nodes)
+            node.addAnimation(animation);
+        String id = element.id();
+        if (id != null && elementsById.get(id) == element)
+            animationsById.put(id, animation);
+    }
+
+    private void link(List<SVGTimeCondition> conditions, Map<String, SVGAnimation> animationsById) {
+        for (SVGTimeCondition condition : conditions) {
+            if (condition.base() != ESVGTimeBase.BEGIN_OF && condition.base() != ESVGTimeBase.END_OF)
+                continue;
+            SVGAnimation reference = animationsById.get(condition.id());
+            if (reference == null)
+                problems.report("time of an unknown animation");
+            else
+                condition.setReference(reference);
+        }
+    }
+
+    // The path of the shape with this id (<mpath>), null when it is not a shape
+    private VectorPath shapePath(String id) {
+        SVGElement element = elementsById.get(id);
+        if (element == null || !isShape(element.name))
+            return null;
+        return geometry(element, documentStyle(element).fontSize());
     }
 
     // ---- Geometry ----

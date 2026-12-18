@@ -64,6 +64,10 @@ public final class MainUtilsAccess {
         // milliseconds
         void countSVGInstances(EngineStats stats, int ranges, long bytes, int rebuilds, double rebuildMs);
 
+        // At the start of each frame: the players of SVG animations alive, those running, the animations evaluated
+        // during the last frame
+        void countSVGAnimations(EngineStats stats, int players, int running, int evaluated);
+
         // At the start of each frame: the SVG images made into textures during the last frame, their pixels, the draws
         // in vector while an image waits; the pages of the atlas and the bytes of its textures
         void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages, long gpuBytes);

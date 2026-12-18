@@ -9,12 +9,15 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGText
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.svg.SVGAnimation;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
 import io.github.mightycode.mightylib.resources.svg.SVGStyle;
+import io.github.mightycode.mightylib.resources.svg.SVGTimeCondition;
+import io.github.mightycode.mightylib.resources.svg.SVGTiming;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
@@ -32,6 +35,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
@@ -46,6 +50,7 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 /*
  * The tree of an SVG file as read: one line per node (element, id, paths, paints), the tree in JSON in the data; svg
  * cache: the geometries built for the SVG renderers (files, levels of detail, bytes, budget, builds in progress);
+ * then the animations of the file (sort, id, attribute, target, timing);
  * svg atlas: the images of the SVG renderers in texture mode (pages, images shared or of their own, bytes, budgets,
  * images made and draws in vector of the last frame), svg atlas dump: a page as a PNG (read on the main thread,
  * written by a worker)
@@ -347,10 +352,12 @@ public final class SVGGenCom extends BaseCommand {
                     .append(' ').append(number(document.viewBoxHeight()));
         message.append(", ").append(document.nodeCount()).append(" nodes, ").append(document.pathCount())
                 .append(" paths, ").append(document.gradients().size()).append(" gradients, ")
-                .append(document.clipPaths().size()).append(" clip paths");
+                .append(document.clipPaths().size()).append(" clip paths, ").append(document.animations().size())
+                .append(" animations");
         if (!document.problems().isEmpty())
             message.append("\nLeft out: ").append(document.problemSummary());
         JSONObject tree = node(start, 0, depth, message);
+        JSONArray animations = animations(document, message);
 
         JSONObject result = new JSONObject();
         result.put("name", name);
@@ -360,7 +367,59 @@ public final class SVGGenCom extends BaseCommand {
         result.put("paths", document.pathCount());
         result.put("problems", new JSONObject(document.problems()));
         result.put("tree", tree);
+        result.put("animations", animations);
         return CommandResult.ok(message.toString(), result);
+    }
+
+    // A line per animation of the file (its sort, id, attribute, targets, timing), and their JSON
+    private static JSONArray animations(SVGDocument document, StringBuilder message) {
+        JSONArray list = new JSONArray();
+        if (!document.animations().isEmpty())
+            message.append("\nAnimations:");
+        for (SVGAnimation animation : document.animations()) {
+            String type = animation.type().name().toLowerCase(Locale.ROOT);
+            String attribute = animation.attribute().name().toLowerCase(Locale.ROOT).replace('_', '-');
+            SVGNode target = animation.targets().get(0);
+            SVGTiming timing = animation.timing();
+            message.append("\n  ").append(type);
+            if (animation.id() != null)
+                message.append(" #").append(animation.id());
+            message.append(' ').append(attribute);
+            if (animation.transformType() != null)
+                message.append(' ').append(animation.transformType().name().toLowerCase(Locale.ROOT));
+            message.append(" on ").append(target);
+            if (animation.targets().size() > 1)
+                message.append(" (+").append(animation.targets().size() - 1).append(" copies)");
+            message.append(": ").append(timing);
+            JSONArray begins = new JSONArray();
+            for (SVGTimeCondition condition : timing.begins())
+                begins.put(condition.toString());
+            JSONArray ends = new JSONArray();
+            for (SVGTimeCondition condition : timing.ends())
+                ends.put(condition.toString());
+            JSONObject json = new JSONObject().put("type", type).put("attribute", attribute)
+                    .put("target", target.toString()).put("targets", animation.targets().size())
+                    .put("begins", begins).put("ends", ends).put("dur", Seconds(timing.duration()))
+                    .put("repeatCount", Seconds(timing.repeatCount())).put("repeatDur", Seconds(timing.repeatDuration()))
+                    .put("restart", timing.restart().name().toLowerCase(Locale.ROOT))
+                    .put("fill", timing.freeze() ? "freeze" : "remove")
+                    .put("calcMode", animation.calcMode().name().toLowerCase(Locale.ROOT))
+                    .put("values", animation.valueCount()).put("additive", animation.additive())
+                    .put("accumulate", animation.accumulate());
+            if (animation.id() != null)
+                json.put("id", animation.id());
+            if (animation.transformType() != null)
+                json.put("transformType", animation.transformType().name().toLowerCase(Locale.ROOT));
+            list.put(json);
+        }
+        return list;
+    }
+
+    // A duration for the JSON: "indefinite", null when not given, else the seconds
+    private static Object Seconds(float seconds) {
+        if (Float.isNaN(seconds))
+            return JSONObject.NULL;
+        return Float.isInfinite(seconds) ? "indefinite" : seconds;
     }
 
     // The line of the node and its children down to the depth, and its JSON

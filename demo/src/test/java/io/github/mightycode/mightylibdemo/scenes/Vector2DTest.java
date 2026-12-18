@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.SMILZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.TextureZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 import org.joml.Vector2f;
@@ -160,6 +161,38 @@ class Vector2DTest {
         runner.start("Stress2D").untilLoaded();
         runner.frames(2);
         assertEquals(0, instanceRanges(runner));
+    }
+
+    // The files of the zone smil play their animations from their first draw; P pauses them, V changes their speed,
+    // B begins the alarm that waits for the game
+    @Test
+    void theFilesOfTheZoneSmilPlayTheirAnimations(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        List<SVGRenderer> files = scene.smil().files();
+        assertEquals(8, files.size());
+        assertTrue(runner.execute("zone smil").isSuccess());
+        runner.engine().loadUntilDone();
+        runner.frames(30);
+        for (SVGRenderer file : files) {
+            assertTrue(file.animation().hasAnimations(), file.getSVG().getDataName());
+            assertTrue(file.animation().time() > 0f, file.getSVG().getDataName() + " plays");
+        }
+        SVGRenderer alarm = files.get(4);
+        // The alarm waits: nothing may begin
+        assertFalse(alarm.animation().isRunning());
+        runner.key(SMILZone.BEGIN_KEY, 1).frames(2);
+        assertTrue(alarm.animation().isRunning(), "B rings the alarm");
+
+        runner.key(SMILZone.PAUSE_KEY, 1).frames(2);
+        float paused = files.get(0).animation().time();
+        runner.frames(10);
+        assertTrue(files.get(0).animation().isPaused());
+        assertEquals(paused, files.get(0).animation().time(), 1e-6f);
+        runner.key(SMILZone.PAUSE_KEY, 1).frames(2);
+        assertFalse(files.get(0).animation().isPaused());
+        runner.key(SMILZone.SPEED_KEY, 1).frames(1);
+        assertEquals(0.25f, files.get(0).animation().getSpeed(), 1e-6f);
+        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 8);
     }
 
     private static int instanceRanges(SceneRunner runner) {

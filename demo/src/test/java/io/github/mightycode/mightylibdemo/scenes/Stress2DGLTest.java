@@ -210,6 +210,33 @@ class Stress2DGLTest {
         assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
     }
 
+    // With the animated files (N), a frame plays the animations of every renderer (advance, evaluate, compose)
+    // without allocating: as much at 1000 files as at 250
+    @Test
+    void aFrameOfTheAnimatedFilesAllocatesNothingPerFile(SceneRunner runner) {
+        start(runner, 3, -2);
+        runner.key(GLFW_KEY_N, 1).frames(3);
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        assertEquals(250, animationPlayers(runner));
+        long atN = allocatedBy(runner, 20);
+
+        runner.key(GLFW_KEY_K, 1).frames(2).key(GLFW_KEY_K, 1).frames(2);
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        assertEquals(1000, animationPlayers(runner));
+        long at4N = allocatedBy(runner, 20);
+
+        System.out.println("--SVG animated, 20 frames: " + atN + " bytes allocated at 250 files, " + at4N
+                + " at 1000");
+        assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
+    }
+
+    // The players of animations of the SVG renderers alive
+    private static int animationPlayers(SceneRunner runner) {
+        return runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players");
+    }
+
     // The ranges of the geometries of the SVG renderers held now
     private static int instanceRanges(SceneRunner runner) {
         return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");

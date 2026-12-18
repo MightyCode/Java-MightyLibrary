@@ -36,12 +36,21 @@ public final class SVGStyle {
     // Not inherited, kept for "inherit" in a <stop>: its color (currentColor resolved) and opacity
     private final int stopColor;
     private final float stopOpacity;
+    // The inherited properties an animation may change that this node declares itself (DECLARED_* bits)
+    private final int declared;
+
+    static final int DECLARED_FILL = 1;
+    static final int DECLARED_STROKE = 1 << 1;
+    static final int DECLARED_FILL_OPACITY = 1 << 2;
+    static final int DECLARED_STROKE_OPACITY = 1 << 3;
+    static final int DECLARED_VISIBILITY = 1 << 4;
+    static final int DECLARED_STROKE_DASHOFFSET = 1 << 5;
 
     SVGStyle(SVGPaint fill, float fillOpacity, EFillRule fillRule, SVGPaint stroke, float strokeOpacity,
              float strokeWidth, EStrokeJoin strokeLineJoin, EStrokeCap strokeLineCap, float strokeMiterLimit,
              float[] strokeDashArray, float strokeDashOffset, boolean nonScalingStroke, int color,
              SVGClipPath clipPath, EFillRule clipRule, boolean strokeBeforeFill, float opacity, boolean displayed,
-             boolean visible, float fontSize, int stopColor, float stopOpacity) {
+             boolean visible, float fontSize, int stopColor, float stopOpacity, int declared) {
         this.fill = fill;
         this.fillOpacity = fillOpacity;
         this.fillRule = fillRule;
@@ -64,18 +73,19 @@ public final class SVGStyle {
         this.fontSize = fontSize;
         this.stopColor = stopColor;
         this.stopOpacity = stopOpacity;
+        this.declared = declared;
     }
 
     // Initial values of every property, the parent style of the root
     static final SVGStyle INITIAL = new SVGStyle(SVGPaint.BLACK, 1, EFillRule.NON_ZERO, SVGPaint.NONE, 1, 1,
             EStrokeJoin.MITER, EStrokeCap.BUTT, 4, null, 0, false, 0x000000FF, null, EFillRule.NON_ZERO,
-            false, 1, true, true, 16, 0x000000FF, 1);
+            false, 1, true, true, 16, 0x000000FF, 1, 0);
 
     // The same style without its clip path (a clip path that cuts nothing)
     SVGStyle withoutClipPath() {
         return new SVGStyle(fill, fillOpacity, fillRule, stroke, strokeOpacity, strokeWidth, strokeLineJoin,
                 strokeLineCap, strokeMiterLimit, strokeDashArray, strokeDashOffset, nonScalingStroke, color, null,
-                clipRule, strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor, stopOpacity);
+                clipRule, strokeBeforeFill, opacity, displayed, visible, fontSize, stopColor, stopOpacity, declared);
     }
 
     /** Paint inside the shape, black by default. */
@@ -182,6 +192,30 @@ public final class SVGStyle {
     /** False for {@code visibility: hidden} (or collapse): this shape is not drawn, a child may be visible again. */
     public boolean visible() {
         return visible;
+    }
+
+    /**
+     * For an inherited property an animation may change ({@link ESVGAnimatedAttribute#inherited()}): true when this
+     * node declares it (attribute, style rule or {@code style}; not {@code inherit}), false when it takes the value of
+     * its parent, so that an animation of the parent changes it. Always true for the properties that are not inherited.
+     */
+    public boolean declares(ESVGAnimatedAttribute attribute) {
+        switch (attribute) {
+            case FILL:
+                return (declared & DECLARED_FILL) != 0;
+            case STROKE:
+                return (declared & DECLARED_STROKE) != 0;
+            case FILL_OPACITY:
+                return (declared & DECLARED_FILL_OPACITY) != 0;
+            case STROKE_OPACITY:
+                return (declared & DECLARED_STROKE_OPACITY) != 0;
+            case VISIBILITY:
+                return (declared & DECLARED_VISIBILITY) != 0;
+            case STROKE_DASHOFFSET:
+                return (declared & DECLARED_STROKE_DASHOFFSET) != 0;
+            default:
+                return true;
+        }
     }
 
     // Computed font size, for the em and ex units of the children

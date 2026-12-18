@@ -21,8 +21,10 @@ import java.util.List;
  * grown, its hidden alert shown) next to a robot tinted, and the geometry renderers build for themselves: a logo
  * trimmed in sequence, a selection with its dashes moved, a progress bar shown by its clip path slid, an arm turned
  * under the round clip path of a porthole. With the argument texture, every file is drawn through its
- * image in a texture (ESVGDrawMode.TEXTURE). Still: no help text, no animation. Do not change it without generating its
- * references again (tools/references.py --update).
+ * image in a texture (ESVGDrawMode.TEXTURE). With the argument smil, only the animated files of the demo instead, each
+ * one stopped at three times by a seek of its animations (a spinner, a pulse, a pulse also swung by a handle of the
+ * game, three dots lit in turn, a ship on its track). Still: no help text, no animation playing. Do not change it
+ * without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
@@ -32,10 +34,18 @@ public class ReferenceSVG2D extends Scene {
         return new String[]{"svg"};
     }
 
+    // The times the animated files are stopped at (smil), in seconds: none at the end of an interval (rounded either
+    // way)
+    private static final float[] SMIL_TIMES = {0.3f, 1.0f, 1.7f};
+
     @Override
     public void launch(String[] args) {
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f, 1f);
+        if (args != null && Arrays.asList(args).contains("smil")) {
+            launchSMIL();
+            return;
+        }
 
         file("coin", 20, 20).setSize(32, 32);
         file("coin", 62, 20).setSize(64, 64);
@@ -82,6 +92,23 @@ public class ReferenceSVG2D extends Scene {
             if (texture)
                 file.setDrawMode(ESVGDrawMode.TEXTURE);
             file.prepare();
+        }
+    }
+
+    // A row by time, a column by file: each animation paused, then placed at the time of its row
+    private void launchSMIL() {
+        String[] names = {"smil-spinner", "smil-pulse", "smil-pulse", "smil-dots", "smil-orbit"};
+        for (int row = 0; row < SMIL_TIMES.length; ++row) {
+            for (int column = 0; column < names.length; ++column) {
+                SVGRenderer file = file(names[column], 20 + column * 120, 20 + row * 115);
+                file.setSize(100, names[column].equals("smil-dots") ? 50 : 100);
+                // The second pulse swung by a handle, over its animated scale
+                if (column == 2)
+                    file.element("beat").setRotation(0.4f);
+                file.animation().pause();
+                file.animation().seek(SMIL_TIMES[row]);
+                file.prepare();
+            }
         }
     }
 

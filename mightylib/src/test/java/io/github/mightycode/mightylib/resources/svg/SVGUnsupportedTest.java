@@ -26,7 +26,9 @@ class SVGUnsupportedTest {
         assertEquals(1, (int) problems.get("element <pattern>"));
         assertEquals(1, (int) problems.get("element <switch>"));
         assertEquals(1, (int) problems.get("element <svg>"));
-        assertEquals(1, (int) problems.get("element <animate>"));
+        // An animation is read; one of an attribute not supported is reported by its attribute
+        assertNull(problems.get("element <animate>"));
+        assertEquals(1, (int) problems.get("animated attribute x"));
         assertEquals(1, (int) problems.get("property filter"));
         assertEquals(1, (int) problems.get("property mask"));
         assertEquals(1, (int) problems.get("property marker-end"));

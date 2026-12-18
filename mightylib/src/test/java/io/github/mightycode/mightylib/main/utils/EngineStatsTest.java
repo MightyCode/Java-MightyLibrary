@@ -78,6 +78,20 @@ class EngineStatsTest {
         assertEquals(2, instances.getInt("ranges"));
     }
 
+    // The players of the SVG animations: alive and running now, the animations evaluated per frame
+    @Test
+    void thePlayersOfTheSVGAnimations() {
+        MainUtilsAccess.stats().countSVGAnimations(stats, 4, 3, 30);
+        MainUtilsAccess.stats().countSVGAnimations(stats, 5, 2, 10);
+        MainUtilsAccess.stats().endSecond(stats, 2, 2, 0, 0);
+        JSONObject animations = stats.toJson().getJSONObject("svgAnimations");
+        assertEquals(5, animations.getInt("players"));
+        assertEquals(2, animations.getInt("active"));
+        assertEquals(20.0, animations.getDouble("evaluated"));
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        assertEquals(0.0, stats.toJson().getJSONObject("svgAnimations").getDouble("evaluated"));
+    }
+
     @Test
     void theScriptsAreCountedPerTick() {
         for (int i = 0; i < 6; ++i)
@@ -150,7 +164,7 @@ class EngineStatsTest {
                 "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
                 "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
                 "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset",
-                "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes", "svgInstances",
+                "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes", "svgInstances", "svgAnimations",
                 "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
             assertTrue(keys.contains(key), key);
     }

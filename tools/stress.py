@@ -38,9 +38,9 @@ START_COUNT = 1000
 ZOOM_10_PERCENT = 3.2
 # Presses of F from the start of the scene for each mode, then the keys pressed in it (svg-trim: R trims and turns the
 # ring of one coin in ten, built again at each frame; svg-texture: T draws the SVG files through their images in
-# textures)
+# textures; svg-smil: N draws the animated files of the demo)
 MODES = {"rectangles": (0, []), "shapes": (1, []), "mix": (2, []), "svg": (3, []), "svg-trim": (3, ["R"]),
-         "svg-texture": (3, ["T"])}
+         "svg-texture": (3, ["T"]), "svg-smil": (3, ["N"])}
 
 # name, mode, doublings of N, ~10 % visible, sorted by state, max renderCpuMs, max drawCallsPerFrame (None: measured,
 # not checked). Thresholds: measures of 2026-11-26 (median of 3 runs) + ~15 %; the 10 % cases have no bound of draw
@@ -76,6 +76,10 @@ CASES = [
     # 2 for the counters of the scene. Measure of 2026-12-18 (median of 3 runs: 0.31 ms, runs from 0.31 to 0.31; the
     # vector case 0.33 ms the same day): the highest + ~15 %, rounded up
     ("svg-1k-texture", "svg-texture", 0, False, False, 0.4, 3),
+    # The animated files of the demo (N: spinner, pulse, dots, orbit), each renderer playing its animations: the
+    # timeline advanced and evaluated, the handles composed again, at each frame; one call per file drawn, as svg-1k.
+    # Measure of 2026-12-18 (median of 3 runs: 0.85 ms, runs of 0.85 to 0.9): the highest + ~15 %, rounded up
+    ("svg-1k-smil", "svg-smil", 0, False, False, 1.0, 1002),
 ]
 
 

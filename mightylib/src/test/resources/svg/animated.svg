@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <defs>
+    <circle id="dot" cx="4" cy="12" r="3" fill="#3366ff">
+      <animate id="pulse" attributeName="opacity" values="1;0.2;1" dur="1.2s" repeatCount="indefinite"/>
+    </circle>
+  </defs>
+  <use href="#dot"/>
+  <use href="#dot" x="8"/>
+  <g id="spinner">
+    <animateTransform attributeName="transform" type="rotate" from="0 12 12" to="360 12 12" begin="pulse.begin+0.5s"
+                      dur="2s" fill="freeze"/>
+    <rect x="18" y="10" width="4" height="4"/>
+  </g>
+</svg>

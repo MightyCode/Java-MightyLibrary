@@ -47,9 +47,12 @@ class ReferenceImagesGLTest {
     private static final View ROTATION = new View("rotation", "camera main2D rotation 20");
     // The SVG files drawn through their images in textures (ReferenceSVG2D texture), made frames after the first draw
     private static final View TEXTURE = new View("texture");
+    // The animated files of the demo stopped at three times by a seek (ReferenceSVG2D smil)
+    private static final View SMIL = new View("smil");
 
     static {
         TEXTURE.args = new String[]{"texture"};
+        SMIL.args = new String[]{"smil"};
     }
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
@@ -111,7 +114,7 @@ class ReferenceImagesGLTest {
 
     @Test
     void svgFiles(SceneRunner runner) {
-        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE);
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL);
     }
 
     @Test

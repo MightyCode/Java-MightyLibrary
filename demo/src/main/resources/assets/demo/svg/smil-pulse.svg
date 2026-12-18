@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Pulse of the demo (SMIL): a heart scaled around its center with an easing, a halo fading out -->
+  <g transform="translate(32 34)">
+    <circle r="20" fill="#ff5d73">
+      <animate attributeName="opacity" values="0.5;0;0.5" dur="1s" repeatCount="indefinite"/>
+      <animateTransform attributeName="transform" type="scale" values="0.8;1.4;0.8" dur="1s"
+                        repeatCount="indefinite"/>
+    </circle>
+    <g id="beat">
+      <animateTransform attributeName="transform" type="scale" values="1;1.2;1" keyTimes="0;0.3;1"
+                        calcMode="spline" keySplines="0.3 0 0.2 1; 0.4 0 0.6 1" dur="1s" repeatCount="indefinite"/>
+      <path d="M0 10 C-14 0 -16 -8 -10 -13 C-5 -17 0 -13 0 -9 C0 -13 5 -17 10 -13 C16 -8 14 0 0 10 Z"
+            fill="#e0243c" stroke="#7a0c1a" stroke-width="1.5"/>
+    </g>
+  </g>
+</svg>
