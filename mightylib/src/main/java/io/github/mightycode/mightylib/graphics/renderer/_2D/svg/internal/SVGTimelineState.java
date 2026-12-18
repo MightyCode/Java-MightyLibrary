@@ -156,16 +156,33 @@ public final class SVGTimelineState {
         run(time, true);
     }
 
-    /** Resolves the intervals from the start up to a time, without events. */
+    /**
+     * Resolves the intervals from the start up to a time, without events; the repetitions passed are counted as
+     * told (the next advance tells only those after the time).
+     */
     public void seek(float time) {
         reset();
         run(time, false);
+        for (int a = 0; a < count; a++) {
+            if (states[a] == ACTIVE)
+                iterations[a] = currentIteration(a, time);
+        }
     }
 
-    /** {@code beginElement}: a begin time of the animation now (it begins at the next advance, as its restart allows). */
+    /**
+     * {@code beginElement}: a begin time of the animation now (it begins at the next advance, as its restart allows);
+     * one its restart refuses (never, played already; whenNotActive, active), or given twice, is dropped.
+     */
     public void begin(int animation, float time) {
         if (!resolved)
             reset();
+        ESVGRestart restart = timeline.animations[animation].timing().restart();
+        if (restart == ESVGRestart.NEVER && intervals[animation] > 0)
+            return;
+        if (restart == ESVGRestart.WHEN_NOT_ACTIVE && states[animation] == ACTIVE)
+            return;
+        if (begins[animation].contains(time))
+            return;
         begins[animation].add(time, -1, 0);
     }
 
@@ -293,8 +310,8 @@ public final class SVGTimelineState {
         // No end time after it (only offsets): no interval
         if (Float.isNaN(end))
             return;
-        // The first interval is the first that ends after the start of the document
-        if (intervals[a] == 0 && end < 0)
+        // The first interval is the first that ends after the start of the document (or begins and ends at 0)
+        if (intervals[a] == 0 && (end < 0 || (end == 0 && begin != 0)))
             return;
         states[a] = ACTIVE;
         intervalBegins[a] = begin;
@@ -754,6 +771,13 @@ public final class SVGTimelineState {
             times[i] = time;
             sources[i] = source;
             generations[i] = generation;
+        }
+
+        boolean contains(float t) {
+            for (int i = 0; i < size; i++)
+                if (times[i] == t)
+                    return true;
+            return false;
         }
 
         // The first time at or after t, -1 when none

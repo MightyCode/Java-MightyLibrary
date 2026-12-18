@@ -38,6 +38,9 @@ public final class SVGAnimationMath {
      */
     static void Segment(float fraction, int count, float[] times, ESVGCalcMode mode, SVGAnimation splines,
                         float[] out) {
+        // Key times for fewer points than asked: never read beyond them
+        if (times != null && times.length < count)
+            count = times.length;
         if (count <= 1) {
             out[0] = 0;
             out[1] = 0;

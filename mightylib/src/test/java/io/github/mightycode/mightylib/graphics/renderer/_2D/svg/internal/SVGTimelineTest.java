@@ -385,4 +385,58 @@ class SVGTimelineTest {
         assertFalse(state.isRunning());
         assertEquals(0, state.evaluatedCount());
     }
+
+    // A seek counts the repetitions it passes: the next advance tells only those after it
+    @Test
+    void aSeekTellsNoRepetitionOfThePast() {
+        Play play = new Play(RECT + "><animate attributeName='opacity' from='0' to='1' dur='1s'"
+                + " repeatCount='indefinite'/></rect>");
+        List<String> events = new ArrayList<>();
+        play.state.setEvents(new SVGTimelineState.IEvents() {
+            @Override
+            public void begin(int animation, float time) {
+                events.add("begin " + time);
+            }
+
+            @Override
+            public void repeat(int animation, int iteration, float time) {
+                events.add("repeat " + iteration);
+            }
+
+            @Override
+            public void end(int animation, float time) {
+                events.add("end " + time);
+            }
+        });
+        play.state.seek(100.5f);
+        play.state.advance(101.2f);
+        assertEquals(List.of("repeat 101"), events);
+    }
+
+    // A first interval that ends at 0 is not made (it would freeze before the start)
+    @Test
+    void aFirstIntervalEndingAtZeroIsNotMade() {
+        Play play = new Play(RECT + "opacity='0.9'><animate attributeName='opacity' from='0' to='0.2' begin='-2s'"
+                + " dur='2s' fill='freeze'/></rect>");
+        assertEquals(0.9f, opacity(play, 0), EPSILON);
+        assertEquals(0.9f, opacity(play, 1), EPSILON);
+    }
+
+    // A begin of the game that the restart refuses is dropped, not kept for later
+    @Test
+    void beginsTheRestartRefusesAreDropped() {
+        Play play = new Play(RECT + "opacity='0.9'><animate id='once' attributeName='opacity' from='0' to='1'"
+                + " dur='1s' begin='indefinite' restart='never'/></rect>");
+        play.state.seek(1);
+        play.state.begin(0, 1);
+        play.state.begin(0, 1);
+        play.state.advance(2.5f);
+        assertFalse(play.state.isActive(0));
+        play.state.begin(0, 3);
+        play.state.advance(3.5f);
+        assertFalse(play.state.isActive(0));
+        assertFalse(play.state.isRunning());
+        play.state.evaluate(3.5f);
+        assertEquals(0.9f, play.pose("r", SVGTimeline.POSE_OPACITY), EPSILON);
+    }
 }
