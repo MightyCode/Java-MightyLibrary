@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.inputs;
 
+import io.github.mightycode.mightylib.Allocations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -14,6 +15,27 @@ class GamepadManagerTest {
     void setUp() {
         source = new FakeGamepadSource();
         manager = new GamepadManager(source);
+    }
+
+    // A tick of a connected pad without simulated input allocates nothing, also once a simulation has ended (the
+    // simulated buttons and axes of each pad were walked with iterators at each tick)
+    @Test
+    void aTickOfAConnectedPadAllocatesNothing() {
+        source.plug(0, true);
+        manager.init();
+        manager.updateInputs();
+        Gamepad gamepad = manager.getGamepad(0);
+        gamepad.simulateButton(Gamepad.BUTTON_WEST, 1);
+        gamepad.simulateAxis(Gamepad.AXIS_LEFT_TRIGGER, 1, 1);
+        manager.updateInputs();
+        assertTrue(gamepad.getButton(Gamepad.BUTTON_WEST));
+        manager.updateInputs();
+        assertFalse(gamepad.getButton(Gamepad.BUTTON_WEST));
+
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                manager.updateInputs();
+        }, 4000);
     }
 
     @Test

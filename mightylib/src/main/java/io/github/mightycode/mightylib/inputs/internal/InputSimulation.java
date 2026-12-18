@@ -66,8 +66,13 @@ public final class InputSimulation {
 
     // Called when the inputs of the next tick are computed
     public void update() {
+        // Nothing simulated (the common case, every tick of every device): nothing to walk, no iterator allocated
+        if (heldActions.isEmpty() && pendingEvents.isEmpty() && currentState.isEmpty() && oldState.isEmpty())
+            return;
+
         oldState.clear();
-        oldState.addAll(currentState);
+        if (!currentState.isEmpty())
+            oldState.addAll(currentState);
 
         // Held actions end after their number of ticks
         Iterator<Map.Entry<Integer, Integer>> iterator = heldActions.entrySet().iterator();
@@ -92,7 +97,8 @@ public final class InputSimulation {
         }
 
         currentState.clear();
-        currentState.addAll(heldActions.keySet());
+        if (!heldActions.isEmpty())
+            currentState.addAll(heldActions.keySet());
     }
 
     public boolean getState(int actionId) {
