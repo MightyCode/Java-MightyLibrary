@@ -155,9 +155,9 @@ class Vector2DTest {
         assertTrue(files.get(0).element("logo").isTrimSet());
         float trim = files.get(0).element("logo").getTrimEnd();
         assertTrue(trim > 0f, "the logo is drawn: " + trim);
-        // And the four files of the zone smil that animate their geometry (the bounce, the rings, the dashes, the
-        // morph)
-        assertEquals(8, instanceRanges(runner));
+        // And the files of the zone smil that animate their geometry: the bounce, the rings, the dashes and the morph
+        // always, those of svg-spinners while one of their animations is active
+        assertTrue(instanceRanges(runner) >= 8, "ranges: " + instanceRanges(runner));
         runner.frames(10);
         assertNotEquals(trim, files.get(0).element("logo").getTrimEnd());
 
@@ -172,7 +172,7 @@ class Vector2DTest {
     void theFilesOfTheZoneSmilPlayTheirAnimations(SceneRunner runner) {
         Vector2D scene = start(runner);
         List<SVGRenderer> files = scene.smil().files();
-        assertEquals(13, files.size());
+        assertEquals(17, files.size());
         assertTrue(runner.execute("zone smil").isSuccess());
         runner.engine().loadUntilDone();
         runner.frames(30);
@@ -195,7 +195,7 @@ class Vector2DTest {
         assertFalse(files.get(0).animation().isPaused());
         runner.key(SMILZone.SPEED_KEY, 1).frames(1);
         assertEquals(0.25f, files.get(0).animation().getSpeed(), 1e-6f);
-        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 13);
+        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 17);
     }
 
     // The files that animate their geometry are built again by their renderer while they play (a range of their own
@@ -211,7 +211,7 @@ class Vector2DTest {
         assertTrue(stats.getJSONObject("svgInstances").getInt("ranges") >= 4, stats.getJSONObject("svgInstances")
                 .toString());
         int rows = stats.getJSONObject("svgGradients").getInt("rows");
-        SVGRenderer gradient = scene.smil().files().get(12);
+        SVGRenderer gradient = scene.smil().files().get(16);
         assertEquals("smil-gradient", gradient.getSVG().getDataName());
         scene.smil().files().remove(gradient);
         gradient.unload();

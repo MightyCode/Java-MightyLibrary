@@ -761,7 +761,9 @@ class SVGGeometryTest {
                 for (int level : new int[]{-3, 0, 3, 6}) {
                     SVGGeometry geometry = builder.build(document, level, file.toString());
                     assertConsistent(geometry);
-                    assertFalse(geometry.isEmpty(), file + " at " + level);
+                    // Something to draw: by the file, or by its animations alone (a circle that grows from nothing
+                    // has its element and no part)
+                    assertTrue(!geometry.isEmpty() || geometry.elementCount() > 0, file + " at " + level);
                     assertTrue(geometry.vertexCount() >= vertices, file + " at " + level);
                     vertices = geometry.vertexCount();
                 }
