@@ -1,5 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
@@ -20,6 +23,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DR
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
+import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.resources.animation.Animation;
@@ -28,6 +32,7 @@ import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
@@ -58,7 +63,9 @@ import static org.lwjgl.glfw.GLFW.*;
  * and turns the trim: their geometry built again at each frame; N draws the animated files of the demo instead,
  * spinner, pulse, dots and orbit, their SMIL animations played by each renderer); or, after F
  * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
- * population, K and J do nothing). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
+ * population, K and J do nothing); or, after F again, N buttons of one SVG style (gui-button in texture, nine-slice) at
+ * random places, three widths, one in four disabled, one in five hovered by a group that moves four times a second
+ * (svg-buttons). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
  * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
  * every mode: C turns the view culling of the engine on or off, I reduces its test zone by 200 pixels (what is closer
  * to the edges disappears: nothing may disappear farther), B draws the box of each tested draw (green drawn, red
@@ -86,8 +93,13 @@ public class Stress2D extends Scene {
     private static final int MIX = 2;
     private static final int SVG = 3;
     private static final int CULLING = 4;
+    // Buttons of one SVG style, their states mixed, the hover moving (a GUI of many buttons)
+    private static final int SVG_BUTTONS = 5;
     // Culling last: the modes reached by a number of F (tools/stress.py, Stress2DGLTest) stay where they were
-    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg", "culling"};
+    private static final String[] MODE_NAMES = {"rectangles", "shapes", "mix", "svg", "culling", "svg-buttons"};
+    // The widths of the buttons, their height
+    private static final float[] BUTTON_WIDTHS = {64, 96, 128};
+    private static final float BUTTON_HEIGHT = 28;
     // The test zone of the culling reduced by I, in pixels
     private static final int INSET = 200;
     // The SVG files of the svg mode (assets/demo/svg), in the order of the calls
@@ -106,6 +118,9 @@ public class Stress2D extends Scene {
     private static final String ATLAS = "stressAtlas";
     private static final String TILESET = "tileset";
 
+    // The mode svg-buttons: its buttons and their style (gui-button, in texture), made when it starts
+    private final List<Button> buttons = new ArrayList<>();
+    private ButtonStyle buttonStyle;
     private final List<Renderer> renderers = new ArrayList<>();
     // The SVG files drawn through their images in textures (T)
     private boolean svgTexture;
@@ -160,7 +175,8 @@ public class Stress2D extends Scene {
     @Override
     protected String[] getInvolvedBatch() {
         // The world of the culling mode: the slime and the tile map
-        return new String[]{"stress", "svg", "anim", "map-assets"};
+        // The button of the mode svg-buttons: gui
+        return new String[]{"stress", "svg", "anim", "map-assets", "gui"};
     }
 
     private DemoHelp demoHelp;
@@ -171,7 +187,7 @@ public class Stress2D extends Scene {
         demoHelp = DemoHelp.of(this);
         demoHelp.keys("ESCAPE goes back to the menu (the batch and the culling as they were)",
                         demoHelp.key(GLFW_KEY_F) + " changes the load: rectangles, the seven vector shapes, a mix "
-                                + "like in a game, SVG files, the world of the culling",
+                                + "like in a game, SVG files, the world of the culling, SVG buttons",
                         demoHelp.key(GLFW_KEY_K) + " doubles N, " + demoHelp.key(GLFW_KEY_J)
                                 + " halves it (not in the world of the culling)",
                         demoHelp.key(GLFW_KEY_M) + " changes the mode of the 2D batch, " + demoHelp.key(GLFW_KEY_O)
@@ -224,6 +240,10 @@ public class Stress2D extends Scene {
     }
 
     private void resize(int count) {
+        if (mode == SVG_BUTTONS) {
+            resizeButtons(count);
+            return;
+        }
         while (renderers.size() > count) {
             Renderer removed = renderers.remove(renderers.size() - 1);
             if (removed instanceof Animation2DRenderer)
@@ -236,11 +256,42 @@ public class Stress2D extends Scene {
             renderers.add(create(renderers.size()));
     }
 
+    // Buttons of the style at random places, a width of three, one in four disabled
+    private void resizeButtons(int count) {
+        if (buttonStyle == null)
+            buttonStyle = new ButtonStyle().setBackground(new SVGDrawable("gui-button"));
+        while (buttons.size() > count)
+            buttons.remove(buttons.size() - 1).unload();
+        while (buttons.size() < count) {
+            Button button = new Button(context(), buttonStyle);
+            float width = BUTTON_WIDTHS[random.nextInt(BUTTON_WIDTHS.length)];
+            button.setPosition(random.nextFloat() * (area.x - width), random.nextFloat() * (area.y - BUTTON_HEIGHT))
+                    .setSize(width, BUTTON_HEIGHT);
+            button.setEnabled(buttons.size() % 4 != 3);
+            buttons.add(button);
+        }
+    }
+
+    // One button in five hovered, the group moving four times a second; pressed by a held click
+    private void updateButtons() {
+        int phase = (int) (time * 4f);
+        IInputManager input = context().getInputManager();
+        for (int i = 0; i < buttons.size(); ++i) {
+            Button button = buttons.get(i);
+            button.forceSelect((i + phase) % 5 == 0);
+            button.update(input, ActionId.LEFT_CLICK);
+        }
+    }
+
     // The same picture for the same N in each mode: the renderers made again from the seed. The world of the culling
     // replaces them, N kept for the next mode
     private void nextMode() {
-        int count = mode == CULLING ? renderedCount : renderers.size();
+        int count = mode == CULLING ? renderedCount : objectCount();
         resize(0);
+        if (buttonStyle != null) {
+            buttonStyle.unload();
+            buttonStyle = null;
+        }
         animatedTrim = false;
         animatedFiles = false;
         geometryFiles = false;
@@ -432,9 +483,9 @@ public class Stress2D extends Scene {
 
         // Page Up and Page Down are the keys of the zones of the demo (DemoZones); the world of the culling is fixed
         if (keyboard.keyPressed(GLFW_KEY_K) && mode != CULLING)
-            resize(Math.min(MAX_COUNT, renderers.size() * 2));
+            resize(Math.min(MAX_COUNT, objectCount() * 2));
         if (keyboard.keyPressed(GLFW_KEY_J) && mode != CULLING)
-            resize(Math.max(1, renderers.size() / 2));
+            resize(Math.max(1, objectCount() / 2));
         if (keyboard.keyPressed(GLFW_KEY_F))
             nextMode();
         if (keyboard.keyPressed(GLFW_KEY_T)) {
@@ -472,6 +523,8 @@ public class Stress2D extends Scene {
         }
         if (animatedTrim && mode == SVG)
             updateTrims();
+        if (mode == SVG_BUTTONS)
+            updateButtons();
         for (Animation2DRenderer animation : animations)
             animation.update();
         if (world != null)
@@ -537,7 +590,7 @@ public class Stress2D extends Scene {
         return MODE_NAMES[mode] + (mode == SVG && animatedFiles ? (geometryFiles ? " animated geometry ("
                 : " animated (") + stats.getJSONObject("svgAnimations")
                 .optDouble("evaluated") + " animations evaluated)" : "")
-                + (mode == SVG && svgTexture ? " in texture" : "") + " " + objectCount()
+                + (mode == SVG && svgTexture || mode == SVG_BUTTONS ? " in texture" : "") + " " + objectCount()
                 + "   mode " + engine().batch2DMode().optionName()
                 + (batch2D().getDrawSortKey() == null ? "" : " sorted by state") + "   fps "
                 + stats.optInt("fps") + "   frame " + stats.optDouble("frameMs") + " ms   render CPU "
@@ -564,11 +617,13 @@ public class Stress2D extends Scene {
             world.display();
         for (Renderer renderer : renderers)
             renderer.display();
+        for (Button button : buttons)
+            button.display();
     }
 
     // N, or the draws of the world of the culling
     int objectCount() {
-        return world != null ? world.drawCount() : renderers.size();
+        return world != null ? world.drawCount() : mode == SVG_BUTTONS ? buttons.size() : renderers.size();
     }
 
     @Override
@@ -607,6 +662,13 @@ public class Stress2D extends Scene {
         for (Renderer renderer : renderers)
             renderer.unload();
         renderers.clear();
+        for (Button button : buttons)
+            button.unload();
+        buttons.clear();
+        if (buttonStyle != null) {
+            buttonStyle.unload();
+            buttonStyle = null;
+        }
         speeds.clear();
         animations.clear();
         if (textBackground != null)

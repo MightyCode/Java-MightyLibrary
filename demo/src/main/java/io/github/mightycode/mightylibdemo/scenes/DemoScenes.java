@@ -171,6 +171,8 @@ public final class DemoScenes {
                             + "the scene.")
                     .zone("widgets", "Widgets: a selector of the tweening, sliders of size and shake amplitude, "
                             + "a moving square")
+                    .zone("svg-gui", "SVG GUI: buttons in four states of one SVG, nine-slice, icons, SVG rows, "
+                            + "pixel art")
                     .zone("textfield", "Text field: the focus, the changes, the submissions, the key that gave the "
                             + "focus back"),
             scene(Inputs2D.class, Inputs2D::new, EDemoGroup.INPUT, EDemoKind.TESTBED,

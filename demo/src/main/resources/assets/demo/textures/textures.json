@@ -1,5 +1,11 @@
 {
 	"textures" : {
+		"gui" : {
+			"pixelFrame" : {
+				"file" : "pixelFrame.png",
+				"qualityType" : "pixelart"
+			}
+		},
 		"sources" : {
 			"sourcesOnlyDemo" : {
 				"file" : "onlyDemo.png",

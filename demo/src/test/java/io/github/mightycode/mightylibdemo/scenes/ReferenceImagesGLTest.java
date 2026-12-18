@@ -51,11 +51,18 @@ class ReferenceImagesGLTest {
     private static final View SMIL = new View("smil");
     // The files that animate their geometry and their gradients, stopped the same way (ReferenceSVG2D smil-geometry)
     private static final View SMIL_GEOMETRY = new View("smil-geometry");
+    // The drawings of the GUI in each state and the nine-slices at three sizes (ReferenceSVG2D gui). The images of the
+    // SVG files are kept by the engine between the scenes: one made before by another scene (the smoke test of the
+    // demo) differs at the edges of the shapes (docs/limites.md, Rendu SVG, bug relevé)
+    private static final View GUI = new View("gui", ImageTolerance.STRICT.withChannelDifference(24)
+            .withDifferentFraction(1 / 40.0).withReason("an SVG image made by another scene before: edges up to 18 levels"
+                    + " apart"));
 
     static {
         TEXTURE.args = new String[]{"texture"};
         SMIL.args = new String[]{"smil"};
         SMIL_GEOMETRY.args = new String[]{"smil-geometry"};
+        GUI.args = new String[]{"gui"};
     }
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
@@ -117,7 +124,7 @@ class ReferenceImagesGLTest {
 
     @Test
     void svgFiles(SceneRunner runner) {
-        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY);
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY, GUI);
     }
 
     @Test

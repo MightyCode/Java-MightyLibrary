@@ -1,0 +1,23 @@
+{
+    "batchs" : [
+        {
+            "type" : "SVGData",
+            "files" : [
+                "gui-button",
+                "gui-row",
+                "gui-play",
+                "gear"
+            ],
+            "regex" : [
+            ]
+        },
+        {
+            "type" : "TextureData",
+            "files" : [
+                "pixelFrame"
+            ],
+            "regex" : [
+            ]
+        }
+    ]
+}

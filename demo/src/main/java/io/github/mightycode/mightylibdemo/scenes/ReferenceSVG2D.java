@@ -1,5 +1,10 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.gui.ColorDrawable;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.IGUIDrawable;
+import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
+import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -25,15 +30,20 @@ import java.util.List;
  * one stopped at three times by a seek of its animations (a spinner, a pulse, a pulse also swung by a handle of the
  * game, three dots lit in turn, a ship on its track). With the argument smil-geometry, the files that animate their
  * geometry and their gradients, stopped the same way (dots that bounce, rings that grow from nothing, a ring whose dash
- * grows, a morphed shape, a gradient that turns and changes colors). Still: no help text, no animation playing. Do not
+ * grows, a morphed shape, a gradient that turns and changes colors). With the argument gui, the drawings of the GUI
+ * (IGUIDrawable.draw, no input): a row by drawing in each state (a rounded color, a pixel art frame in nine-slice, the
+ * groups of an SVG button in nine-slice, an SVG row, an SVG icon), then the SVG button and the pixel art frame in
+ * nine-slice at three sizes. Still: no help text, no animation playing. Do not
  * change it without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
+    // The variant gui: its drawings, null otherwise
+    private List<IGUIDrawable> drawings;
 
     @Override
     protected String[] getInvolvedBatch() {
-        return new String[]{"svg"};
+        return new String[]{"svg", "gui"};
     }
 
     // The times the animated files are stopped at (smil), in seconds: none at the end of an interval (rounded either
@@ -54,6 +64,19 @@ public class ReferenceSVG2D extends Scene {
         }
         if (args != null && Arrays.asList(args).contains("smil-geometry")) {
             launchSMIL(SMIL_GEOMETRY_FILES, SMIL_GEOMETRY_TIMES);
+            return;
+        }
+        if (args != null && Arrays.asList(args).contains("gui")) {
+            drawings = new ArrayList<>();
+            drawings.add(new ColorDrawable(new Color4f(0.2f, 0.45f, 0.85f, 1f)).setCornerRadius(6f)
+                    .setColor(EGUIState.HOVERED, new Color4f(0.35f, 0.6f, 1f, 1f))
+                    .setColor(EGUIState.PRESSED, new Color4f(0.1f, 0.3f, 0.65f, 1f)));
+            drawings.add(new TextureDrawable("pixelFrame").setNineSlice(4, 4, 4, 4).setCornerScale(2)
+                    .setTint(EGUIState.NORMAL, new Color4f(0.85f, 0.85f, 0.85f, 1f))
+                    .setTint(EGUIState.PRESSED, new Color4f(0.65f, 0.65f, 0.65f, 1f)));
+            drawings.add(new SVGDrawable("gui-button"));
+            drawings.add(new SVGDrawable("gui-row"));
+            drawings.add(new SVGDrawable("gui-play").setCurrentColor(new Color4f(0.95f, 0.8f, 0.2f, 1f)));
             return;
         }
 
@@ -144,8 +167,29 @@ public class ReferenceSVG2D extends Scene {
 
         for (SVGRenderer file : files)
             file.display();
+        if (drawings != null)
+            displayDrawings();
 
         setAndDisplayRealScene();
+    }
+
+    // A row by drawing, a column by state (an icon in a square), then the nine-slices at three sizes
+    private void displayDrawings() {
+        EGUIState[] states = EGUIState.values();
+        for (int row = 0; row < drawings.size(); ++row) {
+            IGUIDrawable drawing = drawings.get(row);
+            boolean icon = row == drawings.size() - 1;
+            for (int column = 0; column < states.length; ++column) {
+                drawing.draw(camera2D(), 20 + column * 150, 20 + row * 56, icon ? 40 : 130, 40, states[column]);
+            }
+        }
+        float[][] sizes = {{60, 24}, {170, 44}, {290, 68}};
+        float x = 20;
+        for (float[] size : sizes) {
+            drawings.get(2).draw(camera2D(), x, 310, size[0], size[1], EGUIState.NORMAL);
+            drawings.get(1).draw(camera2D(), x, 390, size[0], size[1], EGUIState.HOVERED);
+            x += size[0] + 20;
+        }
     }
 
     @Override
@@ -154,5 +198,10 @@ public class ReferenceSVG2D extends Scene {
         for (SVGRenderer file : files)
             file.unload();
         files.clear();
+        if (drawings != null) {
+            for (IGUIDrawable drawing : drawings)
+                drawing.unload();
+            drawings = null;
+        }
     }
 }

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24" width="48" height="24">
+  <!-- Button of the GUI of the demo: one group per state, shown by SVGDrawable; nine-slice by the rectangle "slice" -->
+  <g id="normal">
+    <rect x="1" y="1" width="46" height="22" rx="6" fill="#2d6cdf" stroke="#163c80" stroke-width="2"/>
+    <rect x="5" y="3" width="38" height="3" rx="1.5" fill="#ffffff" opacity="0.25"/>
+  </g>
+  <g id="hover">
+    <rect x="1" y="1" width="46" height="22" rx="6" fill="#4a8af5" stroke="#1d4fa8" stroke-width="2"/>
+    <rect x="5" y="3" width="38" height="3" rx="1.5" fill="#ffffff" opacity="0.4"/>
+  </g>
+  <g id="pressed">
+    <rect x="1" y="2" width="46" height="21" rx="6" fill="#1d4fa8" stroke="#0f2c66" stroke-width="2"/>
+  </g>
+  <g id="disabled">
+    <rect x="1" y="1" width="46" height="22" rx="6" fill="#7a7f8a" stroke="#4a4e57" stroke-width="2"/>
+  </g>
+  <rect id="slice" x="8" y="8" width="32" height="8" fill="none"/>
+</svg>
