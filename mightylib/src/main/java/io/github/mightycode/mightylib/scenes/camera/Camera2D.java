@@ -437,11 +437,7 @@ public class Camera2D extends Camera {
      * @return world position
      */
     public Vector2f transformPosition(Vector2f position){
-        Vector4f computedPosition = ((Matrix4f) getView().getObject()).invert(new Matrix4f())
-                .transform(new Vector4f(position.x / pixelsPerUnit, position.y / pixelsPerUnit, 0.0f, 1.0f),
-                        new Vector4f());
-
-        return new Vector2f(computedPosition.x, computedPosition.y);
+        return screenToWorld(position.x, position.y, new Vector2f());
     }
 
     /**
