@@ -451,6 +451,7 @@ public final class SVGRenderer extends Renderer {
         if (!isVisible())
             return;
         geometry = null;
+        drawnImage = null;
         SVGGeometryCache.Entry current = currentEntry();
         if (current == null)
             return;
@@ -477,7 +478,6 @@ public final class SVGRenderer extends Renderer {
         if (geometry.isEmpty())
             return;
         lastGeometry = geometry;
-        drawnImage = null;
         if (drawMode == ESVGDrawMode.TEXTURE) {
             if (chooseImage(current)) {
                 useMaterialOf(drawnImage);
@@ -888,10 +888,12 @@ public final class SVGRenderer extends Renderer {
             textures.retain(image);
     }
 
-    // No image held: back in vector, another file, unloaded
+    // No image held: back in vector, another file, unloaded (nothing of the file kept)
     private void releaseImages() {
         releaseOwnImage();
         holdShared(null);
+        sharedKey.clear();
+        lastGeometry = null;
     }
 
     /*
@@ -1080,6 +1082,13 @@ public final class SVGRenderer extends Renderer {
         @Override
         public float extraLayerOpacity(int layer) {
             return states.handleLayerOpacity(layer);
+        }
+
+        @Override
+        public void finished() {
+            rasterGeometry = null;
+            rasterRows = null;
+            key = null;
         }
 
         @Override

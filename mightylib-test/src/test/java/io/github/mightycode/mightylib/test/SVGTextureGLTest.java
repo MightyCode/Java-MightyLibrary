@@ -311,6 +311,11 @@ class SVGTextureGLTest {
                 new Capture(runner).draw(first::display);
                 assertTrue(first.getTextureWidth() > 0);
                 assertSame(other, first.material(), "the material of the game kept");
+                // Nothing drawn (a size of zero): no image size of an earlier draw
+                first.setSize(0f, 0f);
+                new Capture(runner).draw(first::display);
+                assertEquals(0, first.getTextureWidth(), "nothing drawn: no image");
+                first.setSize(40f, 40f);
                 first.setDrawMode(ESVGDrawMode.VECTOR);
                 new Capture(runner).draw(first::display);
                 assertSame(other, first.material(), "and in vector");

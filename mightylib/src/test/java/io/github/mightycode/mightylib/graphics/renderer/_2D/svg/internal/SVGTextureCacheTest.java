@@ -194,6 +194,7 @@ class SVGTextureCacheTest {
         assertFalse(own.isMade(2), "made at another size");
         frame();
         assertTrue(own.isMade(2));
+        assertEquals(2, source.finished, "what was prepared let go after each image");
         assertEquals(2, backend.placed);
         assertEquals(1, backend.releasedCount());
         assertEquals(4L * 32 * 22, cache.bytes());
@@ -204,15 +205,20 @@ class SVGTextureCacheTest {
     }
 
     @Test
-    void documentReplacedDropsItsSharedImages() {
+    void documentReplacedDropsItsImages() {
         SVGTextureImage image = cache.shared(key(16, 16));
+        SVGTextureImage own = cache.newOwn(key(12, 12));
         cache.request(image, new Source());
+        cache.request(own, new Source());
         frame();
         assertTrue(image.isReady());
+        assertTrue(own.isReady());
         SVGTestAccess.setDocument(data, SVGTestAccess.readBody(BODY));
         frame();
         assertTrue(image.isDropped());
+        assertTrue(own.isDropped(), "an image of its own too");
         assertEquals(0, cache.sharedCount());
+        assertEquals(0, cache.ownCount());
         assertEquals(0L, cache.bytes());
     }
 
@@ -311,6 +317,8 @@ class SVGTextureCacheTest {
 
     private static final class Source implements ISVGImageSource {
         boolean ready = true;
+        // Calls of finished: one after each prepare that returned true
+        int finished;
 
         @Override
         public boolean prepare(SVGTextureImage image) {
@@ -355,6 +363,11 @@ class SVGTextureCacheTest {
         @Override
         public float extraLayerOpacity(int layer) {
             return 0f;
+        }
+
+        @Override
+        public void finished() {
+            ++finished;
         }
     }
 }

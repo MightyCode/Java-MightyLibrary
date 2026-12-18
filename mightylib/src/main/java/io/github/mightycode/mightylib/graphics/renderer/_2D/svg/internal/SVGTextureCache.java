@@ -23,10 +23,10 @@ import java.util.IdentityHashMap;
  * in the order asked, within a budget of pixels per frame (at least one image per frame): the rest waits for the next
  * frame, the renderers drawing in vector meanwhile. Bounded by a budget in bytes (texels of the images placed, 4 bytes
  * each): beyond it, the shared images drawn the longest ago are dropped (never one drawn during the current or the last
- * frame, never an image of its own). A document replaced (reload) or unloaded drops its shared images at the next
- * frame. A shared image held by renderers (retain) is dropped once the last one lets it go (release: unloaded, another
- * size or state), so that a scene that ends leaves no image behind. Without backend (no OpenGL) nothing is made: the
- * renderers draw in vector.
+ * frame, never an image of its own). A document replaced (reload) or unloaded drops its images (shared and of their
+ * own) at the next frame. A shared image held by renderers (retain) is dropped once the last one lets it go (release:
+ * unloaded, another size or state), so that a scene that ends leaves no image behind. Without backend (no OpenGL)
+ * nothing is made: the renderers draw in vector.
  */
 public final class SVGTextureCache {
     public static final long DEFAULT_BUDGET = 64L << 20;
@@ -149,7 +149,7 @@ public final class SVGTextureCache {
 
     // ---- Frames ----
 
-    // A new frame: the shared images of a replaced document dropped, the free places collected
+    // A new frame: the images of a replaced document dropped, the free places collected
     public void beginFrame() {
         ++frame;
         lastFrameRasterized = rasterizedThisFrame;
@@ -163,6 +163,16 @@ public final class SVGTextureCache {
             SVGTextureImage.Key key = image.key();
             if (key.data().document() != key.document()) {
                 iterator.remove();
+                drop(image);
+            }
+        }
+        // Those of their own too: their renderer asks a new one (isDropped) at its next draw
+        Iterator<SVGTextureImage> owned = own.iterator();
+        while (owned.hasNext()) {
+            SVGTextureImage image = owned.next();
+            SVGTextureImage.Key key = image.key();
+            if (key.data() != null && key.data().document() != key.document()) {
+                owned.remove();
                 drop(image);
             }
         }
@@ -203,14 +213,20 @@ public final class SVGTextureCache {
         ISVGImageSource source = image.source();
         if (source == null || !source.prepare(image))
             return false;
-        if (!image.isPlaced()) {
-            free(image);
-            if (!backend.place(image, frame))
-                return false;
-            bytes += 4L * image.texels();
-            trim();
+        boolean made;
+        try {
+            if (!image.isPlaced()) {
+                free(image);
+                if (!backend.place(image, frame))
+                    return false;
+                bytes += 4L * image.texels();
+                trim();
+            }
+            made = backend.rasterize(image, source);
+        } finally {
+            source.finished();
         }
-        if (!backend.rasterize(image, source))
+        if (!made)
             return false;
         image.made();
         image.setRequested(false);
@@ -436,6 +452,13 @@ public final class SVGTextureCache {
         @Override
         public float extraLayerOpacity(int layer) {
             throw new IndexOutOfBoundsException("No extra layer in a file: " + layer);
+        }
+
+        @Override
+        public void finished() {
+            geometry = null;
+            gradientRows = null;
+            image = null;
         }
     }
 }

@@ -38,4 +38,6 @@ public interface ISVGImageSource {
     int extraLayerEnd(int layer);
 
     float extraLayerOpacity(int layer);
+    // After a prepare that returned true, the image made or not: what was prepared let go (no geometry kept)
+    void finished();
 }

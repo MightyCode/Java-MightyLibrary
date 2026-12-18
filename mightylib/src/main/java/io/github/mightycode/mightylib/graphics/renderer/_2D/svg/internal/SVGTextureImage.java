@@ -264,6 +264,13 @@ public final class SVGTextureImage {
             return this;
         }
 
+        // No file: the key of no image (nothing of a file kept)
+        public Key clear() {
+            data = null;
+            document = null;
+            return this;
+        }
+
         public SVGData data() {
             return data;
         }
