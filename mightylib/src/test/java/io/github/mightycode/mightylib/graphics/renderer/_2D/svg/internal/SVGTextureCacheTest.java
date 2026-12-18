@@ -178,6 +178,42 @@ class SVGTextureCacheTest {
         assertEquals(1, backend.releasedCount(), "released once");
     }
 
+    // The budget drops a held image drawn long ago: its renderers' releases then change nothing
+    @Test
+    void heldImageDroppedByTheBudget() {
+        SVGTextureImage image = cache.shared(key(16, 16));
+        cache.retain(image);
+        cache.request(image, new Source());
+        frame();
+        frame();
+        frame();
+        cache.setBudget(0);
+        assertTrue(image.isDropped());
+        assertEquals(0, cache.sharedCount());
+        cache.release(image);
+        assertEquals(1, backend.releasedCount(), "its place given back once");
+        assertNotSame(image, cache.shared(key(16, 16)), "a new image for its key");
+    }
+
+    // No room in the atlas: kept asked, made once there is room
+    @Test
+    void placeRefusedKeepsTheRequest() {
+        backend.full = true;
+        Source source = new Source();
+        SVGTextureImage image = cache.shared(key(16, 16));
+        cache.drawn(image);
+        cache.request(image, source);
+        frame();
+        assertFalse(image.isReady());
+        assertEquals(1, source.finished, "what was prepared let go");
+        assertEquals(1, cache.pendingRequests());
+        backend.full = false;
+        cache.drawn(image);
+        frame();
+        assertTrue(image.isReady());
+        assertEquals(0L + 4L * 18 * 18, cache.bytes());
+    }
+
     @Test
     void ownImageReleasedAndItsSizeChanges() {
         SVGTextureImage.Key key = key(20, 20);
@@ -262,9 +298,13 @@ class SVGTextureCacheTest {
         final List<Object> released = new ArrayList<>();
         int placed;
         boolean closed;
+        // No room: every place refused
+        boolean full;
 
         @Override
         public boolean place(SVGTextureImage image, long frame) {
+            if (full)
+                return false;
             ++placed;
             image.place(new Object(), null, 0f, 0f, 1f, 1f);
             return true;
