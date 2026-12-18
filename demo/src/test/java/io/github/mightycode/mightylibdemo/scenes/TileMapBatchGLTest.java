@@ -12,6 +12,8 @@ import io.github.mightycode.mightylib.test.ImageComparison;
 import io.github.mightycode.mightylib.test.ImageTolerance;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import org.joml.Vector2f;
@@ -207,8 +209,9 @@ class TileMapBatchGLTest {
                     CapturedDrawing alone = runner.captureDrawing(map::display);
                     // Tiles on the screen, none out of the map
                     int drawn = alone.drawnPixels();
-                    System.out.println("--Tile map at " + view[0] + ", " + view[1] + " zoom " + camera.getZoomLevel().x + ": "
-                            + drawn + " pixels drawn");
+                    if (Logger.isEnabled(ELogLevel.DEBUG, Logger.CATEGORY_GL))
+                        Logger.Debug(Logger.CATEGORY_GL, "Tile map at " + view[0] + ", " + view[1] + " zoom "
+                                + camera.getZoomLevel().x + ": " + drawn + " pixels drawn");
                     if (view[0] < -1)
                         assertEquals(0, drawn);
                     else
