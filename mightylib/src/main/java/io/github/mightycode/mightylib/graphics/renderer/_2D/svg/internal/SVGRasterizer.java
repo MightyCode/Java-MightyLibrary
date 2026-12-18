@@ -167,27 +167,31 @@ final class SVGRasterizer {
         if (framebuffer == 0)
             framebuffer = GenDeleteResources.GenFramebuffers();
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        state.capability(GLStateCache.DEPTH_TEST, false);
-        state.capability(GLStateCache.CULL_FACE, false);
-        state.capability(GLStateCache.FRAMEBUFFER_SRGB, linear);
-        glClearColor(0f, 0f, 0f, 0f);
+        try {
+            state.capability(GLStateCache.DEPTH_TEST, false);
+            state.capability(GLStateCache.CULL_FACE, false);
+            state.capability(GLStateCache.FRAMEBUFFER_SRGB, linear);
+            glClearColor(0f, 0f, 0f, 0f);
 
-        attach(target);
-        // The region and its margin: nothing of an earlier image left
-        clear(x - SVGAtlasPacker.MARGIN, y - SVGAtlasPacker.MARGIN, width + 2 * SVGAtlasPacker.MARGIN,
-                height + 2 * SVGAtlasPacker.MARGIN);
-        drawRange(target, x, y, 0, 0, geometry.elementCount(), -1);
-        if (Logger.isGLErrorCheck())
-            Logger.CheckOpenGLError("SVG texture of " + image);
-
-        glBindFramebuffer(GL_FRAMEBUFFER, savedFramebuffer);
-        GLContext.setViewport(vx, vy, vw, vh);
-        glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
-        if (!scissor)
-            state.disableScissor();
-        this.image = null;
-        this.source = null;
-        this.range = null;
+            attach(target);
+            // The region and its margin: nothing of an earlier image left
+            clear(x - SVGAtlasPacker.MARGIN, y - SVGAtlasPacker.MARGIN, width + 2 * SVGAtlasPacker.MARGIN,
+                    height + 2 * SVGAtlasPacker.MARGIN);
+            drawRange(target, x, y, 0, 0, geometry.elementCount(), -1);
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("SVG texture of " + image);
+        } finally {
+            // No target left attached: a texture deleted while attached to a framebuffer keeps its memory
+            attach(0);
+            glBindFramebuffer(GL_FRAMEBUFFER, savedFramebuffer);
+            GLContext.setViewport(vx, vy, vw, vh);
+            glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
+            if (!scissor)
+                state.disableScissor();
+            this.image = null;
+            this.source = null;
+            this.range = null;
+        }
         return true;
     }
 
@@ -390,6 +394,7 @@ final class SVGRasterizer {
         attach(texture);
         glClearColor(0f, 0f, 0f, 0f);
         clear(0, 0, width, height);
+        attach(0);
         glBindFramebuffer(GL_FRAMEBUFFER, savedFramebuffer);
         glClearColor(savedClear.get(0), savedClear.get(1), savedClear.get(2), savedClear.get(3));
         if (!scissor)
