@@ -76,9 +76,9 @@ public final class Material implements IUniformTarget {
             BATCH_VALUES.put(new ShaderValue(name, Integer.class, 0), true);
     }
 
-    // The batch equivalent of the shader (resolved at the first batched draw) and the part of the material in the
-    // 2D batches, valid for this table, generation, version and program
-    private boolean batchShaderResolved;
+    // The batch equivalents of the shader (taken with it: the references of a material do not wait for its first
+    // batched draw, which a renderer out of view or an empty text delays) and the part of the material in the 2D
+    // batches, valid for this table, generation, version and program
     private Shader batchShader;
     private ShaderSink batchSink;
     // Its instanced equivalent ("batchInstanced"), null when none
@@ -105,6 +105,7 @@ public final class Material implements IUniformTarget {
         ShaderData shaderData = resources.getResourceOrFallback(ShaderData.class, shaderName);
         shader = (Shader) glResources.acquire(shaderData, true);
         in2D = shaderData.isDimension2DShader();
+        acquireBatchShaders();
 
         renderState = new RenderState(!in2D, !in2D, false);
         liveMaterials.register(this);
@@ -458,8 +459,6 @@ public final class Material implements IUniformTarget {
     int batchPart(BatchStateTable table) {
         if (!shader.isLoaded())
             return -1;
-        if (!batchShaderResolved)
-            resolveBatchShader();
         if (batchShader == null || !batchShader.isLoaded())
             return -1;
         // The part is the one built for these programs: their format was checked then
@@ -496,9 +495,8 @@ public final class Material implements IUniformTarget {
         return margin >= 0f ? margin : 0f;
     }
 
-    // The batch equivalent of the shader, held until the material is freed (null when it has none)
-    private void resolveBatchShader() {
-        batchShaderResolved = true;
+    // The batch equivalents of the shader, held until the material is freed (null when it has none)
+    private void acquireBatchShaders() {
         String name = shader.getData().getDataName();
         String batchName = Views.engine().shaders().batchShader(name);
         if (batchName == null)

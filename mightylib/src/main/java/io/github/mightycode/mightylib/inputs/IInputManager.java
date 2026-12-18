@@ -84,8 +84,9 @@ public interface IInputManager {
      * pressed just before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of
      * each bound action at the start of each tick, simulated or not, unless the action was hidden then (blocked
      * manager, focus), a focus change later in that tick hid that press, or the clock of the presses was paused then
-     * (a key of the pause menu). The ticks are those of that clock ({@link #setPressClock}): a pause or a freeze keeps
-     * the press, a slow motion at 0.5 makes a tick of the game last two.
+     * (a key of the pause menu), except at a tick a step of the pause moves ({@code Clock.step}). The ticks are those
+     * of that clock ({@link #setPressClock}): a pause or a freeze keeps the press, a slow motion at 0.5 makes a tick
+     * of the game last two.
      * @throws IllegalArgumentException for a negative number of ticks
      */
     boolean pressedWithin(InputAction action, int ticks);

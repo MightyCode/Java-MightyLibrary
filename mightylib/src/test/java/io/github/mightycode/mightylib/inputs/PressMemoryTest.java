@@ -172,6 +172,32 @@ class PressMemoryTest {
         assertFalse(inputs.pressedWithin(JUMP, 1), "the key of the pause menu: not kept for the return");
     }
 
+    // A tick a step of the pause moves is seen by the game: its press is kept, the others of the pause are not
+    @Test
+    void aPressAtAStepOfThePauseIsKept() {
+        Clock game = time.game();
+        inputs.setPressClock(game, time);
+        game.pause();
+        ticks(1);
+        game.step(1);
+        press(JUMP);
+        assertTrue(game.isPaused(), "the clock stays paused during its steps");
+        assertTrue(inputs.pressedWithin(JUMP, 0), "pressed at the tick of the step");
+        assertTrue(inputs.consumePressed(JUMP, 0));
+
+        press(ATTACK);
+        assertFalse(inputs.pressedWithin(ATTACK, 1), "pressed between two steps: not kept");
+        game.step(2);
+        ticks(1);
+        press(JUMP);
+        ticks(5);
+        game.resume();
+        ticks(1);
+        assertTrue(inputs.pressedWithin(JUMP, 1), "the ticks of the pause after the step do not age the press");
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 1));
+    }
+
     @Test
     void aSlowMotionMakesATickOfTheGameLastLonger() {
         Clock game = time.game();
