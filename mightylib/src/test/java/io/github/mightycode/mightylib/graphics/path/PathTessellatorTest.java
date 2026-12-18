@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.algorithms.OutputCapture;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
 import io.github.mightycode.mightylib.utils.Logger;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
@@ -268,12 +267,9 @@ class PathTessellatorTest {
         }
     }
 
-    // Collinear points on multiples of 20, given exactly: the grid (a millionth of the diagonal) does not hold them,
-    // they are rounded off their lines and each cut near an edge makes new points near others; the edges grow from
-    // 49 to about 500 000 in four passes and the fifth runs for minutes. At a tolerance of 0.25 (grid of 1/64, the
-    // points kept exact), one pass is enough
-    @Disabled("Known bug: the cuts of a polygon given exactly cascade on many collinear points (limites.md, "
-            + "\"Chemins vectoriels\")")
+    // Collinear points on multiples of 20, given exactly: on a grid that does not hold them (a millionth of the
+    // diagonal, 1.41e-4), they were rounded off their lines and each cut near an edge made new points near others,
+    // from 49 edges to about 500 000 in four passes. The grid of a power of ten keeps them on their lines
     @Test
     void manyCollinearPointsGivenExactlyAreFilledQuickly() {
         Polylines polylines = new Polylines();
@@ -338,6 +334,41 @@ class PathTessellatorTest {
     }
 
     // ---- Bound ----
+
+    // 710 rows across 710 columns: 504 100 crossings, more than a million edges once cut
+    @Test
+    void tooManyCrossingsAreNotFilledWithAWarning() {
+        int lines = 710;
+        Polylines hatching = new Polylines();
+        hatching.beginSubpath();
+        for (int i = 0; i < lines; i++) {
+            hatching.addPoint(i % 2 == 0 ? 0 : lines, i, false);
+            hatching.addPoint(i % 2 == 0 ? lines : 0, i, false);
+        }
+        hatching.endSubpath(true);
+        hatching.beginSubpath();
+        for (int i = 0; i < lines; i++) {
+            hatching.addPoint(i + 0.5f, i % 2 == 0 ? -1 : lines, false);
+            hatching.addPoint(i + 0.5f, i % 2 == 0 ? lines : -1, false);
+        }
+        hatching.endSubpath(true);
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        FillGeometry[] geometry = new FillGeometry[1];
+        try {
+            OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(10),
+                    () -> tessellator.fill(hatching, EFillRule.EVEN_ODD, 0, "the hatching test path")));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertTrue(geometry[0].isEmpty());
+        assertEquals(1, entries.stream().filter(entry -> entry.level().isProblem()
+                && Logger.CATEGORY_GL.equals(entry.category())
+                && entry.message().contains("the hatching test path")
+                && entry.message().contains("edges once cut")).count());
+    }
 
     @Test
     void tooManyPointsAreNotFilledWithAWarning() {

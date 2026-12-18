@@ -18,9 +18,10 @@ import java.util.List;
  * each face keeps a winding number per path, and a face is filled when it is inside every path under the rule of
  * that path. The outline is then the one of the intersection.
  * <p>
- * The points are rounded to a grid (a sixteenth of the flattening tolerance, or a millionth of the size of a polygon
- * given exactly) and every test on the grid is exact: the result does not depend on the machine, never has a
- * flipped or flat triangle, and is the same at each call. Beyond {@link #MAX_POINTS} points, nothing is filled and a
+ * The points are rounded to a grid (a sixteenth of the flattening tolerance, or for a polygon given exactly a power
+ * of ten at most a millionth of its size, which holds its whole and short decimal coordinates) and every test on the
+ * grid is exact: the result does not depend on the machine, never has a flipped or flat triangle, and is the same at
+ * each call. Beyond {@link #MAX_POINTS} points, or a million edges once cut at the crossings, nothing is filled and a
  * WARNING names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
  * (its fill may then be wrong).
  * <p>
@@ -36,6 +37,8 @@ public final class PathTessellator {
     // Largest coordinate on the grid: every product of the exact tests fits a long, every earcut test a double
     private static final double MAX_GRID_EXTENT = 1 << 25;
     private static final int MAX_SPLIT_PASSES = 8;
+    // Most edges once cut at the crossings: beyond them the fill is dropped with a WARNING
+    private static final int MAX_CUT_EDGES = 1_000_000;
     private static final int MAX_CELLS_PER_SIDE = 1024;
 
     private final FillGeometry output = new FillGeometry();
@@ -193,6 +196,13 @@ public final class PathTessellator {
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
                 break;
             }
+            // Each cut adds an edge: a pass is bounded, whatever the passes before it made
+            if (edgeCount + splitCount > MAX_CUT_EDGES) {
+                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would have "
+                        + (edgeCount + splitCount) + " edges once cut at its crossings, more than " + MAX_CUT_EDGES
+                        + ": not filled");
+                return;
+            }
             applySplits();
             split = true;
             passes++;
@@ -249,11 +259,14 @@ public final class PathTessellator {
         double extent = Math.max(maxX - minX, maxY - minY);
         if (!(extent > 0) || Double.isInfinite(extent))
             return false;
-        grid = tolerance > 0 ? tolerance / GRID_PER_TOLERANCE : Math.hypot(maxX - minX, maxY - minY) * EXACT_GRID;
+        // A polygon given exactly: a power of ten at most a millionth of its size, and an origin on it, so that its
+        // whole or short decimal coordinates are on the grid (points rounded off their lines cut each other in cascade)
+        grid = tolerance > 0 ? tolerance / GRID_PER_TOLERANCE
+                : Math.pow(10, Math.floor(Math.log10(Math.hypot(maxX - minX, maxY - minY) * EXACT_GRID)));
         if (extent / grid > MAX_GRID_EXTENT)
             grid = extent / MAX_GRID_EXTENT;
-        originX = minX;
-        originY = minY;
+        originX = Math.floor(minX / grid) * grid;
+        originY = Math.floor(minY / grid) * grid;
 
         edgeCount = 0;
         subpathsLoaded = 0;
