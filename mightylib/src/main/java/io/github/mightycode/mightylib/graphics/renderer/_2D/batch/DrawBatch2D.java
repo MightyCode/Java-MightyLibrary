@@ -719,10 +719,6 @@ public final class DrawBatch2D {
                 indexCount, null);
     }
 
-    /**
-     * The same draw limited to a region of the texture: left, right, top, bottom in its x, y, z, w (textureRegion),
-     * null for no limit.
-     */
     // The draws of this state take the vertices of triangles and vertex: the values of SPRITE, no instance (a program
     // of another format bound to the shader of a renderer that writes them: the renderer draws alone)
     boolean takesTriangles(int state) {
@@ -730,6 +726,10 @@ public final class DrawBatch2D {
         return format == BatchFormats.SPRITE || format.hasSpriteValues();
     }
 
+    /**
+     * The same draw limited to a region of the texture: left, right, top, bottom in its x, y, z, w (textureRegion),
+     * null for no limit.
+     */
     void triangles(int state, int layer, float depth, Matrix4fc model, float[] positions, float[] textures,
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount,
                           Vector4fc region) {
