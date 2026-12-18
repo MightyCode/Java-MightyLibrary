@@ -1,0 +1,27 @@
+{
+    "maps": [
+        {
+            "fileName": "entitiesRoomA.tmj",
+            "height": 272,
+            "width": 640,
+            "x": 0,
+            "y": 0
+        },
+        {
+            "fileName": "entitiesRoomB.tmj",
+            "height": 272,
+            "width": 384,
+            "x": 640,
+            "y": 0
+        },
+        {
+            "fileName": "entitiesRoomC.tmj",
+            "height": 272,
+            "width": 480,
+            "x": 1024,
+            "y": 0
+        }
+    ],
+    "onlyShowAdjacentMaps": false,
+    "type": "world"
+}

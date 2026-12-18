@@ -4,11 +4,6 @@
             "type" : "TileSet",
             "files" : ["entitiesTiles"],
             "regex" : []
-        },
-        {
-            "type" : "TileMap",
-            "files" : ["entitiesRoomA", "entitiesRoomB", "entitiesRoomC"],
-            "regex" : []
         }
     ]
 }

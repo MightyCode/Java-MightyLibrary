@@ -42,7 +42,12 @@ class EntitiesLevelTest {
 
     @BeforeEach
     void loadTheRooms(TestEngine engine) {
-        engine.run(() -> engine.resources().loadBatch("entities"));
+        // The rooms are held one by one in the scene (MapWorldPreloader): here all three, as a test owner
+        engine.run(() -> {
+            engine.resources().loadBatch("entities");
+            for (String room : new String[]{"entitiesRoomA", "entitiesRoomB", "entitiesRoomC"})
+                engine.resources().reference(TileMap.class, room, "entities-test");
+        });
         engine.loadUntilDone();
     }
 
@@ -297,6 +302,33 @@ class EntitiesLevelTest {
             tick(level, 2);
             assertEquals(B, level.room());
             assertEquals(20f - 0.375f, level.player().x(), 1e-3, "at the point Back");
+        });
+        closeLevels(engine);
+    }
+
+    // The scene plays the change through a fade: the level waits for it, a change asked meanwhile is dropped
+    @Test
+    void aTransitionPlaysTheChangeOfRoom(TestEngine engine) {
+        engine.run(() -> {
+            EntitiesLevel level = level(engine);
+            List<String> asked = new ArrayList<>();
+            List<Runnable> enters = new ArrayList<>();
+            level.setTransition((room, enter) -> {
+                asked.add(room);
+                enters.add(enter);
+            });
+
+            level.requestRoom(C, "Entry");
+            tick(level, 1);
+            assertEquals(A, level.room(), "not before the transition enters it");
+            assertTrue(level.isChangingRoom());
+            level.requestRoom(B, "Entry");
+            tick(level, 1);
+            assertEquals(List.of(C), asked, "asked once while it plays");
+
+            enters.get(0).run();
+            assertEquals(C, level.room());
+            assertFalse(level.isChangingRoom());
         });
         closeLevels(engine);
     }

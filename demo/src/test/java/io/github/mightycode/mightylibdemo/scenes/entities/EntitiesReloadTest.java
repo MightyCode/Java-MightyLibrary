@@ -47,7 +47,12 @@ class EntitiesReloadTest {
     @BeforeEach
     void enterTheRoomA() {
         engine = MightyTest.headless(new DemoTestConfig().get()).addSource(above).start();
-        engine.run(() -> engine.resources().loadBatch("entities"));
+        // The rooms are held one by one in the scene (MapWorldPreloader): here all three, as a test owner
+        engine.run(() -> {
+            engine.resources().loadBatch("entities");
+            for (String room : new String[]{"entitiesRoomA", "entitiesRoomB", "entitiesRoomC"})
+                engine.resources().reference(TileMap.class, room, "entities-reload");
+        });
         engine.loadUntilDone();
         level = engine.supply(() -> new EntitiesLevel("entities-reload", TICK,
                 name -> engine.resources().getResource(TileMap.class, name), null));
@@ -58,6 +63,7 @@ class EntitiesReloadTest {
         engine.run(() -> {
             level.unload();
             engine.resources().unloadBatch("entities");
+            engine.resources().releaseAll("entities-reload");
         });
         engine.loadUntilDone();
         engine.close();

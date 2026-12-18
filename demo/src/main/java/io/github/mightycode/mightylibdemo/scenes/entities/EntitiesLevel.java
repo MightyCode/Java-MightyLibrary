@@ -41,7 +41,7 @@ import java.util.function.Function;
  * again at the next tick, what it remembers kept, the player where it stood unless a block of the new map is on it.
  * <p>
  * A tick ({@link #tick}): the step of the physics, the update of the entities (their signals delivered after it), then
- * the change of room asked during it.
+ * the change of room asked during it, at once or played by a transition (a fade, {@link #setTransition}).
  */
 public final class EntitiesLevel {
     public static final int PIXELS_PER_UNIT = 16;
@@ -57,6 +57,14 @@ public final class EntitiesLevel {
         void paint(Entity entity, EntityKind kind);
     }
 
+    /**
+     * Plays a change of room (a fade): calls enter once, when the room may change (the screen covered, its map
+     * loaded). The level does not tick meanwhile (see {@link #isChangingRoom}).
+     */
+    public interface IRoomTransition {
+        void play(String room, Runnable enter);
+    }
+
     private final float tickSeconds;
     private final ArcadeWorld2D physics;
     private final EntityWorld world;
@@ -69,6 +77,9 @@ public final class EntitiesLevel {
     private final Player player;
 
     private IPainter painter;
+    // Null: the room changes at the tick it is asked
+    private IRoomTransition transition;
+    private boolean changingRoom;
     private TileMap map;
     // The version of the map the room was made from: another one at a tick makes the room again
     private int mapVersion;
@@ -134,6 +145,17 @@ public final class EntitiesLevel {
     public EntitiesLevel setPainter(IPainter painter) {
         this.painter = painter;
         return this;
+    }
+
+    /** The transition of the changes of room, {@code null} (the default) to change at the tick it is asked. */
+    public EntitiesLevel setTransition(IRoomTransition transition) {
+        this.transition = transition;
+        return this;
+    }
+
+    /** True while a transition plays a change of room: the game does not tick the level until it enters it. */
+    public boolean isChangingRoom() {
+        return changingRoom;
     }
 
     EntitiesInput input() {
@@ -300,8 +322,17 @@ public final class EntitiesLevel {
             String roomName = nextRoom, spawnName = nextSpawn;
             nextRoom = null;
             nextSpawn = null;
-            enter(roomName, spawnName);
-            save();
+            if (transition == null) {
+                enter(roomName, spawnName);
+                save();
+            } else if (!changingRoom) {
+                changingRoom = true;
+                transition.play(roomName, () -> {
+                    changingRoom = false;
+                    enter(roomName, spawnName);
+                    save();
+                });
+            }
         }
     }
 
