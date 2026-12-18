@@ -260,4 +260,80 @@ class SVGAnimationPlayerTest {
         registry.beginFrame();
         assertEquals(1, registry.lastFrameEvaluated());
     }
+
+    // A listener that restarts the play at its end: applied once the time stops advancing, one loop per draw, no
+    // endless loop
+    @Test
+    void aListenerThatRestartsAtTheEnd() {
+        load("<rect width='1' height='1'><animate id='a' attributeName='opacity' from='0' to='1' dur='1s'/></rect>");
+        List<String> events = new ArrayList<>();
+        player.setListener(new ISVGAnimationListener() {
+            @Override
+            public void onBegin(SVGAnimation animation) {
+                events.add("begin");
+            }
+
+            @Override
+            public void onEnd(SVGAnimation animation) {
+                events.add("end");
+                player.restart();
+                // A seek and an end asked meanwhile wait as well
+                player.end("a");
+            }
+        });
+        draw();
+        clock.now = 1.5;
+        draw();
+        assertEquals(List.of("begin", "end", "begin", "end", "begin"), events.subList(0, 5));
+        assertTrue(events.size() < 40, "bounded: " + events.size());
+        assertEquals(0, player.time(), 1e-6f);
+        clock.now = 2;
+        draw();
+    }
+
+    // begin(id) before the document is read: kept until its timeline comes, at the time it was asked
+    @Test
+    void aBeginBeforeTheDocumentIsRead() {
+        SVGTimeline[] read = {null};
+        SVGAnimationPlayer waiting = new SVGAnimationPlayer(registry, () -> clock, () -> read[0]);
+        waiting.begin("go");
+        assertFalse(waiting.hasAnimations());
+        assertTrue(logs.isEmpty(), "no WARNING while it loads: " + logs);
+        geometry = new SVGGeometryBuilder().build(SVGTestAccess.readBody("<rect width='1' height='1'><animate"
+                + " id='go' attributeName='opacity' from='0' to='1' dur='1s' begin='indefinite'/></rect>"), 0, "test");
+        read[0] = SVGTimeline.of(geometry.document());
+        assertTrue(waiting.hasAnimations());
+        states.setAnimation(waiting.timelineState());
+        waiting.frame(states, "test");
+        clock.now = 0.5;
+        states.setAnimation(waiting.timelineState());
+        waiting.frame(states, "test");
+        states.update(geometry, null);
+        assertEquals(0.5f, alpha(), EPSILON);
+        assertTrue(logs.isEmpty(), logs.toString());
+    }
+
+    // Once everything ended or froze, a draw evaluates nothing
+    @Test
+    void nothingIsEvaluatedOnceEverythingEnded() {
+        load(FADE);
+        draw();
+        clock.now = 3;
+        draw();
+        assertEquals(1, alpha(), EPSILON);
+        registry.beginFrame();
+        clock.now = 4;
+        draw();
+        clock.now = 5;
+        draw();
+        registry.beginFrame();
+        assertEquals(0, registry.lastFrameEvaluated());
+        assertFalse(player.isRunning());
+        // A seek evaluates again
+        player.seek(1);
+        draw();
+        registry.beginFrame();
+        assertEquals(1, registry.lastFrameEvaluated());
+        assertEquals(0.5f, alpha(), EPSILON);
+    }
 }

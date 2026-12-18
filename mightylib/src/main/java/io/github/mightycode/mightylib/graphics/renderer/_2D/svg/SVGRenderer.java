@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImag
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureSteps;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.Views;
@@ -131,7 +132,7 @@ public final class SVGRenderer extends Renderer {
     private SVGElementStates states;
     // The play of the animations of the file, its time on the game clock of the engine of the renderer
     private final SVGAnimationPlayer animation = new SVGAnimationPlayer(cache.animations(),
-            GameClock(Views.engine()));
+            GameClock(Views.engine()), this::documentTimeline);
 
     // The table of a draw (4 ints per texel, 3 texels per element), reused
     private int[] table = new int[12 * 16];
@@ -365,6 +366,12 @@ public final class SVGRenderer extends Renderer {
      */
     public SVGAnimationPlayer animation() {
         return animation;
+    }
+
+    // The timeline of the document drawn, null while it loads: begin(id) works before the first draw
+    private SVGTimeline documentTimeline() {
+        SVGGeometryCache.Entry current = currentEntry();
+        return current == null ? null : current.timeline();
     }
 
     private static Supplier<IClock> GameClock(Engine engine) {
