@@ -25,7 +25,8 @@ final class SVGReader {
     // Elements the reader understands
     static final Set<String> ELEMENTS = new HashSet<>(Arrays.asList(
             "svg", "g", "a", "defs", "use", "symbol", "rect", "circle", "ellipse", "line", "polyline", "polygon",
-            "path", "style", "linearGradient", "radialGradient", "stop", "clipPath"));
+            "path", "style", "linearGradient", "radialGradient", "stop", "clipPath", "animate", "set",
+            "animateTransform", "animateMotion", "mpath"));
 
     // Elements without effect on the drawing, left out without a report
     static final Set<String> SILENT_ELEMENTS = new HashSet<>(Arrays.asList("metadata", "title", "desc"));

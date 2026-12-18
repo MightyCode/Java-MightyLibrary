@@ -23,6 +23,7 @@ public final class SVGDocument {
     private final List<SVGGradient> gradients;
     private final Map<String, SVGClipPath> clipPathsById;
     private final List<SVGClipPath> clipPaths;
+    private final List<SVGAnimation> animations;
     private final Map<String, Integer> problems;
     private final int nodeCount;
     private final int pathCount;
@@ -32,7 +33,8 @@ public final class SVGDocument {
                 SVGGroup root, Map<String, SVGNode> nodesById, Map<String, List<SVGNode>> allNodesById,
                 Map<String, SVGGradient> gradientsById,
                 List<SVGGradient> gradients, Map<String, SVGClipPath> clipPathsById, List<SVGClipPath> clipPaths,
-                Map<String, Integer> problems, int pathCount, long coordinateCount) {
+                List<SVGAnimation> animations, Map<String, Integer> problems, int pathCount,
+                long coordinateCount) {
         this.width = width;
         this.height = height;
         this.hasViewBox = hasViewBox;
@@ -49,6 +51,7 @@ public final class SVGDocument {
         this.gradients = Collections.unmodifiableList(gradients);
         this.clipPathsById = Collections.unmodifiableMap(clipPathsById);
         this.clipPaths = Collections.unmodifiableList(clipPaths);
+        this.animations = Collections.unmodifiableList(animations);
         this.problems = Collections.unmodifiableMap(problems);
         this.nodeCount = root.countNodes();
         this.pathCount = pathCount;
@@ -141,6 +144,14 @@ public final class SVGDocument {
     }
 
     /**
+     * Every animation of the file that a renderer can play, in the order of the document (unmodifiable, empty when
+     * none); those it can't are counted in {@link #problems()}.
+     */
+    public List<SVGAnimation> animations() {
+        return animations;
+    }
+
+    /**
      * What the file uses that is not supported or is invalid, with the number of times (unmodifiable, empty when
      * none): the elements, attributes, properties and values that the tree ignores.
      */
@@ -208,6 +219,8 @@ public final class SVGDocument {
             bytes += gradient.estimatedBytes();
         for (SVGClipPath clipPath : clipPaths)
             bytes += clipPath.estimatedBytes();
+        for (SVGAnimation animation : animations)
+            bytes += animation.estimatedBytes();
         return bytes;
     }
 }
