@@ -99,8 +99,9 @@ public interface IInputManager {
 
     /**
      * The clock whose ticks {@link #pressedWithin} counts: that of the world the actions drive (a child clock paused
-     * alone), the real clock for a memory that runs in a pause. The game clock of the engine of the thread by default.
-     * Main thread of the engine.
+     * alone), the real clock for a memory that runs in a pause. The game clock of the engine of the thread by default
+     * (given again to come back to it); never null. A tick weighs the ticks of the game that clock moved
+     * ({@code GameTime.ticksMoved}): a long tick capped counts one. Main thread of the engine.
      */
     void setPressClock(IClock clock);
 

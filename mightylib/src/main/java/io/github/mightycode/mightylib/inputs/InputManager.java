@@ -52,8 +52,8 @@ public final class InputManager implements IInputManager {
 
     // Memory of the presses: the ticks counted by updateInputs, and the tick of the last press of each bound action
     // (by InputRegistry.index), NO_PRESS for none or consumed; the ticks of the game counted along (each tick weighs
-    // the delta of the press clock over the real one: 0 in a pause or a freeze, the speed in a slow motion) and their
-    // count at that press
+    // the ticks of the game its press clock moved, GameTime.ticksMoved: 0 in a pause or a freeze, the speed in a slow
+    // motion, 1 after a long tick capped) and their count at that press
     private static final long NO_PRESS = Long.MIN_VALUE;
     // The rounding of a speed that is not a power of 2 (0.8) summed over the ticks
     private static final double PRESS_COUNT_EPSILON = 1e-4;
@@ -63,7 +63,7 @@ public final class InputManager implements IInputManager {
     private double[] pressCount = new double[0];
     // Null: those of the engine of the thread (none: every tick weighs 1)
     private IClock pressClock;
-    private IClock pressRealClock;
+    private GameTime pressTime;
 
 
     /**
@@ -372,25 +372,13 @@ public final class InputManager implements IInputManager {
 
     @Override
     public void setPressClock(IClock clock) {
-        GameTime time = Engine.current().time();
-        setPressClock(Objects.requireNonNull(clock, "clock"), time.real());
+        setPressClock(Objects.requireNonNull(clock, "clock"), Engine.current().time());
     }
 
-    // Package-private for the tests: the real clock whose delta a tick of the press clock is weighed against
-    void setPressClock(IClock clock, IClock real) {
+    // Package-private for the tests: the time whose ticks weigh those of the press clock (GameTime.ticksMoved)
+    void setPressClock(IClock clock, GameTime time) {
         pressClock = clock;
-        pressRealClock = real;
-    }
-
-    // The part of a tick of the game this tick is: the delta of the press clock over the real one, 0 when it is paused
-    // or frozen; 1 without clock, or without real time (the first tick)
-    private double pressTickWeight(IClock clock, IClock real) {
-        if (clock == null)
-            return 1.0;
-        if (!clock.isRunning())
-            return 0.0;
-        float seconds = real != null ? real.delta() : 0f;
-        return seconds > 0f ? clock.delta() / (double) seconds : 1.0;
+        pressTime = time;
     }
 
     @Override
@@ -406,15 +394,16 @@ public final class InputManager implements IInputManager {
     private void rememberPresses() {
         ++tick;
         IClock clock = pressClock;
-        IClock real = pressRealClock;
+        GameTime time = pressTime;
         if (clock == null) {
             Engine engine = Engine.currentOrNull();
             if (engine != null) {
-                clock = engine.time().game();
-                real = engine.time().real();
+                time = engine.time();
+                clock = time.game();
             }
         }
-        gameTicks += pressTickWeight(clock, real);
+        // Without engine every tick weighs 1
+        gameTicks += clock != null ? time.ticksMoved(clock) : 1.0;
         // A press made while the game is paused (a key of the pause menu) is not kept for its return
         if (clock != null && clock.isPaused())
             return;

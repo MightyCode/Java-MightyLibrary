@@ -286,4 +286,37 @@ class GameTimeTest {
         };
         assertEquals(0f, replay.sinceAdvance());
     }
+
+    @Test
+    void theTicksMovedByAClockAreItsDeltaOverTheOneOfTheGameAtTheNormalSpeed() {
+        Clock game = time.game();
+        Clock slow = game.child();
+        slow.setScale(0.5f);
+        assertEquals(1.0, time.ticksMoved(game), "a tick without real time (the first): one");
+
+        now.addAndGet(SECOND / 50 + SECOND / 200);
+        tick();
+        assertEquals(1.0, time.ticksMoved(game), 1e-6, "a tick a bit long: one");
+        assertEquals(0.5, time.ticksMoved(slow), 1e-6, "a child at half speed: half a tick");
+
+        now.addAndGet(2 * SECOND);
+        tick();
+        assertEquals(1.0, time.ticksMoved(game), 1e-6, "a hiccup, the game capped: one");
+        assertEquals(2f / time.maxGameDelta(), time.ticksMoved(time.real()), 1e-3, "the real clock: all of it");
+
+        game.pause();
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.0, time.ticksMoved(game));
+        assertEquals(0.0, time.ticksMoved(slow), "paused with its parent");
+        game.resume();
+
+        game.freeze(1.5f / 50f);
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.0, time.ticksMoved(game), "frozen");
+        now.addAndGet(SECOND / 50);
+        tick();
+        assertEquals(0.5, time.ticksMoved(game), 1e-4, "the half of the tick left after the freeze");
+    }
 }
