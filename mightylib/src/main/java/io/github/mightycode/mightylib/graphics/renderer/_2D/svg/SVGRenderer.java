@@ -18,6 +18,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGColo
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.ISVGImageSource;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientMath;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientRows;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGradientTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
@@ -35,6 +37,7 @@ import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.scenes.camera.Camera;
 import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -127,6 +130,15 @@ public final class SVGRenderer extends Renderer {
     private int[] gradientRows;
     // The two textures of the gradient table are on the units of the material
     private boolean gradientTableBound;
+    // The rows of its own for the gradients the file animates, on the geometry they were taken for: by painted
+    // gradient its row + 1 (0: not animated, or no row left); written again when the pose of the gradients changes
+    private SVGGradientRows.Owned ownRows;
+    private SVGGeometry ownRowsGeometry;
+    private int[] ownRowOf = new int[0];
+    private long ownRowsStamp;
+    private boolean ownRowsWritten;
+    private boolean gradientsAnimated;
+    private final SVGGradientMath.Scratch gradientScratch = new SVGGradientMath.Scratch();
     // The handles of the elements, null until the first one is asked or the file is animated (the draw then stays as
     // without)
     private SVGElementStates states;
@@ -545,14 +557,15 @@ public final class SVGRenderer extends Renderer {
         if (geometry.isEmpty() && !hasInstanceElements())
             return;
         lastGeometry = geometry;
-        if (drawMode == ESVGDrawMode.TEXTURE && hasInstanceElements()) {
-            // A trim, a dash offset or a moved clip: the image would not show them, drawn in vector (exact) until
-            // the handles no longer change the geometry; the image of its own given back
+        if (drawMode == ESVGDrawMode.TEXTURE && (hasInstanceElements() || gradientsAnimated)) {
+            // A trim, a dash offset, a moved clip, a shape or a gradient animated by the file: the image would not
+            // show them, drawn in vector (exact) until nothing changes the geometry; the image of its own given back
             releaseOwnImage();
         } else if (drawMode == ESVGDrawMode.TEXTURE) {
             // No element of its own geometry left: its range given back (drawn in vector until the image is made)
             dropInstance();
             if (chooseImage(current)) {
+                releaseOwnRows();
                 useMaterialOf(drawnImage);
                 super.display();
                 return;
@@ -562,15 +575,78 @@ public final class SVGRenderer extends Renderer {
         useMaterialOf(null);
         gradientRows = current.gradientRows(geometry);
         prepareInstance(current);
+        prepareOwnRows(current);
         useGradientTable();
         computeRows();
         super.display();
+    }
+
+    /*
+     * The rows of its own for the gradients the file animates: taken when the geometry drawn changes (one by painted
+     * gradient whose gradient is animated; none when the table is full: the gradients of the file, not animated),
+     * their ramps and parameters computed again from the pose of the play only when it changed
+     */
+    private void prepareOwnRows(SVGGeometryCache.Entry current) {
+        SVGTimelineState play = animation.timelineState();
+        if (play == null || !gradientsAnimated || gradientRows == null) {
+            releaseOwnRows();
+            return;
+        }
+        SVGTimeline timeline = play.timeline();
+        SVGGradientRows table = cache.gradientRows();
+        int count = geometry.gradientCount();
+        if (ownRowsGeometry != geometry) {
+            releaseOwnRows();
+            ownRowsGeometry = geometry;
+            if (ownRowOf.length < count)
+                ownRowOf = new int[Math.max(count, ownRowOf.length * 2)];
+            int animated = 0;
+            for (int g = 0; g < count; ++g)
+                ownRowOf[g] = timeline.gradientSlotOf(geometry.gradientSource(g)) >= 0 ? ++animated : 0;
+            ownRows = table.allocateOwn(this, animated, current.name());
+            for (int g = 0; g < count; ++g) {
+                if (ownRowOf[g] != 0)
+                    ownRowOf[g] = ownRows == null ? 0 : ownRows.row(ownRowOf[g] - 1) + 1;
+            }
+            ownRowsWritten = false;
+        }
+        if (ownRows == null || (ownRowsWritten && ownRowsStamp == play.gradientStamp()))
+            return;
+        float[] pose = play.gradientPose();
+        float[] boxes = geometry.gradientBoxes();
+        for (int g = 0; g < count; ++g) {
+            if (ownRowOf[g] == 0)
+                continue;
+            int row = ownRowOf[g] - 1;
+            SVGGradient gradient = geometry.gradientSource(g);
+            int at = timeline.gradientPoseStart(timeline.gradientSlotOf(gradient));
+            SVGGradientMath.Ramp(gradient.stopCount(), pose, at, table.ramps(), row * SVGGradientMath.RAMP_BYTES);
+            SVGGradientMath.Params(gradient, pose, at, boxes[g * 4], boxes[g * 4 + 1], boxes[g * 4 + 2],
+                    boxes[g * 4 + 3], table.params(), row * SVGGradientMath.PARAM_FLOATS, gradientScratch);
+            table.markDirty(row);
+        }
+        ownRowsStamp = play.gradientStamp();
+        ownRowsWritten = true;
+    }
+
+    // Its rows of the gradient table given back (free at the next frame: drawn until the end of this one)
+    private void releaseOwnRows() {
+        if (ownRows != null)
+            cache.gradientRows().releaseOwn(ownRows);
+        ownRows = null;
+        ownRowsGeometry = null;
+    }
+
+    // The row + 1 of its own of a painted gradient of the geometry drawn, 0 when it has none
+    private int ownRow(int gradient) {
+        return gradient >= 0 && ownRows != null && ownRowsGeometry == geometry ? ownRowOf[gradient] : 0;
     }
 
     // The animations of the file at the time of this draw: their pose given to the handles (created for them)
     private void animate(SVGGeometryCache.Entry current) {
         animation.setTimeline(current.timeline());
         SVGTimelineState play = animation.timelineState();
+        gradientsAnimated = play != null && play.timeline().gradientSlotCount() > 0;
         if (play == null) {
             if (states != null)
                 states.setAnimation(null);
@@ -861,8 +937,9 @@ public final class SVGRenderer extends Renderer {
             if (states != null && states.replaced(element, true))
                 flags |= STROKE_REPLACED;
             table[at + 8] = flags;
-            table[at + 9] = 0;
-            table[at + 10] = 0;
+            // The rows of its own of the animated gradients of its fill and of its stroke
+            table[at + 9] = ownRows == null ? 0 : ownRow(shape.gradient(SVGGeometry.KIND_FILL));
+            table[at + 10] = ownRows == null ? 0 : ownRow(shape.gradient(SVGGeometry.KIND_STROKE));
             table[at + 11] = 0;
         }
         return count * SVGGeometry.TABLE_TEXELS;
@@ -977,6 +1054,7 @@ public final class SVGRenderer extends Renderer {
     public void unload() {
         gradientTableBound = false;
         dropInstance();
+        releaseOwnRows();
         useMaterialOf(null);
         releaseImages();
         drawnImage = null;
@@ -1141,7 +1219,7 @@ public final class SVGRenderer extends Renderer {
         // A trim or dashes: drawn in vector (display); a clip moved is only known at the composition, its first image
         // asked for nothing
         if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState()
-                || hasInstanceElements() || states.setsTrimOrDashes())
+                || hasInstanceElements() || states.setsTrimOrDashes() || gradientsAnimated)
             return;
         if (ownImage == null || ownImage.isDropped()) {
             // The key of the last draw, shared (an image of its own is made at its first draw otherwise)

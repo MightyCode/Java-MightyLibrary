@@ -2,7 +2,11 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.utils.Logger;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 
 /*
  * The rows of the gradient table of an engine, without GL: which rows are used, and their content mirrored on the CPU
@@ -11,7 +15,10 @@ import java.util.Arrays;
  * is published, and given back when the cache drops it: free again only from the next frame (beginFrame), so that a
  * row drawn during a frame never changes before its end. The capacity doubles when needed, up to maxRows(); beyond,
  * allocate gives null (the gradients of that level are drawn in their average color) with one WARNING per engine.
- * Main thread only.
+ *
+ * A renderer whose file animates gradients has rows of its own for them (allocateOwn: it writes their content at each
+ * change of its animation, markDirty), counted like the others and given back by releaseOwn, or at the frame that
+ * follows the collection of a renderer that was forgotten without being unloaded. Main thread only.
  */
 public final class SVGGradientRows {
     // The most rows, whatever the GL allows
@@ -36,6 +43,28 @@ public final class SVGGradientRows {
     private boolean anyDirty;
     private int version;
     private boolean warned;
+    // The rows of their own held by renderers: kept here so that those of a collected renderer are given back
+    private final Set<Owned> owned = new HashSet<>();
+    private final ReferenceQueue<Object> forgotten = new ReferenceQueue<>();
+
+    // Rows of its own held by a renderer (never by its level): given back by releaseOwn, or once it is collected
+    public static final class Owned extends WeakReference<Object> {
+        private final int[] rows;
+        private boolean released;
+
+        private Owned(Object owner, int[] rows, ReferenceQueue<Object> queue) {
+            super(owner, queue);
+            this.rows = rows;
+        }
+
+        public int count() {
+            return rows.length;
+        }
+
+        public int row(int index) {
+            return rows[index];
+        }
+    }
 
     /*
      * Rows for every gradient of the geometry, in the order of their local index, their content copied: null when it
@@ -45,6 +74,24 @@ public final class SVGGradientRows {
         int count = geometry.gradientCount();
         if (count == 0)
             return null;
+        int[] rows = take(count, name);
+        if (rows == null)
+            return null;
+        for (int i = 0; i < count; ++i) {
+            int row = rows[i];
+            System.arraycopy(geometry.gradientRamps(), i * SVGGradientMath.RAMP_BYTES, ramps,
+                    row * SVGGradientMath.RAMP_BYTES, SVGGradientMath.RAMP_BYTES);
+            System.arraycopy(geometry.gradientParams(), i * SVGGradientMath.PARAM_FLOATS, params,
+                    row * SVGGradientMath.PARAM_FLOATS, SVGGradientMath.PARAM_FLOATS);
+            dirty[row] = true;
+        }
+        anyDirty = true;
+        return rows;
+    }
+
+    // count rows taken from the free ones, then from those never used; null when the table can't hold them (one
+    // WARNING per engine)
+    private int[] take(int count, String name) {
         int fromFree = Math.min(count, freeCount);
         int fresh = count - fromFree;
         if (next + fresh > capacity && !grow(next + fresh)) {
@@ -52,24 +99,54 @@ public final class SVGGradientRows {
                 warned = true;
                 Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + name + ": the gradient table is full ("
                         + capacity + " rows); its gradients and those of the next files are drawn in their "
-                        + "average color");
+                        + "average color, animated gradients as their file writes them");
             }
             return null;
         }
-
         int[] rows = new int[count];
-        for (int i = 0; i < count; ++i) {
-            int row = freeCount > 0 ? free[--freeCount] : next++;
-            rows[i] = row;
-            System.arraycopy(geometry.gradientRamps(), i * SVGGradientMath.RAMP_BYTES, ramps,
-                    row * SVGGradientMath.RAMP_BYTES, SVGGradientMath.RAMP_BYTES);
-            System.arraycopy(geometry.gradientParams(), i * SVGGradientMath.PARAM_FLOATS, params,
-                    row * SVGGradientMath.PARAM_FLOATS, SVGGradientMath.PARAM_FLOATS);
-            dirty[row] = true;
-        }
+        for (int i = 0; i < count; ++i)
+            rows[i] = freeCount > 0 ? free[--freeCount] : next++;
         used += count;
-        anyDirty = true;
         return rows;
+    }
+
+    /*
+     * count rows of its own for owner (a renderer and its animated gradients), their content to write (ramps(),
+     * params(), then markDirty); null when the table can't hold them (the same WARNING, once per engine): its
+     * gradients stay those of the rows of its level. Given back by releaseOwn, or after owner is collected.
+     */
+    public Owned allocateOwn(Object owner, int count, String name) {
+        if (count <= 0)
+            return null;
+        int[] rows = take(count, name);
+        if (rows == null)
+            return null;
+        Owned held = new Owned(owner, rows, forgotten);
+        owned.add(held);
+        return held;
+    }
+
+    // Rows of its own given back: free from the next frame on (null, or given back already: nothing)
+    public void releaseOwn(Owned held) {
+        if (held == null || held.released)
+            return;
+        held.released = true;
+        owned.remove(held);
+        release(held.rows);
+    }
+
+    // The content of a row was written in the mirror: sent at the next sync
+    public void markDirty(int row) {
+        dirty[row] = true;
+        anyDirty = true;
+    }
+
+    // Rows of their own held by renderers
+    public int ownedRowCount() {
+        int count = 0;
+        for (Owned held : owned)
+            count += held.rows.length;
+        return count;
     }
 
     // The rows of a level dropped: free from the next frame on (null: nothing)
@@ -85,6 +162,9 @@ public final class SVGGradientRows {
 
     // A new frame: the rows given back during the last one are free
     public void beginFrame() {
+        // The rows of the renderers collected since the last frame: given back (free at the next one)
+        for (Object reference = forgotten.poll(); reference != null; reference = forgotten.poll())
+            releaseOwn((Owned) reference);
         if (pendingCount == 0)
             return;
         if (freeCount + pendingCount > free.length)

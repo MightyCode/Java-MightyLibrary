@@ -676,12 +676,17 @@ class SVGGeometryTest {
         assertEquals(0.25f, SVGGradientMath.T(params, second, 30, 3), EPSILON);
         assertEquals(0xFF, geometry.gradientRamps()[0] & 0xFF);
 
-        // The ramps and parameters counted in the bytes
+        // The gradient of the file and the box each one is placed on are kept: an animated gradient is computed again
+        assertSame(geometry.document().gradient("g"), geometry.gradientSource(0));
+        assertEquals(40, geometry.gradientBoxes()[second / SVGGradientMath.PARAM_FLOATS * 4 + 2]
+                - geometry.gradientBoxes()[second / SVGGradientMath.PARAM_FLOATS * 4], EPSILON);
+
+        // The ramps, the parameters, the source and the box of each gradient counted in the bytes
         SVGGeometry plain = build(defs.replace("url(#g)", "red") + "<rect x='0' y='0' width='10' height='10' "
                 + "fill='red' stroke='red'/><rect x='20' y='0' width='40' height='10' fill='red'/>"
                 + "<rect x='0' y='20' width='10' height='10' fill='red'/>", 0);
         assertEquals(0, plain.gradientCount());
-        assertEquals(3L * (SVGGradientMath.RAMP_BYTES + 4 * SVGGradientMath.PARAM_FLOATS),
+        assertEquals(3L * (SVGGradientMath.RAMP_BYTES + 4 * SVGGradientMath.PARAM_FLOATS + 4 * 4 + 8),
                 geometry.bytes() - plain.bytes());
     }
 

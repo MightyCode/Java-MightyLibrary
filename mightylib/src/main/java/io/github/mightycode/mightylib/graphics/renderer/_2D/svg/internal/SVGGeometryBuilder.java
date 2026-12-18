@@ -89,6 +89,8 @@ public final class SVGGeometryBuilder {
     // The gradients painted: a ramp and parameters each (SVGGradientMath)
     private byte[] ramps = new byte[SVGGradientMath.RAMP_BYTES * 4];
     private float[] gradientParams = new float[SVGGradientMath.PARAM_FLOATS * 4];
+    private SVGGradient[] gradientSources = new SVGGradient[4];
+    private float[] gradientBoxes = new float[4 * 4];
     private int gradientCount;
 
     private static final Matrix3x2fc IDENTITY = new Matrix3x2f();
@@ -239,7 +241,9 @@ public final class SVGGeometryBuilder {
                 Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
                 nodesById(), clipUseTable(clipNodes), layerTable(), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
-                Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
+                Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS),
+                Arrays.copyOf(gradientSources, gradientCount), Arrays.copyOf(gradientBoxes, gradientCount * 4));
+        Arrays.fill(gradientSources, 0, gradientCount, null);
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
         this.document = null;
@@ -1069,11 +1073,15 @@ public final class SVGGeometryBuilder {
         if ((gradientCount + 1) * SVGGradientMath.RAMP_BYTES > ramps.length) {
             ramps = Arrays.copyOf(ramps, ramps.length * 2);
             gradientParams = Arrays.copyOf(gradientParams, gradientParams.length * 2);
+            gradientSources = Arrays.copyOf(gradientSources, gradientSources.length * 2);
+            gradientBoxes = Arrays.copyOf(gradientBoxes, gradientBoxes.length * 2);
         }
         if (!SVGGradientMath.Params(gradient, fillBox[0], fillBox[1], fillBox[2], fillBox[3], gradientParams,
                 gradientCount * SVGGradientMath.PARAM_FLOATS))
             return -1;
         SVGGradientMath.Ramp(gradient, ramps, gradientCount * SVGGradientMath.RAMP_BYTES);
+        gradientSources[gradientCount] = gradient;
+        System.arraycopy(fillBox, 0, gradientBoxes, gradientCount * 4, 4);
         return gradientCount++;
     }
 

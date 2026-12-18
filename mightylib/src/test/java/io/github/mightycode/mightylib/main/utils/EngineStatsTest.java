@@ -78,6 +78,19 @@ class EngineStatsTest {
         assertEquals(2, instances.getInt("ranges"));
     }
 
+    // The gradient table of the SVG files: the rows held now (those of the levels and those of their own of the
+    // renderers that animate gradients), its capacity and its memory
+    @Test
+    void theGradientTableOfTheSVGFiles() {
+        MainUtilsAccess.stats().countSVGGradients(stats, 5, 16, 17152);
+        MainUtilsAccess.stats().countSVGGradients(stats, 7, 16, 17152);
+        MainUtilsAccess.stats().endSecond(stats, 2, 2, 0, 0);
+        JSONObject gradients = stats.toJson().getJSONObject("svgGradients");
+        assertEquals(7, gradients.getInt("rows"));
+        assertEquals(16, gradients.getInt("capacity"));
+        assertEquals(17152, gradients.getLong("bytes"));
+    }
+
     // The players of the SVG animations: alive and running now, the animations evaluated per frame
     @Test
     void thePlayersOfTheSVGAnimations() {

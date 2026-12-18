@@ -71,6 +71,10 @@ class SVGRendererGLTest {
     // same with the values of 101 s written in it
     private static final String SMIL_GEOMETRY = "kitSmilGeometry";
     private static final String SMIL_GEOMETRY_WRITTEN = "kitSmilGeometryWritten";
+    // Animations of gradients (stops, lengths, gradientTransform, through href; begun at 100 s), and the same with
+    // the values of 101 s written in it
+    private static final String SMIL_GRADIENT = "kitSmilGradient";
+    private static final String SMIL_GRADIENT_WRITTEN = "kitSmilGradientWritten";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -860,6 +864,18 @@ class SVGRendererGLTest {
     @Test
     void animationsOfTheGeometryStoppedByASeekDrawWhatTheFileWouldWrite(SceneRunner runner) {
         inScene(runner, scene -> assertDrivenIsWritten(runner, scene, SMIL_GEOMETRY, SMIL_GEOMETRY_WRITTEN, 160, 160,
+                svg -> {
+                    svg.animation().pause();
+                    svg.animation().seek(101f);
+                }, svg -> svg.animation().seek(0f)));
+    }
+
+    // The animations of gradients stopped by a seek: each gradient drawn as the gradient written with the values of
+    // that time, by rows of the gradient table of its own (the two other renderers of the file keep the rows of the
+    // level: the file); before their begin, the file
+    @Test
+    void animationsOfGradientsStoppedByASeekDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> assertDrivenIsWritten(runner, scene, SMIL_GRADIENT, SMIL_GRADIENT_WRITTEN, 160, 160,
                 svg -> {
                     svg.animation().pause();
                     svg.animation().seek(101f);

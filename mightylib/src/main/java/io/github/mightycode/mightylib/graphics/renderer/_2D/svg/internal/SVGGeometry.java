@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
+import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -126,12 +127,16 @@ public final class SVGGeometry {
     // Main thread only once published (releaseGradientRamps)
     private byte[] gradientRamps;
     private final float[] gradientParams;
+    // By painted gradient: the gradient of the file and the box of the fill it is placed on (4 floats, in the space
+    // of its shape), from which an animated gradient is computed again
+    private final SVGGradient[] gradientSources;
+    private final float[] gradientBoxes;
     private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
                 ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
-                float[] gradientParams) {
+                float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes) {
         this.layers = layers;
         this.document = document;
         this.level = level;
@@ -149,6 +154,8 @@ public final class SVGGeometry {
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
         this.gradientParams = gradientParams;
+        this.gradientSources = gradientSources;
+        this.gradientBoxes = gradientBoxes;
         vertexCount = bases.length / 2;
         indexCount = indices.length;
         elementIndexStarts = new int[elements.length + 1];
@@ -165,7 +172,8 @@ public final class SVGGeometry {
                     staticVertices, staticIndices);
         }
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
-                + parts.length + box.length + gradientParams.length) + gradientRamps.length
+                + parts.length + box.length + gradientParams.length + gradientBoxes.length)
+                + 8L * gradientSources.length + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
                 + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length
                 + 4L * elementIndexStarts.length + LAYER_BYTES * layers.length + gpuBytes();
@@ -439,6 +447,17 @@ public final class SVGGeometry {
     void releaseGradientRamps() {
         bytes -= gradientRamps.length;
         gradientRamps = new byte[0];
+    }
+
+    // The gradient of the file a painted gradient (local index) comes from
+    public SVGGradient gradientSource(int gradient) {
+        return gradientSources[gradient];
+    }
+
+    // The box of the fill a painted gradient is placed on: 4 floats from gradient * 4 (min x, min y, max x, max y),
+    // never written
+    public float[] gradientBoxes() {
+        return gradientBoxes;
     }
 
     // SVGGradientMath.PARAM_FLOATS floats by gradient, in the order of their local index (never written)
