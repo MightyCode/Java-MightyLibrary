@@ -557,6 +557,15 @@ public final class SVGTimeline {
         return false;
     }
 
+    /** True when an animation of the file changes the path of the node: its d or points, a length of its shape. */
+    public static boolean AnimatesGeometry(SVGNode node) {
+        for (SVGAnimation animation : node.animations()) {
+            if (animation.attribute() == ESVGAnimatedAttribute.PATH || animation.attribute().geometry())
+                return true;
+        }
+        return false;
+    }
+
     /*
      * The node whose animation of an inherited property reaches this one: itself when it animates it, else its
      * nearest ancestor that does with no node between them (this one included) declaring the property; null when

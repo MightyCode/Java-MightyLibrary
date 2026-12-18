@@ -161,8 +161,8 @@ public final class SVGGeometry {
         if (indexCount > 0) {
             staticVertices = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
             staticIndices = BufferUtils.createIntBuffer(indexCount);
-            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, staticVertices,
-                    staticIndices);
+            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, null,
+                    staticVertices, staticIndices);
         }
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
@@ -174,10 +174,12 @@ public final class SVGGeometry {
     /*
      * The static vertices and the indices of parts (vertices from 0, indices relative to the first vertex of their
      * part), written from position 0 of out and outIndices (large enough): the vertex attributes of the shader, the
-     * local gradient + 1 of the element (putGradientRows gives the rows)
+     * local gradient + 1 of the element (putGradientRows gives the rows). strokeWidths: by element, the width of its
+     * extruded stroke when it is not the one of the file (NaN: the file's); null for none
      */
     static void WriteStatic(float[] bases, float[] extrusions, float[] coverages, int[] indices, int[] parts,
-                            int partCount, Element[] elements, ByteBuffer out, IntBuffer outIndices) {
+                            int partCount, Element[] elements, float[] strokeWidths, ByteBuffer out,
+                            IntBuffer outIndices) {
         for (int part = 0; part < partCount; ++part) {
             int at0 = part * PART_STRIDE;
             int kind = parts[at0 + PART_KIND];
@@ -186,7 +188,9 @@ public final class SVGGeometry {
             float shaderKind = ShaderKind(kind);
             float paint = !PaintsStroke(kind) ? PAINT_FILL
                     : kind == KIND_STROKE && shape.nonScalingStroke() ? PAINT_STROKE_PIXELS : PAINT_STROKE;
-            float width = kind == KIND_STROKE ? shape.strokeWidth() : 0f;
+            float width = kind != KIND_STROKE ? 0f
+                    : strokeWidths != null && !Float.isNaN(strokeWidths[element]) ? strokeWidths[element]
+                    : shape.strokeWidth();
             int gradient = shape.gradient(kind) + 1;
             int first = parts[at0 + PART_FIRST_VERTEX];
             int count = parts[at0 + PART_VERTEX_COUNT];

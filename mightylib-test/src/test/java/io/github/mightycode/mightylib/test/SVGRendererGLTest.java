@@ -67,6 +67,10 @@ class SVGRendererGLTest {
     // Each kind of SMIL animation (begun at 100 s), and the same with the values of 101 s written in it
     private static final String SMIL = "kitSmil";
     private static final String SMIL_WRITTEN = "kitSmilWritten";
+    // Animations of the geometry (lengths of basic shapes, stroke width, dashes, d, points; begun at 100 s), and the
+    // same with the values of 101 s written in it
+    private static final String SMIL_GEOMETRY = "kitSmilGeometry";
+    private static final String SMIL_GEOMETRY_WRITTEN = "kitSmilGeometryWritten";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -847,6 +851,19 @@ class SVGRendererGLTest {
             svg.animation().pause();
             svg.animation().seek(101f);
         }, svg -> svg.animation().seek(0f)));
+    }
+
+    // The animations of the geometry stopped by a seek: each shape drawn as the shape written with the values of
+    // that time (a radius and a center, a circle that grows from nothing, the width and the corners of a rectangle,
+    // the end and the width of a line, dashes, a morphed path and polygon, a stroke width inherited); before their
+    // begin, the file
+    @Test
+    void animationsOfTheGeometryStoppedByASeekDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> assertDrivenIsWritten(runner, scene, SMIL_GEOMETRY, SMIL_GEOMETRY_WRITTEN, 160, 160,
+                svg -> {
+                    svg.animation().pause();
+                    svg.animation().seek(101f);
+                }, svg -> svg.animation().seek(0f)));
     }
 
     // The range of its own geometry: one while a trim needs it (rewritten when the trim changes), given back when the

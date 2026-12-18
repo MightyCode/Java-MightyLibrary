@@ -541,7 +541,8 @@ public final class SVGRenderer extends Renderer {
                 }
             }
         }
-        if (geometry.isEmpty())
+        // Nothing drawn by the file, unless its animations draw (a circle of radius 0 that grows): their geometry
+        if (geometry.isEmpty() && !hasInstanceElements())
             return;
         lastGeometry = geometry;
         if (drawMode == ESVGDrawMode.TEXTURE && hasInstanceElements()) {
@@ -589,7 +590,9 @@ public final class SVGRenderer extends Renderer {
      */
     private void prepareInstance(SVGGeometryCache.Entry current) {
         instanceDrawn = false;
-        if (states == null || states.overrides().instanceCount() == 0 || geometry.range() == null) {
+        // A level not on the GPU (no OpenGL) has no instance geometry; an empty level has no range, only its own
+        if (states == null || states.overrides().instanceCount() == 0
+                || (geometry.range() == null && !geometry.isEmpty())) {
             dropInstance();
             return;
         }
@@ -634,7 +637,7 @@ public final class SVGRenderer extends Renderer {
         int position = 0;
         for (int run = 0; run < instance.runCount(); ++run) {
             int sharedFirst = instance.run(run, SVGInstanceGeometry.RUN_SHARED_FIRST_INDEX);
-            if (sharedFirst > position)
+            if (shared != null && sharedFirst > position)
                 addPiece(shared, position, sharedFirst - position, false);
             int first = instance.run(run, SVGInstanceGeometry.RUN_FIRST_INDEX);
             int end = instance.run(run, SVGInstanceGeometry.RUN_END_INDEX);
@@ -642,7 +645,7 @@ public final class SVGRenderer extends Renderer {
                 addPiece(instanceRange, first, end - first, true);
             position = instance.run(run, SVGInstanceGeometry.RUN_SHARED_END_INDEX);
         }
-        if (position < shared.indexCount())
+        if (shared != null && position < shared.indexCount())
             addPiece(shared, position, shared.indexCount() - position, false);
     }
 
@@ -806,8 +809,8 @@ public final class SVGRenderer extends Renderer {
             return true;
 
         SharedRange range = geometry.range();
-        // Not on the GPU (an engine without OpenGL): nothing to draw
-        if (range == null)
+        // Not on the GPU (an engine without OpenGL), or nothing but an instance geometry not drawn: nothing to draw
+        if (range == null && !instanceDrawn)
             return true;
         int texels = fillTable();
         int state = batchState(place);
@@ -893,14 +896,18 @@ public final class SVGRenderer extends Renderer {
      */
     @Override
     protected boolean viewCullBounds(ViewCullBounds out) {
-        if (geometry == null || !geometry.hasBox())
+        if (geometry == null)
             return false;
-        // Widened by the elements the handles moved out of it, and by its own geometry (a clip moved away)
+        // Widened by the elements the handles moved out of it, and by its own geometry (a clip moved away, a shape
+        // an animation draws); a file that draws nothing itself has the box of what its animations draw
         boolean moved = states != null && states.boxMoved();
-        float boxMinX = moved ? states.boxMinX() : geometry.minX();
-        float boxMinY = moved ? states.boxMinY() : geometry.minY();
-        float boxMaxX = moved ? states.boxMaxX() : geometry.maxX();
-        float boxMaxY = moved ? states.boxMaxY() : geometry.maxY();
+        if (!moved && !geometry.hasBox() && !(instanceDrawn && instance.hasBox()))
+            return false;
+        boolean boxed = moved || geometry.hasBox();
+        float boxMinX = moved ? states.boxMinX() : boxed ? geometry.minX() : Float.POSITIVE_INFINITY;
+        float boxMinY = moved ? states.boxMinY() : boxed ? geometry.minY() : Float.POSITIVE_INFINITY;
+        float boxMaxX = moved ? states.boxMaxX() : boxed ? geometry.maxX() : Float.NEGATIVE_INFINITY;
+        float boxMaxY = moved ? states.boxMaxY() : boxed ? geometry.maxY() : Float.NEGATIVE_INFINITY;
         float pixelMargin = geometry.pixelMargin();
         if (instanceDrawn && instance.hasBox()) {
             boxMinX = Math.min(boxMinX, instance.minX());
@@ -947,7 +954,7 @@ public final class SVGRenderer extends Renderer {
             return;
         }
         SharedRange range = geometry.range();
-        if (range == null)
+        if (range == null && !instanceDrawn)
             return;
         int texels = fillTable();
         if (sharedGeometry == null) {
