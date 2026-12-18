@@ -1,0 +1,10 @@
+{
+    "maps": [
+        {
+            "fileName": "hall.tmj",
+            "x": 0,
+            "y": 0
+        }
+    ],
+    "type": "world"
+}
