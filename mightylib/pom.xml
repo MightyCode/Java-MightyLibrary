@@ -72,23 +72,29 @@
             <artifactId>apiguardian-api</artifactId>
         </dependency>
 
+        <!-- The version of each native written here: the BOM of LWJGL manages only the classifiers it knows, so a
+             machine without one (lwjgl.natives = unrecognized-platform) reaches the rule mightylib-known-platform
+             instead of failing on missing versions -->
         <!-- Tests: the decoders of the sounds use STB and the memory of LWJGL, which load their natives; the names of
              the keys read the constants of GLFW, whose class loads its natives -->
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl</artifactId>
+            <version>${lwjgl.version}</version>
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl-glfw</artifactId>
+            <version>${lwjgl.version}</version>
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl-stb</artifactId>
+            <version>${lwjgl.version}</version>
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>
@@ -96,6 +102,7 @@
         <dependency>
             <groupId>org.lwjgl</groupId>
             <artifactId>lwjgl-openal</artifactId>
+            <version>${lwjgl.version}</version>
             <classifier>${lwjgl.natives}</classifier>
             <scope>test</scope>
         </dependency>

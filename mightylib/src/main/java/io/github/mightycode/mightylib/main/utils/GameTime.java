@@ -165,6 +165,20 @@ public final class GameTime {
         return fixedDeltaTime;
     }
 
+    /**
+     * The ticks of the game a clock moved at the last tick of this time: its delta over the one of the game at the
+     * normal speed (the real delta capped to {@link #maxGameDelta()}). 1 at the normal speed, a long tick capped
+     * included; 0.5 at half speed; 0 in a pause or a freeze, the part left at the tick a freeze ends. At a tick
+     * without real time (the first one): 1, 0 for a paused or frozen clock. To count in ticks of a world, or to move
+     * by {@link #fixedDeltaTime()} at its pace.
+     */
+    public double ticksMoved(IClock clock) {
+        float normal = Math.min(realDeltaTime, maxGameDelta);
+        if (!(normal > 0f))
+            return clock.isRunning() ? 1.0 : 0.0;
+        return clock.delta() / (double) normal;
+    }
+
     /** The time of the game at the last tick, in seconds since its start (the end of the setup of the engine). */
     public double currentTime() {
         return game.now();

@@ -2,12 +2,18 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
+import io.github.mightycode.mightylib.main.utils.Clock;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.internal.MainUtilsAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicLong;
+
 import static org.junit.jupiter.api.Assertions.*;
 
-// The presses remembered for a few ticks (IInputManager.pressedWithin, consumePressed), from simulated presses
+// The presses remembered for a few ticks (IInputManager.pressedWithin, consumePressed), from simulated presses;
+// the ticks of the game of its clock (pause, freeze, slow motion, long tick capped)
 class PressMemoryTest {
     // The registry is shared by the whole JVM : identifiers unique to this class
     private static final InputAction JUMP = InputAction.of("test_press_memory:jump");
@@ -15,7 +21,12 @@ class PressMemoryTest {
     private static final InputAction NOT_BOUND = InputAction.of("test_press_memory:not_bound");
     private static final InputRegistry REGISTRY = TestInputs.Registry(JUMP, ATTACK, NOT_BOUND);
 
+    private static final float TICK = 1 / 60f;
+
     private InputManager inputs;
+    // A time of the engine moved by the test, one tick at each updateInputs (read once given to setPressClock)
+    private final AtomicLong now = new AtomicLong();
+    private final GameTime time = MainUtilsAccess.time().create(now::get, TICK);
 
     @BeforeEach
     void setUp() {
@@ -28,13 +39,20 @@ class PressMemoryTest {
 
     private void ticks(int count) {
         for (int i = 0; i < count; ++i)
-            inputs.updateInputs();
+            tick(TICK);
+    }
+
+    // A tick of the time, then of the inputs
+    private void tick(float realSeconds) {
+        now.addAndGet(Math.round(realSeconds * 1e9));
+        MainUtilsAccess.time().tick(time);
+        inputs.updateInputs();
     }
 
     // A press of one tick, at the tick that starts
     private void press(InputAction action) {
         inputs.simulatePress(action, 1);
-        inputs.updateInputs();
+        tick(TICK);
     }
 
     @Test
@@ -126,5 +144,64 @@ class PressMemoryTest {
         assertFalse(inputs.pressedWithin(NOT_BOUND, 3), "only the bound actions are remembered");
         assertThrows(IllegalArgumentException.class, () -> inputs.pressedWithin(JUMP, -1));
         assertThrows(IllegalArgumentException.class, () -> inputs.consumePressed(JUMP, -1));
+    }
+
+    @Test
+    void aPauseOrAFreezeKeepsThePressAndAPressInAPauseIsNotKept() {
+        Clock game = time.game();
+        inputs.setPressClock(game, time);
+        press(JUMP);
+        ticks(1);
+        game.pause();
+        ticks(30);
+        game.resume();
+        ticks(1);
+        assertTrue(inputs.pressedWithin(JUMP, 2), "two ticks of the game since the press, the pause apart");
+        assertFalse(inputs.pressedWithin(JUMP, 1));
+
+        game.freeze(1f);
+        press(ATTACK);
+        ticks(10);
+        game.unfreeze();
+        assertTrue(inputs.pressedWithin(ATTACK, 1), "pressed in a freeze (a hit): kept for its end");
+
+        game.pause();
+        press(JUMP);
+        game.resume();
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 1), "the key of the pause menu: not kept for the return");
+    }
+
+    @Test
+    void aSlowMotionMakesATickOfTheGameLastLonger() {
+        Clock game = time.game();
+        game.setScale(0.25f);
+        inputs.setPressClock(game, time);
+        press(JUMP);
+        assertTrue(inputs.pressedWithin(JUMP, 0));
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 0), "0: the tick of the press only");
+        ticks(3);
+        assertTrue(inputs.pressedWithin(JUMP, 1), "four ticks at a quarter of the speed: one tick of the game");
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 1));
+
+        game.setScale(0.8f);
+        press(ATTACK);
+        ticks(5);
+        assertTrue(inputs.pressedWithin(ATTACK, 4), "five ticks at 0.8: four of the game, the rounding apart");
+        ticks(1);
+        assertFalse(inputs.pressedWithin(ATTACK, 4));
+    }
+
+    @Test
+    void aLongTickCappedCountsOneTickOfTheGame() {
+        inputs.setPressClock(time.game(), time);
+        press(JUMP);
+        for (int i = 0; i < 5; ++i)
+            tick(2f);
+        assertTrue(inputs.pressedWithin(JUMP, 5), "five hiccups of 2 s, the game capped: five ticks of the game");
+        tick(2f);
+        assertFalse(inputs.pressedWithin(JUMP, 5));
     }
 }

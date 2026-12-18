@@ -145,7 +145,7 @@ Pas avant : publier fige le dépôt, les versions et les statuts `@API` d'un mot
 - **Manuel** : outil des versions du site (`mike`, ou celui de Zensical), une version par tag `vX.Y.Z` (toutes ou la dernière) à côté de `dev` (constante `VERSION` de `tools/manual.py`) ; déploiement depuis `master` à la première version publiée (règles de l'environnement `github-pages`) ; licence du texte du manuel et de ses exemples (`licence.md`) ; avant chaque version, traductions à jour (`python tools/manual.py translations` : aucune page en retard ni manquante).
 - **Rapport de plantage** : le jeu joint le fichier du journal de la session (`logs/latest.log` du dossier du joueur, à jour au plantage : vidé à chaque `ERROR`) et la session précédente ; écouteur du canal `Logger` pour le résumé (dernières `ERROR`), envoi ou fichier à joindre par le joueur.
 - **Statut `STABLE` du kit de test** (package `io.github.mightycode.mightylib.test`) avant la première version publiée, une fois éprouvé par un vrai jeu.
-- Limites liées (`limites.md`) : « Poms et build » (macOS, plateforme non reconnue, `exec-maven-plugin`, générateur de projet), « Kit de test » (macOS, chemin de modules).
+- Limites liées (`limites.md`) : « Poms et build » (macOS, générateur de projet), « Kit de test » (macOS, chemin de modules).
 
 ## Intégrations plateformes
 - **Discord** (présence enrichie : `integrations/discord`) : rejoindre une partie, la regarder et les invitations (secrets `join`/`spectate`, événements `ACTIVITY_JOIN` à écouter par `SUBSCRIBE`), avec le réseau ; Social SDK seulement si un jeu veut comptes liés, salons ou voix (natif, derrière `IDiscordService`) ; consoles et mobile hors de l'IPC local. Interface commune « présence » avec Steam quand il existera.

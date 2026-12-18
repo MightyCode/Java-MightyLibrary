@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 import io.github.mightycode.mightylib.graphics.debug.DebugDraw2D;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.main.utils.IUpdatable;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.ICamera2DFrameHook;
@@ -31,8 +32,10 @@ import java.util.Random;
  *         .setSmoothing(0.15f).snapToTarget());
  * </pre>
  * Add it to a scene (Scene.addUpdatable): it moves the camera in its postUpdate, after the update of the scene (the
- * world moved there is followed without a tick of delay), by the fixed duration of a tick
- * ({@link GameTime#FixedDeltaTime()}): the camera moves at the pace of the world it follows. The component owns the
+ * world moved there is followed without a tick of delay), by the fixed duration of a tick at the pace of its clock
+ * ({@link #setClock}: the game clock of its engine by default): the camera moves at the pace of the world it follows,
+ * by the same step at each tick at the normal speed (replayed alike), and holds with its
+ * shake in a pause or a freeze (a smoothing of 0 still keeps it on its target). The component owns the
  * position of its camera; the rotation of the camera is ignored. Allocates nothing per tick.
  * <p>
  * Between two ticks, at each frame ({@link Camera2D#setFrameHook}): when the gap between the center shown and the point
@@ -98,6 +101,10 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private final Vector2f drawnCenter = new Vector2f();
     // The time of the engine of its creation (frame drawn), null without engine
     private final GameTime time;
+    // The clock its postUpdate follows at the pace of, and the time that weighs its ticks (GameTime.ticksMoved); null
+    // without engine (the fixed duration of a tick)
+    private IClock clock;
+    private GameTime clockTime;
     private final ICamera2DFrameHook frameHook = ignored -> placeForFrame();
 
     /** Follows nothing until a target is given: the camera stays where it is. */
@@ -118,6 +125,8 @@ public final class FollowCamera2DComponent implements IUpdatable {
         aim.set(center);
         Engine engine = Engine.currentOrNull();
         time = engine != null ? engine.time() : null;
+        clock = time != null ? time.game() : null;
+        clockTime = time;
         camera.setFrameHook(frameHook);
         CameraFollowers.register(camera, this);
     }
@@ -274,10 +283,31 @@ public final class FollowCamera2DComponent implements IUpdatable {
     @Override
     public void update() {}
 
-    /** Follows the target by the fixed duration of a tick of the engine of the current thread. */
+    /**
+     * The clock whose time {@link #postUpdate()} follows by: that of the world followed (a child clock that pauses or
+     * slows down with it), the real clock for a camera that goes on in a pause. The game clock of the engine of its
+     * creation by default (given again to come back to it); never null. Main thread of the engine.
+     */
+    public FollowCamera2DComponent setClock(IClock clock) {
+        return setClock(clock, Engine.current().time());
+    }
+
+    // Package-private for the tests: the time whose ticks weigh those of the clock
+    FollowCamera2DComponent setClock(IClock clock, GameTime time) {
+        this.clock = Objects.requireNonNull(clock, "clock");
+        clockTime = Objects.requireNonNull(time, "time");
+        return this;
+    }
+
+    /**
+     * Follows the target by the fixed duration of a tick times the ticks of the game its clock moved
+     * ({@link GameTime#ticksMoved}): a steady step at the normal speed, 0 in a pause or a freeze, shorter in a slow
+     * motion (see {@link #follow}).
+     */
     @Override
     public void postUpdate() {
-        follow(GameTime.FixedDeltaTime());
+        follow(clockTime != null ? (float) (clockTime.fixedDeltaTime() * clockTime.ticksMoved(clock))
+                                 : GameTime.FixedDeltaTime());
     }
 
     /**

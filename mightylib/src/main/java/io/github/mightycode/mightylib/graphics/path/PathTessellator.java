@@ -72,6 +72,10 @@ public final class PathTessellator {
 
     // Planar graph: vertices sorted by x then y, undirected edges with their winding from lo to hi
     private long[] keys = new long[128];
+    // Radix sort of the keys past RADIX_SORT_MIN (sortKeys): its second buffer and the counts of one byte
+    private static final int RADIX_SORT_MIN = 1024;
+    private long[] sortBuffer = new long[0];
+    private final int[] radixCounts = new int[256];
     private int vertexCount;
     private int[] vx = new int[64], vy = new int[64];
     private boolean[] vSmooth = new boolean[64];
@@ -605,7 +609,7 @@ public final class PathTessellator {
         ensureKeys(count);
         for (int e = 0; e < count; e++)
             keys[e] = ((long) ex0[e] << 32) | ey0[e];
-        Arrays.sort(keys, 0, count);
+        sortKeys(count);
         for (int i = 1; i < count; i++) {
             if (keys[i] == keys[i - 1])
                 return false;
@@ -653,6 +657,57 @@ public final class PathTessellator {
             keys = new long[Math.max(count, keys.length * 2)];
     }
 
+    // Sorts keys[0, count) without allocating once grown: Arrays.sort of a long[] allocates past 4 096 keys when it
+    // finds sorted runs (JDK 14 and later), so a large count goes through a radix sort on a reused buffer
+    private void sortKeys(int count) {
+        if (count < RADIX_SORT_MIN) {
+            Arrays.sort(keys, 0, count);
+            return;
+        }
+        if (sortBuffer.length < count)
+            sortBuffer = new long[Math.max(count, sortBuffer.length * 2)];
+        RadixSort(keys, count, sortBuffer, radixCounts);
+    }
+
+    // Sorts keys[0, count) as Arrays.sort, by bytes from the lowest; buffer: count values at least, counts: 256
+    static void RadixSort(long[] keys, int count, long[] buffer, int[] counts) {
+        if (count < 2)
+            return;
+
+        // The bytes every key shares are not sorted (the high bytes of coordinates in a small grid)
+        long first = keys[0];
+        long differ = 0;
+        for (int i = 1; i < count; i++)
+            differ |= keys[i] ^ first;
+
+        long[] from = keys;
+        long[] to = buffer;
+        for (int shift = 0; shift < Long.SIZE; shift += Byte.SIZE) {
+            if (((differ >>> shift) & 0xFF) == 0)
+                continue;
+            // The byte of the sign turned over: negative keys first, as Arrays.sort
+            int flip = shift == Long.SIZE - Byte.SIZE ? 0x80 : 0;
+            Arrays.fill(counts, 0);
+            for (int i = 0; i < count; i++)
+                ++counts[((int) (from[i] >>> shift) & 0xFF) ^ flip];
+            int start = 0;
+            for (int d = 0; d < counts.length; d++) {
+                int n = counts[d];
+                counts[d] = start;
+                start += n;
+            }
+            for (int i = 0; i < count; i++) {
+                long key = from[i];
+                to[counts[((int) (key >>> shift) & 0xFF) ^ flip]++] = key;
+            }
+            long[] swap = from;
+            from = to;
+            to = swap;
+        }
+        if (from != keys)
+            System.arraycopy(from, 0, keys, 0, count);
+    }
+
     private void ensurePolygon(int points) {
         if (polygon.length < points * 2)
             polygon = new double[Math.max(points * 2, polygon.length * 2)];
@@ -683,7 +738,7 @@ public final class PathTessellator {
             keys[e * 2] = ((long) ex0[e] << 33) | ((long) ey0[e] << 1) | (es0[e] ? 1 : 0);
             keys[e * 2 + 1] = ((long) ex1[e] << 33) | ((long) ey1[e] << 1) | (es1[e] ? 1 : 0);
         }
-        Arrays.sort(keys, 0, edgeCount * 2);
+        sortKeys(edgeCount * 2);
         vertexCount = 0;
         for (int i = 0; i < edgeCount * 2; i++) {
             long point = keys[i] >>> 1;
@@ -768,7 +823,7 @@ public final class PathTessellator {
             int lo = Math.min(u, v), hi = Math.max(u, v);
             keys[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
         }
-        Arrays.sort(keys, 0, edgeCount);
+        sortKeys(edgeCount);
         graphEdgeCount = 0;
         int i = 0;
         while (i < edgeCount) {
@@ -805,7 +860,7 @@ public final class PathTessellator {
             edgePair[e] = ((long) lo << 33) | ((long) hi << 1) | (u < v ? 0 : 1);
             keys[e] = edgePair[e] >>> 1;
         }
-        Arrays.sort(keys, 0, edgeCount);
+        sortKeys(edgeCount);
         int pairs = 0;
         for (int i = 0; i < edgeCount; i++) {
             if (pairs == 0 || keys[i] != keys[pairs - 1])

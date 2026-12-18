@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -387,9 +388,31 @@ class PathTessellatorTest {
         }, 200);
     }
 
-    // A polygon of 6 000 points: Arrays.sort of the keys of its edges allocates a buffer to merge the runs it finds
-    // past 4 096 keys (JDK 14 and later), at each fill
-    @Disabled("Bug noted in docs/limites.md (Chemins vectoriels): Arrays.sort of the keys allocates past 4 096 keys")
+    // The radix sort of the keys: the order of Arrays.sort, negative keys and shared bytes included
+    @Test
+    void theKeysAreSortedAsArraysSort() {
+        Random random = new Random(7);
+        long[] buffer = new long[5000];
+        int[] counts = new int[256];
+        for (int count : new int[] {0, 1, 2, 1024, 5000}) {
+            for (int kind = 0; kind < 3; kind++) {
+                long[] keys = new long[count];
+                for (int i = 0; i < count; i++) {
+                    long value = random.nextLong();
+                    // Every byte, small grid coordinates (high bytes shared), runs already sorted
+                    keys[i] = kind == 0 ? value : kind == 1 ? ((long) random.nextInt(300) << 33) | random.nextInt(300)
+                            : (i % 64 == 0 ? value : i - (count / 2));
+                }
+                long[] expected = keys.clone();
+                Arrays.sort(expected);
+                PathTessellator.RadixSort(keys, count, buffer, counts);
+                assertArrayEquals(expected, keys, count + " keys, kind " + kind);
+            }
+        }
+    }
+
+    // A polygon of 6 000 points: its keys are sorted without the buffers Arrays.sort allocates past 4 096 keys (JDK 14
+    // and later) when it finds sorted runs
     @Test
     void aLargeFillAllocatesNothingOnceGrown() {
         int points = 6000;

@@ -78,8 +78,9 @@ public abstract class Shape2DRenderer extends MeshRenderer {
         texturePosition = new Vector4f();
 
         Mesh mesh = getMesh();
-        positionIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.STATIC_STORE);
-        textureIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.STATIC_STORE);
+        // Written again at each change of size, reference or texture position: a hint of buffers that change
+        positionIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.DYNAMIC_STORE);
+        textureIndex = mesh.addVboFloat(new float[]{}, 2, Mesh.DYNAMIC_STORE);
     }
 
     private void uploadGeometry() {

@@ -96,6 +96,14 @@ class MapGenComTest {
         assertEquals(32.0, result.getData().getDouble("pixelsPerUnit"));
     }
 
+    // A tile set written in the map: read with the map, not again by the loader of tile sets (no file of its own)
+    @Test
+    void mapWithItsTileSetWrittenInIt() {
+        CommandResult result = execute("map info embedded");
+        assertTrue(result.isSuccess(), result.getMessage());
+        assertTrue(result.getMessage().contains("tile set embedded#inline from id 0"), result.getMessage());
+    }
+
     // Tile layers whose tiles are all empty: no tile set drawn, the map loads all the same
     @Test
     void mapWithoutTileSetDrawn() {

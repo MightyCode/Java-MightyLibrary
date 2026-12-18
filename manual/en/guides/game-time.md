@@ -25,6 +25,8 @@ ends as it began. While it is paused:
 - [[api:ArcadeWorld2D#step()|ArcadeWorld2D.step()]] runs no step.
 - [[api:GameTime#DeltaTime()|GameTime.DeltaTime()]] is 0, so the timers, tweenings and animations that read it stop.
 - The rumble of the gamepads stops and resumes where it was.
+- The [[api:FollowCamera2DComponent]] and its shake hold: they move by a fixed step at the pace of the game clock
+  ([[api:FollowCamera2DComponent#setClock|setClock]] gives them the clock of a world, or the real one).
 
 The scene itself is never paused: it holds the menu. What must move in the pause reads the real time:
 [[api:GameTime#RealDeltaTime()|GameTime.RealDeltaTime()]] and [[api:GameTime#RealTime()|RealTime()]]. The scroll
