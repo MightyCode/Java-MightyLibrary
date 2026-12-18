@@ -111,7 +111,6 @@ La base est faite (`physics/arcade`, `EXPERIMENTAL` : acteurs, grille de tuiles 
 
 ## Caméra 2D (`architecture/camera-2d.md`)
 `FollowCamera2DComponent` suit une cible (décalage, zone morte, lissage exponentiel, bornes, arrondi de l'écart, tremblement). Restent, quand un jeu les demande :
-- *(bug relevé)* **`ShakeCamera2DComponentTest.aFollowHoldsWithItsShakeInAPauseOfItsClock` rouge par intermittence** (relevé le 2026-12-18 : CI de `dev` après la PR #181, une fois sur trois en local) : la secousse de la caméra suiveuse tire au hasard (`new Random()` non graine, `FollowCamera2DComponent:113`) ; après la reprise, le premier pas du lissage vers la cible est plus petit que l'écart de la secousse (amplitude 1), et `center().x > shown.x` dépend du tirage. Cible : une graine donnée par le test (ou la secousse éteinte avant la comparaison), et une source d'aléa injectable dans la caméra suiveuse.
 - anticipation (*lookahead*) : la caméra regarde devant la cible, selon sa vitesse ou sa direction ;
 - verrou vertical jusqu'à l'atterrissage (la caméra ne suit pas un saut tant que la cible n'a pas touché un sol) ;
 - zones de caméra par salle venues de Tiled (bornes, réglages), avec l'import Tiled ;

@@ -120,13 +120,16 @@ class ShakeCamera2DComponentTest {
     void aFollowHoldsWithItsShakeInAPauseOfItsClock() {
         Clock clock = time.game();
         Vector2f target = new Vector2f(10f, 5f);
-        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setClock(clock, time)
+        // Seeded, and compared without the offset of the shake: the first step of the smoothing (about 0.74) is smaller
+        // than the gap between two offsets (up to 2), it was red at times with the shake of a new Random
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera, new Random(7)).setClock(clock, time)
                 .setSmoothing(0.5f).setTarget(target);
         follow.snapToTarget();
         follow.shake().shake(0.2f, 1f, 1f);
         tick(TICK);
         follow.postUpdate();
         Vector2f shown = center();
+        Vector2f followed = new Vector2f(shown).sub(follow.shake().offset(new Vector2f()));
 
         clock.pause();
         target.set(20f, 5f);
@@ -140,7 +143,9 @@ class ShakeCamera2DComponentTest {
         clock.resume();
         tick(TICK);
         follow.postUpdate();
-        assertTrue(center().x > shown.x, "resumed: on its way to the target");
+        Vector2f resumed = center().sub(follow.shake().offset(new Vector2f()));
+        assertTrue(resumed.x > followed.x,
+                "resumed: on its way to the target (" + followed.x + " -> " + resumed.x + ")");
         follow.unload();
     }
 

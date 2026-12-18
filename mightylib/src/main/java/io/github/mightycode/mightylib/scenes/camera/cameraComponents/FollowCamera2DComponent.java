@@ -107,10 +107,21 @@ public final class FollowCamera2DComponent implements IUpdatable {
     private GameTime clockTime;
     private final ICamera2DFrameHook frameHook = ignored -> placeForFrame();
 
-    /** Follows nothing until a target is given: the camera stays where it is. */
+    /**
+     * Follows nothing until a target is given: the camera stays where it is. Its shake draws from a new
+     * {@link Random}.
+     */
     public FollowCamera2DComponent(Camera2D camera) {
+        this(camera, new Random());
+    }
+
+    /**
+     * Follows nothing until a target is given: the camera stays where it is. Its shake draws from this random (a seeded
+     * one replays the same offsets).
+     */
+    public FollowCamera2DComponent(Camera2D camera, Random random) {
         this.camera = Objects.requireNonNull(camera, "camera");
-        shake = new ShakeCamera2DComponent(camera, new Random(), true);
+        shake = new ShakeCamera2DComponent(camera, random, true);
         tweaks = Tweaks.group("follow_camera");
         smoothing = tweaks.vector2Value("smoothing", 0f, 0f)
                 .describe("Seconds to cover 90 % of the gap to the target, per axis (0: stuck to it)");
