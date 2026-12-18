@@ -135,6 +135,9 @@ public final class DrawBatch2D {
     private boolean beginningShared;
     // The first value of the table of the last draw of shared geometry that reserved one in this flush, -1 when none
     private int previousTableStart = -1;
+    // The entry of that draw (sorted segment), and whether the draw being written reads its table (a piece after it)
+    private int previousTableEntry = -1;
+    private boolean drawReadsPreviousTable;
     // Region of the texture written by vertex (left, right, top, bottom; no limit when right <= left), no limit at
     // each beginDraw
     private float regionLeft, regionRight, regionTop, regionBottom;
@@ -162,6 +165,9 @@ public final class DrawBatch2D {
     private int[] entryFirsts = new int[0];
     private int[] entryCounts = new int[0];
     private SharedRange[] entryRanges = new SharedRange[0];
+    // The first entry of the pieces of one drawing (beginSharedWithPreviousTable) each piece belongs to, -1 for none:
+    // regrouped by range, the pieces stay together and in their order
+    private int[] entryChains = new int[0];
     private long[] keys = new long[0];
     // The keys of a group of equal keys regrouped by range (IDrawSortKey.groupsSharedRanges)
     private long[] groupKeys = new long[0];
@@ -328,6 +334,7 @@ public final class DrawBatch2D {
                     + " of shared geometry: beginShared gives its range");
         }
         drawRange = null;
+        drawReadsPreviousTable = false;
         if (format != drawFormat) {
             drawFormat = format;
             drawInstanced = format.hasInstances();
@@ -396,8 +403,10 @@ public final class DrawBatch2D {
         if (drawTableEnd > tableData.capacity())
             tableData = grow(tableData, tableValues, Math.max(tableData.capacity() * 2, drawTableEnd));
         tableValues = drawTableEnd;
-        if (tableTexels > 0)
+        if (tableTexels > 0) {
             previousTableStart = drawTableStart;
+            previousTableEntry = drawCount;
+        }
         return drawTableStart / 4;
     }
 
@@ -432,6 +441,7 @@ public final class DrawBatch2D {
         }
         drawRange = range;
         drawTableStart = drawTableAt = drawTableEnd = tableValues;
+        drawReadsPreviousTable = true;
         return tableStart / 4;
     }
 
@@ -869,7 +879,15 @@ public final class DrawBatch2D {
             entryFirsts = Arrays.copyOf(entryFirsts, size);
             entryCounts = Arrays.copyOf(entryCounts, size);
             entryRanges = Arrays.copyOf(entryRanges, size);
+            entryChains = Arrays.copyOf(entryChains, size);
             keys = Arrays.copyOf(keys, size);
+        }
+
+        // A piece after the first of a drawing: in the chain of that first piece, which becomes one
+        entryChains[drawCount] = -1;
+        if (drawReadsPreviousTable) {
+            entryChains[previousTableEntry] = previousTableEntry;
+            entryChains[drawCount] = previousTableEntry;
         }
 
         entryStates[drawCount] = drawState;
@@ -1489,7 +1507,9 @@ public final class DrawBatch2D {
 
     /*
      * The sorted keys: in each group of equal keys (the call index aside), the draws of the shared geometry regrouped
-     * by range, the other draws first, each in the order of the draws
+     * by range, the other draws first, each in the order of the draws. The pieces of one drawing
+     * (beginSharedWithPreviousTable) are regrouped by the range of their first piece, after the draws of that range
+     * whole: their entries follow each other, so they stay together and in their order.
      */
     private void groupSharedRanges() {
         int start = 0;
@@ -1507,7 +1527,11 @@ public final class DrawBatch2D {
                 for (int k = start; k < end; ++k) {
                     int entry = (int) (keys[k] & CALL_INDEX_MASK);
                     SharedRange range = entryRanges[entry];
-                    long rangeKey = range == null ? 0 : range.handle() + 1L;
+                    int chain = entryChains[entry];
+                    if (chain >= 0)
+                        range = entryRanges[chain];
+                    // The handle (31 bits), then 1 for a chain of pieces: under the call index, inside 63 bits
+                    long rangeKey = range == null ? 0 : (range.handle() + 1L) << 1 | (chain >= 0 ? 1 : 0);
                     groupKeys[k - start] = rangeKey << CALL_INDEX_BITS | entry;
                 }
                 Arrays.sort(groupKeys, 0, end - start);

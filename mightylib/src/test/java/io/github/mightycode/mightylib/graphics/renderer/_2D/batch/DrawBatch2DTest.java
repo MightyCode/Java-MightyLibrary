@@ -1490,6 +1490,31 @@ class DrawBatch2DTest {
         assertEquals(8, target.tables.get(0).length);
     }
 
+    // Regrouped by range, the pieces of one drawing keep their order (the piece of B between the slices of A)
+    @Test
+    void sortedByStateThePiecesOfADrawingStayInOrder() {
+        batch.setDrawSortKey(DrawSortKeys.layerThenState());
+        int state = state("g", SHARED);
+        shared(state, RANGE_A, 0f, 1);
+        int offset = batch.beginShared(state, 0, 0f, RANGE_A.slice(0, 3), 1);
+        batch.putTable(0, 0, 0, 0);
+        batch.putInt(offset);
+        batch.put(1f);
+        batch.endDraw();
+        for (SharedRange piece : new SharedRange[]{RANGE_B, RANGE_A.slice(3, 3)}) {
+            assertEquals(offset, batch.beginSharedWithPreviousTable(state, 0, 0f, piece));
+            batch.putInt(offset);
+            batch.put(1f);
+            batch.endDraw();
+        }
+        shared(state, RANGE_B, 2f, 1);
+        batch.endView();
+
+        // A whole, then the three pieces in their order, then B whole
+        assertEquals(List.of("apply g", "shared 0 0 6 0 1", "shared 0 0 3 8 1", "shared 4 6 3 16 1",
+                "shared 0 3 3 24 1", "shared 4 6 3 32 1"), calls());
+    }
+
     @Test
     void thePreviousTableIsNotReadAcrossAFlush() {
         int state = state("g", SHARED);
