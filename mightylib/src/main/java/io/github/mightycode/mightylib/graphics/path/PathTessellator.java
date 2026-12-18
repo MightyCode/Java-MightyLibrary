@@ -196,11 +196,10 @@ public final class PathTessellator {
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
                 break;
             }
-            // Each cut adds an edge: a pass is bounded, whatever the passes before it made
-            if (edgeCount + splitCount > MAX_CUT_EDGES) {
+            // Each cut adds an edge: the search of a pass stops at the bound, whatever the passes before it made
+            if (tooManyCuts()) {
                 Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would have "
-                        + (edgeCount + splitCount) + " edges once cut at its crossings, more than " + MAX_CUT_EDGES
-                        + ": not filled");
+                        + "more than " + MAX_CUT_EDGES + " edges once cut at its crossings: not filled");
                 return;
             }
             applySplits();
@@ -339,7 +338,8 @@ public final class PathTessellator {
         return Long.signum((bx - ax) * (py - ay) - (by - ay) * (px - ax));
     }
 
-    // True when the cuts to make were found (the splits)
+    // True when the cuts to make were found (the splits); stops as soon as they would make more than MAX_CUT_EDGES
+    // edges (tooManyCuts), without keeping the others
     private boolean findSplits() {
         splitCount = 0;
         buildCells();
@@ -349,11 +349,18 @@ public final class PathTessellator {
             int to = cellStart[cell + 1];
             for (int i = from; i < to; i++) {
                 int e = cellEdges[i];
-                for (int j = i + 1; j < to; j++)
+                for (int j = i + 1; j < to; j++) {
                     testPair(e, cellEdges[j]);
+                    if (tooManyCuts())
+                        return true;
+                }
             }
         }
         return splitCount > 0;
+    }
+
+    private boolean tooManyCuts() {
+        return edgeCount + splitCount > MAX_CUT_EDGES;
     }
 
     private void buildCells() {

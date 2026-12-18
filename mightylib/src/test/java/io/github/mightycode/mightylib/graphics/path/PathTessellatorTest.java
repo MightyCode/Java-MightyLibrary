@@ -338,7 +338,17 @@ class PathTessellatorTest {
     // 710 rows across 710 columns: 504 100 crossings, more than a million edges once cut
     @Test
     void tooManyCrossingsAreNotFilledWithAWarning() {
-        int lines = 710;
+        assertHatchingIsNotFilled(710, 10);
+    }
+
+    // 8000 rows across 8000 columns: 64 million crossings; the search of the cuts stops at the bound instead of
+    // keeping them all (128 million cuts, more than a gigabyte, over 5 s before the search was bounded)
+    @Test
+    void theSearchOfTheCutsStopsAtTheBound() {
+        assertHatchingIsNotFilled(8000, 5);
+    }
+
+    private void assertHatchingIsNotFilled(int lines, int seconds) {
         Polylines hatching = new Polylines();
         hatching.beginSubpath();
         for (int i = 0; i < lines; i++) {
@@ -358,7 +368,7 @@ class PathTessellatorTest {
         Logger.AddListener(listener);
         FillGeometry[] geometry = new FillGeometry[1];
         try {
-            OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(10),
+            OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(seconds),
                     () -> tessellator.fill(hatching, EFillRule.EVEN_ODD, 0, "the hatching test path")));
         } finally {
             Logger.RemoveListener(listener);
