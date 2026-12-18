@@ -280,7 +280,9 @@ public final class SVGRenderer extends Renderer {
      * The handle of the element of this id in the file (the same object at each call): its transformation, opacity,
      * visibility, colors, trim and dash offset for this renderer only; the id of a {@code <clipPath>} or of one of its
      * shapes gives a handle that moves the clip. It does nothing while the file has no element of this id (one WARNING
-     * by document), and keeps its state when the file changes or is reloaded.
+     * by document), and keeps its state when the file changes or is reloaded. Trims, dash offsets and moved clips are
+     * one geometry by renderer: displayed several times in a frame, its handles changed in between, it shows the last
+     * ones in all its draws of that frame.
      *
      * @throws IllegalArgumentException for a null or empty id
      */
