@@ -59,6 +59,25 @@ class NineSliceTest {
     }
 
     @Test
+    void sourceMarginsWiderThanTheRegionAreReducedInProportion() {
+        // Corners of 10 pixels on each side of a region of 16: the slice lines meet at its middle, never crossed
+        NineSlice slice = new NineSlice().destination(0, 0, 100, 100).margins(10, 10, 10, 10)
+                .sourcePixels(16, 16, 0, 0, 16, 16, 10, 10, 6, 6);
+
+        assertEquals(9, slice.count());
+        assertEquals(10f / 16f, slice.uRight(0), EPSILON);
+        assertEquals(10f / 16f, slice.uLeft(2), EPSILON);
+        slice.sourcePixels(16, 16, 0, 0, 16, 16, 10, 10, 10, 10);
+        assertEquals(0.5f, slice.uRight(0), EPSILON);
+        assertEquals(0.5f, slice.uLeft(2), EPSILON);
+        assertEquals(0.5f, slice.vBottom(0), EPSILON);
+        for (int part = 0; part < slice.count(); ++part) {
+            assertTrue(slice.uLeft(part) <= slice.uRight(part), "part " + part);
+            assertTrue(slice.vTop(part) <= slice.vBottom(part), "part " + part);
+        }
+    }
+
+    @Test
     void withoutMarginsOnePartIsTheWholeRegion() {
         NineSlice slice = new NineSlice().destination(5, 5, 20, 10).source(0.25f, 0f, 0.5f, 1f);
 

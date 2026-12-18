@@ -9,7 +9,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D;
  * the corners are drawn at, in destination units. When the rectangle is smaller than two margins, both margins are
  * reduced in proportion. The source is a region of the texture (u0, v0 at the top left corner of the destination,
  * u1, v1 at the bottom right: a flipped region works) and the slice lines inside it, in texture coordinates measured
- * from each side of the region. A part of zero size is skipped: without margins, one part, the whole region.
+ * from each side of the region, reduced in proportion when two of them are wider than the region. A part of zero
+ * size is skipped: without margins, one part, the whole region.
  */
 public final class NineSlice {
     /** Most parts of a nine-slice. */
@@ -151,11 +152,15 @@ public final class NineSlice {
         lines(xs, x, x + left * scaleX, x + width - right * scaleX, x + width);
         lines(ys, y, y + top * scaleY, y + height - bottom * scaleY, y + height);
 
-        // The slice lines in the region, toward its center whichever way it goes
+        // The slice lines in the region, toward its center whichever way it goes; reduced in proportion when they
+        // cross (margins wider than the region)
         float signU = u1 >= u0 ? 1f : -1f;
         float signV = v1 >= v0 ? 1f : -1f;
-        lines(us, u0, u0 + signU * sourceLeft, u1 - signU * sourceRight, u1);
-        lines(vs, v0, v0 + signV * sourceTop, v1 - signV * sourceBottom, v1);
+        float regionWidth = Math.abs(u1 - u0), regionHeight = Math.abs(v1 - v0);
+        float scaleU = sourceLeft + sourceRight > regionWidth ? regionWidth / (sourceLeft + sourceRight) : 1f;
+        float scaleV = sourceTop + sourceBottom > regionHeight ? regionHeight / (sourceTop + sourceBottom) : 1f;
+        lines(us, u0, u0 + signU * sourceLeft * scaleU, u1 - signU * sourceRight * scaleU, u1);
+        lines(vs, v0, v0 + signV * sourceTop * scaleV, v1 - signV * sourceBottom * scaleV, v1);
 
         for (int row = 0; row < 3; ++row) {
             if (ys[row + 1] - ys[row] <= 0)
