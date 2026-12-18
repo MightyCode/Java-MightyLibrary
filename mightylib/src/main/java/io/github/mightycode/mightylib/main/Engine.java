@@ -102,7 +102,7 @@ import static org.lwjgl.opengl.GL20.GL_SHADING_LANGUAGE_VERSION;
 public final class Engine implements IView {
     private final EngineConfig config;
 
-    private final ContextManager contexts = new ContextManager();
+    private final ContextManager contexts = new ContextManager(this);
     // What the plugins registered (the engine first), frozen; null before setup
     private Registrations registrations;
     // The sources of the files of the resources, built once the registry is frozen; null before

@@ -6,7 +6,6 @@ import io.github.mightycode.mightylib.main.WindowInfo;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
-import org.joml.Vector4f;
 
 import java.util.Objects;
 
@@ -431,17 +430,14 @@ public class Camera2D extends Camera {
 
     /**
      * Transform a position from screen coordinates (virtual pixels, the mouse) to world 2D coordinates, in units of
-     * this camera (its pixels per unit, position, zoom and rotation, the rounding of the view included)
+     * this camera (its pixels per unit, position, zoom and rotation, the rounding of the view included). The same as
+     * {@link #screenToWorld} (y turned over with invertView), into a new vector.
      *
      * @param position screen position
      * @return world position
      */
     public Vector2f transformPosition(Vector2f position){
-        Vector4f computedPosition = ((Matrix4f) getView().getObject()).invert(new Matrix4f())
-                .transform(new Vector4f(position.x / pixelsPerUnit, position.y / pixelsPerUnit, 0.0f, 1.0f),
-                        new Vector4f());
-
-        return new Vector2f(computedPosition.x, computedPosition.y);
+        return screenToWorld(position.x, position.y, new Vector2f());
     }
 
     /**

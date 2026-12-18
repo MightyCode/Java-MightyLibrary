@@ -349,9 +349,12 @@ public final class Gamepad {
 
         buttonSimulation.update();
         axisSimulation.update();
-        for (Map.Entry<Integer, Float> pending : pendingAxisValues.entrySet())
-            simulatedAxisValues[pending.getKey()] = pending.getValue();
-        pendingAxisValues.clear();
+        // Guarded: an iterator per tick and per pad otherwise, for the rare tick that sets a simulated axis
+        if (!pendingAxisValues.isEmpty()) {
+            for (Map.Entry<Integer, Float> pending : pendingAxisValues.entrySet())
+                simulatedAxisValues[pending.getKey()] = pending.getValue();
+            pendingAxisValues.clear();
+        }
 
         boolean readable = connected && rawButtons != null && rawAxes != null;
         for (int button = 0; button < BUTTONS; ++button)

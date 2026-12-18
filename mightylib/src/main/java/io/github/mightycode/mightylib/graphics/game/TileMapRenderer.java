@@ -377,9 +377,10 @@ public final class TileMapRenderer extends MeshRenderer {
             return true;
         }
 
-        int state = batchState(batch);
-        if (state < 0)
+        int place = batchPlace(batch);
+        if (place < 0 || !BatchGeometry2D.TakesTriangles(batch, place))
             return false;
+        int state = batchState(place);
 
         int color = batchColor();
         Matrix4fc model = modelMatrix();

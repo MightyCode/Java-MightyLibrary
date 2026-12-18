@@ -203,6 +203,9 @@ public final class DrawBatch2D {
         }
 
         @Override
+        public boolean takesTriangles(DrawBatch2D batch, int state) { return batch.takesTriangles(state); }
+
+        @Override
         public ViewCullBounds cullBounds(DrawBatch2D batch, int state, Matrix4fc model, Class<?> owner) {
             return batch.cullBounds(state, model, owner);
         }
@@ -714,6 +717,13 @@ public final class DrawBatch2D {
                           float[] colors, int vertexCount, int color, int[] triangleIndices, int indexCount) {
         triangles(state, layer, depth, model, positions, textures, colors, vertexCount, color, triangleIndices,
                 indexCount, null);
+    }
+
+    // The draws of this state take the vertices of triangles and vertex: the values of SPRITE, no instance (a program
+    // of another format bound to the shader of a renderer that writes them: the renderer draws alone)
+    boolean takesTriangles(int state) {
+        BatchFormat format = formatOf(state);
+        return format == BatchFormats.SPRITE || format.hasSpriteValues();
     }
 
     /**
