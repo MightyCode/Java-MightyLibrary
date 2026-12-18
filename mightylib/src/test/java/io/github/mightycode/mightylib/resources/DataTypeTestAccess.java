@@ -35,6 +35,13 @@ public final class DataTypeTestAccess {
         data.describeDetails(details);
     }
 
+    // A copy of the references held on the data now (main thread)
+    public static java.util.List<String> references(DataType data) {
+        synchronized (data.references) {
+            return new java.util.ArrayList<>(data.references);
+        }
+    }
+
     // The dependencies the data declared
     public static java.util.List<DataType> dependencies(DataType data) {
         return data.getDependencies();
