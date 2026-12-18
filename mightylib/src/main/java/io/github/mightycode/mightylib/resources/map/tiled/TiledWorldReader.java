@@ -11,8 +11,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -22,8 +24,9 @@ import java.util.regex.PatternSyntaxException;
  * Reads the worlds of Tiled (.world): the maps placed by their file (relative to the world) and their rectangle, then
  * the maps found by the patterns (a regular expression on the names of the map files of the folder of the world, its
  * two groups the x and y of the map, multiplied then offset). A map of the world must be a registered TileMap: a
- * missing one, an invalid pattern are left out with a warning. The world does not depend on its maps: reading it
- * loads none of them. onlyShowAdjacentMaps (a setting of the editor) is ignored.
+ * missing one, an invalid pattern are left out with a warning, a map placed twice keeps its first placement. The
+ * world does not depend on its maps: reading it loads none of them. onlyShowAdjacentMaps (a setting of the editor)
+ * is ignored.
  */
 public final class TiledWorldReader implements IResourceReader<MapWorld> {
 
@@ -59,7 +62,22 @@ public final class TiledWorldReader implements IResourceReader<MapWorld> {
                 readPattern(patterns.getJSONObject(i), i, file, resources, placements);
         }
 
-        world.setPlacements(placements);
+        world.setPlacements(onceEach(placements, file));
+    }
+
+    // A map placed twice (by its file twice, or by its file and a pattern) keeps its first placement
+    private static List<MapWorld.Placement> onceEach(List<MapWorld.Placement> placements, String file) {
+        List<MapWorld.Placement> once = new ArrayList<>(placements.size());
+        Set<String> named = new HashSet<>();
+        for (MapWorld.Placement placement : placements) {
+            if (named.add(placement.mapName()))
+                once.add(placement);
+            else
+                Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": the map " + placement.path()
+                        + " is placed twice: its first placement is kept");
+        }
+
+        return once;
     }
 
     private static void readMap(JSONObject map, int index, String file, Resources resources,

@@ -70,12 +70,17 @@ class MapWorldTest {
     }
 
     @Test
-    void aMapNamedTwiceKeepsItsFirstPlacement() {
+    void aMapNamedTwiceKeepsItsFirstPlacementOnly() {
         MapWorld.Placement first = map("a", 0, 0, 10, 10);
-        MapWorld world = world(first, map("a", 100, 0, 10, 10));
+        MapWorld world = world(first, map("b", 10, 0, 10, 10), map("a", 5, 0, 10, 10), map("b", 20, 0, 10, 10),
+                map("a", 100, 0, 10, 10));
 
         assertSame(first, world.placement("a"));
-        assertEquals(2, world.placements().size());
+        assertEquals(Arrays.asList("a", "b"), names(world.placements()));
+        // Neither the map itself nor a neighbour twice
+        assertEquals(List.of("b"), neighbours(world, "a", 0, 2));
+        // The point of a left out placement is out of the world
+        assertNull(world.mapAt(105, 5));
     }
 
     @Test

@@ -79,6 +79,25 @@ class TiledWorldReaderTest {
     }
 
     @Test
+    void aMapPlacedTwiceKeepsItsFirstPlacement() {
+        List<MapWorld.Placement> placements = new ArrayList<>();
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> placements.addAll(read("twice").placements()));
+
+        List<String> described = new ArrayList<>();
+        for (MapWorld.Placement placement : placements)
+            described.add(describe(placement));
+        assertEquals(List.of(
+                "hall world/hall.tmj 0 0 320 180",
+                "region-0-1 world/region-0-1.tmj 320 0 320 180",
+                "region-1-1 world/region-1-1.tmj 320 180 320 180"), described,
+                "by its file twice, then by its file and a pattern");
+
+        assertEquals(2, problems.size(), problems.toString());
+        assertTrue(problems.get(0).message().contains("world/hall.tmj is placed twice"), problems.toString());
+        assertTrue(problems.get(1).message().contains("world/region-0-1.tmj is placed twice"), problems.toString());
+    }
+
+    @Test
     void aMapWithoutSizeIsRefused() {
         ResourceException error = assertThrows(ResourceException.class, () -> read("broken"));
 

@@ -107,11 +107,15 @@ public final class MapWorld extends SingleSourceDataType {
         final List<Placement> placements;
         final Map<String, Integer> indexByName;
 
+        // A map named twice keeps its first placement only
         Content(List<Placement> placements) {
-            this.placements = Collections.unmodifiableList(new ArrayList<>(placements));
+            List<Placement> kept = new ArrayList<>(placements.size());
             Map<String, Integer> index = new HashMap<>();
-            for (int i = 0; i < this.placements.size(); ++i)
-                index.putIfAbsent(this.placements.get(i).mapName, i);
+            for (Placement placement : placements) {
+                if (index.putIfAbsent(placement.mapName, kept.size()) == null)
+                    kept.add(placement);
+            }
+            this.placements = Collections.unmodifiableList(kept);
             this.indexByName = index;
         }
     }
@@ -124,24 +128,31 @@ public final class MapWorld extends SingleSourceDataType {
 
     /**
      * Sets the maps of the world, in the order of its file (the reader, maybe on a worker). A map named twice keeps
-     * its first placement for placement, contains and neighbours.
+     * its first placement only: the others are left out of every query.
      */
     public void setPlacements(List<Placement> placements) {
         content = new Content(placements);
     }
 
-    // The maps of the world in the order of its file, unmodifiable
+    /**
+     * The maps of the world in the order of its file, each named once; unmodifiable, replaced as a whole when the
+     * world is read again.
+     */
     public List<Placement> placements() {
         return content.placements;
     }
 
-    // The placement of this map, null if the world does not have it
+    /**
+     * The placement of this map in the world.
+     * @return null if the world does not have this map
+     */
     public Placement placement(String mapName) {
         Content current = content;
         Integer index = current.indexByName.get(mapName);
         return index == null ? null : current.placements.get(index);
     }
 
+    /** True if the world places this map (a TileMap name). */
     public boolean contains(String mapName) {
         return content.indexByName.containsKey(mapName);
     }
