@@ -172,7 +172,9 @@ final class SVGAnimationReader {
         }
 
         ESVGCalcMode calcMode = calcMode(element, type, attribute, values);
-        int pointCount = motionPath != null ? motionPath.commandCount() : values.length / attribute.stride();
+        // A to animation goes from the value below to its value: two points
+        int pointCount = motionPath != null ? motionPath.commandCount()
+                : mode == ESVGValueMode.TO ? 2 : values.length / attribute.stride();
         float[] keyPoints = new float[0];
         if (type == ESVGAnimationType.MOTION && element.attribute("keyPoints") != null) {
             keyPoints = keyList(element.attribute("keyPoints"));
