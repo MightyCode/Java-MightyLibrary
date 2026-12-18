@@ -7,8 +7,9 @@ import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 
 /**
- * An element of interface selected by the mouse, the keyboard or a gamepad, activated by an input (isActivated).
- * Hooks: GUIMouseSelected, mouseDisableIt, display and unload. The camera it is drawn with is referenceCamera().
+ * An element of interface selected by the mouse, the keyboard or a gamepad: update computes its state (EGUIState) and
+ * its activation at each tick, read by state() and isActivated(). Hooks: GUIMouseSelected, mouseDisableIt, display and
+ * unload. The camera it is drawn with is referenceCamera().
  */
 public abstract class GUI {
     private final Camera2D referenceCamera;
@@ -57,22 +58,70 @@ public abstract class GUI {
         return this;
     }
 
-    // Under the mouse, or selected (keyboard, gamepad) and not forced unselected
-    boolean isSelectedNow() {
-        return (GUIMouseSelected() || forceSelected()) && !forceUnselected();
+    private boolean enabled = true;
+    private EGUIState state = EGUIState.NORMAL;
+    private boolean activated;
+
+    /**
+     * A disabled element is never hovered nor activated, and a GUIList skips it; its state is DISABLED at once.
+     * Enabled again, it is NORMAL until the next update.
+     */
+    public final GUI setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        activated = false;
+        if (!enabled)
+            state = EGUIState.DISABLED;
+        else if (state == EGUIState.DISABLED)
+            state = EGUIState.NORMAL;
+
+        return this;
     }
 
-    /** True at the tick one of the actions is in the trigger state while the element is selected. */
-    public final boolean isActivated(IInputManager inputManager, InputAction... actionIds) {
-        if (!isSelectedNow())
-            return false;
+    public final boolean isEnabled() {
+        return enabled;
+    }
 
-        for (InputAction actionId : actionIds) {
-            if (inputManager.isInput(actionId, trigger))
-                return true;
+    // Under the mouse, or selected (keyboard, gamepad) and not forced unselected; never when disabled
+    boolean isSelectedNow() {
+        return enabled && (GUIMouseSelected() || forceSelected()) && !forceUnselected();
+    }
+
+    /**
+     * Computes the state and the activation of this tick from the mouse, the selection and the actions: once a tick,
+     * before display (a GUIList does it for its elements, with its activation actions). PRESSED while one of the
+     * actions is held during the selection; activated at the tick one of them is in the trigger state.
+     */
+    public final void update(IInputManager inputManager, InputAction... actionIds) {
+        activated = false;
+        if (!enabled) {
+            state = EGUIState.DISABLED;
+            return;
         }
 
-        return false;
+        if (!isSelectedNow()) {
+            state = EGUIState.NORMAL;
+            return;
+        }
+
+        boolean held = false;
+        for (InputAction actionId : actionIds) {
+            if (inputManager.isInput(actionId, trigger))
+                activated = true;
+            if (inputManager.getState(actionId))
+                held = true;
+        }
+
+        state = held ? EGUIState.PRESSED : EGUIState.HOVERED;
+    }
+
+    /** State computed by the last update (NORMAL before the first one, DISABLED as soon as disabled). */
+    public final EGUIState state() {
+        return state;
+    }
+
+    /** True when the last update saw one of its actions in the trigger state while the element was selected. */
+    public final boolean isActivated() {
+        return activated;
     }
 
     // Hook: the mouse is over the element (in the coordinates of referenceCamera())

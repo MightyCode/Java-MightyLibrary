@@ -28,12 +28,11 @@ class GUIListTest {
 
     // An action whose state is set by the test
     private static class FakeAction implements IAction {
-        boolean pressed, released;
+        boolean pressed, released, held;
 
-        // GUIList reads the presses and releases only
         @Override
         public boolean getState(IInputManager inputManager) {
-            return false;
+            return held;
         }
 
         @Override
@@ -133,6 +132,12 @@ class GUIListTest {
         list.put(3, third);
     }
 
+    // One tick of the list, the mouse still
+    private void tick() {
+        mouse.stay();
+        list.update();
+    }
+
     private void press(FakeAction action) {
         action.pressed = true;
         mouse.stay();
@@ -156,14 +161,20 @@ class GUIListTest {
         assertThrows(IllegalArgumentException.class, () -> first.setTrigger(EInputState.Release));
     }
 
+    // Updates the element with the actions, then tells if it is activated
+    private boolean activated(GUI gui, InputAction... actions) {
+        gui.update(inputManager, actions);
+        return gui.isActivated();
+    }
+
     @Test
     void anElementIsNotActivatedUnlessSelected() {
         validate.pressed = true;
 
-        assertFalse(first.isActivated(inputManager, VALIDATE));
+        assertFalse(activated(first, VALIDATE));
 
         first.forceSelect(true);
-        assertTrue(first.isActivated(inputManager, VALIDATE));
+        assertTrue(activated(first, VALIDATE));
     }
 
     @Test
@@ -171,7 +182,7 @@ class GUIListTest {
         validate.pressed = true;
         first.hovered = true;
 
-        assertTrue(first.isActivated(inputManager, VALIDATE));
+        assertTrue(activated(first, VALIDATE));
     }
 
     @Test
@@ -180,7 +191,7 @@ class GUIListTest {
         first.hovered = true;
         first.forceUnselect(true);
 
-        assertFalse(first.isActivated(inputManager, VALIDATE));
+        assertFalse(activated(first, VALIDATE));
     }
 
     @Test
@@ -188,22 +199,136 @@ class GUIListTest {
         first.forceSelect(true);
 
         validate.pressed = true;
-        assertTrue(first.isActivated(inputManager, VALIDATE));
+        assertTrue(activated(first, VALIDATE));
 
         first.setTrigger(EInputState.Released);
-        assertFalse(first.isActivated(inputManager, VALIDATE));
+        assertFalse(activated(first, VALIDATE));
 
         validate.pressed = false;
         validate.released = true;
-        assertTrue(first.isActivated(inputManager, VALIDATE));
+        assertTrue(activated(first, VALIDATE));
     }
 
     @Test
     void anUnknownOrMissingActionNeverActivates() {
         first.forceSelect(true);
 
-        assertFalse(first.isActivated(inputManager, NOT_BOUND));
-        assertFalse(first.isActivated(inputManager));
+        assertFalse(activated(first, NOT_BOUND));
+        assertFalse(activated(first));
+    }
+
+    @Test
+    void theActivationLastsUntilTheNextUpdate() {
+        first.forceSelect(true);
+        validate.pressed = true;
+        assertTrue(activated(first, VALIDATE));
+        assertTrue(first.isActivated());
+
+        validate.nextTick();
+        assertFalse(activated(first, VALIDATE));
+    }
+
+    // States
+
+    @Test
+    void anElementIsNormalBeforeItsFirstUpdate() {
+        assertEquals(EGUIState.NORMAL, first.state());
+        assertFalse(first.isActivated());
+    }
+
+    @Test
+    void theStateGoesFromNormalToHoveredToPressedAndBack() {
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.NORMAL, first.state());
+
+        first.forceSelect(true);
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.HOVERED, first.state());
+
+        // Held: pressed, activated at the tick it goes down only
+        validate.pressed = true;
+        validate.held = true;
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.PRESSED, first.state());
+        assertTrue(first.isActivated());
+
+        validate.nextTick();
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.PRESSED, first.state());
+        assertFalse(first.isActivated());
+
+        validate.held = false;
+        validate.released = true;
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.HOVERED, first.state());
+
+        first.forceSelect(false);
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.NORMAL, first.state());
+    }
+
+    @Test
+    void aHeldActionPressesOnlyASelectedElement() {
+        validate.held = true;
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.NORMAL, first.state());
+
+        first.hovered = true;
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.PRESSED, first.state());
+    }
+
+    @Test
+    void aReleasedTriggerActivatesAtTheReleaseAfterThePress() {
+        first.setTrigger(EInputState.Released);
+        first.forceSelect(true);
+
+        validate.pressed = true;
+        validate.held = true;
+        assertFalse(activated(first, VALIDATE));
+        assertEquals(EGUIState.PRESSED, first.state());
+
+        validate.nextTick();
+        validate.held = false;
+        validate.released = true;
+        assertTrue(activated(first, VALIDATE));
+        assertEquals(EGUIState.HOVERED, first.state());
+    }
+
+    @Test
+    void aDisabledElementIsNeitherHoveredNorActivated() {
+        first.setEnabled(false);
+        assertEquals(EGUIState.DISABLED, first.state());
+        assertFalse(first.isEnabled());
+
+        first.hovered = true;
+        first.forceSelect(true);
+        validate.pressed = true;
+        validate.held = true;
+        assertFalse(activated(first, VALIDATE));
+        assertEquals(EGUIState.DISABLED, first.state());
+    }
+
+    @Test
+    void anEnabledAgainElementIsNormalUntilItsUpdate() {
+        first.forceSelect(true);
+        first.update(inputManager, VALIDATE);
+        first.setEnabled(false);
+        first.setEnabled(true);
+        assertEquals(EGUIState.NORMAL, first.state());
+
+        first.update(inputManager, VALIDATE);
+        assertEquals(EGUIState.HOVERED, first.state());
+    }
+
+    @Test
+    void disablingAnActivatedElementCancelsItsActivation() {
+        first.forceSelect(true);
+        validate.pressed = true;
+        assertTrue(activated(first, VALIDATE));
+
+        first.setEnabled(false);
+        assertFalse(first.isActivated());
     }
 
     // GUIList
@@ -266,9 +391,9 @@ class GUIListTest {
         press(down);
         validate.pressed = true;
 
-        assertFalse(first.isActivated(inputManager, VALIDATE));
-        assertTrue(second.isActivated(inputManager, VALIDATE));
-        assertFalse(third.isActivated(inputManager, VALIDATE));
+        assertFalse(activated(first, VALIDATE));
+        assertTrue(activated(second, VALIDATE));
+        assertFalse(activated(third, VALIDATE));
     }
 
     @Test
@@ -282,6 +407,7 @@ class GUIListTest {
         assertNull(list.get(2));
 
         validate.pressed = true;
+        tick();
         assertNull(list.getActivated());
     }
 
@@ -307,6 +433,7 @@ class GUIListTest {
         assertFalse(first.forceSelected());
 
         validate.pressed = true;
+        tick();
         assertEquals(1, list.getActivated());
         assertSame(replacing, list.get(1));
     }
@@ -324,9 +451,11 @@ class GUIListTest {
         assertNull(list.getActivated());
 
         validate.pressed = true;
+        tick();
         assertEquals(2, list.getActivated());
 
         validate.nextTick();
+        tick();
         assertNull(list.getActivated());
     }
 
@@ -382,10 +511,64 @@ class GUIListTest {
         press(down);
 
         validate.pressed = true;
+        tick();
         assertNull(list.getActivated());
 
         validate.pressed = false;
         validate.released = true;
+        tick();
         assertEquals(2, list.getActivated());
+    }
+
+    @Test
+    void theListUpdatesTheStatesOfItsElements() {
+        press(down);
+        assertEquals(EGUIState.HOVERED, first.state());
+        assertEquals(EGUIState.NORMAL, second.state());
+
+        validate.held = true;
+        tick();
+        assertEquals(EGUIState.PRESSED, first.state());
+    }
+
+    @Test
+    void theNavigationSkipsADisabledElement() {
+        second.setEnabled(false);
+
+        press(down);
+        press(down);
+        assertEquals(3, list.getSelected());
+
+        press(up);
+        assertEquals(1, list.getSelected());
+    }
+
+    @Test
+    void theNavigationStartsAtTheFirstEnabledElement() {
+        first.setEnabled(false);
+
+        press(down);
+        assertEquals(2, list.getSelected());
+    }
+
+    @Test
+    void theMouseDoesNotSelectADisabledElement() {
+        second.setEnabled(false);
+        second.hovered = true;
+        tick();
+
+        assertNull(list.getSelected());
+        assertEquals(EGUIState.DISABLED, second.state());
+    }
+
+    @Test
+    void aSelectedElementDisabledIsNotActivated() {
+        press(down);
+        first.setEnabled(false);
+
+        validate.pressed = true;
+        tick();
+        assertNull(list.getActivated());
+        assertEquals(EGUIState.DISABLED, first.state());
     }
 }

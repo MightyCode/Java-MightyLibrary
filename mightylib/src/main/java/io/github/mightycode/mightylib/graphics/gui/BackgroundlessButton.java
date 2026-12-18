@@ -47,7 +47,7 @@ public final class BackgroundlessButton extends GUI {
 
     @Override
     public void display() {
-        if ((GUIMouseSelected() || forceSelected()) && !forceUnselected()) {
+        if (isSelectedNow()) {
             overlapsText.display();
         } else {
             text.display();

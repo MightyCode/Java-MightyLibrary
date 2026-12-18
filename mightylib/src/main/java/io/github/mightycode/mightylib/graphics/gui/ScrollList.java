@@ -187,7 +187,7 @@ public final class ScrollList {
         IInputManager inputManager = context.getInputManager();
         if (hovered >= 0) {
             BackgroundlessButton row = rows.get(hovered - selection.first());
-            if (row.isActivated(inputManager, activationActions))
+            if (row.isActivated())
                 return hovered;
         }
 
@@ -292,6 +292,7 @@ public final class ScrollList {
             rows.get(i).forceSelect(over);
             if (!over)
                 rows.get(i).forceUnselect(true);
+            rows.get(i).update(inputManager, activationActions);
         }
 
         updateThumb();
