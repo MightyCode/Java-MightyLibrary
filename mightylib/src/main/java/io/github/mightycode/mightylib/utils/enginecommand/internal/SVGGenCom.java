@@ -86,7 +86,7 @@ public final class SVGGenCom extends BaseCommand {
                      Supplier<SVGTextureCache> textures, Supplier<Executor> encoders) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "The tree of an SVG file as read: groups, shapes, paints and what was left out; the cache of the"
-                        + " geometries drawn");
+                        + " geometries drawn; the atlas of the images in texture mode");
         this.resources = resources;
         this.cache = cache;
         this.textures = textures;
