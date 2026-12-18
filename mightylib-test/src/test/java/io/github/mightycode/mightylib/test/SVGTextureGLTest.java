@@ -217,7 +217,8 @@ class SVGTextureGLTest {
         }
     }
 
-    // Two renderers of a file at a size: one image; a handle changed: an image of its own; back as the file: shared
+    // Two renderers of a file at a size: one image; a handle changed: an image of its own at once, then the shared
+    // image of the values of its handles; the other one given the same values: the same image; back as the file: shared
     @Test
     void sharedImagesAndAnImageOfItsOwn(SceneRunner runner) {
         inScene(runner, scene -> {
@@ -236,6 +237,7 @@ class SVGTextureGLTest {
             int shared = textures().sharedCount();
             int own = textures().ownCount();
             SVGRenderer moved = renderers.get(1);
+            SVGRenderer twin = renderers.get(0);
             try (Views.Scope ignored = Views.enter(scene)) {
                 moved.element("arm").setRotation(0.5f);
             }
@@ -247,16 +249,33 @@ class SVGTextureGLTest {
                 CapturedDrawing texture = capture.draw(moved::display);
                 assertTrue(moved.getTextureWidth() > 0, "a handle changed is drawn in texture from its frame");
                 assertEquals(own + 1, textures().ownCount());
-                assertEquals(shared, textures().sharedCount());
+                // The image of the values of its handles asked meanwhile
+                assertEquals(shared + 1, textures().sharedCount());
+                assertEquals(1, textures().handlesSharedCount());
                 moved.setDrawMode(ESVGDrawMode.VECTOR);
                 CapturedDrawing vector = capture.draw(moved::display);
                 capture.assertSame(vector, texture, RESAMPLED, "the moved arm in texture");
                 assertEquals(own, textures().ownCount(), "back in vector: its own image given back");
+                assertEquals(0, textures().handlesSharedCount(), "back in vector: the image of its values let go");
                 moved.setDrawMode(ESVGDrawMode.TEXTURE);
+                twin.element("arm").setRotation(0.5f);
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                assertEquals(own, textures().ownCount(), "the shared image of the values made: none of its own");
+                assertEquals(1, textures().handlesSharedCount(), "the same values: one image for both");
+                // The image of the file let go with its last renderer: made again
                 moved.element("arm").reset();
-                capture.draw(moved::display);
+                twin.element("arm").reset();
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
                 assertTrue(moved.getTextureWidth() > 0, "as the file again: the shared image");
                 assertEquals(own, textures().ownCount());
+                assertEquals(0, textures().handlesSharedCount());
+                assertEquals(shared, textures().sharedCount());
             }
             unload(runner, scene, renderers);
         });

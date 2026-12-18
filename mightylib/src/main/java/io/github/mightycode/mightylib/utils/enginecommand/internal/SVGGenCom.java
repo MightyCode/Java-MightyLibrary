@@ -166,7 +166,8 @@ public final class SVGGenCom extends BaseCommand {
         SVGTextureCache cache = textures.get();
         SVGTextureAtlas atlas = cache.backend() instanceof SVGTextureAtlas ? (SVGTextureAtlas) cache.backend() : null;
         StringBuilder message = new StringBuilder("SVG textures: ").append(cache.pageCount()).append(" pages, ")
-                .append(cache.sharedCount()).append(" shared images, ").append(cache.ownCount())
+                .append(cache.sharedCount()).append(" shared images (")
+                .append(cache.handlesSharedCount()).append(" of handles), ").append(cache.ownCount())
                 .append(" of their own, ").append(mebibytes(cache.bytes())).append(" MiB of ")
                 .append(mebibytes(cache.budget())).append(" MiB (").append(mebibytes(cache.gpuBytes()))
                 .append(" MiB on the GPU); last frame: ").append(cache.lastFrameRasterized()).append(" made, ")
@@ -179,6 +180,7 @@ public final class SVGGenCom extends BaseCommand {
         data.put("pages", cache.pageCount());
         data.put("ownTextures", cache.ownTextureCount());
         data.put("sharedImages", cache.sharedCount());
+        data.put("handlesSharedImages", cache.handlesSharedCount());
         data.put("ownImages", cache.ownCount());
         data.put("bytes", cache.bytes());
         data.put("gpuBytes", cache.gpuBytes());

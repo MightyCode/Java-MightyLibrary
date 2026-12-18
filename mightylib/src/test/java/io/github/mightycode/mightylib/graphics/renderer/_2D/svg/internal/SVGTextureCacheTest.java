@@ -33,6 +33,57 @@ class SVGTextureCacheTest {
         cache.rasterize();
     }
 
+    // The values of a handle hidden (id h)
+    private static SVGHandleValues hidden(String id) {
+        SVGHandleValues values = new SVGHandleValues();
+        values.begin();
+        values.handle(id);
+        values.value(0f);
+        values.end();
+        return values;
+    }
+
+    @Test
+    void handlesOfTheSameValuesShareAnImageApartFromTheFile() {
+        SVGTextureImage file = cache.shared(key(16, 16));
+        SVGTextureImage first = cache.shared(key(16, 16).handles(hidden("h")));
+        SVGTextureImage second = cache.shared(key(16, 16).handles(hidden("h")));
+
+        assertSame(first, second);
+        assertNotSame(file, first);
+        assertNotSame(first, cache.shared(key(16, 16).handles(hidden("g"))));
+        assertEquals(2, cache.handlesSharedCount());
+        // Empty values: the image of the file
+        SVGHandleValues empty = new SVGHandleValues();
+        empty.begin();
+        empty.end();
+        assertSame(file, cache.shared(key(16, 16).handles(empty)));
+    }
+
+    @Test
+    void theKeyOfASharedImageIsASnapshotOfTheValues() {
+        SVGHandleValues values = hidden("h");
+        SVGTextureImage image = cache.shared(key(16, 16).handles(values));
+
+        // The renderer writes other values in the same object: the key of the cache keeps the first ones
+        values.begin();
+        values.handle("h");
+        values.value(1f);
+        values.end();
+        assertNotSame(image, cache.shared(key(16, 16).handles(values)));
+        assertSame(image, cache.findShared(key(16, 16).handles(hidden("h"))));
+        assertNull(cache.findShared(key(32, 16).handles(hidden("h"))));
+    }
+
+    @Test
+    void handleValuesAreWrittenInTheOrderOfTheIds() {
+        SVGHandleValues values = new SVGHandleValues();
+        values.begin();
+        values.handle("b");
+        assertThrows(IllegalArgumentException.class, () -> values.handle("a"));
+        assertThrows(IllegalStateException.class, values::copy);
+    }
+
     @Test
     void oneSharedImagePerKey() {
         SVGTextureImage image = cache.shared(key(32, 32));

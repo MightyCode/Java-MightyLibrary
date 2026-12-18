@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGHandleValues;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
@@ -724,5 +725,75 @@ class SVGElementStatesTest {
         states.update(geometry, null);
         assertPoint(10, 0, moved(0, 0, 0));
         assertPoint(10, 1, moved(0, 1, 0));
+    }
+
+    // ---- Values of the handles (key of a shared image) ----
+
+    @Test
+    void theSameValuesGiveTheSameSignatureWhateverTheOrderOfTheHandles() {
+        SVGElementStates other = new SVGElementStates();
+        states.get("a").setOpacity(0.5f);
+        states.get("b").setVisible(false);
+        other.get("b").setVisible(false);
+        other.get("a").setOpacity(0.5f);
+
+        assertEquals(2, states.values().count());
+        assertEquals(states.values(), other.values());
+        assertEquals(states.values().hashCode(), other.values().hashCode());
+    }
+
+    @Test
+    void anotherValueGivesAnotherSignature() {
+        SVGElementStates other = new SVGElementStates();
+        states.get("a").setFillColor(new Color4f(1, 0, 0, 1));
+        other.get("a").setFillColor(new Color4f(0, 1, 0, 1));
+        assertNotEquals(states.values(), other.values());
+
+        other.get("a").setFillColor(new Color4f(1, 0, 0, 1));
+        assertEquals(states.values(), other.values());
+    }
+
+    @Test
+    void theSameValuesOnAnotherIdGiveAnotherSignature() {
+        SVGElementStates other = new SVGElementStates();
+        states.get("a").setVisible(false);
+        other.get("b").setVisible(false);
+
+        assertNotEquals(states.values(), other.values());
+    }
+
+    @Test
+    void backAtTheFileStateTheSignatureIsEmpty() {
+        SVGElementState handle = states.get("a").setPosition(3, 0);
+        assertFalse(states.values().isEmpty());
+
+        handle.setPosition(0, 0);
+        // A handle at the state of the file is not in the signature
+        states.get("b");
+        assertTrue(states.values().isEmpty());
+    }
+
+    @Test
+    void theSignatureIsTheSameObjectWrittenAgainAtAChange() {
+        SVGElementState handle = states.get("a").setRotation(1f);
+        SVGHandleValues values = states.values();
+        SVGHandleValues snapshot = values.copy();
+        assertSame(values, states.values());
+
+        handle.setRotation(2f);
+        assertSame(values, states.values());
+        assertNotEquals(snapshot, states.values());
+    }
+
+    @Test
+    void aFileThatPlaysCantShareItsImageByValue() {
+        states.get("a").setVisible(false);
+        assertTrue(states.shareableByValue());
+
+        states.animationChanged(true);
+        assertFalse(states.shareableByValue());
+
+        states.animationChanged(false);
+        assertTrue(states.shareableByValue());
     }
 }

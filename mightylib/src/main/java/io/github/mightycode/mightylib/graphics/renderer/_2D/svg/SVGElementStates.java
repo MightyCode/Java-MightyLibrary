@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGHandleValues;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
@@ -64,6 +65,11 @@ final class SVGElementStates {
     private int handlesVersion;
     // Told at each change of a handle (the renderer in texture mode asks its image again), null when none
     private Runnable listener;
+    // The values of the handles away from the file (values), written for valuesVersion of the handles
+    private final SVGHandleValues handleValues = new SVGHandleValues();
+    private int valuesVersion;
+    private boolean valuesWritten;
+    private int[] sortedHandles = new int[0];
 
     // By node of the table: the handle reaching it (index into states), -1 when none
     private int[] stateOfNode = new int[0];
@@ -253,6 +259,47 @@ final class SVGElementStates {
                 return false;
         }
         return true;
+    }
+
+    /*
+     * The handles away from the file can share an image with other renderers whose handles hold the same values: no
+     * animation of the file active or frozen, no opacity of the file animated (a renderer whose file plays keeps its
+     * image of its own, its values change at each frame)
+     */
+    boolean shareableByValue() {
+        return !animationActive && !opacityAnimated;
+    }
+
+    /*
+     * The values of the handles away from the file, by id in the order of the ids (empty at the file state): the
+     * same object, written again when a handle changed since the last call
+     */
+    SVGHandleValues values() {
+        if (valuesVersion == handlesVersion && valuesWritten)
+            return handleValues;
+
+        valuesWritten = true;
+        valuesVersion = handlesVersion;
+        int count = 0;
+        if (sortedHandles.length < states.size())
+            sortedHandles = new int[Math.max(states.size(), sortedHandles.length * 2)];
+        for (int i = 0; i < states.size(); ++i) {
+            if (states.get(i).atFileState())
+                continue;
+            // Insertion by id: a few handles
+            String id = states.get(i).id();
+            int at = count++;
+            while (at > 0 && states.get(sortedHandles[at - 1]).id().compareTo(id) > 0) {
+                sortedHandles[at] = sortedHandles[at - 1];
+                --at;
+            }
+            sortedHandles[at] = i;
+        }
+        handleValues.begin();
+        for (int i = 0; i < count; ++i)
+            states.get(sortedHandles[i]).writeValues(handleValues);
+        handleValues.end();
+        return handleValues;
     }
 
     boolean isResolved(SVGElementState state) {

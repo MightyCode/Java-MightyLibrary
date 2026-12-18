@@ -1096,8 +1096,9 @@ public final class SVGRenderer extends Renderer {
 
     /*
      * The image to draw now (drawnImage), true when made: its size from the size of the file on screen (by steps) or
-     * the fixed one, shared while the handles are as the file has them, else its own; asked when not made (drawn in
-     * vector meanwhile)
+     * the fixed one, shared while the handles are as the file has them or while no animation of the file plays (the
+     * key then holds the values of the handles: renderers whose handles hold the same values share it), else its own;
+     * asked when not made (drawn in vector meanwhile, or in the image of its own asked when a handle changed)
      */
     private boolean chooseImage(SVGGeometryCache.Entry current) {
         if (!textures.hasBackend() || !geometry.hasBox())
@@ -1144,6 +1145,27 @@ public final class SVGRenderer extends Renderer {
                 return false;
             }
             drawnImage = image;
+            return true;
+        }
+        if (states.shareableByValue()) {
+            sharedKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing,
+                    linear).handles(states.values());
+            SVGTextureImage image = textures.shared(sharedKey);
+            holdShared(image);
+            if (image.isReady()) {
+                releaseOwnImage();
+                drawnImage = image;
+                return true;
+            }
+            // Made from the handles of this renderer (OwnSource checks they still hold the values of the key)
+            textures.request(image, ownSource());
+            if (ownImage == null || ownImage.isDropped())
+                return false;
+            ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
+            textures.drawn(ownImage);
+            if (!ownImage.isMade(states.handlesVersion()))
+                return false;
+            drawnImage = ownImage;
             return true;
         }
         ownKey.set(drawn, current.document(), width, height, currentColor, currentColorSet, antialiasing, linear);
@@ -1231,6 +1253,12 @@ public final class SVGRenderer extends Renderer {
         if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState()
                 || hasInstanceElements() || states.setsTrimOrDashes() || gradientsAnimated)
             return;
+        // The values of the handles already have their shared image: drawn by the next display
+        if (states.shareableByValue() && sharedKey.data() != null) {
+            SVGTextureImage existing = textures.findShared(sharedKey.handles(states.values()));
+            if (existing != null && existing.isReady())
+                return;
+        }
         if (ownImage == null || ownImage.isDropped()) {
             // The key of the last draw, shared (an image of its own is made at its first draw otherwise)
             if (sharedKey.data() == null)
@@ -1345,6 +1373,9 @@ public final class SVGRenderer extends Renderer {
             key = image.key();
             if (current == null || states == null || lastGeometry == null || current.document() != key.document())
                 return false;
+            // A shared image of handles: only while this renderer still holds their values (another one asks it too)
+            if (!image.isOwn() && (!states.shareableByValue() || !states.values().equals(key.handlesValues())))
+                return false;
             SVGGeometry base = lastGeometry;
             states.update(base, current);
             boolean moved = states.boxMoved();
@@ -1363,7 +1394,9 @@ public final class SVGRenderer extends Renderer {
                 states.update(exact, current);
             rasterGeometry = exact;
             rasterRows = current.gradientRows(exact);
-            image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3], states.handlesVersion());
+            // A shared image is of the values of its key (version 0), an image of its own of the handles now
+            image.aim(aimLevel, aimBox[0], aimBox[1], aimBox[2], aimBox[3],
+                    image.isOwn() ? states.handlesVersion() : 0);
             return true;
         }
 

@@ -85,6 +85,11 @@ public final class SVGTextureCache {
         return image;
     }
 
+    // The shared image of the key if there is one (nothing created, not marked as drawn)
+    public SVGTextureImage findShared(SVGTextureImage.Key key) {
+        return shared.get(key);
+    }
+
     /*
      * A new image of its own for a renderer (its key, kept by the renderer: set it before each request; its size may
      * change), until releaseOwn
@@ -341,6 +346,16 @@ public final class SVGTextureCache {
 
     public int sharedCount() {
         return shared.size();
+    }
+
+    // The shared images of handles away from the file (their key holds the values of the handles)
+    public int handlesSharedCount() {
+        int count = 0;
+        for (SVGTextureImage image : shared.values()) {
+            if (image.key().handlesValues() != null)
+                ++count;
+        }
+        return count;
     }
 
     public int ownCount() {

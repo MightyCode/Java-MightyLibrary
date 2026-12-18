@@ -112,8 +112,8 @@ class SVGGenComTest {
         CommandResult result = execute(resources, textures, "svg atlas");
         assertTrue(result.isSuccess(), result.getMessage());
         String[] lines = result.getMessage().split("\n");
-        assertTrue(lines[0].startsWith("SVG textures: 0 pages, 1 shared images, 1 of their own, 0.0 MiB of 64.0 MiB"),
-                lines[0]);
+        assertTrue(lines[0].startsWith("SVG textures: 0 pages, 1 shared images (0 of handles), 1 of their own,"
+                + " 0.0 MiB of 64.0 MiB"), lines[0]);
         assertEquals("No atlas: nothing is made without OpenGL", lines[1]);
         assertEquals("shared badge, 32 x 46, not made", lines[2]);
         assertEquals("own badge, 16 x 16, not made", lines[3]);
