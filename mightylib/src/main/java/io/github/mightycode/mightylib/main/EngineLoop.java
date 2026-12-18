@@ -221,6 +221,10 @@ final class EngineLoop {
     }
 
     private void setUpAdded() {
+        // Nothing added: no copy (each turn of a loop at a thousand frames per second)
+        if (added.isEmpty())
+            return;
+
         // Those added by a setup of this turn wait for the next one
         List<Running> toSetUp = new ArrayList<>(added);
         added.clear();

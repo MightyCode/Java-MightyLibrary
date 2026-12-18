@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.main;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -458,5 +459,13 @@ class EngineLoopTest {
         assertEquals(ListError.INTERRUPTED, (int) secondExit.getNow(-1));
         assertFalse(second.shutDown);
         assertEquals(0, loop.engines());
+    }
+
+    @Test
+    void aTurnWithoutEntryAddedAllocatesNothing() {
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; ++i)
+                loop.turn();
+        }, 5_000);
     }
 }
