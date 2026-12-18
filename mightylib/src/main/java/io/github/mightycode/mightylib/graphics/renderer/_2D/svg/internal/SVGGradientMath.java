@@ -35,37 +35,62 @@ public final class SVGGradientMath {
     private SVGGradientMath() {
     }
 
+    // What Params computes with, one by thread (the builder of a worker, the main thread)
+    public static final class Scratch {
+        private final Matrix3x2f matrix = new Matrix3x2f();
+        private final Matrix3x2f other = new Matrix3x2f();
+        private final float[] extra = new float[4];
+    }
+
+    // The floats of a gradient of the file (layout SVGTimeline.GRADIENT_*)
+    private static float[] Pose(SVGGradient gradient) {
+        float[] pose = new float[SVGTimeline.GRADIENT_STOPS + gradient.stopCount() * SVGTimeline.GRADIENT_STOP_STRIDE];
+        SVGTimeline.BaseGradientPose(gradient, pose, 0);
+        return pose;
+    }
+
     /* Writes the RAMP_BYTES bytes of the ramp of the gradient into out from offset */
     public static void Ramp(SVGGradient gradient, byte[] out, int offset) {
-        int count = gradient.stopCount();
+        Ramp(gradient.stopCount(), Pose(gradient), 0, out, offset);
+    }
+
+    /*
+     * The same from the floats of a gradient read in pose at at (layout SVGTimeline.GRADIENT_*: the pose of the file
+     * or an animated one, its stops in order): the same ramp as the gradient written with these values. Allocates
+     * nothing.
+     */
+    public static void Ramp(int count, float[] pose, int at, byte[] out, int offset) {
+        int stops = at + SVGTimeline.GRADIENT_STOPS;
+        int stride = SVGTimeline.GRADIENT_STOP_STRIDE;
         for (int i = 0; i < RAMP_TEXELS; ++i) {
-            int at = offset + i * 4;
+            int texel = offset + i * 4;
             if (count == 0) {
-                out[at] = out[at + 1] = out[at + 2] = out[at + 3] = 0;
+                out[texel] = out[texel + 1] = out[texel + 2] = out[texel + 3] = 0;
                 continue;
             }
             float t = i / (float) (RAMP_TEXELS - 1);
             // The last stop at or before t (the later one of stops at the same offset), the next one after it
             int from = -1;
-            while (from + 1 < count && gradient.stopOffset(from + 1) <= t)
+            while (from + 1 < count && pose[stops + (from + 1) * stride + SVGTimeline.STOP_OFFSET] <= t)
                 ++from;
             int to = Math.min(from + 1, count - 1);
             from = Math.max(from, 0);
-            float start = gradient.stopOffset(from), end = gradient.stopOffset(to);
+            int s0 = stops + from * stride, s1 = stops + to * stride;
+            float start = pose[s0 + SVGTimeline.STOP_OFFSET], end = pose[s1 + SVGTimeline.STOP_OFFSET];
             float f = end > start ? Math.max(0f, Math.min(1f, (t - start) / (end - start))) : 0f;
-            if (t < gradient.stopOffset(0))
+            if (t < pose[stops + SVGTimeline.STOP_OFFSET])
                 f = 0f;
 
-            int c0 = gradient.stopColor(from), c1 = gradient.stopColor(to);
-            float a0 = Channel(c0, 0) * gradient.stopOpacity(from), a1 = Channel(c1, 0) * gradient.stopOpacity(to);
+            float a0 = pose[s0 + SVGTimeline.STOP_COLOR + 3] * pose[s0 + SVGTimeline.STOP_OPACITY];
+            float a1 = pose[s1 + SVGTimeline.STOP_COLOR + 3] * pose[s1 + SVGTimeline.STOP_OPACITY];
             float alpha = a0 + (a1 - a0) * f;
             for (int channel = 0; channel < 3; ++channel) {
-                int shift = 24 - channel * 8;
-                float v0 = Channel(c0, shift), v1 = Channel(c1, shift);
+                float v0 = pose[s0 + SVGTimeline.STOP_COLOR + channel];
+                float v1 = pose[s1 + SVGTimeline.STOP_COLOR + channel];
                 float value = alpha > 0f ? (v0 * a0 + (v1 * a1 - v0 * a0) * f) / alpha : v0 + (v1 - v0) * f;
-                out[at + channel] = (byte) Byte(value);
+                out[texel + channel] = (byte) Byte(value);
             }
-            out[at + 3] = (byte) Byte(alpha);
+            out[texel + 3] = (byte) Byte(alpha);
         }
     }
 
@@ -76,7 +101,17 @@ public final class SVGGradientMath {
      */
     public static boolean Params(SVGGradient gradient, float minX, float minY, float maxX, float maxY, float[] out,
                                  int offset) {
-        Matrix3x2f matrix = new Matrix3x2f();
+        return Params(gradient, Pose(gradient), 0, minX, minY, maxX, maxY, out, offset, new Scratch());
+    }
+
+    /*
+     * The same with the lengths and the gradientTransform of the gradient read in pose at at (layout
+     * SVGTimeline.GRADIENT_*: the pose of the file or an animated one); its type, units and spread are those of the
+     * gradient. Allocates nothing.
+     */
+    public static boolean Params(SVGGradient gradient, float[] pose, int at, float minX, float minY, float maxX,
+                                 float maxY, float[] out, int offset, Scratch scratch) {
+        Matrix3x2f matrix = scratch.matrix.identity();
         if (gradient.units() == ESVGUnits.OBJECT_BOUNDING_BOX) {
             float width = maxX - minX, height = maxY - minY;
             if (!(width > 0f) || !(height > 0f) || !Float.isFinite(width) || !Float.isFinite(height))
@@ -84,36 +119,39 @@ public final class SVGGradientMath {
             matrix.translate(minX, minY).scale(width, height);
         }
         // From the gradient space into the shape space, then its inverse
-        matrix.mul(gradient.transform());
+        int t = at + SVGTimeline.GRADIENT_TRANSFORM;
+        matrix.mul(scratch.other.set(pose[t], pose[t + 1], pose[t + 2], pose[t + 3], pose[t + 4], pose[t + 5]));
         float determinant = matrix.determinant();
         boolean lastStop = determinant == 0f || !Float.isFinite(determinant);
         if (!lastStop)
             matrix.invert();
 
-        float[] extra = new float[4];
+        float[] extra = scratch.extra;
+        extra[0] = extra[1] = extra[2] = extra[3] = 0f;
+        int g = at + SVGTimeline.GRADIENT_GEOMETRY;
         float type;
         if (lastStop) {
             type = TYPE_LAST_STOP;
         } else if (gradient.type() == ESVGGradientType.LINEAR) {
-            float dx = gradient.x2() - gradient.x1(), dy = gradient.y2() - gradient.y1();
+            float x1 = pose[g], y1 = pose[g + 1];
+            float dx = pose[g + 2] - x1, dy = pose[g + 3] - y1;
             float length2 = dx * dx + dy * dy;
             if (length2 > 0f && Float.isFinite(length2)) {
                 type = TYPE_LINEAR;
-                float x1 = gradient.x1(), y1 = gradient.y1();
                 // x: the projection on the vector, divided by its length squared; y: across it
-                Matrix3x2f along = new Matrix3x2f(dx / length2, -dy / length2, dy / length2, dx / length2,
-                        -(dx * x1 + dy * y1) / length2, (dy * x1 - dx * y1) / length2);
-                along.mul(matrix, matrix);
+                scratch.other.set(dx / length2, -dy / length2, dy / length2, dx / length2,
+                        -(dx * x1 + dy * y1) / length2, (dy * x1 - dx * y1) / length2).mul(matrix, matrix);
             } else {
                 type = TYPE_LAST_STOP;
             }
         } else {
-            float r = gradient.r(), fr = gradient.fr();
+            float cx = pose[g], cy = pose[g + 1], r = pose[g + 2], fx = pose[g + 3], fy = pose[g + 4];
+            float fr = pose[g + 5];
             if (r > 0f && Float.isFinite(r)) {
                 type = TYPE_RADIAL;
-                new Matrix3x2f().translation(-gradient.fx(), -gradient.fy()).mul(matrix, matrix);
-                extra[0] = gradient.cx() - gradient.fx();
-                extra[1] = gradient.cy() - gradient.fy();
+                scratch.other.translation(-fx, -fy).mul(matrix, matrix);
+                extra[0] = cx - fx;
+                extra[1] = cy - fy;
                 extra[2] = fr;
                 extra[3] = r - fr;
             } else {
@@ -214,10 +252,6 @@ public final class SVGGradientMath {
             float v1 = (ramp[offset + (i + 1) * 4 + channel] & 0xFF) / 255f;
             rgba[channel] = v0 + (v1 - v0) * f;
         }
-    }
-
-    private static float Channel(int rgba, int shift) {
-        return ((rgba >>> shift) & 0xFF) / 255f;
     }
 
     private static int Byte(float value) {

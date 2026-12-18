@@ -14,16 +14,26 @@ final class SVGBasicShapes {
 
     // rx or ry NaN when not given (auto): equal to the other one, 0 when both are missing
     static VectorPath rect(float x, float y, float width, float height, float rx, float ry, SVGProblems problems) {
-        if (width < 0 || height < 0)
+        VectorPath.Builder builder = new VectorPath.Builder();
+        rect(builder, x, y, width, height, rx, ry, problems);
+        return builder.build();
+    }
+
+    // The same appended to a builder (nothing for no size); problems null: nothing reported
+    static void rect(VectorPath.Builder builder, float x, float y, float width, float height, float rx, float ry,
+                     SVGProblems problems) {
+        if (problems != null && (width < 0 || height < 0))
             problems.report("rect with a negative size");
         if (!(width > 0) || !(height > 0))
-            return VectorPath.EMPTY;
+            return;
         if (rx < 0) {
-            problems.report("rect with a negative rx");
+            if (problems != null)
+                problems.report("rect with a negative rx");
             rx = Float.NaN;
         }
         if (ry < 0) {
-            problems.report("rect with a negative ry");
+            if (problems != null)
+                problems.report("rect with a negative ry");
             ry = Float.NaN;
         }
         if (Float.isNaN(rx) && Float.isNaN(ry)) {
@@ -37,7 +47,6 @@ final class SVGBasicShapes {
         rx = Math.min(rx, width / 2);
         ry = Math.min(ry, height / 2);
 
-        VectorPath.Builder builder = new VectorPath.Builder();
         float right = x + width;
         float bottom = y + height;
         if (rx == 0 || ry == 0) {
@@ -46,7 +55,7 @@ final class SVGBasicShapes {
             builder.lineTo(right, bottom);
             builder.lineTo(x, bottom);
             builder.close();
-            return builder.build();
+            return;
         }
         float kx = rx * KAPPA;
         float ky = ry * KAPPA;
@@ -60,48 +69,59 @@ final class SVGBasicShapes {
         builder.lineTo(x, y + ry);
         builder.cubicTo(x, y + ry - ky, x + rx - kx, y, x + rx, y);
         builder.close();
-        return builder.build();
     }
 
     static VectorPath circle(float cx, float cy, float r, SVGProblems problems) {
-        if (r < 0)
+        VectorPath.Builder builder = new VectorPath.Builder();
+        circle(builder, cx, cy, r, problems);
+        return builder.build();
+    }
+
+    static void circle(VectorPath.Builder builder, float cx, float cy, float r, SVGProblems problems) {
+        if (problems != null && r < 0)
             problems.report("circle with a negative r");
-        if (!(r > 0))
-            return VectorPath.EMPTY;
-        return ellipsePath(cx, cy, r, r);
+        if (r > 0)
+            ellipsePath(builder, cx, cy, r, r);
     }
 
     // rx or ry NaN when not given (auto): equal to the other one
     static VectorPath ellipse(float cx, float cy, float rx, float ry, SVGProblems problems) {
-        if (rx < 0 || ry < 0)
+        VectorPath.Builder builder = new VectorPath.Builder();
+        ellipse(builder, cx, cy, rx, ry, problems);
+        return builder.build();
+    }
+
+    static void ellipse(VectorPath.Builder builder, float cx, float cy, float rx, float ry, SVGProblems problems) {
+        if (problems != null && (rx < 0 || ry < 0))
             problems.report("ellipse with a negative radius");
         if (Float.isNaN(rx))
             rx = ry;
         else if (Float.isNaN(ry))
             ry = rx;
-        if (!(rx > 0) || !(ry > 0))
-            return VectorPath.EMPTY;
-        return ellipsePath(cx, cy, rx, ry);
+        if (rx > 0 && ry > 0)
+            ellipsePath(builder, cx, cy, rx, ry);
     }
 
-    private static VectorPath ellipsePath(float cx, float cy, float rx, float ry) {
+    private static void ellipsePath(VectorPath.Builder builder, float cx, float cy, float rx, float ry) {
         float kx = rx * KAPPA;
         float ky = ry * KAPPA;
-        VectorPath.Builder builder = new VectorPath.Builder();
         builder.moveTo(cx + rx, cy);
         builder.cubicTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry);
         builder.cubicTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy);
         builder.cubicTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry);
         builder.cubicTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy);
         builder.close();
-        return builder.build();
     }
 
     static VectorPath line(float x1, float y1, float x2, float y2) {
         VectorPath.Builder builder = new VectorPath.Builder();
+        line(builder, x1, y1, x2, y2);
+        return builder.build();
+    }
+
+    static void line(VectorPath.Builder builder, float x1, float y1, float x2, float y2) {
         builder.moveTo(x1, y1);
         builder.lineTo(x2, y2);
-        return builder.build();
     }
 
     // "points" of polyline and polygon: read up to the first error (reported), an odd last coordinate ignored

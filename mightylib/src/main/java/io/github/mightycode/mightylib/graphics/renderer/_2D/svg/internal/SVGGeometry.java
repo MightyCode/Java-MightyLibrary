@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
+import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -126,12 +127,16 @@ public final class SVGGeometry {
     // Main thread only once published (releaseGradientRamps)
     private byte[] gradientRamps;
     private final float[] gradientParams;
+    // By painted gradient: the gradient of the file and the box of the fill it is placed on (4 floats, in the space
+    // of its shape), from which an animated gradient is computed again
+    private final SVGGradient[] gradientSources;
+    private final float[] gradientBoxes;
     private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
                 ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
-                float[] gradientParams) {
+                float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes) {
         this.layers = layers;
         this.document = document;
         this.level = level;
@@ -149,6 +154,8 @@ public final class SVGGeometry {
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
         this.gradientParams = gradientParams;
+        this.gradientSources = gradientSources;
+        this.gradientBoxes = gradientBoxes;
         vertexCount = bases.length / 2;
         indexCount = indices.length;
         elementIndexStarts = new int[elements.length + 1];
@@ -161,11 +168,12 @@ public final class SVGGeometry {
         if (indexCount > 0) {
             staticVertices = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
             staticIndices = BufferUtils.createIntBuffer(indexCount);
-            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, staticVertices,
-                    staticIndices);
+            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, null,
+                    staticVertices, staticIndices);
         }
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
-                + parts.length + box.length + gradientParams.length) + gradientRamps.length
+                + parts.length + box.length + gradientParams.length + gradientBoxes.length)
+                + 8L * gradientSources.length + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
                 + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length
                 + 4L * elementIndexStarts.length + LAYER_BYTES * layers.length + gpuBytes();
@@ -174,10 +182,12 @@ public final class SVGGeometry {
     /*
      * The static vertices and the indices of parts (vertices from 0, indices relative to the first vertex of their
      * part), written from position 0 of out and outIndices (large enough): the vertex attributes of the shader, the
-     * local gradient + 1 of the element (putGradientRows gives the rows)
+     * local gradient + 1 of the element (putGradientRows gives the rows). strokeWidths: by element, the width of its
+     * extruded stroke when it is not the one of the file (NaN: the file's); null for none
      */
     static void WriteStatic(float[] bases, float[] extrusions, float[] coverages, int[] indices, int[] parts,
-                            int partCount, Element[] elements, ByteBuffer out, IntBuffer outIndices) {
+                            int partCount, Element[] elements, float[] strokeWidths, ByteBuffer out,
+                            IntBuffer outIndices) {
         for (int part = 0; part < partCount; ++part) {
             int at0 = part * PART_STRIDE;
             int kind = parts[at0 + PART_KIND];
@@ -186,7 +196,9 @@ public final class SVGGeometry {
             float shaderKind = ShaderKind(kind);
             float paint = !PaintsStroke(kind) ? PAINT_FILL
                     : kind == KIND_STROKE && shape.nonScalingStroke() ? PAINT_STROKE_PIXELS : PAINT_STROKE;
-            float width = kind == KIND_STROKE ? shape.strokeWidth() : 0f;
+            float width = kind != KIND_STROKE ? 0f
+                    : strokeWidths != null && !Float.isNaN(strokeWidths[element]) ? strokeWidths[element]
+                    : shape.strokeWidth();
             int gradient = shape.gradient(kind) + 1;
             int first = parts[at0 + PART_FIRST_VERTEX];
             int count = parts[at0 + PART_VERTEX_COUNT];
@@ -435,6 +447,17 @@ public final class SVGGeometry {
     void releaseGradientRamps() {
         bytes -= gradientRamps.length;
         gradientRamps = new byte[0];
+    }
+
+    // The gradient of the file a painted gradient (local index) comes from
+    public SVGGradient gradientSource(int gradient) {
+        return gradientSources[gradient];
+    }
+
+    // The box of the fill a painted gradient is placed on: 4 floats from gradient * 4 (min x, min y, max x, max y),
+    // never written
+    public float[] gradientBoxes() {
+        return gradientBoxes;
     }
 
     // SVGGradientMath.PARAM_FLOATS floats by gradient, in the order of their local index (never written)

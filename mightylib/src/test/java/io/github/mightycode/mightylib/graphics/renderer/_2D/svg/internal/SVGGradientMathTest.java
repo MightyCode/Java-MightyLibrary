@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import org.junit.jupiter.api.Test;
@@ -268,5 +269,47 @@ class SVGGradientMathTest {
         assertEquals(0f, color[1], EPSILON);
         SVGGradientMath.SampleRamp(ramp, 0, 1f, color);
         assertEquals(1f, color[2], EPSILON);
+    }
+
+    // The pose of an animated gradient at a time gives the ramp and the parameters of the gradient written with the
+    // values of that time (a color rounded to a byte in the file: one step of a channel at most)
+    @Test
+    void anAnimatedPoseIsTheGradientWrittenWithItsValues() {
+        for (String kind : new String[]{"linear", "radial"}) {
+            boolean linear = kind.equals("linear");
+            String animatedLengths = linear ? "x2='1'" : "cx='0.5' cy='0.5' r='0.5' fx='0.2'";
+            String writtenLengths = linear ? "x2='0.75'" : "cx='0.5' cy='0.5' r='0.375' fx='0.3'";
+            String lengthAnimations = linear ? "<animate attributeName='x2' to='0.5' dur='2s'/>"
+                    : "<animate attributeName='r' to='0.25' dur='2s'/><animate attributeName='fx' by='0.2' dur='2s'/>";
+            SVGDocument document = SVGTestAccess.readBody("<defs><" + kind + "Gradient id='g' " + animatedLengths + ">"
+                    + "<stop offset='0' stop-color='#ff0000'>"
+                    + "<animate attributeName='stop-color' to='#0000ff' dur='2s'/></stop>"
+                    + "<stop offset='1' stop-color='#00ff00'>"
+                    + "<animate attributeName='stop-opacity' to='0' dur='2s'/>"
+                    + "<animate attributeName='offset' to='0.5' dur='2s'/></stop>" + lengthAnimations
+                    + "<animateTransform attributeName='gradientTransform' type='rotate' from='0 0.5 0.5'"
+                    + " to='90 0.5 0.5' dur='2s'/></" + kind + "Gradient></defs>");
+            assertEquals("", document.problemSummary());
+            SVGGradient written = gradient("<" + kind + "Gradient id='g' " + writtenLengths
+                    + " gradientTransform='rotate(45 0.5 0.5)'><stop offset='0' stop-color='#800080'/>"
+                    + "<stop offset='0.75' stop-color='#00ff00' stop-opacity='0.5'/></" + kind + "Gradient>");
+            SVGTimeline timeline = SVGTimeline.of(document);
+            SVGTimelineState play = timeline.newState();
+            play.seek(1);
+            play.evaluate(1);
+            SVGGradient animated = document.gradient("g");
+            int at = timeline.gradientPoseStart(timeline.gradientSlotOf(animated));
+
+            byte[] ramp = new byte[RAMP_BYTES];
+            SVGGradientMath.Ramp(animated.stopCount(), play.gradientPose(), at, ramp, 0);
+            byte[] expectedRamp = ramp(written);
+            for (int i = 0; i < RAMP_BYTES; ++i)
+                assertEquals(expectedRamp[i] & 0xFF, ramp[i] & 0xFF, 1, kind + ": byte " + i + " of the ramp");
+
+            float[] params = new float[PARAM_FLOATS];
+            assertTrue(SVGGradientMath.Params(animated, play.gradientPose(), at, 10, 20, 110, 70, params, 0,
+                    new SVGGradientMath.Scratch()));
+            assertArrayEquals(params(written, 10, 20, 110, 70), params, 1e-5f, kind);
+        }
     }
 }

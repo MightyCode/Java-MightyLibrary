@@ -49,6 +49,7 @@ public final class SVGAnimationPlayer {
     private SVGTimelineState state;
     private float[] lastPose = new float[0];
     private boolean lastActive;
+    private long lastGeometryStamp;
 
     private boolean autoplay = true;
     private boolean started;
@@ -433,7 +434,9 @@ public final class SVGAnimationPlayer {
         for (int slot = 0; slot < timeline.slotCount(); slot++)
             active |= play.activeMask(slot) != 0;
         float[] pose = play.pose();
-        boolean changed = active != lastActive;
+        // The animated dashes and paths are not in the pose: their stamp
+        boolean changed = active != lastActive || play.geometryStamp() != lastGeometryStamp;
+        lastGeometryStamp = play.geometryStamp();
         for (int i = 0; i < pose.length && !changed; i++)
             changed = Float.floatToIntBits(pose[i]) != Float.floatToIntBits(lastPose[i]);
         if (!changed)

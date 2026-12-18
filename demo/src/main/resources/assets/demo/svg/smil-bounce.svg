@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Three dots of the demo (SMIL) that bounce one after the other: the cy of each circle animated with an easing;
+       under each one a shadow whose rx shrinks while the dot is up -->
+  <g fill="#1d2433" fill-opacity="0.35">
+    <ellipse cx="14" cy="55" rx="7" ry="2">
+      <animate attributeName="rx" values="7;3;7" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+               keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+    </ellipse>
+    <ellipse cx="32" cy="55" rx="7" ry="2">
+      <animate attributeName="rx" values="7;3;7" begin="0.15s" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+               keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+    </ellipse>
+    <ellipse cx="50" cy="55" rx="7" ry="2">
+      <animate attributeName="rx" values="7;3;7" begin="0.3s" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+               keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+    </ellipse>
+  </g>
+  <circle cx="14" cy="46" r="7" fill="#ef476f">
+    <animate attributeName="cy" values="46;16;46" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+             keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+  </circle>
+  <circle cx="32" cy="46" r="7" fill="#ffd166">
+    <animate attributeName="cy" values="46;16;46" begin="0.15s" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+             keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+  </circle>
+  <circle cx="50" cy="46" r="7" fill="#06d6a0">
+    <animate attributeName="cy" values="46;16;46" begin="0.3s" dur="0.9s" repeatCount="indefinite" calcMode="spline"
+             keySplines="0.2 0.6 0.4 1;0.6 0 0.8 0.4"/>
+  </circle>
+</svg>

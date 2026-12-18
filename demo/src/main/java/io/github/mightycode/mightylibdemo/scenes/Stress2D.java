@@ -94,6 +94,8 @@ public class Stress2D extends Scene {
     private static final String[] SVG_FILES = {"coin", "heart", "button", "gear", "outline"};
     // The animated ones (N): each renderer plays the animations of its file
     private static final String[] SVG_ANIMATED_FILES = {"smil-spinner", "smil-pulse", "smil-dots", "smil-orbit"};
+    // Those that animate their geometry (N again): rebuilt at each frame by each renderer
+    private static final String[] SVG_GEOMETRY_FILES = {"smil-bounce", "smil-rings", "smil-dashes"};
     // Pattern of the mix, by index % MIX_PATTERN: slimes, then tiles, then shapes (the last with a stroke), then a text
     private static final int MIX_PATTERN = 16;
     private static final int MIX_TILES = 8;
@@ -109,6 +111,8 @@ public class Stress2D extends Scene {
     private boolean svgTexture;
     // The animated SVG files instead of the still ones (N, svg mode)
     private boolean animatedFiles;
+    // Among the animated files, those that animate their geometry (N a second time)
+    private boolean geometryFiles;
     // Turning speed of each renderer, 0 for the texts
     private final List<Float> speeds = new ArrayList<>();
     // The slimes of the mix, in the order of the renderers, updated each frame
@@ -178,7 +182,8 @@ public class Stress2D extends Scene {
                                 + " freezes the boxes of the views",
                         demoHelp.key(GLFW_KEY_T) + " draws the SVG files in texture or in vector",
                         demoHelp.key(GLFW_KEY_R) + " trims the ring of one coin in ten and turns it (SVG files)",
-                        demoHelp.key(GLFW_KEY_N) + " draws the animated SVG files of the demo (SMIL) or the still ones",
+                        demoHelp.key(GLFW_KEY_N) + " draws the animated SVG files of the demo (SMIL), those "
+                                + "that animate their geometry, or the still ones",
                         demoHelp.key(GLFW_KEY_Q) + " and " + demoHelp.key(GLFW_KEY_E) + " turn the camera")
                 .commands("stats",
                         "batch",
@@ -238,6 +243,7 @@ public class Stress2D extends Scene {
         resize(0);
         animatedTrim = false;
         animatedFiles = false;
+        geometryFiles = false;
         if (mode == CULLING) {
             world.unload();
             world = null;
@@ -367,7 +373,7 @@ public class Stress2D extends Scene {
 
     // A file of the demo at a random size (its longest side 12 to 56 pixels), turning; a heart in two tinted
     private SVGRenderer createSVG(int index) {
-        String[] files = animatedFiles ? SVG_ANIMATED_FILES : SVG_FILES;
+        String[] files = geometryFiles ? SVG_GEOMETRY_FILES : animatedFiles ? SVG_ANIMATED_FILES : SVG_FILES;
         SVGRenderer svg = new SVGRenderer(files[index % files.length]);
         // The size of the document first, then the same proportions at the size drawn
         svg.prepare();
@@ -444,7 +450,10 @@ public class Stress2D extends Scene {
             setAnimatedTrim(!animatedTrim);
         if (keyboard.keyPressed(GLFW_KEY_N) && mode == SVG) {
             setAnimatedTrim(false);
-            animatedFiles = !animatedFiles;
+            // The still files, the animated ones, those that animate their geometry, the still ones again
+            boolean wasAnimated = animatedFiles;
+            animatedFiles = !geometryFiles;
+            geometryFiles = wasAnimated && !geometryFiles;
             int count = renderers.size();
             resize(0);
             resize(count);
@@ -525,7 +534,8 @@ public class Stress2D extends Scene {
 
     private String describeCounters() {
         JSONObject stats = engine().stats().toJson();
-        return MODE_NAMES[mode] + (mode == SVG && animatedFiles ? " animated (" + stats.getJSONObject("svgAnimations")
+        return MODE_NAMES[mode] + (mode == SVG && animatedFiles ? (geometryFiles ? " animated geometry ("
+                : " animated (") + stats.getJSONObject("svgAnimations")
                 .optDouble("evaluated") + " animations evaluated)" : "")
                 + (mode == SVG && svgTexture ? " in texture" : "") + " " + objectCount()
                 + "   mode " + engine().batch2DMode().optionName()

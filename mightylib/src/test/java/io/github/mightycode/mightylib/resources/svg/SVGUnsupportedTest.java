@@ -15,7 +15,7 @@ class SVGUnsupportedTest {
         SVGDocument document = read("<text>a</text><text>b</text><filter id='f'/><mask id='m'/>"
                 + "<marker id='k'/><image href='a.png'/><pattern id='p'/><switch/><svg/>"
                 + "<rect width='1' height='1' filter='url(#f)' onclick='x()' pathLength='10'>"
-                + "<animate attributeName='x'/></rect>"
+                + "<animate attributeName='font-size'/></rect>"
                 + "<rect width='1' height='1' style='mask: url(#m); marker-end: url(#k); unknown-thing: 1'/>");
         Map<String, Integer> problems = document.problems();
         assertEquals(2, (int) problems.get("element <text>"));
@@ -28,7 +28,7 @@ class SVGUnsupportedTest {
         assertEquals(1, (int) problems.get("element <svg>"));
         // An animation is read; one of an attribute not supported is reported by its attribute
         assertNull(problems.get("element <animate>"));
-        assertEquals(1, (int) problems.get("animated attribute x"));
+        assertEquals(1, (int) problems.get("animated attribute font-size"));
         assertEquals(1, (int) problems.get("property filter"));
         assertEquals(1, (int) problems.get("property mask"));
         assertEquals(1, (int) problems.get("property marker-end"));

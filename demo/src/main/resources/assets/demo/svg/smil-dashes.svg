@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- A ring of the demo (SMIL) whose dash grows then runs away: stroke-dasharray and stroke-dashoffset animated
+       together on a circle (its length is about 150), the whole turned by its group -->
+  <circle cx="32" cy="32" r="24" fill="none" stroke="#3a4a6b" stroke-opacity="0.3" stroke-width="6"/>
+  <g>
+    <animateTransform attributeName="transform" type="rotate" from="0 32 32" to="360 32 32" dur="2s"
+                      repeatCount="indefinite"/>
+    <circle cx="32" cy="32" r="24" fill="none" stroke="#118ab2" stroke-width="6" stroke-linecap="round"
+            stroke-dasharray="1 150">
+      <animate attributeName="stroke-dasharray" values="1 150;100 150;100 150" keyTimes="0;0.5;1" dur="1.5s"
+               repeatCount="indefinite"/>
+      <animate attributeName="stroke-dashoffset" values="0;-35;-150" keyTimes="0;0.5;1" dur="1.5s"
+               repeatCount="indefinite"/>
+    </circle>
+  </g>
+</svg>

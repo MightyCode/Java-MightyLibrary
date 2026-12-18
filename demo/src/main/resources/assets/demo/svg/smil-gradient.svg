@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Gradients of the demo (SMIL) that animate: a linear one that turns (gradientTransform) while the colors of its
+       stops change, under a radial glow whose radius breathes -->
+  <defs>
+    <linearGradient id="sweep" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ef476f">
+        <animate attributeName="stop-color" values="#ef476f;#ffd166;#06d6a0;#ef476f" dur="4s"
+                 repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#118ab2">
+        <animate attributeName="stop-color" values="#118ab2;#073b4c;#8338ec;#118ab2" dur="4s"
+                 repeatCount="indefinite"/>
+      </stop>
+      <animateTransform attributeName="gradientTransform" type="rotate" from="0 0.5 0.5" to="360 0.5 0.5" dur="3s"
+                        repeatCount="indefinite"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+      <animate attributeName="r" values="0.2;0.5;0.2" dur="2s" repeatCount="indefinite"/>
+    </radialGradient>
+  </defs>
+  <rect x="6" y="6" width="52" height="52" rx="12" fill="url(#sweep)"/>
+  <circle cx="32" cy="32" r="18" fill="url(#glow)"/>
+</svg>

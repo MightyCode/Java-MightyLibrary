@@ -142,4 +142,112 @@ class SVGGradientRowsTest {
         capped.setMaxRows(1 << 20);
         assertEquals(SVGGradientRows.MAX_ROWS, capped.maxRows());
     }
+
+    // ---- Rows of its own of a renderer (animated gradients) ----
+
+    @Test
+    void rowsOfItsOwnAreCountedWrittenByTheirOwnerAndGivenBack() {
+        SVGGradientRows rows = new SVGGradientRows();
+        assertNotNull(rows.allocate(geometry(2), "a.svg"));
+        Object owner = new Object();
+        assertNull(rows.allocateOwn(owner, 0, "a.svg"));
+        SVGGradientRows.Owned own = rows.allocateOwn(owner, 3, "a.svg");
+        assertEquals(3, own.count());
+        assertEquals(2, own.row(0));
+        assertEquals(4, own.row(2));
+        assertEquals(5, rows.rowCount());
+        assertEquals(3, rows.ownedRowCount());
+        // Their content is written by their owner: sent once marked
+        rows.clearDirty();
+        assertEquals(-1, rows.dirtyRunStart(0));
+        rows.markDirty(own.row(1));
+        assertEquals(3, rows.dirtyRunStart(0));
+        assertEquals(4, rows.dirtyRunEnd(3));
+
+        // Given back once, free from the next frame only
+        rows.releaseOwn(own);
+        rows.releaseOwn(own);
+        rows.releaseOwn(null);
+        assertEquals(2, rows.rowCount());
+        assertEquals(0, rows.ownedRowCount());
+        assertEquals(5, rows.allocateOwn(owner, 1, "a.svg").row(0));
+        rows.beginFrame();
+        int reused = rows.allocateOwn(owner, 1, "a.svg").row(0);
+        assertTrue(reused >= 2 && reused <= 4, "row " + reused);
+    }
+
+    // A renderer forgotten without being unloaded: its rows come back once it is collected
+    @Test
+    void rowsOfACollectedOwnerAreGivenBack() throws InterruptedException {
+        SVGGradientRows rows = new SVGGradientRows();
+        Object kept = new Object();
+        rows.allocateOwn(kept, 2, "kept.svg");
+        rows.allocateOwn(new Object(), 3, "forgotten.svg");
+        assertEquals(5, rows.rowCount());
+        for (int attempt = 0; attempt < 100 && rows.rowCount() != 2; ++attempt) {
+            System.gc();
+            Thread.sleep(20);
+            rows.beginFrame();
+        }
+        assertEquals(2, rows.rowCount());
+        assertEquals(2, rows.ownedRowCount());
+        // The owner still there keeps its rows
+        assertNotNull(kept);
+    }
+
+    @Test
+    void aFullTableGivesNoRowOfItsOwn() {
+        List<LogEntry> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            SVGGradientRows rows = new SVGGradientRows();
+            rows.setMaxRows(16);
+            assertNotNull(rows.allocate(geometry(15), "a.svg"));
+            Object owner = new Object();
+            // All or nothing
+            assertNull(rows.allocateOwn(owner, 2, "b.svg"));
+            assertNull(rows.allocateOwn(owner, 2, "b.svg"));
+            assertEquals(15, rows.rowCount());
+            assertEquals(1, warnings.size());
+            assertTrue(warnings.get(0).message().contains("b.svg"));
+            assertNotNull(rows.allocateOwn(owner, 1, "b.svg"));
+            assertEquals(16, rows.rowCount());
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+    }
+
+    @Test
+    void rowsBecomingFreeChangeTheFreedVersionSoThatARefusedOwnerAsksAgain() {
+        List<LogEntry> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            SVGGradientRows rows = new SVGGradientRows();
+            rows.setMaxRows(16);
+            int[] level = rows.allocate(geometry(15), "a.svg");
+            Object owner = new Object();
+            assertNull(rows.allocateOwn(owner, 2, "b.svg"));
+            int refusedAt = rows.freedVersion();
+            // A frame with nothing given back: no reason to ask again
+            rows.beginFrame();
+            assertEquals(refusedAt, rows.freedVersion());
+            // The level dropped: its rows free from the next frame, then the owner gets its own
+            rows.release(level);
+            assertEquals(refusedAt, rows.freedVersion());
+            rows.beginFrame();
+            assertNotEquals(refusedAt, rows.freedVersion());
+            assertNotNull(rows.allocateOwn(owner, 2, "b.svg"));
+            assertEquals(1, warnings.size());
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+    }
 }

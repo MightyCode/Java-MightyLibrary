@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- kitSmilGeometry.svg at 101 s, its values written in the file -->
+  <circle cx="30" cy="35" r="15" fill="#ff0000"/>
+  <circle cx="80" cy="30" r="8" fill="#0000ff"/>
+  <rect x="110" y="10" width="30" height="30" rx="6" fill="#00aa00"/>
+  <line x1="10" y1="70" x2="50" y2="70" stroke="#000000" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="120" cy="80" r="20" fill="none" stroke="#ff00ff" stroke-width="4" stroke-dasharray="8 6"/>
+  <path d="M10 120 L60 110 L50 150 Z" fill="#ff8800" stroke="#000000" stroke-width="2"/>
+  <polygon points="95,115 140,110 110,145" fill="#00ffff"/>
+  <g stroke="#0000ff" stroke-width="3" fill="none">
+    <rect x="135" y="120" width="15" height="25"/>
+  </g>
+</svg>

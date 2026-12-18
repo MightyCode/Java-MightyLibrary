@@ -20,6 +20,10 @@ public final class SVGAnimation {
     private final SVGTiming timing;
     private final ESVGValueMode valueMode;
     private final float[] values;
+    // Start of each value in values, and their end, for a list of any length (stroke-dasharray); null otherwise
+    private final int[] valueStarts;
+    // The values of a path attribute, null otherwise
+    private final VectorPath[] paths;
     private final ESVGTransformType transformType;
     private final ESVGCalcMode calcMode;
     private final float[] keyTimes;
@@ -32,10 +36,13 @@ public final class SVGAnimation {
     private final float motionAngle;
     // Set once by the tree builder, before the document is published
     private List<SVGNode> targets = Collections.emptyList();
+    private List<SVGGradient> gradients = Collections.emptyList();
+    private int stop = -1;
     private int index;
 
     SVGAnimation(ESVGAnimationType type, String id, ESVGAnimatedAttribute attribute, SVGTiming timing,
-                 ESVGValueMode valueMode, float[] values, ESVGTransformType transformType, ESVGCalcMode calcMode,
+                 ESVGValueMode valueMode, float[] values, int[] valueStarts, VectorPath[] paths,
+                 ESVGTransformType transformType, ESVGCalcMode calcMode,
                  float[] keyTimes, float[] keySplines, float[] keyPoints, boolean additive, boolean accumulate,
                  VectorPath motionPath, ESVGMotionRotate motionRotate, float motionAngle) {
         this.type = type;
@@ -44,6 +51,8 @@ public final class SVGAnimation {
         this.timing = timing;
         this.valueMode = valueMode;
         this.values = values;
+        this.valueStarts = valueStarts;
+        this.paths = paths;
         this.transformType = transformType;
         this.calcMode = calcMode;
         this.keyTimes = keyTimes;
@@ -61,6 +70,12 @@ public final class SVGAnimation {
         this.index = index;
     }
 
+    void setGradientTargets(List<SVGGradient> gradients, int stop, int index) {
+        this.gradients = Collections.unmodifiableList(gradients);
+        this.stop = stop;
+        this.index = index;
+    }
+
     public ESVGAnimationType type() {
         return type;
     }
@@ -75,11 +90,25 @@ public final class SVGAnimation {
     }
 
     /**
-     * The nodes animated (unmodifiable, never empty): those of the target element (its {@code href}, else the parent
-     * of the animation), the original first when it is drawn where it is, then its copies made by {@code <use>}.
+     * The nodes animated (unmodifiable): those of the target element (its {@code href}, else the parent of the
+     * animation), the original first when it is drawn where it is, then its copies made by {@code <use>}. Empty for
+     * an animation of a gradient or of one of its stops ({@link #gradients()}), never otherwise.
      */
     public List<SVGNode> targets() {
         return targets;
+    }
+
+    /**
+     * The gradients animated (unmodifiable), empty for an animation of nodes: the gradient of the target element (or
+     * of the target stop) and those that take the animated attribute, or their stops, from it through {@code href}.
+     */
+    public List<SVGGradient> gradients() {
+        return gradients;
+    }
+
+    /** The stop animated in each of {@link #gradients()}, -1 when the animation is not one of a stop. */
+    public int stop() {
+        return stop;
     }
 
     /** Place of this animation in {@link SVGDocument#animations()}. */
@@ -96,11 +125,28 @@ public final class SVGAnimation {
     }
 
     /**
-     * Number of values, each of {@link ESVGAnimatedAttribute#stride()} floats: at least 1, except for a motion along
-     * a path given by {@code path} or {@code <mpath>} (0).
+     * Number of values: at least 1, except for a motion along a path given by {@code path} or {@code <mpath>} (0).
+     * Each one of {@link ESVGAnimatedAttribute#stride()} floats, of {@link #valueLength(int)} for a list of dashes,
+     * or a path ({@link #pathValue(int)}).
      */
     public int valueCount() {
+        if (paths != null)
+            return paths.length;
+        if (valueStarts != null)
+            return valueStarts.length - 1;
         return values.length / attribute.stride();
+    }
+
+    /** Number of floats of a value: the stride of the attribute, the length of the list for dashes, 0 for a path. */
+    public int valueLength(int value) {
+        if (paths != null)
+            return 0;
+        return valueStarts != null ? valueStarts[value + 1] - valueStarts[value] : attribute.stride();
+    }
+
+    /** Value {@code value} of an animation of {@link ESVGAnimatedAttribute#PATH}, null for the other attributes. */
+    public VectorPath pathValue(int value) {
+        return paths == null ? null : paths[value];
     }
 
     /**
@@ -108,7 +154,7 @@ public final class SVGAnimation {
      * transformation, by {@link #transformType()}); lengths in user units of the target, angles in degrees.
      */
     public float value(int value, int component) {
-        return values[value * attribute.stride() + component];
+        return values[(valueStarts != null ? valueStarts[value] : value * attribute.stride()) + component];
     }
 
     /** The transformation of an {@code <animateTransform>}, null for the other types. */
@@ -179,15 +225,26 @@ public final class SVGAnimation {
 
     long estimatedBytes() {
         long bytes = 160L + values.length * 4L + keyTimes.length * 4L + keySplines.length * 4L
-                + keyPoints.length * 4L + targets.size() * 8L;
+                + keyPoints.length * 4L + targets.size() * 8L + gradients.size() * 8L;
+        if (valueStarts != null)
+            bytes += valueStarts.length * 4L;
+        if (paths != null) {
+            for (VectorPath path : paths)
+                bytes += 64L + path.commandCount() + path.coordinateCount() * 4L;
+        }
         if (motionPath != null)
             bytes += motionPath.commandCount() + motionPath.coordinateCount() * 4L;
         return bytes;
     }
 
     long coordinateCount() {
-        return values.length + keyTimes.length + keySplines.length + keyPoints.length
+        long count = values.length + keyTimes.length + keySplines.length + keyPoints.length
                 + (motionPath == null ? 0 : motionPath.coordinateCount());
+        if (paths != null) {
+            for (VectorPath path : paths)
+                count += path.coordinateCount();
+        }
+        return count;
     }
 
     /** "animate #id opacity: values 3, dur 1s..." on one line. */
@@ -200,7 +257,8 @@ public final class SVGAnimation {
         if (transformType != null)
             builder.append(' ').append(transformType.name().toLowerCase(Locale.ROOT));
         builder.append(": ").append(valueMode.name().toLowerCase(Locale.ROOT)).append(' ')
-                .append(Arrays.toString(values)).append("; ").append(timing);
+                .append(paths != null ? paths.length + " paths" : Arrays.toString(values)).append("; ")
+                .append(timing);
         if (calcMode != ESVGCalcMode.LINEAR)
             builder.append("; calcMode ").append(calcMode.name().toLowerCase(Locale.ROOT));
         if (additive)

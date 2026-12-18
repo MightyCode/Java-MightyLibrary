@@ -160,7 +160,8 @@ public final class SVGAnimationMath {
         ESVGAnimatedAttribute attribute = animation.attribute();
         switch (attribute) {
             case FILL:
-            case STROKE: {
+            case STROKE:
+            case STOP_COLOR: {
                 double dr = animation.value(b, 0) - animation.value(a, 0);
                 double dg = animation.value(b, 1) - animation.value(a, 1);
                 double db = animation.value(b, 2) - animation.value(a, 2);
@@ -171,6 +172,7 @@ public final class SVGAnimationMath {
                 return Math.hypot(animation.value(b, 0) - animation.value(a, 0),
                         animation.value(b, 1) - animation.value(a, 1));
             case TRANSFORM:
+            case GRADIENT_TRANSFORM:
                 if (animation.transformType() == ESVGTransformType.TRANSLATE
                         || animation.transformType() == ESVGTransformType.SCALE)
                     return Math.hypot(animation.value(b, 0) - animation.value(a, 0),

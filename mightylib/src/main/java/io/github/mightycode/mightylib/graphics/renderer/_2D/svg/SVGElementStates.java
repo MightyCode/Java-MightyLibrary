@@ -10,6 +10,8 @@ import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
+import io.github.mightycode.mightylib.resources.svg.SVGShape;
+import io.github.mightycode.mightylib.resources.svg.SVGStyle;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Matrix3x2fc;
 
@@ -114,8 +116,18 @@ final class SVGElementStates {
     // By element: the slot its inherited animated properties come from (SOURCES order), -1 when none
     private static final ESVGAnimatedAttribute[] SOURCES = {ESVGAnimatedAttribute.FILL, ESVGAnimatedAttribute.STROKE,
             ESVGAnimatedAttribute.FILL_OPACITY, ESVGAnimatedAttribute.STROKE_OPACITY,
-            ESVGAnimatedAttribute.VISIBILITY, ESVGAnimatedAttribute.STROKE_DASHOFFSET};
+            ESVGAnimatedAttribute.VISIBILITY, ESVGAnimatedAttribute.STROKE_DASHOFFSET,
+            ESVGAnimatedAttribute.STROKE_WIDTH, ESVGAnimatedAttribute.STROKE_DASHARRAY};
+    private static final int SOURCE_VISIBILITY = 4, SOURCE_DASH_OFFSET = 5, SOURCE_WIDTH = 6, SOURCE_DASHES = 7;
+    // The bits (SVGTimelineState.activeMask) of the animations that make the path of a shape
+    private static final long GEOMETRY_MASK = GeometryMask();
     private int[] elementSources = new int[0];
+    // By element: the slot of its shape when an animation makes its path (-1 otherwise); the box, in the space of
+    // its shape, of every path and stroke width its animations may give it (4 floats, hasHull)
+    private int[] geometrySlots = new int[0];
+    private float[] hulls = new float[0];
+    private boolean[] hasHull = new boolean[0];
+    private boolean geometryAnimated;
     // By element: the alpha factors of its fill and its stroke (animated fill-opacity and stroke-opacity)
     private float[] kindAlphas = new float[0];
     private final float[] animated = new float[6];
@@ -141,6 +153,15 @@ final class SVGElementStates {
     private final float[] box = new float[4];
     private boolean boxMoved;
     private final float[] scratch = new float[6];
+
+    private static long GeometryMask() {
+        long mask = 1L << ESVGAnimatedAttribute.PATH.ordinal();
+        for (ESVGAnimatedAttribute attribute : ESVGAnimatedAttribute.values()) {
+            if (attribute.geometry())
+                mask |= 1L << attribute.ordinal();
+        }
+        return mask;
+    }
 
     // The handle of an id, the same object at each call
     SVGElementState get(String id) {
@@ -188,10 +209,16 @@ final class SVGElementStates {
         animationResolved = false;
         animationActive = false;
         opacityAnimated = false;
-        for (int slot = 0; timeline != null && slot < timeline.slotCount(); slot++)
+        geometryAnimated = false;
+        for (int slot = 0; timeline != null && slot < timeline.slotCount(); slot++) {
             opacityAnimated |= timeline.animates(slot, ESVGAnimatedAttribute.OPACITY)
                     || timeline.animates(slot, ESVGAnimatedAttribute.FILL_OPACITY)
                     || timeline.animates(slot, ESVGAnimatedAttribute.STROKE_OPACITY);
+            geometryAnimated |= timeline.animates(slot, ESVGAnimatedAttribute.STROKE_DASHOFFSET)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.STROKE_WIDTH)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.STROKE_DASHARRAY)
+                    || timeline.animatesGeometry(slot);
+        }
         changed = true;
     }
 
@@ -204,20 +231,14 @@ final class SVGElementStates {
         changed();
     }
 
-    // A handle sets a trim or a dash offset, or an animation a dash offset: its elements may need an instance
-    // geometry (known at the composition)
+    // A handle sets a trim or a dash offset, or an animation changes a stroke (dash offset, dashes, width) or a
+    // path: its elements may need an instance geometry (known at the composition)
     boolean setsTrimOrDashes() {
         for (SVGElementState state : states) {
             if (state.isTrimSet() || state.isDashOffsetSet())
                 return true;
         }
-        if (timeline != null) {
-            for (int slot = 0; slot < timeline.slotCount(); slot++) {
-                if (timeline.animates(slot, ESVGAnimatedAttribute.STROKE_DASHOFFSET))
-                    return true;
-            }
-        }
-        return false;
+        return timeline != null && geometryAnimated;
     }
 
     /*
@@ -362,6 +383,14 @@ final class SVGElementStates {
         if (elementSources.length < elementCount * SOURCES.length)
             elementSources = new int[Math.max(elementCount, elementSources.length / SOURCES.length * 2)
                     * SOURCES.length];
+        if (geometrySlots.length < elementCount) {
+            int capacity = Math.max(elementCount, geometrySlots.length * 2);
+            geometrySlots = new int[capacity];
+            hulls = new float[capacity * 4];
+            hasHull = new boolean[capacity];
+        }
+        Arrays.fill(geometrySlots, 0, elementCount, -1);
+        Arrays.fill(hasHull, 0, elementCount, false);
         if (timeline == null || timeline.document() != geometry.document()) {
             Arrays.fill(slotOfNode, 0, nodeCount, -1);
             Arrays.fill(elementSources, 0, elementCount * SOURCES.length, -1);
@@ -405,7 +434,44 @@ final class SVGElementStates {
                 SVGNode source = SVGTimeline.AnimatedSource(shape, SOURCES[k]);
                 elementSources[e * SOURCES.length + k] = source == null ? -1 : timeline.slotOf(source);
             }
+            if (geometryAnimated)
+                resolveHull(e);
         }
+    }
+
+    /*
+     * The box of what the animations may give to an element, in the space of its shape, computed once: the hull of
+     * its animated paths (else its path of the file) widened by its widest stroke (joins and caps included)
+     */
+    private void resolveHull(int e) {
+        SVGGeometry.Element element = geometry.element(e);
+        SVGShape shape = element.shape();
+        int slot = timeline.slotOf(shape);
+        if (slot >= 0 && timeline.animatesGeometry(slot))
+            geometrySlots[e] = slot;
+        int widthSlot = elementSources[e * SOURCES.length + SOURCE_WIDTH];
+        if (geometrySlots[e] < 0 && widthSlot < 0)
+            return;
+        if (geometrySlots[e] < 0 || !timeline.geometryHull(slot, widened)) {
+            if (shape.path().isEmpty())
+                return;
+            widened[0] = shape.path().minX();
+            widened[1] = shape.path().minY();
+            widened[2] = shape.path().maxX();
+            widened[3] = shape.path().maxY();
+        }
+        SVGStyle style = shape.style();
+        float reach = 0f;
+        // A stroke in pixels is in the margin of the instance geometry, not in the box
+        if (element.strokeType() != ESVGPaintType.NONE && !style.nonScalingStroke()) {
+            float width = Math.max(style.strokeWidth(), widthSlot < 0 ? 0f : timeline.strokeWidthBound(widthSlot));
+            reach = 0.5f * width * Math.max(style.strokeMiterLimit(), 1.4143f);
+        }
+        hulls[e * 4] = widened[0] - reach;
+        hulls[e * 4 + 1] = widened[1] - reach;
+        hulls[e * 4 + 2] = widened[2] + reach;
+        hulls[e * 4 + 3] = widened[3] + reach;
+        hasHull[e] = true;
     }
 
     private void compose() {
@@ -422,6 +488,10 @@ final class SVGElementStates {
             box[1] = geometry.minY();
             box[2] = geometry.maxX();
             box[3] = geometry.maxY();
+        } else {
+            // Nothing drawn by the file: the box of what the animations draw alone
+            box[0] = box[1] = Float.POSITIVE_INFINITY;
+            box[2] = box[3] = Float.NEGATIVE_INFINITY;
         }
 
         float[] pose = animation == null ? null : animation.pose();
@@ -575,7 +645,7 @@ final class SVGElementStates {
             System.arraycopy(nodeMatrices, k * 6, matrices, m, 6);
             MulInto(matrices, m, t.m00(), t.m01(), t.m10(), t.m11(), t.m20(), t.m21());
             int sources = e * SOURCES.length;
-            int visibilitySource = elementSources[sources + 4];
+            int visibilitySource = elementSources[sources + SOURCE_VISIBILITY];
             boolean visibilityAnimated = visibilitySource >= 0
                     && animation.animatedNow(visibilitySource, ESVGAnimatedAttribute.VISIBILITY);
             boolean visible = visibilityAnimated
@@ -602,6 +672,10 @@ final class SVGElementStates {
             alphaInLayer[e] = nodeAlphaInLayer[k];
             if (drawn[e] && element.strokeType() != ESVGPaintType.NONE)
                 overrideStroke(e, element, k);
+            if (drawn[e] && geometrySlots[e] >= 0)
+                overridePath(e, element, geometrySlots[e]);
+            if (drawn[e] && hasHull[e])
+                widenBoxByHull(e);
         }
         overrideClips(nodeCount);
         overrides.end();
@@ -723,10 +797,24 @@ final class SVGElementStates {
                 overrides.markInstance(e);
         }
         int dashNode = nodeDash[k];
-        int dashSource = elementSources[e * SOURCES.length + 5];
+        // The width and the dashes an animation gives to the stroke
+        int widthSource = elementSources[e * SOURCES.length + SOURCE_WIDTH];
+        if (widthSource >= 0 && animation.animatedNow(widthSource, ESVGAnimatedAttribute.STROKE_WIDTH)) {
+            float width = animation.pose()[widthSource * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_STROKE_WIDTH];
+            overrides.setStrokeWidth(e, width);
+            if (width != element.shape().style().strokeWidth())
+                overrides.markInstance(e);
+        }
+        int dashesSource = elementSources[e * SOURCES.length + SOURCE_DASHES];
+        boolean animatedDashes = dashesSource >= 0 && animation.dashCount(dashesSource) >= 0;
+        if (animatedDashes) {
+            overrides.setDashes(e, animation.dashes(dashesSource), animation.dashCount(dashesSource));
+            overrides.markInstance(e);
+        }
+        int dashSource = elementSources[e * SOURCES.length + SOURCE_DASH_OFFSET];
         boolean animatedDash = dashSource >= 0
                 && animation.animatedNow(dashSource, ESVGAnimatedAttribute.STROKE_DASHOFFSET);
-        if ((dashNode >= 0 || animatedDash) && element.shape().style().dashed()) {
+        if ((dashNode >= 0 || animatedDash) && (element.shape().style().dashed() || animatedDashes)) {
             // The dash offset of a handle wins over the one of an animation
             float offset = dashNode >= 0 ? states.get(stateOfNode[dashNode]).getDashOffset()
                     : animation.pose()[dashSource * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_DASH_OFFSET];
@@ -736,6 +824,34 @@ final class SVGElementStates {
         }
     }
 
+    // The path an animation gives to a drawn element: morphed (d, points), or made again from the lengths of its
+    // basic shape
+    private void overridePath(int e, SVGGeometry.Element element, int slot) {
+        if (animation.pathAnimatedNow(slot)) {
+            overrides.setPath(e, animation.pathCommands(slot), animation.pathCoordinates(slot));
+            overrides.markInstance(e);
+        } else if ((animation.activeMask(slot) & GEOMETRY_MASK) != 0 && element.shape().basicShape() != null) {
+            overrides.setShapeValues(e, element.shape().basicShape().kind(), animation.pose(),
+                    slot * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_GEOMETRY);
+            overrides.markInstance(e);
+        }
+    }
+
+    // Widens the box by the hull of the animated geometry of an element, moved into the root by its composition
+    private void widenBoxByHull(int e) {
+        int m = e * 6, h = e * 4;
+        for (int corner = 0; corner < 4; ++corner) {
+            float x = (corner & 1) == 0 ? hulls[h] : hulls[h + 2];
+            float y = (corner & 2) == 0 ? hulls[h + 1] : hulls[h + 3];
+            float cx = matrices[m] * x + matrices[m + 2] * y + matrices[m + 4];
+            float cy = matrices[m + 1] * x + matrices[m + 3] * y + matrices[m + 5];
+            box[0] = Math.min(box[0], cx);
+            box[1] = Math.min(box[1], cy);
+            box[2] = Math.max(box[2], cx);
+            box[3] = Math.max(box[3], cy);
+        }
+        boxMoved = true;
+    }
 
     private void addHandleLayer(int first, int end, float opacity) {
         if (handleLayerCount == handleLayerOpacities.length) {

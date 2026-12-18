@@ -24,7 +24,9 @@ layout (location = 8) in float aAntialiasing;
 
 // The table of the draws of the batch (unit set by the "samplers" of the entry in shaders.json): 3 texels per element,
 // the rows of its model (float bits: m00 m01 m02 m10, then m11 m12), its fill and stroke colors (packed sRGB, the
-// opacities in their alpha), its flags (bit 0 drawn, bit 1 fill gradient replaced, bit 2 stroke gradient replaced)
+// opacities in their alpha), then its flags (bit 0 drawn, bit 1 fill gradient replaced, bit 2 stroke gradient
+// replaced) and the rows + 1 of the gradient table of its fill and of its stroke when this draw has its own (a
+// gradient animated by the file; 0: the row of the vertex)
 uniform usamplerBuffer batchTable;
 
 flat out int svgGradient;
@@ -35,7 +37,8 @@ void main() {
     int at = aTable + aElement * 3;
     uvec4 rows0 = texelFetch(batchTable, at);
     uvec4 rows1 = texelFetch(batchTable, at + 1);
-    uint flags = texelFetch(batchTable, at + 2).x;
+    uvec4 state = texelFetch(batchTable, at + 2);
+    uint flags = state.x;
     bool stroke = aPaint.y > 0.5;
     int partColor = int(stroke ? rows1.w : rows1.z);
     // Hidden, or nothing covered: outside the clip space, nothing drawn
@@ -65,8 +68,9 @@ void main() {
     shapeParams0 = vec4(0.0, 0.0, 1.0, 1.0);
     shapeParams1 = vec4(0.0);
 
-    // A paint replaced by a handle: its color, no gradient
-    svgGradient = (flags & (stroke ? 4u : 2u)) != 0u ? 0 : aGradient;
+    // A paint replaced by a handle: its color, no gradient; a gradient animated for this draw: its own row
+    int ownGradient = int(stroke ? state.z : state.y);
+    svgGradient = (flags & (stroke ? 4u : 2u)) != 0u ? 0 : (ownGradient != 0 ? ownGradient : aGradient);
 
     strokeVertexWith(aBase, aExtrusion, aCoverage, vec2(aPaint.x, 0.0), shapeWorldPerPixel(projection * view * model));
 }

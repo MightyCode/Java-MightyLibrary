@@ -49,10 +49,13 @@ class ReferenceImagesGLTest {
     private static final View TEXTURE = new View("texture");
     // The animated files of the demo stopped at three times by a seek (ReferenceSVG2D smil)
     private static final View SMIL = new View("smil");
+    // The files that animate their geometry and their gradients, stopped the same way (ReferenceSVG2D smil-geometry)
+    private static final View SMIL_GEOMETRY = new View("smil-geometry");
 
     static {
         TEXTURE.args = new String[]{"texture"};
         SMIL.args = new String[]{"smil"};
+        SMIL_GEOMETRY.args = new String[]{"smil-geometry"};
     }
     /*
      * The picture settings of the player: llvmpipe rounds gamma, brightness and contrast otherwise on an Intel and on
@@ -114,7 +117,7 @@ class ReferenceImagesGLTest {
 
     @Test
     void svgFiles(SceneRunner runner) {
-        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL);
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY);
     }
 
     @Test

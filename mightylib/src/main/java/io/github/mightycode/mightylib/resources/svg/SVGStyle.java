@@ -45,6 +45,8 @@ public final class SVGStyle {
     static final int DECLARED_STROKE_OPACITY = 1 << 3;
     static final int DECLARED_VISIBILITY = 1 << 4;
     static final int DECLARED_STROKE_DASHOFFSET = 1 << 5;
+    static final int DECLARED_STROKE_WIDTH = 1 << 6;
+    static final int DECLARED_STROKE_DASHARRAY = 1 << 7;
 
     SVGStyle(SVGPaint fill, float fillOpacity, EFillRule fillRule, SVGPaint stroke, float strokeOpacity,
              float strokeWidth, EStrokeJoin strokeLineJoin, EStrokeCap strokeLineCap, float strokeMiterLimit,
@@ -213,6 +215,10 @@ public final class SVGStyle {
                 return (declared & DECLARED_VISIBILITY) != 0;
             case STROKE_DASHOFFSET:
                 return (declared & DECLARED_STROKE_DASHOFFSET) != 0;
+            case STROKE_WIDTH:
+                return (declared & DECLARED_STROKE_WIDTH) != 0;
+            case STROKE_DASHARRAY:
+                return (declared & DECLARED_STROKE_DASHARRAY) != 0;
             default:
                 return true;
         }

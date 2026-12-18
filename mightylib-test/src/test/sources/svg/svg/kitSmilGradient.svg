@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- Animations of gradients, begun at 100 s (the pose of the file before), 1 s into each one at 101 s: the values
+       of kitSmilGradientWritten.svg. A stop color, a stop offset and a length of a linear gradient; a stop opacity,
+       the radius and the gradientTransform of a radial one; a gradient that takes the animated stops through href -->
+  <defs>
+    <linearGradient id="lin" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="70" y2="0">
+      <stop offset="0" stop-color="#000000">
+        <animate attributeName="stop-color" to="#fe0000" begin="100s" dur="2s"/>
+      </stop>
+      <stop offset="1" stop-color="#0000fe">
+        <animate attributeName="offset" from="1" to="0.5" begin="100s" dur="2s"/>
+      </stop>
+      <animate attributeName="x2" to="130" begin="100s" dur="2s"/>
+    </linearGradient>
+    <radialGradient id="rad" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#008000">
+        <animate attributeName="stop-opacity" from="1" to="0" begin="100s" dur="2s"/>
+      </stop>
+      <animate attributeName="r" to="0.25" begin="100s" dur="2s"/>
+      <animateTransform attributeName="gradientTransform" type="translate" from="0 0" to="0.5 0" begin="100s"
+                        dur="2s"/>
+    </radialGradient>
+    <linearGradient id="href" href="#lin" x1="90" x2="150"/>
+  </defs>
+  <rect x="10" y="10" width="140" height="40" fill="url(#lin)"/>
+  <circle cx="45" cy="105" r="35" fill="url(#rad)" stroke="url(#lin)" stroke-width="6"/>
+  <rect x="90" y="70" width="60" height="70" fill="url(#href)"/>
+</svg>

@@ -272,6 +272,10 @@ final class SVGStyleBuilder {
                 return SVGStyle.DECLARED_VISIBILITY;
             case "stroke-dashoffset":
                 return SVGStyle.DECLARED_STROKE_DASHOFFSET;
+            case "stroke-width":
+                return SVGStyle.DECLARED_STROKE_WIDTH;
+            case "stroke-dasharray":
+                return SVGStyle.DECLARED_STROKE_DASHARRAY;
             default:
                 return 0;
         }

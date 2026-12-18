@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- Animations of the geometry, begun at 100 s (the pose of the file before), 1 s into each one at 101 s: the
+       values of kitSmilGeometryWritten.svg -->
+  <circle cx="30" cy="30" r="10" fill="#ff0000">
+    <animate attributeName="r" from="10" to="20" begin="100s" dur="2s"/>
+    <animate attributeName="cy" by="10" begin="100s" dur="2s"/>
+  </circle>
+  <circle cx="80" cy="30" r="0" fill="#0000ff">
+    <animate attributeName="r" values="0;16" begin="100s" dur="2s"/>
+  </circle>
+  <rect x="110" y="10" width="20" height="30" rx="2" fill="#00aa00">
+    <animate attributeName="width" to="40" begin="100s" dur="2s"/>
+    <animate attributeName="rx" from="2" to="10" begin="100s" dur="2s"/>
+  </rect>
+  <line x1="10" y1="70" x2="30" y2="70" stroke="#000000" stroke-width="2" stroke-linecap="round">
+    <animate attributeName="x2" to="70" begin="100s" dur="2s"/>
+    <animate attributeName="stroke-width" to="10" begin="100s" dur="2s"/>
+  </line>
+  <circle cx="120" cy="80" r="20" fill="none" stroke="#ff00ff" stroke-width="4" stroke-dasharray="4 4">
+    <animate attributeName="stroke-dasharray" values="4 4;12 8" begin="100s" dur="2s"/>
+  </circle>
+  <path d="M10 110 L50 110 L50 150 Z" fill="#ff8800" stroke="#000000" stroke-width="2">
+    <animate attributeName="d" to="M10 130 L70 110 L50 150 Z" begin="100s" dur="2s"/>
+  </path>
+  <polygon points="90,110 130,110 110,150" fill="#00ffff">
+    <animate attributeName="points" to="100,120 150,110 110,140" begin="100s" dur="2s"/>
+  </polygon>
+  <g stroke="#0000ff" stroke-width="1" fill="none">
+    <animate attributeName="stroke-width" to="5" begin="100s" dur="2s"/>
+    <rect x="135" y="120" width="15" height="25"/>
+  </g>
+</svg>

@@ -30,39 +30,59 @@ public final class PathFlattener {
      * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
      */
     public void flatten(VectorPath path, float tolerance, Polylines out) {
+        flatten(path.commandArray(), path.commandCount(), path.coordinateArray(), tolerance, out);
+    }
+
+    /**
+     * Flattens the commands of a builder so far into {@code out}, cleared first, as the path it would build, without
+     * building it: nothing allocated once {@code out} has grown.
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     */
+    public void flatten(VectorPath.Builder path, float tolerance, Polylines out) {
+        flatten(path.commandArray(), path.builtCommandCount(), path.coordinateArray(), tolerance, out);
+    }
+
+    /**
+     * Flattens the first {@code commandCount} commands of a path given as its arrays ({@link VectorPath#MOVE_TO}...
+     * and their coordinates in order, absolute, the first command a move) into {@code out}, cleared first.
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     */
+    public void flatten(byte[] commands, int commandCount, float[] coordinates, float tolerance, Polylines out) {
         if (!(tolerance > 0) || Float.isInfinite(tolerance))
             throw new IllegalArgumentException("The tolerance must be above 0 and finite: " + tolerance);
         out.clear();
         int c = 0;
         float x = 0, y = 0;
-        for (int i = 0; i < path.commandCount(); i++) {
-            byte command = path.command(i);
+        for (int i = 0; i < commandCount; i++) {
+            byte command = commands[i];
             switch (command) {
                 case VectorPath.MOVE_TO:
                     if (out.isSubpathOpen())
                         out.endSubpath(false);
-                    x = path.coordinate(c);
-                    y = path.coordinate(c + 1);
+                    x = coordinates[c];
+                    y = coordinates[c + 1];
                     out.beginSubpath();
                     out.addPoint(x, y, false);
                     break;
                 case VectorPath.LINE_TO:
-                    x = path.coordinate(c);
-                    y = path.coordinate(c + 1);
+                    x = coordinates[c];
+                    y = coordinates[c + 1];
                     out.addPoint(x, y, false);
                     break;
                 case VectorPath.QUAD_TO: {
-                    float x1 = path.coordinate(c), y1 = path.coordinate(c + 1);
-                    float x2 = path.coordinate(c + 2), y2 = path.coordinate(c + 3);
+                    float x1 = coordinates[c], y1 = coordinates[c + 1];
+                    float x2 = coordinates[c + 2], y2 = coordinates[c + 3];
                     quad(out, x, y, x1, y1, x2, y2, quadSegments(x, y, x1, y1, x2, y2, tolerance));
                     x = x2;
                     y = y2;
                     break;
                 }
                 case VectorPath.CUBIC_TO: {
-                    float x1 = path.coordinate(c), y1 = path.coordinate(c + 1);
-                    float x2 = path.coordinate(c + 2), y2 = path.coordinate(c + 3);
-                    float x3 = path.coordinate(c + 4), y3 = path.coordinate(c + 5);
+                    float x1 = coordinates[c], y1 = coordinates[c + 1];
+                    float x2 = coordinates[c + 2], y2 = coordinates[c + 3];
+                    float x3 = coordinates[c + 4], y3 = coordinates[c + 5];
                     cubic(out, x, y, x1, y1, x2, y2, x3, y3, cubicSegments(x, y, x1, y1, x2, y2, x3, y3, tolerance));
                     x = x3;
                     y = y3;

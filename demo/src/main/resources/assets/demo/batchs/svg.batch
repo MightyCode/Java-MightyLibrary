@@ -21,9 +21,18 @@
                 "smil-dots",
                 "smil-orbit",
                 "smil-alarm",
+                "smil-bounce",
+                "smil-rings",
+                "smil-dashes",
+                "smil-morph",
+                "smil-gradient",
                 "spinners-90-ring-with-bg",
                 "spinners-3-dots-fade",
-                "spinners-bars-rotate-fade"
+                "spinners-bars-rotate-fade",
+                "spinners-pulse",
+                "spinners-3-dots-bounce",
+                "spinners-3-dots-scale",
+                "spinners-ring-resize"
             ],
             "regex" : [
             ]

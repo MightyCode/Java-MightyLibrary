@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- kitSmilGradient.svg at 101 s, its values written in the file -->
+  <defs>
+    <linearGradient id="lin" gradientUnits="userSpaceOnUse" x1="10" y1="0" x2="100" y2="0">
+      <stop offset="0" stop-color="#7f0000"/>
+      <stop offset="0.75" stop-color="#0000fe"/>
+    </linearGradient>
+    <radialGradient id="rad" cx="0.5" cy="0.5" r="0.375" gradientTransform="translate(0.25 0)">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#008000" stop-opacity="0.5"/>
+    </radialGradient>
+    <linearGradient id="href" href="#lin" x1="90" x2="150"/>
+  </defs>
+  <rect x="10" y="10" width="140" height="40" fill="url(#lin)"/>
+  <circle cx="45" cy="105" r="35" fill="url(#rad)" stroke="url(#lin)" stroke-width="6"/>
+  <rect x="90" y="70" width="60" height="70" fill="url(#href)"/>
+</svg>

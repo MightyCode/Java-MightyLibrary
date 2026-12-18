@@ -98,6 +98,15 @@ public final class VectorPath {
         return coordinates[index];
     }
 
+    // The arrays themselves, for the flattener: never changed
+    byte[] commandArray() {
+        return commands;
+    }
+
+    float[] coordinateArray() {
+        return coordinates;
+    }
+
     /** Copy of the commands. */
     public byte[] commands() {
         return Arrays.copyOf(commands, commands.length);
@@ -197,6 +206,31 @@ public final class VectorPath {
         /** True before any command. */
         public boolean isEmpty() {
             return commandCount == 0;
+        }
+
+        /**
+         * Back to a builder without any command, its arrays kept: to build a path again at each frame without
+         * allocating ({@link PathFlattener#flatten(Builder, float, Polylines)} reads it without building a path).
+         */
+        public Builder clear() {
+            commandCount = 0;
+            coordinateCount = 0;
+            currentX = currentY = startX = startY = 0;
+            moveNeeded = true;
+            return this;
+        }
+
+        // For the flattener: the arrays themselves and the commands of the path build() would make
+        byte[] commandArray() {
+            return commands;
+        }
+
+        float[] coordinateArray() {
+            return coordinates;
+        }
+
+        int builtCommandCount() {
+            return commandCount > 0 && commands[commandCount - 1] == MOVE_TO ? commandCount - 1 : commandCount;
         }
 
         /** Starts a new subpath at (x, y). */

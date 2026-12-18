@@ -232,6 +232,38 @@ class Stress2DGLTest {
         assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
     }
 
+    // With the files that animate their geometry (N twice), each renderer builds its own geometry again at each frame
+    // (a range of its own each). The only allocation per file is the known one of the tessellator for the stroke of a
+    // closed shape (a fill with a hole: the rings and the ring of the dashes; limites.md, Chemins vectoriels), bounded
+    // here: nothing else grows with the files
+    @Test
+    void aFrameOfTheAnimatedGeometryAllocatesNothingPerFile(SceneRunner runner) {
+        start(runner, 3, -2);
+        runner.key(GLFW_KEY_N, 1).frames(3).key(GLFW_KEY_N, 1).frames(3);
+        runner.engine().loadUntilDone();
+        runner.frames(4);
+        // The players of the files drawn before may not be collected yet: the ranges count the renderers
+        assertEquals(250, runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges"));
+        long atN = allocatedBy(runner, 20);
+
+        runner.key(GLFW_KEY_K, 1).frames(2).key(GLFW_KEY_K, 1).frames(2);
+        runner.engine().loadUntilDone();
+        runner.frames(4);
+        assertEquals(1000, runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges"));
+        long at4N = allocatedBy(runner, 20);
+
+        System.out.println("--SVG animated geometry, 20 frames: " + atN + " bytes allocated at 250 files, " + at4N
+                + " at 1000");
+        long perFileAndFrame = (at4N - atN) / (750 * 20);
+        assertTrue(perFileAndFrame < 400, perFileAndFrame + " bytes allocated per file and frame: " + atN
+                + " at 250 files, " + at4N + " at 1000");
+        // N again: the still files, no geometry of their own left
+        runner.key(GLFW_KEY_N, 1).frames(3);
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        assertEquals(0, runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges"));
+    }
+
     // The players of animations of the SVG renderers alive
     private static int animationPlayers(SceneRunner runner) {
         return runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players");

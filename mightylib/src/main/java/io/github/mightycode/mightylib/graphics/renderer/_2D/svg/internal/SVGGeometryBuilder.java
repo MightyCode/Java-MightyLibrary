@@ -16,6 +16,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.Strok
 import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.ESVGUnits;
+import io.github.mightycode.mightylib.resources.svg.ESVGBasicShape;
+import io.github.mightycode.mightylib.resources.svg.SVGBasicShape;
 import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
@@ -88,6 +90,8 @@ public final class SVGGeometryBuilder {
     // The gradients painted: a ramp and parameters each (SVGGradientMath)
     private byte[] ramps = new byte[SVGGradientMath.RAMP_BYTES * 4];
     private float[] gradientParams = new float[SVGGradientMath.PARAM_FLOATS * 4];
+    private SVGGradient[] gradientSources = new SVGGradient[4];
+    private float[] gradientBoxes = new float[4 * 4];
     private int gradientCount;
 
     private static final Matrix3x2fc IDENTITY = new Matrix3x2f();
@@ -196,6 +200,9 @@ public final class SVGGeometryBuilder {
     private Matrix3x2fc boxTransform;
     private final PolylineTrim trim = new PolylineTrim();
     private final Polylines trimmed = new Polylines();
+    // The path of a basic shape made again from its animated lengths
+    private final VectorPath.Builder animatedPath = new VectorPath.Builder();
+    private final float[] discValues = new float[SVGBasicShape.VALUE_COUNT];
     private final Polylines measured = new Polylines();
     private final Matrix3x2f composed = new Matrix3x2f();
     private final Matrix3x2f localMatrix = new Matrix3x2f();
@@ -236,7 +243,9 @@ public final class SVGGeometryBuilder {
                 Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
                 nodesById(), clipUseTable(clipNodes), layerTable(), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
-                Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
+                Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS),
+                Arrays.copyOf(gradientSources, gradientCount), Arrays.copyOf(gradientBoxes, gradientCount * 4));
+        Arrays.fill(gradientSources, 0, gradientCount, null);
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
         this.document = null;
@@ -624,7 +633,11 @@ public final class SVGGeometryBuilder {
     private void addShape(SVGShape shape, Matrix3x2fc transform, float opacity, boolean hidden, int innermost,
                           int layer) {
         SVGStyle style = shape.style();
-        if (shape.path().isEmpty())
+        // A shape whose path or stroke width an animation makes is built even when the file draws nothing of it: its
+        // element is there for the instance geometry
+        boolean animatedPath = SVGTimeline.AnimatesGeometry(shape);
+        boolean animatedWidth = SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.STROKE_WIDTH) != null;
+        if (shape.path().isEmpty() && !animatedPath)
             return;
         SVGNode visibilityNode = style.visible() ? null : visibilityNode(shape);
         if (!style.visible() && visibilityNode == null)
@@ -634,7 +647,8 @@ public final class SVGGeometryBuilder {
         ESVGPaintType fillType = paintType;
         int fillColor = paintColor;
         SVGGradient fillGradient = paintGradient;
-        resolvePaint(style.strokeWidth() > 0f ? style.stroke() : SVGPaint.NONE, style);
+        boolean stroked = style.strokeWidth() > 0f || animatedWidth;
+        resolvePaint(stroked ? style.stroke() : SVGPaint.NONE, style);
         ESVGPaintType strokeType = paintType;
         int strokeColor = paintColor;
         SVGGradient strokeGradient = paintGradient;
@@ -643,7 +657,7 @@ public final class SVGGeometryBuilder {
             fillType = ESVGPaintType.COLOR;
             fillColor = 0;
         }
-        if (strokeType == ESVGPaintType.NONE && style.strokeWidth() > 0f
+        if (strokeType == ESVGPaintType.NONE && stroked
                 && SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.STROKE) != null) {
             strokeType = ESVGPaintType.COLOR;
             strokeColor = 0;
@@ -657,7 +671,7 @@ public final class SVGGeometryBuilder {
 
         float tolerance = PathDetail.tolerance(level) / largestScale;
         flattener.flatten(shape.path(), tolerance, lines);
-        if (lines.subpathCount() == 0)
+        if (lines.subpathCount() == 0 && !animatedPath)
             return;
         clipsOfShape(transform);
 
@@ -702,12 +716,17 @@ public final class SVGGeometryBuilder {
         if (shapeLayer)
             closeLayer(elementLayer);
 
+        // Nothing of the file to draw (a path an animation makes): the element alone
+        if (lines.subpathCount() == 0)
+            return;
         if (style.strokeBeforeFill()) {
-            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset());
+            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset(),
+                    style.strokeWidth(), dashes(style));
             addFill(element, style, fillType, tolerance, transform);
         } else {
             addFill(element, style, fillType, tolerance, transform);
-            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset());
+            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset(),
+                    style.strokeWidth(), dashes(style));
         }
     }
 
@@ -748,18 +767,20 @@ public final class SVGGeometryBuilder {
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
     }
 
-    // The stroke of strokeLines (the flattened path, or the part a trim keeps), its dashes from dashOffset
+    // The stroke of strokeLines (the flattened path, or the part a trim keeps) at a width, its dashes (null: none)
+    // from dashOffset
     private void addStroke(int element, SVGStyle style, ESVGPaintType type, float tolerance,
-                           Matrix3x2fc transform, Polylines strokeLines, float dashOffset) {
-        if (type == ESVGPaintType.NONE)
+                           Matrix3x2fc transform, Polylines strokeLines, float dashOffset, float strokeWidth,
+                           float[] dashLengths) {
+        if (type == ESVGPaintType.NONE || !(strokeWidth > 0f))
             return;
         if (!style.nonScalingStroke()) {
             // Turned into a fill in the units of the shape: covered once where it overlaps itself; its outline half a
             // pixel of the level in, its fringe drawing the rest
             float pixel = StrokeOutline.LevelPixel(level) / largestScale;
-            strokes.fillStroke(strokeLines, dashes(style), dashOffset, style.strokeLineJoin(),
+            strokes.fillStroke(strokeLines, dashLengths, dashOffset, style.strokeLineJoin(),
                     style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(),
-                    StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth(), pixel), shapeClips, tolerance, name,
+                    StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth, pixel), shapeClips, tolerance, name,
                     tessellator, fill);
             addFilled(element, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
             return;
@@ -771,9 +792,9 @@ public final class SVGGeometryBuilder {
             float pixel = StrokeOutline.LevelPixel(level);
             EStrokeCap cap = style.strokeLineCap();
             rootLines.clear();
-            AppendMoved(strokes.dashed(strokeLines, dashes(style), dashOffset, name), transform, rootLines);
+            AppendMoved(strokes.dashed(strokeLines, dashLengths, dashOffset, name), transform, rootLines);
             Polylines outline = strokes.outlineStroke(rootLines, null, 0f, style.strokeLineJoin(), cap, cap,
-                    style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth() * pixel,
+                    style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth * pixel,
                             pixel), name);
             strokeArea.clear();
             AppendMoved(outline, inverse, strokeArea);
@@ -783,7 +804,7 @@ public final class SVGGeometryBuilder {
         }
         // In pixels: extruded by the shader, exact at any zoom
         stroke.clear();
-        strokes.stroke(strokeLines, dashes(style), dashOffset, style.strokeLineJoin(),
+        strokes.stroke(strokeLines, dashLengths, dashOffset, style.strokeLineJoin(),
                 style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(), name, stroke);
         if (stroke.isEmpty())
             return;
@@ -794,7 +815,7 @@ public final class SVGGeometryBuilder {
         addPart(element, SVGGeometry.KIND_STROKE, firstVertex, firstExtra, firstIndex);
         extendBox(firstVertex, transform, 0f);
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(),
-                0.5f * style.strokeWidth()) * anisotropy());
+                0.5f * strokeWidth) * anisotropy());
     }
 
     // ---- Instance geometry ----
@@ -823,6 +844,7 @@ public final class SVGGeometryBuilder {
         ensureSequences(geometry.nodeCount());
         out.clear();
         float[] lengths = out.rootLengths(geometry);
+        float[] widths = out.strokeWidths(geometry.elementCount());
 
         int runStart = -1, runFirstIndex = 0;
         for (int e = 0; e < geometry.elementCount(); ++e) {
@@ -835,6 +857,7 @@ public final class SVGGeometryBuilder {
                 composed.set(elementMatrices[m], elementMatrices[m + 1], elementMatrices[m + 2],
                         elementMatrices[m + 3], elementMatrices[m + 4], elementMatrices[m + 5]);
                 boxTransform = composed;
+                widths[e] = overrides.strokeWidth(e);
                 addInstanceElement(geometry, overrides, e, lengths);
             } else if (runStart >= 0) {
                 out.addRun(runStart, e, geometry.elementIndexStart(runStart), geometry.elementIndexStart(e),
@@ -847,8 +870,8 @@ public final class SVGGeometryBuilder {
             out.addRun(runStart, end, geometry.elementIndexStart(runStart), geometry.elementIndexStart(end),
                     runFirstIndex, indexCount);
         }
-        out.write(bases, extrusions, coverages, indices, parts, partCount, geometry.elements(), vertexCount,
-                indexCount);
+        out.write(bases, extrusions, coverages, indices, parts, partCount, geometry.elements(), widths,
+                vertexCount, indexCount);
         System.arraycopy(box, 0, out.box, 0, 4);
         out.pixelMargin = pixelMargin;
 
@@ -862,7 +885,11 @@ public final class SVGGeometryBuilder {
         document = null;
     }
 
-    // An element of the level rebuilt with its trim, its dash offset and its clips as the handles move them
+    /*
+     * An element of the level rebuilt with its trim, its dash offset and its clips as the handles move them, and with
+     * what the animations of the file give it: its path (morphed, or made again from the lengths of its basic shape),
+     * the width and the dashes of its stroke
+     */
     private void addInstanceElement(SVGGeometry geometry, SVGInstanceOverrides overrides, int e, float[] lengths) {
         SVGGeometry.Element element = geometry.element(e);
         SVGStyle style = element.shape().style();
@@ -871,7 +898,17 @@ public final class SVGGeometryBuilder {
         if (!(largestScale > 0f) || !Float.isFinite(largestScale) || !(smallestScale > 0f))
             return;
         float tolerance = PathDetail.tolerance(level) / largestScale;
-        flattener.flatten(element.shape().path(), tolerance, lines);
+        byte[] pathCommands = overrides.pathCommands(e);
+        if (pathCommands != null) {
+            flattener.flatten(pathCommands, pathCommands.length, overrides.pathCoordinates(e), tolerance, lines);
+        } else if (overrides.shapeKind(e) != null) {
+            animatedPath.clear();
+            SVGBasicShape.AppendPath(overrides.shapeKind(e), overrides.shapeValues(e), overrides.shapeValueStart(e),
+                    animatedPath);
+            flattener.flatten(animatedPath, tolerance, lines);
+        } else {
+            flattener.flatten(element.shape().path(), tolerance, lines);
+        }
         if (lines.subpathCount() == 0)
             return;
         instanceClips(geometry, overrides, e, transform);
@@ -892,13 +929,75 @@ public final class SVGGeometryBuilder {
             strokeLines = trimmed;
         }
         float dashOffset = overrides.dashOffsetSet(e) ? overrides.dashOffset(e) : style.strokeDashOffset();
+        float strokeWidth = Float.isNaN(overrides.strokeWidth(e)) ? style.strokeWidth() : overrides.strokeWidth(e);
+        float[] dashLengths = overrides.dashCount(e) < 0 ? dashes(style)
+                : dashes(overrides.dashes(e), overrides.dashCount(e));
+        boolean disc = strokeLines == lines && coveredByItsStroke(overrides, e, style, strokeWidth);
         if (style.strokeBeforeFill()) {
-            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset);
+            if (disc)
+                addStrokeDisc(overrides, e, element.strokeType(), tolerance, transform, strokeWidth);
+            else
+                addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset,
+                        strokeWidth, dashLengths);
             addFill(e, style, element.fillType(), tolerance, transform);
         } else {
             addFill(e, style, element.fillType(), tolerance, transform);
-            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset);
+            if (disc)
+                addStrokeDisc(overrides, e, element.strokeType(), tolerance, transform, strokeWidth);
+            else
+                addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset,
+                        strokeWidth, dashLengths);
         }
+    }
+
+    // The radius (x: 0, y: 1) an animation gives to the circle or the ellipse of an element, NaN for another shape
+    private static float animatedRadius(SVGInstanceOverrides overrides, int e, int axis) {
+        ESVGBasicShape kind = overrides.shapeKind(e);
+        float[] values = overrides.shapeValues(e);
+        int at = overrides.shapeValueStart(e);
+        if (kind == ESVGBasicShape.CIRCLE)
+            return values[at + ESVGAnimatedAttribute.R.geometryIndex()];
+        if (kind != ESVGBasicShape.ELLIPSE)
+            return Float.NaN;
+        float rx = values[at + ESVGAnimatedAttribute.RX.geometryIndex()];
+        float ry = values[at + ESVGAnimatedAttribute.RY.geometryIndex()];
+        float radius = axis == 0 ? rx : ry;
+        return Float.isNaN(radius) ? (axis == 0 ? ry : rx) : radius;
+    }
+
+    /*
+     * True when the stroke in user units of an animated circle or ellipse is at least as wide as the shape (half its
+     * width reaches its center: a ring that grows from nothing): its stroke is a full disc, made as one, not as an
+     * outline whose joins all overlap (which costs a lot, up to the bound of the crossings)
+     */
+    private static boolean coveredByItsStroke(SVGInstanceOverrides overrides, int e, SVGStyle style,
+                                              float strokeWidth) {
+        if (overrides.shapeKind(e) == null || style.nonScalingStroke() || !(strokeWidth > 0f))
+            return false;
+        float rx = animatedRadius(overrides, e, 0), ry = animatedRadius(overrides, e, 1);
+        return rx > 0f && ry > 0f && 0.5f * strokeWidth >= Math.max(rx, ry);
+    }
+
+    // The stroke of such a shape: the disc of its radius plus half the width of the stroke (drawn like any stroke
+    // turned into a fill: half a pixel of the level in, its fringe drawing the rest); its dashes, tiny, left out
+    private void addStrokeDisc(SVGInstanceOverrides overrides, int e, ESVGPaintType type, float tolerance,
+                               Matrix3x2fc transform, float strokeWidth) {
+        if (type == ESVGPaintType.NONE)
+            return;
+        float pixel = StrokeOutline.LevelPixel(level) / largestScale;
+        float half = StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth, pixel);
+        float[] values = overrides.shapeValues(e);
+        int at = overrides.shapeValueStart(e);
+        Arrays.fill(discValues, Float.NaN);
+        discValues[ESVGAnimatedAttribute.CX.geometryIndex()] = values[at + ESVGAnimatedAttribute.CX.geometryIndex()];
+        discValues[ESVGAnimatedAttribute.CY.geometryIndex()] = values[at + ESVGAnimatedAttribute.CY.geometryIndex()];
+        discValues[ESVGAnimatedAttribute.RX.geometryIndex()] = animatedRadius(overrides, e, 0) + half;
+        discValues[ESVGAnimatedAttribute.RY.geometryIndex()] = animatedRadius(overrides, e, 1) + half;
+        animatedPath.clear();
+        SVGBasicShape.AppendPath(ESVGBasicShape.ELLIPSE, discValues, 0, animatedPath);
+        flattener.flatten(animatedPath, tolerance, strokeArea);
+        tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
+        addFilled(e, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
     }
 
     // The total length of the trim in sequence of a node, once per build: its drawn strokes end to end
@@ -1033,11 +1132,15 @@ public final class SVGGeometryBuilder {
         if ((gradientCount + 1) * SVGGradientMath.RAMP_BYTES > ramps.length) {
             ramps = Arrays.copyOf(ramps, ramps.length * 2);
             gradientParams = Arrays.copyOf(gradientParams, gradientParams.length * 2);
+            gradientSources = Arrays.copyOf(gradientSources, gradientSources.length * 2);
+            gradientBoxes = Arrays.copyOf(gradientBoxes, gradientBoxes.length * 2);
         }
         if (!SVGGradientMath.Params(gradient, fillBox[0], fillBox[1], fillBox[2], fillBox[3], gradientParams,
                 gradientCount * SVGGradientMath.PARAM_FLOATS))
             return -1;
         SVGGradientMath.Ramp(gradient, ramps, gradientCount * SVGGradientMath.RAMP_BYTES);
+        gradientSources[gradientCount] = gradient;
+        System.arraycopy(fillBox, 0, gradientBoxes, gradientCount * 4, 4);
         return gradientCount++;
     }
 
@@ -1151,13 +1254,27 @@ public final class SVGGeometryBuilder {
         if (!style.dashed())
             return null;
         int count = style.dashCount();
+        float[] lengths = dashArray(count);
+        for (int i = 0; i < count; ++i)
+            lengths[i] = style.dash(i);
+        return lengths;
+    }
+
+    // The first count lengths of animated dashes in an array of that length, null for none
+    private float[] dashes(float[] from, int count) {
+        if (count == 0)
+            return null;
+        float[] lengths = dashArray(count);
+        System.arraycopy(from, 0, lengths, 0, count);
+        return lengths;
+    }
+
+    private float[] dashArray(int count) {
         if (count >= dashArrays.length)
             dashArrays = Arrays.copyOf(dashArrays, Math.max(count + 1, dashArrays.length * 2));
         float[] lengths = dashArrays[count];
         if (lengths == null)
             lengths = dashArrays[count] = new float[count];
-        for (int i = 0; i < count; ++i)
-            lengths[i] = style.dash(i);
         return lengths;
     }
 

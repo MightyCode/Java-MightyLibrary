@@ -15,6 +15,7 @@ import io.github.mightycode.mightylibdemo.scenes.vector.SMILZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.TextureZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
 import org.joml.Vector2f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -154,7 +155,9 @@ class Vector2DTest {
         assertTrue(files.get(0).element("logo").isTrimSet());
         float trim = files.get(0).element("logo").getTrimEnd();
         assertTrue(trim > 0f, "the logo is drawn: " + trim);
-        assertEquals(4, instanceRanges(runner));
+        // And the files of the zone smil that animate their geometry: the bounce, the rings, the dashes and the morph
+        // always, those of svg-spinners while one of their animations is active
+        assertTrue(instanceRanges(runner) >= 8, "ranges: " + instanceRanges(runner));
         runner.frames(10);
         assertNotEquals(trim, files.get(0).element("logo").getTrimEnd());
 
@@ -169,7 +172,7 @@ class Vector2DTest {
     void theFilesOfTheZoneSmilPlayTheirAnimations(SceneRunner runner) {
         Vector2D scene = start(runner);
         List<SVGRenderer> files = scene.smil().files();
-        assertEquals(8, files.size());
+        assertEquals(17, files.size());
         assertTrue(runner.execute("zone smil").isSuccess());
         runner.engine().loadUntilDone();
         runner.frames(30);
@@ -192,7 +195,32 @@ class Vector2DTest {
         assertFalse(files.get(0).animation().isPaused());
         runner.key(SMILZone.SPEED_KEY, 1).frames(1);
         assertEquals(0.25f, files.get(0).animation().getSpeed(), 1e-6f);
-        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 8);
+        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 17);
+    }
+
+    // The files that animate their geometry are built again by their renderer while they play (a range of their own
+    // each); the animated gradients have rows of the gradient table of their own; all given back with the scene
+    @Test
+    void theAnimatedGeometryAndGradientsOfTheZoneSmilAreGivenBack(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        assertTrue(runner.execute("zone smil").isSuccess());
+        runner.engine().loadUntilDone();
+        runner.frames(10);
+        JSONObject stats = runner.engine().engine().stats().toJson();
+        // The bounce, the rings, the dashes and the morph at least
+        assertTrue(stats.getJSONObject("svgInstances").getInt("ranges") >= 4, stats.getJSONObject("svgInstances")
+                .toString());
+        int rows = stats.getJSONObject("svgGradients").getInt("rows");
+        SVGRenderer gradient = scene.smil().files().get(16);
+        assertEquals("smil-gradient", gradient.getSVG().getDataName());
+        scene.smil().files().remove(gradient);
+        gradient.unload();
+        runner.frames(2);
+        // The two animated gradients of the file had a row each
+        assertEquals(rows - 2, runner.engine().engine().stats().toJson().getJSONObject("svgGradients").getInt("rows"));
+        runner.start("Stress2D").untilLoaded();
+        runner.frames(2);
+        assertEquals(0, instanceRanges(runner));
     }
 
     private static int instanceRanges(SceneRunner runner) {

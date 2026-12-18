@@ -38,6 +38,8 @@ public final class SVGInstanceGeometry {
     // The root lengths of the elements of the geometry measured last (NaN: not measured), for the trims in sequence
     private SVGGeometry measured;
     private float[] rootLengths = new float[0];
+    // By element: the animated width of its stroke at the last build (NaN: the file's)
+    private float[] strokeWidths = new float[0];
 
     void clear() {
         vertexCount = indexCount = runCount = 0;
@@ -45,6 +47,14 @@ public final class SVGInstanceGeometry {
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
         sendFailure = null;
+    }
+
+    // The widths of the build that starts, all NaN, for count elements
+    float[] strokeWidths(int count) {
+        if (strokeWidths.length < count)
+            strokeWidths = new float[Math.max(count, strokeWidths.length * 2)];
+        Arrays.fill(strokeWidths, 0, count, Float.NaN);
+        return strokeWidths;
     }
 
     void failSending(String reason) {
@@ -58,7 +68,7 @@ public final class SVGInstanceGeometry {
 
     // The parts built (vertices from 0, indices relative to the first vertex of their part) written as static vertices
     void write(float[] bases, float[] extrusions, float[] coverages, int[] partIndices, int[] parts, int partCount,
-               SVGGeometry.Element[] elements, int vertexTotal, int indexTotal) {
+               SVGGeometry.Element[] elements, float[] widths, int vertexTotal, int indexTotal) {
         int vertexBytes = vertexTotal * SVGGeometry.STATIC_VERTEX_BYTES;
         if (vertexBytes > vertices.capacity())
             vertices = BufferUtils.createByteBuffer(Math.max(vertexBytes, vertices.capacity() * 2));
@@ -66,7 +76,7 @@ public final class SVGInstanceGeometry {
             indices = BufferUtils.createIntBuffer(Math.max(indexTotal, indices.capacity() * 2));
         vertices.clear();
         indices.clear();
-        SVGGeometry.WriteStatic(bases, extrusions, coverages, partIndices, parts, partCount, elements, vertices,
+        SVGGeometry.WriteStatic(bases, extrusions, coverages, partIndices, parts, partCount, elements, widths, vertices,
                 indices);
         vertexCount = vertexTotal;
         indexCount = indexTotal;

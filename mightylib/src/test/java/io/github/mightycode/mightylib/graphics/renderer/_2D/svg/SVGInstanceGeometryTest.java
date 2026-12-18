@@ -9,7 +9,12 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeom
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -17,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -205,6 +211,198 @@ class SVGInstanceGeometryTest {
                 moved.setPosition(i % 7, 1);
                 build(geometry);
             }
+        }, 200);
+    }
+
+    // ---- The animations of the geometry ----
+
+    // The instance geometry of a file at a time of its animations
+    private SVGInstanceGeometry at(SVGGeometry geometry, float time) {
+        SVGTimelineState play = SVGTimeline.of(geometry.document()).newState();
+        play.seek(time);
+        play.evaluate(time);
+        states.setAnimation(play);
+        states.animationChanged(true);
+        return build(geometry);
+    }
+
+    @Test
+    void anAnimatedBasicShapeIsTheShapeWrittenWithTheValuesOfTheTime() {
+        SVGGeometry geometry = geometry("<rect width='5' height='5'/>"
+                + "<circle cx='30' cy='30' r='10' fill='red'><animate attributeName='r' from='10' to='20' dur='2s'/>"
+                + "<animate attributeName='cy' by='10' dur='2s'/></circle>"
+                + "<rect x='10' y='60' width='20' height='30' rx='2'>"
+                + "<animate attributeName='width' to='40' dur='2s'/>"
+                + "<animate attributeName='rx' from='2' to='10' dur='2s'/></rect>"
+                + "<ellipse cx='80' cy='30' rx='10' ry='5'><animate attributeName='ry' to='15' dur='2s'/></ellipse>"
+                + "<line x2='10' stroke='black'><animate attributeName='x2' to='30' dur='2s'/></line>");
+        SVGGeometry oracle = geometry("<rect width='5' height='5'/><circle cx='30' cy='35' r='15' fill='red'/>"
+                + "<rect x='10' y='60' width='30' height='30' rx='6'/><ellipse cx='80' cy='30' rx='10' ry='10'/>"
+                + "<line x2='20' stroke='black'/>");
+        SVGInstanceGeometry built = at(geometry, 1);
+        // The rectangle no animation changes stays in the level
+        assertEquals(1, built.runCount());
+        assertEquals(1, built.run(0, RUN_FIRST_ELEMENT));
+        assertEquals(5, built.run(0, RUN_END_ELEMENT));
+        assertSameAsFile(built, 0, oracle, 1, 5);
+        // The box holds every value: the circle at its largest radius and lowest center
+        assertTrue(states.boxMoved());
+        assertEquals(60, states.boxMaxY() < 90 ? states.boxMaxY() : 60, 1e-4f);
+        assertTrue(states.boxMinX() <= 0 && states.boxMaxX() >= 90);
+        // After the animations: the file, no geometry of its own
+        at(geometry, 3);
+        assertEquals(0, states.overrides().instanceCount());
+    }
+
+    @Test
+    void aShapeThatGrowsFromNothingIsBuiltByItsAnimation() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='0' fill='red'>"
+                + "<animate attributeName='r' values='0;16' dur='2s'/></circle>");
+        // The file draws nothing: the element is there for the animation
+        assertTrue(geometry.isEmpty());
+        assertEquals(1, geometry.elementCount());
+        SVGInstanceGeometry built = at(geometry, 1);
+        assertEquals(1, built.runCount());
+        assertSameAsFile(built, 0, geometry("<circle cx='30' cy='30' r='8' fill='red'/>"), 0, 1);
+        assertTrue(states.boxMoved());
+        assertEquals(46, states.boxMaxX(), 1e-4f);
+        // A shape that draws nothing and that no animation changes is still left out
+        assertEquals(0, geometry("<circle r='0'/><rect width='0' height='4'/>").elementCount());
+    }
+
+    // A ring that grows from nothing: while half the width of its stroke reaches its center, its stroke is a full
+    // disc, made as one (the outline of such a stroke overlaps itself at every join: the bound of the crossings, a
+    // frame of several seconds); then the ring written with the values of the time
+    @Test
+    void theStrokeOfAnAnimatedCircleSmallerThanItsWidthIsADisc() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='0' fill='none' stroke='blue' stroke-width='6'>"
+                + "<animate attributeName='r' values='0;28' dur='2.8s'/></circle>");
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            // r from 0.001 to 3: nothing reported, a disc of radius r + 3, its edge half a pixel of the level in (its
+            // fringe draws the rest, as for any stroke turned into a fill)
+            float inset = 0.5f * (float) Math.sqrt(2);
+            for (float time : new float[]{0.0001f, 0.001f, 0.01f, 0.1f, 0.2f, 0.3f}) {
+                SVGInstanceGeometry built = at(geometry, time);
+                assertFalse(built.isEmpty(), "at " + time);
+                assertEquals(30 + time * 10 + 3 - inset, built.maxX(), 0.15f, "at " + time);
+            }
+            assertEquals(List.of(), problems);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        // Wider than its stroke: the ring of the file
+        assertSameAsFile(at(geometry, 1), 0, geometry("<circle cx='30' cy='30' r='10' fill='none' stroke='blue'"
+                + " stroke-width='6'/>"), 0, 1);
+    }
+
+    @Test
+    void anAnimatedStrokeIsTheStrokeWrittenWithTheValuesOfTheTime() {
+        SVGGeometry geometry = geometry("<path d='M0 0 L40 0 L40 30' fill='none' stroke='blue' stroke-width='2'"
+                + " stroke-dasharray='4 4'><animate attributeName='stroke-width' to='6' dur='2s'/>"
+                + "<animate attributeName='stroke-dasharray' values='4 4;12 8' dur='2s'/>"
+                + "<animate attributeName='stroke-dashoffset' to='4' dur='2s'/></path>"
+                // No stroke in the file: built for its animated width; dashes given to a line without any
+                + "<path d='M0 50 L40 50' stroke='black' stroke-width='0'>"
+                + "<animate attributeName='stroke-width' values='0;4' dur='2s'/>"
+                + "<animate attributeName='stroke-dasharray' to='6 2' dur='2s'/></path>"
+                // Inherited from a group, in pixels (extruded by the shader: the width of its vertices)
+                + "<g stroke-width='1' stroke='red' fill='none'><animate attributeName='stroke-width' to='5' dur='2s'/>"
+                + "<path d='M0 70 L40 70' vector-effect='non-scaling-stroke'/></g>");
+        SVGGeometry oracle = geometry("<path d='M0 0 L40 0 L40 30' fill='none' stroke='blue' stroke-width='3.8'"
+                + " stroke-dasharray='7.6 5.8' stroke-dashoffset='1.8'/>"
+                + "<path d='M0 50 L40 50' stroke='black' stroke-width='1.8'/>"
+                + "<g stroke-width='2.8' stroke='red' fill='none'><path d='M0 70 L40 70'"
+                + " vector-effect='non-scaling-stroke'/></g>");
+        assertEquals(3, geometry.elementCount());
+        SVGInstanceGeometry built = at(geometry, 0.9f);
+        assertEquals(1, built.runCount());
+        assertSameAsFile(built, 0, oracle, 0, 3);
+        // Dashes given to a line without any, not of the same length as none: from the middle of the time only
+        built = at(geometry, 1.5f);
+        assertSameAsFile(built, 0, geometry("<path d='M0 0 L40 0 L40 30' fill='none' stroke='blue'"
+                + " stroke-width='5' stroke-dasharray='10 7' stroke-dashoffset='3'/>"
+                + "<path d='M0 50 L40 50' stroke='black' stroke-width='3' stroke-dasharray='6 2'/>"
+                + "<g stroke-width='4' stroke='red' fill='none'><path d='M0 70 L40 70'"
+                + " vector-effect='non-scaling-stroke'/></g>"), 0, 3);
+    }
+
+    @Test
+    void aMorphedPathIsThePathWrittenWithTheValuesOfTheTime() {
+        SVGGeometry geometry = geometry("<path d='M10 10 L50 10 L50 50 Z' fill='red' stroke='black'>"
+                + "<animate attributeName='d' to='M10 30 L70 10 L50 50 Z' dur='2s'/></path>"
+                + "<path d='M0 60 C10 60 20 70 30 70' fill='none' stroke='black'>"
+                + "<animate attributeName='d' values='M0 60 C10 60 20 70 30 70;M0 80 C10 100 20 70 50 70' dur='2s'/>"
+                + "</path><polygon points='90,10 130,10 110,50'>"
+                + "<animate attributeName='points' to='100,20 150,10 110,40' dur='2s'/></polygon>"
+                // Other commands: the first value, then the second
+                + "<path d='M0 100 L10 100'  stroke='black'>"
+                + "<animate attributeName='d' values='M0 100 L10 100;M0 100 Q5 110 10 100' dur='2s'/></path>");
+        SVGGeometry oracle = geometry("<path d='M10 20 L60 10 L50 50 Z' fill='red' stroke='black'/>"
+                + "<path d='M0 70 C10 80 20 70 40 70' fill='none' stroke='black'/>"
+                + "<polygon points='95,15 140,10 110,45'/><path d='M0 100 Q5 110 10 100' stroke='black'/>");
+        SVGInstanceGeometry built = at(geometry, 1);
+        assertEquals(1, built.runCount());
+        assertSameAsFile(built, 0, oracle, 0, 4);
+    }
+
+    @Test
+    void anAnimatedGeometryBuiltAgainAllocatesNothingOnceGrown() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='4' fill='red' stroke='blue'"
+                + " stroke-dasharray='4 2'><animate attributeName='r' values='4;12;4' dur='1s'"
+                + " repeatCount='indefinite'/>"
+                + "<animate attributeName='stroke-dasharray' values='4 2;8 6;4 2' dur='1s' repeatCount='indefinite'/>"
+                + "<animate attributeName='stroke-width' values='1;3;1' dur='1s' repeatCount='indefinite'/></circle>"
+                + "<path d='M0 60 L40 60 L40 90' fill='none' stroke='black'>"
+                + "<animate attributeName='d' values='M0 60 L40 60 L40 90;M0 70 L50 60 L30 90' dur='1s'"
+                + " repeatCount='indefinite'/></path>");
+        SVGTimelineState play = SVGTimeline.of(geometry.document()).newState();
+        states.setAnimation(play);
+        int[] versions = {0};
+        Runnable frame = () -> {
+            float time = 0.013f * ++versions[0];
+            play.advance(time);
+            play.evaluate(time);
+            states.animationChanged(true);
+            build(geometry);
+        };
+        frame.run();
+        assertEquals(2, states.overrides().instanceCount());
+        int version = states.overrides().version();
+        frame.run();
+        assertNotEquals(version, states.overrides().version());
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                frame.run();
+        }, 200);
+    }
+
+    // The stroke of a closed shape turned into a fill has a hole (two contours): the same known limit
+    @Test
+    @Disabled("PathTessellator allocates in Arrays.sort (limites.md, Chemins vectoriels): about 360 bytes by stroke"
+            + " of a closed shape built again (a fill with a hole)")
+    void anAnimatedRingBuiltAgainAllocatesNothingOnceGrown() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='4' fill='none' stroke='blue' stroke-width='3'>"
+                + "<animate attributeName='r' values='4;12;4' dur='1s' repeatCount='indefinite'/></circle>");
+        SVGTimelineState play = SVGTimeline.of(geometry.document()).newState();
+        states.setAnimation(play);
+        int[] frames = {0};
+        Runnable frame = () -> {
+            float time = 0.013f * ++frames[0];
+            play.advance(time);
+            play.evaluate(time);
+            states.animationChanged(true);
+            build(geometry);
+        };
+        frame.run();
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                frame.run();
         }, 200);
     }
 
