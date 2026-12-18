@@ -169,7 +169,7 @@ class Vector2DTest {
     void theFilesOfTheZoneSmilPlayTheirAnimations(SceneRunner runner) {
         Vector2D scene = start(runner);
         List<SVGRenderer> files = scene.smil().files();
-        assertEquals(5, files.size());
+        assertEquals(8, files.size());
         assertTrue(runner.execute("zone smil").isSuccess());
         runner.engine().loadUntilDone();
         runner.frames(30);
@@ -192,7 +192,7 @@ class Vector2DTest {
         assertFalse(files.get(0).animation().isPaused());
         runner.key(SMILZone.SPEED_KEY, 1).frames(1);
         assertEquals(0.25f, files.get(0).animation().getSpeed(), 1e-6f);
-        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 5);
+        assertTrue(runner.engine().engine().stats().toJson().getJSONObject("svgAnimations").getInt("players") >= 8);
     }
 
     private static int instanceRanges(SceneRunner runner) {

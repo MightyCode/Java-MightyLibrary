@@ -16,9 +16,9 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_V;
 /**
  * SVG files that animate themselves (SMIL), each renderer playing its animations: a spinner that turns and changes
  * color, a heart that pulses with an easing under a halo, three dots lit one after the other (a chain of begins), a
- * ship that follows its track and turns with it while a star blinks, an alarm that waits for the game (B begins it).
- * The heart also swings by a handle of the game, over its animated scale. P pauses or plays them all, V changes their
- * speed.
+ * ship that follows its track and turns with it while a star blinks, an alarm that waits for the game (B begins it);
+ * under them, three real files of svg-spinners (MIT: a ring, dots fading in a chain, bars turning by steps). The heart
+ * also swings by a handle of the game, over its animated scale. P pauses or plays them all, V changes their speed.
  */
 public final class SMILZone {
     public static final int PAUSE_KEY = GLFW_KEY_P;
@@ -50,13 +50,16 @@ public final class SMILZone {
         area.launch();
         area.text(DemoZoneArea.MARGIN, DemoZoneArea.MARGIN, 22)
                 .setText("SVG animations of the file (SMIL), played by each renderer");
-        stateText = area.text(DemoZoneArea.MARGIN, 270, 18);
+        stateText = area.text(DemoZoneArea.MARGIN, 280, 18);
 
         add("smil-spinner", 20, 70, 128, 128);
         pulse = add("smil-pulse", 175, 70, 128, 128);
         add("smil-dots", 330, 102, 128, 64);
         add("smil-orbit", 485, 70, 128, 128);
         alarm = add("smil-alarm", 640, 70, 128, 128);
+        add("spinners-90-ring-with-bg", 20, 210, 56, 56);
+        add("spinners-3-dots-fade", 100, 210, 56, 56);
+        add("spinners-bars-rotate-fade", 180, 210, 56, 56);
         for (SVGRenderer file : files) {
             file.prepare();
             style.add(file);
@@ -115,7 +118,7 @@ public final class SMILZone {
         files.clear();
     }
 
-    // For the tests: the spinner, the pulse, the dots, the orbit, the alarm
+    // For the tests: the spinner, the pulse, the dots, the orbit, the alarm, the three files of svg-spinners
     public List<SVGRenderer> files() {
         return files;
     }
