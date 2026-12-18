@@ -91,3 +91,31 @@ Zone `smil` dans `Vector2D` (groupe SVG, pas de nouvelle scène) ; variante `smi
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-smil`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/svg-smil`, un commit par étape) : modèle et lecture des animations (`SVGAnimation`, `SVGTiming`, `SVGTimeCondition`, énumérations, `SVGAnimationReader`, `SVGStyle.declares`) ; timeline sans GL (`SVGTimeline`, `SVGTimelineState`, `SVGAnimationMath`) ; calque animé sous les poignées et lecteur (`SVGElementStates`, `SVGGeometryBuilder`, `SVGAnimationPlayer`, `ISVGAnimationListener`, `SVGRenderer.animation()`, registre `SVGAnimationRegistry`) ; debug (`svg` liste les animations, commande `svg-time`, `stats.svgAnimations`, touche N de `Stress2D`, cas `svg-1k-smil`) ; démo (zone `smil` de `Vector2D`, variante `smil` de `ReferenceSVG2D`) ; docs.
+
+**Écarts au plan et raisons**
+- `ISVGAnimationListener` reçoit l'`SVGAnimation` (son `id()`, `null` sans `id`, et aussi sa sorte et ses cibles) plutôt que l'`id` seul : même information, plus utile, aucune recherche.
+- Débuts liés qui remontent avant le début de leur source (`a.begin-1s`) : ajout d'une planification (le début suivant de la source donné dès qu'il est connu, déplacé s'il change) ; la propagation à la création de l'intervalle prévue par le plan ne les voyait qu'en retard.
+- Opacité et `fill-opacity`/`stroke-opacity` animées : sorties de la géométrie (le plan disait « pose animée » sans le préciser) : sinon un fondu depuis 0 du fichier était impossible (0 cuit dans les éléments). Peinture `none` qu'une animation colore : construite transparente.
+- Le niveau de détail se calcule sur la composition sans transformations animées × enveloppe d'échelle (stable) ; la boîte de culling = pose dessinée ∪ enveloppes (exacte à chaque frame, stable pour la taille d'image en texture).
+- `svg-time` seul dit l'état (lecteurs, actifs, temps tenu).
+- Icône `smil-orbit` : trajet plein au lieu de pointillé, à cause d'un *bug relevé* hors sujet (tirets fins d'une courbe fermée au niveau 6 : plus d'un million d'arêtes au découpage des croisements, `limites.md`, « Chemins vectoriels »).
+- Références : la série `windows-nvidia` de `ReferenceSVG2D` (`default`, `zoom`, `rotation`, `texture`) était en retard sur `dev` (faite avant la rangée logo, fourmis, barre, hublot : `ReferenceImagesGLTest.svgFiles` échouait déjà sur cette machine) : régénérée dans un commit à part. Instant 0,9 s de la variante `smil` remplacé par 1,0 s (fin d'un intervalle : arrondi des flottants d'un côté ou de l'autre).
+- svg-spinners : `90-ring-with-bg`, `3-dots-fade`, `bars-rotate-fade` (téléchargement accepté par l'utilisateur), remplissage clair ajouté sur leur racine pour le fond sombre de la zone, texte de la licence MIT joint (`assets/demo/svg/svg-spinners-LICENSE.txt`).
+
+**Vérifié**
+- Suite complète `mvn -o -q test` : 3 885 tests, 0 échec (mightylib 3 281, kit 321, démo 247, exemples du manuel 36).
+- Kit GL : `kitSmil.svg` figé par `seek` à 101 s = `kitSmilWritten.svg` au pixel près, seul et regroupé (chaque sorte d'animation) ; image de texture refaite quand l'animation change une valeur.
+- `Stress2DGLTest` : aucune allocation par fichier avec les 1 000 icônes animées ; `tools/stress.py --case svg-1k-smil --repeat 3` : 0,85 ms de CPU de rendu par frame (seuil 1,0 ms), 1 002 appels.
+- `scenario.py` : `scene Vector2D`, zone `smil`, `stats svgAnimations` (8 lecteurs, 7 actifs : l'alarme attend), `svg spinners-3-dots-fade` (animations listées, rien d'ignoré), `svg-time 1.5` puis `resume`, 0 erreur, 0 WARNING, `leakcheck Vector2D` sans fuite ; une capture de la zone à 1,2 s.
+- Couverture `tools/coverage.py --check` : 90,29 % des lignes en local (plancher 89 %, inchangé) ; `manual.py build` sans erreur ; `python -m unittest discover -s tools/tests` (180 tests).
+- Série Mesa `linux-mesa-llvmpipe` de la vue `smil` : prise de la CI (`references.py --from-ci`) après le push.
+
+**À vérifier à la main** (scène `Vector2D`, zone `smil`)
+- Les icônes tournent, pulsent et changent de couleur sans à-coup (spinner, cœur et son halo, anneau de svg-spinners) ; les trois points s'allument l'un après l'autre en boucle (`smil-dots`, et `3-dots-fade` de svg-spinners) ; le vaisseau suit son trajet en s'orientant et l'étoile clignote.
+- P met tout en pause et relance, V change la vitesse (1, 0,25, 2) ; B fait sonner l'alarme (cloche qui oscille, rouge qui clignote, onde) à chaque appui.
+- Le cœur oscille par la poignée du jeu par-dessus son échelle animée, sans saut quand l'animation reboucle.
+- `svg-time 1.5` (console) fige toutes les icônes, `svg-time resume` les relance.
+- `ReferenceSVG2D smil` (menu, scène de référence, argument `smil`) : trois rangées figées à 0,3, 1,0 et 1,7 s.
