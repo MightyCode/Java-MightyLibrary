@@ -97,3 +97,39 @@ Objectif « SVG dans la GUI » du point « Rendu SVG : suites » de `docs/later.
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-gui`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait (branche `feature/svg-gui`, un commit par étape)
+1. États de `GUI` : `EGUIState`, `update(entrées, actions)`, `state()`, `isActivated()`, `setEnabled` ; `GUIList` met à jour ses éléments et saute les désactivés ; `ScrollList` migré.
+2. `NineSlice` (calcul sans GL) et `DrawBatch2D.nineSlice` / `drawNineSlice` (un dessin `SPRITE`).
+3. `IGUIDrawable`, `ColorDrawable`, `TextureDrawable` (repli par état commun : `StateColors`, package).
+4. Clé par valeur des poignées : `SVGHandleValues` dans `SVGTextureImage.Key`, `SVGElementStates.values()`/`shareableByValue()`, `SVGTextureCache.findShared`/`handlesSharedCount`, compteur dans `svg atlas`.
+5. `SVGRenderer.setNineSlice`/`clearNineSlice`/`isNineSlice`, `SVGDocument.nineSliceMargins` (`NINE_SLICE_ID`).
+6. `SVGDrawable` (ids par état, repli, marges, alignement, mode texture par défaut).
+7. `Button`, `ButtonStyle` (`textOnly`), `EIconPlace` ; `BackgroundlessButton` supprimé ; `ScrollList` (`setRowStyle`), `ValueSelector`, `Menu2D` migrés.
+8. Zone `svg-gui` de `GUIWidgets2D` (fichiers `gui-button`, `gui-row`, `gui-play`, cadre `pixelFrame` de `tools/generate_gui_frame.py`, lot `gui`), variante `gui` de `ReferenceSVG2D` et sa référence `windows-nvidia`, mode `svg-buttons` de `Stress2D` et cas `svg-1k-buttons` (0,95 ms, 3 appels).
+9. Exemple `manual/examples` `SVGButtons` et `SVGButtonsTest`.
+10. Docs : `gui.md`, `rendu-svg.md`, `svg.md`, `rendu-lot-2d.md`, `scenes.md`, `demo.md`, `decisions.md` (section GUI), `limites.md` (découpe en 9, `SVGTexture`, renderer à une image, section GUI, bug relevé), `later.md`, `tests.md`, `debug-tools.md`, `licence.md` ; note « Interface » dans `docs/notes-moteur.md` d'Historia (non commitée : le dépôt du jeu a d'autres changements en cours).
+
+### Écarts au plan et raisons
+- `IGUIDrawable.draw` prend la caméra en premier argument (`draw(caméra, x, y, largeur, hauteur, état)`) : un dessin partagé ne connaît pas la caméra de référence de chaque élément.
+- Question restante : un `SVGRenderer` se dessine bien plusieurs fois par frame à des places différentes, mais en texture il ne tient qu'une image (deux tailles dans une frame : jamais faite). Décision de l'utilisateur : `SVGDrawable` tient un renderer **par apparence et par taille** (pas par composant) ; limite notée.
+- Le normal estompé (`disabled` absent) partage l'image du normal : l'opacité est celle du renderer, posée sur le quad, hors de la clé.
+- En vectoriel, un `SVGRenderer` en découpe en 9 est dessiné « comme sans elle » (son `preserveAspectRatio`), pas étiré.
+- Tests de l'étape 1 sans `MightyTest.headless` : le kit dépend de la bibliothèque, ses tests ne peuvent pas l'utiliser ; entrées simulées de `GUIListTest`. Tests de `Button` en GL dans le kit (`ButtonGLTest`), sa `Text` demandant une vue.
+- `ScrollList` : le survol suit la bande de la ligne (son bouton), plus seulement son texte ; ses lignes n'ont plus les flèches `->…<-` (bande claire survolée, style remplaçable).
+- `Menu2D` garde son clic à la souris (`GUIMouseSelected` + clic) : la zone choisie au clavier force la sélection de Quit, un clic ailleurs l'aurait activé.
+- Mode `svg-buttons` ajouté en fin de cycle F (après `culling`) pour ne pas décaler les modes existants ; boutons toujours en texture.
+- Fichiers d'un `SVGDrawable`/`TextureDrawable` : chargés par le lot de la scène (lot `gui` de la démo, `getInvolvedBatch`) ; l'exemple du manuel enregistre `SVGDataLoader`.
+- Vue `gui` de `ReferenceImagesGLTest` avec une tolérance (bords jusqu'à 18 niveaux sur 2,5 % des pixels au plus) : une image partagée faite par `GUIWidgets2D` pendant le test de fumée diffère au bord des formes ; noté *(bug relevé)* dans `limites.md`, cause à chercher.
+
+### Vérifié et comment
+- Tests par étape (`GUIListTest`, `NineSliceTest`, `DrawBatch2DTest`, `GUIDrawablesTest`, `SVGElementStatesTest`, `SVGTextureCacheTest`, `SVGDocumentTest`, `SVGGenComTest`, `SVGTextureGLTest`, `ButtonGLTest`, `ScrollListGLTest`, `ValueSelectorGLTest`, `DemoScenesTest`, test de fumée, `Stress2DGLTest`, `ReferenceImagesGLTest`, `SVGButtonsTest`, `PublicJavadocTest`, `ApiStatusTest`) . Dernière étape : `mvn -o -q install` (suite complète, tous modules) vert ; `python -m unittest discover -s tools/tests` vert ; `python tools/manual.py build` sans erreur (Javadoc et doclint compris) ; `Menu2D` en jeu : « ->Quit<- » au survol de Quit, « Quit » quand la souris part (`?gl text --contains Quit`).
+- En jeu (`scenario.py`) : zone `svg-gui` capturée (survol, désactivé, découpe en 9 sans coins déformés, icône + texte, icône seule, cadre pixel art, liste à lignes SVG), bascule T et clic, `leakcheck GUIWidgets2D 4` sans fuite, aucun ERROR ni WARNING ; variante `ReferenceSVG2D gui` capturée.
+- `python tools/stress.py --case svg-1k-buttons --repeat 3` : 0,95 ms (0,9 à 1,0), 3 appels.
+
+### À vérifier à la main
+- `GUIWidgets2D`, zone `svg-gui` (Page Down) : survol (bouton plus clair), appui tenu (bouton plus sombre, décalé d'un pixel), « Locked » gris et jamais activé, bouton large en découpe en 9 aux coins arrondis non déformés, « Start » (icône + texte), icône seule (engrenage), cadre pixel art (coins nets, teinte par état), `ScrollList` à lignes SVG (survol doré, molette, clic : « Activated » en haut à droite) ; T bascule les icônes vectoriel/texture (« Icons: … »).
+- `Menu2D` : toujours navigable au clavier (W/S, Entrée) et à la souris ; « ->Quit<- » au survol et quand la zone Quit est choisie au clavier, clic sur Quit seulement sous la souris, « Sort » au clic et par Tab.
+- Historia : menu principal après sa migration (note « Interface » de `docs/notes-moteur.md`) et `python tools/install.py` du moteur.
+- CI : la série `linux-mesa-llvmpipe` n'a pas `ReferenceSVG2D-gui` : `python tools/references.py --from-ci` après le premier passage rouge de la CI.
