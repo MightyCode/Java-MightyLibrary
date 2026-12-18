@@ -1,5 +1,12 @@
-# Gros point actuel
+# Gros point actuel — Monde de cartes et préchargement des salles voisines
 
 **Ce fichier ne contient que ce qui reste à faire, jamais l'historique.** Quand un objectif est atteint (même en partie) : supprimer sa ligne, ou la réécrire pour ne garder que le reste. Aucun « fait », « déjà », « aujourd'hui fait X » : l'état actuel est décrit dans `architecture/`, l'historique est dans git. Fichier vide → **discuter** avec l'utilisateur du point en tête de `later.md`, puis l'écrire ici (format et cycle de vie : skill `/planification-ml`, « Écrire `docs/current.md` »). Propositions **à valider avec l'utilisateur avant d'appliquer** ; changements cassants maintenant, avant toute version publiée. Chaque objectif passe par `/planification-ml` avant son implémentation. (U) = le plus urgent.
 
 Philosophie de `decisions.md` : usage courant facile (niveau Processing), réimplémentation (presque) complète possible par héritage + injection. Prérequis de la bibliothèque réutilisable, du modding, du thème et des langues, de Lua et de la physique injectable : chaque commit écrit sans elle ajoute du code à reprendre.
+
+Historia charge toutes ses salles par un lot au lancement et saute d'une salle à l'autre ; avec des dizaines de salles de plusieurs écrans, il lui faut la salle courante et ses voisines seulement, déjà prêtes quand le joueur passe une porte, et un fondu au changement. Le moteur fournit un monde de cartes générique (un modèle, un lecteur par logiciel) ; Historia ne s'en sert que pour le préchargement. Les quatre objectifs sont planifiés ensemble (`docs/plan/monde-de-cartes.md`, une branche `tiled-world-preload`). **Critère de fin** : `JavaPlatformer2D` ne charge que sa salle courante et ses voisines (commande `resources`), passe d'une salle à l'autre par un fondu sans à-coup, et Historia a ses notes pour faire de même.
+
+- **Monde de cartes et lecteur Tiled** : modèle `MapWorld` (cartes et rectangles, `mapAt`, `neighbours` par contact et marge), lecteur `.world` de Tiled (motifs compris), commande `map world` ; le monde ne dépend pas de ses cartes.
+- **Références par propriétaire et préchargement des voisines** (U) : `Resources` n'a de références que par lot ; ajouter `reference`/`preload`/`release`/`releaseAll` par propriétaire, puis `MapWorldPreloader` (salle courante donnée par le jeu, voisines en basse priorité, libération au-delà de la profondeur + 1).
+- **Fondu d'écran** : `ScreenFade2D` (package `scenes/transition`), dessiné par le jeu, retour qui peut attendre que la salle soit prête.
+- **Acceptation** : `JavaPlatformer2D` (monde de ses trois salles, préchargeur, fondu aux sorties), exemple et page du manuel, notes pour Historia (`docs/notes-moteur.md` du jeu).
