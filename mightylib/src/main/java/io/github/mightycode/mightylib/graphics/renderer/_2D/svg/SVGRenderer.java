@@ -383,7 +383,9 @@ public final class SVGRenderer extends Renderer {
 
     /**
      * Draws in vector (the default) or through an image made in a texture ({@link ESVGDrawMode}), changed at any time
-     * (handles, culling, layer and sort depth unchanged); back in vector, the image of its own is given back.
+     * (handles, culling, layer and sort depth unchanged); back in vector, the image of its own is given back. In
+     * texture mode, a renderer whose handles trim, move the dashes or move a clip path is drawn in vector while they
+     * do: the image would not show them.
      */
     public SVGRenderer setDrawMode(ESVGDrawMode mode) {
         if (mode == null)
@@ -512,7 +514,11 @@ public final class SVGRenderer extends Renderer {
         if (geometry.isEmpty())
             return;
         lastGeometry = geometry;
-        if (drawMode == ESVGDrawMode.TEXTURE) {
+        if (drawMode == ESVGDrawMode.TEXTURE && hasInstanceElements()) {
+            // A trim, a dash offset or a moved clip: the image would not show them, drawn in vector (exact) until
+            // the handles no longer change the geometry; the image of its own given back
+            releaseOwnImage();
+        } else if (drawMode == ESVGDrawMode.TEXTURE) {
             if (chooseImage(current)) {
                 useMaterialOf(drawnImage);
                 super.display();
@@ -1057,6 +1063,11 @@ public final class SVGRenderer extends Renderer {
             textures.retain(image);
     }
 
+    // Elements of the last composition of the handles drawn by an instance geometry (trim, dash offset, moved clip)
+    private boolean hasInstanceElements() {
+        return states != null && states.overrides().instanceCount() > 0;
+    }
+
     // No image held: back in vector, another file, unloaded (nothing of the file kept)
     private void releaseImages() {
         releaseOwnImage();
@@ -1070,7 +1081,10 @@ public final class SVGRenderer extends Renderer {
      * asked for the next rendering, at the size of the last draw (drawn in texture from that frame on)
      */
     private void onHandleChanged() {
-        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState())
+        // A trim or dashes: drawn in vector (display); a clip moved is only known at the composition, its first image
+        // asked for nothing
+        if (drawMode != ESVGDrawMode.TEXTURE || steps == null || steps.width() < 1 || states.atFileState()
+                || hasInstanceElements() || states.setsTrimOrDashes())
             return;
         if (ownImage == null || ownImage.isDropped()) {
             // The key of the last draw, shared (an image of its own is made at its first draw otherwise)

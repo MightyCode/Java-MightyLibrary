@@ -136,6 +136,15 @@ final class SVGElementStates {
     }
 
     // Every handle as the file has it: the renderer draws the file (a shared image in texture mode)
+    // A handle sets a trim or a dash offset: its elements may need an instance geometry (known at the composition)
+    boolean setsTrimOrDashes() {
+        for (SVGElementState state : states) {
+            if (state.isTrimSet() || state.isDashOffsetSet())
+                return true;
+        }
+        return false;
+    }
+
     boolean atFileState() {
         for (SVGElementState state : states) {
             if (!state.atFileState())

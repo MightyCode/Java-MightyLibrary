@@ -39,6 +39,8 @@ class SVGTextureGLTest {
     private static final String LAYERS = "kitLayers";
     // A robot with ids (body, arm...)
     private static final String ROBOT = "kitRobot";
+    // A line trimmed by a handle (SVGRendererGLTest)
+    private static final String TRIM = "kitTrim";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
     private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
             .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
@@ -252,6 +254,48 @@ class SVGTextureGLTest {
                 assertTrue(moved.getTextureWidth() > 0, "as the file again: the shared image");
                 assertEquals(own, textures().ownCount());
             }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A trim in texture mode (or a dash offset, a moved clip): drawn in vector while it is set, the image would not show
+    // it; no image of its own made for it; back in texture once cleared
+    @Test
+    void aTrimInTextureIsDrawnInVector(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(TRIM);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer svg = renderers.get(0);
+            int own = textures().ownCount();
+            for (int frame = 0; frame < 3; ++frame) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    svg.element("trimmed").setTrim(0f, 0.3f + 0.1f * frame);
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    Capture capture = new Capture(runner);
+                    CapturedDrawing texture = capture.draw(svg::display);
+                    assertEquals(0, svg.getTextureWidth(), "trimmed: drawn in vector at the frame " + frame);
+                    svg.setDrawMode(ESVGDrawMode.VECTOR);
+                    CapturedDrawing vector = capture.draw(svg::display);
+                    capture.assertSame(vector, texture, ImageTolerance.STRICT, "the trim drawn in vector");
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                }
+                assertEquals(own, textures().ownCount(), "no image of its own for the trim");
+            }
+            try (Views.Scope ignored = Views.enter(scene)) {
+                svg.element("trimmed").clearTrim();
+            }
+            untilMade(runner, scene, renderers);
             unload(runner, scene, renderers);
         });
     }
