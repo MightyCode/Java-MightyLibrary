@@ -598,6 +598,10 @@ public final class Resources {
                 fail(data, "no loader");
                 return;
             }
+            // Read again from the start (after an unload or a failure): the read declares its dependencies again,
+            // a require or a spawn removed from the file is no longer one (released already: acquiredDependencies)
+            data.getDependencies().clear();
+            data.getLooseDependencies().clear();
         }
 
         data.jobRunning = true;

@@ -189,6 +189,11 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                         reading.file);
                 TextureData texture = TiledTileSets.fill(tileSet, entry, reading.file, reading.resources,
                         reading.classes, false);
+                // Read here: its path is the map's, the loader of tile sets has no file to read it from; outside the
+                // registry, but loaded by the Resources of the map (its texture read from them)
+                tileSet.attachTo(reading.resources);
+                tileSet.addDependency(texture);
+                tileSet.setPreloaded();
                 reading.map.addDependency(texture);
             }
             reading.ranges.add(new TiledObjects.GidRange(firstGid, tileSet, count));

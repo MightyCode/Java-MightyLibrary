@@ -104,6 +104,31 @@ class ResourcesDependenciesTest extends ResourcesTestBase {
         assertConsistent();
     }
 
+    // Unloaded, then read again from its file without the dependency: it is no longer one (the list starts empty)
+    @Test
+    void dependencyRemovedFromTheFileIsForgottenWhenReadAgain() throws Exception {
+        FakeData texture = fake(MAIN_CONTEXT, "texture");
+        FakeData model = fake(THREAD_CONTEXT, "model");
+        model.dependencyToAdd = texture;
+        batch("level", "model");
+        start();
+
+        resources.loadBatch("level");
+        pump();
+        assertTrue(texture.isLoaded());
+        resources.unloadBatch("level");
+        pump();
+
+        model.dependencyToAdd = null;
+        resources.loadBatch("level");
+        pump();
+        assertTrue(model.isLoaded());
+        assertFalse(model.getDependencies().contains(texture), "read again: only what the file names now");
+        assertFalse(texture.isLoaded());
+        assertEquals(0, texture.referenceCount());
+        assertConsistent();
+    }
+
     // Unloaded while waiting for a slow dependency: both end unloaded
     @Test
     void unloadWhileWaitingForDependency() throws Exception {
