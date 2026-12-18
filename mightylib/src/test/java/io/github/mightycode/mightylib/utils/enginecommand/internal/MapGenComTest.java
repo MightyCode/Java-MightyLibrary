@@ -7,12 +7,14 @@ import io.github.mightycode.mightylib.main.WorkersTestAccess;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.ResourceReaders;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.map.MapWorldLoader;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
 import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.TiledMapReader;
 import io.github.mightycode.mightylib.resources.map.tiled.TiledProjectLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.TiledTemplateLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.TiledTileSetReader;
+import io.github.mightycode.mightylib.resources.map.tiled.TiledWorldReader;
 import io.github.mightycode.mightylib.resources.source.FolderSource;
 import io.github.mightycode.mightylib.resources.source.ResourceSources;
 import io.github.mightycode.mightylib.resources.texture.TextureDataLoader;
@@ -41,8 +43,8 @@ class MapGenComTest {
         resources = new Resources(new Resources.AllResourcesMethod(), 2,
                 ResourceSources.of(new FolderSource(TestFiles.path("tiled"))),
                 List.of(new TextureDataLoader(), new TileSetLoader(), new TileMapLoader(), new TiledProjectLoader(),
-                        new TiledTemplateLoader()),
-                ResourceReaders.of(List.of(new TiledTileSetReader(), new TiledMapReader())));
+                        new TiledTemplateLoader(), new MapWorldLoader()),
+                ResourceReaders.of(List.of(new TiledTileSetReader(), new TiledMapReader(), new TiledWorldReader())));
         resources.init();
         resources.load();
         long end = System.currentTimeMillis() + 10_000;
@@ -150,5 +152,46 @@ class MapGenComTest {
         CommandResult outside = execute("map tile room 4 0");
         assertFalse(outside.isSuccess());
         assertTrue(outside.getMessage().contains("outside the map"), outside.getMessage());
+    }
+
+    @Test
+    void worldMaps() {
+        CommandResult result = execute("map world castle");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String[] lines = result.getMessage().split("\n");
+        assertEquals("World castle: 5 maps", lines[0]);
+        assertEquals("hall (0, 0) 320 x 180", lines[1]);
+        assertEquals("tower (640, -180) 160 x 360", lines[3]);
+        assertEquals("world/sub/tower.tmj", result.getData().getJSONArray("maps").getJSONObject(2).getString("path"));
+    }
+
+    @Test
+    void worldNeighboursOfAMap() {
+        CommandResult result = execute("map world castle hall");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String[] lines = result.getMessage().split("\n");
+        assertEquals("Map hall (0, 0) 320 x 180 in castle: 2 neighbours (margin 0, depth 1)", lines[0]);
+        assertEquals("cave (depth 1) (320, 0) 320 x 180: loaded", lines[1]);
+        assertEquals("region-0-1 (depth 1) (0, 180) 320 x 180: loaded", lines[2]);
+
+        result = execute("map world castle hall 0 2");
+        assertTrue(result.isSuccess(), result.getMessage());
+        JSONObject data = result.getData();
+        assertEquals(4, data.getJSONArray("neighbours").length());
+        assertEquals("tower", data.getJSONArray("neighbours").getJSONObject(2).getString("map"));
+        assertEquals(2, data.getJSONArray("neighbours").getJSONObject(2).getInt("depth"));
+        assertEquals("loaded", data.getJSONObject("map").getString("state"));
+
+        assertEquals(3, execute("map world castle hall 320").getData().getJSONArray("neighbours").length(),
+                "the margin reaches the tower");
+    }
+
+    @Test
+    void worldErrors() {
+        assertFalse(execute("map world castle nope").isSuccess());
+        assertFalse(execute("map world nope").isSuccess());
+        CommandResult broken = execute("map world broken");
+        assertFalse(broken.isSuccess());
+        assertTrue(broken.getMessage().contains("failed"), broken.getMessage());
     }
 }

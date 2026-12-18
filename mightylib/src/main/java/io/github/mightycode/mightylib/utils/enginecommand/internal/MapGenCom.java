@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapWorld;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -15,15 +16,18 @@ import io.github.mightycode.mightylib.resources.map.TileShape;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandContext;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode;
 import io.github.mightycode.mightylib.utils.enginecommand.syntax.Option;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.function.Supplier;
 
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.decimal;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
@@ -31,12 +35,17 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 /*
  * A loaded tile map as read: map info (layers in their order and their kind, slices, tile sets, objects), map objects
- * (each object, maybe of one layer), map tile (the tile of each layer at a cell, its properties and zones)
+ * (each object, maybe of one layer), map tile (the tile of each layer at a cell, its properties and zones), map world
+ * (the maps of a world, or the neighbours of one of them and their loading state)
  */
 public final class MapGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "map";
     private static final String NAME = "map";
     private static final String LAYER = "layer";
+    private static final String WORLD = "world";
+    private static final String MARGIN = "margin";
+    private static final String DEPTH = "depth";
+    private static final int MAX_DEPTH = 100;
 
     private final Supplier<Resources> resources;
 
@@ -47,7 +56,8 @@ public final class MapGenCom extends BaseCommand {
     // The resources given (tests)
     public MapGenCom(Supplier<Resources> resources) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "A loaded tile map as read: its layers and slices, its objects, the tile of each layer at a cell");
+                "A loaded tile map as read: its layers and slices, its objects, the tile of each layer at a cell;"
+                        + " the maps of a world and the neighbours of one");
         this.resources = resources;
     }
 
@@ -69,6 +79,19 @@ public final class MapGenCom extends BaseCommand {
                                 .then(argument("y", integer(0, Integer.MAX_VALUE), "Row of the cell, from the top")
                                         .executes(context -> withMap(context.get(NAME),
                                                 map -> tile(map, context.get("x"), context.get("y"))))))));
+        root.then(literal("world", "The maps of a world and their rectangle; for one map of it, its neighbours"
+                        + " (within the margin, up to the depth) and their loading state")
+                .then(argument(WORLD, suggest(this::worldNames), "Name of the MapWorld (its file without extension)")
+                        .executes(context -> withWorld(context.get(WORLD), MapGenCom::worldMaps))
+                        .then(mapArgument()
+                                .executes(context -> worldNeighbours(context, 0, 1))
+                                .then(argument(MARGIN, decimal(0, Float.MAX_VALUE),
+                                        "Pixels between two maps that still makes them neighbours (default 0)")
+                                        .executes(context -> worldNeighbours(context, context.get(MARGIN), 1))
+                                        .then(argument(DEPTH, integer(0, MAX_DEPTH),
+                                                "Steps from the map to its neighbours (default 1)")
+                                                .executes(context -> worldNeighbours(context, context.get(MARGIN),
+                                                        context.get(DEPTH))))))));
     }
 
     private CommandNode mapArgument() {
@@ -103,6 +126,111 @@ public final class MapGenCom extends BaseCommand {
             return CommandResult.error("TileMap " + name + " is not loaded" + (map.isReferenced()
                     ? " yet (loading)" : " (no batch loads it)"));
         return action.run(map);
+    }
+
+    // ---- world ----
+
+    private interface WorldAction {
+        CommandResult run(MapWorld world);
+    }
+
+    private List<String> worldNames() {
+        try {
+            return resources.get().getResourceNames(MapWorld.class);
+        } catch (RuntimeException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    private CommandResult withWorld(String name, WorldAction action) {
+        MapWorld world;
+        try {
+            world = resources.get().getResource(MapWorld.class, name);
+        } catch (IllegalStateException e) {
+            return CommandResult.error(e.getMessage());
+        }
+        if (world == null)
+            return CommandResult.error("No MapWorld named " + name);
+        if (world.hasFailed())
+            return CommandResult.error("MapWorld " + name + " failed to load (see the log)");
+        if (!world.isLoaded())
+            return CommandResult.error("MapWorld " + name + " is not loaded" + (world.isReferenced()
+                    ? " yet (loading)" : " (nothing holds it: a MapWorldPreloader, a batch)"));
+        return action.run(world);
+    }
+
+    private static JSONObject describe(MapWorld.Placement placement) {
+        return new JSONObject().put("map", placement.mapName()).put("path", placement.path())
+                .put("x", placement.x()).put("y", placement.y())
+                .put("width", placement.width()).put("height", placement.height());
+    }
+
+    private static String rectangle(MapWorld.Placement placement) {
+        return "(" + placement.x() + ", " + placement.y() + ") " + placement.width() + " x " + placement.height();
+    }
+
+    private static CommandResult worldMaps(MapWorld world) {
+        StringBuilder message = new StringBuilder("World ").append(world.getDataName()).append(": ")
+                .append(world.placements().size()).append(" maps");
+        JSONArray maps = new JSONArray();
+        for (MapWorld.Placement placement : world.placements()) {
+            message.append('\n').append(placement.mapName()).append(' ').append(rectangle(placement));
+            maps.put(describe(placement));
+        }
+
+        return CommandResult.ok(message.toString(), new JSONObject().put("world", world.getDataName())
+                .put("maps", maps));
+    }
+
+    private CommandResult worldNeighbours(CommandContext context, double margin, int depth) {
+        String mapName = context.get(NAME);
+        return withWorld(context.get(WORLD), world -> neighbours(world, mapName, (float) margin, depth));
+    }
+
+    private CommandResult neighbours(MapWorld world, String mapName, float margin, int depth) {
+        MapWorld.Placement placement = world.placement(mapName);
+        if (placement == null)
+            return CommandResult.error("The world " + world.getDataName() + " has no map " + mapName);
+
+        // The depth of each neighbour: the rings come one after the other
+        List<MapWorld.Placement> found = new ArrayList<>();
+        int[] ringEnds = new int[depth + 1];
+        for (int step = 1; step <= depth; ++step) {
+            world.neighbours(mapName, margin, step, found);
+            ringEnds[step] = found.size();
+        }
+
+        StringBuilder message = new StringBuilder("Map ").append(mapName).append(' ').append(rectangle(placement))
+                .append(" in ").append(world.getDataName()).append(": ").append(found.size())
+                .append(" neighbours (margin ").append(Ppu(margin)).append(", depth ").append(depth).append(')');
+        JSONArray neighbours = new JSONArray();
+        int ring = 1;
+        for (int i = 0; i < found.size(); ++i) {
+            while (i >= ringEnds[ring])
+                ++ring;
+
+            MapWorld.Placement neighbour = found.get(i);
+            String state = state(neighbour.mapName());
+            message.append('\n').append(neighbour.mapName()).append(" (depth ").append(ring).append(") ")
+                    .append(rectangle(neighbour)).append(": ").append(state);
+            neighbours.put(describe(neighbour).put("depth", ring).put("state", state));
+        }
+
+        return CommandResult.ok(message.toString(), new JSONObject().put("world", world.getDataName())
+                .put("map", describe(placement).put("state", state(mapName)))
+                .put("margin", margin).put("depth", depth).put("neighbours", neighbours));
+    }
+
+    // loaded, loading, failed, not loaded, or missing (not a registered tile map)
+    private String state(String mapName) {
+        TileMap map = resources.get().getResource(TileMap.class, mapName);
+        if (map == null)
+            return "missing";
+        if (map.hasFailed())
+            return "failed";
+        if (map.isLoaded())
+            return "loaded";
+        return map.isReferenced() ? "loading" : "not loaded";
     }
 
     // ---- info ----
