@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.scenes.camera.cameraComponents;
 
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.BeforeEach;
@@ -10,7 +11,7 @@ import java.util.Random;
 import static org.junit.jupiter.api.Assertions.*;
 
 // The shake of a camera alone: an offset bounded by the amplitude, none at the end, a move of someone else kept; the
-// shake of a follow is added by the follow only
+// shake of a follow is added by the follow only; both advance by their clock (held in a pause)
 class ShakeCamera2DComponentTest {
     private static final float TICK = 1 / 60f;
 
@@ -75,6 +76,61 @@ class ShakeCamera2DComponentTest {
             follow.follow(TICK);
         assertFalse(follow.shake().isShaking());
         assertEquals(10f, center().x, 1e-4f);
+        follow.unload();
+    }
+
+    // A clock set by the test: the delta of its last tick, 0 in a pause
+    private static final class TestClock implements IClock {
+        float delta = TICK;
+
+        @Override public float delta() { return delta; }
+        @Override public double now() { return 0; }
+        @Override public float scale() { return 1f; }
+        @Override public boolean isPaused() { return delta == 0f; }
+        @Override public boolean isFrozen() { return false; }
+    }
+
+    @Test
+    void aShakeAloneHoldsInAPauseOfItsClock() {
+        TestClock clock = new TestClock();
+        ShakeCamera2DComponent shake = new ShakeCamera2DComponent(camera, new Random(3)).setClock(clock)
+                .shake(0.2f, 2f, 1f);
+        shake.postUpdate();
+        Vector2f shaken = center();
+        clock.delta = 0f;
+        for (int tick = 0; tick < 60; ++tick)
+            shake.postUpdate();
+        assertTrue(shake.isShaking(), "a second of pause: the shake of 0.2 s still runs");
+        assertEquals(shaken, center(), "the same offset");
+
+        clock.delta = TICK;
+        for (int tick = 0; tick < 20; ++tick)
+            shake.postUpdate();
+        assertFalse(shake.isShaking());
+        assertEquals(new Vector2f(10f, 5f), center());
+    }
+
+    @Test
+    void aFollowHoldsWithItsShakeInAPauseOfItsClock() {
+        TestClock clock = new TestClock();
+        Vector2f target = new Vector2f(10f, 5f);
+        FollowCamera2DComponent follow = new FollowCamera2DComponent(camera).setClock(clock).setSmoothing(0.5f)
+                .setTarget(target);
+        follow.snapToTarget();
+        follow.shake().shake(0.2f, 1f, 1f);
+        follow.postUpdate();
+        Vector2f shown = center();
+
+        clock.delta = 0f;
+        target.set(20f, 5f);
+        for (int tick = 0; tick < 60; ++tick)
+            follow.postUpdate();
+        assertEquals(shown, center(), "paused: neither the smoothing nor the shake advance");
+        assertTrue(follow.shake().isShaking());
+
+        clock.delta = TICK;
+        follow.postUpdate();
+        assertTrue(center().x > shown.x, "resumed: on its way to the target");
         follow.unload();
     }
 }
