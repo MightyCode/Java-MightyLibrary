@@ -41,6 +41,8 @@ class SVGTextureGLTest {
     private static final String ROBOT = "kitRobot";
     // A line trimmed by a handle (SVGRendererGLTest)
     private static final String TRIM = "kitTrim";
+    // Each kind of SMIL animation, begun at 100 s (SVGRendererGLTest)
+    private static final String SMIL = "kitSmil";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
     private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
             .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
@@ -313,6 +315,57 @@ class SVGTextureGLTest {
     private static int instanceRanges(SceneRunner runner) {
         runner.frames(1);
         return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
+    }
+
+    // An animation of the file changes the image as a handle does: an image of its own made again when a value changes,
+    // the shared image before the begin
+    @Test
+    void anAnimationMakesAnImageOfItsOwn(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(SMIL);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer animated = renderers.get(0);
+            int own = textures().ownCount();
+            for (float time : new float[]{100.5f, 101f}) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    animated.animation().pause();
+                    animated.animation().seek(time);
+                    // The value changed at this draw: its image asked for the next rendering
+                    new Capture(runner).draw(animated::display);
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    Capture capture = new Capture(runner);
+                    CapturedDrawing texture = capture.draw(animated::display);
+                    assertTrue(animated.getTextureWidth() > 0, "drawn in texture at " + time + " s");
+                    assertEquals(own + 1, textures().ownCount());
+                    animated.setDrawMode(ESVGDrawMode.VECTOR);
+                    CapturedDrawing vector = capture.draw(animated::display);
+                    capture.assertSame(vector, texture, RESAMPLED, "the animated file in texture at " + time + " s");
+                    animated.setDrawMode(ESVGDrawMode.TEXTURE);
+                }
+            }
+            try (Views.Scope ignored = Views.enter(scene)) {
+                animated.animation().seek(0f);
+                new Capture(runner).draw(animated::display);
+            }
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(animated::display);
+                assertEquals(own, textures().ownCount(), "before the begin: the shared image");
+            }
+            unload(runner, scene, renderers);
+        });
     }
 
     // A handle changed at every frame from the start (never drawn as the file): drawn in texture from its second frame

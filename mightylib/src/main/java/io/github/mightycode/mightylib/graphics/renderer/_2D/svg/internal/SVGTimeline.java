@@ -383,6 +383,30 @@ public final class SVGTimeline {
         pose[at + 3] = (rgba & 0xFF) / 255f;
     }
 
+    /** True when an animation of the file changes this attribute of the node. */
+    public static boolean Animates(SVGNode node, ESVGAnimatedAttribute attribute) {
+        for (SVGAnimation animation : node.animations()) {
+            if (animation.attribute() == attribute)
+                return true;
+        }
+        return false;
+    }
+
+    /*
+     * The node whose animation of an inherited property reaches this one: itself when it animates it, else its
+     * nearest ancestor that does with no node between them (this one included) declaring the property; null when
+     * none. For a property that is not inherited: the node itself when it animates it.
+     */
+    public static SVGNode AnimatedSource(SVGNode node, ESVGAnimatedAttribute attribute) {
+        for (SVGNode current = node; current != null; current = current.parent()) {
+            if (Animates(current, attribute))
+                return current;
+            if (!attribute.inherited() || current.style().declares(attribute))
+                return null;
+        }
+        return null;
+    }
+
     // ---- Read by the states and the renderer ----
 
     public SVGDocument document() {

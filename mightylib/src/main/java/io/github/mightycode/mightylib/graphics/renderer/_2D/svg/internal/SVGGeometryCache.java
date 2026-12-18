@@ -47,6 +47,7 @@ public final class SVGGeometryCache {
     private final IdentityHashMap<SVGData, Entry> entries = new IdentityHashMap<>();
     private final ConcurrentLinkedQueue<SVGGeometryBuilder> builders = new ConcurrentLinkedQueue<>();
     private final SVGGradientRows gradientRows = new SVGGradientRows();
+    private final SVGAnimationRegistry animations = new SVGAnimationRegistry();
     // Null without OpenGL: the levels are not sent
     private ISVGRangeSender sender;
     private long budget = DEFAULT_BUDGET;
@@ -112,6 +113,7 @@ public final class SVGGeometryCache {
     // A new frame: the levels drawn from now on are protected from the trim until the next one
     public void beginFrame() {
         ++frame;
+        animations.beginFrame();
         lastFrameBuilds = buildsThisFrame;
         lastFrameNearest = nearestThisFrame;
         buildsThisFrame = nearestThisFrame = 0;
@@ -120,6 +122,11 @@ public final class SVGGeometryCache {
         instanceBuildsThisFrame = 0;
         instanceNanosThisFrame = 0;
         gradientRows.beginFrame();
+    }
+
+    // The players of animations of the engine (stats, svg-time)
+    public SVGAnimationRegistry animations() {
+        return animations;
     }
 
     // Where the levels published from now on send their static vertices (the engine once it has OpenGL)
@@ -435,6 +442,8 @@ public final class SVGGeometryCache {
         private byte[] states = new byte[4];
         private int count;
         private boolean dropped;
+        // Built at its first use, shared by the renderers of the document
+        private SVGTimeline timeline;
 
         Entry(SVGData data, SVGDocument document) {
             this.data = data;
@@ -447,6 +456,13 @@ public final class SVGGeometryCache {
 
         public SVGDocument document() {
             return document;
+        }
+
+        // The timeline of the animations of the document (empty when it has none), built once on the main thread
+        public SVGTimeline timeline() {
+            if (timeline == null)
+                timeline = SVGTimeline.of(document);
+            return timeline;
         }
 
         // Its file, for the messages

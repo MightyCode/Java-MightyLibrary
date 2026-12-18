@@ -36,6 +36,9 @@ public final class SVGImageTable {
         float factor(int element, int channel);
 
         float alphaInLayer(int element);
+
+        // The alpha factor of the fill or the stroke (an animated fill-opacity or stroke-opacity)
+        float kindAlpha(int element, boolean stroke);
     }
 
     public int[] table() {
@@ -108,7 +111,7 @@ public final class SVGImageTable {
         return (Byte(((rgba >>> 24) & 0xFF) / 255f * overrides.factor(element, 0)) << 24)
                 | (Byte(((rgba >>> 16) & 0xFF) / 255f * overrides.factor(element, 1)) << 16)
                 | (Byte(((rgba >>> 8) & 0xFF) / 255f * overrides.factor(element, 2)) << 8)
-                | Byte(alpha * overrides.alphaInLayer(element));
+                | Byte(alpha * overrides.alphaInLayer(element) * overrides.kindAlpha(element, stroke));
     }
 
     private static int Byte(float value) {

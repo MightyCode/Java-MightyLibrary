@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
+import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.ESVGUnits;
 import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
@@ -266,7 +267,9 @@ public final class SVGGeometryBuilder {
         }
         ensureDepth(depth);
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
-        float opacity = parentOpacity * node.opacity();
+        // An animated opacity is not multiplied in: the composition applies it (SVGElementStates)
+        float nodeOpacity = FileOpacity(node);
+        float opacity = parentOpacity * nodeOpacity;
         int clipsBefore = rootClips.size();
         PendingClipUse clipUse = null;
         if (node.style().clipPath() != null) {
@@ -277,7 +280,7 @@ public final class SVGGeometryBuilder {
 
         if (node instanceof SVGGroup) {
             // A group of opacity under 1 is a layer: drawn apart into a texture, its opacity laid on the whole
-            int groupLayer = node.opacity() < 1f ? openLayer(node.opacity(), layer) : layer;
+            int groupLayer = nodeOpacity < 1f ? openLayer(nodeOpacity, layer) : layer;
             for (SVGNode child : ((SVGGroup) node).children())
                 visit(child, depth + 1, transform, opacity, hidden, innermost, groupLayer);
             if (groupLayer != layer)
@@ -416,6 +419,9 @@ public final class SVGGeometryBuilder {
         Map<String, int[]> byId = new HashMap<>();
         for (int i = 0; i < pendingNodes.size(); ++i) {
             String id = pendingNodes.get(i).id();
+            // An animated node without id: in the table for its animations only
+            if (id == null)
+                continue;
             int[] previous = byId.get(id);
             int[] next = previous == null ? new int[1] : Arrays.copyOf(previous, previous.length + 1);
             next[next.length - 1] = i;
@@ -424,8 +430,13 @@ public final class SVGGeometryBuilder {
         return byId;
     }
 
-    // True for a node that a handle on its id reaches: the original or a copy of the element that holds the id
+    /*
+     * True for a node of the table: one that a handle on its id reaches (the original or a copy of the element that
+     * holds the id), or one an animation of the file changes
+     */
     private boolean reached(SVGNode node) {
+        if (!node.animations().isEmpty())
+            return true;
         String id = node.id();
         if (id == null)
             return false;
@@ -459,6 +470,11 @@ public final class SVGGeometryBuilder {
             node = node.parent();
         }
         return highest;
+    }
+
+    // The opacity of a node multiplied into its elements: 1 when an animation changes it (applied by the composition)
+    private static float FileOpacity(SVGNode node) {
+        return SVGTimeline.Animates(node, ESVGAnimatedAttribute.OPACITY) ? 1f : node.opacity();
     }
 
     // ---- Clips: the region of a clip path in the user units of the root, then in the space of each shape ----
@@ -622,6 +638,16 @@ public final class SVGGeometryBuilder {
         ESVGPaintType strokeType = paintType;
         int strokeColor = paintColor;
         SVGGradient strokeGradient = paintGradient;
+        // A paint none that an animation may color: built transparent, the composition colors it
+        if (fillType == ESVGPaintType.NONE && SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.FILL) != null) {
+            fillType = ESVGPaintType.COLOR;
+            fillColor = 0;
+        }
+        if (strokeType == ESVGPaintType.NONE && style.strokeWidth() > 0f
+                && SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.STROKE) != null) {
+            strokeType = ESVGPaintType.COLOR;
+            strokeColor = 0;
+        }
         if (fillType == ESVGPaintType.NONE && strokeType == ESVGPaintType.NONE)
             return;
 
@@ -654,17 +680,23 @@ public final class SVGGeometryBuilder {
 
         // A shape of opacity under 1 with both paints is a layer (its stroke over its fill seen through); otherwise
         // its opacity stays multiplied into its paints, in a layer too
-        boolean shapeLayer = shape.opacity() < 1f && fillType != ESVGPaintType.NONE
+        float shapeOpacity = FileOpacity(shape);
+        boolean shapeLayer = shapeOpacity < 1f && fillType != ESVGPaintType.NONE
                 && strokeType != ESVGPaintType.NONE;
         int element = elementCount;
-        int elementLayer = shapeLayer ? openLayer(shape.opacity(), layer) : layer;
-        float inLayer = shapeLayer ? 1f : shape.opacity();
+        int elementLayer = shapeLayer ? openLayer(shapeOpacity, layer) : layer;
+        float inLayer = shapeLayer ? 1f : shapeOpacity;
+        // An animated fill-opacity or stroke-opacity (of the shape or inherited) is applied by the composition
+        float fillOpacity = SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.FILL_OPACITY) != null ? 1f
+                : style.fillOpacity();
+        float strokeOpacity = SVGTimeline.AnimatedSource(shape, ESVGAnimatedAttribute.STROKE_OPACITY) != null ? 1f
+                : style.strokeOpacity();
         ensureElements(element + 1);
         elements[element] = new SVGGeometry.Element(shape, new Matrix3x2f(transform), fillType, fillColor,
-                fillGradientIndex, style.fillOpacity() * opacity, strokeType, strokeColor, strokeGradientIndex,
-                style.strokeOpacity() * opacity, style.strokeWidth(), style.nonScalingStroke(),
+                fillGradientIndex, fillOpacity * opacity, strokeType, strokeColor, strokeGradientIndex,
+                strokeOpacity * opacity, style.strokeWidth(), style.nonScalingStroke(),
                 !hidden && style.visible(), visibilityNode == null ? -1 : nodeIndices.get(visibilityNode),
-                style.fillOpacity() * inLayer, style.strokeOpacity() * inLayer, elementLayer);
+                fillOpacity * inLayer, strokeOpacity * inLayer, elementLayer);
         innermostNodes[element] = innermost;
         ++elementCount;
         if (shapeLayer)

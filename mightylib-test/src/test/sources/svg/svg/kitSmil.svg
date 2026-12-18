@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <!-- Each kind of SMIL animation, begun at 100 s (the pose of the file before), 1 s into each one at 101 s: the
+       values of kitSmilWritten.svg -->
+  <rect x="10" y="10" width="40" height="40" fill="#ff0000">
+    <animate attributeName="opacity" from="1" to="0" begin="100s" dur="2s"/>
+  </rect>
+  <rect x="60" y="10" width="40" height="40" fill="#ff0000">
+    <animate attributeName="fill" from="#ff0000" to="#0000ff" begin="100s" dur="2s"/>
+  </rect>
+  <circle cx="130" cy="30" r="15" fill="none" stroke="#00ff00" stroke-width="6">
+    <animate attributeName="stroke-opacity" from="1" to="0.5" begin="100s" dur="2s"/>
+  </circle>
+  <g transform="translate(35 95)">
+    <animateTransform attributeName="transform" type="rotate" from="0" to="90" begin="100s" dur="2s"
+                      additive="sum"/>
+    <rect x="-15" y="-10" width="30" height="20" fill="#0000ff"/>
+  </g>
+  <rect x="-6" y="-4" width="12" height="8" fill="#ff8800">
+    <animateMotion path="M80 90 L100 90 L100 150" begin="100s" dur="2s" rotate="auto"/>
+  </rect>
+  <rect x="120" y="110" width="30" height="30" fill="#ff00ff" visibility="hidden">
+    <set attributeName="visibility" to="visible" begin="100s"/>
+  </rect>
+  <g display="none">
+    <set attributeName="display" to="inline" begin="100s"/>
+    <rect x="10" y="135" width="20" height="15" fill="#00ffff"/>
+  </g>
+  <g fill="#ffff00">
+    <animate attributeName="fill" to="#00ff00" begin="100s" dur="2s"/>
+    <rect x="60" y="60" width="15" height="15"/>
+    <rect x="80" y="60" width="15" height="15" fill="#ff0000"/>
+  </g>
+</svg>
