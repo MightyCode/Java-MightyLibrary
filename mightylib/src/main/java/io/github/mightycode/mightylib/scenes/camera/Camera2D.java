@@ -430,7 +430,8 @@ public class Camera2D extends Camera {
 
     /**
      * Transform a position from screen coordinates (virtual pixels, the mouse) to world 2D coordinates, in units of
-     * this camera (its pixels per unit, position, zoom and rotation, the rounding of the view included)
+     * this camera (its pixels per unit, position, zoom and rotation, the rounding of the view included). The same as
+     * {@link #screenToWorld} (y turned over with invertView), into a new vector.
      *
      * @param position screen position
      * @return world position
