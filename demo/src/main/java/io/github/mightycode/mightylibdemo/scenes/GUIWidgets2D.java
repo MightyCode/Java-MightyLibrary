@@ -1,14 +1,24 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.EIconPlace;
 import io.github.mightycode.mightylib.graphics.gui.EnumSelector;
+import io.github.mightycode.mightylib.graphics.gui.GUIList;
 import io.github.mightycode.mightylib.graphics.gui.HorizontalSlider;
+import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
+import io.github.mightycode.mightylib.graphics.gui.ScrollList;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
+import io.github.mightycode.mightylib.graphics.gui.TextureDrawable;
 import io.github.mightycode.mightylib.graphics.gui.VerticalSlider;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.graphics.utils.Shaking2D;
 import io.github.mightycode.mightylib.inputs.IInputManager;
+import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningBehaviour;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningOption;
 import io.github.mightycode.mightylib.physics.tweenings.ETweeningType;
@@ -22,8 +32,12 @@ import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
 import org.joml.Vector2f;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
 
 /**
@@ -33,18 +47,22 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_UP;
  * TextField and the focus of the window. Click the field to type (Ctrl+A/C/X/V, arrows, Home/End, mouse selection);
  * Escape, Enter, Up, Down or a click elsewhere give the focus back. While the field has it, the scene sees no key
  * (Page Down included): the Enter counter only counts the presses the scene saw (Enter in the field submits it, it is
- * not one); Escape with the scene holding the focus goes back to the menu.
+ * not one); Escape with the scene holding the focus goes back to the menu. svg-gui: buttons drawn by their style
+ * (ButtonStyle): the four states of one SVG file (SVGDrawable, a group per state), a wide button in nine-slice, an
+ * icon with a text and an icon alone, a ScrollList of SVG rows, a pixel art frame in nine-slice (TextureDrawable); T
+ * draws the icons in texture or in vector.
  * Check: python tools/scenario.py "scene GUIWidgets2D" wait-loaded "zone textfield" "?gl summary"
  */
 public class GUIWidgets2D extends Scene {
     // The zones, in virtual pixels of the window of 1280 x 720: {left, top, width, height}
-    private static final float[] WIDGETS = {20, 60, 1240, 400};
+    private static final float[] WIDGETS = {20, 60, 640, 400};
+    private static final float[] SVG_GUI = {680, 60, 580, 400};
     private static final float[] TEXT_FIELD = {20, 520, 1240, 180};
 
     // The track of the square, in the zone widgets
     private static final float LEFT = 60f;
-    private static final float RIGHT = 1100f;
-    private static final float TRACK_Y = 270f;
+    private static final float RIGHT = 560f;
+    private static final float TRACK_Y = 290f;
     private static final float TRAVEL_TIME = 2f;
     private static final float SHAKE_TIME = 0.7f;
 
@@ -73,13 +91,31 @@ public class GUIWidgets2D extends Scene {
     private String leftWith = "";
     private boolean hadFocus;
 
+    // The zone svg-gui: the styles (owned by the scene), the buttons, a list of SVG rows
+    private ButtonStyle svgStyle, iconStyle, iconAloneStyle, pixelStyle, rowStyle;
+    private SVGDrawable playIcon, gearIcon;
+    private GUIList buttons;
+    private final List<String> buttonNames = new ArrayList<>();
+    private ScrollList svgList;
+    private Text svgInfo;
+    private String shownSvgInfo;
+    private String lastActivated = "-";
+
     private DemoHelp demoHelp;
     private DemoZones zones;
 
+    // The files of the zone svg-gui (assets/demo/batchs/gui.batch)
+    @Override
+    protected String[] getInvolvedBatch() {
+        return new String[]{"gui"};
+    }
+
     @Override
     public void launch(String[] args) {
-        demoHelp = DemoHelp.of(this)
-                .keys("ENTER shakes the square, when the scene has the focus",
+        demoHelp = DemoHelp.of(this);
+        demoHelp.keys("ENTER shakes the square, when the scene has the focus",
+                        "Clicking a button or a row of the zone svg-gui activates it",
+                        demoHelp.key(GLFW_KEY_T) + " draws the icons of the zone svg-gui in texture or in vector",
                         "A click on the field gives it the focus; ESCAPE, ENTER, UP, DOWN or a click elsewhere "
                                 + "give it back",
                         "ESCAPE goes back to the menu, when the scene has the focus")
@@ -93,9 +129,11 @@ public class GUIWidgets2D extends Scene {
 
         zones = DemoZones.screen(this)
                 .place("widgets", WIDGETS[0], WIDGETS[1], WIDGETS[2], WIDGETS[3])
+                .place("svg-gui", SVG_GUI[0], SVG_GUI[1], SVG_GUI[2], SVG_GUI[3])
                 .place("textfield", TEXT_FIELD[0], TEXT_FIELD[1], TEXT_FIELD[2], TEXT_FIELD[3]);
 
         launchWidgets();
+        launchSVGGui();
         launchTextField();
     }
 
@@ -106,12 +144,12 @@ public class GUIWidgets2D extends Scene {
         typeSelector.init(ActionId.LEFT_CLICK);
 
         sizeSlider = new HorizontalSlider(screenCamera2D(), input, context().getMouseManager(),
-                new Vector2f(LEFT, 390), new Vector2f(RIGHT - LEFT, 50), 20f, 200f);
+                new Vector2f(LEFT, 400), new Vector2f(RIGHT - LEFT, 40), 20f, 200f);
         sizeSlider.init(ActionId.LEFT_CLICK);
         sizeSlider.setValue(100);
 
         amplitudeSlider = new VerticalSlider(screenCamera2D(), input, context().getMouseManager(),
-                new Vector2f(1160, 100), new Vector2f(60, 340), 0f, 40f);
+                new Vector2f(590, 100), new Vector2f(50, 340), 0f, 40f);
         amplitudeSlider.init(ActionId.LEFT_CLICK);
         amplitudeSlider.setValue(15);
 
@@ -125,10 +163,62 @@ public class GUIWidgets2D extends Scene {
         square.setColorMode(new Color4f(0.95f, 0.8f, 0.2f, 1f));
         square.setReferenceCamera(screenCamera2D());
 
-        info = text(440, 90, 24);
+        info = text(40, 150, 24);
         shownInfo = null;
 
         startTravel();
+    }
+
+    // The buttons of the zone svg-gui, in a GUIList (mouse, activation by a click)
+    private void launchSVGGui() {
+        Color4f white = new Color4f(1f, 1f, 1f, 1f);
+        Color4f gray = new Color4f(0.85f, 0.88f, 0.95f, 1f);
+        svgStyle = new ButtonStyle().setBackground(new SVGDrawable("gui-button"))
+                .setTextColor(EGUIState.NORMAL, white).setTextColor(EGUIState.DISABLED, gray);
+        playIcon = new SVGDrawable("gui-play").setCurrentColor(white);
+        iconStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(playIcon).setIconSize(24, 24)
+                .setPadding(10, 4, 10, 4).setTextColor(EGUIState.NORMAL, white);
+        gearIcon = new SVGDrawable("gear");
+        iconAloneStyle = new ButtonStyle().setBackground(svgStyle.background()).setIcon(gearIcon)
+                .setIconSize(30, 30).setIconPlace(EIconPlace.ALONE);
+        // Pixel art: the frame of 16 x 16 pixels, its corners of 4 drawn twice as big; lit by the tint
+        pixelStyle = new ButtonStyle().setBackground(new TextureDrawable("pixelFrame").setNineSlice(4, 4, 4, 4)
+                .setCornerScale(2).setTint(EGUIState.NORMAL, new Color4f(0.85f, 0.85f, 0.85f, 1f))
+                .setTint(EGUIState.HOVERED, white).setTint(EGUIState.PRESSED, new Color4f(0.65f, 0.65f, 0.65f, 1f)))
+                .setTextColor(EGUIState.NORMAL, new Color4f(0.1f, 0.08f, 0.05f, 1f));
+
+        buttons = new GUIList(context().getInputManager(), context().getMouseManager());
+        buttons.setupActivationActions(ActionId.LEFT_CLICK);
+        String[] row = {"Play", "Options", "Credits", "Locked"};
+        for (int i = 0; i < row.length; ++i)
+            addButton(svgStyle, row[i], 690 + i * 140, 80, 130, 40).setEnabled(i < row.length - 1);
+        addButton(svgStyle, "A wide button: its corners kept (nine-slice)", 690, 140, 560, 48);
+        addButton(iconStyle, "Start", 690, 208, 170, 44);
+        addButton(iconAloneStyle, "Settings", 875, 208, 44, 44);
+        addButton(pixelStyle, "Pixel art", 935, 208, 200, 44);
+
+        rowStyle = new ButtonStyle().setBackground(new SVGDrawable("gui-row"))
+                .setTextColor(EGUIState.NORMAL, white);
+        svgList = new ScrollList(context(), 690, 272, 300, 180, 36, engine().config().getDefaultFont(), 20f);
+        svgList.setRowStyle(rowStyle);
+        List<String> items = new ArrayList<>();
+        for (int i = 1; i <= 12; ++i)
+            items.add("Save slot " + i);
+        svgList.setItems(items);
+        svgList.setupActivationActions(ActionId.LEFT_CLICK);
+
+        svgInfo = text(1010, 276, 20);
+        shownSvgInfo = null;
+    }
+
+    private Button addButton(ButtonStyle style, String name, float x, float y, float width, float height) {
+        Button button = new Button(context(), style);
+        button.setPosition(x, y).setSize(width, height);
+        // An icon alone draws no text: its name is only shown by the activation
+        button.setText(style.iconPlace() == EIconPlace.ALONE ? "" : name).text().setFontSize(20);
+        buttons.put(buttonNames.size(), button);
+        buttonNames.add(name);
+        return button;
     }
 
     private void launchTextField() {
@@ -201,6 +291,22 @@ public class GUIWidgets2D extends Scene {
                 shaking = null;
         }
 
+        buttons.update();
+        Integer activated = buttons.getActivated();
+        if (activated != null)
+            lastActivated = buttonNames.get(activated);
+        svgList.update();
+        Integer row = svgList.getActivated();
+        if (row != null)
+            lastActivated = "Save slot " + (row + 1);
+        KeyboardManager keyboard = context().getKeyboardManager();
+        if (keyboard.keyPressed(GLFW_KEY_T)) {
+            ESVGDrawMode mode = playIcon.getDrawMode() == ESVGDrawMode.TEXTURE ? ESVGDrawMode.VECTOR
+                    : ESVGDrawMode.TEXTURE;
+            playIcon.setDrawMode(mode);
+            gearIcon.setDrawMode(mode);
+        }
+
         field.update();
         if (field.isChanged())
             ++changes;
@@ -235,6 +341,13 @@ public class GUIWidgets2D extends Scene {
         if (!widgets.equals(shownInfo)) {
             shownInfo = widgets;
             info.setText(widgets);
+        }
+
+        String svg = "Icons: " + (playIcon.getDrawMode() == ESVGDrawMode.TEXTURE ? "texture" : "vector")
+                + "\nActivated: " + lastActivated;
+        if (!svg.equals(shownSvgInfo)) {
+            shownSvgInfo = svg;
+            svgInfo.setText(svg);
         }
 
         String focus = "Focus: " + (field.hasFocus() ? "the field" : "the scene")
@@ -284,6 +397,10 @@ public class GUIWidgets2D extends Scene {
         amplitudeSlider.display();
         typeSelector.display();
 
+        buttons.display();
+        svgList.display();
+        svgInfo.display();
+
         field.display();
         fieldInfo.display();
 
@@ -307,5 +424,15 @@ public class GUIWidgets2D extends Scene {
         info.unload();
         field.unload();
         fieldInfo.unload();
+
+        buttons.unload();
+        svgList.unload();
+        svgInfo.unload();
+        // The background of the gui-button is shared by four styles: unloaded once, by its first one
+        svgStyle.unload();
+        playIcon.unload();
+        gearIcon.unload();
+        pixelStyle.unload();
+        rowStyle.unload();
     }
 }

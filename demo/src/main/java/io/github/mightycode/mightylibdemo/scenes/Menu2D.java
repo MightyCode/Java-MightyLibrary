@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
-import io.github.mightycode.mightylib.graphics.gui.BackgroundlessButton;
+import io.github.mightycode.mightylib.graphics.gui.Button;
+import io.github.mightycode.mightylib.graphics.gui.ButtonStyle;
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
 import io.github.mightycode.mightylib.graphics.gui.GUI;
 import io.github.mightycode.mightylib.graphics.gui.ScrollList;
 import io.github.mightycode.mightylib.graphics.gui.TextField;
@@ -89,8 +91,10 @@ public class Menu2D extends Scene {
 
     private TextField field;
     private ScrollList sceneList;
-    private BackgroundlessButton buttonQuit;
-    private BackgroundlessButton buttonSort;
+    private Button buttonQuit;
+    private Button buttonSort;
+    // The style of both buttons: a text, gray while hovered
+    private ButtonStyle textButtons;
     private RectangleRenderer panel;
     private Text panelTitle;
     // The group and the kind of the scene, under its name
@@ -254,22 +258,15 @@ public class Menu2D extends Scene {
                 (int) ((bottom - padding - positionHeight - panelTextTop) / panelText.lineHeight()));
         panelBounds.set(panelLeft, top, panelLeft + panelWidth, bottom);
 
-        buttonQuit = new BackgroundlessButton(context());
-        buttonQuit.text().setAlignment(ETextAlignment.Center)
-                .setReference(EDirection.None)
-                .setFontSize(40)
-                .setPosition(new Vector2f(windowSize.x * 0.5f, windowSize.y * 0.93f))
-                .setText("Quit");
-        buttonQuit.text().copyTo(buttonQuit.overlapsText());
-        buttonQuit.overlapsText().setColor(new Color4f(0.3f)).setText("->Quit<-");
+        textButtons = ButtonStyle.textOnly();
+        float quitWidth = 220f, quitHeight = 56f;
+        buttonQuit = new Button(context(), textButtons);
+        buttonQuit.setPosition(windowSize.x * 0.5f - quitWidth * 0.5f, windowSize.y * 0.93f - quitHeight * 0.5f)
+                .setSize(quitWidth, quitHeight).setText("Quit").text().setFontSize(40);
 
-        buttonSort = new BackgroundlessButton(context());
-        buttonSort.text().setAlignment(ETextAlignment.Center)
-                .setReference(EDirection.None)
-                .setFontSize(26)
-                .setPosition(new Vector2f(left + listWidth - sortWidth * 0.5f, top + fieldHeight * 0.5f));
-        buttonSort.text().copyTo(buttonSort.overlapsText());
-        buttonSort.overlapsText().setColor(new Color4f(0.3f));
+        buttonSort = new Button(context(), textButtons);
+        buttonSort.setPosition(left + listWidth - sortWidth, top).setSize(sortWidth, fieldHeight).text()
+                .setFontSize(26);
         refreshSortButton();
 
         rotation = new FloatTweening();
@@ -290,8 +287,7 @@ public class Menu2D extends Scene {
 
     private void refreshSortButton() {
         String label = "Sort: " + choices.sort().label();
-        buttonSort.text().setText(label);
-        buttonSort.overlapsText().setText(label);
+        buttonSort.setText(label);
     }
 
     private void nextSort() {
@@ -355,6 +351,7 @@ public class Menu2D extends Scene {
         if (clicked != null)
             launchScene(shown.get(clicked));
 
+        // A click chooses the button under the mouse, whatever the zone the keyboard selected
         if (buttonQuit.GUIMouseSelected() && input.inputPressed(ActionId.LEFT_CLICK))
             quit();
 
@@ -372,6 +369,10 @@ public class Menu2D extends Scene {
 
         setSelected(field, zone == EZone.FIELD);
         setSelected(buttonQuit, zone == EZone.QUIT);
+        // The states drawn: the zone selected (the keyboard) or the mouse over the button
+        buttonQuit.update(input, ActionId.LEFT_CLICK);
+        buttonSort.update(input, ActionId.LEFT_CLICK);
+        buttonQuit.setText(buttonQuit.state() == EGUIState.NORMAL ? "Quit" : "->Quit<-");
         refreshPanel();
 
         rotation.update();
@@ -561,6 +562,8 @@ public class Menu2D extends Scene {
             buttonQuit.unload();
         if (buttonSort != null)
             buttonSort.unload();
+        if (textButtons != null)
+            textButtons.unload();
         choices = null;
     }
 }

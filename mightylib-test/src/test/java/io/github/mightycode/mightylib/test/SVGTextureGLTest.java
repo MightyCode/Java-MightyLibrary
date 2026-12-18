@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -45,6 +47,10 @@ class SVGTextureGLTest {
     private static final String SMIL = "kitSmil";
     // Opacities of the file animated, inactive until the game begins them
     private static final String SMIL_FADE = "kitSmilFade";
+    // The groups normal (red), hover (green) and pressed (blue), no disabled; a white rectangle "slice" at 4 of each side
+    private static final String BUTTON = "kitButton";
+    // Red, 32 x 24, blue squares of 8 x 8 in the top left and bottom right corners, a rectangle "slice" at 8 of each side
+    private static final String SLICE = "kitSlice";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
     private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
             .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
@@ -217,7 +223,8 @@ class SVGTextureGLTest {
         }
     }
 
-    // Two renderers of a file at a size: one image; a handle changed: an image of its own; back as the file: shared
+    // Two renderers of a file at a size: one image; a handle changed: an image of its own at once, then the shared
+    // image of the values of its handles; the other one given the same values: the same image; back as the file: shared
     @Test
     void sharedImagesAndAnImageOfItsOwn(SceneRunner runner) {
         inScene(runner, scene -> {
@@ -236,6 +243,7 @@ class SVGTextureGLTest {
             int shared = textures().sharedCount();
             int own = textures().ownCount();
             SVGRenderer moved = renderers.get(1);
+            SVGRenderer twin = renderers.get(0);
             try (Views.Scope ignored = Views.enter(scene)) {
                 moved.element("arm").setRotation(0.5f);
             }
@@ -247,16 +255,236 @@ class SVGTextureGLTest {
                 CapturedDrawing texture = capture.draw(moved::display);
                 assertTrue(moved.getTextureWidth() > 0, "a handle changed is drawn in texture from its frame");
                 assertEquals(own + 1, textures().ownCount());
-                assertEquals(shared, textures().sharedCount());
+                // The image of the values of its handles asked meanwhile
+                assertEquals(shared + 1, textures().sharedCount());
+                assertEquals(1, textures().handlesSharedCount());
                 moved.setDrawMode(ESVGDrawMode.VECTOR);
                 CapturedDrawing vector = capture.draw(moved::display);
                 capture.assertSame(vector, texture, RESAMPLED, "the moved arm in texture");
                 assertEquals(own, textures().ownCount(), "back in vector: its own image given back");
+                assertEquals(0, textures().handlesSharedCount(), "back in vector: the image of its values let go");
                 moved.setDrawMode(ESVGDrawMode.TEXTURE);
+                twin.element("arm").setRotation(0.5f);
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                assertEquals(own, textures().ownCount(), "the shared image of the values made: none of its own");
+                assertEquals(1, textures().handlesSharedCount(), "the same values: one image for both");
+                // The image of the file let go with its last renderer: made again
                 moved.element("arm").reset();
-                capture.draw(moved::display);
+                twin.element("arm").reset();
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
                 assertTrue(moved.getTextureWidth() > 0, "as the file again: the shared image");
                 assertEquals(own, textures().ownCount());
+                assertEquals(0, textures().handlesSharedCount());
+                assertEquals(shared, textures().sharedCount());
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A handle changed by the game at every frame (a tween): one image per frame, its own (the shared image of values
+    // already gone is not made), then the shared image of the last values once they hold
+    @Test
+    void aHandleChangedAtEveryFrameMakesOneImagePerFrame(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(ROBOT);
+                svg.setX(50);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer svg = renderers.get(0);
+            // The count of the frame that made the first image left behind (each frame reads the one before)
+            runner.frames(1);
+            final int changes = 6;
+            int total = 0;
+            for (int i = 0; i < changes; ++i) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    svg.element("arm").setRotation(0.1f * (i + 1));
+                    new Capture(runner).draw(svg::display);
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                total += textures().lastFrameRasterized();
+            }
+            // The shared image of the last values made, then counted
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(svg::display);
+            }
+            runner.frames(1);
+            total += textures().lastFrameRasterized();
+            runner.frames(1);
+            total += textures().lastFrameRasterized();
+            assertTrue(total <= changes + 1, total + " images for " + changes + " changes");
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // One renderer drawn several times in a frame, moved between its draws (a drawing shared by GUI elements): each
+    // draw where it was asked, in vector and in texture (at one size: it holds one image)
+    @Test
+    void aRendererDrawnSeveralTimesInAFrame(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(new SVGRenderer(TINT));
+                return made;
+            });
+            SVGRenderer svg = renderers.get(0);
+            Runnable twice = () -> {
+                svg.setX(20);
+                svg.setY(20);
+                svg.display();
+                svg.setX(120);
+                svg.setY(60);
+                svg.display();
+            };
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing vector = new Capture(runner).draw(twice);
+                assertColor(0x00FF00, vector.image().rgb(40, 40), "the first draw in vector");
+                assertColor(0x00FF00, vector.image().rgb(140, 80), "the second draw in vector");
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+            }
+            untilMadeBy(runner, scene, twice, svg);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing texture = new Capture(runner).draw(twice);
+                assertTrue(svg.getTextureWidth() > 0);
+                assertColor(0x00FF00, texture.image().rgb(40, 40), "the first draw in texture");
+                assertColor(0x00FF00, texture.image().rgb(140, 80), "the second draw in texture");
+            }
+
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A drawing of the GUI from the groups of a file: the group of each state shown, the normal one faded when disabled,
+    // the rectangle of the slice hidden; one renderer by look (in nine-slice), two elements of the same look share it,
+    // the faded look the image of the normal one; states of the same id show their group
+    @Test
+    void anSVGDrawableShowsTheGroupOfEachState(SceneRunner runner) {
+        inScene(runner, scene -> {
+            SVGDrawable drawable = new SVGDrawable(BUTTON);
+            // PRESSED given the group of HOVERED (a state after it of the same id does not hide it), DISABLED the
+            // group pressed
+            SVGDrawable same = new SVGDrawable(BUTTON).setStateId(EGUIState.PRESSED, SVGDrawable.HOVERED_ID)
+                    .setStateId(EGUIState.DISABLED, SVGDrawable.PRESSED_ID);
+            Runnable drawing = () -> {
+                // The camera of the captures (pixels of the window)
+                Camera2D camera = Views.current().camera2D();
+                drawable.draw(camera, 20, 20, 64, 32, EGUIState.NORMAL);
+                drawable.draw(camera, 100, 20, 64, 32, EGUIState.HOVERED);
+                drawable.draw(camera, 20, 80, 64, 32, EGUIState.PRESSED);
+                drawable.draw(camera, 100, 80, 64, 32, EGUIState.DISABLED);
+                drawable.draw(camera, 180, 20, 64, 32, EGUIState.NORMAL);
+                same.draw(camera, 180, 80, 64, 32, EGUIState.HOVERED);
+                // Wider, in nine-slice: the renderer of its look
+                drawable.draw(camera, 20, 140, 160, 32, EGUIState.NORMAL);
+            };
+            // Until a frame counts draws in vector (the images asked), then none (made)
+            boolean asked = false;
+            for (int round = 0; ; ++round) {
+                assertTrue(round < 12, "images not made: " + textures().pendingRequests() + " requests");
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    new Capture(runner).draw(drawing);
+                    int fallbacks = textures().lastFrameFallbacks();
+                    asked |= fallbacks > 0;
+                    if (asked && fallbacks == 0)
+                        break;
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+            }
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing drawn = runner.captureDrawing(0x000000, drawing);
+                assertColor(0xFF0000, drawn.image().rgb(52, 36), "normal");
+                assertColor(0x00FF00, drawn.image().rgb(132, 36), "hovered");
+                assertColor(0x0000FF, drawn.image().rgb(52, 96), "pressed");
+                assertColor(0x800000, drawn.image().rgb(132, 96), "disabled: normal faded");
+                assertColor(0xFF0000, drawn.image().rgb(212, 36), "the second normal element");
+                assertColor(0x00FF00, drawn.image().rgb(212, 96), "hovered, its id given to another state too");
+                assertColor(0xFF0000, drawn.image().rgb(160, 156), "normal, wider");
+                assertEquals(4, drawable.rendererCount(), "normal, hovered, pressed, faded: one for every size");
+                // The faded one: the image of the normal one, its opacity on the quad; the hovered look of the
+                // second drawing has the values of the first one
+                assertEquals(3, textures().handlesSharedCount());
+                drawable.unload();
+                same.unload();
+            }
+            unload(runner, scene, new ArrayList<SVGRenderer>());
+        });
+    }
+
+    // Draws until the last draw of the renderer is in texture (untilMade with a drawing of its own)
+    private static void untilMadeBy(SceneRunner runner, Scene scene, Runnable drawing, SVGRenderer svg) {
+        for (int round = 0; round < 12; ++round) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(drawing);
+                if (svg.getTextureWidth() > 0)
+                    return;
+            }
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+        }
+        fail("Image not made: " + textures().pendingRequests() + " requests");
+    }
+
+    // A nine-slice in texture: the corners at the size of the document, the edges stretched; one draw; drawn alone as
+    // in the batch; in vector drawn as without it, a WARNING once
+    @Test
+    void aNineSliceKeepsTheCornersOfTheDocument(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(SLICE);
+                svg.setX(20);
+                svg.setY(20);
+                svg.setSize(128, 48);
+                svg.setNineSlice(8, 8, 8, 8);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer svg = renderers.get(0);
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                // The image of the document at its size, not at the size drawn
+                assertTrue(svg.getTextureWidth() < 64, "" + svg.getTextureWidth());
+                Capture capture = new Capture(runner);
+                CapturedDrawing sliced = capture.draw(svg::display);
+                assertColor(0x0000FF, sliced.image().rgb(24, 24), "the top left corner");
+                // The edges past the blend of the linear filtering at the slice lines (half a texel, stretched)
+                assertColor(0xFF0000, sliced.image().rgb(44, 24), "the top edge, past the corner");
+                assertColor(0x0000FF, sliced.image().rgb(20 + 128 - 4, 20 + 48 - 4), "the bottom right corner");
+                assertColor(0xFF0000, sliced.image().rgb(20 + 128 - 24, 20 + 48 - 4), "the bottom edge");
+                assertColor(0xFF0000, sliced.image().rgb(84, 44), "the center");
+                // Every batch mode (drawn alone included: the mesh of the nine parts) as the batch, in one draw
+                capture.assertEveryModeDrawsTheSame(svg::display);
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                capture.draw(svg::display);
+                assertEquals(1, scene.batch2D().lastFrameDraws());
+                assertEquals(1, scene.batch2D().lastFrameDrawCalls());
+
+                // In vector as without it (xMidYMid meet: 64 x 48 centered, the corner square at 52, 20 and twice as
+                // big), a WARNING once
+                svg.setDrawMode(ESVGDrawMode.VECTOR);
+                CapturedDrawing vector = capture.draw(svg::display);
+                capture.draw(svg::display);
+                assertColor(0x0000FF, vector.image().rgb(66, 34), "the corner in vector");
+                assertColor(0xFF0000, vector.image().rgb(72, 24), "past the corner in vector");
+                assertEquals(1, runner.engine().problems().stream()
+                        .filter(entry -> entry.message().contains("nine-slice")).count(),
+                        runner.engine().problems().toString());
+                svg.clearNineSlice();
+                assertFalse(svg.isNineSlice());
             }
             unload(runner, scene, renderers);
         });

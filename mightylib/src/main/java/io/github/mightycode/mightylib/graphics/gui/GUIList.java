@@ -4,15 +4,19 @@ import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputManager;
 import io.github.mightycode.mightylib.inputs.MouseManager;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
  * A list of GUI elements by id, whose selection follows the mouse and the navigation actions: the selected element is
- * the one activated.
+ * the one activated. Its update updates every element with the activation actions (GUI.update); a disabled element
+ * is skipped by the mouse and the navigation. A selected element disabled keeps the selection (never activated, shown
+ * HOVERED again once enabled) until the navigation or the mouse moves it.
  */
 public final class GUIList {
     private final IInputManager inputManager;
@@ -114,7 +118,7 @@ public final class GUIList {
         if (id == null || selected == null)
             return null;
 
-        return selected.isActivated(inputManager, activationActions) ? id : null;
+        return selected.isActivated() ? id : null;
     }
 
     public boolean isStateChanged() {
@@ -128,7 +132,15 @@ public final class GUIList {
         return !oldId.equals(id);
     }
 
+    /** Moves the selection by the mouse and the navigation actions, then updates every element (GUI.update). */
     public void update(){
+        updateSelection();
+
+        for (GUI gui : GUIs.values())
+            gui.update(inputManager, activationActions);
+    }
+
+    private void updateSelection(){
         // Store old id
         oldId = id;
 
@@ -179,7 +191,7 @@ public final class GUIList {
 
         Integer previous = null, last = null;
 
-        for (Integer key : GUIs.keySet()) {
+        for (Integer key : enabledIds()) {
             if (last == null || last < key)
                 last = key;
 
@@ -198,7 +210,7 @@ public final class GUIList {
 
         Integer next = null, first = null;
 
-        for (Integer key : GUIs.keySet()) {
+        for (Integer key : enabledIds()) {
             if (first == null || first > key)
                 first = key;
 
@@ -211,19 +223,28 @@ public final class GUIList {
 
     private Integer selectMinimum(){
         Integer min = null;
-        for (Map.Entry<Integer, GUI> pair : GUIs.entrySet()) {
-            if (min == null)
-                min = pair.getKey();
-            else if (min > pair.getKey())
-                min = pair.getKey();
+        for (Integer key : enabledIds()) {
+            if (min == null || min > key)
+                min = key;
         }
 
         return min;
     }
 
+    // The ids the navigation and the mouse can select
+    private List<Integer> enabledIds(){
+        List<Integer> ids = new ArrayList<>(GUIs.size());
+        for (Map.Entry<Integer, GUI> pair : GUIs.entrySet()) {
+            if (pair.getValue().isEnabled())
+                ids.add(pair.getKey());
+        }
+
+        return ids;
+    }
+
     private void checkMoveOver(){
         for (Map.Entry<Integer, GUI> pair : GUIs.entrySet()){
-            if (pair.getValue().GUIMouseSelected()) {
+            if (pair.getValue().isEnabled() && pair.getValue().GUIMouseSelected()) {
                 selected = pair.getValue();
                 id = pair.getKey();
 

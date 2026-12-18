@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 
+import java.util.Objects;
+
 /*
  * An image of an SVG file drawn into a texture (SVGTextureCache): its key (file and document, size in pixels,
  * currentColor, anti-aliasing, color space of its draws), what it was made of (level of the geometry, box in the user
@@ -116,7 +118,7 @@ public final class SVGTextureImage {
 
     void made() {
         madeKey.set(key.data, key.document, key.width, key.height, key.currentColor, key.currentColorSet,
-                key.antialiasing, key.linear);
+                key.antialiasing, key.linear).handles(key.handles);
         madeLevel = level;
         madeVersion = version;
         System.arraycopy(box, 0, madeBox, 0, 4);
@@ -226,7 +228,8 @@ public final class SVGTextureImage {
     /*
      * The key of an image: the data and its document (by identity), the size in pixels, currentColor (0 and unset:
      * the color property of the file), the anti-aliasing and the color space of its draws (linear: blended in linear
-     * and stored encoded, as the vector draw)
+     * and stored encoded, as the vector draw), and for a shared image the values of the handles away from the file
+     * (by value; null: the file as it is)
      */
     public static final class Key {
         private SVGData data;
@@ -236,6 +239,7 @@ public final class SVGTextureImage {
         private boolean currentColorSet;
         private boolean antialiasing;
         private boolean linear;
+        private SVGHandleValues handles;
 
         public Key() {
         }
@@ -243,6 +247,8 @@ public final class SVGTextureImage {
         Key(Key from) {
             set(from.data, from.document, from.width, from.height, from.currentColor, from.currentColorSet,
                     from.antialiasing, from.linear);
+            // A snapshot: the values of the renderer change after
+            handles = from.handles == null ? null : from.handles.copy();
         }
 
         public Key set(SVGData data, SVGDocument document, int width, int height, int currentColor,
@@ -257,6 +263,16 @@ public final class SVGTextureImage {
             this.currentColorSet = currentColorSet;
             this.antialiasing = antialiasing;
             this.linear = linear;
+            this.handles = null;
+            return this;
+        }
+
+        /*
+         * The values of the handles away from the file (after set, which removes them): null or empty for the file
+         * as it is; kept by reference (the key of a lookup), copied by the key of a new shared image
+         */
+        public Key handles(SVGHandleValues handles) {
+            this.handles = handles == null || handles.isEmpty() ? null : handles;
             return this;
         }
 
@@ -299,6 +315,11 @@ public final class SVGTextureImage {
             return linear;
         }
 
+        // null: the file as it is
+        public SVGHandleValues handlesValues() {
+            return handles;
+        }
+
         @Override
         public boolean equals(Object other) {
             if (!(other instanceof Key))
@@ -306,7 +327,7 @@ public final class SVGTextureImage {
             Key key = (Key) other;
             return data == key.data && document == key.document && width == key.width && height == key.height
                     && currentColor == key.currentColor && currentColorSet == key.currentColorSet
-                    && antialiasing == key.antialiasing && linear == key.linear;
+                    && antialiasing == key.antialiasing && linear == key.linear && Objects.equals(handles, key.handles);
         }
 
         @Override
@@ -317,6 +338,7 @@ public final class SVGTextureImage {
             hash = 31 * hash + width;
             hash = 31 * hash + height;
             hash = 31 * hash + currentColor;
+            hash = 31 * hash + (handles == null ? 0 : handles.hashCode());
             return 31 * hash + (currentColorSet ? 1 : 0) + (antialiasing ? 2 : 0) + (linear ? 4 : 0);
         }
 
@@ -324,7 +346,8 @@ public final class SVGTextureImage {
         public String toString() {
             return (data == null ? "?" : data.getDataName()) + ", " + width + " x " + height
                     + (currentColorSet ? String.format(", color #%08X", currentColor) : "")
-                    + (antialiasing ? "" : ", aliased") + (linear ? ", linear" : "");
+                    + (antialiasing ? "" : ", aliased") + (linear ? ", linear" : "")
+                    + (handles == null ? "" : ", handles " + handles);
         }
     }
 }

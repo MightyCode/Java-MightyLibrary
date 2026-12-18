@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 16" width="32" height="16">
+  <!-- Row of a list of the GUI of the demo: a faint band, lit while hovered, darker while pressed -->
+  <g id="normal">
+    <rect x="0.5" y="0.5" width="31" height="15" rx="3" fill="#ffffff" fill-opacity="0.04"/>
+  </g>
+  <g id="hover">
+    <rect x="0.5" y="0.5" width="31" height="15" rx="3" fill="#f0c040" fill-opacity="0.35" stroke="#f0c040"/>
+  </g>
+  <g id="pressed">
+    <rect x="0.5" y="0.5" width="31" height="15" rx="3" fill="#f0c040" fill-opacity="0.6" stroke="#f0c040"/>
+  </g>
+  <rect id="slice" x="4" y="4" width="24" height="8" fill="none"/>
+</svg>

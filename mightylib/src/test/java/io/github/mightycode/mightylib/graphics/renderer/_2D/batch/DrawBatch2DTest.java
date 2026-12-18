@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchBackend;
@@ -347,6 +348,33 @@ class DrawBatch2DTest {
         assertTrue(counted.describe().getBoolean("shownLastFrame"));
         ++frame[0];
         assertFalse(counted.shownLastFrame());
+    }
+
+    @Test
+    void aNineSliceIsOneDrawOfItsPartsInTheRegionOfItsSource() {
+        NineSlice slice = new NineSlice().destination(0, 0, 30, 20).margins(5, 5, 5, 5)
+                .source(0.5f, 0f, 1f, 0.5f).sourceMargins(0.1f, 0.1f, 0.1f, 0.1f);
+        batch.nineSlice(state("a"), 0, 0f, slice, 0x11223344);
+        batch.endView();
+
+        assertEquals(List.of("apply a", "draw 0 54"), draws());
+        assertEquals(1, batch.lastFrameDraws());
+        float[] vertices = target.uploader.vertexUploads.get(0);
+        assertEquals(36, vertices.length / 4);
+        // The first part: the top left corner, its corners in the order of quad
+        assertArrayEquals(new float[]{0, 5, 0.5f, 0.1f, 0, 0, 0.5f, 0f, 5, 0, 0.6f, 0f, 5, 5, 0.6f, 0.1f},
+                Arrays.copyOf(vertices, 16), 1e-6f);
+        assertArrayEquals(new float[]{0.5f, 1f, 0f, 0.5f}, Arrays.copyOf(target.uploader.regionUploads.get(0), 4));
+        int[] indices = target.uploader.indexUploads.get(0);
+        assertArrayEquals(new int[]{4, 7, 6, 4, 6, 5}, Arrays.copyOfRange(indices, 6, 12));
+    }
+
+    @Test
+    void anEmptyNineSliceDrawsNothing() {
+        batch.nineSlice(state("a"), 0, 0f, new NineSlice().destination(0, 0, 0, 10), -1);
+        batch.endView();
+
+        assertEquals(0, batch.lastFrameDraws());
     }
 
     @Test

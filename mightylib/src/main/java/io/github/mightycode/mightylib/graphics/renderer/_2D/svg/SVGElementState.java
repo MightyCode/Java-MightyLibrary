@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGHandleValues;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Matrix3x2f;
 import org.joml.Matrix3x2fc;
@@ -559,6 +560,49 @@ public final class SVGElementState {
     // The tint alpha times the opacity
     float alphaFactor() {
         return tintAlpha * opacity;
+    }
+
+    /*
+     * The values that make what this handle draws away from the file (atFileState false), for the key of a shared
+     * image: two handles of the same id with the same values write the same floats (colors split in exact halves)
+     */
+    void writeValues(SVGHandleValues out) {
+        out.handle(id);
+        out.value(x);
+        out.value(y);
+        out.value(rotation);
+        out.value(scaleX);
+        out.value(scaleY);
+        out.value(pivotSet ? 1f : 0f);
+        out.value(pivotSet ? pivotX : 0f);
+        out.value(pivotSet ? pivotY : 0f);
+        out.value(matrixSet ? 1f : 0f);
+        if (matrixSet) {
+            out.value(matrix.m00);
+            out.value(matrix.m01);
+            out.value(matrix.m10);
+            out.value(matrix.m11);
+            out.value(matrix.m20);
+            out.value(matrix.m21);
+        }
+        out.value(opacity);
+        out.value(visibility);
+        WriteColor(out, fillSet, fillColor);
+        WriteColor(out, strokeSet, strokeColor);
+        out.value(tintSet ? 1f : 0f);
+        if (tintSet) {
+            out.value(tintRed);
+            out.value(tintGreen);
+            out.value(tintBlue);
+            out.value(tintAlpha);
+        }
+    }
+
+    private static void WriteColor(SVGHandleValues out, boolean set, int rgba) {
+        out.value(set ? 1f : 0f);
+        // Two halves of 16 bits: exact as floats
+        out.value(set ? rgba >>> 16 : 0);
+        out.value(set ? rgba & 0xFFFF : 0);
     }
 
     // As the file has it: no transformation, opacity, visibility, color nor tint set (a pivot alone changes nothing)

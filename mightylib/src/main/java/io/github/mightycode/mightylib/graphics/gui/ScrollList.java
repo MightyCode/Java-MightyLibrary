@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.inputs.EInputState;
 import io.github.mightycode.mightylib.inputs.InputAction;
 import io.github.mightycode.mightylib.inputs.IInputManager;
@@ -12,7 +11,6 @@ import io.github.mightycode.mightylib.main.WindowContext;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
-import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -20,12 +18,13 @@ import java.util.List;
 
 /**
  * Vertical list of text rows, scrolled with the mouse wheel.
- * Only the visible rows exist as GL objects (a fixed pool re-filled on scroll),
+ * Only the visible rows exist as GL objects (a fixed pool of buttons re-filled on scroll),
  * so the number of items does not matter.
  *
  * <p>One row is selected (ListSelection) : by the keyboard (setupKeyboardActions), by the mouse moving over a row,
  * or by setSelected. The list scrolls to keep it shown. The row under the mouse is getHovered() ; a keyboard move
- * or new items hide the hover until the mouse moves again.
+ * or new items hide the hover until the mouse moves again. The rows are Buttons of a row style (setRowStyle): by
+ * default a text on a faintly darkened band while hovered.
  */
 public final class ScrollList {
     private static final float SCROLLBAR_WIDTH = 6f;
@@ -37,7 +36,9 @@ public final class ScrollList {
     private final float rowHeight;
     private final int visibleRows;
 
-    private final List<BackgroundlessButton> rows;
+    private final List<Button> rows;
+    // The style of the rows by default, unloaded by the list; null once another one is given
+    private ButtonStyle ownRowStyle;
     private final RectangleRenderer scrollTrack, scrollThumb;
 
     private final ListSelection<String> selection;
@@ -68,20 +69,12 @@ public final class ScrollList {
         this.visibleRows = Math.max(1, (int) (height / rowHeight));
         this.selection = new ListSelection<>(visibleRows);
 
-        BackgroundlessButton model = new BackgroundlessButton(context);
-        model.text().setFont(fontName)
-                .setAlignment(ETextAlignment.Center)
-                .setReference(EDirection.None)
-                .setFontSize(fontSize);
-        model.text().copyTo(model.overlapsText());
-        model.overlapsText().setColor(new Color4f(0.3f));
-
+        ownRowStyle = DefaultRowStyle();
         rows = new ArrayList<>();
         for (int i = 0; i < visibleRows; i++) {
-            BackgroundlessButton row = (i == 0) ? model : model.copy();
-            row.text().setPosition(new Vector2f(x + (width - SCROLLBAR_WIDTH) * 0.5f, y + rowHeight * (i + 0.5f)));
-            row.text().copyTo(row.overlapsText());
-            row.overlapsText().setColor(new Color4f(0.3f));
+            Button row = new Button(context, ownRowStyle, camera);
+            row.text().setFont(fontName).setFontSize(fontSize);
+            row.setPosition(x, y + rowHeight * i).setSize(width - SCROLLBAR_WIDTH, rowHeight);
             rows.add(row);
         }
 
@@ -96,6 +89,31 @@ public final class ScrollList {
         scrollThumb.setColorMode(new Color4f(0f, 0f, 0f, 0.5f));
         scrollThumb.setPosition(new Vector2f(x + width - SCROLLBAR_WIDTH, y));
         scrollThumb.setSizePix(SCROLLBAR_WIDTH, height);
+    }
+
+    // A text, gray (0.3) on a faintly darkened band while hovered or pressed
+    private static ButtonStyle DefaultRowStyle() {
+        return ButtonStyle.textOnly().setBackground(new ColorDrawable(new Color4f(0f, 0f, 0f, 0f))
+                .setColor(EGUIState.HOVERED, new Color4f(0f, 0f, 0f, 0.08f))
+                .setColor(EGUIState.PRESSED, new Color4f(0f, 0f, 0f, 0.16f)));
+    }
+
+    /**
+     * The style of the rows (their font stays): shared, unloaded by its owner; the style of the list by default is
+     * unloaded at once.
+     */
+    public ScrollList setRowStyle(ButtonStyle style) {
+        for (Button row : rows)
+            row.setStyle(style);
+        if (ownRowStyle != null && ownRowStyle != style) {
+            ownRowStyle.unload();
+            ownRowStyle = null;
+        }
+        return this;
+    }
+
+    public ButtonStyle getRowStyle() {
+        return rows.get(0).style();
     }
 
     /**
@@ -172,7 +190,7 @@ public final class ScrollList {
 
     /** Moment of the input that activates a row : Pressed (default) or Released. */
     public ScrollList setTrigger(EInputState trigger) {
-        for (BackgroundlessButton row : rows)
+        for (Button row : rows)
             row.setTrigger(trigger);
 
         return this;
@@ -186,8 +204,8 @@ public final class ScrollList {
     public Integer getActivated() {
         IInputManager inputManager = context.getInputManager();
         if (hovered >= 0) {
-            BackgroundlessButton row = rows.get(hovered - selection.first());
-            if (row.isActivated(inputManager, activationActions))
+            Button row = rows.get(hovered - selection.first());
+            if (row.isActivated())
                 return hovered;
         }
 
@@ -267,7 +285,7 @@ public final class ScrollList {
         if (needRefill)
             refill();
 
-        // Hovered : the mouse is over the text of a row, not only in its band
+        // Hovered : the mouse is in the band of a row (its button, the scroll bar excluded)
         int newHovered = -1;
         if (inArea && !hoverSuppressed) {
             int row = (int) ((mouse.y - y) / rowHeight);
@@ -292,6 +310,7 @@ public final class ScrollList {
             rows.get(i).forceSelect(over);
             if (!over)
                 rows.get(i).forceUnselect(true);
+            rows.get(i).update(inputManager, activationActions);
         }
 
         updateThumb();
@@ -299,12 +318,11 @@ public final class ScrollList {
 
     private void refill() {
         for (int i = 0; i < visibleRows; i++) {
-            BackgroundlessButton row = rows.get(i);
             int item = selection.first() + i;
-            String label = item < selection.count() ? selection.items().get(item) : "";
-
-            row.text().setText(label);
-            row.overlapsText().setText(label.isEmpty() ? "" : "->" + label + "<-");
+            Button row = rows.get(i);
+            row.setText(item < selection.count() ? selection.items().get(item) : "");
+            // A row without item is never hovered
+            row.setEnabled(item < selection.count());
         }
 
         needRefill = false;
@@ -321,8 +339,11 @@ public final class ScrollList {
     }
 
     public void display() {
-        for (BackgroundlessButton row : rows)
-            row.display();
+        for (Button row : rows) {
+            // A row without item: neither text nor band
+            if (row.isEnabled())
+                row.display();
+        }
 
         if (selection.count() > visibleRows) {
             scrollTrack.display();
@@ -331,8 +352,10 @@ public final class ScrollList {
     }
 
     public void unload() {
-        for (BackgroundlessButton row : rows)
+        for (Button row : rows)
             row.unload();
+        if (ownRowStyle != null)
+            ownRowStyle.unload();
 
         scrollTrack.unload();
         scrollThumb.unload();
