@@ -120,7 +120,7 @@ final class SVGElementStates {
             ESVGAnimatedAttribute.STROKE_WIDTH, ESVGAnimatedAttribute.STROKE_DASHARRAY};
     private static final int SOURCE_VISIBILITY = 4, SOURCE_DASH_OFFSET = 5, SOURCE_WIDTH = 6, SOURCE_DASHES = 7;
     // The bits (SVGTimelineState.activeMask) of the animations that make the path of a shape
-    private static final int GEOMETRY_MASK = GeometryMask();
+    private static final long GEOMETRY_MASK = GeometryMask();
     private int[] elementSources = new int[0];
     // By element: the slot of its shape when an animation makes its path (-1 otherwise); the box, in the space of
     // its shape, of every path and stroke width its animations may give it (4 floats, hasHull)
@@ -154,11 +154,11 @@ final class SVGElementStates {
     private boolean boxMoved;
     private final float[] scratch = new float[6];
 
-    private static int GeometryMask() {
-        int mask = 1 << ESVGAnimatedAttribute.PATH.ordinal();
+    private static long GeometryMask() {
+        long mask = 1L << ESVGAnimatedAttribute.PATH.ordinal();
         for (ESVGAnimatedAttribute attribute : ESVGAnimatedAttribute.values()) {
             if (attribute.geometry())
-                mask |= 1 << attribute.ordinal();
+                mask |= 1L << attribute.ordinal();
         }
         return mask;
     }

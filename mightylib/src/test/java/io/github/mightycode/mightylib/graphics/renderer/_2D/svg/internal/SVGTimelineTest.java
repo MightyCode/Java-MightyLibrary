@@ -55,6 +55,12 @@ class SVGTimelineTest {
     }
 
     @Test
+    void theAnimatedAttributesFitTheBitsOfTheActiveMask() {
+        // One bit by ordinal in a long: an attribute past the 64th would share the bit of another
+        assertTrue(ESVGAnimatedAttribute.values().length <= Long.SIZE);
+    }
+
+    @Test
     void fromToIsLinearThenRemovedOrFrozen() {
         Play play = new Play(RECT + "opacity='0.8'><animate attributeName='opacity' from='0' to='1' dur='2s'/></rect>");
         assertEquals(0, opacity(play, 0), EPSILON);

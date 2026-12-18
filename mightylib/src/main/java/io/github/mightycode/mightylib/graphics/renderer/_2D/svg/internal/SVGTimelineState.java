@@ -72,7 +72,7 @@ public final class SVGTimelineState {
     private IEvents events;
 
     private final float[] pose;
-    private final int[] activeMasks;
+    private final long[] activeMasks;
     private final float[] motions;
     private final int[] sandwich;
     private final float[] value = new float[6];
@@ -118,7 +118,7 @@ public final class SVGTimelineState {
         Arrays.fill(plannedBegins, Float.NaN);
         int slots = timeline.slotCount();
         pose = new float[slots * SVGTimeline.POSE_STRIDE];
-        activeMasks = new int[slots];
+        activeMasks = new long[slots];
         motions = new float[slots * 3];
         int longest = 0;
         for (int[] list : timeline.sandwiches)
@@ -511,7 +511,7 @@ public final class SVGTimelineState {
         System.arraycopy(timeline.basePoses, 0, pose, 0, pose.length);
         int slots = timeline.slotCount();
         for (int s = 0; s < slots; s++) {
-            activeMasks[s] = 0;
+            activeMasks[s] = 0L;
             dashCounts[s] = -1;
             pathAnimated[s] = false;
             int at = s * SVGTimeline.POSE_STRIDE;
@@ -522,7 +522,7 @@ public final class SVGTimelineState {
                 int n = contributions(list, time);
                 if (n == 0)
                     continue;
-                activeMasks[s] |= 1 << attribute;
+                activeMasks[s] |= 1L << attribute;
                 ESVGAnimatedAttribute kind = SVGTimeline.ATTRIBUTES[attribute];
                 for (int k = 0; k < n; k++)
                     apply(sandwich[k], kind, time, at, s);
@@ -534,7 +534,7 @@ public final class SVGTimelineState {
                 matrix[4] = motions[s * 3];
                 matrix[5] = motions[s * 3 + 1];
                 SVGAnimationMath.PreMulInto(pose, at + SVGTimeline.POSE_TRANSFORM, matrix, 0);
-                activeMasks[s] |= 1 << ESVGAnimatedAttribute.TRANSFORM.ordinal();
+                activeMasks[s] |= 1L << ESVGAnimatedAttribute.TRANSFORM.ordinal();
             }
             Clamp(pose, at + SVGTimeline.POSE_OPACITY, 3);
             Clamp(pose, at + SVGTimeline.POSE_FILL, 4);
@@ -944,11 +944,11 @@ public final class SVGTimelineState {
 
     /** True when an animation of this attribute is active or frozen on the slot at the last evaluation. */
     public boolean animatedNow(int slot, ESVGAnimatedAttribute attribute) {
-        return (activeMasks[slot] & (1 << attribute.ordinal())) != 0;
+        return (activeMasks[slot] & (1L << attribute.ordinal())) != 0;
     }
 
-    /** The bits (by ordinal of ESVGAnimatedAttribute) of what is animated now on the slot, 0 when nothing. */
-    public int activeMask(int slot) {
+    /** The bits (1L << ordinal of ESVGAnimatedAttribute, 64 at most) of what is animated now on the slot, 0 when nothing. */
+    public long activeMask(int slot) {
         return activeMasks[slot];
     }
 
