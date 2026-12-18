@@ -41,8 +41,9 @@ this tick, never the one of the tick before. It counts in the units of its camer
    and where it wants to be is rounded to the pixel of the screen, instead of the position of the camera.
 6. **Shake**: [[api:FollowCamera2DComponent#shake|shake()]] is the [[api:ShakeCamera2DComponent]] of the camera:
    `shake(seconds, amplitudeX, amplitudeY)` (or a [[api:Shaking2D]] of your own) adds a shake (an explosion, a hit)
-   after the bounds, until it ends. A camera that follows nothing is shaken by a `ShakeCamera2DComponent` added to the
-   scene.
+   after the bounds, until it ends. Its offsets are drawn at random:
+   `new FollowCamera2DComponent(camera, new Random(seed))` replays the same ones (a test, a replay). A camera that
+   follows nothing is shaken by a `ShakeCamera2DComponent` added to the scene.
 
 [[api:FollowCamera2DComponent#snapToTarget|snapToTarget()]] jumps to the target at once, without smoothing nor dead
 zone: at the start of a level, when the player appears again, when the camera changes room.

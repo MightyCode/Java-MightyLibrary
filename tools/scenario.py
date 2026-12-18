@@ -19,6 +19,7 @@ Steps are game commands (see `help` in the game) plus:
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources); a scene with its words between quotes:
                                     leakcheck 'room prototype 0' 3 menu
+                                    (the window of the tweaks is closed during the check, opened again after)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
                                     ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
@@ -425,13 +426,35 @@ def round_trips(connection, reader, timeout, scene, via, trips):
     return True
 
 
+# Title of the window of the tweaks (TweakWindowView.TITLE)
+TWEAKS_WINDOW = "Tweaks"
+
+
+def tweak_windows(windows):
+    # The ids of the windows of the tweaks in the data of the command "windows"
+    return [window["id"] for context in windows.get("contexts", []) for window in context.get("windows", [])
+            if window.get("title") == TWEAKS_WINDOW]
+
+
 def leak_check(connection, reader, timeout, step):
     arguments = leak_check_arguments(step)
     if arguments is None:
         print(f"> {step}\n  ERR {LEAK_CHECK_USAGE}")
         return False
-    scene, trips, via = arguments
+    # The window of the tweaks makes the rows that fit it: the groups of the scene created in another order (its
+    # scripts loaded again) fit other rows, so its objects change without a leak. Closed during the check (its
+    # objects go with it), opened again after
+    tweaks = tweak_windows(mighty.send(connection, reader, "windows").get("data", {}))
+    for window in tweaks:
+        mighty.send(connection, reader, f"window close {window}")
+    try:
+        return leak_check_counts(connection, reader, timeout, *arguments)
+    finally:
+        if tweaks:
+            mighty.send(connection, reader, "tweak window")
 
+
+def leak_check_counts(connection, reader, timeout, scene, trips, via):
     answer, loaded = change_scene(connection, reader, timeout, scene)
     if not loaded:
         print(f"> leakcheck {scene}\n  ERR {compact(answer)}")
