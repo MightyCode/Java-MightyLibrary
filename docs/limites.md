@@ -239,6 +239,4 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 ## Poms et build (`architecture/structure.md`)
 - **Générateur de projet** (archetype Maven) : à partir du jeu de la leçon (`manual/getting-started/` : pom avec `mightylib-game-parent`, `mightylib` et `mightylib.mainClass`, `module-info`, `Main`, une scène 2D, un test avec le kit), et la page Getting started qui l'utilise.
 - **macOS** : le lancement exige `-XstartOnFirstThread`, que `exec:java` (même JVM) ne permet pas : prévoir `exec:exec` ou un lanceur (`later.md`, « Distribution et versions ») ; les natives macOS ne sont pas testées.
-- **Plateforme non reconnue** : si aucun profil d'OS de `mightylib-base-parent` ne s'active (Linux x86 32 bits, FreeBSD…), `${lwjgl.natives}` reste tel quel et la résolution des natives de `mightylib-game-parent` échoue avec un message obscur. Prévoir un profil de repli (`activeByDefault` ou `!lwjgl.natives`) qui arrête le build avec un message clair (`later.md`, « Distribution et versions »).
-- **`exec-maven-plugin` 1.2.1** (2011), transmis à tout jeu par `mightylib-base-parent` : passer à une version 3.x (vérifier `exec:java` et les arguments de la démo), en même temps que la question macOS ci-dessus.
 - **Maven 4** : ses mixins pourraient simplifier la chaîne de parents.
