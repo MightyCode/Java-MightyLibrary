@@ -22,8 +22,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.*;
 
 /**
- * A scroll list driven by the mouse and the keyboard: the wheel scrolls it under the mouse only, the mouse over the
- * text of a row (moved, or the row brought under it by the wheel) hovers and selects it, a keyboard move hides the hover
+ * A scroll list driven by the mouse and the keyboard: the wheel scrolls it under the mouse only, the mouse in the band
+ * of a row (moved, or the row brought under it by the wheel) hovers and selects it, a keyboard move hides the hover
  * until the mouse moves, a click activates the row under the mouse and Enter the selected one. Inputs simulated by the runner, the list updated in their tick.
  */
 @MightySceneTest(config = ScrollListGLTest.Config.class)
@@ -181,11 +181,15 @@ class ScrollListGLTest {
             assertEquals(2, list.getHovered());
             assertEquals(2, list.getSelected());
 
-            // Between the rows' text and the scroll bar, in the band of a row: not hovered
+            // Beside the text, in the band of a row (its button): hovered; on the scroll bar: not
             runner.mouse(X + WIDTH - 15f, Y + ROW * 1.5f);
             fixture.update();
-            assertNull(list.getHovered(), "beside the text");
-            assertEquals(2, list.getSelected(), "the selection stays");
+            // Scrolled by two: the second visible row is the item 3
+            assertEquals(3, list.getHovered(), "in the band of the row");
+            runner.mouse(X + WIDTH - 2f, Y + ROW * 1.5f);
+            fixture.update();
+            assertNull(list.getHovered(), "on the scroll bar");
+            assertEquals(3, list.getSelected(), "the selection stays");
         });
     }
 

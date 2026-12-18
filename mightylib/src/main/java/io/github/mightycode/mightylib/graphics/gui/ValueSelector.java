@@ -26,7 +26,9 @@ public abstract class ValueSelector<T> {
 
     private final Text typeSelectedName;
     private final RectangleRenderer background;
-    private final BackgroundlessButton chooseLeft, chooseRight;
+    private final Button chooseLeft, chooseRight;
+    // The style of the arrows, unloaded with the selector
+    private final ButtonStyle arrowStyle;
 
     private final IInputManager inputManager;
 
@@ -57,20 +59,16 @@ public abstract class ValueSelector<T> {
                 .setPosition(new Vector2f(position.x + width * 0.515f, textY))
                 .setFontSize(20);
 
-        chooseLeft = new BackgroundlessButton(context);
-        chooseLeft.text().setAlignment(ETextAlignment.Center)
-                .setReference(EDirection.Up)
-                .setPosition(new Vector2f(position.x + width * 0.21f, textY))
-                .setFontSize(30)
-                .setText("<-");
-
-        chooseLeft.copyTextToOverlapping().overlapsText().setColor(new Color4f(0.5f));
-
-        chooseRight = chooseLeft.copy();
-        chooseRight.text().setPosition(new Vector2f(position.x + width * 0.82f, textY))
-                .setText("->");
-
-        chooseRight.copyTextToOverlapping().overlapsText().setColor(new Color4f(0.8f));
+        // The arrows: buttons of the height of the selector, 30 % of its width, centered at 21 % and 82 % of it
+        arrowStyle = ButtonStyle.textOnly().setTextColor(EGUIState.HOVERED, new Color4f(0.5f))
+                .setTextColor(EGUIState.PRESSED, new Color4f(0.5f));
+        float arrowWidth = width * 0.3f;
+        chooseLeft = new Button(context, arrowStyle, screen);
+        chooseLeft.setPosition(position.x + width * 0.21f - arrowWidth * 0.5f, position.y)
+                .setSize(arrowWidth, height).setText("<-").text().setFontSize(30);
+        chooseRight = new Button(context, arrowStyle, screen);
+        chooseRight.setPosition(position.x + width * 0.82f - arrowWidth * 0.5f, position.y)
+                .setSize(arrowWidth, height).setText("->").text().setFontSize(30);
 
         background = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
         background.setReferenceCamera(screen);
@@ -97,12 +95,18 @@ public abstract class ValueSelector<T> {
         this.clickActionId = clickActionId;
     }
 
+    /** Reads the mouse and the click action (init): an arrow clicked chooses the neighbour value. */
     public final void update()
     {
-        if (chooseLeft.GUIMouseSelected() && inputManager.inputPressed(clickActionId)){
+        if (clickActionId == null)
+            return;
+
+        chooseLeft.update(inputManager, clickActionId);
+        chooseRight.update(inputManager, clickActionId);
+        if (chooseLeft.isActivated()){
             setSelected(selected - 1);
             updated = true;
-        } else if (chooseRight.GUIMouseSelected() && inputManager.inputPressed(clickActionId)){
+        } else if (chooseRight.isActivated()){
             setSelected(selected + 1);
             updated = true;
         }
@@ -174,6 +178,7 @@ public abstract class ValueSelector<T> {
         background.unload();
         chooseLeft.unload();
         chooseRight.unload();
+        arrowStyle.unload();
         typeSelectedName.unload();
     }
 }
