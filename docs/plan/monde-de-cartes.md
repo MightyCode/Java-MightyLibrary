@@ -82,7 +82,7 @@ Décisions prises :
 - Fondu par post-traitement (point « Effets 2D : particules et post-traitement » de `later.md`).
 
 ## Questions restantes
-- Étape 2 : un coin seul en commun fait-il deux cartes voisines (recommandation : non).
+- Tranchée (étape 2) : un coin seul en commun ne fait pas deux cartes voisines, même avec une marge.
 
 ## Modèles recommandés
 - Discussion A, étapes 1 à 6 (modèle, lecteur, références de `Resources`, préchargeur) : **Opus 5.5, effort high** (API durable, logique de références et de priorités délicate).
@@ -103,3 +103,25 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml tiled-world-preload`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étapes 1 à 10, un commit chacune (docs au dernier) sur `tiled-world-preload`.
+- `MapWorld` (+ `Placement`), `MapWorldLoader` obligatoire, `TiledWorldReader` (cartes et motifs), `Resources.reference/preload/release/releaseAll` (`OwnerReferences`, `GLElementHolds` partagé avec `BatchManager`), `MapWorldPreloader`, `map world`, `ScreenFade2D` (package `scenes/transition` exporté et listé dans le Javadoc du module), démo `JavaPlatformer2D` (monde `tiled/entitiesWorld.world`, salles sorties du lot `entities`, `EntitiesLevel.setTransition`), exemple `MapWorldRooms` et page `guides/map-world.md`, notes d'Historia (`docs/notes-moteur.md`, section « Salles », non commitées dans son dépôt).
+
+### Écarts au plan
+- **Carte courante tenue sous `<propriétaire>/current`** (`MapWorldPreloader.CURRENT_SUFFIX`) : `release` lâche la référence et le préchargement d'une donnée à la fois ; pour qu'une salle quittée reste tenue (marge d'un cran) sans être déchargée, le préchargeur la précharge sous le propriétaire et la référence sous un second nom. API de `Resources` inchangée par rapport au plan.
+- **`update()` du préchargeur** (pas dans le plan) : appelé à chaque tick, il recalcule quand le monde est chargé ou relu (« recalcul quand le monde est relu »).
+- **Éléments GL des dépendances non acquis** par une référence de propriétaire, seulement celui de la donnée, comme un lot : les dépendances ne sont connues qu'après la lecture (créées à l'usage).
+- **Démo** : la salle n'est entrée qu'une fois l'écran couvert **et** sa carte prête (le niveau fait la salle depuis sa carte) ; le niveau ne tique pas pendant le changement ; préchargeur créé dans `init` (l'écran de chargement attend la première salle) et fermé dans `release` (plutôt que l'`unload` du plan : ce qu'`init` crée se libère dans `release`).
+- **Trois salles en ligne, profondeur 1** : aucune salle n'est jamais libérée dans la démo (la plus lointaine est à deux pas) ; la libération est couverte par `MapWorldPreloaderTest`. Au départ, C n'est pas chargée.
+- Description de `JavaPlatformer2D` réécrite (monde, préchargement, fondu), sans la mention des caisses sur demi-tuiles (250 caractères).
+
+### Vérifié
+- Tests du système à chaque étape ; `MapWorldTest`, `TiledWorldReaderTest`, `ResourcesOwnerReferencesTest`, `MapWorldPreloaderTest`, `MapGenComTest`, `ScreenFade2DTest`, `EntitiesLevelTest`, `EntitiesReloadTest`, `DemoScenesTest`, `MapWorldRoomsTest` ; `ApiStatusTest`, `PublicJavadocTest`.
+- En jeu (`scenario.py`) : `map world entitiesWorld entitiesRoomA` (B voisine, chargée) ; `?resources TileMap --regex entitiesRoom.*` : A `owner:JavaPlatformer2D/current` + `preload:owner:JavaPlatformer2D`, B `preload:owner:JavaPlatformer2D`, C déchargée sans référence ; `leakcheck JavaPlatformer2D` : aucune fuite ; 0 erreur, 0 avertissement.
+- `python tools/manual.py build` : construit.
+
+### À vérifier à la main
+- `JavaPlatformer2D` : passer A → B → C → B par les sorties : fondu au noir sans à-coup (le joueur et la caméra arrêtés sous le fondu, caméra déjà sur le joueur au retour) ; dans B, `?resources TileMap entitiesRoomC` montre C chargée **avant** d'y entrer ; dans C, A reste tenue (deux pas).
+- Fondu pendant le ralenti (touche L) ou la pause du jeu (`time pause`) : il suit l'horloge réelle, il va au bout.

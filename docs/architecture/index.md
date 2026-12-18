@@ -14,9 +14,9 @@
 - `contextes-fenetres.md` (`main`) : `Context`, fenêtres, image agrandie, sous-fenêtres.
 - `scenes.md` (`scenes`) : cycle de vie d'une scène.
 - `donnees-joueur.md` (`main`) : `PlayerData`, dossier du joueur, écritures.
-- `ressources-cpu.md` (`resources`) : types, sources, états, priorités, échecs, rechargement à chaud.
+- `ressources-cpu.md` (`resources`) : types, sources, états, priorités, références par lot et par propriétaire, échecs, rechargement à chaud.
 - `ressources-gpu.md` (`graphics`) : `GLResources`, éléments GL comptés, contextes.
-- `cartes.md` (`resources/map`) : `TileMap`, Tiled.
+- `cartes.md` (`resources/map`) : `TileMap`, Tiled, monde de cartes, préchargement des voisines.
 - `chemins-vectoriels.md` (`graphics/path`) : chemins, aplatissement, contours.
 - `svg.md` (`resources/svg`) : lecture des SVG.
 - `rendu-svg.md` (`graphics/renderer/_2D/svg`) : dessin des SVG, dégradés.
@@ -27,6 +27,7 @@
 - `rendu-debug.md` (`graphics/debug`) : `DebugDraw2D`.
 - `rendu-texte.md` (`graphics/text`) : `Text`, police, retour à la ligne, padding.
 - `camera-2d.md` (`scenes/camera`) : projection, unités, suivi, tremblement.
+- `transitions.md` (`scenes/transition`) : fondu d'écran `ScreenFade2D`.
 - `animations.md` (`resources/animation`) : clips, Aseprite, machine à états.
 - `gui.md` (`graphics/gui`) : GUI, menu de la démo.
 - `demo.md` (`demo/`) : scènes de la démo par groupe et sorte, aide `DemoHelp`, zones `DemoZones`.
