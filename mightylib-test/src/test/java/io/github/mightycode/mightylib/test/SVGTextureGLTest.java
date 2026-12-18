@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
@@ -250,6 +251,69 @@ class SVGTextureGLTest {
                 capture.draw(moved::display);
                 assertTrue(moved.getTextureWidth() > 0, "as the file again: the shared image");
                 assertEquals(own, textures().ownCount());
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A handle changed at every frame from the start (never drawn as the file): drawn in texture from its second frame
+    @Test
+    void aHandleChangedFromTheStartIsDrawnInTexture(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(ROBOT);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer robot = renderers.get(0);
+            for (int frame = 0; frame < 6; ++frame) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    robot.element("arm").setRotation(0.1f * (frame + 1));
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    new Capture(runner).draw(robot::display);
+                }
+                if (frame > 1)
+                    assertTrue(robot.getTextureWidth() > 0, "drawn in texture at the frame " + frame);
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // The page of the atlas is drawn with, not set: the material of the renderer (its own, or the one of the game)
+    @Test
+    void theMaterialStaysTheOneOfTheRenderer(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(TINT);
+                    svg.setX(50 + i * 100);
+                    svg.setY(80);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            SVGRenderer first = renderers.get(0), second = renderers.get(1);
+            Material own = first.material(), other = second.material();
+            assertNotSame(own, other);
+            untilMade(runner, scene, renderers);
+            assertSame(own, first.material(), "its own material while drawn in texture");
+            try (Views.Scope ignored = Views.enter(scene)) {
+                first.setMaterial(other);
+                new Capture(runner).draw(first::display);
+                assertTrue(first.getTextureWidth() > 0);
+                assertSame(other, first.material(), "the material of the game kept");
+                first.setDrawMode(ESVGDrawMode.VECTOR);
+                new Capture(runner).draw(first::display);
+                assertSame(other, first.material(), "and in vector");
             }
             unload(runner, scene, renderers);
         });

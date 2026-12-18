@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
@@ -139,8 +140,8 @@ public final class SVGRenderer extends Renderer {
     private SVGTextureImage drawnImage;
     // The geometry of the last draw (the base of an image of its own)
     private SVGGeometry lastGeometry;
-    // Its own material (svg2D), held once more while a page of the atlas is drawn with instead
-    private Material vectorMaterial;
+    // The material of the page drawn with instead of its own (RendererAccess), null in vector
+    private Material pageMaterial;
     private final Color4f quadTint = new Color4f(1f, 1f, 1f, 1f);
     private float quadTintOpacity = -1f;
     private boolean quadTintLinear;
@@ -567,8 +568,8 @@ public final class SVGRenderer extends Renderer {
             return;
         SVGGradientTable gradientTable = SVGGradientTable.of(Views.engine().glResources());
         if (!gradientTableBound) {
-            vectorMaterial().setTextureChannel(gradientTable.ramps(), SVGGradientTable.RAMP_UNIT);
-            vectorMaterial().setTextureChannel(gradientTable.params(), SVGGradientTable.PARAMS_UNIT);
+            material().setTextureChannel(gradientTable.ramps(), SVGGradientTable.RAMP_UNIT);
+            material().setTextureChannel(gradientTable.params(), SVGGradientTable.PARAMS_UNIT);
             gradientTableBound = true;
         }
         if (gradientRows != null)
@@ -744,14 +745,9 @@ public final class SVGRenderer extends Renderer {
     @Override
     public void unload() {
         gradientTableBound = false;
+        useMaterialOf(null);
         releaseImages();
         drawnImage = null;
-        if (vectorMaterial != null) {
-            if (material() != vectorMaterial)
-                setMaterial(vectorMaterial);
-            vectorMaterial.release();
-            vectorMaterial = null;
-        }
         if (quadMesh != null) {
             quadMesh.release();
             quadMesh = null;
@@ -761,25 +757,20 @@ public final class SVGRenderer extends Renderer {
 
     // ---- Texture mode ----
 
-    // Its own material (svg2D), even while a page of the atlas is drawn with
-    private Material vectorMaterial() {
-        return vectorMaterial != null ? vectorMaterial : material();
-    }
-
-    // Draws with the material of the page of the image, or with its own material for null
+    /*
+     * Draws with the material of the page of the image, or with its own material for null; material() stays its own
+     * (the material of the game kept, the page shared by other renderers not changed through it)
+     */
     private void useMaterialOf(SVGTextureImage image) {
-        Material wanted = image == null ? vectorMaterial() : image.material();
-        if (material() == wanted)
+        Material wanted = image == null ? null : image.material();
+        if (pageMaterial == wanted)
             return;
-        if (vectorMaterial == null) {
-            vectorMaterial = material();
-            vectorMaterial.retain();
-        }
-        setMaterial(wanted);
+        pageMaterial = wanted;
+        RendererAccess.renderer().setDrawMaterial(this, wanted);
     }
 
     private boolean colorsLinear() {
-        return Views.current().engine().colors().resolve(vectorMaterial().getColorSpace(),
+        return Views.current().engine().colors().resolve(material().getColorSpace(),
                 Views.current().colorSpace()).isLinear();
     }
 
