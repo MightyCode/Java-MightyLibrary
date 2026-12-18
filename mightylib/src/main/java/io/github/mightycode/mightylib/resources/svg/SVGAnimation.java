@@ -95,7 +95,10 @@ public final class SVGAnimation {
         return valueMode;
     }
 
-    /** Number of values (at least 1), each of {@link ESVGAnimatedAttribute#stride()} floats. */
+    /**
+     * Number of values, each of {@link ESVGAnimatedAttribute#stride()} floats: at least 1, except for a motion along
+     * a path given by {@code path} or {@code <mpath>} (0).
+     */
     public int valueCount() {
         return values.length / attribute.stride();
     }
@@ -158,8 +161,8 @@ public final class SVGAnimation {
     }
 
     /**
-     * The path of an {@code <animateMotion>} ({@code <mpath>}, else {@code path}) in user units of the target, null
-     * when it moves between the points of its values.
+     * The path of an {@code <animateMotion>} ({@code <mpath>}, else {@code path}, else the polyline of its values when
+     * it has {@code keyPoints}) in user units of the target, null when it moves between the points of its values.
      */
     public VectorPath motionPath() {
         return motionPath;

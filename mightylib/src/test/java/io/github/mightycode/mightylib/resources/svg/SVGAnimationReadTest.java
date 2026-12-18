@@ -113,6 +113,11 @@ class SVGAnimationReadTest {
         assertTrue(by.additive());
         // values wins over from and to
         assertEquals(1, animations.get(2).value(1, 0), EPSILON);
+        // A to animation is never additive (it starts from the value below)
+        SVGAnimation to = only(read("<rect width='1' height='1'><animate attributeName='opacity' to='1'"
+                + " additive='sum' dur='1s'/></rect>"));
+        assertEquals(ESVGValueMode.TO, to.valueMode());
+        assertFalse(to.additive());
     }
 
     @Test

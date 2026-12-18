@@ -171,6 +171,19 @@ final class SVGAnimationReader {
             }
         }
 
+        // keyPoints are fractions of a path: a motion between values follows the polyline of its values (SVG)
+        if (type == ESVGAnimationType.MOTION && motionPath == null && element.attribute("keyPoints") != null) {
+            if (mode != ESVGValueMode.VALUES)
+                return invalid();
+            VectorPath.Builder polyline = new VectorPath.Builder();
+            polyline.moveTo(values[0], values[1]);
+            for (int i = 2; i + 1 < values.length; i += 2)
+                polyline.lineTo(values[i], values[i + 1]);
+            motionPath = polyline.build();
+        }
+        // SMIL ignores additive for a to animation: it already starts from the value below
+        if (mode == ESVGValueMode.TO)
+            additive = false;
         ESVGCalcMode calcMode = calcMode(element, type, attribute, values);
         // A to animation goes from the value below to its value: two points
         int pointCount = motionPath != null ? motionPath.commandCount()

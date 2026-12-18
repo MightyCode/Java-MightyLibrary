@@ -104,4 +104,17 @@ class SVGMotionTest {
         assertTrue(out[0] <= 0 && out[1] <= 0 && out[2] >= 102 && out[3] >= 52, java.util.Arrays.toString(out));
         assertEquals(1, play.timeline.scaleBound(0), EPSILON);
     }
+
+    // keyPoints without a path: fractions of the polyline of the values
+    @Test
+    void keyPointsOnValuesFollowTheirPolyline() {
+        SVGTimelineTest.Play discrete = play("<animateMotion values='0,0;10,0;20,0' keyPoints='0;1' keyTimes='0;0.5'"
+                + " calcMode='discrete' dur='1s'/>");
+        assertEquals(0, discrete.at(0.25f, "r", X), EPSILON);
+        assertEquals(20, discrete.at(0.75f, "r", X), EPSILON);
+        SVGTimelineTest.Play linear = play("<animateMotion values='0,0;10,0;20,0' keyPoints='0;0.5;1'"
+                + " keyTimes='0;0.8;1' calcMode='linear' dur='1s'/>");
+        assertEquals(5, linear.at(0.4f, "r", X), EPSILON);
+        assertEquals(15, linear.at(0.9f, "r", X), EPSILON);
+    }
 }
