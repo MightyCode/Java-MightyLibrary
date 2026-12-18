@@ -21,8 +21,9 @@ import java.util.List;
  * The points are rounded to a grid (a sixteenth of the flattening tolerance, or for a polygon given exactly a power
  * of ten at most a millionth of its size, which holds its whole and short decimal coordinates) and every test on the
  * grid is exact: the result does not depend on the machine, never has a flipped or flat triangle, and is the same at
- * each call. Beyond {@link #MAX_POINTS} points, or a million edges once cut at the crossings, nothing is filled and a
- * WARNING names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
+ * each call. Beyond {@link #MAX_POINTS} points, a million edges once cut at the crossings, or so many long edges
+ * across the path that its search grid would hold more than sixteen million entries, nothing is filled and a WARNING
+ * names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
  * (its fill may then be wrong).
  * <p>
  * Reusable and allocation-free once its arrays have grown to the size of the paths (but for the cut of the edges at
@@ -40,6 +41,9 @@ public final class PathTessellator {
     // Most edges once cut at the crossings: beyond them the fill is dropped with a WARNING
     private static final int MAX_CUT_EDGES = 1_000_000;
     private static final int MAX_CELLS_PER_SIDE = 1024;
+    // Most entries of the edges in the cells of the grid (an edge in every cell it passes through): long edges across
+    // the grid would otherwise ask for gigabytes before any other bound; beyond them the fill is dropped with a WARNING
+    private static final long MAX_CELL_ENTRIES = 16L * MAX_CUT_EDGES;
 
     private final FillGeometry output = new FillGeometry();
     private final Earcut earcut = new Earcut();
@@ -72,6 +76,9 @@ public final class PathTessellator {
     private int[] cellStart = new int[2], cellEdges = new int[64];
     private int cellsX, cellsY;
     private long cellWidth, cellHeight;
+    // Entries counted by the first pass of buildCells, and whether they went beyond MAX_CELL_ENTRIES (nothing placed)
+    private long cellEntries;
+    private boolean cellsTooFull;
 
     // Planar graph: vertices sorted by x then y, undirected edges with their winding from lo to hi
     private long[] keys = new long[128];
@@ -191,6 +198,12 @@ public final class PathTessellator {
         boolean split = false;
         int passes = 0;
         while (findSplits()) {
+            if (cellsTooFull) {
+                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would put more "
+                        + "than " + MAX_CELL_ENTRIES + " edges in the cells of its grid (long edges across it): "
+                        + "not filled");
+                return;
+            }
             if (passes == MAX_SPLIT_PASSES) {
                 Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path")
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
@@ -339,10 +352,12 @@ public final class PathTessellator {
     }
 
     // True when the cuts to make were found (the splits); stops as soon as they would make more than MAX_CUT_EDGES
-    // edges (tooManyCuts), without keeping the others
+    // edges (tooManyCuts), without keeping the others; also true, with cellsTooFull, when the grid would hold more
+    // than MAX_CELL_ENTRIES entries (no cell built)
     private boolean findSplits() {
         splitCount = 0;
-        buildCells();
+        if (!buildCells())
+            return true;
         int cells = cellsX * cellsY;
         for (int cell = 0; cell < cells; cell++) {
             int from = cellStart[cell];
@@ -363,7 +378,9 @@ public final class PathTessellator {
         return edgeCount + splitCount > MAX_CUT_EDGES;
     }
 
-    private void buildCells() {
+    // False, with cellsTooFull, when the edges would make more than MAX_CELL_ENTRIES entries: nothing is placed, and
+    // the count stops past the bound (an edge adds at most MAX_CELLS_PER_SIDE squared)
+    private boolean buildCells() {
         int maxX = 0, maxY = 0;
         for (int e = 0; e < edgeCount; e++) {
             maxX = Math.max(maxX, Math.max(ex0[e], ex1[e]));
@@ -379,8 +396,15 @@ public final class PathTessellator {
             cellStart = new int[cells + 1];
         Arrays.fill(cellStart, 0, cells + 1, 0);
         // Counted, then placed: cellStart[c + 1] counts first
-        for (int e = 0; e < edgeCount; e++)
+        cellEntries = 0;
+        for (int e = 0; e < edgeCount; e++) {
             registerEdge(e, false);
+            if (cellEntries > MAX_CELL_ENTRIES) {
+                cellsTooFull = true;
+                return false;
+            }
+        }
+        cellsTooFull = false;
         for (int c = 0; c < cells; c++)
             cellStart[c + 1] += cellStart[c];
         int total = cellStart[cells];
@@ -392,6 +416,7 @@ public final class PathTessellator {
         // cellStart[c + 1] is now the start of cell c: shifted back by one
         System.arraycopy(cellStart, 1, cellStart, 0, cells);
         cellStart[cells] = total;
+        return true;
     }
 
     // The cells a segment passes through (a row more on each side of its rows in each column)
@@ -423,6 +448,8 @@ public final class PathTessellator {
             }
             row0 = Math.max(0, row0);
             row1 = Math.min(cellsY - 1, row1);
+            if (!place)
+                cellEntries += Math.max(0, row1 - row0 + 1);
             for (int row = row0; row <= row1; row++) {
                 int cell = row * cellsX + column;
                 if (place)

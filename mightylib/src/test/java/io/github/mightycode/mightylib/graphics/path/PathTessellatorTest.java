@@ -380,6 +380,38 @@ class PathTessellatorTest {
                 && entry.message().contains("edges once cut")).count());
     }
 
+    // A zigzag of 100 000 rows across the whole path: each row passes through every column of the 448 × 448 grid of
+    // the edges, 134 million entries (more than half a gigabyte) before the grid was bounded; its closing edge along
+    // x = 0 overlaps the vertical steps, but the bound of the grid comes before any cut
+    @Test
+    void longEdgesAcrossTheGridAreNotFilledWithAWarning() {
+        int rows = PathTessellator.MAX_POINTS / 2;
+        Polylines zigzag = new Polylines();
+        zigzag.beginSubpath();
+        for (int i = 0; i < rows; i++) {
+            zigzag.addPoint(i % 2 == 0 ? 0 : rows, i, false);
+            zigzag.addPoint(i % 2 == 0 ? rows : 0, i, false);
+        }
+        zigzag.endSubpath(true);
+        assertEquals(PathTessellator.MAX_POINTS, zigzag.pointCount());
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        FillGeometry[] geometry = new FillGeometry[1];
+        try {
+            OutputCapture.errorsOf(() -> geometry[0] = assertTimeoutPreemptively(Duration.ofSeconds(5),
+                    () -> tessellator.fill(zigzag, EFillRule.EVEN_ODD, 0, "the zigzag test path")));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertTrue(geometry[0].isEmpty());
+        assertEquals(1, entries.stream().filter(entry -> entry.level().isProblem()
+                && Logger.CATEGORY_GL.equals(entry.category())
+                && entry.message().contains("the zigzag test path")
+                && entry.message().contains("cells of its grid")).count());
+    }
+
     @Test
     void tooManyPointsAreNotFilledWithAWarning() {
         Polylines huge = new Polylines();
