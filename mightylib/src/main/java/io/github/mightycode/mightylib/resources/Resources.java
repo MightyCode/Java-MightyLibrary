@@ -910,12 +910,18 @@ public final class Resources {
         runOnMainThread(() -> owners.hold(type, name, owner, false));
     }
 
-    // Releases what the owner holds on this data (reference and preload): what nothing else wants is unloaded
+    /**
+     * Releases what the owner holds on this data, its reference and its preload: a data nothing else wants is
+     * unloaded. Nothing if the owner does not hold it. Posted to the main thread from another thread.
+     */
     public void release(Class<? extends DataType> type, String name, String owner) {
         runOnMainThread(() -> owners.release(type, name, owner));
     }
 
-    // Releases every data the owner holds (the unload of a scene)
+    /**
+     * Releases every data the owner holds (the unload of a scene): those nothing else wants are unloaded. Posted to
+     * the main thread from another thread.
+     */
     public void releaseAll(String owner) {
         runOnMainThread(() -> owners.releaseAll(owner));
     }

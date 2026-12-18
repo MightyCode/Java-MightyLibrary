@@ -77,7 +77,7 @@ public final class ScreenFade2D {
         return this;
     }
 
-    // Stops the fade at once: nothing drawn, the action not called if it was not yet
+    /** Stops the fade at once: nothing drawn, the action of play not called if it was not yet. */
     public void cancel() {
         state = EState.IDLE;
         alpha = 0;
@@ -92,7 +92,7 @@ public final class ScreenFade2D {
         return this;
     }
 
-    // The curve of the opacity in each direction (linear by default)
+    /** The curve of the opacity in each direction (linear by default). */
     public ScreenFade2D setCurve(ETweeningType type, ETweeningBehaviour behaviour) {
         this.curve = Objects.requireNonNull(type, "type");
         this.behaviour = Objects.requireNonNull(behaviour, "behaviour");
@@ -109,7 +109,7 @@ public final class ScreenFade2D {
         return state;
     }
 
-    // Opacity of the color drawn now, from 0 (nothing) to 1 (covered)
+    /** Opacity of the color drawn now, from 0 (nothing) to 1 (covered). */
     public float alpha() {
         return alpha;
     }
@@ -119,7 +119,7 @@ public final class ScreenFade2D {
         return state != EState.IDLE;
     }
 
-    // Each tick: moves by the delta of its clock
+    /** Each tick, main thread: moves by the delta of its clock, and calls the action of play once covered. */
     public void update() {
         if (state == EState.IDLE)
             return;
@@ -129,7 +129,7 @@ public final class ScreenFade2D {
         update(clock.delta());
     }
 
-    // Moves the fade by these seconds
+    /** Moves the fade by these seconds (calls the action of play once covered); for a game that keeps its own time. */
     public void update(float seconds) {
         switch (state) {
             case OUT:
@@ -207,7 +207,7 @@ public final class ScreenFade2D {
         renderer.draw();
     }
 
-    // Releases what draw made (the unload of the scene); a later draw makes it again
+    /** Releases the GL resources draw made (main thread, the unload of the scene); a later draw makes them again. */
     public void release() {
         if (renderer == null)
             return;
