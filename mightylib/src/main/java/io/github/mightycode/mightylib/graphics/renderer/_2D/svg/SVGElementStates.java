@@ -98,6 +98,8 @@ final class SVGElementStates {
     private boolean animationResolved;
     // An animation is active or frozen: not the pose of the file
     private boolean animationActive;
+    // An opacity of the file is animated: out of its geometry, so the image of the file (no handles) would miss it
+    private boolean opacityAnimated;
     // By node of the table: its slot in the timeline (-1 when no animation changes it); its transformation of the
     // file inverted (6 floats, invertible or not); its box widened by its animated transformations (parent space)
     private int[] slotOfNode = new int[0];
@@ -185,6 +187,11 @@ final class SVGElementStates {
         timeline = play == null ? null : play.timeline();
         animationResolved = false;
         animationActive = false;
+        opacityAnimated = false;
+        for (int slot = 0; timeline != null && slot < timeline.slotCount(); slot++)
+            opacityAnimated |= timeline.animates(slot, ESVGAnimatedAttribute.OPACITY)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.FILL_OPACITY)
+                    || timeline.animates(slot, ESVGAnimatedAttribute.STROKE_OPACITY);
         changed = true;
     }
 
@@ -213,9 +220,12 @@ final class SVGElementStates {
         return false;
     }
 
-    // Every handle as the file has it and no animation active: the renderer draws the file (a shared image)
+    /*
+     * Every handle as the file has it and no animation active: the renderer draws the file (a shared image); never
+     * for a file whose opacity is animated, even inactive (its geometry does not hold it: an image of its own)
+     */
     boolean atFileState() {
-        if (animationActive)
+        if (animationActive || opacityAnimated)
             return false;
         for (SVGElementState state : states) {
             if (!state.atFileState())
