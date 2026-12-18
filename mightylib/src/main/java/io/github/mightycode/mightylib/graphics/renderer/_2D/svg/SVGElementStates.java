@@ -476,11 +476,22 @@ final class SVGElementStates {
                     nodeDash[i] = i;
             }
 
-            // The animated transformation of the file, then the handle above it: L = P · T · A · P^-1
+            // The animated transformation of the file, then the handle above it: L = P · T · A · P^-1, the pivot of
+            // the handle moved by A (a handle turns a moving node on itself)
             boolean animatedTransform = slot >= 0 && fileInvertible[i]
                     && animation.animatedNow(slot, ESVGAnimatedAttribute.TRANSFORM);
+            float pivotX = node.pivotX(), pivotY = node.pivotY();
+            if (animatedTransform) {
+                // A = L(animated) · L(file)^-1
+                int f = i * 6;
+                System.arraycopy(pose, at + SVGTimeline.POSE_TRANSFORM, animated, 0, 6);
+                MulInto(animated, 0, fileInverses[f], fileInverses[f + 1], fileInverses[f + 2],
+                        fileInverses[f + 3], fileInverses[f + 4], fileInverses[f + 5]);
+                pivotX = animated[0] * node.pivotX() + animated[2] * node.pivotY() + animated[4];
+                pivotY = animated[1] * node.pivotX() + animated[3] * node.pivotY() + animated[5];
+            }
             boolean handleTransform = state != null && node.isInvertible()
-                    && state.transform(node.pivotX(), node.pivotY(), scratch, 0);
+                    && state.transform(pivotX, pivotY, scratch, 0);
             if (node.isInvertible() && (handleTransform || animatedTransform)) {
                 Matrix3x2fc p = node.parentToRoot();
                 Matrix3x2fc inverse = node.rootToParent();
@@ -493,15 +504,9 @@ final class SVGElementStates {
                     MulInto(nodeStable, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(),
                             inverse.m20(), inverse.m21());
                 }
-                if (animatedTransform) {
-                    // A = L(animated) · L(file)^-1
-                    int f = i * 6;
-                    System.arraycopy(pose, at + SVGTimeline.POSE_TRANSFORM, animated, 0, 6);
-                    MulInto(animated, 0, fileInverses[f], fileInverses[f + 1], fileInverses[f + 2],
-                            fileInverses[f + 3], fileInverses[f + 4], fileInverses[f + 5]);
+                if (animatedTransform)
                     MulInto(nodeLocals, m, animated[0], animated[1], animated[2], animated[3], animated[4],
                             animated[5]);
-                }
                 MulInto(nodeLocals, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(), inverse.m20(),
                         inverse.m21());
                 MulInto(nodeMatrices, m, nodeLocals[m], nodeLocals[m + 1], nodeLocals[m + 2], nodeLocals[m + 3],
@@ -571,12 +576,15 @@ final class SVGElementStates {
             MulInto(matrices, m, t.m00(), t.m01(), t.m10(), t.m11(), t.m20(), t.m21());
             int sources = e * SOURCES.length;
             int visibilitySource = elementSources[sources + 4];
-            boolean visible = visibilitySource >= 0
-                    && animation.animatedNow(visibilitySource, ESVGAnimatedAttribute.VISIBILITY)
+            boolean visibilityAnimated = visibilitySource >= 0
+                    && animation.animatedNow(visibilitySource, ESVGAnimatedAttribute.VISIBILITY);
+            boolean visible = visibilityAnimated
                     ? pose[visibilitySource * SVGTimeline.POSE_STRIDE + SVGTimeline.POSE_VISIBILITY] > 0.5f
                     : element.shape().style().visible();
-            drawn[e] = nodeShown[k] && (visible
-                    || (element.visibilityNode() >= 0 && shownByAHandle(k, element.visibilityNode())));
+            // Hidden: a handle that shows a node from the shape up to the one it takes its visibility from shows it
+            drawn[e] = nodeShown[k] && (visible || (visibilityAnimated
+                    ? shownByAHandleUpTo(k, timeline.slotNode(visibilitySource))
+                    : element.visibilityNode() >= 0 && shownByAHandle(k, element.visibilityNode())));
             fillsSet[e] = nodeFillSet[k] && element.fillType() != ESVGPaintType.NONE;
             fills[e] = nodeFill[k];
             strokesSet[e] = nodeStrokeSet[k] && element.strokeType() != ESVGPaintType.NONE;
@@ -750,6 +758,18 @@ final class SVGElementStates {
             if (s >= 0 && states.get(s).visibility() == SVGElementState.VISIBILITY_SHOWN)
                 return true;
             if (node == last)
+                break;
+        }
+        return false;
+    }
+
+    // True when a handle shows one of the nodes from innermost up to source (included), the node of an animation
+    private boolean shownByAHandleUpTo(int innermost, SVGNode source) {
+        for (int node = innermost; node >= 0; node = geometry.node(node).parent()) {
+            int s = stateOfNode[node];
+            if (s >= 0 && states.get(s).visibility() == SVGElementState.VISIBILITY_SHOWN)
+                return true;
+            if (geometry.node(node).node() == source)
                 break;
         }
         return false;

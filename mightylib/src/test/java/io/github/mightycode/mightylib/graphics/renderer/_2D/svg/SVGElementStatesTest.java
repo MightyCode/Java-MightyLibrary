@@ -700,4 +700,29 @@ class SVGElementStatesTest {
         animate(geometry, 2);
         assertFalse(states.overrides().isInstance(0));
     }
+
+    // A handle that shows a node wins over an animation that hides it
+    @Test
+    void aHandleShowsWhatAnAnimationHides() {
+        SVGGeometry geometry = geometry("<g id='g'><set attributeName='visibility' to='hidden'/>"
+                + "<rect width='1' height='1'/></g>");
+        animate(geometry, 0.5f);
+        assertFalse(states.drawn(0));
+        states.get("g").setVisible(true);
+        states.update(geometry, null);
+        assertTrue(states.drawn(0));
+    }
+
+    // A handle turns a node that an animation moves on itself: its pivot moved by the animation
+    @Test
+    void theHandleOfAMovingNodeTurnsAroundWhereItIs() {
+        SVGGeometry geometry = geometry("<rect id='ship' x='-1' y='-1' width='2' height='2'>"
+                + "<animateMotion values='0,0;20,0' dur='1s'/></rect>");
+        animate(geometry, 0.5f);
+        assertPoint(11, 0, moved(0, 1, 0));
+        states.get("ship").setRotation((float) (Math.PI / 2));
+        states.update(geometry, null);
+        assertPoint(10, 0, moved(0, 0, 0));
+        assertPoint(10, 1, moved(0, 1, 0));
+    }
 }
