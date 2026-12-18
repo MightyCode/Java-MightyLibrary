@@ -150,6 +150,15 @@ class GUIDrawablesTest {
     }
 
     @Test
+    void statesGivenTheSameIdShareTheirLook() {
+        SVGDrawable drawable = new SVGDrawable("button").setStateId(EGUIState.HOVERED, "normal");
+        drawable.resolve(SVGTestAccess.readBody(STATES));
+
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.HOVERED));
+        assertEquals(EGUIState.PRESSED.ordinal(), drawable.look(EGUIState.PRESSED));
+    }
+
+    @Test
     void theMarginsOfTheDrawingWinOverThoseOfTheFile() {
         SVGDrawable drawable = new SVGDrawable("frame");
         String sliced = STATES + "<rect id='slice' x='10' y='20' width='70' height='60'/>";

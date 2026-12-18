@@ -367,12 +367,16 @@ class SVGTextureGLTest {
     }
 
     // A drawing of the GUI from the groups of a file: the group of each state shown, the normal one faded when disabled,
-    // the rectangle of the slice hidden; one renderer by look and size, two elements of the same look share it, the
-    // faded look the image of the normal one
+    // the rectangle of the slice hidden; one renderer by look (in nine-slice), two elements of the same look share it,
+    // the faded look the image of the normal one; states of the same id show their group
     @Test
     void anSVGDrawableShowsTheGroupOfEachState(SceneRunner runner) {
         inScene(runner, scene -> {
             SVGDrawable drawable = new SVGDrawable(BUTTON);
+            // PRESSED given the group of HOVERED (a state after it of the same id does not hide it), DISABLED the
+            // group pressed
+            SVGDrawable same = new SVGDrawable(BUTTON).setStateId(EGUIState.PRESSED, SVGDrawable.HOVERED_ID)
+                    .setStateId(EGUIState.DISABLED, SVGDrawable.PRESSED_ID);
             Runnable drawing = () -> {
                 // The camera of the captures (pixels of the window)
                 Camera2D camera = Views.current().camera2D();
@@ -381,6 +385,9 @@ class SVGTextureGLTest {
                 drawable.draw(camera, 20, 80, 64, 32, EGUIState.PRESSED);
                 drawable.draw(camera, 100, 80, 64, 32, EGUIState.DISABLED);
                 drawable.draw(camera, 180, 20, 64, 32, EGUIState.NORMAL);
+                same.draw(camera, 180, 80, 64, 32, EGUIState.HOVERED);
+                // Wider, in nine-slice: the renderer of its look
+                drawable.draw(camera, 20, 140, 160, 32, EGUIState.NORMAL);
             };
             // Until a frame counts draws in vector (the images asked), then none (made)
             boolean asked = false;
@@ -403,10 +410,14 @@ class SVGTextureGLTest {
                 assertColor(0x0000FF, drawn.image().rgb(52, 96), "pressed");
                 assertColor(0x800000, drawn.image().rgb(132, 96), "disabled: normal faded");
                 assertColor(0xFF0000, drawn.image().rgb(212, 36), "the second normal element");
-                assertEquals(4, drawable.rendererCount(), "normal, hovered, pressed, faded");
-                // The faded one: the image of the normal one, its opacity on the quad
+                assertColor(0x00FF00, drawn.image().rgb(212, 96), "hovered, its id given to another state too");
+                assertColor(0xFF0000, drawn.image().rgb(160, 156), "normal, wider");
+                assertEquals(4, drawable.rendererCount(), "normal, hovered, pressed, faded: one for every size");
+                // The faded one: the image of the normal one, its opacity on the quad; the hovered look of the
+                // second drawing has the values of the first one
                 assertEquals(3, textures().handlesSharedCount());
                 drawable.unload();
+                same.unload();
             }
             unload(runner, scene, new ArrayList<SVGRenderer>());
         });

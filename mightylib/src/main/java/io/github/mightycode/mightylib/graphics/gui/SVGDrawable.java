@@ -21,8 +21,9 @@ import java.util.Objects;
  * else when the file has a {@code <rect id="slice">} (hidden), else scaled uniformly and placed by its alignment. In
  * texture mode by default (a nine-slice is drawn in texture only).
  *
- * <p>One SVGRenderer by look and by size drawn, shared by the elements of the style: in texture, renderers of the same
- * look and size share one image.
+ * <p>One SVGRenderer by look (by look and by size drawn without nine-slice), shared by the elements of the style: in
+ * texture, renderers of the same look and size share one image; in nine-slice, the image is at the size of the
+ * document whatever the size drawn. States given the same id share their look.
  */
 public final class SVGDrawable implements IGUIDrawable {
     /** Default ids of the groups of the states in the file. */
@@ -49,7 +50,7 @@ public final class SVGDrawable implements IGUIDrawable {
     private final Vector4f margins = new Vector4f();
     private float documentWidth, documentHeight;
 
-    // The renderers by look and size, created at their first draw (main thread)
+    // The renderers by look (and size without nine-slice), created at their first draw (main thread)
     private final List<Entry> entries = new ArrayList<>();
     // Reads the document before the first look is known
     private SVGRenderer probe;
@@ -74,11 +75,15 @@ public final class SVGDrawable implements IGUIDrawable {
         this.svgName = Objects.requireNonNull(svgName, "svgName");
     }
 
+    /** The name of the SVG file drawn. */
     public String svgName() {
         return svgName;
     }
 
-    /** The id of the group shown in a state (null: the state shows NORMAL, or NORMAL faded for DISABLED). */
+    /**
+     * The id of the group shown in a state (null: the state shows NORMAL, or NORMAL faded for DISABLED; NORMAL null:
+     * the file drawn whole in every state). States given the same id show the same group.
+     */
     public SVGDrawable setStateId(EGUIState state, String id) {
         stateIds[state.ordinal()] = id;
         forget();
@@ -89,7 +94,10 @@ public final class SVGDrawable implements IGUIDrawable {
         return stateIds[state.ordinal()];
     }
 
-    /** The id of the {@code <rect>} whose box gives the nine-slice margins when none is given; "slice" by default. */
+    /**
+     * The id of the {@code <rect>} whose box gives the nine-slice margins when none is given; "slice" by default,
+     * null: no margins read from the file.
+     */
     public SVGDrawable setSliceId(String id) {
         sliceId = id;
         forget();
@@ -117,6 +125,8 @@ public final class SVGDrawable implements IGUIDrawable {
      */
     public SVGDrawable setAlign(ESVGAlign align) {
         this.align = Objects.requireNonNull(align, "align");
+        // The sizes drawn change: the renderers of the sizes before let go
+        forget();
         return this;
     }
 
@@ -168,6 +178,9 @@ public final class SVGDrawable implements IGUIDrawable {
         Entry entry = entry(look, drawnWidth, drawnHeight);
         if (entry.configuredFor != document)
             configure(entry, document);
+        // In nine-slice, one renderer for every size: its parts laid out at each draw, its image at the document size
+        if (sliced)
+            entry.renderer.setSize(drawnWidth, drawnHeight);
         if (entry.camera != camera) {
             entry.camera = camera;
             entry.renderer.setReferenceCamera(camera);
@@ -208,10 +221,15 @@ public final class SVGDrawable implements IGUIDrawable {
         documentHeight = document.height();
     }
 
-    // The look drawn in a state (after resolve): its group, else NORMAL, DISABLED without group NORMAL faded
+    // The look drawn in a state (after resolve): its group (the first state of the same id), else NORMAL, DISABLED
+    // without group NORMAL faded
     int look(EGUIState state) {
-        if (present[state.ordinal()])
-            return state.ordinal();
+        if (present[state.ordinal()]) {
+            for (EGUIState first : EGUIState.values()) {
+                if (stateIds[state.ordinal()].equals(stateIds[first.ordinal()]))
+                    return first.ordinal();
+            }
+        }
         return state == EGUIState.DISABLED ? FADED : EGUIState.NORMAL.ordinal();
     }
 
@@ -226,7 +244,7 @@ public final class SVGDrawable implements IGUIDrawable {
 
     private Entry entry(int look, float width, float height) {
         for (Entry entry : entries) {
-            if (entry.look == look && entry.width == width && entry.height == height)
+            if (entry.look == look && (sliced || entry.width == width && entry.height == height))
                 return entry;
         }
 
@@ -250,10 +268,12 @@ public final class SVGDrawable implements IGUIDrawable {
     private void configure(Entry entry, SVGDocument document) {
         entry.configuredFor = document;
         SVGRenderer renderer = entry.renderer;
-        int shown = entry.look == FADED ? EGUIState.NORMAL.ordinal() : entry.look;
+        String shownId = stateIds[entry.look == FADED ? EGUIState.NORMAL.ordinal() : entry.look];
+        // By id: a group given to several states shown when one of them is the look
         for (EGUIState state : EGUIState.values()) {
+            String id = stateIds[state.ordinal()];
             if (present[state.ordinal()])
-                renderer.element(stateIds[state.ordinal()]).setVisible(state.ordinal() == shown);
+                renderer.element(id).setVisible(id.equals(shownId));
         }
         if (slicePresent)
             renderer.element(sliceId).setVisible(false);
@@ -264,7 +284,7 @@ public final class SVGDrawable implements IGUIDrawable {
             renderer.clearNineSlice();
     }
 
-    /** Number of renderers made: one by look and size drawn. */
+    /** Number of renderers made: one by look (and size drawn without nine-slice). */
     public int rendererCount() {
         return entries.size();
     }
