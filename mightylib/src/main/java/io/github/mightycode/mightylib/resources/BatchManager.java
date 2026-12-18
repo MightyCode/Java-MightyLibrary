@@ -2,7 +2,6 @@ package io.github.mightycode.mightylib.resources;
 
 import io.github.mightycode.mightylib.graphics.GLElement;
 import io.github.mightycode.mightylib.resources.internal.BatchResources;
-import io.github.mightycode.mightylib.resources.internal.IGLElementSink;
 import io.github.mightycode.mightylib.utils.Logger;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -82,27 +81,11 @@ class BatchManager {
     }
 
     private List<GLElement> acquireGLElements(List<DataType> sentToCard, String reference) {
-        List<GLElement> elements = new ArrayList<>();
-        IGLElementSink sink = resources.glElementSink();
-        if (sink == null)
-            return elements;
-
-        for (DataType data : sentToCard) {
-            GLElement element = sink.acquire(data, isUrgent(reference));
-            if (element != null)
-                elements.add(element);
-        }
-
-        return elements;
+        return GLElementHolds.acquire(resources, sentToCard, isUrgent(reference));
     }
 
     private void releaseGLElements(List<GLElement> elements, String reference) {
-        IGLElementSink sink = resources.glElementSink();
-        if (sink == null)
-            return;
-
-        for (GLElement element : elements)
-            sink.release(element, isUrgent(reference));
+        GLElementHolds.release(resources, elements, isUrgent(reference));
     }
 
     void unload(String batchName) {
