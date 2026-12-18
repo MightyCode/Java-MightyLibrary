@@ -260,6 +260,17 @@ class TweaksTest {
     }
 
     @Test
+    void aGlobalOfTheEngineIsPlacedInTheEngine() throws ClassNotFoundException {
+        // Its static field, where its default changes; not the line of the game that loaded MainLoop
+        Class.forName("io.github.mightycode.mightylib.main.MainLoop", true, TweaksTest.class.getClassLoader());
+        Tweak<?> interpolation = Tweaks.find("mightylib:render.interpolation");
+        assertNotNull(interpolation);
+        assertTrue(interpolation.site().startsWith("MainLoop.java:"), interpolation.site());
+        assertTrue(interpolation.site().endsWith("(io.github.mightycode.mightylib.main.MainLoop)"),
+                interpolation.site());
+    }
+
+    @Test
     void listenersCalledOnEachChange() {
         IntTweak count = Tweaks.intValue("test:tweaks.listen.count", 1);
         AtomicInteger calls = new AtomicInteger();

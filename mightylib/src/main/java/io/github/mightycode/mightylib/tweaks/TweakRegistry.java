@@ -22,7 +22,7 @@ final class TweakRegistry {
 
     // Declares a global tweak made by create from its key; an identifier already declared is refused
     static <T extends Tweak<?>> T Declare(String id, Function<TweakKey, T> create) {
-        String site = TweakKey.CaptureSite();
+        String site = TweakKey.CaptureGlobalSite();
         synchronized (LOCK) {
             Tweak<?> declared = BY_ID.get(id);
             if (declared != null)
