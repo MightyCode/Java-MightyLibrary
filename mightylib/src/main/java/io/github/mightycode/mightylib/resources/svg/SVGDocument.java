@@ -108,7 +108,8 @@ public final class SVGDocument {
      * Nine-slice margins given by the {@code <rect>} of this id in the drawn tree: the distances from the left, top,
      * right and bottom sides of the viewBox to those of the box of the rectangle, in user units of the root (its
      * transformation and those of its groups included), written in x, y, z, w of dest and returned; a distance below
-     * 0 is 0. Null when no {@code <rect>} has this id (dest unchanged).
+     * 0 is 0. Null when no {@code <rect>} has this id, or when its width or height is missing or not above 0 (dest
+     * unchanged).
      */
     public Vector4f nineSliceMargins(String id, Vector4f dest) {
         SVGNode node = find(id);
@@ -124,6 +125,9 @@ public final class SVGDocument {
 
         float x = shape.value(ESVGAnimatedAttribute.X), y = shape.value(ESVGAnimatedAttribute.Y);
         float width = shape.value(ESVGAnimatedAttribute.WIDTH), height = shape.value(ESVGAnimatedAttribute.HEIGHT);
+        // A rectangle that draws nothing gives no margins (NaN: the attribute missing)
+        if (!(width > 0) || !(height > 0))
+            return null;
         if (Float.isNaN(x))
             x = 0;
         if (Float.isNaN(y))

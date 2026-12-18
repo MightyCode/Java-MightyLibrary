@@ -159,4 +159,15 @@ class SVGDocumentTest {
         assertNull(document.nineSliceMargins("missing", dest));
         assertEquals(new Vector4f(7, 7, 7, 7), dest);
     }
+
+    @Test
+    void aRectangleWithoutWidthOrHeightGivesNoMargins() {
+        Vector4f dest = new Vector4f(7, 7, 7, 7);
+
+        assertNull(sliced("<rect id='slice' x='4' y='4' height='8'/>").nineSliceMargins(SVGDocument.NINE_SLICE_ID, dest));
+        assertNull(sliced("<rect id='slice' x='4' y='4' width='8'/>").nineSliceMargins(SVGDocument.NINE_SLICE_ID, dest));
+        assertNull(sliced("<rect id='slice' x='4' y='4' width='8' height='0'/>")
+                .nineSliceMargins(SVGDocument.NINE_SLICE_ID, dest));
+        assertEquals(new Vector4f(7, 7, 7, 7), dest);
+    }
 }
