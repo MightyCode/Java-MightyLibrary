@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
+import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGShape;
@@ -44,8 +45,11 @@ import java.util.Map;
  * The nodes a handle reaches (each node with an id among SVGDocument.findAll: originals and copies by <use>, groups and
  * shapes) are in a table (Node), in the order of the document: the contiguous range of their elements (nested like
  * the tree), the transformation from the space of their parent to the root and its inverse, the box of their elements
- * in the space of their parent, their visibility in the file and whether a group above is clipped. The table is the
- * same at every level of a document.
+ * in the space of their parent, their visibility in the file and whether a group above is clipped. After them come
+ * the clip paths (every <clipPath> used, then its shapes that hold an id): no element, their box in the space of their
+ * parent (the space of the clipped node, or of its box, for a clip path; the one of the clip path for a shape). The
+ * clip uses (ClipUse) tell which node each clip path cuts, with the range of its elements. The table is the same at
+ * every level of a document.
  */
 public final class SVGGeometry {
     // The kinds of the parts: those of strokeKind of utils/stroke2DVertex.glsl, then a stroke turned into a fill and its
@@ -87,6 +91,8 @@ public final class SVGGeometry {
     private static final long OBJECT_BYTES = 96;
     // Rough size of a Node, its two matrices, its box and its index entry
     private static final long NODE_BYTES = 240;
+    // Rough size of a ClipUse and its matrix
+    private static final long CLIP_USE_BYTES = 112;
     // Rough size of a Layer and its reference
     private static final long LAYER_BYTES = 40;
     private static final int[] NO_NODES = new int[0];
@@ -110,6 +116,10 @@ public final class SVGGeometry {
     private final Node[] nodes;
     private final int[] innermostNodes;
     private final Map<String, int[]> nodesById;
+    private final ClipUse[] clipUses;
+    // The first index of the parts of each element, and one more entry: the index count (an element without part: the
+    // first index of the next one)
+    private final int[] elementIndexStarts;
     private final Layer[] layers;
     private final float[] box;
     private final float pixelMargin;
@@ -120,7 +130,8 @@ public final class SVGGeometry {
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
-                Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps, float[] gradientParams) {
+                ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
+                float[] gradientParams) {
         this.layers = layers;
         this.document = document;
         this.level = level;
@@ -133,36 +144,53 @@ public final class SVGGeometry {
         this.nodes = nodes;
         this.innermostNodes = innermostNodes;
         this.nodesById = nodesById;
+        this.clipUses = clipUses;
         this.box = box;
         this.pixelMargin = pixelMargin;
         this.gradientRamps = gradientRamps;
         this.gradientParams = gradientParams;
         vertexCount = bases.length / 2;
         indexCount = indices.length;
-        if (indexCount > 0)
-            writeStatic();
+        elementIndexStarts = new int[elements.length + 1];
+        elementIndexStarts[elements.length] = indexCount;
+        for (int part = partCount() - 1, e = elements.length - 1; e >= 0; --e) {
+            elementIndexStarts[e] = elementIndexStarts[e + 1];
+            for (; part >= 0 && parts[part * PART_STRIDE + PART_ELEMENT] == e; --part)
+                elementIndexStarts[e] = parts[part * PART_STRIDE + PART_FIRST_INDEX];
+        }
+        if (indexCount > 0) {
+            staticVertices = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
+            staticIndices = BufferUtils.createIntBuffer(indexCount);
+            WriteStatic(bases, extrusions, coverages, indices, parts, partCount(), elements, staticVertices,
+                    staticIndices);
+        }
         this.bytes = OBJECT_BYTES + 4L * (bases.length + extrusions.length + coverages.length + indices.length
                 + parts.length + box.length + gradientParams.length) + gradientRamps.length
                 + 8L * elements.length + ELEMENT_BYTES * elements.length + 4L * innermostNodes.length
-                + NODE_BYTES * nodes.length + 64L * nodesById.size() + LAYER_BYTES * layers.length + gpuBytes();
+                + NODE_BYTES * nodes.length + 64L * nodesById.size() + CLIP_USE_BYTES * clipUses.length
+                + 4L * elementIndexStarts.length + LAYER_BYTES * layers.length + gpuBytes();
     }
 
-    // The static vertices and the indices of the level, from the arrays and the parts (on the worker)
-    private void writeStatic() {
-        ByteBuffer out = BufferUtils.createByteBuffer(vertexCount * STATIC_VERTEX_BYTES);
-        IntBuffer outIndices = BufferUtils.createIntBuffer(indexCount);
-        for (int part = 0; part < partCount(); ++part) {
-            int kind = part(part, PART_KIND);
-            int element = part(part, PART_ELEMENT);
+    /*
+     * The static vertices and the indices of parts (vertices from 0, indices relative to the first vertex of their
+     * part), written from position 0 of out and outIndices (large enough): the vertex attributes of the shader, the
+     * local gradient + 1 of the element (putGradientRows gives the rows)
+     */
+    static void WriteStatic(float[] bases, float[] extrusions, float[] coverages, int[] indices, int[] parts,
+                            int partCount, Element[] elements, ByteBuffer out, IntBuffer outIndices) {
+        for (int part = 0; part < partCount; ++part) {
+            int at0 = part * PART_STRIDE;
+            int kind = parts[at0 + PART_KIND];
+            int element = parts[at0 + PART_ELEMENT];
             Element shape = elements[element];
             float shaderKind = ShaderKind(kind);
             float paint = !PaintsStroke(kind) ? PAINT_FILL
                     : kind == KIND_STROKE && shape.nonScalingStroke() ? PAINT_STROKE_PIXELS : PAINT_STROKE;
             float width = kind == KIND_STROKE ? shape.strokeWidth() : 0f;
             int gradient = shape.gradient(kind) + 1;
-            int first = part(part, PART_FIRST_VERTEX);
-            int count = part(part, PART_VERTEX_COUNT);
-            int extra = part(part, PART_FIRST_EXTRA);
+            int first = parts[at0 + PART_FIRST_VERTEX];
+            int count = parts[at0 + PART_VERTEX_COUNT];
+            int extra = parts[at0 + PART_FIRST_EXTRA];
             for (int v = 0; v < count; ++v) {
                 int at = (first + v) * STATIC_VERTEX_BYTES;
                 out.putFloat(at, bases[(first + v) * 2]);
@@ -178,13 +206,22 @@ public final class SVGGeometry {
                 out.putInt(at + STATIC_ELEMENT, element);
                 out.putInt(at + STATIC_GRADIENT, gradient);
             }
-            int firstIndex = part(part, PART_FIRST_INDEX);
-            int partIndices = part(part, PART_INDEX_COUNT);
+            int firstIndex = parts[at0 + PART_FIRST_INDEX];
+            int partIndices = parts[at0 + PART_INDEX_COUNT];
             for (int i = firstIndex; i < firstIndex + partIndices; ++i)
                 outIndices.put(i, first + indices[i]);
         }
-        staticVertices = out;
-        staticIndices = outIndices;
+    }
+
+    // Replaces the local gradient + 1 of count static vertices by the row + 1 of the gradient table (0: none, or the
+    // average color when rows is null)
+    static void PutGradientRows(ByteBuffer vertices, int count, int[] rows) {
+        for (int v = 0; v < count; ++v) {
+            int at = v * STATIC_VERTEX_BYTES + STATIC_GRADIENT;
+            int local = vertices.getInt(at);
+            if (local > 0)
+                vertices.putInt(at, rows == null ? 0 : rows[local - 1] + 1);
+        }
     }
 
     // The coverage of a vertex of a fill: inside along, no limit
@@ -242,14 +279,8 @@ public final class SVGGeometry {
      * of its gradients; null: the gradients in their average color (aGradient 0). Main thread, before sending.
      */
     void putGradientRows(int[] rows) {
-        if (staticVertices == null)
-            return;
-        for (int v = 0; v < vertexCount; ++v) {
-            int at = v * STATIC_VERTEX_BYTES + STATIC_GRADIENT;
-            int local = staticVertices.getInt(at);
-            if (local > 0)
-                staticVertices.putInt(at, rows == null ? 0 : rows[local - 1] + 1);
-        }
+        if (staticVertices != null)
+            PutGradientRows(staticVertices, vertexCount, rows);
     }
 
     /*
@@ -319,6 +350,26 @@ public final class SVGGeometry {
     public int[] nodesOf(String id) {
         int[] found = nodesById.get(id);
         return found == null ? NO_NODES : found;
+    }
+
+    // The clipped nodes, in the order of the document (an ancestor before its descendants)
+    public int clipUseCount() {
+        return clipUses.length;
+    }
+
+    public ClipUse clipUse(int index) {
+        return clipUses[index];
+    }
+
+    // The first index of the parts of the element in the indices of the level; elementCount gives the index count.
+    // The indices of an element, and those of a range of elements, are contiguous
+    public int elementIndexStart(int element) {
+        return elementIndexStarts[element];
+    }
+
+    // The elements themselves (never written), for the instance geometry of the same package
+    Element[] elements() {
+        return elements;
     }
 
     // The innermost node of the table whose range holds the element, -1 when none
@@ -592,11 +643,12 @@ public final class SVGGeometry {
      * A node reached by a handle: the elements of its range (its shapes and those of its descendants), its nearest
      * ancestor in the table, the transformation from the space of its parent to the user units of the root (P) and its
      * inverse (isInvertible false when P is not), the box of its elements in the space of its parent (the box of the
-     * file, the default pivot), and whether a strict ancestor is clipped (the clip, intersected in the geometry, does
-     * not follow a moved node)
+     * file, the default pivot), and whether a strict ancestor is clipped. A clip path (node null) or a shape of a clip
+     * path: no element, P the identity, its clip path given, the box of its shapes in the space of its parent.
      */
     public static final class Node {
         private final SVGNode node;
+        private final SVGClipPath clipPath;
         private final int parent;
         private final int firstElement, endElement;
         private final Matrix3x2f parentToRoot;
@@ -605,9 +657,11 @@ public final class SVGGeometry {
         private final float[] box;
         private final boolean clippedAncestor;
 
-        Node(SVGNode node, int parent, int firstElement, int endElement, Matrix3x2f parentToRoot,
-             Matrix3x2f rootToParent, boolean invertible, float[] box, boolean clippedAncestor) {
+        Node(SVGNode node, SVGClipPath clipPath, int parent, int firstElement, int endElement,
+             Matrix3x2f parentToRoot, Matrix3x2f rootToParent, boolean invertible, float[] box,
+             boolean clippedAncestor) {
             this.node = node;
+            this.clipPath = clipPath;
             this.parent = parent;
             this.firstElement = firstElement;
             this.endElement = endElement;
@@ -618,12 +672,28 @@ public final class SVGGeometry {
             this.clippedAncestor = clippedAncestor;
         }
 
+        // The drawn node, or the shape of a clip path; null for a clip path
         public SVGNode node() {
             return node;
         }
 
         public String id() {
-            return node.id();
+            return node == null ? clipPath.id() : node.id();
+        }
+
+        // The clip path of a clip path or of a shape of a clip path, null for a drawn node
+        public SVGClipPath clipPath() {
+            return clipPath;
+        }
+
+        // A clip path or a shape of a clip path: not drawn, moved by its handle only where it cuts
+        public boolean isClip() {
+            return clipPath != null;
+        }
+
+        // A clip path itself (its shapes are its children in the table)
+        public boolean isClipPath() {
+            return clipPath != null && node == null;
         }
 
         // The index of the nearest ancestor in the table, -1 when none
@@ -678,25 +748,87 @@ public final class SVGGeometry {
 
         // The default pivot, in the space of its parent: the center of its box, else its origin
         public float pivotX() {
-            return hasBox() ? 0.5f * (box[0] + box[2]) : node.transform().m20();
+            return hasBox() ? 0.5f * (box[0] + box[2]) : transform().m20();
         }
 
         public float pivotY() {
-            return hasBox() ? 0.5f * (box[1] + box[3]) : node.transform().m21();
+            return hasBox() ? 0.5f * (box[1] + box[3]) : transform().m21();
+        }
+
+        private Matrix3x2fc transform() {
+            return node == null ? clipPath.transform() : node.transform();
         }
 
         // false for display: none in the file
         public boolean displayedInFile() {
-            return node.displayed();
+            return node == null || node.displayed();
         }
 
         // Shown by the file: displayed and visible
         public boolean visibleInFile() {
-            return node.displayed() && node.style().visible();
+            return node == null || node.displayed() && node.style().visible();
         }
 
         public boolean hasClippedAncestor() {
             return clippedAncestor;
+        }
+    }
+
+    /*
+     * A node cut by a clip path (a shape, a group, a <use>; in the table or not): the elements of its range, the
+     * innermost node of the table at it (itself included; its handle and those above move the clip with it), the node
+     * of its clip path in the table, and the transformation from its space (its own transformation included) to the
+     * user units of the root in the file
+     */
+    public static final class ClipUse {
+        private final SVGNode node;
+        private final SVGClipPath clipPath;
+        private final int firstElement, endElement;
+        private final int holder;
+        private final int clipNode;
+        private final Matrix3x2f transform;
+
+        ClipUse(SVGNode node, SVGClipPath clipPath, int firstElement, int endElement, int holder, int clipNode,
+                Matrix3x2f transform) {
+            this.node = node;
+            this.clipPath = clipPath;
+            this.firstElement = firstElement;
+            this.endElement = endElement;
+            this.holder = holder;
+            this.clipNode = clipNode;
+            this.transform = transform;
+        }
+
+        public SVGNode node() {
+            return node;
+        }
+
+        public SVGClipPath clipPath() {
+            return clipPath;
+        }
+
+        public int firstElement() {
+            return firstElement;
+        }
+
+        // After the last element of its range
+        public int endElement() {
+            return endElement;
+        }
+
+        // The innermost node of the table at the clipped node (itself included), -1 when none
+        public int holder() {
+            return holder;
+        }
+
+        // The node of its clip path in the table
+        public int clipNode() {
+            return clipNode;
+        }
+
+        // From the space of the clipped node to the user units of the root, in the file (read only)
+        public Matrix3x2fc transform() {
+            return transform;
         }
     }
 }

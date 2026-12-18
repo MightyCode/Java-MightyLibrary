@@ -6,7 +6,9 @@ import io.github.mightycode.mightylib.utils.Logger;
  * Cuts polylines into dashes, under the rules of SVG: the lengths alternate dash and gap (an odd count is repeated
  * once to make it even), the pattern starts again at each subpath, shifted by the offset (negative or longer than the
  * pattern: brought back into it); a negative or non-finite length or a pattern of total length 0 draws the line
- * solid. On a closed subpath, the last dash and the first one are welded into one when the pattern is on at the
+ * solid. The pattern is fixed on the distances of the polylines: a subpath that starts at a distance d (a piece of a
+ * longer line, {@link Polylines#beginSubpath(float)}, such as a part kept by {@link PolylineTrim}) starts d into it,
+ * as the line it comes from. On a closed subpath, the last dash and the first one are welded into one when the pattern is on at the
  * starting point; a closed subpath inside a single dash stays closed. Each dash is an open subpath that keeps the
  * distances of the line ({@link Polylines#distance(int)}) and its corners, to be stroked with the caps of the line.
  * A dash of length 0 is not drawn.
@@ -42,7 +44,7 @@ public final class PathDasher {
      * Dashes the polylines into {@code out}, cleared first.
      *
      * @param dashes the lengths, dash then gap, in the units of the polylines; {@code null} or empty: solid
-     * @param offset where the pattern starts along each subpath; any finite value
+     * @param offset where the pattern starts along each subpath (at its distance 0); any finite value
      * @param name   what the WARNING of too many dashes names, or {@code null}
      * @throws IllegalArgumentException when the polylines or {@code out} is {@code null}, both are the same, or the
      *                                  offset is not finite
@@ -67,11 +69,12 @@ public final class PathDasher {
             return;
         }
         this.out = out;
-        double phase = offset % patternLength;
-        if (phase < 0)
-            phase += patternLength;
-        for (int s = 0; s < polylines.subpathCount(); s++)
+        for (int s = 0; s < polylines.subpathCount(); s++) {
+            double phase = ((double) offset + polylines.distance(polylines.start(s))) % patternLength;
+            if (phase < 0)
+                phase += patternLength;
             dashSubpath(polylines, s, phase);
+        }
         this.out = null;
     }
 

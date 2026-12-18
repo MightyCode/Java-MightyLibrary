@@ -59,6 +59,25 @@ class EngineStatsTest {
         assertEquals(7000, stats.toJson().getLong("svgCacheBytes"));
     }
 
+    // The instance geometries of the SVG renderers: what is held now, the builds and their time per frame
+    @Test
+    void theInstanceGeometriesOfTheSVGRenderers() {
+        MainUtilsAccess.stats().countSVGInstances(stats, 3, 4800, 2, 0.5);
+        MainUtilsAccess.stats().countSVGInstances(stats, 2, 3200, 0, 0);
+        MainUtilsAccess.stats().endSecond(stats, 2, 2, 0, 0);
+        JSONObject instances = stats.toJson().getJSONObject("svgInstances");
+        assertEquals(2, instances.getInt("ranges"));
+        assertEquals(3200, instances.getLong("bytes"));
+        assertEquals(1.0, instances.getDouble("rebuilds"));
+        assertEquals(0.25, instances.getDouble("rebuildMs"));
+
+        // The next second starts from zero; what is held stays
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        instances = stats.toJson().getJSONObject("svgInstances");
+        assertEquals(0.0, instances.getDouble("rebuilds"));
+        assertEquals(2, instances.getInt("ranges"));
+    }
+
     @Test
     void theScriptsAreCountedPerTick() {
         for (int i = 0; i < 6; ++i)
@@ -130,7 +149,8 @@ class EngineStatsTest {
                 "batchFlushesPerFrame", "batchedDrawsPerFrame", "batchBarriersPerFrame", "batchBytesPerFrame",
                 "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
                 "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
-                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset", "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes",
+                "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset",
+                "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes", "svgInstances",
                 "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
             assertTrue(keys.contains(key), key);
     }

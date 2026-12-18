@@ -60,6 +60,10 @@ public final class MainUtilsAccess {
         // The rows of the SVG gradient table: held by the cache, capacity of its textures, their bytes
         void countSVGGradients(EngineStats stats, int rows, int capacity, long bytes);
 
+        // The instance geometries of the SVG renderers: ranges and bytes held, builds of the previous frame and their
+        // milliseconds
+        void countSVGInstances(EngineStats stats, int ranges, long bytes, int rebuilds, double rebuildMs);
+
         // At the start of each frame: the SVG images made into textures during the last frame, their pixels, the draws
         // in vector while an image waits; the pages of the atlas and the bytes of its textures
         void countSVGTextures(EngineStats stats, int rasterized, long pixels, int fallbacks, int pages, long gpuBytes);

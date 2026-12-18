@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <!-- Logo of the demo, drawn by the game with a trim of its group: in sequence, one stroke after the other -->
+  <g id="logo" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="60" cy="60" r="50" stroke="#3a8ee6" stroke-width="6"/>
+    <path d="M30 85 L30 38 L60 70 L90 38 L90 85" stroke="#e0245e" stroke-width="8"/>
+    <path d="M25 100 L95 100" stroke="#ffcc40" stroke-width="4"/>
+  </g>
+</svg>

@@ -11,6 +11,10 @@
                 "gradients",
                 "clips",
                 "robot",
+                "logo",
+                "ants",
+                "progress",
+                "porthole",
                 "layers"
             ],
             "regex" : [

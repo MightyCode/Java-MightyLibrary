@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.PathFlattener;
 import io.github.mightycode.mightylib.graphics.path.PathRegion;
 import io.github.mightycode.mightylib.graphics.path.PathTessellator;
+import io.github.mightycode.mightylib.graphics.path.PolylineTrim;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
@@ -47,6 +48,14 @@ import java.util.Set;
  * The shapes hidden by the file that a game may show are built too, marked hidden: those under a node with display:
  * none that holds an id (SVGDocument.findAll), and those with visibility: hidden set on a node with an id, the shape
  * or a group it inherits it from (visibilityNode). A shape hidden only by nodes without id is not built.
+ * The table of the nodes (SVGGeometry.Node) ends with the clip paths and their shapes that hold an id; each clipped
+ * node is a clip use (SVGGeometry.ClipUse), for the instance geometry of a renderer whose handles move a clip or a node
+ * under it.
+ * The instance geometry of a renderer (buildInstance): the elements its handles change, rebuilt one by one from their
+ * shape the same way, with their trim (PolylineTrim on the flattened stroke, the fill whole), their dash offset (the
+ * dashes fixed on the whole line) and their clips (the handles of the clip path and of its shapes in front of their
+ * transforms; each region moved into the shape by the handles between the node the clip follows and the element),
+ * into a buffer apart with the same element numbers. On the main thread, by a builder of its own.
  * Without GL nor engine: built on the workers. Not thread-safe (one per thread); reusable, allocating only the geometry
  * it returns once its arrays have grown.
  */
@@ -100,6 +109,8 @@ public final class SVGGeometryBuilder {
     private final List<PendingNode> pendingNodes = new ArrayList<>();
     private final IdentityHashMap<SVGNode, Integer> nodeIndices = new IdentityHashMap<>();
     private int[] innermostNodes = new int[16];
+    // The clipped nodes visited, until their range is known
+    private final List<PendingClipUse> clipUses = new ArrayList<>();
     // The layers of opacity (SVGGeometry.Layer) being built, in the order of the document: first element, end element
     // (-1 while open), parent layer, and their opacities
     private int[] layerRanges = new int[3 * 8];
@@ -109,6 +120,8 @@ public final class SVGGeometryBuilder {
     // A node of the table until its range is known
     private static final class PendingNode {
         final SVGNode node;
+        // A clip path or a shape of one: its clip path, its box given
+        SVGClipPath clipPath;
         final int parent;
         final int firstElement;
         final Matrix3x2f parentToRoot;
@@ -129,6 +142,26 @@ public final class SVGGeometryBuilder {
             if (invertible)
                 parentToRoot.invert(rootToParent);
             this.clippedAncestor = clippedAncestor;
+        }
+
+        String id() {
+            return node == null ? clipPath.id() : node.id();
+        }
+    }
+
+    // A clipped node until its range is known
+    private static final class PendingClipUse {
+        final SVGNode node;
+        final int firstElement;
+        final int holder;
+        final Matrix3x2f transform;
+        int endElement;
+
+        PendingClipUse(SVGNode node, int firstElement, int holder, Matrix3x2fc transform) {
+            this.node = node;
+            this.firstElement = firstElement;
+            this.holder = holder;
+            this.transform = new Matrix3x2f(transform);
         }
     }
 
@@ -154,6 +187,25 @@ public final class SVGGeometryBuilder {
     private Matrix3x2f[] boundsMatrices = new Matrix3x2f[0];
     private final float[] clipBox = new float[4];
 
+    // The instance geometry being built (null for a level): its level, the overrides of the renderer, the clip path
+    // whose region is built, the composed transformation of the element (for the box)
+    private SVGGeometry instanceGeometry;
+    private SVGInstanceOverrides instanceOverrides;
+    private int regionClipNode = -1;
+    private Matrix3x2fc boxTransform;
+    private final PolylineTrim trim = new PolylineTrim();
+    private final Polylines trimmed = new Polylines();
+    private final Polylines measured = new Polylines();
+    private final Matrix3x2f composed = new Matrix3x2f();
+    private final Matrix3x2f localMatrix = new Matrix3x2f();
+    private final Matrix3x2f regionMatrix = new Matrix3x2f();
+    private final float[] relativeValues = new float[6];
+    // By node of the table, for the trims in sequence: the build that measured it, the lengths before and in all
+    private int[] sequenceBuilds = new int[0];
+    private float[] sequenceBefore = new float[0];
+    private float[] sequenceTotal = new float[0];
+    private int instanceBuild;
+
     /*
      * The geometry of every drawn shape of the document at the level (PathDetail.level of the pixels per user unit of
      * the root); name: what a WARNING of the path geometry names (the file).
@@ -171,15 +223,17 @@ public final class SVGGeometryBuilder {
         reachedById.clear();
         pendingNodes.clear();
         nodeIndices.clear();
+        clipUses.clear();
 
         rootClips.clear();
         visit(document.root(), 0, IDENTITY, 1f, false, -1, -1);
+        IdentityHashMap<SVGClipPath, Integer> clipNodes = addClipNodes();
 
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
                 Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
-                nodesById(), layerTable(), box.clone(), pixelMargin,
+                nodesById(), clipUseTable(clipNodes), layerTable(), box.clone(), pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS));
         Arrays.fill(elements, 0, elementCount, null);
@@ -188,6 +242,7 @@ public final class SVGGeometryBuilder {
         reachedById.clear();
         pendingNodes.clear();
         nodeIndices.clear();
+        clipUses.clear();
         return geometry;
     }
 
@@ -213,8 +268,12 @@ public final class SVGGeometryBuilder {
         Matrix3x2f transform = parentTransform.mul(node.transform(), transforms[depth]);
         float opacity = parentOpacity * node.opacity();
         int clipsBefore = rootClips.size();
-        if (node.style().clipPath() != null)
+        PendingClipUse clipUse = null;
+        if (node.style().clipPath() != null) {
             addRootClip(node.style().clipPath(), node, transform);
+            clipUse = new PendingClipUse(node, elementCount, innermost, transform);
+            clipUses.add(clipUse);
+        }
 
         if (node instanceof SVGGroup) {
             // A group of opacity under 1 is a layer: drawn apart into a texture, its opacity laid on the whole
@@ -228,6 +287,8 @@ public final class SVGGeometryBuilder {
         }
         while (rootClips.size() > clipsBefore)
             rootClips.remove(rootClips.size() - 1);
+        if (clipUse != null)
+            clipUse.endElement = elementCount;
         if (pending != null)
             endNode(pending, firstPart);
     }
@@ -250,6 +311,63 @@ public final class SVGGeometryBuilder {
                 nodeBox[3] = Math.max(nodeBox[3], py);
             }
         }
+    }
+
+    /*
+     * The clip paths of the document after the drawn nodes: each one, then its shapes that hold an id (its children);
+     * their box in the space of their parent (the default pivot of a handle). Returns the node of each clip path.
+     */
+    private IdentityHashMap<SVGClipPath, Integer> addClipNodes() {
+        IdentityHashMap<SVGClipPath, Integer> clipNodes = new IdentityHashMap<>();
+        for (SVGClipPath clipPath : document.clipPaths()) {
+            int clipNode = pendingNodes.size();
+            PendingNode pending = new PendingNode(null, -1, elementCount, IDENTITY, false);
+            pending.clipPath = clipPath;
+            pending.endElement = elementCount;
+            pendingNodes.add(pending);
+            clipNodes.put(clipPath, clipNode);
+            for (SVGShape shape : clipPath.shapes()) {
+                shapeMatrix.set(clipPath.transform()).mul(shape.transform());
+                WidenBox(pending.box, shape.path(), shapeMatrix);
+            }
+            for (SVGShape shape : clipPath.shapes()) {
+                if (shape.id() == null)
+                    continue;
+                PendingNode shapeNode = new PendingNode(shape, clipNode, elementCount, IDENTITY, false);
+                shapeNode.clipPath = clipPath;
+                shapeNode.endElement = elementCount;
+                WidenBox(shapeNode.box, shape.path(), shape.transform());
+                pendingNodes.add(shapeNode);
+            }
+        }
+        return clipNodes;
+    }
+
+    // Widens the box by the corners of the box of the control points of the path moved by the matrix
+    private static void WidenBox(float[] into, VectorPath path, Matrix3x2fc m) {
+        if (path.isEmpty())
+            return;
+        for (int corner = 0; corner < 4; ++corner) {
+            float x = (corner & 1) == 0 ? path.minX() : path.maxX();
+            float y = (corner & 2) == 0 ? path.minY() : path.maxY();
+            float px = m.m00() * x + m.m10() * y + m.m20(), py = m.m01() * x + m.m11() * y + m.m21();
+            into[0] = Math.min(into[0], px);
+            into[1] = Math.min(into[1], py);
+            into[2] = Math.max(into[2], px);
+            into[3] = Math.max(into[3], py);
+        }
+    }
+
+    private SVGGeometry.ClipUse[] clipUseTable(IdentityHashMap<SVGClipPath, Integer> clipNodes) {
+        SVGGeometry.ClipUse[] table = new SVGGeometry.ClipUse[clipUses.size()];
+        for (int i = 0; i < table.length; ++i) {
+            PendingClipUse use = clipUses.get(i);
+            SVGClipPath clipPath = use.node.style().clipPath();
+            Integer clipNode = clipNodes.get(clipPath);
+            table[i] = new SVGGeometry.ClipUse(use.node, clipPath, use.firstElement, use.endElement, use.holder,
+                    clipNode == null ? -1 : clipNode, use.transform);
+        }
+        return table;
     }
 
     // Opens a layer of opacity at the next element, inside the parent layer (-1 when none); returns its index
@@ -287,8 +405,8 @@ public final class SVGGeometryBuilder {
         SVGGeometry.Node[] table = new SVGGeometry.Node[pendingNodes.size()];
         for (int i = 0; i < table.length; ++i) {
             PendingNode pending = pendingNodes.get(i);
-            table[i] = new SVGGeometry.Node(pending.node, pending.parent, pending.firstElement, pending.endElement,
-                    pending.parentToRoot, pending.rootToParent, pending.invertible, pending.box,
+            table[i] = new SVGGeometry.Node(pending.node, pending.clipPath, pending.parent, pending.firstElement,
+                    pending.endElement, pending.parentToRoot, pending.rootToParent, pending.invertible, pending.box,
                     pending.clippedAncestor);
         }
         return table;
@@ -297,7 +415,7 @@ public final class SVGGeometryBuilder {
     private Map<String, int[]> nodesById() {
         Map<String, int[]> byId = new HashMap<>();
         for (int i = 0; i < pendingNodes.size(); ++i) {
-            String id = pendingNodes.get(i).node.id();
+            String id = pendingNodes.get(i).id();
             int[] previous = byId.get(id);
             int[] next = previous == null ? new int[1] : Arrays.copyOf(previous, previous.length + 1);
             next[next.length - 1] = i;
@@ -374,6 +492,7 @@ public final class SVGGeometryBuilder {
                 clipMatrix.translate(clipBox[0], clipBox[1]).scale(clipBox[2] - clipBox[0], clipBox[3] - clipBox[1]);
         }
         if (drawn) {
+            mulLocal(clipMatrix, regionClipNode);
             clipMatrix.mul(clipPath.transform());
             List<SVGShape> shapes = clipPath.shapes();
             if (shapes.size() == 1) {
@@ -406,7 +525,10 @@ public final class SVGGeometryBuilder {
     // Adds the path of a shape of a clip path, flattened at the level, moved into the root by clipMatrix and its own
     // transformation
     private void appendInRoot(SVGShape shape, Polylines into) {
-        shapeMatrix.set(clipMatrix).mul(shape.transform());
+        shapeMatrix.set(clipMatrix);
+        if (instanceOverrides != null)
+            mulLocal(shapeMatrix, clipShapeNode(regionClipNode, shape));
+        shapeMatrix.mul(shape.transform());
         measureScales(shapeMatrix);
         if (!(largestScale > 0f) || !Float.isFinite(largestScale))
             return;
@@ -549,11 +671,11 @@ public final class SVGGeometryBuilder {
             closeLayer(elementLayer);
 
         if (style.strokeBeforeFill()) {
-            addStroke(element, style, strokeType, tolerance, transform);
+            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset());
             addFill(element, style, fillType, tolerance, transform);
         } else {
             addFill(element, style, fillType, tolerance, transform);
-            addStroke(element, style, strokeType, tolerance, transform);
+            addStroke(element, style, strokeType, tolerance, transform, lines, style.strokeDashOffset());
         }
     }
 
@@ -594,15 +716,16 @@ public final class SVGGeometryBuilder {
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(), 0f) * anisotropy());
     }
 
+    // The stroke of strokeLines (the flattened path, or the part a trim keeps), its dashes from dashOffset
     private void addStroke(int element, SVGStyle style, ESVGPaintType type, float tolerance,
-                           Matrix3x2fc transform) {
+                           Matrix3x2fc transform, Polylines strokeLines, float dashOffset) {
         if (type == ESVGPaintType.NONE)
             return;
         if (!style.nonScalingStroke()) {
             // Turned into a fill in the units of the shape: covered once where it overlaps itself; its outline half a
             // pixel of the level in, its fringe drawing the rest
             float pixel = StrokeOutline.LevelPixel(level) / largestScale;
-            strokes.fillStroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
+            strokes.fillStroke(strokeLines, dashes(style), dashOffset, style.strokeLineJoin(),
                     style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(),
                     StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth(), pixel), shapeClips, tolerance, name,
                     tessellator, fill);
@@ -616,7 +739,7 @@ public final class SVGGeometryBuilder {
             float pixel = StrokeOutline.LevelPixel(level);
             EStrokeCap cap = style.strokeLineCap();
             rootLines.clear();
-            AppendMoved(strokes.dashed(lines, dashes(style), style.strokeDashOffset(), name), transform, rootLines);
+            AppendMoved(strokes.dashed(strokeLines, dashes(style), dashOffset, name), transform, rootLines);
             Polylines outline = strokes.outlineStroke(rootLines, null, 0f, style.strokeLineJoin(), cap, cap,
                     style.strokeMiterLimit(), StrokeOutline.DrawnHalfWidth(0.5f * style.strokeWidth() * pixel,
                             pixel), name);
@@ -628,7 +751,7 @@ public final class SVGGeometryBuilder {
         }
         // In pixels: extruded by the shader, exact at any zoom
         stroke.clear();
-        strokes.stroke(lines, dashes(style), style.strokeDashOffset(), style.strokeLineJoin(),
+        strokes.stroke(strokeLines, dashes(style), dashOffset, style.strokeLineJoin(),
                 style.strokeLineCap(), style.strokeLineCap(), style.strokeMiterLimit(), name, stroke);
         if (stroke.isEmpty())
             return;
@@ -640,6 +763,225 @@ public final class SVGGeometryBuilder {
         extendBox(firstVertex, transform, 0f);
         pixelMargin = Math.max(pixelMargin, longestReach(firstExtra, stroke.vertexCount(),
                 0.5f * style.strokeWidth()) * anisotropy());
+    }
+
+    // ---- Instance geometry ----
+
+    /*
+     * The instance geometry of a renderer on a level (its overrides composed on this geometry): each instance element
+     * rebuilt from its shape with its overrides, in the order of the document, into out (cleared first), with the runs
+     * of consecutive elements it replaces. elementMatrices: the composed transformation of each element (6 floats,
+     * SVGElementStates), for the box. Main thread; allocates only when its arrays and those of out grow.
+     */
+    public void buildInstance(SVGGeometry geometry, SVGInstanceOverrides overrides, float[] elementMatrices,
+                              String name, SVGInstanceGeometry out) {
+        if (overrides.elementCount() != geometry.elementCount())
+            throw new IllegalArgumentException("Overrides of " + overrides.elementCount() + " elements for a geometry"
+                    + " of " + geometry.elementCount());
+        level = geometry.level();
+        this.name = name;
+        document = geometry.document();
+        vertexCount = extraCount = indexCount = partCount = 0;
+        box[0] = box[1] = Float.POSITIVE_INFINITY;
+        box[2] = box[3] = Float.NEGATIVE_INFINITY;
+        pixelMargin = 0f;
+        instanceGeometry = geometry;
+        instanceOverrides = overrides;
+        ++instanceBuild;
+        ensureSequences(geometry.nodeCount());
+        out.clear();
+        float[] lengths = out.rootLengths(geometry);
+
+        int runStart = -1, runFirstIndex = 0;
+        for (int e = 0; e < geometry.elementCount(); ++e) {
+            if (overrides.isInstance(e)) {
+                if (runStart < 0) {
+                    runStart = e;
+                    runFirstIndex = indexCount;
+                }
+                int m = e * 6;
+                composed.set(elementMatrices[m], elementMatrices[m + 1], elementMatrices[m + 2],
+                        elementMatrices[m + 3], elementMatrices[m + 4], elementMatrices[m + 5]);
+                boxTransform = composed;
+                addInstanceElement(geometry, overrides, e, lengths);
+            } else if (runStart >= 0) {
+                out.addRun(runStart, e, geometry.elementIndexStart(runStart), geometry.elementIndexStart(e),
+                        runFirstIndex, indexCount);
+                runStart = -1;
+            }
+        }
+        if (runStart >= 0) {
+            int end = geometry.elementCount();
+            out.addRun(runStart, end, geometry.elementIndexStart(runStart), geometry.elementIndexStart(end),
+                    runFirstIndex, indexCount);
+        }
+        out.write(bases, extrusions, coverages, indices, parts, partCount, geometry.elements(), vertexCount,
+                indexCount);
+        System.arraycopy(box, 0, out.box, 0, 4);
+        out.pixelMargin = pixelMargin;
+
+        boxTransform = null;
+        instanceGeometry = null;
+        instanceOverrides = null;
+        regionClipNode = -1;
+        rootClips.clear();
+        shapeClips.clear();
+        this.name = null;
+        document = null;
+    }
+
+    // An element of the level rebuilt with its trim, its dash offset and its clips as the handles move them
+    private void addInstanceElement(SVGGeometry geometry, SVGInstanceOverrides overrides, int e, float[] lengths) {
+        SVGGeometry.Element element = geometry.element(e);
+        SVGStyle style = element.shape().style();
+        Matrix3x2fc transform = element.transform();
+        measureScales(transform);
+        if (!(largestScale > 0f) || !Float.isFinite(largestScale) || !(smallestScale > 0f))
+            return;
+        float tolerance = PathDetail.tolerance(level) / largestScale;
+        flattener.flatten(element.shape().path(), tolerance, lines);
+        if (lines.subpathCount() == 0)
+            return;
+        instanceClips(geometry, overrides, e, transform);
+
+        Polylines strokeLines = lines;
+        int trimNode = overrides.trimNode(e);
+        if (trimNode >= 0 && element.strokeType() != ESVGPaintType.NONE) {
+            float partStart = 0f, partEnd = 1f;
+            if (!overrides.trimEach(e)) {
+                measureSequence(geometry, overrides, trimNode, lengths);
+                float total = sequenceTotal[trimNode], own = rootLength(geometry, e, lengths);
+                partStart = total > 0f ? Math.min(sequenceBefore[trimNode] / total, 1f) : 0f;
+                partEnd = total > 0f ? Math.min((sequenceBefore[trimNode] + own) / total, 1f) : 0f;
+                sequenceBefore[trimNode] += own;
+            }
+            trim.trim(lines, overrides.trimStart(e), overrides.trimEnd(e), overrides.trimOffset(e), partStart,
+                    Math.max(partEnd, partStart), trimmed);
+            strokeLines = trimmed;
+        }
+        float dashOffset = overrides.dashOffsetSet(e) ? overrides.dashOffset(e) : style.strokeDashOffset();
+        if (style.strokeBeforeFill()) {
+            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset);
+            addFill(e, style, element.fillType(), tolerance, transform);
+        } else {
+            addFill(e, style, element.fillType(), tolerance, transform);
+            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset);
+        }
+    }
+
+    // The total length of the trim in sequence of a node, once per build: its drawn strokes end to end
+    private void measureSequence(SVGGeometry geometry, SVGInstanceOverrides overrides, int node, float[] lengths) {
+        if (sequenceBuilds[node] == instanceBuild)
+            return;
+        sequenceBuilds[node] = instanceBuild;
+        double total = 0;
+        SVGGeometry.Node trimmedNode = geometry.node(node);
+        for (int f = trimmedNode.firstElement(); f < trimmedNode.endElement(); ++f) {
+            if (overrides.trimNode(f) == node && !overrides.trimEach(f))
+                total += rootLength(geometry, f, lengths);
+        }
+        sequenceBefore[node] = 0f;
+        sequenceTotal[node] = (float) total;
+    }
+
+    // The length of the flattened path of an element in the user units of the root (its transformation in the file),
+    // measured once per geometry
+    private float rootLength(SVGGeometry geometry, int e, float[] lengths) {
+        if (!Float.isNaN(lengths[e]))
+            return lengths[e];
+        SVGGeometry.Element element = geometry.element(e);
+        Matrix3x2fc m = element.transform();
+        measureScales(m);
+        float length = 0f;
+        if (largestScale > 0f && Float.isFinite(largestScale)) {
+            flattener.flatten(element.shape().path(), PathDetail.tolerance(level) / largestScale, measured);
+            double sum = 0;
+            for (int s = 0; s < measured.subpathCount(); ++s) {
+                int first = measured.start(s), count = measured.pointCount(s);
+                int segments = measured.isClosed(s) ? count : count - 1;
+                for (int i = 0; i < segments; ++i) {
+                    int a = first + i, b = first + (i + 1) % count;
+                    double dx = measured.x(b) - measured.x(a), dy = measured.y(b) - measured.y(a);
+                    sum += Math.hypot(m.m00() * dx + m.m10() * dy, m.m01() * dx + m.m11() * dy);
+                }
+            }
+            length = (float) sum;
+        }
+        lengths[e] = length;
+        return length;
+    }
+
+    /*
+     * The clips of the element, the handles applied: the region of each clipped node around it built in the root with
+     * the handles of its clip path and shapes, moved into the space of the shape by (R · E)^-1, R the handles between
+     * the node the clip follows and the element
+     */
+    private void instanceClips(SVGGeometry geometry, SVGInstanceOverrides overrides, int e, Matrix3x2fc transform) {
+        rootClips.clear();
+        shapeClips.clear();
+        transform.invert(inverse);
+        int innermost = geometry.innermostNode(e);
+        for (int u = 0; u < geometry.clipUseCount(); ++u) {
+            SVGGeometry.ClipUse use = geometry.clipUse(u);
+            if (e < use.firstElement() || e >= use.endElement())
+                continue;
+            regionClipNode = use.clipNode();
+            addRootClip(use.clipPath(), use.node(), use.transform());
+            regionClipNode = -1;
+            int index = rootClips.size() - 1;
+            if (shapeClipLines.length <= index) {
+                int old = shapeClipLines.length;
+                shapeClipLines = Arrays.copyOf(shapeClipLines, index + 4);
+                shapeClipRegions = Arrays.copyOf(shapeClipRegions, index + 4);
+                GrowRegions(shapeClipLines, shapeClipRegions, old);
+            }
+            Polylines moved = shapeClipLines[index];
+            moved.clear();
+            if (overrides.nodeCount() > 0) {
+                overrides.relative(geometry, use.holder(), innermost, relativeValues, 0);
+                regionMatrix.set(relativeValues[0], relativeValues[1], relativeValues[2], relativeValues[3],
+                        relativeValues[4], relativeValues[5]).mul(transform);
+            } else {
+                regionMatrix.set(transform);
+            }
+            float determinant = regionMatrix.determinant();
+            // A region that the handles flatten cuts everything (empty)
+            if (determinant != 0f && Float.isFinite(determinant))
+                AppendMoved(rootClips.get(index).polylines(), regionMatrix.invert(), moved);
+            shapeClips.add(shapeClipRegions[index][rootClips.get(index).rule().ordinal()]);
+        }
+    }
+
+    // m · the handle of a clip path or of a shape of one (nothing for -1 or without instance)
+    private void mulLocal(Matrix3x2f m, int node) {
+        if (instanceOverrides == null || node < 0 || node >= instanceOverrides.nodeCount())
+            return;
+        float[] locals = instanceOverrides.nodeLocals();
+        int at = node * 6;
+        m.mul(localMatrix.set(locals[at], locals[at + 1], locals[at + 2], locals[at + 3], locals[at + 4],
+                locals[at + 5]));
+    }
+
+    // The node of the table of a shape of a clip path, -1 when it holds no id
+    private int clipShapeNode(int clipNode, SVGShape shape) {
+        if (clipNode < 0)
+            return -1;
+        for (int n = clipNode + 1; n < instanceGeometry.nodeCount() && instanceGeometry.node(n).parent() == clipNode;
+             ++n) {
+            if (instanceGeometry.node(n).node() == shape)
+                return n;
+        }
+        return -1;
+    }
+
+    private void ensureSequences(int nodeCount) {
+        if (sequenceBuilds.length >= nodeCount)
+            return;
+        int capacity = Math.max(nodeCount, sequenceBuilds.length * 2);
+        sequenceBuilds = new int[capacity];
+        sequenceBefore = new float[capacity];
+        sequenceTotal = new float[capacity];
+        instanceBuild = 1;
     }
 
     // The box of the flattened path, in the space of the shape (its fill: no stroke)
@@ -699,7 +1041,8 @@ public final class SVGGeometryBuilder {
     }
 
     // Widens the box by the vertices from first to the last one, moved into the root, and a margin around them
-    private void extendBox(int first, Matrix3x2fc transform, float margin) {
+    private void extendBox(int first, Matrix3x2fc shapeTransform, float margin) {
+        Matrix3x2fc transform = boxTransform != null ? boxTransform : shapeTransform;
         for (int i = first; i < vertexCount; ++i) {
             float x = bases[i * 2], y = bases[i * 2 + 1];
             float rootX = transform.m00() * x + transform.m10() * y + transform.m20();

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGroup;
@@ -26,7 +27,14 @@ import java.util.Map;
  * transformation into the root C(innermost node) · E, whether it is drawn (its chain shown and, for a shape hidden by
  * its visibility, a handle showing it or a group it inherits that visibility from), its colors and color factors.
  * Also: the largest scale the handles give to an element (finer level of detail), the box of the file once moved
- * (culling), a WARNING for a moved node under a clipped group. Flat arrays grown with the geometry: nothing allocated per frame.
+ * (culling). Flat arrays grown with the geometry: nothing allocated per frame.
+ * What the table of a draw can't hold goes into the overrides (SVGInstanceOverrides): the trim and the dash offset of
+ * each stroke (the innermost handle that sets one wins), the composed transformations of the nodes (for a clip path or
+ * a shape of one: the transformation of its handle alone, T, in the space of its parent), and which elements need
+ * their own geometry: a stroke that loses a part to its trim, a dashed stroke whose dash offset is not the one of the
+ * file, an element cut by a clip path that a handle moves, an element moved under a clipped node (its composition is
+ * not the one of the node the clip follows); only drawn elements. A handle on a clip path that sets more than its
+ * transformation: a WARNING by handle and by document.
  */
 final class SVGElementStates {
     private final Map<String, SVGElementState> byId = new HashMap<>();
@@ -50,7 +58,7 @@ final class SVGElementStates {
     private int[] nodeCounts = new int[0];
     private int[] firstNodes = new int[0];
     private SVGDocument[] warnedMissing = new SVGDocument[0];
-    private SVGDocument[] warnedClip = new SVGDocument[0];
+    private SVGDocument[] warnedClipSetters = new SVGDocument[0];
 
     // By node: composed transformation (6 floats), shown, colors, factors
     private float[] nodeMatrices = new float[0];
@@ -61,6 +69,15 @@ final class SVGElementStates {
     private boolean[] nodeStrokeSet = new boolean[0];
     private float[] nodeFactors = new float[0];
     private boolean[] nodeMoved = new boolean[0];
+    // The node whose handle sets the trim, the dash offset that reaches it (itself or an ancestor), -1 when none
+    private int[] nodeTrim = new int[0];
+    private int[] nodeDash = new int[0];
+    // By clip path: itself or one of its shapes moved by a handle
+    private boolean[] clipMoved = new boolean[0];
+    // By node: P · T · P^-1 (a clip path or a shape of one: T alone), 6 floats; true when its handle moves it
+    private float[] nodeLocals = new float[0];
+    private boolean[] nodeLocalMoved = new boolean[0];
+    private final SVGInstanceOverrides overrides = new SVGInstanceOverrides();
     // The alpha factor of a node without the opacities of the groups faded by a handle (layers drawn apart)
     private float[] nodeAlphaInLayer = new float[0];
 
@@ -119,6 +136,15 @@ final class SVGElementStates {
     }
 
     // Every handle as the file has it: the renderer draws the file (a shared image in texture mode)
+    // A handle sets a trim or a dash offset: its elements may need an instance geometry (known at the composition)
+    boolean setsTrimOrDashes() {
+        for (SVGElementState state : states) {
+            if (state.isTrimSet() || state.isDashOffsetSet())
+                return true;
+        }
+        return false;
+    }
+
     boolean atFileState() {
         for (SVGElementState state : states) {
             if (!state.atFileState())
@@ -213,7 +239,7 @@ final class SVGElementStates {
             nodeCounts = Arrays.copyOf(nodeCounts, Math.max(count, nodeCounts.length * 2));
             firstNodes = Arrays.copyOf(firstNodes, nodeCounts.length);
             warnedMissing = Arrays.copyOf(warnedMissing, nodeCounts.length);
-            warnedClip = Arrays.copyOf(warnedClip, nodeCounts.length);
+            warnedClipSetters = Arrays.copyOf(warnedClipSetters, nodeCounts.length);
         }
         document = geometry.document();
         for (int s = 0; s < count; ++s) {
@@ -242,6 +268,7 @@ final class SVGElementStates {
         ensureElements(elementCount);
         largestScale = 1f;
         boxMoved = false;
+        overrides.begin(elementCount);
         handleLayerCount = 0;
         if (geometry.hasBox()) {
             box[0] = geometry.minX();
@@ -254,6 +281,12 @@ final class SVGElementStates {
             SVGGeometry.Node node = geometry.node(i);
             int parent = node.parent();
             int m = i * 6;
+            Identity(nodeLocals, m);
+            nodeLocalMoved[i] = false;
+            if (node.isClip()) {
+                composeClip(i, node);
+                continue;
+            }
             if (parent < 0) {
                 Identity(nodeMatrices, m);
                 nodeShown[i] = true;
@@ -261,6 +294,7 @@ final class SVGElementStates {
                 nodeFactors[i * 4] = nodeFactors[i * 4 + 1] = nodeFactors[i * 4 + 2] = nodeFactors[i * 4 + 3] = 1f;
                 nodeAlphaInLayer[i] = 1f;
                 nodeMoved[i] = false;
+                nodeTrim[i] = nodeDash[i] = -1;
             } else {
                 System.arraycopy(nodeMatrices, parent * 6, nodeMatrices, m, 6);
                 nodeShown[i] = nodeShown[parent];
@@ -271,6 +305,8 @@ final class SVGElementStates {
                 System.arraycopy(nodeFactors, parent * 4, nodeFactors, i * 4, 4);
                 nodeAlphaInLayer[i] = nodeAlphaInLayer[parent];
                 nodeMoved[i] = nodeMoved[parent];
+                nodeTrim[i] = nodeTrim[parent];
+                nodeDash[i] = nodeDash[parent];
             }
             int s = stateOfNode[i];
             SVGElementState state = s < 0 ? null : states.get(s);
@@ -279,21 +315,23 @@ final class SVGElementStates {
                     : visibility == SVGElementState.VISIBILITY_SHOWN;
             if (state == null)
                 continue;
+            if (state.isTrimSet())
+                nodeTrim[i] = i;
+            if (state.isDashOffsetSet())
+                nodeDash[i] = i;
 
             if (node.isInvertible() && state.transform(node.pivotX(), node.pivotY(), scratch, 0)) {
-                // C = C(parent) · P · T · P^-1
+                // L = P · T · P^-1, C = C(parent) · L
                 Matrix3x2fc p = node.parentToRoot();
-                MulInto(nodeMatrices, m, p.m00(), p.m01(), p.m10(), p.m11(), p.m20(), p.m21());
-                MulInto(nodeMatrices, m, scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5]);
+                MulInto(nodeLocals, m, p.m00(), p.m01(), p.m10(), p.m11(), p.m20(), p.m21());
+                MulInto(nodeLocals, m, scratch[0], scratch[1], scratch[2], scratch[3], scratch[4], scratch[5]);
                 Matrix3x2fc inverse = node.rootToParent();
-                MulInto(nodeMatrices, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(), inverse.m20(),
+                MulInto(nodeLocals, m, inverse.m00(), inverse.m01(), inverse.m10(), inverse.m11(), inverse.m20(),
                         inverse.m21());
+                MulInto(nodeMatrices, m, nodeLocals[m], nodeLocals[m + 1], nodeLocals[m + 2], nodeLocals[m + 3],
+                        nodeLocals[m + 4], nodeLocals[m + 5]);
+                nodeLocalMoved[i] = true;
                 nodeMoved[i] = true;
-                if (node.hasClippedAncestor() && warnedClip[s] != document) {
-                    warnedClip[s] = document;
-                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + name + ": element \"" + state.id()
-                            + "\" moved under a clipped group: the clip of an ancestor moves with the element");
-                }
             }
             if (nodeMoved[i]) {
                 largestScale = Math.max(largestScale, LargestScale(nodeMatrices, m));
@@ -347,8 +385,104 @@ final class SVGElementStates {
             strokes[e] = nodeStroke[k];
             System.arraycopy(nodeFactors, k * 4, factors, e * 4, 4);
             alphaInLayer[e] = nodeAlphaInLayer[k];
+            if (drawn[e] && element.strokeType() != ESVGPaintType.NONE)
+                overrideStroke(e, element, k);
+        }
+        overrideClips(nodeCount);
+        overrides.end();
+    }
+
+    // A clip path or a shape of one: the transformation of its handle alone (identity without), no composition
+    private void composeClip(int i, SVGGeometry.Node node) {
+        int m = i * 6;
+        Identity(nodeMatrices, m);
+        nodeMoved[i] = false;
+        nodeTrim[i] = nodeDash[i] = -1;
+        if (node.isClipPath())
+            clipMoved[i] = false;
+        int s = stateOfNode[i];
+        if (s < 0)
+            return;
+        SVGElementState state = states.get(s);
+        if (state.transform(node.pivotX(), node.pivotY(), nodeLocals, m)) {
+            nodeLocalMoved[i] = true;
+            clipMoved[node.isClipPath() ? i : node.parent()] = true;
+        }
+        if (state.setsMoreThanATransform() && warnedClipSetters[s] != document) {
+            warnedClipSetters[s] = document;
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + name + ": \"" + state.id() + "\" is a clip path or"
+                    + " a shape of one: only its position, rotation, scale, pivot and matrix act on it");
         }
     }
+
+    /*
+     * The elements cut by a moved clip path, and those whose composition is not the one of the node their clip follows
+     * (moved under it: a handle between that node and the element), need their own geometry; keyed by the
+     * transformations of the clips and by the composition of each such element relative to the node its clip follows
+     * (the handles between them only: the same values when the clipped node alone moves)
+     */
+    private void overrideClips(int nodeCount) {
+        if (geometry.clipUseCount() == 0)
+            return;
+        overrides.setNodeLocals(nodeLocals, nodeCount);
+        for (int u = 0; u < geometry.clipUseCount(); ++u) {
+            SVGGeometry.ClipUse use = geometry.clipUse(u);
+            boolean moved = use.clipNode() >= 0 && clipMoved[use.clipNode()];
+            for (int e = use.firstElement(); e < use.endElement(); ++e) {
+                if (drawn[e] && (moved || movedBelow(use.holder(), geometry.innermostNode(e))))
+                    overrides.markInstance(e);
+            }
+        }
+        for (int i = 0; i < nodeCount; ++i) {
+            if (geometry.node(i).isClip() && nodeLocalMoved[i]) {
+                overrides.key(i);
+                for (int k = 0; k < 6; ++k)
+                    overrides.key(nodeLocals[i * 6 + k]);
+            }
+        }
+        for (int u = 0; u < geometry.clipUseCount(); ++u) {
+            SVGGeometry.ClipUse use = geometry.clipUse(u);
+            for (int e = use.firstElement(); e < use.endElement(); ++e) {
+                int k = geometry.innermostNode(e);
+                if (!overrides.isInstance(e) || !movedBelow(use.holder(), k))
+                    continue;
+                overrides.key(u);
+                overrides.key(e);
+                overrides.relative(geometry, use.holder(), k, scratch, 0);
+                for (int c = 0; c < 6; ++c)
+                    overrides.key(scratch[c]);
+            }
+        }
+    }
+
+    // True when a handle moves a node from node up to holder (excluded)
+    private boolean movedBelow(int holder, int node) {
+        for (int n = node; n >= 0 && n != holder; n = geometry.node(n).parent()) {
+            if (nodeLocalMoved[n])
+                return true;
+        }
+        return false;
+    }
+
+    // The trim and the dash offset of the stroke of a drawn element, its innermost node k
+    private void overrideStroke(int e, SVGGeometry.Element element, int k) {
+        int trimNode = nodeTrim[k];
+        if (trimNode >= 0) {
+            SVGElementState state = states.get(stateOfNode[trimNode]);
+            overrides.setTrim(e, trimNode, state.getTrimStart(), state.getTrimEnd(), state.getTrimOffset(),
+                    state.getTrimMode() == ESVGTrimMode.EACH);
+            if (SVGInstanceOverrides.TrimSpan(state.getTrimStart(), state.getTrimEnd()) < 1f)
+                overrides.markInstance(e);
+        }
+        int dashNode = nodeDash[k];
+        if (dashNode >= 0 && element.shape().style().dashed()) {
+            float offset = states.get(stateOfNode[dashNode]).getDashOffset();
+            overrides.setDashOffset(e, offset);
+            if (offset != element.shape().style().strokeDashOffset())
+                overrides.markInstance(e);
+        }
+    }
+
 
     private void addHandleLayer(int first, int end, float opacity) {
         if (handleLayerCount == handleLayerOpacities.length) {
@@ -418,6 +552,11 @@ final class SVGElementStates {
         return factors[element * 4 + channel];
     }
 
+    // What the handles change in the geometry of the elements (trims, dash offsets, instance elements)
+    SVGInstanceOverrides overrides() {
+        return overrides;
+    }
+
     // The alpha factor of the element without the opacities of the groups faded by a handle (handleLayer...)
     float alphaInLayer(int element) {
         return alphaInLayer[element];
@@ -479,6 +618,11 @@ final class SVGElementStates {
         nodeFactors = new float[capacity * 4];
         nodeAlphaInLayer = new float[capacity];
         nodeMoved = new boolean[capacity];
+        nodeTrim = new int[capacity];
+        nodeDash = new int[capacity];
+        clipMoved = new boolean[capacity];
+        nodeLocals = new float[capacity * 6];
+        nodeLocalMoved = new boolean[capacity];
     }
 
     private void ensureElements(int count) {

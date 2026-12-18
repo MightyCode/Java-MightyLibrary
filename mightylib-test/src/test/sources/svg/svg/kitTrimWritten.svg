@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40" viewBox="0 0 100 40">
+  <!-- kitTrim.svg with the values of the handles of SVGRendererGLTest written in the file -->
+  <rect x="0" y="0" width="30" height="40" fill="#3060c0"/>
+  <line id="trimmed" x1="5" y1="10" x2="50" y2="10" stroke="#ffffff" stroke-width="4"/>
+  <rect x="20" y="5" width="10" height="30" fill="#c08030"/>
+  <line id="ants" x1="5" y1="30" x2="95" y2="30" stroke="#ffff00" stroke-width="3" stroke-dasharray="6 4"
+        stroke-dashoffset="3"/>
+</svg>

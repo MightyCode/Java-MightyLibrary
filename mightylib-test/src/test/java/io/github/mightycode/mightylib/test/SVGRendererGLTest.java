@@ -5,7 +5,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.IDrawSortKey;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGElementState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
@@ -35,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /*
  * The SVG files drawn by SVGRenderer (src/test/sources/svg): drawn alone = batched in every mode, the files of one
  * state in one draw call, nothing before the first geometry, the nearest level while a level builds, currentColor and
- * opacity, the strokes in pixels at two zooms, the culling, no allocation per draw; the handles of the elements
+ * opacity, the strokes in pixels at two zooms, the culling, no allocation per draw; the handles of the elements, and
+ * the geometry of its own a renderer draws for a trim, a dash offset and a clip that moves (its range given back)
  */
 @MightySceneTest(config = SVGRendererGLTest.Config.class, sources = "src/test/sources/svg")
 class SVGRendererGLTest {
@@ -54,6 +57,13 @@ class SVGRendererGLTest {
     // handles of the tests written in it
     private static final String ROBOT = "kitRobot";
     private static final String ROBOT_WRITTEN = "kitRobotWritten";
+    // A line under a rectangle, a dashed line, and the same with the trim and the dash offset of the tests written in
+    // it
+    private static final String TRIM = "kitTrim";
+    private static final String TRIM_WRITTEN = "kitTrimWritten";
+    // A group cut by a clip path, a square in it, and the same with the clip and the square moved
+    private static final String CLIP = "kitClip";
+    private static final String CLIP_WRITTEN = "kitClipWritten";
     private static final String[] FILES = {BADGE, TINT, LINE, FIXED_LINE};
     private static final EDirection[] REFERENCES = {EDirection.LeftUp, EDirection.None, EDirection.RightDown,
             EDirection.Up};
@@ -756,6 +766,135 @@ class SVGRendererGLTest {
                 assertFalse(missing.isResolved());
             }
             unload(scene, renderers);
+        });
+    }
+
+    // ---- Geometry of the renderer: trim, dash offset, clips ----
+
+    private static SVGRenderer placed(String file, Vector2i screen, float width, float height) {
+        SVGRenderer svg = new SVGRenderer(file);
+        svg.setReferenceDirection(EDirection.None);
+        svg.setX(screen.x / 2f);
+        svg.setY(screen.y / 2f);
+        svg.setSize(width, height);
+        return svg;
+    }
+
+    // Driven, the file drawn in both modes as the values written in it, the same alone and batched; given back, the
+    // file again
+    private static void assertDrivenIsWritten(SceneRunner runner, Scene scene, String file, String writtenFile,
+                                              float width, float height, Consumer<SVGRenderer> drive,
+                                              Consumer<SVGRenderer> undrive) {
+        Vector2i screen = screen(scene);
+        List<SVGRenderer> renderers = ready(runner, scene, () -> List.of(placed(file, screen, width, height),
+                placed(writtenFile, screen, width, height), placed(file, screen, width, height)),
+                SVGRendererGLTest::prepareAll);
+        SVGRenderer driven = renderers.get(0), written = renderers.get(1), plain = renderers.get(2);
+        requestBatchProgram(runner, scene, renderers);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            Capture capture = new Capture(runner);
+            drive.accept(driven);
+            for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                Views.engine().setBatch2DMode(mode);
+                capture.assertSame(capture.draw(written::display), capture.draw(driven::display),
+                        BatchPictures.SAME, mode + ": the handles = the values written in the file");
+            }
+            capture.assertEveryModeDrawsTheSame(driven::display);
+            undrive.accept(driven);
+            for (EBatch2DMode mode : new EBatch2DMode[]{EBatch2DMode.OFF, EBatch2DMode.ORPHAN}) {
+                Views.engine().setBatch2DMode(mode);
+                capture.assertSame(capture.draw(plain::display), capture.draw(driven::display),
+                        BatchPictures.SAME, mode + ": cleared = the file");
+            }
+        }
+        unload(scene, renderers);
+    }
+
+    // The line trimmed to its first half under the rectangle drawn after it (the pieces in the order of the file),
+    // the dashes moved by their offset
+    @Test
+    void aTrimAndADashOffsetDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> assertDrivenIsWritten(runner, scene, TRIM, TRIM_WRITTEN, 300, 120, svg -> {
+            svg.element("trimmed").setTrim(0f, 0.5f);
+            svg.element("ants").setDashOffset(3f);
+        }, svg -> {
+            svg.element("trimmed").clearTrim();
+            svg.element("ants").clearDashOffset();
+        }));
+    }
+
+    // The clip path moved cuts where it is moved to; the square moved under it, partly out, is cut where it goes
+    @Test
+    void aMovedClipAndAShapeMovedUnderItDrawWhatTheFileWouldWrite(SceneRunner runner) {
+        inScene(runner, scene -> assertDrivenIsWritten(runner, scene, CLIP, CLIP_WRITTEN, 240, 240, svg -> {
+            svg.element("window").setPosition(10, 5);
+            svg.element("hand").setPosition(28, 0);
+        }, svg -> {
+            svg.element("window").reset();
+            svg.element("hand").reset();
+        }));
+    }
+
+    // The range of its own geometry: one while a trim needs it (rewritten when the trim changes), given back when the
+    // trim is cleared and by unload
+    @Test
+    void theRangeOfItsOwnGeometryIsGivenBack(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            SVGRenderer svg = ready(runner, scene, () -> placed(TRIM, screen, 300, 120), SVGRenderer::prepare);
+            requestBatchProgram(runner, scene, List.of(svg));
+            SharedGeometry2D shared;
+            int before;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                shared = SharedGeometry2D.of(Views.engine());
+                Capture capture = new Capture(runner);
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                capture.draw(svg::display);
+                before = shared.rangeCount();
+                svg.element("trimmed").setTrim(0f, 0.5f);
+                capture.draw(svg::display);
+                assertEquals(before + 1, shared.rangeCount(), "a trim");
+                svg.element("trimmed").setTrim(0f, 0.25f);
+                capture.draw(svg::display);
+                assertEquals(before + 1, shared.rangeCount(), "another trim: the same range");
+                svg.element("trimmed").clearTrim();
+                capture.draw(svg::display);
+                assertEquals(before, shared.rangeCount(), "cleared");
+                svg.element("ants").setDashOffset(2f);
+                capture.draw(svg::display);
+                assertEquals(before + 1, shared.rangeCount(), "a dash offset");
+            }
+            unload(scene, List.of(svg));
+            assertEquals(before, shared.rangeCount(), "unloaded");
+        });
+    }
+
+    // A trim that changes at each frame builds the geometry again and rewrites its range without allocating
+    @Test
+    void anAnimatedTrimAllocatesNothing(SceneRunner runner) {
+        inScene(runner, scene -> {
+            Vector2i screen = screen(scene);
+            SVGRenderer svg = ready(runner, scene, () -> placed(TRIM, screen, 300, 120), SVGRenderer::prepare);
+            requestBatchProgram(runner, scene, List.of(svg));
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                DrawBatch2D batch = scene.batch2D();
+                Batches2D batches = Batches2D.of(Views.engine());
+                SVGElementState trimmed = svg.element("trimmed").setTrim(0f, 0.5f);
+                svg.element("ants").setDashOffset(1f);
+                svg.display();
+                BatchAccess.drawBatch().endView(batch);
+                // A frame per change: the places given back are reused once their frames are over. The draws are
+                // sent after each run, as in aBatchedDrawAllocatesNothing
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i) {
+                        batches.frameStarted();
+                        trimmed.setTrim(0f, 0.2f + (i % 60) * 0.01f);
+                        svg.display();
+                    }
+                }, () -> BatchAccess.drawBatch().endView(batch), 200);
+            }
+            unload(scene, List.of(svg));
         });
     }
 

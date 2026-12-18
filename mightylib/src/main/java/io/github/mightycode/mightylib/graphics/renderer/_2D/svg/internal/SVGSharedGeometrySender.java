@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
@@ -34,5 +35,19 @@ public final class SVGSharedGeometrySender implements ISVGRangeSender {
     public void release(SVGGeometry geometry) {
         if (geometry.range() != null)
             shared.release(geometry.range());
+    }
+
+    @Override
+    public SharedRange sendInstance(SVGInstanceGeometry instance, SharedRange previous) {
+        if (previous == null || previous.isReleased())
+            return shared.add(BatchFormats.SVG, instance.vertices(), instance.indices());
+        // Rebuilt at each frame (an animated trim): the same range object, no allocation
+        BatchAccess.sharedRanges().rewrite(shared, previous, instance.vertices(), instance.indices());
+        return previous;
+    }
+
+    @Override
+    public void releaseInstance(SharedRange range) {
+        shared.release(range);
     }
 }

@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.GLResources;
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.internal.GraphicsAccess;
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
@@ -19,7 +20,6 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.lwjgl.opengl.GL11C.GL_NO_ERROR;
 import static org.lwjgl.opengl.GL11C.GL_OUT_OF_MEMORY;
-import static org.lwjgl.opengl.GL11C.glFlush;
 import static org.lwjgl.opengl.GL11C.glGetError;
 import static org.lwjgl.opengl.GL15C.GL_STATIC_DRAW;
 import static org.lwjgl.opengl.GL15C.glBindBuffer;
@@ -198,9 +198,9 @@ public final class SharedGeometryBuffers implements IGLSharedState {
             glBufferSubData(GL_COPY_WRITE_BUFFER, (long) ranges.firstIndex(handle) * Integer.BYTES, indices);
             glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
             Engine.current().stats().countBufferUpload(bytes + (long) indexCount * Integer.BYTES);
-            // Shared with the other windows: their contexts only see it once the commands are issued (rare: a range
-            // per level of a file)
-            glFlush();
+            // Shared with the other windows: their contexts only see it once the commands are issued, by one flush
+            // before another context is made current (an animated SVG trim rewrites a range at each frame)
+            GLContext.current().sharedObjectsWritten();
             if (Logger.isGLErrorCheck())
                 Logger.CheckOpenGLError("Send a range of the shared geometry " + format.name());
             return handle;

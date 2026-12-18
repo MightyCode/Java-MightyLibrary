@@ -1,0 +1,316 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
+
+import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRangeTestAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.ISVGRangeSender;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
+import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+
+import java.nio.ByteBuffer;
+import java.nio.IntBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/*
+ * The instance geometry of a renderer, without GL: the elements its handles change rebuilt with their trim, dash
+ * offset and clips. Oracle: the shared geometry of a file where the same change is written.
+ */
+class SVGInstanceGeometryTest {
+    // The bytes of a static vertex that name its element and gradient: compared apart
+    private static final int ELEMENT_BYTES_AT = 52;
+
+    private final SVGGeometryBuilder builder = new SVGGeometryBuilder();
+    private final SVGElementStates states = new SVGElementStates();
+    private final SVGInstanceGeometry instance = new SVGInstanceGeometry();
+
+    private SVGGeometry geometry(String body) {
+        return builder.build(SVGTestAccess.readBody(body), 0, "test");
+    }
+
+    private SVGInstanceGeometry build(SVGGeometry geometry) {
+        states.update(geometry, null);
+        builder.buildInstance(geometry, states.overrides(), states.matrices(), "test", instance);
+        return instance;
+    }
+
+    // The instance vertices and indices of a run are those of the elements [first, end) of the oracle, the element
+    // numbers aside
+    private static void assertSameAsFile(SVGInstanceGeometry instance, int run, SVGGeometry oracle, int first,
+                                         int end) {
+        int firstVertex = Integer.MAX_VALUE, endVertex = 0;
+        for (int part = 0; part < oracle.partCount(); ++part) {
+            int element = oracle.part(part, SVGGeometry.PART_ELEMENT);
+            if (element < first || element >= end)
+                continue;
+            firstVertex = Math.min(firstVertex, oracle.part(part, SVGGeometry.PART_FIRST_VERTEX));
+            endVertex = Math.max(endVertex, oracle.part(part, SVGGeometry.PART_FIRST_VERTEX)
+                    + oracle.part(part, SVGGeometry.PART_VERTEX_COUNT));
+        }
+        int firstIndex = instance.run(run, RUN_FIRST_INDEX), endIndex = instance.run(run, RUN_END_INDEX);
+        int oracleFirstIndex = oracle.elementIndexStart(first), oracleEndIndex = oracle.elementIndexStart(end);
+        assertEquals(oracleEndIndex - oracleFirstIndex, endIndex - firstIndex, "indices of run " + run);
+        if (endIndex == firstIndex)
+            return;
+        IntBuffer indices = instance.indices();
+        IntBuffer oracleIndices = oracle.staticIndices();
+        int instanceFirstVertex = Integer.MAX_VALUE;
+        for (int i = firstIndex; i < endIndex; ++i)
+            instanceFirstVertex = Math.min(instanceFirstVertex, indices.get(i));
+        for (int i = 0; i < endIndex - firstIndex; ++i)
+            assertEquals(oracleIndices.get(oracleFirstIndex + i) - firstVertex,
+                    indices.get(firstIndex + i) - instanceFirstVertex, "index " + i);
+        ByteBuffer vertices = instance.vertices();
+        ByteBuffer oracleVertices = oracle.staticVertices();
+        for (int v = 0; v < endVertex - firstVertex; ++v) {
+            for (int b = 0; b < SVGGeometry.STATIC_VERTEX_BYTES; b += 4) {
+                if (b == ELEMENT_BYTES_AT)
+                    continue;
+                int at = (instanceFirstVertex + v) * SVGGeometry.STATIC_VERTEX_BYTES + b;
+                int oracleAt = (firstVertex + v) * SVGGeometry.STATIC_VERTEX_BYTES + b;
+                assertEquals(oracleVertices.getFloat(oracleAt), vertices.getFloat(at), 1e-4f,
+                        "byte " + b + " of vertex " + v);
+            }
+        }
+    }
+
+    @Test
+    void aWholeTrimGivesTheOriginalParts() {
+        // The dash offset of the file plus one pattern: its own geometry, the same dashes
+        String body = "<path d='M0 0 L40 0 L40 30' fill='red' stroke='blue' stroke-width='2'"
+                + " stroke-dasharray='4 2'/>";
+        SVGGeometry geometry = geometry(body);
+        SVGGeometry withId = geometry(body.replace("<path", "<path id='p'"));
+        states.get("p").setTrim(0, 1).setDashOffset(6);
+        SVGInstanceGeometry built = build(withId);
+        assertEquals(1, built.runCount());
+        assertEquals(0, built.run(0, RUN_FIRST_ELEMENT));
+        assertEquals(1, built.run(0, RUN_END_ELEMENT));
+        assertEquals(0, built.run(0, RUN_SHARED_FIRST_INDEX));
+        assertEquals(withId.indexCount(), built.run(0, RUN_SHARED_END_INDEX));
+        assertSameAsFile(built, 0, geometry, 0, 1);
+    }
+
+    @Test
+    void halfOfALineIsTheFileOfHalfTheLine() {
+        SVGGeometry geometry = geometry("<rect width='5' height='5'/><path id='p' d='M0 0 L100 0' stroke='black'"
+                + " stroke-width='2' fill='none'/><rect y='10' width='5' height='5'/>");
+        states.get("p").setTrim(0, 0.5f);
+        SVGInstanceGeometry built = build(geometry);
+        assertEquals(1, built.runCount());
+        assertEquals(1, built.run(0, RUN_FIRST_ELEMENT));
+        assertEquals(2, built.run(0, RUN_END_ELEMENT));
+        assertEquals(geometry.elementIndexStart(1), built.run(0, RUN_SHARED_FIRST_INDEX));
+        assertEquals(geometry.elementIndexStart(2), built.run(0, RUN_SHARED_END_INDEX));
+        assertSameAsFile(built, 0, geometry("<path d='M0 0 L50 0' stroke='black' stroke-width='2' fill='none'/>"),
+                0, 1);
+        // The box of the half line
+        assertEquals(50, built.maxX(), 0.5f);
+    }
+
+    @Test
+    void trimOfAGroupInSequenceOrEach() {
+        String group = "<g id='g'><path d='M0 0 L100 0' stroke='black' fill='none'/>"
+                + "<path d='M0 10 L100 10' stroke='black' fill='none'/></g>";
+        SVGGeometry geometry = geometry(group);
+        // In sequence: the first line whole, the second one empty
+        states.get("g").setTrim(0, 0.5f);
+        SVGInstanceGeometry built = build(geometry);
+        assertEquals(1, built.runCount());
+        assertSameAsFile(built, 0, geometry("<path d='M0 0 L100 0' stroke='black' fill='none'/>"), 0, 1);
+        // Each: both halves
+        states.get("g").setTrimMode(ESVGTrimMode.EACH);
+        built = build(geometry);
+        assertSameAsFile(built, 0, geometry("<path d='M0 0 L50 0' stroke='black' fill='none'/>"
+                + "<path d='M0 10 L50 10' stroke='black' fill='none'/>"), 0, 2);
+    }
+
+    @Test
+    void dashOffsetIsTheOneWrittenInTheFile() {
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L50 0 L50 20' stroke='black' fill='none'"
+                + " stroke-dasharray='5 3'/>");
+        states.get("p").setDashOffset(3);
+        assertSameAsFile(build(geometry), 0, geometry("<path d='M0 0 L50 0 L50 20' stroke='black' fill='none'"
+                + " stroke-dasharray='5 3' stroke-dashoffset='3'/>"), 0, 1);
+    }
+
+    @Test
+    void movedUnderAClipIsTheFileWhereTheMoveIsWritten() {
+        String clip = "<clipPath id='c'><rect width='10' height='10'/></clipPath>";
+        SVGGeometry geometry = geometry(clip + "<g clip-path='url(#c)'><rect id='m' x='5' y='5' width='10'"
+                + " height='10' stroke='black'/></g>");
+        states.get("m").setPosition(-3, 0);
+        SVGInstanceGeometry built = build(geometry);
+        assertSameAsFile(built, 0, geometry(clip + "<g clip-path='url(#c)'><rect x='5' y='5' width='10'"
+                + " height='10' stroke='black' transform='translate(-3 0)'/></g>"), 0, 1);
+        // Its box once moved: inside the clip
+        assertTrue(built.maxX() <= 10.5f, String.valueOf(built.maxX()));
+    }
+
+    @Test
+    void aMovedClipIsTheFileWhereItIsWritten() {
+        SVGGeometry geometry = geometry("<clipPath id='c'><rect id='cr' width='10' height='10'/></clipPath>"
+                + "<circle cx='8' cy='5' r='6' clip-path='url(#c)'/><rect width='1' height='1'/>"
+                + "<circle cx='8' cy='25' r='6' clip-path='url(#c)'/>");
+        states.get("c").setPosition(2, 0);
+        states.get("cr").setScale(1.5f, 1f);
+        SVGInstanceGeometry built = build(geometry);
+        // Two runs around the element left alone
+        assertEquals(2, built.runCount());
+        // The shape of the clip scaled around the center of its box (5, 5), then the clip path moved
+        String written = "<clipPath id='c' transform='translate(2 0)'><rect width='10' height='10'"
+                + " transform='translate(5 5) scale(1.5 1) translate(-5 -5)'/></clipPath>"
+                + "<circle cx='8' cy='5' r='6' clip-path='url(#c)'/><rect width='1' height='1'/>"
+                + "<circle cx='8' cy='25' r='6' clip-path='url(#c)'/>";
+        SVGGeometry oracle = geometry(written);
+        assertSameAsFile(built, 0, oracle, 0, 1);
+        assertSameAsFile(built, 1, oracle, 2, 3);
+    }
+
+    @Test
+    void buildingAgainAllocatesNothingOnceGrown() {
+        SVGGeometry geometry = geometry("<g id='g'><path id='p' d='M0 0 C20 40 40 -20 60 30' stroke='black'"
+                + " fill='none' stroke-dasharray='4 2'/><circle cx='30' cy='30' r='12' stroke='blue'/></g>");
+        SVGElementState trim = states.get("g").setTrim(0, 0.5f);
+        SVGElementState dashes = states.get("p").setDashOffset(1f);
+        build(geometry);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++) {
+                trim.setTrim(0, 0.2f + (i % 50) * 0.01f);
+                dashes.setDashOffset(i * 0.25f);
+                build(geometry);
+            }
+        }, 200);
+    }
+
+    @Test
+    @Disabled("PathTessellator allocates in Arrays.sort (limites.md, Chemins vectoriels): 528 bytes by fill that"
+            + " crosses itself or is clipped")
+    void buildingAgainWithAClipAllocatesNothingOnceGrown() {
+        SVGGeometry geometry = geometry("<clipPath id='c'><rect width='60' height='60'/></clipPath>"
+                + "<g clip-path='url(#c)'><circle id='o' cx='30' cy='30' r='12' stroke='blue'/></g>");
+        SVGElementState moved = states.get("o");
+        build(geometry);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++) {
+                moved.setPosition(i % 7, 1);
+                build(geometry);
+            }
+        }, 200);
+    }
+
+    // ---- Its range of the shared geometry (SVGGeometryCache.buildInstance) ----
+
+    // Ranges without buffers: a new one for a build without range held, the one held rewritten in place; or a failure
+    private static final class InstanceSender implements ISVGRangeSender {
+        final List<SharedRange> released = new ArrayList<>();
+        int sent;
+        boolean full;
+
+        @Override
+        public SharedRange send(SVGGeometry geometry) {
+            return null;
+        }
+
+        @Override
+        public void release(SVGGeometry geometry) {
+        }
+
+        @Override
+        public SharedRange sendInstance(SVGInstanceGeometry instance, SharedRange previous) {
+            if (full)
+                throw new IllegalStateException("no buffer of the new capacity");
+            ++sent;
+            return previous != null ? previous : SharedRangeTestAccess.range(BatchFormats.SVG, sent,
+                    instance.vertexCount(), instance.indices().remaining());
+        }
+
+        @Override
+        public void releaseInstance(SharedRange range) {
+            released.add(range);
+            SharedRangeTestAccess.release(range);
+        }
+    }
+
+    private SharedRange buildIn(SVGGeometryCache cache, SVGGeometry geometry, SharedRange previous) {
+        states.update(geometry, null);
+        return cache.buildInstance(geometry, states.overrides(), states.matrices(), "test", null, instance, previous);
+    }
+
+    @Test
+    void theRangeOfAnInstanceIsCountedHeldAndGivenBack() {
+        SVGGeometryCache cache = new SVGGeometryCache(Runnable::run, Runnable::run);
+        InstanceSender sender = new InstanceSender();
+        cache.setSender(sender);
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L100 0' stroke='black' stroke-width='2' fill='none'/>");
+        SVGElementState trim = states.get("p").setTrim(0, 0.5f);
+
+        SharedRange range = buildIn(cache, geometry, null);
+        assertNotNull(range);
+        assertEquals(1, cache.instanceRanges());
+        assertEquals(instance.bytes(), cache.instanceBytes());
+        // The builds of the frame counted once it is complete
+        cache.beginFrame();
+        assertEquals(1, cache.lastFrameInstanceBuilds());
+        // Built again: the range held rewritten, still one
+        trim.setTrim(0, 0.75f);
+        assertSame(range, buildIn(cache, geometry, range));
+        assertEquals(1, cache.instanceRanges());
+        assertEquals(instance.bytes(), cache.instanceBytes());
+        // Nothing drawn: the range given back
+        trim.setTrim(0.5f, 0.5f);
+        assertNull(buildIn(cache, geometry, range));
+        assertTrue(instance.isEmpty());
+        assertEquals(List.of(range), sender.released);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        // Drawn again: a new range, then given back by its renderer
+        trim.setTrim(0, 0.5f);
+        SharedRange again = buildIn(cache, geometry, null);
+        assertNotSame(range, again);
+        assertEquals(1, cache.instanceRanges());
+        cache.releaseInstance(again);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        assertTrue(again.isReleased());
+    }
+
+    // No memory for the shared geometry: nothing held, the failure kept for the renderer (drawn whole), until a build
+    // sent
+    @Test
+    void anInstanceNotSentHoldsNothingAndSaysWhy() {
+        SVGGeometryCache cache = new SVGGeometryCache(Runnable::run, Runnable::run);
+        InstanceSender sender = new InstanceSender();
+        cache.setSender(sender);
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L100 0' stroke='black' stroke-width='2' fill='none'/>");
+        SVGElementState trim = states.get("p").setTrim(0, 0.5f);
+        SharedRange range = buildIn(cache, geometry, null);
+        assertNull(instance.sendFailure());
+
+        sender.full = true;
+        trim.setTrim(0, 0.75f);
+        assertNull(buildIn(cache, geometry, range));
+        assertEquals("no buffer of the new capacity", instance.sendFailure());
+        assertEquals(List.of(range), sender.released);
+        assertEquals(0, cache.instanceRanges());
+        assertEquals(0, cache.instanceBytes());
+        // Without a range held either
+        assertNull(buildIn(cache, geometry, null));
+        assertNotNull(instance.sendFailure());
+        assertEquals(0, cache.instanceRanges());
+
+        sender.full = false;
+        assertNotNull(buildIn(cache, geometry, null));
+        assertNull(instance.sendFailure());
+        assertEquals(1, cache.instanceRanges());
+    }
+}

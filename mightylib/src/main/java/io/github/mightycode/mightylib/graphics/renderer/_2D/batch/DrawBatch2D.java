@@ -133,6 +133,11 @@ public final class DrawBatch2D {
     private int drawTableEnd;
     // beginDraw called by beginShared (a plain beginDraw of a format of shared geometry is refused)
     private boolean beginningShared;
+    // The first value of the table of the last draw of shared geometry that reserved one in this flush, -1 when none
+    private int previousTableStart = -1;
+    // The entry of that draw (sorted segment), and whether the draw being written reads its table (a piece after it)
+    private int previousTableEntry = -1;
+    private boolean drawReadsPreviousTable;
     // Region of the texture written by vertex (left, right, top, bottom; no limit when right <= left), no limit at
     // each beginDraw
     private float regionLeft, regionRight, regionTop, regionBottom;
@@ -160,6 +165,9 @@ public final class DrawBatch2D {
     private int[] entryFirsts = new int[0];
     private int[] entryCounts = new int[0];
     private SharedRange[] entryRanges = new SharedRange[0];
+    // The first entry of the pieces of one drawing (beginSharedWithPreviousTable) each piece belongs to, -1 for none:
+    // regrouped by range, the pieces stay together and in their order
+    private int[] entryChains = new int[0];
     private long[] keys = new long[0];
     // The keys of a group of equal keys regrouped by range (IDrawSortKey.groupsSharedRanges)
     private long[] groupKeys = new long[0];
@@ -329,6 +337,7 @@ public final class DrawBatch2D {
                     + " of shared geometry: beginShared gives its range");
         }
         drawRange = null;
+        drawReadsPreviousTable = false;
         if (format != drawFormat) {
             drawFormat = format;
             drawInstanced = format.hasInstances();
@@ -397,7 +406,46 @@ public final class DrawBatch2D {
         if (drawTableEnd > tableData.capacity())
             tableData = grow(tableData, tableValues, Math.max(tableData.capacity() * 2, drawTableEnd));
         tableValues = drawTableEnd;
+        if (tableTexels > 0) {
+            previousTableStart = drawTableStart;
+            previousTableEntry = drawCount;
+        }
         return drawTableStart / 4;
+    }
+
+    /**
+     * A draw of instances of a range of the shared geometry that reads the table of the previous draw of shared
+     * geometry which reserved one (the pieces of one drawing, such as the slices around a range of its own): no texel
+     * reserved; returns the first texel of that table. Returns -1 without beginning a draw when that table can't be
+     * read: none yet in the draws waiting, or the batch would be sent first (then call {@link #beginShared} and write
+     * the table again). Then its instances, endDraw, as beginShared.
+     *
+     * @throws IllegalArgumentException a released range, a range of another format than the state
+     */
+    public int beginSharedWithPreviousTable(int state, int layer, float depth, SharedRange range) {
+        if (inDraw)
+            throw new IllegalStateException("beginSharedWithPreviousTable before the endDraw of the previous draw");
+        Objects.requireNonNull(range, "range");
+        if (range.isReleased())
+            throw new IllegalArgumentException("Draw of a released shared range " + range);
+        if (previousTableStart < 0 || target == null || drawCount == MAX_DRAWS)
+            return -1;
+        int tableStart = previousTableStart;
+        beginningShared = true;
+        try {
+            beginDraw(state, layer, depth);
+        } finally {
+            beginningShared = false;
+        }
+        if (drawFormat != range.format()) {
+            inDraw = false;
+            throw new IllegalArgumentException("A shared range of the batch format " + range.format().name()
+                    + " drawn in a state of the format " + drawFormat.name());
+        }
+        drawRange = range;
+        drawTableStart = drawTableAt = drawTableEnd = tableValues;
+        drawReadsPreviousTable = true;
+        return tableStart / 4;
     }
 
     /** The next texel of the table of the draw (beginShared): 4 ints. */
@@ -666,6 +714,8 @@ public final class DrawBatch2D {
             vertexBytes = drawStartBytes;
         indexCount = drawFirstIndex;
         if (drawRange != null) {
+            if (drawTableEnd > drawTableStart)
+                previousTableStart = -1;
             tableValues = drawTableStart;
             drawRange = null;
         }
@@ -839,7 +889,15 @@ public final class DrawBatch2D {
             entryFirsts = Arrays.copyOf(entryFirsts, size);
             entryCounts = Arrays.copyOf(entryCounts, size);
             entryRanges = Arrays.copyOf(entryRanges, size);
+            entryChains = Arrays.copyOf(entryChains, size);
             keys = Arrays.copyOf(keys, size);
+        }
+
+        // A piece after the first of a drawing: in the chain of that first piece, which becomes one
+        entryChains[drawCount] = -1;
+        if (drawReadsPreviousTable) {
+            entryChains[previousTableEntry] = previousTableEntry;
+            entryChains[drawCount] = previousTableEntry;
         }
 
         entryStates[drawCount] = drawState;
@@ -1198,6 +1256,7 @@ public final class DrawBatch2D {
             indexCount = 0;
             instanceBytes = 0;
             tableValues = 0;
+            previousTableStart = -1;
             // The ranges drawn are not kept alive by the batch (the entries are only written when sorted)
             Arrays.fill(entryRanges, 0, Math.min(drawCount, entryRanges.length), null);
             Arrays.fill(runRanges, 0, Math.min(runCount, runRanges.length), null);
@@ -1458,7 +1517,9 @@ public final class DrawBatch2D {
 
     /*
      * The sorted keys: in each group of equal keys (the call index aside), the draws of the shared geometry regrouped
-     * by range, the other draws first, each in the order of the draws
+     * by range, the other draws first, each in the order of the draws. The pieces of one drawing
+     * (beginSharedWithPreviousTable) are regrouped by the range of their first piece, after the draws of that range
+     * whole: their entries follow each other, so they stay together and in their order.
      */
     private void groupSharedRanges() {
         int start = 0;
@@ -1476,7 +1537,11 @@ public final class DrawBatch2D {
                 for (int k = start; k < end; ++k) {
                     int entry = (int) (keys[k] & CALL_INDEX_MASK);
                     SharedRange range = entryRanges[entry];
-                    long rangeKey = range == null ? 0 : range.handle() + 1L;
+                    int chain = entryChains[entry];
+                    if (chain >= 0)
+                        range = entryRanges[chain];
+                    // The handle (31 bits), then 1 for a chain of pieces: under the call index, inside 63 bits
+                    long rangeKey = range == null ? 0 : (range.handle() + 1L) << 1 | (chain >= 0 ? 1 : 0);
                     groupKeys[k - start] = rangeKey << CALL_INDEX_BITS | entry;
                 }
                 Arrays.sort(groupKeys, 0, end - start);

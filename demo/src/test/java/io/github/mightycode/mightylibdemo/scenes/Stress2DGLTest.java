@@ -189,6 +189,32 @@ class Stress2DGLTest {
         assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
     }
 
+    // With the ring of one coin in ten trimmed and turning (R), a frame builds their geometries again without
+    // allocating: as much at 1000 files (100 built at each frame) as at 250 (25)
+    @Test
+    void aFrameOfAnAnimatedTrimAllocatesNothingPerFile(SceneRunner runner) {
+        start(runner, 3, -2);
+        runner.key(GLFW_KEY_R, 1).frames(3);
+        runner.engine().loadUntilDone();
+        assertEquals(25, instanceRanges(runner));
+        long atN = allocatedBy(runner, 20);
+
+        runner.key(GLFW_KEY_K, 1).frames(2).key(GLFW_KEY_K, 1).frames(2);
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        assertEquals(100, instanceRanges(runner));
+        long at4N = allocatedBy(runner, 20);
+
+        // 48 bytes per geometry built would be 72 KB more
+        System.out.println("--SVG trim, 20 frames: " + atN + " bytes allocated at 250 files, " + at4N + " at 1000");
+        assertTrue(at4N - atN < 8_000, atN + " bytes allocated at 250 files, " + at4N + " at 1000");
+    }
+
+    // The ranges of the geometries of the SVG renderers held now
+    private static int instanceRanges(SceneRunner runner) {
+        return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
+    }
+
     // A frame of the mix (turning, animating, drawing) allocates nothing per object: as much at 4N as at N
     @Test
     void aFrameOfTheMixAllocatesNothingPerObject(SceneRunner runner) {

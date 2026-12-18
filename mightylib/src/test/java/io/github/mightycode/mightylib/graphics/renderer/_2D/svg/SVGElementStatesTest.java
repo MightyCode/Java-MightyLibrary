@@ -1,7 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
+import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryBuilder;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import io.github.mightycode.mightylib.utils.ILogListener;
@@ -318,26 +320,180 @@ class SVGElementStatesTest {
     }
 
     @Test
-    void movedUnderAClippedGroupWarnsOnce() {
+    void movedUnderAClippedGroupNeedsItsOwnGeometry() {
         SVGGeometry geometry = geometry("<clipPath id='c'><rect width='5' height='5'/></clipPath>"
-                + "<g clip-path='url(#c)'><rect id='inside' width='10' height='10'/></g>"
-                + "<rect id='own' width='10' height='10' clip-path='url(#c)'/>");
+                + "<g id='group' clip-path='url(#c)'><rect id='inside' width='10' height='10'/>"
+                + "<rect width='2' height='2'/></g><rect id='own' width='10' height='10' clip-path='url(#c)'/>");
+        SVGInstanceOverrides overrides = states.overrides();
+        // Its own clip, or the clipped group moved whole: the clip follows, the shared geometry is right
         states.get("own").setPosition(1, 0);
+        states.get("group").setRotation(0.5f);
         states.update(geometry, null);
-        assertTrue(warnings.isEmpty(), warnings.toString());
+        assertEquals(0, overrides.instanceCount());
+        // Moved inside the clipped group: its element only
         states.get("inside").setPosition(1, 0);
         states.update(geometry, null);
+        assertTrue(overrides.isInstance(0));
+        assertFalse(overrides.isInstance(1));
+        assertEquals(1, overrides.instanceCount());
+        int version = overrides.version();
+        // The group moved again: the same place in the clip, nothing to build again
+        states.get("group").setPosition(30, 0);
+        states.update(geometry, null);
+        assertEquals(version, overrides.version());
         states.get("inside").setPosition(2, 0);
         states.update(geometry, null);
+        assertEquals(version + 1, overrides.version());
+        assertTrue(warnings.isEmpty(), warnings.toString());
+    }
+
+    @Test
+    void aMovedClipPathRebuildsEveryNodeItCuts() {
+        SVGGeometry geometry = geometry("<clipPath id='c'><rect id='cr' width='5' height='5'/></clipPath>"
+                + "<rect width='10' height='10' clip-path='url(#c)'/><rect width='1' height='1'/>"
+                + "<rect y='20' width='10' height='10' clip-path='url(#c)'/>");
+        SVGInstanceOverrides overrides = states.overrides();
+        SVGElementState clip = states.get("c");
+        states.update(geometry, null);
+        assertTrue(clip.isResolved());
+        assertEquals(0, overrides.instanceCount());
+        clip.setPosition(2, 0);
+        states.update(geometry, null);
+        assertTrue(overrides.isInstance(0));
+        assertFalse(overrides.isInstance(1));
+        assertTrue(overrides.isInstance(2));
+        // The handle alone, in the space of the clip path: not composed, nor widening the box of the file
+        int node = geometry.nodesOf("c")[0];
+        assertEquals(2f, overrides.nodeLocals()[node * 6 + 4], EPSILON);
+        assertFalse(states.boxMoved());
+        assertEquals(1f, states.largestScale(), EPSILON);
+        // A shape of the clip path moves it too
+        clip.reset();
+        states.get("cr").setRotation(0.3f);
+        states.update(geometry, null);
+        assertEquals(2, overrides.instanceCount());
+        // Only the transformation acts on a clip: one WARNING by handle
+        clip.setOpacity(0.5f);
+        states.update(geometry, null);
+        clip.setOpacity(0.25f);
+        states.update(geometry, null);
         assertEquals(1, warnings.size(), warnings.toString());
-        assertTrue(warnings.get(0).message().contains("clip of an ancestor"), warnings.get(0).message());
+        assertTrue(warnings.get(0).message().contains("clip path"), warnings.get(0).message());
+    }
+
+    @Test
+    void theInnermostTrimWinsOnStrokesOnly() {
+        SVGGeometry geometry = geometry("<g id='g'><path id='a' d='M0 0 L10 0' stroke='black'/>"
+                + "<path id='b' d='M0 5 L10 5' stroke='black'/><rect id='fill' width='5' height='5'/></g>");
+        states.get("g").setTrim(0, 0.5f);
+        states.get("b").setTrim(0.4f, 0.2f).setTrimOffset(3f).setTrimMode(ESVGTrimMode.EACH);
+        states.update(geometry, null);
+        SVGInstanceOverrides overrides = states.overrides();
+        int g = geometry.nodesOf("g")[0], b = geometry.nodesOf("b")[0];
+        assertEquals(g, overrides.trimNode(0));
+        assertEquals(0.5f, overrides.trimEnd(0));
+        assertFalse(overrides.trimEach(0));
+        assertEquals(b, overrides.trimNode(1));
+        // As given: PolylineTrim swaps them
+        assertEquals(0.4f, overrides.trimStart(1));
+        assertEquals(3f, overrides.trimOffset(1));
+        assertTrue(overrides.trimEach(1));
+        // A shape without stroke: no trim, its own geometry not needed
+        assertEquals(-1, overrides.trimNode(2));
+        assertTrue(overrides.isInstance(0));
+        assertTrue(overrides.isInstance(1));
+        assertFalse(overrides.isInstance(2));
+        assertEquals(2, overrides.instanceCount());
+
+        // A trim that keeps the whole stroke needs no geometry; one that keeps nothing does
+        states.get("b").clearTrim();
+        states.get("g").setTrim(-1f, 2f);
+        states.update(geometry, null);
+        assertEquals(0, overrides.instanceCount());
+        assertEquals(g, overrides.trimNode(1));
+        states.get("g").setTrim(0.3f, 0.3f);
+        states.update(geometry, null);
+        assertEquals(2, overrides.instanceCount());
+    }
+
+    @Test
+    void dashOffsetOfDashedStrokesOnly() {
+        SVGGeometry geometry = geometry("<g id='g'><path d='M0 0 L10 0' stroke='black' stroke-dasharray='2'"
+                + " stroke-dashoffset='1'/><path d='M0 5 L10 5' stroke='black'/></g>");
+        SVGInstanceOverrides overrides = states.overrides();
+        // The offset of the file: the shared geometry is right
+        states.get("g").setDashOffset(1f);
+        states.update(geometry, null);
+        assertTrue(overrides.dashOffsetSet(0));
+        assertFalse(overrides.isInstance(0));
+        assertFalse(overrides.dashOffsetSet(1));
+        states.get("g").setDashOffset(1.5f);
+        states.update(geometry, null);
+        assertTrue(overrides.isInstance(0));
+        assertEquals(1.5f, overrides.dashOffset(0));
+        assertFalse(overrides.isInstance(1));
+    }
+
+    @Test
+    void hiddenElementsNeedNoGeometry() {
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L10 0' stroke='black'/>");
+        states.get("p").setTrim(0, 0.5f).setVisible(false);
+        states.update(geometry, null);
+        assertEquals(0, states.overrides().instanceCount());
+        states.get("p").clearVisible();
+        states.update(geometry, null);
+        assertEquals(1, states.overrides().instanceCount());
+    }
+
+    @Test
+    void theOverridesChangeOnlyWithWhatTheGeometryIsBuiltFrom() {
+        SVGGeometry geometry = geometry("<path id='p' d='M0 0 L10 0' stroke='black'/>");
+        SVGElementState handle = states.get("p").setTrim(0, 0.5f);
+        states.update(geometry, null);
+        int version = states.overrides().version();
+        // The same values again: nothing composed
+        handle.setTrim(0, 0.5f).setTrimOffset(0f).setTrimMode(ESVGTrimMode.SEQUENCE).clearDashOffset();
+        assertFalse(states.update(geometry, null));
+        // A move is composed but needs no new geometry
+        handle.setPosition(3, 0);
+        assertTrue(states.update(geometry, null));
+        assertEquals(version, states.overrides().version());
+        handle.setTrimOffset(0.25f);
+        assertTrue(states.update(geometry, null));
+        assertEquals(version + 1, states.overrides().version());
+        handle.reset();
+        assertFalse(handle.isTrimSet());
+        assertEquals(1f, handle.getTrimEnd());
+        assertEquals(ESVGTrimMode.SEQUENCE, handle.getTrimMode());
+        states.update(geometry, null);
+        assertEquals(0, states.overrides().instanceCount());
+        assertThrows(IllegalArgumentException.class, () -> handle.setTrim(Float.NaN, 1));
+        assertThrows(IllegalArgumentException.class, () -> handle.setTrimOffset(Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> handle.setTrimMode(null));
+        assertThrows(IllegalArgumentException.class, () -> handle.setDashOffset(Float.NaN));
+    }
+
+    @Test
+    void anAnimatedTrimAllocatesNothing() {
+        SVGGeometry geometry = geometry("<g id='g'><path d='M0 0 L10 0' stroke='black' stroke-dasharray='2'/>"
+                + "<path d='M0 5 L10 5' stroke='black'/></g>");
+        SVGElementState handle = states.get("g");
+        handle.setTrim(0, 0.5f).setDashOffset(1f);
+        states.update(geometry, null);
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++) {
+                handle.setTrim(0, (i % 100) * 0.01f).setDashOffset(i * 0.1f);
+                states.update(geometry, null);
+            }
+        }, 500);
     }
 
     @Test
     void resetGivesTheFileBack() {
         SVGElementState handle = states.get("x").setPosition(1, 2).setRotation(1f).setScale(2f).setPivot(3, 4)
                 .setOpacity(0.5f).setVisible(false).setFillColor(new Color4f(1, 0, 0, 1))
-                .setStrokeColor(new Color4f(0, 1, 0, 1)).setTint(new Color4f(0, 0, 1, 1));
+                .setStrokeColor(new Color4f(0, 1, 0, 1)).setTint(new Color4f(0, 0, 1, 1)).setTrim(0, 0.5f)
+                .setDashOffset(2f);
         assertEquals(1f, handle.getRotation());
         assertTrue(handle.isPivotSet());
         handle.reset();
@@ -349,6 +505,9 @@ class SVGElementStatesTest {
         assertNull(handle.getFillColor());
         assertNull(handle.getStrokeColor());
         assertNull(handle.getTint());
+        assertFalse(handle.isTrimSet());
+        assertFalse(handle.isDashOffsetSet());
+        assertEquals(0f, handle.getDashOffset());
         assertEquals("x", handle.id());
     }
 

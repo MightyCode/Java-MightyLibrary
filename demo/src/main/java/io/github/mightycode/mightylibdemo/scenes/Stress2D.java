@@ -54,7 +54,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * not turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG
  * files of the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning,
  * the hearts tinted one in two by their currentColor, each file one draw of every vertex of its geometry (T draws them
- * through their images in textures instead: one call per page of the atlas); or, after F
+ * through their images in textures instead: one call per page of the atlas; R trims the dashed ring of one coin in ten
+ * and turns the trim: their geometry built again at each frame); or, after F
  * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
  * population, K and J do nothing). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
  * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
@@ -143,6 +144,8 @@ public class Stress2D extends Scene {
     private Text counters;
     private float counterTimer;
     private float time;
+    // The ring of one coin in ten trimmed and turning (R, svg mode): built again at each frame
+    private boolean animatedTrim;
 
     // The atlas of the mix (tile set and frames of the slime, tools/generate_stress_atlas.py) and its animation
     @Override
@@ -169,6 +172,7 @@ public class Stress2D extends Scene {
                         demoHelp.key(GLFW_KEY_B) + " draws the box of each draw, " + demoHelp.key(GLFW_KEY_G)
                                 + " freezes the boxes of the views",
                         demoHelp.key(GLFW_KEY_T) + " draws the SVG files in texture or in vector",
+                        demoHelp.key(GLFW_KEY_R) + " trims the ring of one coin in ten and turns it (SVG files)",
                         demoHelp.key(GLFW_KEY_Q) + " and " + demoHelp.key(GLFW_KEY_E) + " turn the camera")
                 .commands("stats",
                         "batch",
@@ -226,6 +230,7 @@ public class Stress2D extends Scene {
     private void nextMode() {
         int count = mode == CULLING ? renderedCount : renderers.size();
         resize(0);
+        animatedTrim = false;
         if (mode == CULLING) {
             world.unload();
             world = null;
@@ -427,6 +432,8 @@ public class Stress2D extends Scene {
         }
         if (keyboard.keyPressed(GLFW_KEY_O))
             setDrawSortKey(batch2D().getDrawSortKey() == null ? DrawSortKeys.layerThenState() : null);
+        if (keyboard.keyPressed(GLFW_KEY_R) && mode == SVG)
+            setAnimatedTrim(!animatedTrim);
         if (keyboard.keyPressed(GLFW_KEY_M)) {
             EBatch2DMode[] modes = EBatch2DMode.values();
             engine().setBatch2DMode(modes[(engine().batch2DMode().ordinal() + 1) % modes.length]);
@@ -439,6 +446,8 @@ public class Stress2D extends Scene {
             if (speed != 0f)
                 renderers.get(i).setRotationZ(time * speed);
         }
+        if (animatedTrim && mode == SVG)
+            updateTrims();
         for (Animation2DRenderer animation : animations)
             animation.update();
         if (world != null)
@@ -449,6 +458,21 @@ public class Stress2D extends Scene {
             counterTimer = 0.5f;
             counters.setText(describeCounters());
             fitBackground();
+        }
+    }
+
+    // The coins of one renderer in ten (the files in turn: the renderer 0 is a coin), the new ones included
+    private void updateTrims() {
+        float offset = time * 0.25f;
+        for (int i = 0; i < renderers.size(); i += 10)
+            ((SVGRenderer) renderers.get(i)).element("rim").setTrim(0f, 0.75f).setTrimOffset(offset);
+    }
+
+    private void setAnimatedTrim(boolean on) {
+        animatedTrim = on;
+        if (!on) {
+            for (int i = 0; i < renderers.size(); i += 10)
+                ((SVGRenderer) renderers.get(i)).element("rim").clearTrim();
         }
     }
 
@@ -499,7 +523,11 @@ public class Stress2D extends Scene {
                 + "\nview culling " + (engine().isViewCulling2D() ? "on" : "off")
                 + (inset ? " (zone -" + INSET + " px)" : "") + (boxes ? ", boxes" : "") + (frozen ? ", frozen" : "")
                 + "   tested " + stats.optDouble("viewCullTestedPerFrame") + " culled "
-                + stats.optDouble("viewCulledPerFrame") + " no box " + stats.optDouble("viewCullNoBoundsPerFrame");
+                + stats.optDouble("viewCulledPerFrame") + " no box " + stats.optDouble("viewCullNoBoundsPerFrame")
+                + (mode == SVG ? "\nSVG geometries of the renderers "
+                + stats.getJSONObject("svgInstances").optInt("ranges") + ", built per frame "
+                + stats.getJSONObject("svgInstances").optDouble("rebuilds") + " in "
+                + stats.getJSONObject("svgInstances").optDouble("rebuildMs") + " ms" : "");
     }
 
     // The N objects or the world of the culling, without the texts on the screen (Stress2DGLTest compares their

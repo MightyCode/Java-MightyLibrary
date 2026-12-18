@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.batch;
 
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.main.Engine;
@@ -24,6 +25,21 @@ public final class SharedGeometry2D {
     // Read at the first draw alone: the batches of the engine exist from its start
     private Batches2D batches;
 
+    static {
+        // A range of the engine rewritten in place (the instance geometry of an SVG renderer) through BatchAccess
+        BatchAccess.setSharedRanges(new BatchAccess.ISharedRangeAccess() {
+            @Override
+            public void rewrite(SharedGeometry2D shared, SharedRange range, ByteBuffer vertices, IntBuffer indices) {
+                shared.rewrite(range, vertices, indices);
+            }
+
+            @Override
+            public void recut(SharedRange slice, int firstIndex, int indexCount) {
+                slice.recut(firstIndex, indexCount);
+            }
+        });
+    }
+
     private SharedGeometry2D(Engine engine) {
         this.engine = engine;
         buffers = SharedGeometryBuffers.of(engine.glResources());
@@ -46,6 +62,24 @@ public final class SharedGeometry2D {
      *                                  outside of the vertices
      */
     public SharedRange add(BatchFormat format, ByteBuffer vertices, IntBuffer indices) {
+        check(format, vertices, indices);
+        SharedGeometryBuffers.Geometry geometry = buffers.geometry(format);
+        return new SharedRange(geometry, geometry.allocate(vertices, indices));
+    }
+
+    // The range moved to a new place holding these vertices and indices, its old place given back as by release: the
+    // draws sent after draw the new one (those of this frame asked before too); its slices are cut again by the caller
+    private void rewrite(SharedRange range, ByteBuffer vertices, IntBuffer indices) {
+        if (range.isSlice() || range.isReleased() || range.geometry() == null)
+            throw new IllegalArgumentException("Only a held range of its own is rewritten: " + range);
+        check(range.format(), vertices, indices);
+        int handle = range.geometry().allocate(vertices, indices);
+        if (range.geometry().isHeld(range.handle()))
+            range.geometry().release(range.handle());
+        range.moveTo(handle);
+    }
+
+    private static void check(BatchFormat format, ByteBuffer vertices, IntBuffer indices) {
         Objects.requireNonNull(format, "format");
         if (!format.hasSharedGeometry())
             throw new IllegalArgumentException("Batch format " + format.name() + " has no shared geometry");
@@ -62,16 +96,17 @@ public final class SharedGeometry2D {
                 throw new IllegalArgumentException("Index " + index + " outside of the " + vertexCount
                         + " vertices of the range");
         }
-
-        SharedGeometryBuffers.Geometry geometry = buffers.geometry(format);
-        return new SharedRange(geometry, geometry.allocate(vertices, indices));
     }
 
     /**
-     * The range is no longer drawn: its place is reused once the GPU is done with the frames that drew it. Drawing it
-     * after is an error; releasing it twice does nothing.
+     * The range is no longer drawn: its place is reused once the GPU is done with the frames that drew it, its slices
+     * with it. Drawing it after is an error; releasing it twice does nothing.
+     *
+     * @throws IllegalArgumentException a slice ({@link SharedRange#slice}): released with its range
      */
     public void release(SharedRange range) {
+        if (range.isSlice())
+            throw new IllegalArgumentException("A slice is released with the range it is cut from: " + range);
         if (range.isReleased())
             return;
         range.markReleased();
