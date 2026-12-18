@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.internal.InputSimulation;
+import io.github.mightycode.mightylib.main.Engine;
+import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
@@ -48,10 +51,19 @@ public final class InputManager implements IInputManager {
     private final InputSimulation simulation;
 
     // Memory of the presses: the ticks counted by updateInputs, and the tick of the last press of each bound action
-    // (by InputRegistry.index), NO_PRESS for none or consumed
+    // (by InputRegistry.index), NO_PRESS for none or consumed; the ticks of the game counted along (each tick weighs
+    // the delta of the press clock over the real one: 0 in a pause or a freeze, the speed in a slow motion) and their
+    // count at that press
     private static final long NO_PRESS = Long.MIN_VALUE;
+    // The rounding of a speed that is not a power of 2 (0.8) summed over the ticks
+    private static final double PRESS_COUNT_EPSILON = 1e-4;
     private long tick;
     private long[] lastPress = new long[0];
+    private double gameTicks;
+    private double[] pressCount = new double[0];
+    // Null: those of the engine of the thread (none: every tick weighs 1)
+    private IClock pressClock;
+    private IClock pressRealClock;
 
 
     /**
@@ -353,7 +365,32 @@ public final class InputManager implements IInputManager {
         if (hides(action) || index >= lastPress.length || lastPress[index] == NO_PRESS)
             return false;
 
-        return tick - lastPress[index] <= ticks;
+        if (ticks == 0)
+            return lastPress[index] == tick;
+        return gameTicks - pressCount[index] <= ticks + PRESS_COUNT_EPSILON;
+    }
+
+    @Override
+    public void setPressClock(IClock clock) {
+        GameTime time = Engine.current().time();
+        setPressClock(Objects.requireNonNull(clock, "clock"), time.real());
+    }
+
+    // Package-private for the tests: the real clock whose delta a tick of the press clock is weighed against
+    void setPressClock(IClock clock, IClock real) {
+        pressClock = clock;
+        pressRealClock = real;
+    }
+
+    // The part of a tick of the game this tick is: the delta of the press clock over the real one, 0 when it is paused
+    // or frozen; 1 without clock, or without real time (the first tick)
+    private double pressTickWeight(IClock clock, IClock real) {
+        if (clock == null)
+            return 1.0;
+        if (!clock.isRunning())
+            return 0.0;
+        float seconds = real != null ? real.delta() : 0f;
+        return seconds > 0f ? clock.delta() / (double) seconds : 1.0;
     }
 
     @Override
@@ -368,6 +405,20 @@ public final class InputManager implements IInputManager {
     // The presses of the tick that starts, remembered for pressedWithin
     private void rememberPresses() {
         ++tick;
+        IClock clock = pressClock;
+        IClock real = pressRealClock;
+        if (clock == null) {
+            Engine engine = Engine.currentOrNull();
+            if (engine != null) {
+                clock = engine.time().game();
+                real = engine.time().real();
+            }
+        }
+        gameTicks += pressTickWeight(clock, real);
+        // A press made while the game is paused (a key of the pause menu) is not kept for its return
+        if (clock != null && clock.isPaused())
+            return;
+
         for (InputAction action : actionConfigurations.keySet()) {
             if (!inputPressed(action))
                 continue;
@@ -377,8 +428,10 @@ public final class InputManager implements IInputManager {
                 int length = lastPress.length;
                 lastPress = Arrays.copyOf(lastPress, Math.max(index + 1, length * 2));
                 Arrays.fill(lastPress, length, lastPress.length, NO_PRESS);
+                pressCount = Arrays.copyOf(pressCount, lastPress.length);
             }
             lastPress[index] = tick;
+            pressCount[index] = gameTicks;
         }
     }
 

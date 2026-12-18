@@ -2,12 +2,14 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.InputGamepadButton;
+import io.github.mightycode.mightylib.main.utils.IClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The presses remembered for a few ticks (IInputManager.pressedWithin, consumePressed), from simulated presses
+// The presses remembered for a few ticks (IInputManager.pressedWithin, consumePressed), from simulated presses;
+// the ticks of the game of its clock (pause, freeze, slow motion)
 class PressMemoryTest {
     // The registry is shared by the whole JVM : identifiers unique to this class
     private static final InputAction JUMP = InputAction.of("test_press_memory:jump");
@@ -126,5 +128,68 @@ class PressMemoryTest {
         assertFalse(inputs.pressedWithin(NOT_BOUND, 3), "only the bound actions are remembered");
         assertThrows(IllegalArgumentException.class, () -> inputs.pressedWithin(JUMP, -1));
         assertThrows(IllegalArgumentException.class, () -> inputs.consumePressed(JUMP, -1));
+    }
+
+    // A clock set by the test: the delta of its last tick, paused or frozen
+    private static final class TestClock implements IClock {
+        float delta = 1 / 60f;
+        boolean paused;
+        boolean frozen;
+
+        @Override public float delta() { return paused || frozen ? 0f : delta; }
+        @Override public double now() { return 0; }
+        @Override public float scale() { return 1f; }
+        @Override public boolean isPaused() { return paused; }
+        @Override public boolean isFrozen() { return frozen; }
+    }
+
+    @Test
+    void aPauseOrAFreezeKeepsThePressAndAPressInAPauseIsNotKept() {
+        TestClock game = new TestClock();
+        TestClock real = new TestClock();
+        inputs.setPressClock(game, real);
+        press(JUMP);
+        ticks(1);
+        game.paused = true;
+        ticks(30);
+        game.paused = false;
+        ticks(1);
+        assertTrue(inputs.pressedWithin(JUMP, 2), "two ticks of the game since the press, the pause apart");
+        assertFalse(inputs.pressedWithin(JUMP, 1));
+
+        game.frozen = true;
+        press(ATTACK);
+        ticks(10);
+        game.frozen = false;
+        assertTrue(inputs.pressedWithin(ATTACK, 1), "pressed in a freeze (a hit): kept for its end");
+
+        game.paused = true;
+        press(JUMP);
+        game.paused = false;
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 1), "the key of the pause menu: not kept for the return");
+    }
+
+    @Test
+    void aSlowMotionMakesATickOfTheGameLastLonger() {
+        TestClock game = new TestClock();
+        TestClock real = new TestClock();
+        game.delta = real.delta * 0.25f;
+        inputs.setPressClock(game, real);
+        press(JUMP);
+        assertTrue(inputs.pressedWithin(JUMP, 0));
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 0), "0: the tick of the press only");
+        ticks(3);
+        assertTrue(inputs.pressedWithin(JUMP, 1), "four ticks at a quarter of the speed: one tick of the game");
+        ticks(1);
+        assertFalse(inputs.pressedWithin(JUMP, 1));
+
+        game.delta = real.delta * 0.8f;
+        press(ATTACK);
+        ticks(5);
+        assertTrue(inputs.pressedWithin(ATTACK, 4), "five ticks at 0.8: four of the game, the rounding apart");
+        ticks(1);
+        assertFalse(inputs.pressedWithin(ATTACK, 4));
     }
 }

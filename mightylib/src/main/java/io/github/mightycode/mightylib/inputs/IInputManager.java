@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.inputs;
 
 import io.github.mightycode.mightylib.inputs.inputType.ActionInput;
 import io.github.mightycode.mightylib.inputs.inputType.AxisInput;
+import io.github.mightycode.mightylib.main.utils.IClock;
 
 import java.util.Collection;
 import java.util.List;
@@ -79,10 +80,12 @@ public interface IInputManager {
     boolean inputReleased(InputAction action);
 
     /**
-     * Whether the action was pressed at this tick or in the given number of ticks before it (a jump pressed just
-     * before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of each bound
-     * action at the start of each tick, simulated or not, unless the action was hidden then (blocked manager, focus)
-     * or a focus change later in that tick hid that press.
+     * Whether the action was pressed at this tick or in the given number of ticks of the game before it (a jump
+     * pressed just before landing): 0 is {@link #inputPressed} of this tick. The manager remembers the last press of
+     * each bound action at the start of each tick, simulated or not, unless the action was hidden then (blocked
+     * manager, focus), a focus change later in that tick hid that press, or the clock of the presses was paused then
+     * (a key of the pause menu). The ticks are those of that clock ({@link #setPressClock}): a pause or a freeze keeps
+     * the press, a slow motion at 0.5 makes a tick of the game last two.
      * @throws IllegalArgumentException for a negative number of ticks
      */
     boolean pressedWithin(InputAction action, int ticks);
@@ -93,6 +96,13 @@ public interface IInputManager {
      * @throws IllegalArgumentException for a negative number of ticks
      */
     boolean consumePressed(InputAction action, int ticks);
+
+    /**
+     * The clock whose ticks {@link #pressedWithin} counts: that of the world the actions drive (a child clock paused
+     * alone), the real clock for a memory that runs in a pause. The game clock of the engine of the thread by default.
+     * Main thread of the engine.
+     */
+    void setPressClock(IClock clock);
 
     /** Same as getState (Press, Release) or inputPressed/inputReleased (Pressed, Released), chosen by the enum. */
     boolean isInput(InputAction action, EInputState state);

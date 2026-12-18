@@ -205,7 +205,6 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 - Exposition des vibrations, capteurs et étiquettes aux scripts Lua (avec le point Lua).
 - Mobiles et web : hors SDL de LWJGL pour ordinateur.
 - **Clavier, souris et texte simulés sans fenêtre** : les entrées du moteur sans fenêtre ne prennent que les actions et axes simulés (`input key`, `mouse`, `click`, `scroll`, `text` répondent « No window ») ; un jeu qui teste sans fenêtre un code lisant des touches ou la souris (champ de texte, GUI) passe par un test à fenêtre, ou on donne au moteur sans fenêtre un clavier et une souris simulés (`KeyboardManager`/`MouseManager` sans `WindowInfo`) si un jeu le demande.
-- **Mémoire des appuis en ticks du moteur** : `pressedWithin`/`consumePressed` comptent les ticks, pas le temps du jeu : pendant une pause ou un ralenti, la mémoire s'écoule quand même (un appui fait juste avant une pause est oublié à la reprise). Si un jeu le demande : une mémoire comptée par le temps du jeu (ou par les pas d'un monde).
 
 ## Console, commandes et journal (`architecture/console.md`, `commandes.md`, `journal.md`)
 - **Overlay de debug** (stats, scène, entrées) à côté de la console. S'appuie sur thème, tailles et langues.
