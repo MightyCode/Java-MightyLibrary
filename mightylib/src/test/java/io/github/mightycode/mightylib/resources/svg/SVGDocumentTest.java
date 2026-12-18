@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.resources.svg;
 
 import org.joml.Matrix3x2f;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import static io.github.mightycode.mightylib.resources.svg.SVGStyleCascadeTest.readFile;
@@ -104,5 +105,58 @@ class SVGDocumentTest {
         assertEquals(4, document.nodeCount());
         assertEquals(2, document.pathCount());
         assertEquals(8 + 4, document.coordinateCount());
+    }
+
+    // ---- Nine-slice margins of a <rect> ----
+
+    private static SVGDocument sliced(String body) {
+        return readFile("<svg xmlns='http://www.w3.org/2000/svg' viewBox='10 0 40 20'>" + body + "</svg>");
+    }
+
+    @Test
+    void theMarginsOfARectangleAreItsDistancesToTheViewBox() {
+        Vector4f margins = sliced("<rect id='slice' x='14' y='3' width='30' height='12'/>")
+                .nineSliceMargins(SVGDocument.NINE_SLICE_ID, new Vector4f());
+
+        assertNotNull(margins);
+        assertEquals(4, margins.x, EPSILON);
+        assertEquals(3, margins.y, EPSILON);
+        assertEquals(6, margins.z, EPSILON);
+        assertEquals(5, margins.w, EPSILON);
+    }
+
+    @Test
+    void theTransformationsOfTheRectangleAndItsGroupsAreIncluded() {
+        Vector4f margins = sliced("<g transform='translate(2 1)'><rect id='edges' x='8' y='1' width='10'"
+                + " height='4' transform='scale(2)'/></g>").nineSliceMargins("edges", new Vector4f());
+
+        // Box (18, 3) to (38, 11) in the root
+        assertNotNull(margins);
+        assertEquals(8, margins.x, EPSILON);
+        assertEquals(3, margins.y, EPSILON);
+        assertEquals(12, margins.z, EPSILON);
+        assertEquals(9, margins.w, EPSILON);
+    }
+
+    @Test
+    void aRectangleOutsideTheViewBoxGivesNoNegativeMargin() {
+        Vector4f margins = sliced("<rect id='slice' x='0' y='-5' width='30' height='10'/>")
+                .nineSliceMargins(SVGDocument.NINE_SLICE_ID, new Vector4f());
+
+        assertNotNull(margins);
+        assertEquals(0, margins.x, EPSILON);
+        assertEquals(0, margins.y, EPSILON);
+        assertEquals(20, margins.z, EPSILON);
+        assertEquals(15, margins.w, EPSILON);
+    }
+
+    @Test
+    void noRectangleOfTheIdGivesNoMargins() {
+        SVGDocument document = sliced("<circle id='slice' cx='20' cy='10' r='5'/>");
+        Vector4f dest = new Vector4f(7, 7, 7, 7);
+
+        assertNull(document.nineSliceMargins(SVGDocument.NINE_SLICE_ID, dest));
+        assertNull(document.nineSliceMargins("missing", dest));
+        assertEquals(new Vector4f(7, 7, 7, 7), dest);
     }
 }

@@ -45,6 +45,8 @@ class SVGTextureGLTest {
     private static final String SMIL = "kitSmil";
     // Opacities of the file animated, inactive until the game begins them
     private static final String SMIL_FADE = "kitSmilFade";
+    // Red, 32 x 24, blue squares of 8 x 8 in the top left and bottom right corners, a rectangle "slice" at 8 of each side
+    private static final String SLICE = "kitSlice";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
     private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
             .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
@@ -276,6 +278,59 @@ class SVGTextureGLTest {
                 assertEquals(own, textures().ownCount());
                 assertEquals(0, textures().handlesSharedCount());
                 assertEquals(shared, textures().sharedCount());
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A nine-slice in texture: the corners at the size of the document, the edges stretched; one draw; drawn alone as
+    // in the batch; in vector drawn as without it, a WARNING once
+    @Test
+    void aNineSliceKeepsTheCornersOfTheDocument(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(SLICE);
+                svg.setX(20);
+                svg.setY(20);
+                svg.setSize(128, 48);
+                svg.setNineSlice(8, 8, 8, 8);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer svg = renderers.get(0);
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                // The image of the document at its size, not at the size drawn
+                assertTrue(svg.getTextureWidth() < 64, "" + svg.getTextureWidth());
+                Capture capture = new Capture(runner);
+                CapturedDrawing sliced = capture.draw(svg::display);
+                assertColor(0x0000FF, sliced.image().rgb(24, 24), "the top left corner");
+                // The edges past the blend of the linear filtering at the slice lines (half a texel, stretched)
+                assertColor(0xFF0000, sliced.image().rgb(44, 24), "the top edge, past the corner");
+                assertColor(0x0000FF, sliced.image().rgb(20 + 128 - 4, 20 + 48 - 4), "the bottom right corner");
+                assertColor(0xFF0000, sliced.image().rgb(20 + 128 - 24, 20 + 48 - 4), "the bottom edge");
+                assertColor(0xFF0000, sliced.image().rgb(84, 44), "the center");
+                // Every batch mode (drawn alone included: the mesh of the nine parts) as the batch, in one draw
+                capture.assertEveryModeDrawsTheSame(svg::display);
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                capture.draw(svg::display);
+                assertEquals(1, scene.batch2D().lastFrameDraws());
+                assertEquals(1, scene.batch2D().lastFrameDrawCalls());
+
+                // In vector as without it (xMidYMid meet: 64 x 48 centered, the corner square at 52, 20 and twice as
+                // big), a WARNING once
+                svg.setDrawMode(ESVGDrawMode.VECTOR);
+                CapturedDrawing vector = capture.draw(svg::display);
+                capture.draw(svg::display);
+                assertColor(0x0000FF, vector.image().rgb(66, 34), "the corner in vector");
+                assertColor(0xFF0000, vector.image().rgb(72, 24), "past the corner in vector");
+                assertEquals(1, runner.engine().problems().stream()
+                        .filter(entry -> entry.message().contains("nine-slice")).count(),
+                        runner.engine().problems().toString());
+                svg.clearNineSlice();
+                assertFalse(svg.isNineSlice());
             }
             unload(runner, scene, renderers);
         });

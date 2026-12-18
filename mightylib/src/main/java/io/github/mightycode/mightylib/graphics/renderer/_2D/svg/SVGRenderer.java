@@ -25,6 +25,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInst
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceOverrides;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGImageTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureSteps;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
@@ -207,6 +208,21 @@ public final class SVGRenderer extends Renderer {
     private final float[] quadUV = new float[8];
     private final float[] quadRegion = new float[16];
     private static final int[] QUAD_INDICES = {0, 3, 2, 0, 2, 1};
+
+    // Nine-slice in texture mode: margins in user units of the root, its parts (size space: world units of the size,
+    // y down), drawn alone by a mesh of the nine parts (an absent part: a quad of zero area)
+    private boolean nineSlice;
+    private float sliceLeft, sliceTop, sliceRight, sliceBottom;
+    private boolean sliceInVectorWarned;
+    // The image is drawn in nine parts at this draw (texture mode, a nine-slice, an image chosen)
+    private boolean slicing;
+    private final NineSlice slices = new NineSlice();
+    private final float[] sliceLocal = new float[NineSlice.MAX_PARTS * 8];
+    private final float[] sliceUV = new float[NineSlice.MAX_PARTS * 8];
+    private final float[] sliceRegion = new float[NineSlice.MAX_PARTS * 16];
+    private Mesh sliceMesh;
+    private int slicePositions, sliceTexCoords, sliceRegions;
+    private static final int[] SLICE_INDICES = SliceIndices();
     // The aim of an image: its level and box (user units of the root, margins included)
     private int aimLevel;
     private final float[] aimBox = new float[4];
@@ -476,6 +492,31 @@ public final class SVGRenderer extends Renderer {
         return this;
     }
 
+    /**
+     * In texture mode, the image is drawn in nine-slice: made at the size of the document (on screen), its corners
+     * kept at that size, its edges and center stretched to the size of the renderer. Margins in user units of the
+     * root, from the sides of the viewBox (SVGDocument.nineSliceMargins reads them from a {@code <rect>} of the
+     * file). In vector mode the file is stretched as without it (a WARNING once by renderer).
+     */
+    public SVGRenderer setNineSlice(float left, float top, float right, float bottom) {
+        nineSlice = true;
+        sliceLeft = Math.max(0, left);
+        sliceTop = Math.max(0, top);
+        sliceRight = Math.max(0, right);
+        sliceBottom = Math.max(0, bottom);
+        return this;
+    }
+
+    /** Drawn stretched again, in texture as in vector. */
+    public SVGRenderer clearNineSlice() {
+        nineSlice = false;
+        return this;
+    }
+
+    public boolean isNineSlice() {
+        return nineSlice;
+    }
+
     /** In pixels: the width of the image drawn by the last draw, 0 when drawn in vector. */
     public int getTextureWidth() {
         return drawnImage == null ? 0 : drawnImage.width();
@@ -534,6 +575,7 @@ public final class SVGRenderer extends Renderer {
             return;
         geometry = null;
         drawnImage = null;
+        slicing = false;
         SVGGeometryCache.Entry current = currentEntry();
         if (current == null)
             return;
@@ -569,13 +611,23 @@ public final class SVGRenderer extends Renderer {
         } else if (drawMode == ESVGDrawMode.TEXTURE) {
             // No element of its own geometry left: its range given back (drawn in vector until the image is made)
             dropInstance();
+            // In nine-slice, the image of the file at the size of its document
+            if (nineSlice)
+                computeSliceInner(current.document());
             if (chooseImage(current)) {
+                slicing = nineSlice;
                 releaseOwnRows();
                 useMaterialOf(drawnImage);
                 super.display();
                 return;
             }
+            if (nineSlice)
+                computeInner(current.document());
             textures.countFallback();
+        } else if (nineSlice && !sliceInVectorWarned) {
+            sliceInVectorWarned = true;
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + current.name() + ": a nine-slice is drawn in texture"
+                    + " mode only (setDrawMode(TEXTURE)); stretched in vector");
         }
         useMaterialOf(null);
         gradientRows = current.gradientRows(geometry);
@@ -790,6 +842,73 @@ public final class SVGRenderer extends Renderer {
         return true;
     }
 
+    /*
+     * The inner transformation of the document at its own size (in world units of the camera) inside the size of the
+     * renderer: the image of a nine-slice is made at the size of the document, whatever the size it is drawn at
+     */
+    private void computeSliceInner(SVGDocument document) {
+        float width = Math.abs(scale().x), height = Math.abs(scale().y);
+        float pixelsPerUnit = cameraPixelsPerUnit();
+        document.viewportTransform(document.width() / pixelsPerUnit, document.height() / pixelsPerUnit, viewport);
+        inner.set(viewport.m00() / width, viewport.m01() / height, viewport.m10() / width, viewport.m11() / height,
+                viewport.m20() / width - referencePoint.x, viewport.m21() / height - referencePoint.y);
+    }
+
+    /*
+     * The parts of the image in nine-slice (slices): the viewBox stretched on the size of the renderer (size space,
+     * world units), the margins at the size of the document (viewport of computeSliceInner), the texture coordinates
+     * of the viewBox and of the slice lines in the image (outside its box: its transparent margin)
+     */
+    private void layoutSlices() {
+        SVGDocument document = drawnDocument();
+        float[] box = drawnImage.madeBox();
+        float u0 = drawnImage.u0(), v0 = drawnImage.v0(), u1 = drawnImage.u1(), v1 = drawnImage.v1();
+        float perX = (u1 - u0) / (box[2] - box[0]), perY = (v1 - v0) / (box[3] - box[1]);
+        float left = document.viewBoxX(), top = document.viewBoxY();
+        float right = left + document.viewBoxWidth(), bottom = top + document.viewBoxHeight();
+        slices.destination(0, 0, Math.abs(scale().x), Math.abs(scale().y))
+                .margins(sliceLeft * Math.abs(viewport.m00()), sliceTop * Math.abs(viewport.m11()),
+                        sliceRight * Math.abs(viewport.m00()), sliceBottom * Math.abs(viewport.m11()))
+                .source(u0 + (left - box[0]) * perX, v0 + (top - box[1]) * perY,
+                        u0 + (right - box[0]) * perX, v0 + (bottom - box[1]) * perY)
+                .sourceMargins(Math.abs(sliceLeft * perX), Math.abs(sliceTop * perY), Math.abs(sliceRight * perX),
+                        Math.abs(sliceBottom * perY));
+        int parts = slices.count();
+        float width = Math.abs(scale().x), height = Math.abs(scale().y);
+        for (int part = 0; part < NineSlice.MAX_PARTS; ++part) {
+            boolean drawn = part < parts;
+            float x0 = drawn ? slices.left(part) / width - referencePoint.x : 0f;
+            float y0 = drawn ? slices.top(part) / height - referencePoint.y : 0f;
+            float x1 = drawn ? slices.right(part) / width - referencePoint.x : 0f;
+            float y1 = drawn ? slices.bottom(part) / height - referencePoint.y : 0f;
+            float pu0 = drawn ? slices.uLeft(part) : 0f, pv0 = drawn ? slices.vTop(part) : 0f;
+            float pu1 = drawn ? slices.uRight(part) : 0f, pv1 = drawn ? slices.vBottom(part) : 0f;
+            // The corners in the order of quadCorners: (x0, y0), (x1, y0), (x1, y1), (x0, y1)
+            int at = part * 8;
+            Corner(sliceLocal, sliceUV, at, x0, y0, pu0, pv0);
+            Corner(sliceLocal, sliceUV, at + 2, x1, y0, pu1, pv0);
+            Corner(sliceLocal, sliceUV, at + 4, x1, y1, pu1, pv1);
+            Corner(sliceLocal, sliceUV, at + 6, x0, y1, pu0, pv1);
+        }
+    }
+
+    private static void Corner(float[] local, float[] uv, int at, float x, float y, float u, float v) {
+        local[at] = x;
+        local[at + 1] = y;
+        uv[at] = u;
+        uv[at + 1] = v;
+    }
+
+    // The indices of the nine quads of the mesh drawn alone, each as QUAD_INDICES
+    private static int[] SliceIndices() {
+        int[] indices = new int[NineSlice.MAX_PARTS * QUAD_INDICES.length];
+        for (int part = 0; part < NineSlice.MAX_PARTS; ++part) {
+            for (int i = 0; i < QUAD_INDICES.length; ++i)
+                indices[part * QUAD_INDICES.length + i] = part * 4 + QUAD_INDICES[i];
+        }
+        return indices;
+    }
+
     // The level of the pixels on screen per user unit of the root, along its most stretched direction
     private int level() {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
@@ -985,6 +1104,11 @@ public final class SVGRenderer extends Renderer {
     protected boolean viewCullBounds(ViewCullBounds out) {
         if (geometry == null)
             return false;
+        if (slicing) {
+            // The nine parts cover the size of the renderer
+            out.local(-referencePoint.x, -referencePoint.y, 1f - referencePoint.x, 1f - referencePoint.y);
+            return true;
+        }
         // Widened by the elements the handles moved out of it, and by its own geometry (a clip moved away, a shape
         // an animation draws); a file that draws nothing itself has the box of what its animations draw
         boolean moved = states != null && states.boxMoved();
@@ -1071,6 +1195,10 @@ public final class SVGRenderer extends Renderer {
         if (quadMesh != null) {
             quadMesh.release();
             quadMesh = null;
+        }
+        if (sliceMesh != null) {
+            sliceMesh.release();
+            sliceMesh = null;
         }
         super.unload();
     }
@@ -1308,6 +1436,8 @@ public final class SVGRenderer extends Renderer {
         if (viewCulled(batch, place))
             return true;
         updateQuadTint();
+        if (slicing)
+            return submitSlices(batch, place);
         quadCorners();
         Matrix4fc model = modelMatrix();
         float[] world = quadLocal;
@@ -1323,6 +1453,26 @@ public final class SVGRenderer extends Renderer {
         return true;
     }
 
+    // The parts of the nine-slice in one draw of the batch (BatchFormats.SPRITE), read only inside the image
+    private boolean submitSlices(DrawBatch2D batch, int place) {
+        layoutSlices();
+        Matrix4fc model = modelMatrix();
+        int color = batchColor();
+        int parts = slices.count();
+        batch.beginDraw(batchState(place), getLayer(), getSortDepth());
+        batch.textureRegion(Math.min(drawnImage.u0(), drawnImage.u1()), Math.max(drawnImage.u0(), drawnImage.u1()),
+                Math.min(drawnImage.v0(), drawnImage.v1()), Math.max(drawnImage.v0(), drawnImage.v1()));
+        for (int corner = 0; corner < parts * 4; ++corner) {
+            batch.vertex(WorldX(model, sliceLocal, corner), WorldY(model, sliceLocal, corner), sliceUV[corner * 2],
+                    sliceUV[corner * 2 + 1], color);
+        }
+        for (int i = 0; i < parts * QUAD_INDICES.length; ++i)
+            batch.index(SLICE_INDICES[i]);
+        batch.endDraw();
+        textures.drawn(drawnImage);
+        return true;
+    }
+
     private static float WorldX(Matrix4fc model, float[] local, int corner) {
         return model.m00() * local[corner * 2] + model.m10() * local[corner * 2 + 1] + model.m30();
     }
@@ -1334,6 +1484,10 @@ public final class SVGRenderer extends Renderer {
     // The quad drawn alone by its mesh (texture2D, the material of the page, the model of this renderer)
     private void drawQuadAlone() {
         updateQuadTint();
+        if (slicing) {
+            drawSlicesAlone();
+            return;
+        }
         quadCorners();
         for (int corner = 0; corner < 4; ++corner) {
             quadRegion[corner * 4] = drawnImage.u0();
@@ -1354,6 +1508,34 @@ public final class SVGRenderer extends Renderer {
             quadMesh.updateVbo(quadRegion, quadRegions);
         }
         quadMesh.draw();
+        textures.drawn(drawnImage);
+    }
+
+    // The nine parts drawn alone by their mesh (texture2D, the material of the page, the model of this renderer)
+    private void drawSlicesAlone() {
+        layoutSlices();
+        float u0 = Math.min(drawnImage.u0(), drawnImage.u1()), u1 = Math.max(drawnImage.u0(), drawnImage.u1());
+        float v0 = Math.min(drawnImage.v0(), drawnImage.v1()), v1 = Math.max(drawnImage.v0(), drawnImage.v1());
+        for (int corner = 0; corner < NineSlice.MAX_PARTS * 4; ++corner) {
+            sliceRegion[corner * 4] = u0;
+            sliceRegion[corner * 4 + 1] = u1;
+            sliceRegion[corner * 4 + 2] = v0;
+            sliceRegion[corner * 4 + 3] = v1;
+        }
+        if (sliceMesh == null) {
+            sliceMesh = new Mesh(true);
+            slicePositions = sliceMesh.addVboFloat(sliceLocal, 2, Mesh.DYNAMIC_STORE);
+            sliceTexCoords = sliceMesh.addVboFloat(sliceUV, 2, Mesh.DYNAMIC_STORE);
+            sliceRegions = sliceMesh.addVboFloat(Mesh.COMMON_TEXTURE_REGION_CHANNEL, sliceRegion, 4,
+                    Mesh.DYNAMIC_STORE);
+            sliceMesh.setEbo(SLICE_INDICES);
+            sliceMesh.retain();
+        } else {
+            sliceMesh.updateVbo(sliceLocal, slicePositions);
+            sliceMesh.updateVbo(sliceUV, sliceTexCoords);
+            sliceMesh.updateVbo(sliceRegion, sliceRegions);
+        }
+        sliceMesh.draw();
         textures.drawn(drawnImage);
     }
 
