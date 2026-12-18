@@ -439,4 +439,215 @@ class SVGTimelineTest {
         play.state.evaluate(3.5f);
         assertEquals(0.9f, play.pose("r", SVGTimeline.POSE_OPACITY), EPSILON);
     }
+
+    // ---- Geometry: lengths, stroke width, dashes, paths ----
+
+    @Test
+    void lengthsAndStrokeWidthAreInterpolated() {
+        Play play = new Play("<circle id='c' cx='5' cy='5' r='2' stroke-width='1'>"
+                + "<animate attributeName='r' values='2;6;2' dur='2s' repeatCount='indefinite'/>"
+                + "<animate attributeName='cy' by='4' dur='2s' fill='freeze'/>"
+                + "<animate attributeName='stroke-width' to='3' dur='2s'/></circle>"
+                + "<rect id='r' width='4' height='4'><animate attributeName='rx' values='auto;2' dur='2s'/></rect>");
+        int r = SVGTimeline.POSE_GEOMETRY + ESVGAnimatedAttribute.R.geometryIndex();
+        int cy = SVGTimeline.POSE_GEOMETRY + ESVGAnimatedAttribute.CY.geometryIndex();
+        int cx = SVGTimeline.POSE_GEOMETRY + ESVGAnimatedAttribute.CX.geometryIndex();
+        assertEquals(2, play.at(0, "c", r), EPSILON);
+        assertEquals(4, play.at(0.5f, "c", r), EPSILON);
+        assertEquals(6, play.at(1, "c", r), EPSILON);
+        assertEquals(4, play.at(3.5f, "c", r), EPSILON);
+        assertTrue(play.animatedNow("c", ESVGAnimatedAttribute.R));
+        // by: added to the length of the file, frozen
+        assertEquals(7, play.at(1, "c", cy), EPSILON);
+        assertEquals(9, play.at(5, "c", cy), EPSILON);
+        // A length no animation changes: the file's; one the shape does not have: NaN
+        assertEquals(5, play.at(1, "c", cx), EPSILON);
+        assertTrue(Float.isNaN(play.at(1, "c", SVGTimeline.POSE_GEOMETRY + ESVGAnimatedAttribute.WIDTH
+                .geometryIndex())));
+        assertEquals(2, play.at(1, "c", SVGTimeline.POSE_STROKE_WIDTH), EPSILON);
+        assertEquals(1, play.at(2.5f, "c", SVGTimeline.POSE_STROKE_WIDTH), EPSILON);
+        // auto is not a number: discrete
+        int rx = SVGTimeline.POSE_GEOMETRY + ESVGAnimatedAttribute.RX.geometryIndex();
+        assertTrue(Float.isNaN(play.at(0.5f, "r", rx)));
+        assertEquals(2, play.at(1.5f, "r", rx), EPSILON);
+        assertTrue(play.timeline.animatesGeometry(play.timeline.slotOf(play.document.find("c"))));
+    }
+
+    private static float[] dashes(Play play, float time, String id) {
+        play.state.seek(time);
+        play.state.evaluate(time);
+        int slot = play.timeline.slotOf(play.document.find(id));
+        int count = play.state.dashCount(slot);
+        return count < 0 ? null : java.util.Arrays.copyOf(play.state.dashes(slot), count);
+    }
+
+    @Test
+    void dashesAreInterpolatedTermByTermOrDiscrete() {
+        Play play = new Play("<path id='same' d='M0 0 H10' stroke-dasharray='1 1'>"
+                + "<animate attributeName='stroke-dasharray' values='4 2;8 6' dur='2s'/></path>"
+                // An odd list is written twice before it is compared: 1 2 3 1 2 3 against 6 numbers
+                + "<path id='odd' d='M0 0 H10'>"
+                + "<animate attributeName='stroke-dasharray' values='1 2 3;3 4 5 3 4 5' dur='2s'/></path>"
+                + "<path id='other' d='M0 0 H10'>"
+                + "<animate attributeName='stroke-dasharray' values='4 2;1 2 3 4;none' dur='3s' fill='freeze'/></path>"
+                + "<path id='to' d='M0 0 H10' stroke-dasharray='2 2'>"
+                + "<animate attributeName='stroke-dasharray' to='4 6' dur='2s'/></path>"
+                + "<path id='toOther' d='M0 0 H10'>"
+                + "<animate attributeName='stroke-dasharray' to='4 6' dur='2s'/></path>");
+        assertArrayEquals(new float[]{5, 3}, dashes(play, 0.5f, "same"), EPSILON);
+        // Not animated any more: the dashes of the file
+        assertNull(dashes(play, 2.5f, "same"));
+        assertArrayEquals(new float[]{2, 3, 4, 2, 3, 4}, dashes(play, 1, "odd"), EPSILON);
+        // Lists of different lengths: each one for its share of the time, none is no dash
+        assertArrayEquals(new float[]{4, 2}, dashes(play, 0.9f, "other"), EPSILON);
+        assertArrayEquals(new float[]{1, 2, 3, 4}, dashes(play, 1.1f, "other"), EPSILON);
+        assertArrayEquals(new float[0], dashes(play, 2.5f, "other"), EPSILON);
+        assertArrayEquals(new float[0], dashes(play, 9, "other"), EPSILON);
+        // to: from the dashes of the file when they have the same length, else the nearest
+        assertArrayEquals(new float[]{3, 4}, dashes(play, 1, "to"), EPSILON);
+        assertArrayEquals(new float[0], dashes(play, 0.5f, "toOther"), EPSILON);
+        assertArrayEquals(new float[]{4, 6}, dashes(play, 1.5f, "toOther"), EPSILON);
+    }
+
+    private static String path(Play play, float time, String id) {
+        play.state.seek(time);
+        play.state.evaluate(time);
+        int slot = play.timeline.slotOf(play.document.find(id));
+        if (!play.state.pathAnimatedNow(slot))
+            return null;
+        StringBuilder text = new StringBuilder();
+        int c = 0;
+        for (byte command : play.state.pathCommands(slot)) {
+            text.append("MLQCZ".charAt(command));
+            for (int k = 0; k < io.github.mightycode.mightylib.graphics.path.VectorPath.coordinatesOf(command); k++)
+                text.append(' ').append(Math.round(play.state.pathCoordinates(slot)[c++] * 100) / 100f);
+            text.append(' ');
+        }
+        return text.toString().trim();
+    }
+
+    @Test
+    void pathsOfTheSameCommandsAreMorphedTheOthersDiscrete() {
+        Play play = new Play("<path id='same' d='M0 0 L10 0'>"
+                + "<animate attributeName='d' values='M0 0 L10 0;M0 4 L20 8' dur='2s'/></path>"
+                + "<path id='other' d='M0 0 L10 0'>"
+                + "<animate attributeName='d' values='M0 0 L10 0;M0 0 Q5 5 10 0' dur='2s'/></path>"
+                + "<path id='to' d='M0 0 L10 0'><animate attributeName='d' to='M0 2 L10 2' dur='2s'/></path>"
+                + "<path id='toOther' d='M0 0 L10 0'>"
+                + "<animate attributeName='d' to='M0 2 L10 2 L10 4' dur='2s'/></path>"
+                + "<polygon id='points' points='0,0 4,0 4,4'>"
+                + "<animate attributeName='points' to='0,0 8,0 8,8' dur='2s'/></polygon>");
+        assertEquals("M 0.0 1.0 L 12.5 2.0", path(play, 0.5f, "same"));
+        assertNull(path(play, 2.5f, "same"));
+        // Other commands: the first value, then the second, never between them
+        assertEquals("M 0.0 0.0 L 10.0 0.0", path(play, 0.9f, "other"));
+        assertEquals("M 0.0 0.0 Q 5.0 5.0 10.0 0.0", path(play, 1.1f, "other"));
+        // to: from the path of the file when it has the same commands, else the nearest
+        assertEquals("M 0.0 1.0 L 10.0 1.0", path(play, 1, "to"));
+        assertEquals("M 0.0 0.0 L 10.0 0.0", path(play, 0.9f, "toOther"));
+        assertEquals("M 0.0 2.0 L 10.0 2.0 L 10.0 4.0", path(play, 1.1f, "toOther"));
+        assertEquals("M 0.0 0.0 L 6.0 0.0 L 6.0 6.0 Z", path(play, 1, "points"));
+
+        // The stamp follows the paths
+        play.state.seek(0.5f);
+        play.state.evaluate(0.5f);
+        long stamp = play.state.geometryStamp();
+        play.state.evaluate(0.5f);
+        assertEquals(stamp, play.state.geometryStamp());
+        play.state.evaluate(0.6f);
+        assertNotEquals(stamp, play.state.geometryStamp());
+    }
+
+    // paced has no distance between two paths: read as linear (reported by the reader), morphed
+    @Test
+    void aPacedPathIsLinear() {
+        SVGDocument document = SVGTestAccess.readBody("<path id='p' d='M0 0 L10 0'><animate attributeName='d'"
+                + " values='M0 0 L10 0;M0 4 L10 4;M0 40 L10 40' dur='2s' calcMode='paced'/></path>");
+        assertEquals("paced animation of a path, made linear", document.problemSummary());
+        SVGTimeline timeline = SVGTimeline.of(document);
+        SVGTimelineState state = timeline.newState();
+        state.seek(0.5f);
+        state.evaluate(0.5f);
+        // Linear: the first half of the time for the first interval (paced would be at a tenth of it)
+        assertEquals(2, state.pathCoordinates(0)[1], EPSILON);
+    }
+
+    @Test
+    void geometryHullsHoldEveryValue() {
+        Play play = new Play("<circle id='c' cx='5' cy='5' r='2'>"
+                + "<animate attributeName='r' values='2;6' dur='1s'/>"
+                + "<animate attributeName='cx' by='10' dur='1s'/>"
+                + "<animate attributeName='stroke-width' values='1;5' dur='1s'/></circle>"
+                + "<rect id='r' x='1' y='1' width='4' height='4'>"
+                + "<animate attributeName='width' to='10' dur='1s'/><animate attributeName='y' to='-3' dur='1s'/></rect>"
+                + "<line id='l' x2='4' y2='4'><animate attributeName='x2' values='-2;9' dur='1s'/></line>"
+                + "<path id='p' d='M0 0 L1 1'><animate attributeName='d' values='M-5 0 L1 1;M0 0 L1 7' dur='1s'/></path>"
+                + "<g id='g' stroke-width='2'><animate attributeName='stroke-width' by='3' dur='1s'/></g>");
+        float[] box = new float[4];
+        assertTrue(play.timeline.geometryHull(play.timeline.slotOf(play.document.find("c")), box));
+        assertArrayEquals(new float[]{-1, -1, 21, 11}, box, EPSILON);
+        assertEquals(5, play.timeline.strokeWidthBound(play.timeline.slotOf(play.document.find("c"))), EPSILON);
+        assertTrue(play.timeline.geometryHull(play.timeline.slotOf(play.document.find("r")), box));
+        assertArrayEquals(new float[]{1, -3, 11, 5}, box, EPSILON);
+        assertTrue(play.timeline.geometryHull(play.timeline.slotOf(play.document.find("l")), box));
+        assertArrayEquals(new float[]{-2, 0, 9, 4}, box, EPSILON);
+        assertTrue(play.timeline.geometryHull(play.timeline.slotOf(play.document.find("p")), box));
+        assertArrayEquals(new float[]{-5, 0, 1, 7}, box, EPSILON);
+        // A group has no path; its stroke width adds up
+        int group = play.timeline.slotOf(play.document.find("g"));
+        assertFalse(play.timeline.geometryHull(group, box));
+        assertEquals(5, play.timeline.strokeWidthBound(group), EPSILON);
+    }
+
+    // ---- Gradients ----
+
+    private static float gradient(Play play, float time, String id, int field) {
+        play.state.seek(time);
+        play.state.evaluate(time);
+        int slot = play.timeline.gradientSlotOf(play.document.gradient(id));
+        assertTrue(slot >= 0, id);
+        return play.state.gradientPose()[play.timeline.gradientPoseStart(slot) + field];
+    }
+
+    @Test
+    void gradientsHaveTheirOwnPoses() {
+        Play play = new Play("<linearGradient id='lg' x2='1'>"
+                + "<stop offset='0' stop-color='#ff0000'><animate attributeName='stop-color' to='#0000ff' dur='2s'/>"
+                + "<animate attributeName='offset' values='0;0.9' dur='2s'/></stop>"
+                + "<stop offset='0.5' stop-color='#00ff00'>"
+                + "<animate attributeName='stop-opacity' from='1' to='-1' dur='2s' fill='freeze'/></stop>"
+                + "<animate attributeName='x2' values='1;3' dur='2s'/>"
+                + "<animateTransform attributeName='gradientTransform' type='translate' from='0 0' to='4 0' dur='2s'"
+                + " additive='sum'/></linearGradient>"
+                + "<radialGradient id='rg' href='#lg' r='0.5' gradientTransform='scale(2)'>"
+                + "<animate attributeName='r' to='-1' dur='2s' fill='freeze'/></radialGradient>"
+                + "<rect width='10' height='10' fill='url(#lg)'/>");
+        assertEquals(2, play.timeline.gradientSlotCount());
+        int stop0 = SVGTimeline.GRADIENT_STOPS, stop1 = stop0 + SVGTimeline.GRADIENT_STOP_STRIDE;
+        assertEquals(0.5f, gradient(play, 1, "lg", stop0 + SVGTimeline.STOP_COLOR), EPSILON);
+        assertEquals(0.5f, gradient(play, 1, "lg", stop0 + SVGTimeline.STOP_COLOR + 2), EPSILON);
+        assertEquals(0.45f, gradient(play, 1, "lg", stop0 + SVGTimeline.STOP_OFFSET), EPSILON);
+        // The stops stay in order: the second one pushed by the first
+        assertEquals(0.5f, gradient(play, 1, "lg", stop1 + SVGTimeline.STOP_OFFSET), EPSILON);
+        assertEquals(0.675f, gradient(play, 1.5f, "lg", stop1 + SVGTimeline.STOP_OFFSET), EPSILON);
+        // Opacity bounded
+        assertEquals(0, gradient(play, 5, "lg", stop1 + SVGTimeline.STOP_OPACITY), EPSILON);
+        assertEquals(2, gradient(play, 1, "lg", SVGTimeline.GRADIENT_GEOMETRY + 2), EPSILON);
+        assertEquals(2, gradient(play, 1, "lg", SVGTimeline.GRADIENT_TRANSFORM + 4), EPSILON);
+        assertTrue(play.state.gradientAnimatedNow(play.timeline.gradientSlotOf(play.document.gradient("lg"))));
+        // The radial gradient takes the stops through href, not the transformation it writes itself
+        assertEquals(0.5f, gradient(play, 1, "rg", stop0 + SVGTimeline.STOP_COLOR), EPSILON);
+        assertEquals(0, gradient(play, 1, "rg", SVGTimeline.GRADIENT_TRANSFORM + 4), EPSILON);
+        assertEquals(2, gradient(play, 1, "rg", SVGTimeline.GRADIENT_TRANSFORM), EPSILON);
+        // A radius bounded at 0
+        assertEquals(0, gradient(play, 5, "rg", SVGTimeline.GRADIENT_GEOMETRY + 2), EPSILON);
+        // After the end: the pose of the file, and a stamp that changed with the pose
+        assertEquals(1, gradient(play, 3, "lg", stop0 + SVGTimeline.STOP_COLOR), EPSILON);
+        long stamp = play.state.gradientStamp();
+        play.state.seek(1);
+        play.state.evaluate(1);
+        assertNotEquals(stamp, play.state.gradientStamp());
+        // No node is animated
+        assertEquals(0, play.timeline.slotCount());
+    }
 }

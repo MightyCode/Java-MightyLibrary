@@ -3,6 +3,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 import io.github.mightycode.mightylib.graphics.path.PathMeasure;
 import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGCalcMode;
+import io.github.mightycode.mightylib.resources.svg.ESVGGradientType;
 import io.github.mightycode.mightylib.resources.svg.ESVGMotionRotate;
 import io.github.mightycode.mightylib.resources.svg.ESVGRestart;
 import io.github.mightycode.mightylib.resources.svg.ESVGTransformType;
@@ -28,7 +29,9 @@ import java.util.Arrays;
  * Pose: by animated node and attribute, the animations active or frozen at the time in the SMIL sandwich (sorted by
  * the begin of their interval then by their order in the document): each one replaces the value below it, or adds to
  * it ({@code additive="sum"}; a transformation multiplies it on the right); a motion is applied after the
- * transformation of the node. Nothing allocated once grown.
+ * transformation of the node. A list of dashes and a path are never added: interpolated between values of the same
+ * shape (lists of the same length, paths of the same commands), else the nearest one. Animated gradients have their
+ * own poses ({@link #gradientPose()}). Nothing allocated once grown.
  */
 public final class SVGTimelineState {
     /** Events of the intervals, on the thread of the advance, in the order of their times. */
@@ -78,6 +81,23 @@ public final class SVGTimelineState {
     private final Vector2f point = new Vector2f();
     private final Vector2f tangent = new Vector2f();
     private int evaluated;
+    // Simple time of the animation being applied
+    private float fraction;
+    private int iteration;
+
+    // By slot: the animated dashes (count -1: those of the file) and the animated path (commands of one of the
+    // values, owned by the timeline; coordinates in a buffer of the slot)
+    private final float[][] dashes;
+    private final int[] dashCounts;
+    private final byte[][] pathCommands;
+    private final float[][] pathCoordinates;
+    private final int[] pathCoordinateCounts;
+    private final boolean[] pathAnimated;
+    private long geometryStamp;
+    // By gradient slot
+    private final float[] gradientPose;
+    private final boolean[] gradientActive;
+    private long gradientStamp;
 
     SVGTimelineState(SVGTimeline timeline) {
         this.timeline = timeline;
@@ -103,8 +123,21 @@ public final class SVGTimelineState {
         int longest = 0;
         for (int[] list : timeline.sandwiches)
             longest = Math.max(longest, list.length);
+        for (int[][] tracks : timeline.trackAnimations) {
+            for (int[] list : tracks)
+                longest = Math.max(longest, list.length);
+        }
         sandwich = new int[longest];
         System.arraycopy(timeline.basePoses, 0, pose, 0, pose.length);
+        dashes = new float[slots][];
+        dashCounts = new int[slots];
+        Arrays.fill(dashCounts, -1);
+        pathCommands = new byte[slots][];
+        pathCoordinates = new float[slots][];
+        pathCoordinateCounts = new int[slots];
+        pathAnimated = new boolean[slots];
+        gradientPose = timeline.baseGradientPoses.clone();
+        gradientActive = new boolean[timeline.gradientSlotCount()];
     }
 
     public SVGTimeline timeline() {
@@ -479,6 +512,8 @@ public final class SVGTimelineState {
         int slots = timeline.slotCount();
         for (int s = 0; s < slots; s++) {
             activeMasks[s] = 0;
+            dashCounts[s] = -1;
+            pathAnimated[s] = false;
             int at = s * SVGTimeline.POSE_STRIDE;
             boolean motion = false;
             motions[s * 3] = motions[s * 3 + 1] = motions[s * 3 + 2] = 0;
@@ -506,6 +541,104 @@ public final class SVGTimelineState {
             Clamp(pose, at + SVGTimeline.POSE_OPACITY, 3);
             Clamp(pose, at + SVGTimeline.POSE_FILL, 4);
             Clamp(pose, at + SVGTimeline.POSE_STROKE, 4);
+            if (pose[at + SVGTimeline.POSE_STROKE_WIDTH] < 0)
+                pose[at + SVGTimeline.POSE_STROKE_WIDTH] = 0;
+        }
+        stampGeometry();
+        evaluateGradients(time);
+    }
+
+    // A number that changes when the animated dashes or paths do (FNV-1a over their values)
+    private void stampGeometry() {
+        long hash = 0xcbf29ce484222325L;
+        for (int s = 0; s < dashCounts.length; s++) {
+            hash = (hash ^ dashCounts[s]) * 0x100000001b3L;
+            for (int k = 0; k < dashCounts[s]; k++)
+                hash = (hash ^ Float.floatToIntBits(dashes[s][k])) * 0x100000001b3L;
+            if (!pathAnimated[s])
+                continue;
+            hash = (hash ^ System.identityHashCode(pathCommands[s])) * 0x100000001b3L;
+            for (int k = 0; k < pathCoordinateCounts[s]; k++)
+                hash = (hash ^ Float.floatToIntBits(pathCoordinates[s][k])) * 0x100000001b3L;
+        }
+        geometryStamp = hash;
+    }
+
+    // The pose of every animated gradient at the time: stops kept in order, colors, opacities and radius bounded
+    private void evaluateGradients(float time) {
+        System.arraycopy(timeline.baseGradientPoses, 0, gradientPose, 0, gradientPose.length);
+        long hash = 0xcbf29ce484222325L;
+        for (int g = 0; g < gradientActive.length; g++) {
+            gradientActive[g] = false;
+            int start = timeline.gradientPoseStarts[g];
+            int[][] tracks = timeline.trackAnimations[g];
+            for (int t = 0; t < tracks.length; t++) {
+                int n = contributions(tracks[t], time);
+                if (n == 0)
+                    continue;
+                gradientActive[g] = true;
+                ESVGAnimatedAttribute attribute = SVGTimeline.ATTRIBUTES[timeline.trackAttributes[g][t]];
+                int at = start + SVGTimeline.GradientOffset(attribute, timeline.trackStops[g][t]);
+                for (int k = 0; k < n; k++)
+                    applyGradient(sandwich[k], attribute, time, at);
+            }
+            if (!gradientActive[g])
+                continue;
+            if (timeline.gradientSlot(g).type() == ESVGGradientType.RADIAL) {
+                int radius = start + SVGTimeline.GRADIENT_GEOMETRY + 2;
+                gradientPose[radius] = Math.max(0, gradientPose[radius]);
+            }
+            float previous = 0;
+            for (int s = start + SVGTimeline.GRADIENT_STOPS; s < timeline.gradientPoseStarts[g + 1];
+                 s += SVGTimeline.GRADIENT_STOP_STRIDE) {
+                previous = Math.max(previous, Math.max(0, Math.min(1, gradientPose[s + SVGTimeline.STOP_OFFSET])));
+                gradientPose[s + SVGTimeline.STOP_OFFSET] = previous;
+                Clamp(gradientPose, s + SVGTimeline.STOP_COLOR, 5);
+            }
+            hash = (hash ^ g) * 0x100000001b3L;
+            for (int i = start; i < timeline.gradientPoseStarts[g + 1]; i++)
+                hash = (hash ^ Float.floatToIntBits(gradientPose[i])) * 0x100000001b3L;
+        }
+        gradientStamp = hash;
+    }
+
+    // One animation applied over the value below it in the pose of a gradient
+    private void applyGradient(int a, ESVGAnimatedAttribute attribute, float time, int at) {
+        evaluated++;
+        SVGAnimation animation = timeline.animations[a];
+        simpleTime(a, animation, time);
+        if (attribute == ESVGAnimatedAttribute.GRADIENT_TRANSFORM) {
+            values(a, animation, gradientPose, at, false);
+            SVGAnimationMath.Transform(animation.transformType(), value[0], value[1], value[2], matrix, 0);
+            if (animation.additive())
+                SVGAnimationMath.MulInto(gradientPose, at, matrix, 0);
+            else
+                System.arraycopy(matrix, 0, gradientPose, at, 6);
+            return;
+        }
+        int stride = attribute.stride();
+        values(a, animation, gradientPose, at, true);
+        for (int k = 0; k < stride; k++)
+            gradientPose[at + k] = animation.additive() ? gradientPose[at + k] + value[k] : value[k];
+    }
+
+    // The fraction of the simple duration and the repetition of an animation at a time, frozen at its active end
+    private void simpleTime(int a, SVGAnimation animation, float time) {
+        float duration = animation.timing().duration();
+        float elapsed = Math.min(time, intervalEnds[a]) - intervalBegins[a];
+        boolean frozen = states[a] != ACTIVE;
+        if (!Float.isFinite(duration)) {
+            fraction = 0;
+            iteration = 0;
+        } else {
+            double ratio = elapsed / (double) duration;
+            iteration = (int) Math.floor(ratio);
+            fraction = (float) (ratio - iteration);
+            // Frozen at the end of a repetition: its last value
+            if (frozen && iteration > 0 && fraction < 1e-6) {
+                iteration--;
+                fraction = 1;
+            }
         }
     }
 
@@ -540,29 +673,17 @@ public final class SVGTimelineState {
     private void apply(int a, ESVGAnimatedAttribute attribute, float time, int at, int slot) {
         evaluated++;
         SVGAnimation animation = timeline.animations[a];
-        // Simple time: the fraction of the simple duration and the repetition, frozen at the active end
-        float duration = animation.timing().duration();
-        float elapsed = Math.min(time, intervalEnds[a]) - intervalBegins[a];
-        boolean frozen = states[a] != ACTIVE;
-        float fraction;
-        int iteration;
-        if (!Float.isFinite(duration)) {
-            fraction = 0;
-            iteration = 0;
-        } else {
-            double ratio = elapsed / (double) duration;
-            iteration = (int) Math.floor(ratio);
-            fraction = (float) (ratio - iteration);
-            // Frozen at the end of a repetition: its last value
-            if (frozen && iteration > 0 && fraction < 1e-6) {
-                iteration--;
-                fraction = 1;
-            }
-        }
+        simpleTime(a, animation, time);
         int offset = Offset(attribute);
         switch (attribute) {
+            case STROKE_DASHARRAY:
+                dashArray(a, animation, slot);
+                break;
+            case PATH:
+                path(a, animation, slot);
+                break;
             case TRANSFORM: {
-                values(a, animation, fraction, iteration, at + offset, false);
+                values(a, animation, pose, at + offset, false);
                 SVGAnimationMath.Transform(animation.transformType(), value[0], value[1], value[2], matrix, 0);
                 if (animation.additive())
                     SVGAnimationMath.MulInto(pose, at + offset, matrix, 0);
@@ -575,7 +696,7 @@ public final class SVGTimelineState {
                 break;
             default: {
                 int stride = attribute.stride();
-                values(a, animation, fraction, iteration, at + offset, true);
+                values(a, animation, pose, at + offset, true);
                 for (int k = 0; k < stride; k++) {
                     float below = pose[at + offset + k];
                     pose[at + offset + k] = animation.additive() && !Float.isNaN(below) ? below + value[k] : value[k];
@@ -603,16 +724,20 @@ public final class SVGTimelineState {
                 return SVGTimeline.POSE_VISIBILITY;
             case DISPLAY:
                 return SVGTimeline.POSE_DISPLAY;
+            case STROKE_WIDTH:
+                return SVGTimeline.POSE_STROKE_WIDTH;
             default:
-                return SVGTimeline.POSE_TRANSFORM;
+                return attribute.geometry() ? SVGTimeline.POSE_GEOMETRY + attribute.geometryIndex()
+                        : SVGTimeline.POSE_TRANSFORM;
         }
     }
 
     /*
      * The value of the animation function into value: its values interpolated at the fraction, a to animation from
-     * the value below (for a transformation, from the identity of its type), the repetitions accumulated
+     * the value below, read in source at below (for a transformation, from the identity of its type), the repetitions
+     * accumulated
      */
-    private void values(int a, SVGAnimation animation, float fraction, int iteration, int below, boolean hasBelow) {
+    private void values(int a, SVGAnimation animation, float[] source, int below, boolean hasBelow) {
         int stride = animation.attribute().stride();
         ESVGCalcMode mode = animation.calcMode();
         if (animation.valueMode() == ESVGValueMode.TO) {
@@ -620,7 +745,7 @@ public final class SVGTimelineState {
             boolean second = segment[0] >= 1;
             float local = mode == ESVGCalcMode.DISCRETE ? (second ? 1 : 0) : segment[1];
             for (int k = 0; k < stride; k++) {
-                float from = hasBelow ? pose[below + k] : Identity(animation.transformType(), k);
+                float from = hasBelow ? source[below + k] : Identity(animation.transformType(), k);
                 float to = animation.value(0, k);
                 value[k] = Float.isNaN(from) || Float.isNaN(to) ? (local >= 0.5f ? to : from)
                         : from + (to - from) * local;
@@ -638,6 +763,103 @@ public final class SVGTimelineState {
             if (animation.accumulate() && iteration > 0)
                 value[k] += iteration * animation.value(count - 1, k);
         }
+    }
+
+    // The 0 or 1 of a to animation that can't be interpolated: its value from the middle (discrete: at its time)
+    private float step(int a, SVGAnimation animation, boolean interpolated) {
+        ESVGCalcMode mode = animation.calcMode();
+        SVGAnimationMath.Segment(fraction, 2, timeline.times[a], mode, animation, segment);
+        if (mode == ESVGCalcMode.DISCRETE)
+            return segment[0] >= 1 ? 1 : 0;
+        return interpolated ? segment[1] : (segment[1] >= 0.5f ? 1 : 0);
+    }
+
+    // The dashes of the slot replaced by those of the animation at its time
+    private void dashArray(int a, SVGAnimation animation, int slot) {
+        if (animation.valueMode() == ESVGValueMode.TO) {
+            // From the dashes below: those of the animations below, else those of the file
+            float[] from = dashCounts[slot] >= 0 ? dashes[slot] : timeline.baseDashes[slot];
+            int fromCount = dashCounts[slot] >= 0 ? dashCounts[slot] : from.length;
+            int toCount = animation.valueLength(0);
+            boolean same = fromCount == toCount && animation.calcMode() != ESVGCalcMode.DISCRETE;
+            float local = step(a, animation, same);
+            if (same) {
+                float[] out = dashBuffer(slot, toCount);
+                for (int k = 0; k < toCount; k++)
+                    out[k] = from[k] + (animation.value(0, k) - from[k]) * local;
+            } else if (local >= 0.5f) {
+                float[] out = dashBuffer(slot, toCount);
+                for (int k = 0; k < toCount; k++)
+                    out[k] = animation.value(0, k);
+            } else if (dashCounts[slot] < 0) {
+                System.arraycopy(from, 0, dashBuffer(slot, fromCount), 0, fromCount);
+            }
+            return;
+        }
+        int count = animation.valueCount();
+        ESVGCalcMode mode = animation.calcMode();
+        SVGAnimationMath.Segment(fraction, count, timeline.times[a], mode, animation, segment);
+        int index = (int) segment[0];
+        // Interpolated values have the same length (the reader makes the others discrete)
+        boolean interpolate = count > 1 && mode != ESVGCalcMode.DISCRETE;
+        int length = animation.valueLength(index);
+        float[] out = dashBuffer(slot, length);
+        for (int k = 0; k < length; k++) {
+            float first = animation.value(index, k);
+            out[k] = interpolate ? first + (animation.value(index + 1, k) - first) * segment[1] : first;
+        }
+    }
+
+    // The buffer of the dashes of a slot for count lengths (what it holds kept), which become its dashes
+    private float[] dashBuffer(int slot, int count) {
+        if (dashes[slot] == null || dashes[slot].length < count)
+            dashes[slot] = dashes[slot] == null ? new float[Math.max(count, 4)]
+                    : Arrays.copyOf(dashes[slot], Math.max(count, dashes[slot].length * 2));
+        dashCounts[slot] = count;
+        return dashes[slot];
+    }
+
+    // The path of the slot replaced by the one of the animation at its time
+    private void path(int a, SVGAnimation animation, int slot) {
+        byte[][] commands = timeline.pathCommands[a];
+        float[][] coordinates = timeline.pathCoordinates[a];
+        if (animation.valueMode() == ESVGValueMode.TO) {
+            // From the path below: the one of the animations below, else the one of the file
+            byte[] fromCommands = pathAnimated[slot] ? pathCommands[slot] : timeline.basePathCommands[slot];
+            float[] from = pathAnimated[slot] ? pathCoordinates[slot] : timeline.basePathCoordinates[slot];
+            boolean same = animation.calcMode() != ESVGCalcMode.DISCRETE && Arrays.equals(fromCommands, commands[0]);
+            float local = step(a, animation, same);
+            if (same)
+                setPath(slot, commands[0], from, coordinates[0], local);
+            else if (local >= 0.5f)
+                setPath(slot, commands[0], coordinates[0], coordinates[0], 0);
+            else if (!pathAnimated[slot])
+                setPath(slot, fromCommands, from, from, 0);
+            return;
+        }
+        int count = animation.valueCount();
+        ESVGCalcMode mode = animation.calcMode();
+        SVGAnimationMath.Segment(fraction, count, timeline.times[a], mode, animation, segment);
+        int index = (int) segment[0];
+        // Interpolated values have the same commands (the reader makes the others discrete)
+        if (count > 1 && mode != ESVGCalcMode.DISCRETE)
+            setPath(slot, commands[index], coordinates[index], coordinates[index + 1], segment[1]);
+        else
+            setPath(slot, commands[index], coordinates[index], coordinates[index], 0);
+    }
+
+    // The path of a slot: these commands, the coordinates between from and to (from may be its own buffer)
+    private void setPath(int slot, byte[] commands, float[] from, float[] to, float local) {
+        int count = to.length;
+        if (pathCoordinates[slot] == null || pathCoordinates[slot].length < count)
+            pathCoordinates[slot] = pathCoordinates[slot] == null ? new float[Math.max(count, 16)]
+                    : Arrays.copyOf(pathCoordinates[slot], Math.max(count, pathCoordinates[slot].length * 2));
+        float[] out = pathCoordinates[slot];
+        for (int k = 0; k < count; k++)
+            out[k] = from[k] + (to[k] - from[k]) * local;
+        pathCommands[slot] = commands;
+        pathCoordinateCounts[slot] = count;
+        pathAnimated[slot] = true;
     }
 
     // The identity value of a transformation type, component k
@@ -730,6 +952,54 @@ public final class SVGTimelineState {
     /** The bits (by ordinal of ESVGAnimatedAttribute) of what is animated now on the slot, 0 when nothing. */
     public int activeMask(int slot) {
         return activeMasks[slot];
+    }
+
+    /** The dashes of the slot at the last evaluation: their number (even; 0: none), -1 when no animation gives any. */
+    public int dashCount(int slot) {
+        return dashCounts[slot];
+    }
+
+    /** The {@link #dashCount(int)} dash and gap lengths of the slot, in user units (a buffer of the state). */
+    public float[] dashes(int slot) {
+        return dashes[slot];
+    }
+
+    /** True when an animation gives the slot its path at the last evaluation (d or points). */
+    public boolean pathAnimatedNow(int slot) {
+        return pathAnimated[slot];
+    }
+
+    /** The commands (VectorPath.MOVE_TO...) of the animated path of the slot: all of the array, never changed. */
+    public byte[] pathCommands(int slot) {
+        return pathCommands[slot];
+    }
+
+    /** The coordinates of the animated path of the slot, in a buffer of the state. */
+    public float[] pathCoordinates(int slot) {
+        return pathCoordinates[slot];
+    }
+
+    /** A number that changes when the animated dashes or paths of the slots do. */
+    public long geometryStamp() {
+        return geometryStamp;
+    }
+
+    /**
+     * The pose of the animated gradients: for each gradient slot, from {@link SVGTimeline#gradientPoseStart(int)},
+     * layout {@code SVGTimeline.GRADIENT_*}.
+     */
+    public float[] gradientPose() {
+        return gradientPose;
+    }
+
+    /** True when an animation of the gradient slot is active or frozen at the last evaluation. */
+    public boolean gradientAnimatedNow(int slot) {
+        return gradientActive[slot];
+    }
+
+    /** A number that changes when the pose of the gradients animated now does. */
+    public long gradientStamp() {
+        return gradientStamp;
     }
 
     // ---- Instance times ----

@@ -4,14 +4,18 @@ import io.github.mightycode.mightylib.graphics.path.PathMeasure;
 import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGCalcMode;
+import io.github.mightycode.mightylib.resources.svg.ESVGGradientType;
 import io.github.mightycode.mightylib.resources.svg.ESVGMotionRotate;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.ESVGTimeBase;
 import io.github.mightycode.mightylib.resources.svg.ESVGTransformType;
 import io.github.mightycode.mightylib.resources.svg.SVGAnimation;
+import io.github.mightycode.mightylib.resources.svg.SVGBasicShape;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
+import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.SVGNode;
 import io.github.mightycode.mightylib.resources.svg.SVGPaint;
+import io.github.mightycode.mightylib.resources.svg.SVGShape;
 import io.github.mightycode.mightylib.resources.svg.SVGStyle;
 import io.github.mightycode.mightylib.resources.svg.SVGTimeCondition;
 import io.github.mightycode.mightylib.resources.svg.SVGTiming;
@@ -45,7 +49,21 @@ public final class SVGTimeline {
     public static final int POSE_DASH_OFFSET = 17;
     public static final int POSE_VISIBILITY = 18;
     public static final int POSE_DISPLAY = 19;
-    public static final int POSE_STRIDE = 20;
+    // The stroke width, then the lengths of the basic shape (by ESVGAnimatedAttribute.geometryIndex, NaN for those
+    // the node does not have)
+    public static final int POSE_STROKE_WIDTH = 20;
+    public static final int POSE_GEOMETRY = 21;
+    public static final int POSE_STRIDE = POSE_GEOMETRY + SVGBasicShape.VALUE_COUNT;
+
+    // The pose of an animated gradient: its lengths (linear: x1, y1, x2, y2; radial: cx, cy, r, fx, fy, fr), its
+    // gradientTransform (6 floats), then by stop its offset, its color (4 floats) and its opacity
+    public static final int GRADIENT_GEOMETRY = 0;
+    public static final int GRADIENT_TRANSFORM = 6;
+    public static final int GRADIENT_STOPS = 12;
+    public static final int GRADIENT_STOP_STRIDE = 6;
+    public static final int STOP_OFFSET = 0;
+    public static final int STOP_COLOR = 1;
+    public static final int STOP_OPACITY = 5;
 
     static final ESVGAnimatedAttribute[] ATTRIBUTES = ESVGAnimatedAttribute.values();
     static final int ATTRIBUTE_COUNT = ATTRIBUTES.length;
@@ -79,6 +97,9 @@ public final class SVGTimeline {
     // Motion along a path: its measure and the distance of each point (command ends, or key points)
     final PathMeasure[] measures;
     final float[][] pointDistances;
+    // The values of an animation of a path: the commands and the coordinates of each one
+    final byte[][][] pathCommands;
+    final float[][][] pathCoordinates;
     private final int brokenCycles;
 
     // By slot (animated node)
@@ -88,6 +109,20 @@ public final class SVGTimeline {
     final float[] basePoses;
     private final float[] scaleBounds;
     private final Map<String, int[]> byId = new HashMap<>();
+    // The dashes of the file of each slot (empty: none), and the path of a shape (null for a group)
+    final float[][] baseDashes;
+    final byte[][] basePathCommands;
+    final float[][] basePathCoordinates;
+
+    // By animated gradient (a gradient slot): its pose of the file (from gradientPoseStarts, GRADIENT_*) and its
+    // tracks, the animations of one attribute (and of one stop) in the order of the document
+    private final SVGGradient[] gradientSlots;
+    private final Map<SVGGradient, Integer> gradientSlotOf = new IdentityHashMap<>();
+    final int[] gradientPoseStarts;
+    final float[] baseGradientPoses;
+    final int[][] trackAttributes;
+    final int[][] trackStops;
+    final int[][][] trackAnimations;
 
     /** The timeline of a document, empty (no animation) for null or a document without animations. */
     public static SVGTimeline of(SVGDocument document) {
@@ -109,6 +144,8 @@ public final class SVGTimeline {
         times = new float[count][];
         measures = new PathMeasure[count];
         pointDistances = new float[count][];
+        pathCommands = new byte[count][][];
+        pathCoordinates = new float[count][][];
 
         List<List<float[]>> edges = new ArrayList<>(count);
         for (int a = 0; a < count; a++)
@@ -163,9 +200,6 @@ public final class SVGTimeline {
         List<SVGNode> nodes = new ArrayList<>();
         List<List<Integer>> bySlotAttribute = new ArrayList<>();
         for (int a = 0; a < count; a++) {
-            // TODO(step 3): the attributes of the geometry are not played yet
-            if (animations[a].attribute().ordinal() > ESVGAnimatedAttribute.DISPLAY.ordinal())
-                continue;
             for (SVGNode node : animations[a].targets()) {
                 Integer slot = slotOf.get(node);
                 if (slot == null) {
@@ -188,9 +222,121 @@ public final class SVGTimeline {
         }
         basePoses = new float[slotNodes.length * POSE_STRIDE];
         scaleBounds = new float[slotNodes.length];
+        baseDashes = new float[slotNodes.length][];
+        basePathCommands = new byte[slotNodes.length][];
+        basePathCoordinates = new float[slotNodes.length][];
         for (int s = 0; s < slotNodes.length; s++) {
             BasePose(slotNodes[s], basePoses, s * POSE_STRIDE);
             scaleBounds[s] = computeScaleBound(s);
+            baseDashes[s] = slotNodes[s].style().dashArray();
+            if (slotNodes[s] instanceof SVGShape) {
+                VectorPath path = ((SVGShape) slotNodes[s]).path();
+                basePathCommands[s] = path.commands();
+                basePathCoordinates[s] = path.coordinates();
+            }
+        }
+
+        // Gradient slots: the animated gradients in the order of their first animation, and their tracks
+        List<SVGGradient> gradients = new ArrayList<>();
+        List<List<int[]>> tracks = new ArrayList<>();
+        List<List<List<Integer>>> trackLists = new ArrayList<>();
+        for (int a = 0; a < count; a++) {
+            for (SVGGradient gradient : animations[a].gradients()) {
+                Integer slot = gradientSlotOf.get(gradient);
+                if (slot == null) {
+                    slot = gradients.size();
+                    gradientSlotOf.put(gradient, slot);
+                    gradients.add(gradient);
+                    tracks.add(new ArrayList<>());
+                    trackLists.add(new ArrayList<>());
+                }
+                int attribute = animations[a].attribute().ordinal();
+                int stop = animations[a].stop();
+                List<int[]> of = tracks.get(slot);
+                int track = 0;
+                while (track < of.size() && (of.get(track)[0] != attribute || of.get(track)[1] != stop))
+                    track++;
+                if (track == of.size()) {
+                    of.add(new int[]{attribute, stop});
+                    trackLists.get(slot).add(new ArrayList<>(1));
+                }
+                trackLists.get(slot).get(track).add(a);
+            }
+        }
+        gradientSlots = gradients.toArray(new SVGGradient[0]);
+        gradientPoseStarts = new int[gradientSlots.length + 1];
+        trackAttributes = new int[gradientSlots.length][];
+        trackStops = new int[gradientSlots.length][];
+        trackAnimations = new int[gradientSlots.length][][];
+        for (int g = 0; g < gradientSlots.length; g++) {
+            gradientPoseStarts[g + 1] = gradientPoseStarts[g] + GRADIENT_STOPS
+                    + gradientSlots[g].stopCount() * GRADIENT_STOP_STRIDE;
+            int n = tracks.get(g).size();
+            trackAttributes[g] = new int[n];
+            trackStops[g] = new int[n];
+            trackAnimations[g] = new int[n][];
+            for (int t = 0; t < n; t++) {
+                trackAttributes[g][t] = tracks.get(g).get(t)[0];
+                trackStops[g][t] = tracks.get(g).get(t)[1];
+                List<Integer> indices = trackLists.get(g).get(t);
+                trackAnimations[g][t] = new int[indices.size()];
+                for (int k = 0; k < indices.size(); k++)
+                    trackAnimations[g][t][k] = indices.get(k);
+            }
+        }
+        baseGradientPoses = new float[gradientPoseStarts[gradientSlots.length]];
+        for (int g = 0; g < gradientSlots.length; g++)
+            BaseGradientPose(gradientSlots[g], baseGradientPoses, gradientPoseStarts[g]);
+    }
+
+    // The pose of the file of a gradient
+    static void BaseGradientPose(SVGGradient gradient, float[] pose, int at) {
+        if (gradient.type() == ESVGGradientType.LINEAR) {
+            SVGAnimationMath.Set(pose, at + GRADIENT_GEOMETRY, gradient.x1(), gradient.y1(), gradient.x2(),
+                    gradient.y2(), 0, 0);
+        } else {
+            SVGAnimationMath.Set(pose, at + GRADIENT_GEOMETRY, gradient.cx(), gradient.cy(), gradient.r(),
+                    gradient.fx(), gradient.fy(), gradient.fr());
+        }
+        Matrix3x2fc t = gradient.transform();
+        SVGAnimationMath.Set(pose, at + GRADIENT_TRANSFORM, t.m00(), t.m01(), t.m10(), t.m11(), t.m20(), t.m21());
+        for (int stop = 0; stop < gradient.stopCount(); stop++) {
+            int s = at + GRADIENT_STOPS + stop * GRADIENT_STOP_STRIDE;
+            int rgba = gradient.stopColor(stop);
+            pose[s + STOP_OFFSET] = gradient.stopOffset(stop);
+            pose[s + STOP_COLOR] = (rgba >>> 24) / 255f;
+            pose[s + STOP_COLOR + 1] = ((rgba >>> 16) & 0xFF) / 255f;
+            pose[s + STOP_COLOR + 2] = ((rgba >>> 8) & 0xFF) / 255f;
+            pose[s + STOP_COLOR + 3] = (rgba & 0xFF) / 255f;
+            pose[s + STOP_OPACITY] = gradient.stopOpacity(stop);
+        }
+    }
+
+    // Where an attribute of a gradient (of one of its stops) is in its pose
+    static int GradientOffset(ESVGAnimatedAttribute attribute, int stop) {
+        switch (attribute) {
+            case X1:
+            case CX:
+                return GRADIENT_GEOMETRY;
+            case Y1:
+            case CY:
+                return GRADIENT_GEOMETRY + 1;
+            case X2:
+            case R:
+                return GRADIENT_GEOMETRY + 2;
+            case Y2:
+            case FX:
+                return GRADIENT_GEOMETRY + 3;
+            case FY:
+                return GRADIENT_GEOMETRY + 4;
+            case GRADIENT_TRANSFORM:
+                return GRADIENT_TRANSFORM;
+            case STOP_COLOR:
+                return GRADIENT_STOPS + stop * GRADIENT_STOP_STRIDE + STOP_COLOR;
+            case STOP_OPACITY:
+                return GRADIENT_STOPS + stop * GRADIENT_STOP_STRIDE + STOP_OPACITY;
+            default:
+                return GRADIENT_STOPS + stop * GRADIENT_STOP_STRIDE + STOP_OFFSET;
         }
     }
 
@@ -272,8 +418,18 @@ public final class SVGTimeline {
             for (int i = 0; i < keys.length; i++)
                 keys[i] = animation.keyTime(i);
             times[a] = keys;
-        } else if (animation.calcMode() == ESVGCalcMode.PACED && animation.motionPath() == null) {
+        } else if (animation.calcMode() == ESVGCalcMode.PACED && animation.motionPath() == null
+                && animation.attribute().stride() > 0) {
             times[a] = SVGAnimationMath.PacedTimes(animation);
+        }
+        if (animation.attribute() == ESVGAnimatedAttribute.PATH) {
+            int values = animation.valueCount();
+            pathCommands[a] = new byte[values][];
+            pathCoordinates[a] = new float[values][];
+            for (int v = 0; v < values; v++) {
+                pathCommands[a][v] = animation.pathValue(v).commands();
+                pathCoordinates[a][v] = animation.pathValue(v).coordinates();
+            }
         }
         VectorPath path = animation.motionPath();
         if (path == null)
@@ -367,6 +523,12 @@ public final class SVGTimeline {
         pose[at + POSE_DASH_OFFSET] = style.strokeDashOffset();
         pose[at + POSE_VISIBILITY] = style.visible() ? 1 : 0;
         pose[at + POSE_DISPLAY] = style.displayed() ? 1 : 0;
+        pose[at + POSE_STROKE_WIDTH] = style.strokeWidth();
+        SVGBasicShape basic = node instanceof SVGShape ? ((SVGShape) node).basicShape() : null;
+        if (basic != null)
+            basic.values(pose, at + POSE_GEOMETRY);
+        else
+            Arrays.fill(pose, at + POSE_GEOMETRY, at + POSE_STRIDE, Float.NaN);
     }
 
     // A paint as 4 floats: its color, the current color, NaN for none or a gradient (not interpolated)
@@ -466,7 +628,154 @@ public final class SVGTimeline {
         return scaleBounds[slot];
     }
 
+    public int gradientSlotCount() {
+        return gradientSlots.length;
+    }
+
+    public SVGGradient gradientSlot(int slot) {
+        return gradientSlots[slot];
+    }
+
+    /** The gradient slot of an animated gradient, -1 for a gradient no animation changes. */
+    public int gradientSlotOf(SVGGradient gradient) {
+        Integer slot = gradientSlotOf.get(gradient);
+        return slot == null ? -1 : slot;
+    }
+
+    /** Where the pose of a gradient slot starts in {@link SVGTimelineState#gradientPose()} (GRADIENT_* layout). */
+    public int gradientPoseStart(int slot) {
+        return gradientPoseStarts[slot];
+    }
+
+    /** True when an animation changes the path of the slot: its d or points, or a length of its basic shape. */
+    public boolean animatesGeometry(int slot) {
+        if (animates(slot, ESVGAnimatedAttribute.PATH))
+            return true;
+        for (int k = 0; k < SVGBasicShape.VALUE_COUNT; k++) {
+            if (sandwiches[slot * ATTRIBUTE_COUNT + ESVGAnimatedAttribute.CX.ordinal() + k].length > 0)
+                return true;
+        }
+        return false;
+    }
+
     // ---- Envelopes ----
+
+    /*
+     * The values an animated number of a slot may take, from the extreme values of its animations over the value of
+     * the file (base): range[0] the smallest, range[1] the largest. An animation that adds widens the range by its
+     * values, its repetitions accumulated; NaN values (auto) left out.
+     */
+    private void range(int slot, ESVGAnimatedAttribute attribute, float base, float[] range) {
+        float low = base, high = base;
+        for (int a : sandwiches[slot * ATTRIBUTE_COUNT + attribute.ordinal()]) {
+            SVGAnimation animation = animations[a];
+            float iterations = (float) Iterations(animation);
+            float min = Float.POSITIVE_INFINITY, max = Float.NEGATIVE_INFINITY;
+            for (int v = 0; v < animation.valueCount(); v++) {
+                float value = animation.value(v, 0);
+                if (Float.isNaN(value))
+                    continue;
+                min = Math.min(min, Math.min(value, value * iterations));
+                max = Math.max(max, Math.max(value, value * iterations));
+            }
+            if (min > max)
+                continue;
+            if (animation.additive() && !Float.isNaN(low)) {
+                low = Math.min(low, low + min);
+                high = Math.max(high, high + max);
+            } else {
+                low = Float.isNaN(low) ? min : Math.min(low, min);
+                high = Float.isNaN(high) ? max : Math.max(high, max);
+            }
+        }
+        range[0] = low;
+        range[1] = high;
+    }
+
+    /**
+     * The largest stroke width the animations of the slot may give it (the width of the file when none does), from
+     * their extreme values.
+     */
+    public float strokeWidthBound(int slot) {
+        float[] range = new float[2];
+        range(slot, ESVGAnimatedAttribute.STROKE_WIDTH, slotNodes[slot].style().strokeWidth(), range);
+        return Math.max(0, range[1]);
+    }
+
+    /**
+     * The box, in the space of the shape of the slot, of every path its animations may give it (out: min x, min y,
+     * max x, max y; its path of the file included, strokes not): the union of the paths of an animated d or points,
+     * the largest radius and size at the farthest positions of an animated basic shape. Conservative, computed from
+     * the extreme values: it does not change with time. False (out untouched) when no animation changes its path.
+     */
+    public boolean geometryHull(int slot, float[] out) {
+        if (!(slotNodes[slot] instanceof SVGShape) || !animatesGeometry(slot))
+            return false;
+        SVGShape shape = (SVGShape) slotNodes[slot];
+        float[] box = {Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY,
+                Float.NEGATIVE_INFINITY};
+        UnionPath(box, shape.path());
+        for (int a : sandwiches[slot * ATTRIBUTE_COUNT + ESVGAnimatedAttribute.PATH.ordinal()]) {
+            for (int v = 0; v < animations[a].valueCount(); v++)
+                UnionPath(box, animations[a].pathValue(v));
+        }
+        SVGBasicShape basic = shape.basicShape();
+        if (basic != null) {
+            float[] low = new float[SVGBasicShape.VALUE_COUNT];
+            float[] high = new float[SVGBasicShape.VALUE_COUNT];
+            float[] range = new float[2];
+            for (int k = 0; k < SVGBasicShape.VALUE_COUNT; k++) {
+                ESVGAnimatedAttribute attribute = ATTRIBUTES[ESVGAnimatedAttribute.CX.ordinal() + k];
+                range(slot, attribute, basic.value(attribute), range);
+                low[k] = range[0];
+                high[k] = range[1];
+            }
+            int cx = ESVGAnimatedAttribute.CX.geometryIndex(), rx = ESVGAnimatedAttribute.RX.geometryIndex();
+            int x = ESVGAnimatedAttribute.X.geometryIndex(), x1 = ESVGAnimatedAttribute.X1.geometryIndex();
+            float[] hull = null;
+            switch (basic.kind()) {
+                case CIRCLE: {
+                    float r = Math.max(0, high[cx + 2]);
+                    hull = new float[]{low[cx] - r, low[cx + 1] - r, high[cx] + r, high[cx + 1] + r};
+                    break;
+                }
+                case ELLIPSE: {
+                    float radiusX = Float.isNaN(high[rx]) ? high[rx + 1] : high[rx];
+                    float radiusY = Float.isNaN(high[rx + 1]) ? high[rx] : high[rx + 1];
+                    radiusX = Float.isNaN(radiusX) ? 0 : Math.max(0, radiusX);
+                    radiusY = Float.isNaN(radiusY) ? 0 : Math.max(0, radiusY);
+                    hull = new float[]{low[cx] - radiusX, low[cx + 1] - radiusY, high[cx] + radiusX,
+                            high[cx + 1] + radiusY};
+                    break;
+                }
+                case RECT:
+                    hull = new float[]{low[x], low[x + 1], high[x] + Math.max(0, high[x + 2]),
+                            high[x + 1] + Math.max(0, high[x + 3])};
+                    break;
+                case LINE:
+                    hull = new float[]{Math.min(low[x1], low[x1 + 2]), Math.min(low[x1 + 1], low[x1 + 3]),
+                            Math.max(high[x1], high[x1 + 2]), Math.max(high[x1 + 1], high[x1 + 3])};
+                    break;
+                default:
+                    break;
+            }
+            if (hull != null)
+                Union(box, hull);
+        }
+        if (box[0] > box[2])
+            Arrays.fill(box, 0);
+        System.arraycopy(box, 0, out, 0, 4);
+        return true;
+    }
+
+    private static void UnionPath(float[] box, VectorPath path) {
+        if (path.isEmpty())
+            return;
+        box[0] = Math.min(box[0], path.minX());
+        box[1] = Math.min(box[1], path.minY());
+        box[2] = Math.max(box[2], path.maxX());
+        box[3] = Math.max(box[3], path.maxY());
+    }
 
     private float computeScaleBound(int slot) {
         int[] transforms = sandwiches[slot * ATTRIBUTE_COUNT + ESVGAnimatedAttribute.TRANSFORM.ordinal()];
