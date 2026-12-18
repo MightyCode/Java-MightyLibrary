@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
+import io.github.mightycode.mightylib.graphics.gui.EGUIState;
+import io.github.mightycode.mightylib.graphics.gui.SVGDrawable;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer.Renderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
@@ -45,6 +47,8 @@ class SVGTextureGLTest {
     private static final String SMIL = "kitSmil";
     // Opacities of the file animated, inactive until the game begins them
     private static final String SMIL_FADE = "kitSmilFade";
+    // The groups normal (red), hover (green) and pressed (blue), no disabled; a white rectangle "slice" at 4 of each side
+    private static final String BUTTON = "kitButton";
     // Red, 32 x 24, blue squares of 8 x 8 in the top left and bottom right corners, a rectangle "slice" at 8 of each side
     private static final String SLICE = "kitSlice";
     // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
@@ -281,6 +285,103 @@ class SVGTextureGLTest {
             }
             unload(runner, scene, renderers);
         });
+    }
+
+    // One renderer drawn several times in a frame, moved between its draws (a drawing shared by GUI elements): each
+    // draw where it was asked, in vector and in texture (at one size: it holds one image)
+    @Test
+    void aRendererDrawnSeveralTimesInAFrame(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(new SVGRenderer(TINT));
+                return made;
+            });
+            SVGRenderer svg = renderers.get(0);
+            Runnable twice = () -> {
+                svg.setX(20);
+                svg.setY(20);
+                svg.display();
+                svg.setX(120);
+                svg.setY(60);
+                svg.display();
+            };
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing vector = new Capture(runner).draw(twice);
+                assertColor(0x00FF00, vector.image().rgb(40, 40), "the first draw in vector");
+                assertColor(0x00FF00, vector.image().rgb(140, 80), "the second draw in vector");
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+            }
+            untilMadeBy(runner, scene, twice, svg);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing texture = new Capture(runner).draw(twice);
+                assertTrue(svg.getTextureWidth() > 0);
+                assertColor(0x00FF00, texture.image().rgb(40, 40), "the first draw in texture");
+                assertColor(0x00FF00, texture.image().rgb(140, 80), "the second draw in texture");
+            }
+
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A drawing of the GUI from the groups of a file: the group of each state shown, the normal one faded when disabled,
+    // the rectangle of the slice hidden; one renderer by look and size, two elements of the same look share it, the
+    // faded look the image of the normal one
+    @Test
+    void anSVGDrawableShowsTheGroupOfEachState(SceneRunner runner) {
+        inScene(runner, scene -> {
+            SVGDrawable drawable = new SVGDrawable(BUTTON);
+            Runnable drawing = () -> {
+                // The camera of the captures (pixels of the window)
+                Camera2D camera = Views.current().camera2D();
+                drawable.draw(camera, 20, 20, 64, 32, EGUIState.NORMAL);
+                drawable.draw(camera, 100, 20, 64, 32, EGUIState.HOVERED);
+                drawable.draw(camera, 20, 80, 64, 32, EGUIState.PRESSED);
+                drawable.draw(camera, 100, 80, 64, 32, EGUIState.DISABLED);
+                drawable.draw(camera, 180, 20, 64, 32, EGUIState.NORMAL);
+            };
+            // Until a frame counts draws in vector (the images asked), then none (made)
+            boolean asked = false;
+            for (int round = 0; ; ++round) {
+                assertTrue(round < 12, "images not made: " + textures().pendingRequests() + " requests");
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    new Capture(runner).draw(drawing);
+                    int fallbacks = textures().lastFrameFallbacks();
+                    asked |= fallbacks > 0;
+                    if (asked && fallbacks == 0)
+                        break;
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+            }
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing drawn = runner.captureDrawing(0x000000, drawing);
+                assertColor(0xFF0000, drawn.image().rgb(52, 36), "normal");
+                assertColor(0x00FF00, drawn.image().rgb(132, 36), "hovered");
+                assertColor(0x0000FF, drawn.image().rgb(52, 96), "pressed");
+                assertColor(0x800000, drawn.image().rgb(132, 96), "disabled: normal faded");
+                assertColor(0xFF0000, drawn.image().rgb(212, 36), "the second normal element");
+                assertEquals(4, drawable.rendererCount(), "normal, hovered, pressed, faded");
+                // The faded one: the image of the normal one, its opacity on the quad
+                assertEquals(3, textures().handlesSharedCount());
+                drawable.unload();
+            }
+            unload(runner, scene, new ArrayList<SVGRenderer>());
+        });
+    }
+
+    // Draws until the last draw of the renderer is in texture (untilMade with a drawing of its own)
+    private static void untilMadeBy(SceneRunner runner, Scene scene, Runnable drawing, SVGRenderer svg) {
+        for (int round = 0; round < 12; ++round) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(drawing);
+                if (svg.getTextureWidth() > 0)
+                    return;
+            }
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+        }
+        fail("Image not made: " + textures().pendingRequests() + " requests");
     }
 
     // A nine-slice in texture: the corners at the size of the document, the edges stretched; one draw; drawn alone as

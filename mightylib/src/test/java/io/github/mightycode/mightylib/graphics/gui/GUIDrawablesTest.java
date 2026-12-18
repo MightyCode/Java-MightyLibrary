@@ -1,12 +1,14 @@
 package io.github.mightycode.mightylib.graphics.gui;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
+import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-// The choices of the drawings of the GUI by state, and where a texture is drawn, without GL
+// The choices of the drawings of the GUI by state, where a texture is drawn, the ids and margins of an SVG, without GL
 class GUIDrawablesTest {
     private static final float EPSILON = 1e-6f;
     private static final Color4f RED = new Color4f(1, 0, 0, 1);
@@ -103,5 +105,71 @@ class GUIDrawablesTest {
 
         assertThrows(IllegalArgumentException.class, () -> drawable.setRegion(0, 0, 0, 16));
         assertThrows(IllegalArgumentException.class, () -> drawable.setCornerScale(0));
+    }
+
+    // ---- SVGDrawable: the ids of the states and the margins, read from a document ----
+
+    private static final String STATES = "<g id='normal'/><g id='hover'/><g id='pressed'/>";
+
+    @Test
+    void eachStateShowsItsGroupAndAMissingOneTheNormalOne() {
+        SVGDrawable drawable = new SVGDrawable("button");
+        drawable.resolve(SVGTestAccess.readBody(STATES));
+
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.NORMAL));
+        assertEquals(EGUIState.HOVERED.ordinal(), drawable.look(EGUIState.HOVERED));
+        assertEquals(EGUIState.PRESSED.ordinal(), drawable.look(EGUIState.PRESSED));
+        // No group disabled: the normal one faded
+        assertEquals(SVGDrawable.FADED, drawable.look(EGUIState.DISABLED));
+
+        drawable.resolve(SVGTestAccess.readBody("<g id='normal'/><g id='disabled'/>"));
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.HOVERED));
+        assertEquals(EGUIState.DISABLED.ordinal(), drawable.look(EGUIState.DISABLED));
+    }
+
+    @Test
+    void aFileWithoutTheGroupsIsDrawnWholeInEveryState() {
+        SVGDrawable drawable = new SVGDrawable("icon");
+        // A hover group without a normal one is not a set of states
+        drawable.resolve(SVGTestAccess.readBody("<g id='hover'/><rect width='10' height='10'/>"));
+
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.HOVERED));
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.PRESSED));
+        assertEquals(SVGDrawable.FADED, drawable.look(EGUIState.DISABLED));
+    }
+
+    @Test
+    void theIdsOfTheStatesCanBeChanged() {
+        SVGDrawable drawable = new SVGDrawable("button").setStateId(EGUIState.NORMAL, "up")
+                .setStateId(EGUIState.HOVERED, "over").setStateId(EGUIState.PRESSED, null);
+        drawable.resolve(SVGTestAccess.readBody("<g id='up'/><g id='over'/><g id='pressed'/>"));
+
+        assertEquals("over", drawable.stateId(EGUIState.HOVERED));
+        assertEquals(EGUIState.HOVERED.ordinal(), drawable.look(EGUIState.HOVERED));
+        assertEquals(EGUIState.NORMAL.ordinal(), drawable.look(EGUIState.PRESSED));
+    }
+
+    @Test
+    void theMarginsOfTheDrawingWinOverThoseOfTheFile() {
+        SVGDrawable drawable = new SVGDrawable("frame");
+        String sliced = STATES + "<rect id='slice' x='10' y='20' width='70' height='60'/>";
+        drawable.resolve(SVGTestAccess.readBody(sliced));
+        assertTrue(drawable.isSliced());
+        assertEquals(new Vector4f(10, 20, 20, 20), drawable.margins());
+
+        drawable.setNineSlice(4, 4, 4, 4).resolve(SVGTestAccess.readBody(sliced));
+        assertEquals(new Vector4f(4, 4, 4, 4), drawable.margins());
+    }
+
+    @Test
+    void withoutMarginsNorRectangleThereIsNoNineSlice() {
+        SVGDrawable drawable = new SVGDrawable("icon");
+        drawable.resolve(SVGTestAccess.readBody(STATES));
+        assertFalse(drawable.isSliced());
+
+        drawable.setSliceId("frame").resolve(SVGTestAccess.readBody(STATES + "<rect id='frame' x='5' y='5'"
+                + " width='90' height='90'/>"));
+        assertTrue(drawable.isSliced());
+        assertEquals(new Vector4f(5, 5, 5, 5), drawable.margins());
     }
 }
