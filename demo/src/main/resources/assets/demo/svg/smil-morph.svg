@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
   <!-- A shape of the demo (SMIL) that changes: the d of a path morphed between a square, a star and an octagon (the
        same commands in each value, so their points are interpolated), and the points of a polygon that flips -->
-  <path fill="#ffd166" stroke="#1d2433" stroke-width="2" stroke-linejoin="round"
-        d="M12 12 L32 12 L52 12 L52 32 L52 52 L32 52 L12 52 L12 32 Z">
+  <path fill="#ffd166" d="M12 12 L32 12 L52 12 L52 32 L52 52 L32 52 L12 52 L12 32 Z">
     <animate attributeName="d" dur="3s" repeatCount="indefinite" calcMode="spline" keyTimes="0;0.33;0.66;1"
              keySplines="0.4 0 0.6 1;0.4 0 0.6 1;0.4 0 0.6 1"
              values="M12 12 L32 12 L52 12 L52 32 L52 52 L32 52 L12 52 L12 32 Z;

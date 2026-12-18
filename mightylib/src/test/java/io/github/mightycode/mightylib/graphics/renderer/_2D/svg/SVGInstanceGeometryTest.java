@@ -12,6 +12,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInst
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.LogEntry;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
@@ -19,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -264,6 +268,37 @@ class SVGInstanceGeometryTest {
         assertEquals(46, states.boxMaxX(), 1e-4f);
         // A shape that draws nothing and that no animation changes is still left out
         assertEquals(0, geometry("<circle r='0'/><rect width='0' height='4'/>").elementCount());
+    }
+
+    // A ring that grows from nothing: while half the width of its stroke reaches its center, its stroke is a full
+    // disc, made as one (the outline of such a stroke overlaps itself at every join: the bound of the crossings, a
+    // frame of several seconds); then the ring written with the values of the time
+    @Test
+    void theStrokeOfAnAnimatedCircleSmallerThanItsWidthIsADisc() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='0' fill='none' stroke='blue' stroke-width='6'>"
+                + "<animate attributeName='r' values='0;28' dur='2.8s'/></circle>");
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            // r from 0.001 to 3: nothing reported, a disc of radius r + 3, its edge half a pixel of the level in (its
+            // fringe draws the rest, as for any stroke turned into a fill)
+            float inset = 0.5f * (float) Math.sqrt(2);
+            for (float time : new float[]{0.0001f, 0.001f, 0.01f, 0.1f, 0.2f, 0.3f}) {
+                SVGInstanceGeometry built = at(geometry, time);
+                assertFalse(built.isEmpty(), "at " + time);
+                assertEquals(30 + time * 10 + 3 - inset, built.maxX(), 0.15f, "at " + time);
+            }
+            assertEquals(List.of(), problems);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        // Wider than its stroke: the ring of the file
+        assertSameAsFile(at(geometry, 1), 0, geometry("<circle cx='30' cy='30' r='10' fill='none' stroke='blue'"
+                + " stroke-width='6'/>"), 0, 1);
     }
 
     @Test

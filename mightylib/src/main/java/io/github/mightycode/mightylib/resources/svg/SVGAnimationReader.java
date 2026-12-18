@@ -125,11 +125,6 @@ final class SVGAnimationReader {
         }
     }
 
-    // The animation of a target whose lengths are in user units and whose points, if any, are not closed
-    SVGAnimation read(SVGElement element, ESVGAnimatedAttribute attribute, SVGStyle targetStyle) {
-        return read(element, attribute, targetStyle, false, false);
-    }
-
     /*
      * The animation of an element whose attribute is supported (attribute(element)), its target style giving
      * currentColor and the font size of its lengths; fractions: the lengths of the target are fractions of a

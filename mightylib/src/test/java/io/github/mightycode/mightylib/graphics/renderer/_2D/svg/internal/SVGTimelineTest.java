@@ -1,11 +1,13 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -478,7 +480,7 @@ class SVGTimelineTest {
         play.state.evaluate(time);
         int slot = play.timeline.slotOf(play.document.find(id));
         int count = play.state.dashCount(slot);
-        return count < 0 ? null : java.util.Arrays.copyOf(play.state.dashes(slot), count);
+        return count < 0 ? null : Arrays.copyOf(play.state.dashes(slot), count);
     }
 
     @Test
@@ -519,7 +521,7 @@ class SVGTimelineTest {
         int c = 0;
         for (byte command : play.state.pathCommands(slot)) {
             text.append("MLQCZ".charAt(command));
-            for (int k = 0; k < io.github.mightycode.mightylib.graphics.path.VectorPath.coordinatesOf(command); k++)
+            for (int k = 0; k < VectorPath.coordinatesOf(command); k++)
                 text.append(' ').append(Math.round(play.state.pathCoordinates(slot)[c++] * 100) / 100f);
             text.append(' ');
         }

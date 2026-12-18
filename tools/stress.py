@@ -79,8 +79,9 @@ CASES = [
     ("svg-1k-texture", "svg-texture", 0, False, False, 0.4, 3),
     # The animated files of the demo (N: spinner, pulse, dots, orbit), each renderer playing its animations: the
     # timeline advanced and evaluated, the handles composed again, at each frame; one call per file drawn, as svg-1k.
-    # Measure of 2026-12-18 (median of 3 runs: 0.85 ms, runs of 0.85 to 0.9): the highest + ~15 %, rounded up
-    ("svg-1k-smil", "svg-smil", 0, False, False, 1.0, 1002),
+    # Measure of 2026-12-18 (medians of 3 runs: 0.9 and 1.0 ms, runs of 0.9 to 1.3, the pose of a node holding its
+    # stroke width and the lengths of its shape too): the median + ~20 %
+    ("svg-1k-smil", "svg-smil", 0, False, False, 1.2, 1002),
     # The files that animate their geometry (N twice: dots that bounce, rings that grow, a ring whose dash grows:
     # cy, r, stroke-width, stroke-dasharray), the geometry of each renderer built again and its range rewritten at
     # each frame (about 45 microseconds per file; the draw calls vary with the time of the animations: about 1 335).

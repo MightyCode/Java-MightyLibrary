@@ -119,7 +119,7 @@ public final class SVGTimeline {
     // By animated gradient (a gradient slot): its pose of the file (from gradientPoseStarts, GRADIENT_*) and its
     // tracks, the animations of one attribute (and of one stop) in the order of the document
     private final SVGGradient[] gradientSlots;
-    private final Map<SVGGradient, Integer> gradientSlotOf = new IdentityHashMap<>();
+    private final IdentityHashMap<SVGGradient, Integer> gradientSlotOf = new IdentityHashMap<>();
     final int[] gradientPoseStarts;
     final float[] baseGradientPoses;
     final int[][] trackAttributes;

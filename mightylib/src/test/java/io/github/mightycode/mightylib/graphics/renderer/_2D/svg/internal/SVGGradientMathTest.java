@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import org.junit.jupiter.api.Test;
@@ -280,8 +281,7 @@ class SVGGradientMathTest {
             String writtenLengths = linear ? "x2='0.75'" : "cx='0.5' cy='0.5' r='0.375' fx='0.3'";
             String lengthAnimations = linear ? "<animate attributeName='x2' to='0.5' dur='2s'/>"
                     : "<animate attributeName='r' to='0.25' dur='2s'/><animate attributeName='fx' by='0.2' dur='2s'/>";
-            io.github.mightycode.mightylib.resources.svg.SVGDocument document = SVGTestAccess.readBody("<defs><"
-                    + kind + "Gradient id='g' " + animatedLengths + ">"
+            SVGDocument document = SVGTestAccess.readBody("<defs><" + kind + "Gradient id='g' " + animatedLengths + ">"
                     + "<stop offset='0' stop-color='#ff0000'>"
                     + "<animate attributeName='stop-color' to='#0000ff' dur='2s'/></stop>"
                     + "<stop offset='1' stop-color='#00ff00'>"

@@ -16,6 +16,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.Strok
 import io.github.mightycode.mightylib.resources.svg.ESVGAnimatedAttribute;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
 import io.github.mightycode.mightylib.resources.svg.ESVGUnits;
+import io.github.mightycode.mightylib.resources.svg.ESVGBasicShape;
 import io.github.mightycode.mightylib.resources.svg.SVGBasicShape;
 import io.github.mightycode.mightylib.resources.svg.SVGClipPath;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -201,6 +202,7 @@ public final class SVGGeometryBuilder {
     private final Polylines trimmed = new Polylines();
     // The path of a basic shape made again from its animated lengths
     private final VectorPath.Builder animatedPath = new VectorPath.Builder();
+    private final float[] discValues = new float[SVGBasicShape.VALUE_COUNT];
     private final Polylines measured = new Polylines();
     private final Matrix3x2f composed = new Matrix3x2f();
     private final Matrix3x2f localMatrix = new Matrix3x2f();
@@ -930,15 +932,72 @@ public final class SVGGeometryBuilder {
         float strokeWidth = Float.isNaN(overrides.strokeWidth(e)) ? style.strokeWidth() : overrides.strokeWidth(e);
         float[] dashLengths = overrides.dashCount(e) < 0 ? dashes(style)
                 : dashes(overrides.dashes(e), overrides.dashCount(e));
+        boolean disc = strokeLines == lines && coveredByItsStroke(overrides, e, style, strokeWidth);
         if (style.strokeBeforeFill()) {
-            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset, strokeWidth,
-                    dashLengths);
+            if (disc)
+                addStrokeDisc(overrides, e, element.strokeType(), tolerance, transform, strokeWidth);
+            else
+                addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset,
+                        strokeWidth, dashLengths);
             addFill(e, style, element.fillType(), tolerance, transform);
         } else {
             addFill(e, style, element.fillType(), tolerance, transform);
-            addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset, strokeWidth,
-                    dashLengths);
+            if (disc)
+                addStrokeDisc(overrides, e, element.strokeType(), tolerance, transform, strokeWidth);
+            else
+                addStroke(e, style, element.strokeType(), tolerance, transform, strokeLines, dashOffset,
+                        strokeWidth, dashLengths);
         }
+    }
+
+    // The radius (x: 0, y: 1) an animation gives to the circle or the ellipse of an element, NaN for another shape
+    private static float animatedRadius(SVGInstanceOverrides overrides, int e, int axis) {
+        ESVGBasicShape kind = overrides.shapeKind(e);
+        float[] values = overrides.shapeValues(e);
+        int at = overrides.shapeValueStart(e);
+        if (kind == ESVGBasicShape.CIRCLE)
+            return values[at + ESVGAnimatedAttribute.R.geometryIndex()];
+        if (kind != ESVGBasicShape.ELLIPSE)
+            return Float.NaN;
+        float rx = values[at + ESVGAnimatedAttribute.RX.geometryIndex()];
+        float ry = values[at + ESVGAnimatedAttribute.RY.geometryIndex()];
+        float radius = axis == 0 ? rx : ry;
+        return Float.isNaN(radius) ? (axis == 0 ? ry : rx) : radius;
+    }
+
+    /*
+     * True when the stroke in user units of an animated circle or ellipse is at least as wide as the shape (half its
+     * width reaches its center: a ring that grows from nothing): its stroke is a full disc, made as one, not as an
+     * outline whose joins all overlap (which costs a lot, up to the bound of the crossings)
+     */
+    private static boolean coveredByItsStroke(SVGInstanceOverrides overrides, int e, SVGStyle style,
+                                              float strokeWidth) {
+        if (overrides.shapeKind(e) == null || style.nonScalingStroke() || !(strokeWidth > 0f))
+            return false;
+        float rx = animatedRadius(overrides, e, 0), ry = animatedRadius(overrides, e, 1);
+        return rx > 0f && ry > 0f && 0.5f * strokeWidth >= Math.max(rx, ry);
+    }
+
+    // The stroke of such a shape: the disc of its radius plus half the width of the stroke (drawn like any stroke
+    // turned into a fill: half a pixel of the level in, its fringe drawing the rest); its dashes, tiny, left out
+    private void addStrokeDisc(SVGInstanceOverrides overrides, int e, ESVGPaintType type, float tolerance,
+                               Matrix3x2fc transform, float strokeWidth) {
+        if (type == ESVGPaintType.NONE)
+            return;
+        float pixel = StrokeOutline.LevelPixel(level) / largestScale;
+        float half = StrokeOutline.DrawnHalfWidth(0.5f * strokeWidth, pixel);
+        float[] values = overrides.shapeValues(e);
+        int at = overrides.shapeValueStart(e);
+        Arrays.fill(discValues, Float.NaN);
+        discValues[ESVGAnimatedAttribute.CX.geometryIndex()] = values[at + ESVGAnimatedAttribute.CX.geometryIndex()];
+        discValues[ESVGAnimatedAttribute.CY.geometryIndex()] = values[at + ESVGAnimatedAttribute.CY.geometryIndex()];
+        discValues[ESVGAnimatedAttribute.RX.geometryIndex()] = animatedRadius(overrides, e, 0) + half;
+        discValues[ESVGAnimatedAttribute.RY.geometryIndex()] = animatedRadius(overrides, e, 1) + half;
+        animatedPath.clear();
+        SVGBasicShape.AppendPath(ESVGBasicShape.ELLIPSE, discValues, 0, animatedPath);
+        flattener.flatten(animatedPath, tolerance, strokeArea);
+        tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
+        addFilled(e, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
     }
 
     // The total length of the trim in sequence of a node, once per build: its drawn strokes end to end

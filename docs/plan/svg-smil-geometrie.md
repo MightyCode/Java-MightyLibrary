@@ -74,3 +74,46 @@ Zone `smil` de `Vector2D` complétée ; variante `smil` de `ReferenceSVG2D` comp
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-smil-geometrie`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-18)
+
+Branche `feature/svg-smil-geometrie`, un commit par étape (2 à 7). L'étape 1 n'a rien commité : ce plan était déjà dans `dev`.
+
+### Fait
+- **Lecture** : `ESVGAnimatedAttribute` complété (`stroke-width`, `stroke-dasharray`, chemin `d`/`points`, longueurs `cx` à `fy`, `gradientTransform`, `stop-color`, `stop-opacity`, `offset`) ; `SVGShape.basicShape()` (`SVGBasicShape`, `ESVGBasicShape`) garde la sorte et les longueurs ; `SVGAnimation` porte des listes de longueur quelconque (`valueLength`), des chemins (`pathValue`) et, pour un dégradé, ses cibles (`gradients()`, `stop()`, par `href`).
+- **Timeline** : pose des nœuds élargie (largeur du contour, longueurs), tirets et chemins morphés dans des tampons de la lecture (`geometryStamp`), emplacements de dégradé avec leur pose et leurs pistes (`gradientStamp`), enveloppes (`geometryHull`, `strokeWidthBound`).
+- **Géométrie d'instance** : formes de base refaites depuis leurs longueurs, chemins morphés, largeur et tirets du contour ; `PathFlattener` lit un `VectorPath.Builder` ou des tableaux sans construire de chemin.
+- **Dégradés animés** : lignes propres au renderer dans `SVGGradientRows` (rendues à `unload`, au changement de géométrie, ou après la collecte d'un renderer oublié), désignées par les composantes libres du texel des drapeaux (`svg2DV.glsl`), rampes et paramètres recalculés depuis la pose seulement quand elle change.
+- **Démo** : cinq fichiers écrits pour le projet (`smil-bounce`, `smil-rings`, `smil-dashes`, `smil-morph`, `smil-gradient`) dans la zone `smil`, vue `smil-geometry` de `ReferenceSVG2D`, cas `svg-1k-smil-geometry` (N deux fois dans le mode svg de `Stress2D`).
+- **Docs** : `architecture/svg.md`, `architecture/rendu-svg.md`, `architecture/chemins-vectoriels.md`, `decisions.md`, `limites.md`, `later.md`, `debug-tools.md`, `tests.md`, `licence.md`.
+
+### Question restante tranchée
+La ligne propre est désignée par les composantes `.y` (remplissage) et `.z` (contour) du troisième texel de l'élément, déjà en entiers 32 bits et libres : aucun texel de plus pour les fichiers sans animation.
+
+### Écarts au plan et raison
+- **Forme partie de rien** (non prévu, demandé par les icônes de chargement : `r="0"` animé) : une forme dont une animation fait le chemin ou la largeur du contour est construite même quand le fichier n'en dessine rien, et un niveau qui ne dessine rien lui-même est dessiné par sa seule géométrie d'instance (`SVGRenderer` : plage du niveau absente).
+- **Boîte de culling** : l'enveloppe calculée une fois par la timeline **et** la boîte de l'instance reconstruite (déjà unie par le renderer) ; l'enveloppe seule aurait suffi, la seconde ne coûte rien.
+- **Table pleine pour les lignes propres** : le dégradé reste celui du fichier, non animé (la ligne partagée du niveau existe), plutôt que sa couleur moyenne ; même WARNING unique.
+- **Mode texture** : un renderer dont le fichier anime un dégradé est dessiné en vectoriel (l'image ne lit pas ses lignes propres), comme pour un décalage des tirets animé.
+- **Références** : une vue de plus, `smil-geometry`, plutôt que la vue `smil` complétée (640 × 360 déjà pleine ; la référence `smil` reste intacte). La série `linux-mesa-llvmpipe` de cette vue reste à prendre de la CI (`python tools/references.py --from-ci`, discussion B).
+- **Icônes de svg-spinners à géométrie animée** : non ajoutées, leur téléchargement demande l'accord de l'utilisateur (candidates du dossier `svg-smil` : `pulse.svg`, `3-dots-bounce.svg`, `3-dots-scale.svg`, `ring-resize.svg`, moins de 1 Ko chacune, MIT) ; les cinq fichiers écrits pour le projet couvrent les mêmes attributs. À ajouter à la zone `smil`, au batch `svg` et à `licence.md` si elles sont voulues.
+- **Hors de la liste du plan, signalés et non animés** : `fr` d'un dégradé radial, `x`/`y`/`width`/`height` d'un `<use>`, `gradientUnits`, `spreadMethod`.
+- **Optimisation ajoutée** : la lecture ne regarde que les attributs que chaque nœud anime (`SVGTimeline.slotAttributes`), l'énumération étant passée de 10 à 32 attributs (`svg-1k-smil` revenu à 0,9 ms).
+- **Modèle** : discussion menée sur Fable 5.2 à l'effort `medium` au lieu d'Opus 5.5 `high`, sur confirmation de l'utilisateur.
+
+### Bugs relevés (notés dans `limites.md`, non corrigés)
+- Contour bien plus large que le rayon d'une petite forme fermée : borne du découpage des croisements dépassée aux niveaux fins, contour non dessiné, un WARNING `gl` et des frames de plusieurs secondes. Trouvé par le cas de stress (tout anneau qui grandit depuis `r="0"` y passe) : **corrigé pour les cercles et ellipses animés** (contour construit comme un disque plein tant que sa demi-largeur atteint le centre, `addStrokeDisc`, test `theStrokeOfAnAnimatedCircleSmallerThanItsWidthIsADisc`), parce qu'il figeait la fonction livrée ; reste noté pour un fichier statique ou un chemin quelconque.
+- Le contour d'une forme fermée converti en remplissage à trou alloue ≈ 360 octets par reconstruction (même cause que le *bug relevé* du tessellateur) : test `anAnimatedRingBuiltAgainAllocatesNothingOnceGrown` `@Disabled`, borne dans `Stress2DGLTest`.
+
+### Vérifié et comment
+- Tests sans GL : `SVGAnimationReadTest`, `SVGBasicShapesTest`, `SVGTimelineTest`, `SVGInstanceGeometryTest` (forme animée = forme écrite avec la valeur de l'instant, aucune allocation une fois grandi hors le bug relevé), `SVGGradientRowsTest`, `SVGGradientMathTest`, `SVGGeometryTest`, `EngineStatsTest`.
+- Tests GL du kit (`SVGRendererGLTest`) : `kitSmilGeometry.svg` et `kitSmilGradient.svg` figés par `seek` à 101 s = leurs fichiers écrits, au pixel près, seuls et regroupés ; remis à 0 = le fichier.
+- Démo : `Vector2DTest`, `Stress2DGLTest`, `DemoScenesTest`, `ReferenceImagesGLTest` (les autres références `windows-nvidia` inchangées à la régénération).
+- Suite complète (`mvn -o -q test`), `python -m unittest discover -s tools/tests`, `python tools/manual.py build`.
+- En jeu (`scenario.py`) : zone `smil` de `Vector2D` (13 lecteurs, 8 plages d'instance, lignes de dégradé), `svg-time 1`, `svg smil-gradient`, `leakcheck Vector2D` : aucune fuite.
+- Coût (`tools/stress.py --repeat 3`, 2026-12-18) : `svg-1k-smil-geometry` ≈ 45 ms de CPU de rendu par frame pour 1 000 icônes (seuil 53 ms), `svg-1k-smil` 0,9 à 1,0 ms selon le lancement (0,85 avant ce plan : la pose d'un nœud porte 16 nombres de plus ; seuil relevé de 1,0 à 1,2 ms), `svg-1k-trim` 6,1 ms, `svg-1k` 0,35 ms : tous sous leurs seuils.
+
+### À vérifier à la main par l'utilisateur
+- Scène `Vector2D`, zone `smil` (rangée du bas, à droite des trois icônes de svg-spinners) : points qui rebondissent avec leur ombre, anneaux qui grandissent depuis rien en s'estompant autour d'un point qui bat, anneau dont le tiret s'allonge puis file, forme qui passe du carré à l'étoile puis à l'octogone avec son triangle qui se retourne, dégradé qui tourne en changeant de couleurs sous une lueur qui respire : sans saut ni liseré ; P met en pause, V change la vitesse ; zoomer (molette) pour voir les niveaux de détail changer sans à-coup.
+- Scène `ReferenceSVG2D`, arguments `smil` et `smil-geometry`.
+- Scène `Stress2D`, mode svg (F trois fois), N deux fois : icônes à géométrie animée, compteur « animated geometry ».
