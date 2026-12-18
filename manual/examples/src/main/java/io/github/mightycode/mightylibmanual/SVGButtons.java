@@ -19,8 +19,8 @@ import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 /**
  * The example of the page about the GUI: buttons drawn from one SVG file (assets/buttons/svg/menu-button.svg), a group
- * per state shown by an SVGDrawable, the wide one in nine-slice by the rectangle "slice" of the file; one of them
- * disabled. A click activates the button under the mouse.
+ * per state shown by an SVGDrawable, every button in nine-slice by the rectangle "slice" of the file (the corners kept
+ * on the wide one too); one of them disabled. A click activates the button under the mouse.
  */
 public class SVGButtons extends Scene {
     /** The action of a click (left button of the mouse). */

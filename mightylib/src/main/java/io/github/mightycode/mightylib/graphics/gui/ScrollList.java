@@ -24,7 +24,7 @@ import java.util.List;
  * <p>One row is selected (ListSelection) : by the keyboard (setupKeyboardActions), by the mouse moving over a row,
  * or by setSelected. The list scrolls to keep it shown. The row under the mouse is getHovered() ; a keyboard move
  * or new items hide the hover until the mouse moves again. The rows are Buttons of a row style (setRowStyle): by
- * default a text on a light band while hovered.
+ * default a text on a faintly darkened band while hovered.
  */
 public final class ScrollList {
     private static final float SCROLLBAR_WIDTH = 6f;
@@ -91,7 +91,7 @@ public final class ScrollList {
         scrollThumb.setSizePix(SCROLLBAR_WIDTH, height);
     }
 
-    // A text, gray (0.3) on a light band while hovered or pressed
+    // A text, gray (0.3) on a faintly darkened band while hovered or pressed
     private static ButtonStyle DefaultRowStyle() {
         return ButtonStyle.textOnly().setBackground(new ColorDrawable(new Color4f(0f, 0f, 0f, 0f))
                 .setColor(EGUIState.HOVERED, new Color4f(0f, 0f, 0f, 0.08f))

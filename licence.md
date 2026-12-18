@@ -98,6 +98,7 @@ Choix à faire par l'auteur au moment du projet payant, pas avant. Si le modèle
 | `sounds/chime.wav` | généré par programme pour le projet (arpège de cloches, mono) | aucune |
 | `cubemaps/sky/*` | généré par programme pour le projet (`tools/generate_skybox.py`) | aucune |
 | `layered/hero/*` | généré par programme pour le projet (`tools/generate_layers.py`) | aucune |
+| `manual/examples/src/main/resources/assets/buttons/*` (boutons SVG de l'exemple `SVGButtons`) | écrits à la main pour le projet | aucune |
 | `manual/examples/src/main/resources/assets/units/*` (exemple des unités du monde) ; `mightylib-test/src/test/resources/world-units/*` | images générées par programme pour le projet (un même emblème dessiné à deux résolutions) | aucune |
 | `assets/demo/svg/*` (source de la démo : pièce, cœur, bouton, engrenage, contour, dégradés, clips, robot, logo, fourmis, barre de progression, hublot ; animés : `smil-spinner`, `smil-pulse`, `smil-dots`, `smil-orbit`, `smil-alarm`, `smil-bounce`, `smil-rings`, `smil-dashes`, `smil-morph`, `smil-gradient` ; GUI : `gui/gui-button`, `gui/gui-row`, `gui/gui-play`) (sauf `spinners-*`) | écrits à la main pour le projet | aucune |
 | `assets/demo/textures/gui/pixelFrame.png` (cadre pixel art de la zone `svg-gui` de `GUIWidgets2D`) | dessiné par `tools/generate_gui_frame.py`, écrit pour le projet | aucune |

@@ -43,6 +43,7 @@ public class ReferenceSVG2D extends Scene {
 
     @Override
     protected String[] getInvolvedBatch() {
+        // gui for its variant gui only, loaded in every variant: the batches are asked before the arguments are known
         return new String[]{"svg", "gui"};
     }
 
