@@ -17,8 +17,9 @@ import java.util.Set;
  * allocate gives null (the gradients of that level are drawn in their average color) with one WARNING per engine.
  *
  * A renderer whose file animates gradients has rows of its own for them (allocateOwn: it writes their content at each
- * change of its animation, markDirty), counted like the others and given back by releaseOwn, or at the frame that
- * follows the collection of a renderer that was forgotten without being unloaded. Main thread only.
+ * change of its animation, markDirty), counted like the others and given back by releaseOwn, or at the first frame
+ * after the collection of a renderer that was forgotten without being unloaded (free at once: it drew nothing since).
+ * A renderer refused rows of its own asks again once rows have become free (freedVersion). Main thread only.
  */
 public final class SVGGradientRows {
     // The most rows, whatever the GL allows
@@ -37,6 +38,8 @@ public final class SVGGradientRows {
     private int[] pending = new int[16];
     private int pendingCount;
     private int used;
+    // Changes at each frame that makes rows free again
+    private int freedVersion;
     // Rows changed since the last send (sent by runs of contiguous rows, never the rows between two of them); the
     // version changes with the capacity
     private boolean[] dirty = new boolean[0];
@@ -141,7 +144,7 @@ public final class SVGGradientRows {
         anyDirty = true;
     }
 
-    // Rows of their own held by renderers
+    // Rows of their own held by renderers (for the tests)
     public int ownedRowCount() {
         int count = 0;
         for (Owned held : owned)
@@ -162,7 +165,8 @@ public final class SVGGradientRows {
 
     // A new frame: the rows given back during the last one are free
     public void beginFrame() {
-        // The rows of the renderers collected since the last frame: given back (free at the next one)
+        // The rows of the renderers collected since the last frame: given back, and free at once below (a collected
+        // renderer drew nothing during the last frame)
         for (Object reference = forgotten.poll(); reference != null; reference = forgotten.poll())
             releaseOwn((Owned) reference);
         if (pendingCount == 0)
@@ -172,6 +176,12 @@ public final class SVGGradientRows {
         System.arraycopy(pending, 0, free, freeCount, pendingCount);
         freeCount += pendingCount;
         pendingCount = 0;
+        ++freedVersion;
+    }
+
+    // Changes at each frame that makes rows free again: a renderer refused rows of its own asks again only then
+    public int freedVersion() {
+        return freedVersion;
     }
 
     private boolean grow(int needed) {
@@ -200,7 +210,7 @@ public final class SVGGradientRows {
         return maxRows;
     }
 
-    // Rows held by the levels of the cache (pending ones excluded)
+    // Rows held by the levels of the cache and by the renderers of their own (pending ones excluded)
     public int rowCount() {
         return used;
     }

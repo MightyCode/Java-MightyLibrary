@@ -137,6 +137,9 @@ public final class SVGRenderer extends Renderer {
     private int[] ownRowOf = new int[0];
     private long ownRowsStamp;
     private boolean ownRowsWritten;
+    // Refused by a full table: asked again once rows have become free (SVGGradientRows.freedVersion)
+    private boolean ownRowsMissing;
+    private int ownRowsMissedVersion;
     private boolean gradientsAnimated;
     private final SVGGradientMath.Scratch gradientScratch = new SVGGradientMath.Scratch();
     // The handles of the elements, null until the first one is asked or the file is animated (the draw then stays as
@@ -239,6 +242,8 @@ public final class SVGRenderer extends Renderer {
         this.data = data;
         entry = null;
         releaseImages();
+        // The rows of its own of the gradients of the previous file: back to the table, even if it is not drawn again
+        releaseOwnRows();
         // Loaded already: its size at once (else at the first draw or prepare once loaded)
         followDocumentSize(drawnDocument());
         return this;
@@ -595,7 +600,8 @@ public final class SVGRenderer extends Renderer {
         SVGTimeline timeline = play.timeline();
         SVGGradientRows table = cache.gradientRows();
         int count = geometry.gradientCount();
-        if (ownRowsGeometry != geometry) {
+        boolean retry = ownRowsMissing && table.freedVersion() != ownRowsMissedVersion;
+        if (ownRowsGeometry != geometry || retry) {
             releaseOwnRows();
             ownRowsGeometry = geometry;
             if (ownRowOf.length < count)
@@ -604,6 +610,8 @@ public final class SVGRenderer extends Renderer {
             for (int g = 0; g < count; ++g)
                 ownRowOf[g] = timeline.gradientSlotOf(geometry.gradientSource(g)) >= 0 ? ++animated : 0;
             ownRows = table.allocateOwn(this, animated, current.name());
+            ownRowsMissing = ownRows == null && animated > 0;
+            ownRowsMissedVersion = table.freedVersion();
             for (int g = 0; g < count; ++g) {
                 if (ownRowOf[g] != 0)
                     ownRowOf[g] = ownRows == null ? 0 : ownRows.row(ownRowOf[g] - 1) + 1;
@@ -635,6 +643,7 @@ public final class SVGRenderer extends Renderer {
             cache.gradientRows().releaseOwn(ownRows);
         ownRows = null;
         ownRowsGeometry = null;
+        ownRowsMissing = false;
     }
 
     // The row + 1 of its own of a painted gradient of the geometry drawn, 0 when it has none
@@ -915,7 +924,8 @@ public final class SVGRenderer extends Renderer {
 
     /*
      * The rows of the table of this draw, SVGGeometry.TABLE_TEXELS per element: the rows of its model (float bits), its fill and
-     * stroke colors, its flags (drawn, fill paint replaced, stroke paint replaced). Its texel count.
+     * stroke colors, its flags (drawn, fill paint replaced, stroke paint replaced) followed by the rows + 1 of its own of
+     * its fill and stroke gradients (0: the row of the level). Its texel count.
      */
     private int fillTable() {
         int count = geometry.elementCount();

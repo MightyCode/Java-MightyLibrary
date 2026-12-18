@@ -220,4 +220,34 @@ class SVGGradientRowsTest {
             Logger.RemoveListener(listener);
         }
     }
+
+    @Test
+    void rowsBecomingFreeChangeTheFreedVersionSoThatARefusedOwnerAsksAgain() {
+        List<LogEntry> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING)
+                warnings.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            SVGGradientRows rows = new SVGGradientRows();
+            rows.setMaxRows(16);
+            int[] level = rows.allocate(geometry(15), "a.svg");
+            Object owner = new Object();
+            assertNull(rows.allocateOwn(owner, 2, "b.svg"));
+            int refusedAt = rows.freedVersion();
+            // A frame with nothing given back: no reason to ask again
+            rows.beginFrame();
+            assertEquals(refusedAt, rows.freedVersion());
+            // The level dropped: its rows free from the next frame, then the owner gets its own
+            rows.release(level);
+            assertEquals(refusedAt, rows.freedVersion());
+            rows.beginFrame();
+            assertNotEquals(refusedAt, rows.freedVersion());
+            assertNotNull(rows.allocateOwn(owner, 2, "b.svg"));
+            assertEquals(1, warnings.size());
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+    }
 }
