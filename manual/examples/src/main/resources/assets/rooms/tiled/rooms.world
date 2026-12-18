@@ -1,0 +1,20 @@
+{
+    "maps": [
+        {
+            "fileName": "west.tmj",
+            "height": 128,
+            "width": 320,
+            "x": 0,
+            "y": 0
+        },
+        {
+            "fileName": "east.tmj",
+            "height": 128,
+            "width": 320,
+            "x": 320,
+            "y": 0
+        }
+    ],
+    "onlyShowAdjacentMaps": false,
+    "type": "world"
+}

@@ -151,6 +151,7 @@ NAV = (
     Section("concepts/index.md", pages=("concepts/scene-life-cycle.md",)),
     Section("guides/index.md", pages=("guides/pixel-perfect-display.md", "guides/arcade-physics.md",
                                       "guides/follow-camera.md", "guides/tiled-maps.md",
+                                      "guides/map-world.md",
                                       "guides/entities.md", "guides/entity-scripts.md",
                                       "guides/combat.md", "guides/animations.md", "guides/game-time.md",
                                       "guides/tweak-values.md", "guides/world-units.md",

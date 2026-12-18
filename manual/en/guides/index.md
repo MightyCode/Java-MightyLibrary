@@ -9,6 +9,8 @@ menu, read an action from the keyboard or a gamepad, save the data of the player
   in tiles, keep the camera on the pixel.
 - [Arcade physics](arcade-physics.md): move a player, crates and platforms pixel by pixel in a world of tiles.
 - [Tiled maps](tiled-maps.md): read the rooms drawn in Tiled, draw sprites between their layers, collide with their tiles.
+- [Worlds of maps](map-world.md): place the rooms in a world of Tiled, keep the current room and its neighbours
+  loaded, fade the screen at each change of room.
 - [Entities](entities.md): make the things of a room from its Tiled objects, let them talk by signals, keep what a room
   remembers.
 - [Entity scripts](entity-scripts.md): drive the entities of a map with Lua scripts named by the map, without a Java
