@@ -990,7 +990,7 @@ public final class SVGTimelineState {
         return gradientPose;
     }
 
-    /** True when an animation of the gradient slot is active or frozen at the last evaluation. */
+    /** True when an animation of the gradient slot is active or frozen at the last evaluation (for the tests). */
     public boolean gradientAnimatedNow(int slot) {
         return gradientActive[slot];
     }
