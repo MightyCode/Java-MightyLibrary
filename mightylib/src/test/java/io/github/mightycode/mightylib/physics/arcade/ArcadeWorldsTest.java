@@ -112,12 +112,14 @@ class ArcadeWorldsTest {
         left.unregister();
         assertEquals(List.of(kept), worlds().worlds());
         assertNull(worlds().find("level"));
-        assertEquals("level", new ArcadeWorld2D("level").name(), "its name is free again");
+        // Held until the end: the list keeps its worlds weakly, a collection would leave one world only
+        ArcadeWorld2D again = new ArcadeWorld2D("level");
+        assertEquals("level", again.name(), "its name is free again");
         assertEquals("level", left.name(), "it keeps its own name");
 
         ArcadeWorld2D notListed = unlisted();
         notListed.unregister();
-        assertEquals(2, worlds().worlds().size(), "a world not listed changes nothing");
+        assertEquals(List.of(kept, again), worlds().worlds(), "a world not listed changes nothing");
     }
 
     // A world created on another thread of the engine (a worker)
