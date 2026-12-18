@@ -107,6 +107,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - texture blanche (`EngineResourcesTest`)
 - `EngineShadersGLTest` (tous les shaders du moteur se lient)
 - `graphics/gui/GUI`/`GUIList`/`TextFieldModel`/`ListSelection` (états `NORMAL` → `HOVERED` → `PRESSED` tant que l'action est tenue, activation au déclencheur, désactivé ni survolé ni activé et sauté par `GUIList` ; champ de texte, sélection de `ScrollList`)
+- dessins de la GUI (`GUIDrawablesTest` : couleur ou teinte par état, repli sur `NORMAL`, `DISABLED` = `NORMAL` estompé, couleurs copiées ; texture étirée, à échelle uniforme centrée, en découpe en 9 aux coins de leurs pixels × l'échelle)
 - l'arrondi de `Slider`
 - tests GL du kit `SliderGLTest` (glisser horizontal et vertical, bornes, précision, `setValue`, `invertMinMax`, caméra de référence déplacée)
 - `ValueSelectorGLTest` (boucle ou bouts, `setIfExists`, flèches cliquées)
