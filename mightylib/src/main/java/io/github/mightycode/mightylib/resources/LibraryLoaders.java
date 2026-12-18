@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.resources.config.ConfigData;
 import io.github.mightycode.mightylib.resources.config.ConfigDataLoader;
 import io.github.mightycode.mightylib.resources.data.JSONLoader;
 import io.github.mightycode.mightylib.resources.internal.BatchLoader;
+import io.github.mightycode.mightylib.resources.map.MapWorldLoader;
 import io.github.mightycode.mightylib.resources.map.TextTileMapReader;
 import io.github.mightycode.mightylib.resources.map.TextTileSetReader;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
@@ -92,6 +93,8 @@ public final class LibraryLoaders {
         loaders.add(new FontLoader());
         loaders.add(new JSONLoader());
         loaders.add(new ScriptDataLoader(scriptService));
+        // Without a reader of worlds (Tiled.register) it finds no file
+        loaders.add(new MapWorldLoader());
         if (configs != null)
             loaders.add(configs);
         loaders.add(new BatchLoader());
