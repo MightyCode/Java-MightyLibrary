@@ -174,10 +174,6 @@ public final class SVGTextureAtlas implements ISVGTextureBackend {
         return ownTextures.size() + releasedOwn.size();
     }
 
-    public int workTextureCount() {
-        return rasterizer.workTextureCount();
-    }
-
     // The slots of the pages (used or not: pageExists)
     public int pageSlots() {
         return pages.size();
@@ -204,18 +200,6 @@ public final class SVGTextureAtlas implements ISVGTextureBackend {
         if (!pageExists(slot))
             return null;
         return SVGRasterizer.Read(pages.get(slot).texture, packer.pageSize(), packer.pageSize());
-    }
-
-    // The texels of the texture of an image (its page or its own texture), its whole texture
-    public ByteBuffer readImageTexture(SVGTextureImage image) {
-        Object placement = image.placement();
-        if (placement instanceof SVGAtlasPacker.Region)
-            return readPage(((SVGAtlasPacker.Region) placement).page());
-        if (placement instanceof OwnTexture) {
-            OwnTexture own = (OwnTexture) placement;
-            return SVGRasterizer.Read(own.texture, own.width, own.height);
-        }
-        return null;
     }
 
     @Override

@@ -386,13 +386,6 @@ final class SVGRasterizer {
         return bytes;
     }
 
-    int workTextureCount() {
-        int count = 0;
-        for (int texture : work)
-            count += texture != 0 ? 1 : 0;
-        return count;
-    }
-
     // Every object deleted (main context current)
     void close() {
         for (int i = 0; i < work.length; ++i) {

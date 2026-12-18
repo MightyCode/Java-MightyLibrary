@@ -74,10 +74,6 @@ class SVGTextureStepsTest {
         assertTrue(steps.update(40f, 120f));
         assertEquals(46, steps.width());
         assertEquals(128, steps.height());
-        steps.reset();
-        assertEquals(0, steps.width());
-        assertTrue(steps.update(10f, 10f));
-        assertEquals(12, steps.width());
     }
 
     @Test

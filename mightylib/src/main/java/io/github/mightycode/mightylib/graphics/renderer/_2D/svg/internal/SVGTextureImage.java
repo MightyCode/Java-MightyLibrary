@@ -98,10 +98,6 @@ public final class SVGTextureImage {
         return level;
     }
 
-    public int version() {
-        return version;
-    }
-
     // The box the next rasterization makes (read only)
     public float[] box() {
         return box;

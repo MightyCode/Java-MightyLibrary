@@ -82,11 +82,6 @@ public final class SVGTextureSteps {
         return fixedWidth > 0;
     }
 
-    // Forgets the steps (no image yet): the next update chooses them again
-    public void reset() {
-        stepX = stepY = -1;
-    }
-
     // The width of the image in pixels: the fixed one, else the one of the step, bounded by the largest texture; 0
     // before any update without a fixed size
     public int width() {
@@ -95,13 +90,5 @@ public final class SVGTextureSteps {
 
     public int height() {
         return isFixed() ? Math.min(fixedHeight, maxSize) : stepY < 0 ? 0 : Math.min(Size(stepY), maxSize);
-    }
-
-    public int stepX() {
-        return stepX;
-    }
-
-    public int stepY() {
-        return stepY;
     }
 }
