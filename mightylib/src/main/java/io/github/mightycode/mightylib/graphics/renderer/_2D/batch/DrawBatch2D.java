@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.EngineStats;
@@ -1160,6 +1161,58 @@ public final class DrawBatch2D {
                 color == null ? -1 : color.toIntRGBA());
         drawnOutsideRenderer();
         return true;
+    }
+
+    /**
+     * The parts of a nine-slice of the main texture of the material seen through this camera (its destination in
+     * world units of the camera), in one draw, multiplied by color (null for white). False when the material can't
+     * be batched now (nothing drawn); true when drawn, culled or empty.
+     */
+    public boolean drawNineSlice(Material material, Camera camera, NineSlice slice, Color4f color,
+                                 int layer, float depth) {
+        int state = state(material, camera);
+        if (state < 0)
+            return false;
+        if (slice.count() == 0)
+            return true;
+
+        float left = slice.destinationLeft(), top = slice.destinationTop();
+        float right = slice.destinationRight(), bottom = slice.destinationBottom();
+        if (cornersCulled(state, left, bottom, left, top, right, top, right, bottom))
+            return true;
+
+        nineSlice(state, layer, depth, slice, color == null ? -1 : color.toIntRGBA());
+        drawnOutsideRenderer();
+        return true;
+    }
+
+    /**
+     * The parts of a nine-slice in one draw of this state (BatchFormats.SPRITE): each a quad like quad, its
+     * destination in world units of the camera of the state, one color (RGBA in an int), the texture read only inside
+     * the source region of the slice. Nothing drawn for an empty slice.
+     */
+    public void nineSlice(int state, int layer, float depth, NineSlice slice, int rgba) {
+        int parts = slice.count();
+        if (parts == 0)
+            return;
+
+        beginDraw(state, layer, depth);
+        textureRegion(slice.regionLeft(), slice.regionRight(), slice.regionTop(), slice.regionBottom());
+        for (int part = 0; part < parts; ++part) {
+            float left = slice.left(part), top = slice.top(part), right = slice.right(part);
+            float bottom = slice.bottom(part);
+            float uLeft = slice.uLeft(part), vTop = slice.vTop(part), uRight = slice.uRight(part);
+            float vBottom = slice.vBottom(part);
+            // The corners in the order of quad: (left, bottom), (left, top), (right, top), (right, bottom)
+            vertex(left, bottom, uLeft, vBottom, rgba);
+            vertex(left, top, uLeft, vTop, rgba);
+            vertex(right, top, uRight, vTop, rgba);
+            vertex(right, bottom, uRight, vBottom, rgba);
+            int first = drawFirstVertex + part * 4;
+            for (int index : QUAD_INDICES)
+                putIndex(first + index);
+        }
+        endDraw();
     }
 
     // A quad of this API outside the view: not written (batched draws only, like those of the renderers)
