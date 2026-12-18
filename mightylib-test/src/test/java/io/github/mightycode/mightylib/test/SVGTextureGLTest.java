@@ -259,21 +259,25 @@ class SVGTextureGLTest {
     }
 
     // A trim in texture mode (or a dash offset, a moved clip): drawn in vector while it is set, the image would not show
-    // it; no image of its own made for it; back in texture once cleared
+    // it; no image of its own made for it; back in texture once cleared (at once: its shared image kept made by a twin),
+    // the range of its own geometry given back
     @Test
     void aTrimInTextureIsDrawnInVector(SceneRunner runner) {
         inScene(runner, scene -> {
             List<SVGRenderer> renderers = make(runner, scene, () -> {
-                SVGRenderer svg = new SVGRenderer(TRIM);
-                svg.setX(80);
-                svg.setY(80);
-                svg.setDrawMode(ESVGDrawMode.TEXTURE);
                 List<SVGRenderer> made = new ArrayList<>();
-                made.add(svg);
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(TRIM);
+                    svg.setX(80);
+                    svg.setY(80 + i * 60);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
                 return made;
             });
             untilMade(runner, scene, renderers);
             SVGRenderer svg = renderers.get(0);
+            SVGRenderer twin = renderers.get(1);
             int own = textures().ownCount();
             for (int frame = 0; frame < 3; ++frame) {
                 try (Views.Scope ignored = Views.enter(scene)) {
@@ -283,6 +287,7 @@ class SVGTextureGLTest {
                 runner.frames(1);
                 try (Views.Scope ignored = Views.enter(scene)) {
                     Capture capture = new Capture(runner);
+                    capture.draw(twin::display);
                     CapturedDrawing texture = capture.draw(svg::display);
                     assertEquals(0, svg.getTextureWidth(), "trimmed: drawn in vector at the frame " + frame);
                     svg.setDrawMode(ESVGDrawMode.VECTOR);
@@ -292,12 +297,22 @@ class SVGTextureGLTest {
                 }
                 assertEquals(own, textures().ownCount(), "no image of its own for the trim");
             }
+            assertEquals(1, instanceRanges(runner));
             try (Views.Scope ignored = Views.enter(scene)) {
                 svg.element("trimmed").clearTrim();
+                Capture capture = new Capture(runner);
+                capture.draw(twin::display);
+                capture.draw(svg::display);
+                assertTrue(svg.getTextureWidth() > 0, "back in texture at once");
             }
-            untilMade(runner, scene, renderers);
+            assertEquals(0, instanceRanges(runner), "the range of its own geometry given back");
             unload(runner, scene, renderers);
         });
+    }
+
+    private static int instanceRanges(SceneRunner runner) {
+        runner.frames(1);
+        return runner.engine().engine().stats().toJson().getJSONObject("svgInstances").getInt("ranges");
     }
 
     // A handle changed at every frame from the start (never drawn as the file): drawn in texture from its second frame

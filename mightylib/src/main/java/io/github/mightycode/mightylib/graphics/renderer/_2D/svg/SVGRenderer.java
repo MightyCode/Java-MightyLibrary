@@ -519,6 +519,8 @@ public final class SVGRenderer extends Renderer {
             // the handles no longer change the geometry; the image of its own given back
             releaseOwnImage();
         } else if (drawMode == ESVGDrawMode.TEXTURE) {
+            // No element of its own geometry left: its range given back (drawn in vector until the image is made)
+            dropInstance();
             if (chooseImage(current)) {
                 useMaterialOf(drawnImage);
                 super.display();
