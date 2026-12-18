@@ -1,0 +1,12 @@
+{
+    "batchs" : [
+        {
+            "type" : "SVGData",
+            "files" : [
+                "menu-button"
+            ],
+            "regex" : [
+            ]
+        }
+    ]
+}
