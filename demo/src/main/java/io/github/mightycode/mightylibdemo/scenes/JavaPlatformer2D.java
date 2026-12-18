@@ -60,6 +60,8 @@ public class JavaPlatformer2D extends Scene {
     static final int VIRTUAL_WIDTH = 480, VIRTUAL_HEIGHT = 270;
     static final String WORLD = "entitiesWorld";
     private static final float FADE_SECONDS = 0.25f;
+    // Holds the room an exit leads to during the fade: it may not be a neighbour of the current one in the world
+    static final String NEXT_ROOM_OWNER = "JavaPlatformer2D/next";
 
     private Text caption;
     // The rooms of the world held from init (the first one before the launch), released by release
@@ -148,6 +150,8 @@ public class JavaPlatformer2D extends Scene {
         engine().time().game().setScale(1f);
         if (caption != null)
             caption.unload();
+        // A change of room left during its fade
+        resources().releaseAll(NEXT_ROOM_OWNER);
     }
 
     @Override
@@ -199,6 +203,7 @@ public class JavaPlatformer2D extends Scene {
             level.setTransition((room, enter) -> {
                 pendingRoom = room;
                 pendingEnter = enter;
+                scene.resources().reference(TileMap.class, room, NEXT_ROOM_OWNER);
                 fade.play(FADE_SECONDS, FADE_SECONDS, null);
             });
             camera = new EntitiesCamera(level, camera2D);
@@ -267,19 +272,25 @@ public class JavaPlatformer2D extends Scene {
             }
         }
 
-        // The fade in real time; the room changes once the screen is covered and its map loaded, then the
-        // preloader follows the room the level is in
+        // The fade in real time; the room changes once the screen is covered and its map loaded (held from the
+        // exit, preloaded or not), then the preloader follows the room the level is in
         private void changeRoom() {
             fade.update();
+            String entered = null;
             if (pendingEnter != null && fade.state() == ScreenFade2D.EState.COVERED
                     && scene.rooms.isReady(pendingRoom)) {
                 Runnable enter = pendingEnter;
+                entered = pendingRoom;
                 pendingEnter = null;
+                pendingRoom = null;
                 // The camera follows the new room in camera.update (bounds, snapped to the player)
                 enter.run();
             }
             if (!level.room().equals(scene.rooms.current()))
                 scene.rooms.setCurrent(level.room());
+            // Held by the preloader now
+            if (entered != null)
+                scene.resources().release(TileMap.class, entered, NEXT_ROOM_OWNER);
             scene.rooms.update();
         }
 
