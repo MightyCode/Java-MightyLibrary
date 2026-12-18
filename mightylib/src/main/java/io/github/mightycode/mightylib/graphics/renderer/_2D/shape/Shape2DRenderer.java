@@ -165,7 +165,7 @@ public abstract class Shape2DRenderer extends MeshRenderer {
             return false;
 
         int place = batchPlace(batch);
-        if (place < 0)
+        if (place < 0 || !BatchGeometry2D.TakesTriangles(batch, place))
             return false;
         if (viewCulled(batch, place))
             return true;
