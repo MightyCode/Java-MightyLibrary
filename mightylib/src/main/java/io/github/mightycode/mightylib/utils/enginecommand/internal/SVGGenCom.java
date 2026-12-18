@@ -379,7 +379,11 @@ public final class SVGGenCom extends BaseCommand {
         for (SVGAnimation animation : document.animations()) {
             String type = animation.type().name().toLowerCase(Locale.ROOT);
             String attribute = animation.attribute().name().toLowerCase(Locale.ROOT).replace('_', '-');
-            SVGNode target = animation.targets().get(0);
+            // The nodes animated, or the gradients (and the stop of each)
+            boolean ofGradient = animation.targets().isEmpty();
+            int targets = ofGradient ? animation.gradients().size() : animation.targets().size();
+            String target = ofGradient ? animation.gradients().get(0)
+                    + (animation.stop() >= 0 ? " stop " + animation.stop() : "") : animation.targets().get(0).toString();
             SVGTiming timing = animation.timing();
             message.append("\n  ").append(type);
             if (animation.id() != null)
@@ -388,8 +392,8 @@ public final class SVGGenCom extends BaseCommand {
             if (animation.transformType() != null)
                 message.append(' ').append(animation.transformType().name().toLowerCase(Locale.ROOT));
             message.append(" on ").append(target);
-            if (animation.targets().size() > 1)
-                message.append(" (+").append(animation.targets().size() - 1).append(" copies)");
+            if (targets > 1)
+                message.append(" (+").append(targets - 1).append(ofGradient ? " gradients)" : " copies)");
             message.append(": ").append(timing);
             JSONArray begins = new JSONArray();
             for (SVGTimeCondition condition : timing.begins())
@@ -398,7 +402,7 @@ public final class SVGGenCom extends BaseCommand {
             for (SVGTimeCondition condition : timing.ends())
                 ends.put(condition.toString());
             JSONObject json = new JSONObject().put("type", type).put("attribute", attribute)
-                    .put("target", target.toString()).put("targets", animation.targets().size())
+                    .put("target", target).put("targets", targets)
                     .put("begins", begins).put("ends", ends).put("dur", Seconds(timing.duration()))
                     .put("repeatCount", Seconds(timing.repeatCount())).put("repeatDur", Seconds(timing.repeatDuration()))
                     .put("restart", timing.restart().name().toLowerCase(Locale.ROOT))

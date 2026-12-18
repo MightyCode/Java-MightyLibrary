@@ -163,6 +163,9 @@ public final class SVGTimeline {
         List<SVGNode> nodes = new ArrayList<>();
         List<List<Integer>> bySlotAttribute = new ArrayList<>();
         for (int a = 0; a < count; a++) {
+            // TODO(step 3): the attributes of the geometry are not played yet
+            if (animations[a].attribute().ordinal() > ESVGAnimatedAttribute.DISPLAY.ordinal())
+                continue;
             for (SVGNode node : animations[a].targets()) {
                 Integer slot = slotOf.get(node);
                 if (slot == null) {

@@ -75,9 +75,13 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     private final IdentityHashMap<SVGElement, Matrix3x2f> transforms = new IdentityHashMap<>();
     private final IdentityHashMap<SVGElement, VectorPath> paths = new IdentityHashMap<>();
     private final IdentityHashMap<SVGElement, Float> pathFontSizes = new IdentityHashMap<>();
+    // The basic shape of the path last built for the element (none for a <path>)
+    private final IdentityHashMap<SVGElement, SVGBasicShape> basicShapes = new IdentityHashMap<>();
     private final Set<SVGElement> activeUses = Collections.newSetFromMap(new IdentityHashMap<>());
 
     private final Map<String, SVGGradient> gradientsById = new LinkedHashMap<>();
+    // The chain of href of each gradient, its own element first
+    private final IdentityHashMap<SVGGradient, List<SVGElement>> gradientChains = new IdentityHashMap<>();
     private final Map<String, SVGClipPath> clipPathCache = new HashMap<>();
     private final Set<String> failedClipPaths = new HashSet<>();
     private final Map<String, SVGClipPath> usedClipPaths = new LinkedHashMap<>();
@@ -386,7 +390,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         countNode();
         VectorPath path = geometry(element, style.fontSize());
         countCoordinates(path);
-        return new SVGShape(element.id(), element.name, transform, style, path);
+        return new SVGShape(element.id(), element.name, transform, style, path, basicShapes.get(element));
     }
 
     // A clip path that cuts nothing: a plain rectangle in the user space of the root that holds the whole viewBox
@@ -522,8 +526,10 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             colors[i] = style.stopColor();
             opacities[i] = style.stopOpacity();
         }
-        return new SVGGradient(element.id(), radial ? ESVGGradientType.RADIAL : ESVGGradientType.LINEAR, units,
-                transform, spread, geometry, offsets, colors, opacities);
+        SVGGradient gradient = new SVGGradient(element.id(), radial ? ESVGGradientType.RADIAL
+                : ESVGGradientType.LINEAR, units, transform, spread, geometry, offsets, colors, opacities);
+        gradientChains.put(gradient, chain);
+        return gradient;
     }
 
     private static boolean hasStops(SVGElement gradient) {
@@ -642,7 +648,7 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
             VectorPath path = geometry(element, style.fontSize());
             countCoordinates(path);
             pathCount++;
-            node = new SVGShape(element.id(), name, transform, style, path);
+            node = new SVGShape(element.id(), name, transform, style, path, basicShapes.get(element));
         }
         built(element, node, copy);
         return node;
@@ -796,12 +802,26 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
                 return;
             }
         }
+        String name = element.name.equals("animateMotion") ? "motion" : element.attribute("attributeName").trim();
+        SVGElement gradientElement = isGradient(target.name) ? target
+                : target.name.equals("stop") && target.parent != null && isGradient(target.parent.name)
+                ? target.parent : null;
+        if (gradientElement != null) {
+            collectGradientAnimation(element, target, gradientElement, attribute, name, reader, animations,
+                    animationsById);
+            return;
+        }
         List<SVGNode> nodes = nodesByElement.get(target);
         if (nodes == null || nodes.isEmpty()) {
             problems.report("animation of an element not drawn");
             return;
         }
-        SVGAnimation animation = reader.read(element, attribute, nodes.get(0).style());
+        if (!animatesNode(attribute, name, target, nodes.get(0))) {
+            problems.report("animated attribute " + name);
+            return;
+        }
+        SVGAnimation animation = reader.read(element, attribute, nodes.get(0).style(), false,
+                target.name.equals("polygon"));
         if (animation == null)
             return;
         for (int i = 0; i < nodes.size(); i++)
@@ -813,6 +833,98 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
         animations.add(animation);
         for (SVGNode node : nodes)
             node.addAnimation(animation);
+        String id = element.id();
+        if (id != null && elementsById.get(id) == element)
+            animationsById.put(id, animation);
+    }
+
+    // True when the attribute is one of the element of the node: a length of its basic shape, its path or points
+    private static boolean animatesNode(ESVGAnimatedAttribute attribute, String name, SVGElement target, SVGNode node) {
+        if (attribute == ESVGAnimatedAttribute.GRADIENT_TRANSFORM || attribute.ofStop())
+            return false;
+        if (attribute == ESVGAnimatedAttribute.PATH)
+            return name.equals("d") ? target.name.equals("path")
+                    : target.name.equals("polyline") || target.name.equals("polygon");
+        if (!attribute.geometry())
+            return true;
+        SVGBasicShape shape = node instanceof SVGShape ? ((SVGShape) node).basicShape() : null;
+        return shape != null && shape.has(attribute);
+    }
+
+    /*
+     * An animation of a gradient (its lengths, its gradientTransform) or of one of its stops (color, opacity,
+     * offset): it changes the gradient of the element and those that take the attribute, or their stops, from it
+     * through href (no gradient before it in their chain declares it)
+     */
+    private void collectGradientAnimation(SVGElement element, SVGElement target, SVGElement gradientElement,
+                                          ESVGAnimatedAttribute attribute, String name, SVGAnimationReader reader,
+                                          List<SVGAnimation> animations, Map<String, SVGAnimation> animationsById)
+            throws ResourceException {
+        boolean ofStop = target != gradientElement;
+        boolean linear = attribute == ESVGAnimatedAttribute.X1 || attribute == ESVGAnimatedAttribute.Y1
+                || attribute == ESVGAnimatedAttribute.X2 || attribute == ESVGAnimatedAttribute.Y2;
+        boolean radial = attribute == ESVGAnimatedAttribute.CX || attribute == ESVGAnimatedAttribute.CY
+                || attribute == ESVGAnimatedAttribute.R || attribute == ESVGAnimatedAttribute.FX
+                || attribute == ESVGAnimatedAttribute.FY;
+        if (ofStop ? !attribute.ofStop()
+                : !(linear || radial || attribute == ESVGAnimatedAttribute.GRADIENT_TRANSFORM)) {
+            problems.report("animated attribute " + name);
+            return;
+        }
+        int stop = -1;
+        if (ofStop) {
+            for (SVGElement child : gradientElement.children) {
+                if (child.name.equals("stop"))
+                    stop++;
+                if (child == target)
+                    break;
+            }
+        }
+        List<SVGGradient> gradients = new ArrayList<>();
+        SVGGradient own = null;
+        for (Map.Entry<String, SVGGradient> entry : gradientsById.entrySet()) {
+            SVGGradient gradient = entry.getValue();
+            List<SVGElement> chain = gradientChains.get(gradient);
+            if ((linear && gradient.type() != ESVGGradientType.LINEAR)
+                    || (radial && gradient.type() != ESVGGradientType.RADIAL))
+                continue;
+            boolean reached = false;
+            for (SVGElement link : chain) {
+                if (link == gradientElement) {
+                    reached = true;
+                    break;
+                }
+                if (ofStop ? hasStops(link) : link.attribute(name) != null)
+                    break;
+            }
+            if (!reached || (ofStop && stop >= gradient.stopCount()))
+                continue;
+            if (chain.get(0) == gradientElement)
+                own = gradient;
+            gradients.add(gradient);
+        }
+        if (gradients.isEmpty()) {
+            problems.report("animation of an element not drawn");
+            return;
+        }
+        // Lengths are read once, in the units of the gradient of the element: those in other units are left out
+        if (linear || radial) {
+            ESVGUnits units = (own != null ? own : gradients.get(0)).units();
+            int before = gradients.size();
+            gradients.removeIf(gradient -> gradient.units() != units);
+            if (gradients.size() != before)
+                problems.report("animation of a gradient taken through href in other units");
+        }
+        SVGAnimation animation = reader.read(element, attribute, documentStyle(target),
+                gradients.get(0).units() == ESVGUnits.OBJECT_BOUNDING_BOX, false);
+        if (animation == null)
+            return;
+        countNode();
+        coordinateCount += animation.coordinateCount();
+        if (coordinateCount > SVGReader.MAX_COORDINATES)
+            throw new ResourceException("SVG file of more than " + SVGReader.MAX_COORDINATES + " path coordinates");
+        animation.setGradientTargets(gradients, stop, animations.size());
+        animations.add(animation);
         String id = element.id();
         if (id != null && elementsById.get(id) == element)
             animationsById.put(id, animation);
@@ -852,35 +964,61 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
     }
 
     private VectorPath buildGeometry(SVGElement element, float fontSize) {
+        float[] values = SVGBasicShape.noValues();
         switch (element.name) {
-            case "rect":
-                return SVGBasicShapes.rect(
-                        length(element, "x", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "y", SVGLength.AXIS_Y, fontSize, 0, false),
-                        length(element, "width", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "height", SVGLength.AXIS_Y, fontSize, 0, false),
-                        length(element, "rx", SVGLength.AXIS_X, fontSize, Float.NaN, true),
-                        length(element, "ry", SVGLength.AXIS_Y, fontSize, Float.NaN, true), problems);
-            case "circle":
-                return SVGBasicShapes.circle(
-                        length(element, "cx", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "cy", SVGLength.AXIS_Y, fontSize, 0, false),
-                        length(element, "r", SVGLength.AXIS_OTHER, fontSize, 0, false), problems);
-            case "ellipse":
-                return SVGBasicShapes.ellipse(
-                        length(element, "cx", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "cy", SVGLength.AXIS_Y, fontSize, 0, false),
-                        length(element, "rx", SVGLength.AXIS_X, fontSize, Float.NaN, true),
-                        length(element, "ry", SVGLength.AXIS_Y, fontSize, Float.NaN, true), problems);
-            case "line":
-                return SVGBasicShapes.line(
-                        length(element, "x1", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "y1", SVGLength.AXIS_Y, fontSize, 0, false),
-                        length(element, "x2", SVGLength.AXIS_X, fontSize, 0, false),
-                        length(element, "y2", SVGLength.AXIS_Y, fontSize, 0, false));
+            case "rect": {
+                float x = geometryLength(element, ESVGAnimatedAttribute.X, "x", SVGLength.AXIS_X, fontSize, 0, values);
+                float y = geometryLength(element, ESVGAnimatedAttribute.Y, "y", SVGLength.AXIS_Y, fontSize, 0, values);
+                float width = geometryLength(element, ESVGAnimatedAttribute.WIDTH, "width", SVGLength.AXIS_X,
+                        fontSize, 0, values);
+                float height = geometryLength(element, ESVGAnimatedAttribute.HEIGHT, "height", SVGLength.AXIS_Y,
+                        fontSize, 0, values);
+                float rx = geometryLength(element, ESVGAnimatedAttribute.RX, "rx", SVGLength.AXIS_X, fontSize,
+                        Float.NaN, values);
+                float ry = geometryLength(element, ESVGAnimatedAttribute.RY, "ry", SVGLength.AXIS_Y, fontSize,
+                        Float.NaN, values);
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.RECT, values));
+                return SVGBasicShapes.rect(x, y, width, height, rx, ry, problems);
+            }
+            case "circle": {
+                float cx = geometryLength(element, ESVGAnimatedAttribute.CX, "cx", SVGLength.AXIS_X, fontSize, 0,
+                        values);
+                float cy = geometryLength(element, ESVGAnimatedAttribute.CY, "cy", SVGLength.AXIS_Y, fontSize, 0,
+                        values);
+                float r = geometryLength(element, ESVGAnimatedAttribute.R, "r", SVGLength.AXIS_OTHER, fontSize, 0,
+                        values);
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.CIRCLE, values));
+                return SVGBasicShapes.circle(cx, cy, r, problems);
+            }
+            case "ellipse": {
+                float cx = geometryLength(element, ESVGAnimatedAttribute.CX, "cx", SVGLength.AXIS_X, fontSize, 0,
+                        values);
+                float cy = geometryLength(element, ESVGAnimatedAttribute.CY, "cy", SVGLength.AXIS_Y, fontSize, 0,
+                        values);
+                float rx = geometryLength(element, ESVGAnimatedAttribute.RX, "rx", SVGLength.AXIS_X, fontSize,
+                        Float.NaN, values);
+                float ry = geometryLength(element, ESVGAnimatedAttribute.RY, "ry", SVGLength.AXIS_Y, fontSize,
+                        Float.NaN, values);
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.ELLIPSE, values));
+                return SVGBasicShapes.ellipse(cx, cy, rx, ry, problems);
+            }
+            case "line": {
+                float x1 = geometryLength(element, ESVGAnimatedAttribute.X1, "x1", SVGLength.AXIS_X, fontSize, 0,
+                        values);
+                float y1 = geometryLength(element, ESVGAnimatedAttribute.Y1, "y1", SVGLength.AXIS_Y, fontSize, 0,
+                        values);
+                float x2 = geometryLength(element, ESVGAnimatedAttribute.X2, "x2", SVGLength.AXIS_X, fontSize, 0,
+                        values);
+                float y2 = geometryLength(element, ESVGAnimatedAttribute.Y2, "y2", SVGLength.AXIS_Y, fontSize, 0,
+                        values);
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.LINE, values));
+                return SVGBasicShapes.line(x1, y1, x2, y2);
+            }
             case "polyline":
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.POLYLINE, values));
                 return SVGBasicShapes.points(element.attribute("points"), false, problems);
             case "polygon":
+                basicShapes.put(element, new SVGBasicShape(ESVGBasicShape.POLYGON, values));
                 return SVGBasicShapes.points(element.attribute("points"), true, problems);
             default: {
                 VectorPath.Builder builder = new VectorPath.Builder();
@@ -889,6 +1027,14 @@ final class SVGTreeBuilder implements SVGStyleBuilder.IResolver {
                 return builder.build();
             }
         }
+    }
+
+    // A length of a basic shape (NaN fallback: auto allowed), kept in the values of its SVGBasicShape
+    private float geometryLength(SVGElement element, ESVGAnimatedAttribute attribute, String name, int axis,
+                                 float fontSize, float fallback, float[] values) {
+        float value = length(element, name, axis, fontSize, fallback, Float.isNaN(fallback));
+        values[attribute.geometryIndex()] = value;
+        return value;
     }
 
     // A length attribute in user units: fallback when missing (or "auto" if allowed), reported when invalid

@@ -54,10 +54,55 @@ final class SVGAnimationReader {
         if (element.name.equals("animateTransform")) {
             if (name.equals("transform"))
                 return ESVGAnimatedAttribute.TRANSFORM;
+            if (name.equals("gradientTransform"))
+                return ESVGAnimatedAttribute.GRADIENT_TRANSFORM;
             problems.report("animated attribute " + name);
             return null;
         }
         switch (name) {
+            case "stroke-width":
+                return ESVGAnimatedAttribute.STROKE_WIDTH;
+            case "stroke-dasharray":
+                return ESVGAnimatedAttribute.STROKE_DASHARRAY;
+            case "d":
+            case "points":
+                return ESVGAnimatedAttribute.PATH;
+            case "cx":
+                return ESVGAnimatedAttribute.CX;
+            case "cy":
+                return ESVGAnimatedAttribute.CY;
+            case "r":
+                return ESVGAnimatedAttribute.R;
+            case "rx":
+                return ESVGAnimatedAttribute.RX;
+            case "ry":
+                return ESVGAnimatedAttribute.RY;
+            case "x":
+                return ESVGAnimatedAttribute.X;
+            case "y":
+                return ESVGAnimatedAttribute.Y;
+            case "width":
+                return ESVGAnimatedAttribute.WIDTH;
+            case "height":
+                return ESVGAnimatedAttribute.HEIGHT;
+            case "x1":
+                return ESVGAnimatedAttribute.X1;
+            case "y1":
+                return ESVGAnimatedAttribute.Y1;
+            case "x2":
+                return ESVGAnimatedAttribute.X2;
+            case "y2":
+                return ESVGAnimatedAttribute.Y2;
+            case "fx":
+                return ESVGAnimatedAttribute.FX;
+            case "fy":
+                return ESVGAnimatedAttribute.FY;
+            case "stop-color":
+                return ESVGAnimatedAttribute.STOP_COLOR;
+            case "stop-opacity":
+                return ESVGAnimatedAttribute.STOP_OPACITY;
+            case "offset":
+                return ESVGAnimatedAttribute.STOP_OFFSET;
             case "opacity":
                 return ESVGAnimatedAttribute.OPACITY;
             case "fill-opacity":
@@ -80,20 +125,32 @@ final class SVGAnimationReader {
         }
     }
 
+    // The animation of a target whose lengths are in user units and whose points, if any, are not closed
+    SVGAnimation read(SVGElement element, ESVGAnimatedAttribute attribute, SVGStyle targetStyle) {
+        return read(element, attribute, targetStyle, false, false);
+    }
+
     /*
      * The animation of an element whose attribute is supported (attribute(element)), its target style giving
-     * currentColor and the font size of its lengths; null (reported) when its values can't be played
+     * currentColor and the font size of its lengths; fractions: the lengths of the target are fractions of a
+     * bounding box (a gradient in objectBoundingBox units); closed: its points make a closed path (a polygon). null
+     * (reported) when its values can't be played
      */
-    SVGAnimation read(SVGElement element, ESVGAnimatedAttribute attribute, SVGStyle targetStyle) {
+    SVGAnimation read(SVGElement element, ESVGAnimatedAttribute attribute, SVGStyle targetStyle, boolean fractions,
+                      boolean closed) {
         ESVGAnimationType type = type(element.name);
         for (String ignored : new String[]{"min", "max"}) {
             if (element.attribute(ignored) != null)
                 problems.report("animation attribute " + ignored);
         }
         SVGTiming timing = timing(element, type);
-        ESVGTransformType transformType = attribute == ESVGAnimatedAttribute.TRANSFORM ? transformType(element) : null;
-        if (attribute == ESVGAnimatedAttribute.TRANSFORM && transformType == null)
+        boolean transforms = attribute == ESVGAnimatedAttribute.TRANSFORM
+                || attribute == ESVGAnimatedAttribute.GRADIENT_TRANSFORM;
+        ESVGTransformType transformType = transforms ? transformType(element) : null;
+        if (transforms && transformType == null)
             return invalid();
+        if (attribute == ESVGAnimatedAttribute.STROKE_DASHARRAY || attribute == ESVGAnimatedAttribute.PATH)
+            return readLists(element, type, attribute, timing, targetStyle, closed);
 
         VectorPath motionPath = null;
         ESVGMotionRotate rotate = ESVGMotionRotate.ANGLE;
@@ -123,7 +180,7 @@ final class SVGAnimationReader {
         ESVGValueMode mode = ESVGValueMode.VALUES;
         float[] values;
         boolean additive = "sum".equals(trim(element.attribute("additive")));
-        Context context = new Context(attribute, transformType, targetStyle);
+        Context context = new Context(attribute, transformType, targetStyle, fractions);
         if (motionPath != null) {
             values = new float[0];
         } else if (type == ESVGAnimationType.SET) {
@@ -215,8 +272,139 @@ final class SVGAnimationReader {
             additive = false;
             accumulate = false;
         }
-        return new SVGAnimation(type, element.id(), attribute, timing, mode, values, transformType, calcMode,
-                keyTimes, keySplines, keyPoints, additive, accumulate, motionPath, rotate, angle);
+        return new SVGAnimation(type, element.id(), attribute, timing, mode, values, null, null, transformType,
+                calcMode, keyTimes, keySplines, keyPoints, additive, accumulate, motionPath, rotate, angle);
+    }
+
+    /*
+     * An animation whose values are lists of any length (stroke-dasharray) or paths (d, points): never added to the
+     * value below (by is invalid); interpolated only between values of the same shape (lists of the same length,
+     * paths of the same commands one by one), discrete otherwise, as SVG says; paced has no distance: linear, reported
+     */
+    private SVGAnimation readLists(SVGElement element, ESVGAnimationType type, ESVGAnimatedAttribute attribute,
+                                   SVGTiming timing, SVGStyle style, boolean closed) {
+        boolean path = attribute == ESVGAnimatedAttribute.PATH;
+        ESVGValueMode mode = ESVGValueMode.VALUES;
+        String[] texts;
+        String to = element.attribute("to");
+        if (type == ESVGAnimationType.SET) {
+            if (to == null)
+                return noValues();
+            texts = new String[]{to};
+        } else if (element.attribute("values") != null) {
+            String[] parts = element.attribute("values").split(";", -1);
+            int count = parts.length;
+            if (count > 1 && parts[count - 1].trim().isEmpty())
+                count--;
+            texts = Arrays.copyOf(parts, count);
+        } else if (to != null) {
+            String from = element.attribute("from");
+            if (from == null) {
+                mode = ESVGValueMode.TO;
+                texts = new String[]{to};
+            } else {
+                texts = new String[]{from, to};
+            }
+        } else {
+            return element.attribute("by") != null ? invalid() : noValues();
+        }
+
+        int count = texts.length;
+        VectorPath[] paths = path ? new VectorPath[count] : null;
+        float[][] lists = path ? null : new float[count][];
+        boolean points = path && "points".equals(trim(element.attribute("attributeName")));
+        boolean sameShape = true;
+        for (int i = 0; i < count; i++) {
+            if (path) {
+                paths[i] = points ? SVGBasicShapes.points(texts[i], closed, problems) : pathData(texts[i]);
+                if (paths[i] == null)
+                    return invalid();
+                sameShape &= i == 0 || SameCommands(paths[i - 1], paths[i]);
+            } else {
+                lists[i] = dashes(texts[i], style);
+                if (lists[i] == null)
+                    return invalid();
+                sameShape &= i == 0 || lists[i - 1].length == lists[i].length;
+            }
+        }
+        float[] values = new float[0];
+        int[] starts = null;
+        if (!path) {
+            starts = new int[count + 1];
+            for (int i = 0; i < count; i++)
+                starts[i + 1] = starts[i] + lists[i].length;
+            values = new float[starts[count]];
+            for (int i = 0; i < count; i++)
+                System.arraycopy(lists[i], 0, values, starts[i], lists[i].length);
+        }
+
+        ESVGCalcMode calcMode = calcMode(element, type, attribute, new float[0]);
+        if (calcMode == ESVGCalcMode.PACED) {
+            problems.report(path ? "paced animation of a path, made linear" : "paced animation of dashes, made linear");
+            calcMode = ESVGCalcMode.LINEAR;
+        }
+        if (!sameShape)
+            calcMode = ESVGCalcMode.DISCRETE;
+        int pointCount = mode == ESVGValueMode.TO ? 2 : count;
+        float[] keyTimes = new float[0];
+        if (element.attribute("keyTimes") != null) {
+            keyTimes = keyList(element.attribute("keyTimes"));
+            if (keyTimes == null || !validKeyTimes(keyTimes, pointCount, calcMode))
+                return invalid();
+        }
+        float[] keySplines = new float[0];
+        if (calcMode == ESVGCalcMode.SPLINE) {
+            int intervals = (keyTimes.length > 0 ? keyTimes.length : pointCount) - 1;
+            keySplines = keySplines(element.attribute("keySplines"));
+            if (keySplines == null || intervals < 1 || keySplines.length != intervals * 4)
+                return invalid();
+        }
+        return new SVGAnimation(type, element.id(), attribute, timing, mode, values, starts, paths, null, calcMode,
+                keyTimes, keySplines, new float[0], false, false, null, ESVGMotionRotate.ANGLE, 0);
+    }
+
+    // The path of path data (empty for none or nothing), null when invalid
+    private static VectorPath pathData(String text) {
+        String data = text.trim();
+        if (data.isEmpty() || data.equals("none"))
+            return VectorPath.EMPTY;
+        VectorPath.Builder builder = new VectorPath.Builder();
+        return SVGPathParser.parse(data, builder) ? builder.build() : null;
+    }
+
+    // True when two paths have the same commands one by one: their coordinates can be interpolated
+    static boolean SameCommands(VectorPath a, VectorPath b) {
+        if (a.commandCount() != b.commandCount())
+            return false;
+        for (int i = 0; i < a.commandCount(); i++) {
+            if (a.command(i) != b.command(i))
+                return false;
+        }
+        return true;
+    }
+
+    /*
+     * The dashes of a stroke-dasharray in user units: an odd list written twice, empty for none or for lengths that
+     * are all 0 (no dashes), null when invalid
+     */
+    private float[] dashes(String text, SVGStyle style) {
+        String value = text.trim();
+        if (value.equals("none"))
+            return new float[0];
+        List<SVGLength> lengths = SVGValues.lengthList(value);
+        if (lengths == null || lengths.isEmpty())
+            return null;
+        int count = lengths.size();
+        float[] dashes = new float[count % 2 == 0 ? count : count * 2];
+        float sum = 0;
+        for (int i = 0; i < dashes.length; i++) {
+            dashes[i] = lengths.get(i % count).toUser(SVGLength.AXIS_OTHER, viewportWidth, viewportHeight,
+                    style.fontSize());
+            if (dashes[i] < 0)
+                return null;
+            sum += dashes[i];
+        }
+        return sum > 0 ? dashes : new float[0];
     }
 
     private SVGAnimation invalid() {
@@ -569,11 +757,13 @@ final class SVGAnimationReader {
         final ESVGAnimatedAttribute attribute;
         final ESVGTransformType transformType;
         final SVGStyle style;
+        final boolean fractions;
 
-        Context(ESVGAnimatedAttribute attribute, ESVGTransformType transformType, SVGStyle style) {
+        Context(ESVGAnimatedAttribute attribute, ESVGTransformType transformType, SVGStyle style, boolean fractions) {
             this.attribute = attribute;
             this.transformType = transformType;
             this.style = style;
+            this.fractions = fractions;
         }
 
         // The values of a list separated by ";" (a last ";" allowed), null when one is invalid
@@ -601,7 +791,9 @@ final class SVGAnimationReader {
             switch (attribute) {
                 case OPACITY:
                 case FILL_OPACITY:
-                case STROKE_OPACITY: {
+                case STROKE_OPACITY:
+                case STOP_OPACITY:
+                case STOP_OFFSET: {
                     float number = value.endsWith("%") ? SVGValues.number(value.substring(0, value.length() - 1))
                             / 100f : SVGValues.number(value);
                     return Float.isNaN(number) ? null : new float[]{number};
@@ -611,10 +803,37 @@ final class SVGAnimationReader {
                     return length == null ? null : new float[]{length.toUser(SVGLength.AXIS_OTHER, viewportWidth,
                             viewportHeight, style.fontSize())};
                 }
+                case STROKE_WIDTH: {
+                    SVGLength length = SVGLength.parse(value);
+                    if (length == null || length.value < 0)
+                        return null;
+                    return new float[]{length.toUser(SVGLength.AXIS_OTHER, viewportWidth, viewportHeight,
+                            style.fontSize())};
+                }
+                case CX:
+                case RX:
+                case X:
+                case WIDTH:
+                case X1:
+                case X2:
+                case FX:
+                    return length(value, SVGLength.AXIS_X);
+                case CY:
+                case RY:
+                case Y:
+                case HEIGHT:
+                case Y1:
+                case Y2:
+                case FY:
+                    return length(value, SVGLength.AXIS_Y);
+                case R:
+                    return length(value, SVGLength.AXIS_OTHER);
                 case FILL:
-                case STROKE: {
+                case STROKE:
+                case STOP_COLOR: {
                     if (value.equalsIgnoreCase("none"))
-                        return new float[]{Float.NaN, Float.NaN, Float.NaN, Float.NaN};
+                        return attribute == ESVGAnimatedAttribute.STOP_COLOR ? null
+                                : new float[]{Float.NaN, Float.NaN, Float.NaN, Float.NaN};
                     long parsed = SVGColors.parse(value);
                     if (parsed == SVGColors.INVALID)
                         return null;
@@ -636,10 +855,23 @@ final class SVGAnimationReader {
                     return point == null || point.length != 2 ? null : point;
                 }
                 case TRANSFORM:
+                case GRADIENT_TRANSFORM:
                     return transform(value);
                 default:
                     return null;
             }
+        }
+
+        // A length of a basic shape (user units; NaN for the auto of rx and ry) or of a gradient
+        private float[] length(String value, int axis) {
+            if ((attribute == ESVGAnimatedAttribute.RX || attribute == ESVGAnimatedAttribute.RY)
+                    && value.equalsIgnoreCase("auto"))
+                return new float[]{Float.NaN};
+            SVGLength length = SVGLength.parse(value);
+            if (length == null)
+                return null;
+            return new float[]{fractions ? length.toFraction()
+                    : length.toUser(axis, viewportWidth, viewportHeight, style.fontSize())};
         }
 
         // The arguments of one transformation of the type, with their defaults

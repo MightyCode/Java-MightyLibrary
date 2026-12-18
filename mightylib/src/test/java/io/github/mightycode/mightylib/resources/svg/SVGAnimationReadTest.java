@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import org.junit.jupiter.api.Test;
 
@@ -149,7 +150,7 @@ class SVGAnimationReadTest {
         assertEquals(ESVGTransformType.TRANSLATE, animations.get(2).transformType());
         assertEquals(0, animations.get(2).value(0, 1), EPSILON);
         assertEquals(ESVGTransformType.SKEW_X, animations.get(3).transformType());
-        // rotate with 2 numbers, the matrix type: invalid; gradientTransform: plan of the geometry
+        // rotate with 2 numbers, the matrix type: invalid; gradientTransform: not an attribute of a group
         assertEquals(2, problem(document, "invalid animation value"));
         assertEquals(1, problem(document, "animated attribute gradientTransform"));
     }
@@ -201,30 +202,186 @@ class SVGAnimationReadTest {
                 + "<clipPath id='c'><rect id='cr' width='1' height='1'>"
                 + "<animate attributeName='opacity' to='0' dur='1s'/></rect></clipPath>");
         List<SVGAnimation> animations = document.animations();
-        assertEquals(2, animations.size(), document.problemSummary());
+        assertEquals(3, animations.size(), document.problemSummary());
         assertSame(document.find("r"), animations.get(0).targets().get(0));
         assertSame(document.find("g"), animations.get(1).targets().get(0));
         assertEquals(1, problem(document, "animation of an unknown id"));
-        // Gradient attributes: the second plan
-        assertEquals(1, problem(document, "animated attribute x1"));
+        // An animation of a gradient has no node: its gradients
+        assertTrue(animations.get(2).targets().isEmpty());
+        assertEquals(List.of(document.gradient("lg")), animations.get(2).gradients());
         assertEquals(1, problem(document, "animation of an element not drawn"));
         assertEquals(0, problem(document, "<animate> inside a clipPath"));
     }
 
     @Test
-    void geometryAttributesAreReported() {
-        SVGDocument document = read("<circle cx='5' cy='5' r='2'><animate attributeName='r' to='4' dur='1s'/>"
+    void lengthsOfBasicShapesAreReadInUserUnits() {
+        SVGDocument document = SVGStyleCascadeTest.readFile("<svg xmlns='http://www.w3.org/2000/svg'"
+                + " viewBox='0 0 200 100'><circle id='c' cx='5' cy='5' r='2'>"
+                + "<animate attributeName='r' values='2;1in;50%' dur='1s'/>"
                 + "<animate attributeName='cy' to='4' dur='1s'/>"
-                + "<animate attributeName='stroke-width' to='4' dur='1s'/>"
-                + "<animate attributeName='stroke-dasharray' to='4 2' dur='1s'/>"
+                + "<animate attributeName='width' to='4' dur='1s'/>"
                 + "<animate dur='1s' to='1'/></circle>"
-                + "<path d='M0 0 L1 1'><animate attributeName='d' to='M0 0 L2 2' dur='1s'/></path>");
-        assertTrue(document.animations().isEmpty());
-        for (String attribute : new String[]{"r", "cy", "stroke-width", "stroke-dasharray", "d"})
-            assertEquals(1, problem(document, "animated attribute " + attribute), attribute);
+                + "<rect id='r' width='10' height='10'><animate attributeName='rx' values='auto;3' dur='1s'/>"
+                + "<animate attributeName='x' by='5' dur='1s'/><animate attributeName='r' to='4' dur='1s'/></rect>"
+                + "<line x2='5'><animate attributeName='x2' from='5' to='10%' dur='1s'/></line>"
+                + "<g><animate attributeName='cx' to='4' dur='1s'/></g></svg>");
+        List<SVGAnimation> animations = document.animations();
+        assertEquals(5, animations.size(), document.problemSummary());
+        SVGAnimation r = animations.get(0);
+        assertEquals(ESVGAnimatedAttribute.R, r.attribute());
+        assertEquals(List.of(document.find("c")), r.targets());
+        assertEquals(96, r.value(1, 0), EPSILON);
+        // A percentage of the normalized diagonal of the viewBox
+        assertEquals((float) (0.5 * Math.sqrt((200 * 200 + 100 * 100) / 2.0)), r.value(2, 0), 1e-3f);
+        assertEquals(ESVGAnimatedAttribute.CY, animations.get(1).attribute());
+        assertEquals(ESVGValueMode.TO, animations.get(1).valueMode());
+        // auto can't be interpolated: discrete
+        SVGAnimation rx = animations.get(2);
+        assertTrue(Float.isNaN(rx.value(0, 0)));
+        assertEquals(ESVGCalcMode.DISCRETE, rx.calcMode());
+        assertEquals(ESVGValueMode.BY, animations.get(3).valueMode());
+        assertTrue(animations.get(3).additive());
+        // A percentage of the width of the viewBox
+        assertEquals(20, animations.get(4).value(1, 0), EPSILON);
+        // A length the element does not have: width of a circle, r of a rectangle, cx of a group
+        assertEquals(1, problem(document, "animated attribute width"));
+        assertEquals(1, problem(document, "animated attribute r"));
+        assertEquals(1, problem(document, "animated attribute cx"));
         assertEquals(1, problem(document, "animation without attributeName"));
-        // The shapes stay
-        assertEquals(2, document.pathCount());
+        assertEquals(3, document.pathCount());
+    }
+
+    @Test
+    void strokeWidthAndDashesAreRead() {
+        SVGDocument document = read("<g id='g'><animate attributeName='stroke-width' values='1;4' dur='1s'/>"
+                + "<animate attributeName='stroke-width' to='-1' dur='1s'/>"
+                + "<animate attributeName='stroke-dasharray' values='4 2; 1,2,3; none; 0 0' dur='1s'/>"
+                + "<animate attributeName='stroke-dasharray' from='1 2' to='3 4' dur='1s' calcMode='paced'/>"
+                + "<animate attributeName='stroke-dasharray' to='5' dur='1s' additive='sum' accumulate='sum'/>"
+                + "<animate attributeName='stroke-dasharray' by='5' dur='1s'/>"
+                + "<animate attributeName='stroke-dasharray' values='1 -2' dur='1s'/></g>");
+        List<SVGAnimation> animations = document.animations();
+        assertEquals(4, animations.size(), document.problemSummary());
+        assertEquals(ESVGAnimatedAttribute.STROKE_WIDTH, animations.get(0).attribute());
+        assertEquals(4, animations.get(0).value(1, 0), EPSILON);
+        SVGAnimation dashes = animations.get(1);
+        assertEquals(ESVGAnimatedAttribute.STROKE_DASHARRAY, dashes.attribute());
+        assertEquals(4, dashes.valueCount());
+        assertEquals(2, dashes.valueLength(0));
+        // An odd list written twice; none and lengths all 0: no dashes
+        assertEquals(6, dashes.valueLength(1));
+        assertEquals(1, dashes.value(1, 3), EPSILON);
+        assertEquals(3, dashes.value(1, 5), EPSILON);
+        assertEquals(0, dashes.valueLength(2));
+        assertEquals(0, dashes.valueLength(3));
+        // Lists of different lengths: discrete
+        assertEquals(ESVGCalcMode.DISCRETE, dashes.calcMode());
+        // The same length: interpolated; paced has no distance, linear
+        assertEquals(ESVGCalcMode.LINEAR, animations.get(2).calcMode());
+        assertEquals(1, problem(document, "paced animation of dashes, made linear"));
+        // Never added to the value below
+        SVGAnimation to = animations.get(3);
+        assertEquals(ESVGValueMode.TO, to.valueMode());
+        assertEquals(2, to.valueLength(0));
+        assertFalse(to.additive());
+        assertFalse(to.accumulate());
+        // A negative width, by, a negative dash
+        assertEquals(3, problem(document, "invalid animation value"));
+    }
+
+    @Test
+    void pathsAndPointsAreReadAsPaths() {
+        SVGDocument document = read("<path id='p' d='M0 0 L1 1'>"
+                + "<animate attributeName='d' values='M0 0 L1 1; m0 0 l2 2; M0 0 H 3' dur='1s'/>"
+                + "<animate attributeName='d' values='M0 0 L1 1; M0 0 Q1 1 2 2' dur='1s' calcMode='spline'"
+                + " keySplines='0 0 1 1'/>"
+                + "<animate attributeName='d' to='M0 0 L2 2' dur='1s' calcMode='paced'/>"
+                + "<animate attributeName='d' to='M0 0 L 2' dur='1s'/>"
+                + "<animate attributeName='points' to='0,0 1,1' dur='1s'/></path>"
+                + "<polygon id='g' points='0,0 4,0 4,4'>"
+                + "<animate attributeName='points' values='0,0 4,0 4,4; 0,0 8,0 8,8' dur='1s'/>"
+                + "<animate attributeName='d' to='M0 0 L2 2' dur='1s'/></polygon>");
+        List<SVGAnimation> animations = document.animations();
+        assertEquals(4, animations.size(), document.problemSummary());
+        SVGAnimation d = animations.get(0);
+        assertEquals(ESVGAnimatedAttribute.PATH, d.attribute());
+        assertEquals(3, d.valueCount());
+        assertEquals(0, d.valueLength(0));
+        // Relative and H are already absolute lines: the same commands, interpolated
+        assertEquals(2, d.pathValue(1).coordinate(3), EPSILON);
+        assertEquals(VectorPath.LINE_TO, d.pathValue(2).command(1));
+        assertEquals(ESVGCalcMode.LINEAR, d.calcMode());
+        // Other commands: discrete, whatever the file asks
+        assertEquals(ESVGCalcMode.DISCRETE, animations.get(1).calcMode());
+        assertEquals(ESVGCalcMode.LINEAR, animations.get(2).calcMode());
+        assertEquals(ESVGValueMode.TO, animations.get(2).valueMode());
+        assertEquals(1, problem(document, "paced animation of a path, made linear"));
+        // The points of a polygon: closed paths
+        SVGAnimation points = animations.get(3);
+        assertEquals(List.of(document.find("g")), points.targets());
+        assertEquals(VectorPath.CLOSE, points.pathValue(1).command(3));
+        assertEquals(8, points.pathValue(1).coordinate(5), EPSILON);
+        // Path data with an error; points of a path, d of a polygon
+        assertEquals(1, problem(document, "invalid animation value"));
+        assertEquals(1, problem(document, "animated attribute points"));
+        assertEquals(1, problem(document, "animated attribute d"));
+    }
+
+    @Test
+    void gradientsAndStopsAreAnimatedThroughHref() {
+        SVGDocument document = read("<linearGradient id='base'>"
+                + "<stop offset='0' stop-color='red'/>"
+                + "<stop offset='1' stop-color='blue' color='#00ff00'>"
+                + "<animate attributeName='stop-color' values='blue;currentColor' dur='1s'/>"
+                + "<animate attributeName='stop-opacity' to='50%' dur='1s'/>"
+                + "<animate attributeName='offset' to='80%' dur='1s'/>"
+                + "<animate attributeName='x1' to='1' dur='1s'/></stop>"
+                + "<animate attributeName='x2' values='100%;0.5' dur='1s'/>"
+                + "<animateTransform attributeName='gradientTransform' type='rotate' from='0 .5 .5' to='360 .5 .5'"
+                + " dur='2s'/>"
+                + "<animate attributeName='cx' to='1' dur='1s'/>"
+                + "<animate attributeName='stop-color' to='red' dur='1s'/></linearGradient>"
+                + "<linearGradient id='user' href='#base' gradientUnits='userSpaceOnUse' x2='10'/>"
+                + "<linearGradient id='turned' href='#base' gradientTransform='scale(2)'/>"
+                + "<radialGradient id='radial' href='#base'><animate attributeName='r' to='25%' dur='1s'/>"
+                + "<animate attributeName='fx' to='0.2' dur='1s'/></radialGradient>"
+                + "<linearGradient id='own' href='#base'><stop offset='0'/><stop offset='1'/></linearGradient>"
+                + "<linearGradient><stop offset='0'><animate attributeName='stop-opacity' to='0' dur='1s'/></stop>"
+                + "</linearGradient>");
+        List<SVGAnimation> animations = document.animations();
+        assertEquals(8, animations.size(), document.problemSummary());
+        SVGGradient base = document.gradient("base");
+        SVGAnimation color = animations.get(0);
+        assertEquals(ESVGAnimatedAttribute.STOP_COLOR, color.attribute());
+        assertEquals(1, color.stop());
+        // The gradients that take their stops from it, not the one with its own stops
+        assertEquals(List.of(base, document.gradient("user"), document.gradient("turned"),
+                document.gradient("radial")), color.gradients());
+        assertEquals(1, color.value(0, 2), EPSILON);
+        assertEquals(1, color.value(1, 1), EPSILON);
+        assertEquals(0.5f, animations.get(1).value(0, 0), EPSILON);
+        assertEquals(ESVGAnimatedAttribute.STOP_OFFSET, animations.get(2).attribute());
+        assertEquals(0.8f, animations.get(2).value(0, 0), EPSILON);
+        // x2 in fractions of the box; not the gradient that writes its own x2, nor the radial one
+        SVGAnimation x2 = animations.get(3);
+        assertEquals(-1, x2.stop());
+        assertEquals(1, x2.value(0, 0), EPSILON);
+        assertEquals(List.of(base, document.gradient("turned"), document.gradient("own")), x2.gradients());
+        // gradientTransform: not the gradient that writes its own
+        SVGAnimation turn = animations.get(4);
+        assertEquals(ESVGAnimatedAttribute.GRADIENT_TRANSFORM, turn.attribute());
+        assertEquals(ESVGTransformType.ROTATE, turn.transformType());
+        assertEquals(List.of(base, document.gradient("user"), document.gradient("radial"), document.gradient("own")),
+                turn.gradients());
+        // cx of a linear gradient: only the radial gradient that takes it through href has one
+        assertEquals(List.of(document.gradient("radial")), animations.get(5).gradients());
+        assertEquals(0.25f, animations.get(6).value(0, 0), EPSILON);
+        assertEquals(List.of(document.gradient("radial")), animations.get(6).gradients());
+        assertEquals(ESVGAnimatedAttribute.FX, animations.get(7).attribute());
+        // x1 of a stop, stop-color of a gradient; a gradient without id: nothing drawn
+        assertEquals(1, problem(document, "animated attribute x1"));
+        assertEquals(1, problem(document, "animated attribute stop-color"));
+        assertEquals(1, problem(document, "animation of an element not drawn"));
     }
 
     @Test

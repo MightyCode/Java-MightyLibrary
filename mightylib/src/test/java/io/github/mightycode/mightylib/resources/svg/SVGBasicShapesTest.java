@@ -19,6 +19,49 @@ class SVGBasicShapesTest {
     }
 
     @Test
+    void shapesKeepTheirLengths() {
+        SVGDocument document = SVGStyleCascadeTest.read("<rect id='r' x='1' y='2' width='10' height='20' rx='3'/>"
+                + "<circle id='c' cx='5' cy='6' r='1in'/><ellipse id='e' cx='1' cy='2' rx='3' ry='4'/>"
+                + "<line id='l' x1='1' y1='2' x2='3' y2='4'/><polygon id='g' points='0,0 1,0 1,1'/>"
+                + "<polyline id='n' points='0,0 1,0'/><path id='p' d='M0 0 L1 1'/>");
+        SVGBasicShape rect = ((SVGShape) document.find("r")).basicShape();
+        assertEquals(ESVGBasicShape.RECT, rect.kind());
+        assertEquals(10, rect.value(ESVGAnimatedAttribute.WIDTH), EPSILON);
+        assertEquals(3, rect.value(ESVGAnimatedAttribute.RX), EPSILON);
+        // Auto, and a length the shape does not have
+        assertTrue(Float.isNaN(rect.value(ESVGAnimatedAttribute.RY)));
+        assertTrue(rect.has(ESVGAnimatedAttribute.RY));
+        assertFalse(rect.has(ESVGAnimatedAttribute.R));
+        assertTrue(Float.isNaN(rect.value(ESVGAnimatedAttribute.R)));
+        assertTrue(Float.isNaN(rect.value(ESVGAnimatedAttribute.OPACITY)));
+        SVGBasicShape circle = ((SVGShape) document.find("c")).basicShape();
+        assertEquals(ESVGBasicShape.CIRCLE, circle.kind());
+        assertEquals(96, circle.value(ESVGAnimatedAttribute.R), EPSILON);
+        assertEquals(ESVGBasicShape.ELLIPSE, ((SVGShape) document.find("e")).basicShape().kind());
+        assertEquals(4, ((SVGShape) document.find("l")).basicShape().value(ESVGAnimatedAttribute.Y2), EPSILON);
+        assertEquals(ESVGBasicShape.POLYGON, ((SVGShape) document.find("g")).basicShape().kind());
+        assertEquals(ESVGBasicShape.POLYLINE, ((SVGShape) document.find("n")).basicShape().kind());
+        assertNull(((SVGShape) document.find("p")).basicShape());
+
+        // The path made again from the lengths is the path of the file
+        float[] values = new float[SVGBasicShape.VALUE_COUNT + 2];
+        for (String id : new String[]{"r", "c", "e", "l"}) {
+            SVGShape shape = (SVGShape) document.find(id);
+            shape.basicShape().values(values, 2);
+            VectorPath.Builder builder = new VectorPath.Builder();
+            SVGBasicShape.AppendPath(shape.basicShape().kind(), values, 2, builder);
+            assertPath(shape.path().toString(), builder.build());
+        }
+        // A size that is zero, negative or NaN: nothing, nothing reported
+        values[2 + ESVGAnimatedAttribute.R.geometryIndex()] = -1;
+        VectorPath.Builder builder = new VectorPath.Builder();
+        SVGBasicShape.AppendPath(ESVGBasicShape.CIRCLE, values, 2, builder);
+        values[2 + ESVGAnimatedAttribute.WIDTH.geometryIndex()] = Float.NaN;
+        SVGBasicShape.AppendPath(ESVGBasicShape.RECT, values, 2, builder);
+        assertTrue(builder.isEmpty());
+    }
+
+    @Test
     void roundedRectangle() {
         SVGProblems problems = new SVGProblems();
         VectorPath path = SVGBasicShapes.rect(0, 0, 20, 10, 2, NONE, problems);
