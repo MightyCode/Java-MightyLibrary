@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <!-- Orbit of the demo (SMIL): a ship that follows its track and turns with it, a star that blinks (set of its
+       visibility) -->
+  <path id="track" d="M10 32 C10 12 54 12 54 32 C54 52 10 52 10 32 Z" fill="none" stroke="#2a3550"
+        stroke-width="2"/>
+  <path d="M-5 -4 L6 0 L-5 4 L-2 0 Z" fill="#7cf0a8" stroke="#1e5a3c" stroke-width="1">
+    <animateMotion dur="3s" repeatCount="indefinite" rotate="auto">
+      <mpath href="#track"/>
+    </animateMotion>
+  </path>
+  <path d="M32 26 L34 30 L38 32 L34 34 L32 38 L30 34 L26 32 L30 30 Z" fill="#ffd166">
+    <set id="blink" attributeName="visibility" to="hidden" begin="0.6s;blink.end+0.6s" dur="0.3s"/>
+  </path>
+</svg>

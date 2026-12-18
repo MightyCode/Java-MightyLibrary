@@ -15,7 +15,12 @@
                 "ants",
                 "progress",
                 "porthole",
-                "layers"
+                "layers",
+                "smil-spinner",
+                "smil-pulse",
+                "smil-dots",
+                "smil-orbit",
+                "smil-alarm"
             ],
             "regex" : [
             ]

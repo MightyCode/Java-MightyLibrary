@@ -205,7 +205,8 @@ class SVGGenComTest {
         CommandResult result = execute(loaded(), "svg badge");
         assertTrue(result.isSuccess(), result.getMessage());
         String[] lines = result.getMessage().split("\n");
-        assertEquals("SVG badge: 24 x 24, viewBox 0 0 24 24, 4 nodes, 2 paths, 0 gradients, 0 clip paths", lines[0]);
+        assertEquals("SVG badge: 24 x 24, viewBox 0 0 24 24, 4 nodes, 2 paths, 0 gradients, 0 clip paths,"
+                + " 0 animations", lines[0]);
         assertEquals("svg", lines[1]);
         assertEquals("  g #badge", lines[2]);
         assertEquals("    circle #dot: 6 commands, fill #3366ffff", lines[3]);
@@ -216,6 +217,31 @@ class SVGGenComTest {
         JSONObject group = tree.getJSONArray("children").getJSONObject(0);
         assertEquals("badge", group.getString("id"));
         assertEquals(6, group.getJSONArray("children").getJSONObject(0).getInt("commands"));
+    }
+
+    // The animations of the file after the tree: one line each, and their timing in the data
+    @Test
+    void animationsAreListed() throws Exception {
+        copy("animated", "loader");
+        CommandResult result = execute(loaded(), "svg loader");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String message = result.getMessage();
+        assertTrue(message.split("\n")[0].endsWith(", 2 animations"), message);
+        assertTrue(message.contains("\nAnimations:\n  animate #pulse opacity on circle #dot (+1 copies): begin 0s;"
+                + " dur 1.2s; repeatCount indefinite"), message);
+        assertTrue(message.contains("\n  transform transform rotate on g #spinner: begin pulse.begin+0.5s; dur 2s;"
+                + " fill freeze"), message);
+        JSONObject pulse = result.getData().getJSONArray("animations").getJSONObject(0);
+        assertEquals("pulse", pulse.getString("id"));
+        assertEquals("opacity", pulse.getString("attribute"));
+        assertEquals(2, pulse.getInt("targets"));
+        assertEquals("indefinite", pulse.getString("repeatCount"));
+        assertEquals(1.2, pulse.getDouble("dur"), 1e-6);
+        assertTrue(pulse.isNull("repeatDur"));
+        JSONObject spin = result.getData().getJSONArray("animations").getJSONObject(1);
+        assertEquals("rotate", spin.getString("transformType"));
+        assertEquals("pulse.begin+0.5s", spin.getJSONArray("begins").getString(0));
+        assertEquals("freeze", spin.getString("fill"));
     }
 
     @Test

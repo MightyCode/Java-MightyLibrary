@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAnimationRegistry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
@@ -153,6 +154,9 @@ public final class MainLoop {
         MainUtilsAccess.stats().countSVGInstances(engine.stats(), svgGeometries.instanceRanges(),
                 svgGeometries.instanceBytes(), svgGeometries.lastFrameInstanceBuilds(),
                 svgGeometries.lastFrameInstanceMillis());
+        SVGAnimationRegistry svgAnimations = svgGeometries.animations();
+        MainUtilsAccess.stats().countSVGAnimations(engine.stats(), svgAnimations.playerCount(),
+                svgAnimations.runningCount(), svgAnimations.lastFrameEvaluated());
         SVGTextureCache svgTextures = engine.svgTextures();
         svgTextures.beginFrame();
         MainUtilsAccess.stats().countSVGTextures(engine.stats(), svgTextures.lastFrameRasterized(),
