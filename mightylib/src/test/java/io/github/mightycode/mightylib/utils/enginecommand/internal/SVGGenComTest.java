@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.main.WorkersTestAccess;
@@ -22,9 +24,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -84,6 +89,63 @@ class SVGGenComTest {
         commands.register(new SVGGenCom(() -> resources, () -> cache),
                 CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
         return commands.execute(line);
+    }
+
+    private static CommandResult execute(Resources resources, SVGTextureCache textures, String line) {
+        Commands commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
+        commands.register(new SVGGenCom(() -> resources, () -> null, () -> textures, () -> Runnable::run),
+                CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+        return commands.execute(line);
+    }
+
+    // svg atlas: the counters and a line per image in text and in the data; without atlas (no OpenGL) said so, and
+    // no page to dump
+    @Test
+    void atlasOfTheTextures() throws Exception {
+        copy("icon", "badge");
+        Resources resources = loaded();
+        SVGData data = resources.getResource(SVGData.class, "badge");
+        SVGTextureCache textures = new SVGTextureCache(new SVGGeometryCache(Runnable::run, Runnable::run));
+        textures.shared(new SVGTextureImage.Key().set(data, data.document(), 32, 46, 0, false, true, false));
+        textures.newOwn(new SVGTextureImage.Key().set(data, data.document(), 16, 16, 0, false, true, false));
+
+        CommandResult result = execute(resources, textures, "svg atlas");
+        assertTrue(result.isSuccess(), result.getMessage());
+        String[] lines = result.getMessage().split("\n");
+        assertTrue(lines[0].startsWith("SVG textures: 0 pages, 1 shared images, 1 of their own, 0.0 MiB of 64.0 MiB"),
+                lines[0]);
+        assertEquals("No atlas: nothing is made without OpenGL", lines[1]);
+        assertEquals("shared badge, 32 x 46, not made", lines[2]);
+        assertEquals("own badge, 16 x 16, not made", lines[3]);
+        JSONObject json = result.getData();
+        assertEquals(1, json.getInt("sharedImages"));
+        assertEquals(1, json.getInt("ownImages"));
+        assertEquals(SVGTextureCache.DEFAULT_BUDGET, json.getLong("budget"));
+        assertEquals(2, json.getJSONArray("images").length());
+        JSONObject image = json.getJSONArray("images").getJSONObject(0);
+        assertEquals(46, image.getInt("height"));
+        assertFalse(image.getBoolean("ready"));
+        assertEquals(-1, image.getInt("page"));
+
+        CommandResult dump = execute(resources, textures, "svg atlas dump 0");
+        assertFalse(dump.isSuccess());
+        assertTrue(dump.getMessage().startsWith("No SVG atlas"), dump.getMessage());
+        assertFalse(execute(resources, textures, "svg atlas dump").isSuccess(), "the page is needed");
+    }
+
+    // The PNG of a page: the premultiplication undone, transparent texels kept transparent
+    @Test
+    void dumpUndoesThePremultiplication() throws Exception {
+        ByteBuffer pixels = ByteBuffer.allocate(2 * 2 * 4);
+        pixels.put(new byte[]{(byte) 128, 0, 64, (byte) 128, 0, 0, 0, 0, (byte) 255, (byte) 255, (byte) 255,
+                (byte) 255, 10, 20, 30, 0});
+        Path file = Files.createTempDirectory("svgAtlas").resolve("page.png");
+        SVGGenCom.WritePNG(pixels, 2, file.toFile());
+        BufferedImage image = ImageIO.read(file.toFile());
+        assertEquals(0x80FF0080, image.getRGB(0, 0));
+        assertEquals(0, image.getRGB(1, 0) >>> 24);
+        assertEquals(0xFFFFFFFF, image.getRGB(0, 1));
+        assertEquals(0, image.getRGB(1, 1));
     }
 
     // svg cache: each file and its levels of detail, the counters, the budget changed

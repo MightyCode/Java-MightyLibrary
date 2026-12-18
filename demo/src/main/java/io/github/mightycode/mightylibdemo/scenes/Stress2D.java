@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RoundedRectang
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.Shape2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.TriangleRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.VectorShape2DRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
@@ -52,7 +53,8 @@ import static org.lwjgl.glfw.GLFW.*;
  * two, scale 1 to 2), 4 rectangles of tiles, 3 vector shapes (the last one with a stroke) and a short text that does
  * not turn, the slimes and the tiles read in one atlas (tools/generate_stress_atlas.py); or, after F again, N SVG
  * files of the demo mixed (coin, heart, button, gear, outline: another file at each draw), of random sizes, turning,
- * the hearts tinted one in two by their currentColor, each file one draw of every vertex of its geometry; or, after F
+ * the hearts tinted one in two by their currentColor, each file one draw of every vertex of its geometry (T draws them
+ * through their images in textures instead: one call per page of the atlas); or, after F
  * again, the world of the view culling (CullingWorld: five screens by four of every batched renderer, a fixed
  * population, K and J do nothing). K doubles N, J halves it, M changes the mode of the 2D batch (off, orphan, ring,
  * instanced), O sorts the draws by state (DrawSortKeys.layerThenState: the draws of the same state together). In
@@ -99,6 +101,8 @@ public class Stress2D extends Scene {
     private static final String TILESET = "tileset";
 
     private final List<Renderer> renderers = new ArrayList<>();
+    // The SVG files drawn through their images in textures (T)
+    private boolean svgTexture;
     // Turning speed of each renderer, 0 for the texts
     private final List<Float> speeds = new ArrayList<>();
     // The slimes of the mix, in the order of the renderers, updated each frame
@@ -164,6 +168,7 @@ public class Stress2D extends Scene {
                                 + " reduces its test zone by " + INSET + " pixels",
                         demoHelp.key(GLFW_KEY_B) + " draws the box of each draw, " + demoHelp.key(GLFW_KEY_G)
                                 + " freezes the boxes of the views",
+                        demoHelp.key(GLFW_KEY_T) + " draws the SVG files in texture or in vector",
                         demoHelp.key(GLFW_KEY_Q) + " and " + demoHelp.key(GLFW_KEY_E) + " turn the camera")
                 .commands("stats",
                         "batch",
@@ -361,6 +366,8 @@ public class Stress2D extends Scene {
         svg.setY(random.nextFloat() * area.y);
         if (index % (2 * SVG_FILES.length) == 1)
             svg.setCurrentColor(randomColor());
+        if (svgTexture)
+            svg.setDrawMode(ESVGDrawMode.TEXTURE);
         svg.prepare();
         speeds.add((random.nextFloat() - 0.5f) * 4f);
         return svg;
@@ -411,6 +418,13 @@ public class Stress2D extends Scene {
             resize(Math.max(1, renderers.size() / 2));
         if (keyboard.keyPressed(GLFW_KEY_F))
             nextMode();
+        if (keyboard.keyPressed(GLFW_KEY_T)) {
+            svgTexture = !svgTexture;
+            for (Renderer renderer : renderers) {
+                if (renderer instanceof SVGRenderer)
+                    ((SVGRenderer) renderer).setDrawMode(svgTexture ? ESVGDrawMode.TEXTURE : ESVGDrawMode.VECTOR);
+            }
+        }
         if (keyboard.keyPressed(GLFW_KEY_O))
             setDrawSortKey(batch2D().getDrawSortKey() == null ? DrawSortKeys.layerThenState() : null);
         if (keyboard.keyPressed(GLFW_KEY_M)) {
@@ -472,7 +486,8 @@ public class Stress2D extends Scene {
 
     private String describeCounters() {
         JSONObject stats = engine().stats().toJson();
-        return MODE_NAMES[mode] + " " + objectCount() + "   mode " + engine().batch2DMode().optionName()
+        return MODE_NAMES[mode] + (mode == SVG && svgTexture ? " in texture" : "") + " " + objectCount()
+                + "   mode " + engine().batch2DMode().optionName()
                 + (batch2D().getDrawSortKey() == null ? "" : " sorted by state") + "   fps "
                 + stats.optInt("fps") + "   frame " + stats.optDouble("frameMs") + " ms   render CPU "
                 + stats.optDouble("renderCpuMs") + " ms"

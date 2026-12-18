@@ -1,0 +1,415 @@
+package io.github.mightycode.mightylib.test;
+
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer.Renderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAtlasPacker;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
+import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.test.BatchPictures.Capture;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
+import static io.github.mightycode.mightylib.test.BatchPictures.inScene;
+import static org.junit.jupiter.api.Assertions.*;
+
+/*
+ * SVGRenderer in texture mode (src/test/sources/svg): the image made at the start of the next rendering and drawn as
+ * the vector draw, the opacity of a group exact, hot switch, steps of the size, shared images, the quads of a page in
+ * one call, every batch mode alike, a handle changed drawn from its frame, no allocation per draw
+ */
+@MightySceneTest(config = SVGRendererGLTest.Config.class, sources = "src/test/sources/svg")
+class SVGTextureGLTest {
+    // A square of currentColor (#00ff00), 40 x 40
+    private static final String TINT = "kitTint";
+    // A white line of 90 x 4 units
+    private static final String LINE = "kitLine";
+    // A group of opacity 0.5 of a red square and a blue one that overlap over [10, 30]
+    private static final String LAYERS = "kitLayers";
+    // A robot with ids (body, arm...)
+    private static final String ROBOT = "kitRobot";
+    // The images differ from the vector draw by the resampling of their texels (an image at least the size drawn)
+    private static final ImageTolerance RESAMPLED = ImageTolerance.STRICT.withChannelDifference(40)
+            .withDifferentFraction(1 / 200.0).withReason("an image resampled at the edges of the shapes");
+
+    private static SVGTextureCache textures() {
+        return MainAccess.engine().svgTextures(Views.engine());
+    }
+
+    // The renderers made in the scene, their geometries built
+    private static <T extends Renderer> List<T> make(SceneRunner runner, Scene scene, Supplier<List<T>> make) {
+        List<T> made;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            made = make.get();
+            made.forEach(renderer -> {
+                if (renderer instanceof SVGRenderer)
+                    ((SVGRenderer) renderer).prepare();
+            });
+        }
+        runner.engine().loadUntilDone();
+        runner.frames(2);
+        return made;
+    }
+
+    /*
+     * Draws until the images are made: a capture asks them, a frame makes them (its levels built between); fails
+     * after a few rounds
+     */
+    private static void untilMade(SceneRunner runner, Scene scene, List<SVGRenderer> renderers) {
+        for (int round = 0; round < 12; ++round) {
+            try (Views.Scope ignored = Views.enter(scene)) {
+                new Capture(runner).draw(() -> renderers.forEach(SVGRenderer::display));
+                if (renderers.stream().allMatch(svg -> svg.getTextureWidth() > 0))
+                    return;
+            }
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+        }
+        fail("Images not made: " + textures().pendingRequests() + " requests");
+    }
+
+    /*
+     * Unloads the renderers, then empties the cache of the images (kept by the engine otherwise): the shared images no
+     * longer drawn dropped, their pages deleted frames later, then the objects of the rasterization
+     */
+    private static void unload(SceneRunner runner, Scene scene, List<? extends Renderer> renderers) {
+        try (Views.Scope ignored = Views.enter(scene)) {
+            renderers.forEach(Renderer::unload);
+        }
+        runner.frames(2);
+        SVGTextureCache textures;
+        try (Views.Scope ignored = Views.enter(scene)) {
+            textures = textures();
+        }
+        long budget = textures.budget();
+        textures.setBudget(0);
+        runner.frames(SVGAtlasPacker.FRAMES_BEFORE_REUSE + 1);
+        textures.setBudget(budget);
+        assertEquals(0, textures.pageCount());
+        assertEquals(0, textures.sharedCount());
+    }
+
+    private static void mode(List<SVGRenderer> renderers, ESVGDrawMode mode) {
+        renderers.forEach(svg -> svg.setDrawMode(mode));
+    }
+
+    private static List<SVGRenderer> icons() {
+        List<SVGRenderer> renderers = new ArrayList<>();
+        String[] files = {TINT, LINE, TINT, LINE};
+        for (int i = 0; i < files.length; ++i) {
+            SVGRenderer svg = new SVGRenderer(files[i]);
+            svg.setX(40 + i * 120);
+            svg.setY(60 + (i % 2) * 80);
+            if (i == 2)
+                svg.setCurrentColor(new Color4f(1f, 0.3f, 0.6f, 1f));
+            if (i == 3) {
+                svg.setOpacity(0.6f);
+                svg.setRotationZ(0.3f);
+            }
+            renderers.add(svg);
+        }
+        return renderers;
+    }
+
+    @Test
+    void textureDrawsTheFileAsTheVectorDraw(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, SVGTextureGLTest::icons);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Runnable drawing = () -> renderers.forEach(SVGRenderer::display);
+                CapturedDrawing vector = capture.draw(drawing);
+                assertTrue(vector.drawnPixels() > 1000);
+                mode(renderers, ESVGDrawMode.TEXTURE);
+                // Asked: drawn in vector at this draw (the cache is empty at the start of each test)
+                CapturedDrawing first = capture.draw(drawing);
+                renderers.forEach(svg -> assertEquals(0, svg.getTextureWidth()));
+                capture.assertSame(vector, first, BatchPictures.SAME, "the first draw in vector");
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Runnable drawing = () -> renderers.forEach(SVGRenderer::display);
+                CapturedDrawing texture = capture.draw(drawing);
+                // The size of an image: at least the size on screen with its margins, by steps
+                SVGRenderer tint = renderers.get(0);
+                assertTrue(tint.getTextureWidth() >= 40 && tint.getTextureWidth() <= 64, "" + tint.getTextureWidth());
+                int shared = textures().sharedCount();
+                mode(renderers, ESVGDrawMode.VECTOR);
+                assertEquals(0, textures().sharedCount(), "the images let go by their last renderers: " + shared);
+                CapturedDrawing vector = capture.draw(drawing);
+                renderers.forEach(svg -> assertEquals(0, svg.getTextureWidth(), "back in vector"));
+                System.out.println("--Texture against vector: "
+                        + capture.assertSame(vector, texture, RESAMPLED, "texture").describe());
+                // The square, whose image is 1 to 1 on screen (its size a step, at a whole position): the same pixels
+                // but the rounding of the premultiplied colors
+                int largest = 0;
+                for (int y = 50; y < 110; ++y) {
+                    for (int x = 30; x < 90; ++x) {
+                        int a = vector.image().rgb(x, y), b = texture.image().rgb(x, y);
+                        for (int shift = 0; shift <= 16; shift += 8)
+                            largest = Math.max(largest, Math.abs(((a >> shift) & 0xFF) - ((b >> shift) & 0xFF)));
+                    }
+                }
+                assertTrue(largest <= 1, "an image 1 to 1 differs by " + largest + " levels");
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // Where the two squares of the group overlap: blue alone at half opacity in texture, red then blue in vector
+    @Test
+    void theOpacityOfAGroupIsExactInTexture(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(LAYERS);
+                svg.setX(100);
+                svg.setY(100);
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer svg = renderers.get(0);
+            int background = 0x000000;
+            int vectorOverlap, textureOverlap, vectorRed, textureRed;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing vector = runner.captureDrawing(background, svg::display);
+                vectorOverlap = vector.image().rgb(120, 120);
+                vectorRed = vector.image().rgb(105, 105);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+            }
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                CapturedDrawing texture = runner.captureDrawing(background, svg::display);
+                textureOverlap = texture.image().rgb(120, 120);
+                textureRed = texture.image().rgb(105, 105);
+            }
+            // Vector: red at 0.5, then blue at 0.5 over it; texture: blue alone, at 0.5
+            assertColor(0x40_00_80, vectorOverlap, "vector overlap");
+            assertColor(0x00_00_80, textureOverlap, "texture overlap");
+            assertColor(0x80_00_00, vectorRed, "vector red");
+            assertColor(0x80_00_00, textureRed, "texture red");
+            unload(runner, scene, renderers);
+        });
+    }
+
+    private static void assertColor(int expected, int actual, String what) {
+        for (int shift = 0; shift <= 16; shift += 8) {
+            int e = (expected >> shift) & 0xFF, a = (actual >> shift) & 0xFF;
+            assertTrue(Math.abs(e - a) <= 2, String.format("%s: #%06X instead of #%06X", what, actual, expected));
+        }
+    }
+
+    // Two renderers of a file at a size: one image; a handle changed: an image of its own; back as the file: shared
+    @Test
+    void sharedImagesAndAnImageOfItsOwn(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(ROBOT);
+                    svg.setX(50 + i * 100);
+                    svg.setY(80);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            int shared = textures().sharedCount();
+            int own = textures().ownCount();
+            SVGRenderer moved = renderers.get(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                moved.element("arm").setRotation(0.5f);
+            }
+            // Asked by the handle: made at the start of the next rendering, drawn in texture from that frame
+            runner.engine().loadUntilDone();
+            runner.frames(1);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                CapturedDrawing texture = capture.draw(moved::display);
+                assertTrue(moved.getTextureWidth() > 0, "a handle changed is drawn in texture from its frame");
+                assertEquals(own + 1, textures().ownCount());
+                assertEquals(shared, textures().sharedCount());
+                moved.setDrawMode(ESVGDrawMode.VECTOR);
+                CapturedDrawing vector = capture.draw(moved::display);
+                capture.assertSame(vector, texture, RESAMPLED, "the moved arm in texture");
+                assertEquals(own, textures().ownCount(), "back in vector: its own image given back");
+                moved.setDrawMode(ESVGDrawMode.TEXTURE);
+                moved.element("arm").reset();
+                capture.draw(moved::display);
+                assertTrue(moved.getTextureWidth() > 0, "as the file again: the shared image");
+                assertEquals(own, textures().ownCount());
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A handle changed at every frame from the start (never drawn as the file): drawn in texture from its second frame
+    @Test
+    void aHandleChangedFromTheStartIsDrawnInTexture(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(ROBOT);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            SVGRenderer robot = renderers.get(0);
+            for (int frame = 0; frame < 6; ++frame) {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    robot.element("arm").setRotation(0.1f * (frame + 1));
+                }
+                runner.engine().loadUntilDone();
+                runner.frames(1);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    new Capture(runner).draw(robot::display);
+                }
+                if (frame > 1)
+                    assertTrue(robot.getTextureWidth() > 0, "drawn in texture at the frame " + frame);
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // The page of the atlas is drawn with, not set: the material of the renderer (its own, or the one of the game)
+    @Test
+    void theMaterialStaysTheOneOfTheRenderer(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                for (int i = 0; i < 2; ++i) {
+                    SVGRenderer svg = new SVGRenderer(TINT);
+                    svg.setX(50 + i * 100);
+                    svg.setY(80);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            SVGRenderer first = renderers.get(0), second = renderers.get(1);
+            Material own = first.material(), other = second.material();
+            assertNotSame(own, other);
+            untilMade(runner, scene, renderers);
+            assertSame(own, first.material(), "its own material while drawn in texture");
+            try (Views.Scope ignored = Views.enter(scene)) {
+                first.setMaterial(other);
+                new Capture(runner).draw(first::display);
+                assertTrue(first.getTextureWidth() > 0);
+                assertSame(other, first.material(), "the material of the game kept");
+                // Nothing drawn (a size of zero): no image size of an earlier draw
+                first.setSize(0f, 0f);
+                new Capture(runner).draw(first::display);
+                assertEquals(0, first.getTextureWidth(), "nothing drawn: no image");
+                first.setSize(40f, 40f);
+                first.setDrawMode(ESVGDrawMode.VECTOR);
+                new Capture(runner).draw(first::display);
+                assertSame(other, first.material(), "and in vector");
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // A small zoom keeps the image; twice the zoom makes a larger one
+    @Test
+    void theStepChangesOnALargeZoomOnly(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                SVGRenderer svg = new SVGRenderer(TINT);
+                svg.setX(30);
+                svg.setY(30);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            SVGRenderer svg = renderers.get(0);
+            int width = svg.getTextureWidth();
+            Camera2D camera;
+            float zoom;
+            try (Views.Scope ignored = Views.enter(scene)) {
+                camera = Views.current().camera2D();
+                zoom = camera.getZoomLevel().x;
+                camera.setZoomLevel(zoom * 0.85f);
+                new Capture(runner).draw(svg::display);
+                assertEquals(width, svg.getTextureWidth(), "a small zoom keeps the image");
+                camera.setZoomLevel(zoom * 2f);
+            }
+            try {
+                untilMade(runner, scene, renderers);
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    new Capture(runner).draw(svg::display);
+                }
+                assertTrue(svg.getTextureWidth() > width, svg.getTextureWidth() + " after " + width);
+                // A fixed size is never made again
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    svg.setTextureSize(20, 20);
+                }
+                untilMade(runner, scene, renderers);
+                assertEquals(20, svg.getTextureWidth());
+            } finally {
+                try (Views.Scope ignored = Views.enter(scene)) {
+                    camera.setZoomLevel(zoom);
+                }
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+
+    // The quads of the images of one page: one draw call; every batch mode draws as the quads drawn alone
+    @Test
+    void theQuadsOfAPageAreOneCall(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                List<SVGRenderer> made = new ArrayList<>();
+                for (int i = 0; i < 30; ++i) {
+                    SVGRenderer svg = new SVGRenderer(i % 3 == 0 ? TINT : i % 3 == 1 ? LINE : LAYERS);
+                    svg.setSize(30, 30);
+                    svg.setX(20 + (i % 10) * 40);
+                    svg.setY(20 + (i / 10) * 40);
+                    svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                    made.add(svg);
+                }
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                Capture capture = new Capture(runner);
+                Runnable drawing = () -> renderers.forEach(SVGRenderer::display);
+                capture.assertEveryModeDrawsTheSame(drawing);
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+                capture.draw(drawing);
+                DrawBatch2D batch = scene.batch2D();
+                assertEquals(30, batch.lastFrameDraws());
+                assertEquals(1, batch.lastFrameDrawCalls(), "three files, one page");
+                assertEquals(1, textures().pageCount());
+
+                // A batched draw in texture mode allocates nothing
+                int size = renderers.size();
+                Allocations.assertNoAllocationPerOperation(count -> {
+                    for (int i = 0; i < count; ++i)
+                        renderers.get(i % size).display();
+                }, () -> {
+                    BatchAccess.drawBatch().endView(batch);
+                    assertTrue(batch.lastFrameDraws() > 0);
+                }, 200);
+            }
+            unload(runner, scene, renderers);
+        });
+    }
+}

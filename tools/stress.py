@@ -9,7 +9,8 @@ Usage:
     python tools/stress.py --no-compile        # skip the compilation of scenario.py
     python tools/stress.py --repeat 5          # 5 game launches per case: median of the medians, spread reported
 
-Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg -> culling,
+Each case is a mode of the scene (F cycles rectangles -> shapes -> mix -> svg -> culling, T draws the SVG files in
+texture,
 the last one not measured here), a number of objects N (K doubles the 1 000
 of the start), a view (everything visible, or ~10 % visible with the main 2D camera zoomed x3.2) and a sort (O:
 by state). The game runs with the vsync off and the batch in mode `orphan`; after a warm-up, 3 samples of `stats`
@@ -36,7 +37,9 @@ SAMPLES = 3
 START_COUNT = 1000
 ZOOM_10_PERCENT = 3.2
 # Presses of F from the start of the scene for each mode
-MODES = {"rectangles": 0, "shapes": 1, "mix": 2, "svg": 3}
+MODES = {"rectangles": 0, "shapes": 1, "mix": 2, "svg": 3, "svg-texture": 3}
+# The modes whose SVG files are drawn through their images in textures (T)
+TEXTURE_MODES = {"svg-texture"}
 
 # name, mode, doublings of N, ~10 % visible, sorted by state, max renderCpuMs, max drawCallsPerFrame (None: measured,
 # not checked). Thresholds: measures of 2026-11-26 (median of 3 runs) + ~15 %; the 10 % cases have no bound of draw
@@ -63,6 +66,10 @@ CASES = [
     ("svg-1k", "svg", 0, False, False, 3.2, 1002),
     ("svg-1k-sorted", "svg", 0, False, True, 1.2, 25),
     ("svg-1k-10%", "svg", 0, True, False, 0.8, None),
+    # The same files drawn through their images in textures: one call for the page of the atlas (76 shared images),
+    # 2 for the counters of the scene. Measure of 2026-12-18 (median of 3 runs: 0.31 ms, runs from 0.31 to 0.31; the
+    # vector case 0.33 ms the same day): the highest + ~15 %, rounded up
+    ("svg-1k-texture", "svg-texture", 0, False, False, 0.4, 3),
 ]
 
 
@@ -76,6 +83,8 @@ def launch_steps(mode, doublings, zoomed, sorts):
     steps = ["scene Stress2D", "wait-loaded", "window vsync false", "batch mode orphan"]
     for _ in range(MODES[mode]):
         steps += ["input key F", "sleep:0.3"]
+    if mode in TEXTURE_MODES:
+        steps += ["input key T", "sleep:0.3"]
     for _ in range(doublings):
         steps += ["input key K", "sleep:0.2"]
     if zoomed:

@@ -1,7 +1,11 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGAtlasPacker;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureAtlas;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureImage;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -20,11 +24,20 @@ import org.joml.Matrix3x2fc;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.integer;
+import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.path;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.suggest;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Arguments.word;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
@@ -32,7 +45,10 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandN
 
 /*
  * The tree of an SVG file as read: one line per node (element, id, paths, paints), the tree in JSON in the data; svg
- * cache: the geometries built for the SVG renderers (files, levels of detail, bytes, budget, builds in progress)
+ * cache: the geometries built for the SVG renderers (files, levels of detail, bytes, budget, builds in progress);
+ * svg atlas: the images of the SVG renderers in texture mode (pages, images shared or of their own, bytes, budgets,
+ * images made and draws in vector of the last frame), svg atlas dump: a page as a PNG (read on the main thread,
+ * written by a worker)
  */
 public final class SVGGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "svg";
@@ -41,8 +57,14 @@ public final class SVGGenCom extends BaseCommand {
     private static final String MEBIBYTES = "mebibytes";
     private static final long MEBIBYTE = 1L << 20;
 
+    private static final String PAGE = "page";
+    private static final String DUMP_FOLDER = "screenshots";
+
     private final Supplier<Resources> resources;
     private final Supplier<SVGGeometryCache> cache;
+    private final Supplier<SVGTextureCache> textures;
+    // Where a dump is encoded (the workers of the engine)
+    private final Supplier<Executor> encoders;
 
     public SVGGenCom() {
         this(() -> Views.engine().resources());
@@ -55,11 +77,20 @@ public final class SVGGenCom extends BaseCommand {
 
     // The resources and the cache of the geometries given (tests)
     public SVGGenCom(Supplier<Resources> resources, Supplier<SVGGeometryCache> cache) {
+        this(resources, cache, () -> MainAccess.engine().svgTextures(Views.engine()),
+                () -> Views.engine().workers().executor());
+    }
+
+    // The resources, the caches of the geometries and of the textures, where a dump is encoded (tests)
+    public SVGGenCom(Supplier<Resources> resources, Supplier<SVGGeometryCache> cache,
+                     Supplier<SVGTextureCache> textures, Supplier<Executor> encoders) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
                 "The tree of an SVG file as read: groups, shapes, paints and what was left out; the cache of the"
-                        + " geometries drawn");
+                        + " geometries drawn; the atlas of the images in texture mode");
         this.resources = resources;
         this.cache = cache;
+        this.textures = textures;
+        this.encoders = encoders;
     }
 
     @Override
@@ -79,6 +110,18 @@ public final class SVGGenCom extends BaseCommand {
                                                     + " MiB, " + mebibytes(geometries.bytes()) + " MiB used",
                                                     describe(geometries));
                                         }))));
+        root.then(literal("atlas", "The images of the SVG renderers in texture mode, in the pages of an atlas: shared"
+                        + " by the renderers of a file at a size, or of their own when a handle is changed")
+                        .executes("The pages, the images, the bytes and budgets, the images made and the draws in"
+                                + " vector of the last frame", context -> atlas())
+                        .then(literal("dump", "A page of the atlas as a PNG (its colors without premultiplication)")
+                                .then(argument(PAGE, integer(0, Integer.MAX_VALUE), "The page (svg atlas lists them)")
+                                        .executes("Write it in " + DUMP_FOLDER + " of the player data",
+                                                context -> dump(context.get(PAGE), null))
+                                        .then(argument("path", path(), "Where to write the PNG")
+                                                .executes("Write it at this path (relative to the working folder)",
+                                                        context -> dump(context.get(PAGE),
+                                                                context.<Path>get("path").toFile()))))));
         root.then(argument("name", suggest(this::names), "Name of the SVGData (its file without extension)")
                 .option(Option.of(DEPTH, "Levels shown below the first node (all by default)")
                         .value("levels", integer(0, Integer.MAX_VALUE)).defaultValue(Integer.MAX_VALUE))
@@ -111,6 +154,115 @@ public final class SVGGenCom extends BaseCommand {
             }
         }
         return CommandResult.ok(message.toString(), describe(geometries));
+    }
+
+    // svg atlas: the counters, a line per page, a line per image; everything in the data
+    private CommandResult atlas() {
+        SVGTextureCache cache = textures.get();
+        SVGTextureAtlas atlas = cache.backend() instanceof SVGTextureAtlas ? (SVGTextureAtlas) cache.backend() : null;
+        StringBuilder message = new StringBuilder("SVG textures: ").append(cache.pageCount()).append(" pages, ")
+                .append(cache.sharedCount()).append(" shared images, ").append(cache.ownCount())
+                .append(" of their own, ").append(mebibytes(cache.bytes())).append(" MiB of ")
+                .append(mebibytes(cache.budget())).append(" MiB (").append(mebibytes(cache.gpuBytes()))
+                .append(" MiB on the GPU); last frame: ").append(cache.lastFrameRasterized()).append(" made, ")
+                .append(cache.lastFramePixels()).append(" pixels of ").append(cache.rasterBudget()).append(", ")
+                .append(cache.lastFrameFallbacks()).append(" drawn in vector, ").append(cache.pendingRequests())
+                .append(" waiting");
+        if (atlas == null)
+            message.append("\nNo atlas: nothing is made without OpenGL");
+        JSONObject data = new JSONObject();
+        data.put("pages", cache.pageCount());
+        data.put("ownTextures", cache.ownTextureCount());
+        data.put("sharedImages", cache.sharedCount());
+        data.put("ownImages", cache.ownCount());
+        data.put("bytes", cache.bytes());
+        data.put("gpuBytes", cache.gpuBytes());
+        data.put("budget", cache.budget());
+        data.put("rasterBudget", cache.rasterBudget());
+        data.put("lastFrameRasterized", cache.lastFrameRasterized());
+        data.put("lastFramePixels", cache.lastFramePixels());
+        data.put("lastFrameVectorFallbacks", cache.lastFrameFallbacks());
+        data.put("pendingRequests", cache.pendingRequests());
+        data.put("totalRasterized", cache.totalRasterized());
+        data.put("totalDropped", cache.totalDropped());
+        JSONArray pages = new JSONArray();
+        if (atlas != null) {
+            data.put("pageSize", atlas.pageSize());
+            data.put("regions", atlas.regionCount());
+            for (int slot = 0; slot < atlas.pageSlots(); ++slot) {
+                if (!atlas.pageExists(slot))
+                    continue;
+                long used = atlas.usedTexels(slot);
+                long texels = (long) atlas.pageSize() * atlas.pageSize();
+                pages.put(new JSONObject().put("page", slot).put("usedTexels", used));
+                message.append("\nPage ").append(slot).append(": ").append(Math.round(used * 100.0 / texels))
+                        .append("% of its shelves used");
+            }
+        }
+        data.put("pageList", pages);
+        JSONArray images = new JSONArray();
+        for (SVGTextureImage image : cache.images()) {
+            Object placement = image.placement();
+            int page = placement instanceof SVGAtlasPacker.Region ? ((SVGAtlasPacker.Region) placement).page() : -1;
+            JSONObject json = new JSONObject().put("key", image.key().toString()).put("width", image.width())
+                    .put("height", image.height()).put("own", image.isOwn()).put("ready", image.isReady())
+                    .put("page", page);
+            if (image.isReady())
+                json.put("level", image.madeLevel());
+            images.put(json);
+            message.append('\n').append(image.isOwn() ? "own " : "shared ").append(image.key())
+                    .append(image.isReady() ? ", level " + image.madeLevel() : ", not made")
+                    .append(page >= 0 ? ", page " + page : placement != null ? ", own texture" : "");
+        }
+        data.put("images", images);
+        return CommandResult.ok(message.toString(), data);
+    }
+
+    // svg atlas dump: the page read now (main thread), its PNG encoded and written by a worker
+    private CommandResult dump(int page, File chosen) {
+        SVGTextureCache cache = textures.get();
+        if (!(cache.backend() instanceof SVGTextureAtlas))
+            return CommandResult.error("No SVG atlas: nothing is made without OpenGL");
+        SVGTextureAtlas atlas = (SVGTextureAtlas) cache.backend();
+        if (!atlas.pageExists(page))
+            return CommandResult.error("No page " + page + " in the SVG atlas (" + atlas.pageCount() + " pages:"
+                    + " svg atlas lists them)");
+        ByteBuffer pixels = atlas.readPage(page);
+        int size = atlas.pageSize();
+        File file = chosen != null ? chosen
+                : Views.engine().playerData().resolve(DUMP_FOLDER + "/svg_atlas_page" + page + ".png").toFile();
+        return CommandResult.later(CompletableFuture.supplyAsync(() -> {
+            try {
+                WritePNG(pixels, size, file);
+            } catch (IOException e) {
+                return CommandResult.error("SVG atlas page " + page + " not written to " + file + ": "
+                        + e.getMessage());
+            }
+            return CommandResult.ok("SVG atlas page " + page + " written to " + file.getAbsolutePath(),
+                    new JSONObject().put("path", file.getAbsolutePath()).put("page", page).put("size", size));
+        }, encoders.get()));
+    }
+
+    // The texels (premultiplied, from the first row: the top of the images) as a PNG with alpha, premultiplication undone
+    static void WritePNG(ByteBuffer pixels, int size, File file) throws IOException {
+        BufferedImage image = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                int at = (y * size + x) * 4;
+                int alpha = pixels.get(at + 3) & 0xFF;
+                int argb = alpha << 24;
+                for (int channel = 0; channel < 3; ++channel) {
+                    int value = pixels.get(at + channel) & 0xFF;
+                    int straight = alpha == 0 ? 0 : Math.min(255, Math.round(value * 255f / alpha));
+                    argb |= straight << (16 - 8 * channel);
+                }
+                image.setRGB(x, y, argb);
+            }
+        }
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs())
+            throw new IOException("Can't create folder " + parent);
+        ImageIO.write(image, "png", file);
     }
 
     private static JSONObject describe(SVGGeometryCache geometries) {

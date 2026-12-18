@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
+import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.utils.IDisplayable;
 import io.github.mightycode.mightylib.resources.Resources;
@@ -76,6 +77,12 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // Retained until unload (shared with its other renderers)
     private Material material;
     private boolean materialReleased;
+    // The material of the draws instead of its own when not null (set by the engine through RendererAccess), retained
+    private Material drawMaterial;
+
+    static {
+        RendererAccess.setRenderer(Renderer::setDrawMaterial);
+    }
 
     /*
      * Every value of this renderer, sent again at each draw after those of the material (filtered by the program,
@@ -257,9 +264,25 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         return this;
     }
 
+    // The material of the next draws: the one set by the engine, else its own
+    private Material drawn() {
+        return drawMaterial != null ? drawMaterial : material;
+    }
+
+    private void setDrawMaterial(Material newMaterial) {
+        if (newMaterial == drawMaterial)
+            return;
+        if (newMaterial != null)
+            newMaterial.retain();
+        Material previous = drawMaterial;
+        drawMaterial = newMaterial;
+        if (previous != null)
+            previous.release();
+    }
+
     // The program of the material if linked, otherwise the fallback one (failed or still loading), always linked
     public final Shader getShader() {
-        return material.getShader();
+        return drawn().getShader();
     }
 
     // True when the current program of this renderer has this uniform
@@ -269,8 +292,9 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     // Send the values to the current program: those of the material, then those of this renderer (which win)
     protected final void sendShaderValues() {
-        material.sendValues(overrides);
-        overrides.send(material.sink(), null);
+        Material drawn = drawn();
+        drawn.sendValues(overrides);
+        overrides.send(drawn.sink(), null);
     }
 
     /**
@@ -330,7 +354,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             return -1;
 
         BatchStateTable table = BatchAccess.drawBatch().stateTable(batch);
-        int part = material.batchPart(table);
+        int part = drawn().batchPart(table);
         if (part < 0)
             return -1;
 
@@ -367,10 +391,11 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
      * otherwise (a program of texture only, white unless setTintColor).
      */
     protected final int batchColor() {
-        if (!material.batchReadsColor())
+        Material drawn = drawn();
+        if (!drawn.batchReadsColor())
             return tintRGBA;
 
-        ShaderValue color = colorValue != null ? colorValue : material.getShaderValue(ShaderUniforms.COLOR);
+        ShaderValue color = colorValue != null ? colorValue : drawn.getShaderValue(ShaderUniforms.COLOR);
         if (color == null || color.getObject() == null)
             return 0;
         if (color.getObject() instanceof Color4f)
@@ -468,7 +493,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // Hook: sets the OpenGL state of the draw (that of the material) before the program is used; call super
     protected void applyRenderState() {
         boolean linear = resolveColorSpace().isLinear();
-        material.renderState().apply(linear);
+        drawn().renderState().apply(linear);
         linearColors.setObject(linear ? 1 : 0);
 
         GLContext context = GLContext.currentOrNull();
@@ -481,7 +506,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
      */
     public final ERenderColorSpace resolveColorSpace() {
         IView view = Views.current();
-        return view.engine().colors().resolve(material.getColorSpace(), view.colorSpace());
+        return view.engine().colors().resolve(drawn().getColorSpace(), view.colorSpace());
     }
 
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode (of the material: shared)
@@ -540,7 +565,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
      * (or sendShaderValues).
      */
     public void updateShader(){
-        material.bindTextures();
+        drawn().bindTextures();
         sendShaderValues();
     }
 
@@ -742,5 +767,6 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             material.release();
             materialReleased = true;
         }
+        setDrawMaterial(null);
     }
 }

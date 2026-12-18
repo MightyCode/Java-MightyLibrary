@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <!-- A group of opacity 0.5 whose two squares overlap (SVGTextureGLTest): blue alone over [10, 30] once drawn apart -->
+  <g id="pair" opacity="0.5">
+    <rect x="0" y="0" width="30" height="30" fill="#ff0000"/>
+    <rect x="10" y="10" width="30" height="30" fill="#0000ff"/>
+  </g>
+</svg>

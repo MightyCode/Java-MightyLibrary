@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.main;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.SharedGeometryBuffers;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometryCache;
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
 import io.github.mightycode.mightylib.graphics.text.internal.TextAccess;
 import io.github.mightycode.mightylib.main.internal.FrameEvent;
 import io.github.mightycode.mightylib.main.internal.TickEvent;
@@ -149,11 +150,18 @@ public final class MainLoop {
                 svgGeometries.lastFrameNearest(), svgGeometries.bytes());
         MainUtilsAccess.stats().countSVGGradients(engine.stats(), svgGeometries.gradientRows().rowCount(),
                 svgGeometries.gradientRows().capacity(), svgGeometries.gradientRows().bytes());
+        SVGTextureCache svgTextures = engine.svgTextures();
+        svgTextures.beginFrame();
+        MainUtilsAccess.stats().countSVGTextures(engine.stats(), svgTextures.lastFrameRasterized(),
+                svgTextures.lastFramePixels(), svgTextures.lastFrameFallbacks(), svgTextures.pageCount(),
+                svgTextures.gpuBytes());
         if (windowed) {
             SharedGeometryBuffers sharedGeometry = engine.sharedGeometryBuffers();
             MainUtilsAccess.stats().countSharedGeometry(engine.stats(), sharedGeometry.rangeCount(),
                     sharedGeometry.usedBytes(), sharedGeometry.capacityBytes());
             long renderStart = System.nanoTime();
+            // The SVG images asked by the last frame, made before any view draws (outside of the batches)
+            svgTextures.rasterize();
             engine.displayWindows();
             MainUtilsAccess.stats().countRenderNanos(engine.stats(), System.nanoTime() - renderStart);
 

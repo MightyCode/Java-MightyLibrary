@@ -401,6 +401,12 @@ public final class SVGElementState {
         return tintAlpha * opacity;
     }
 
+    // As the file has it: no transformation, opacity, visibility, color nor tint set (a pivot alone changes nothing)
+    boolean atFileState() {
+        return x == 0f && y == 0f && rotation == 0f && scaleX == 1f && scaleY == 1f && !matrixSet && opacity == 1f
+                && visibility == VISIBILITY_FILE && !fillSet && !strokeSet && !tintSet;
+    }
+
     private static int Pack(Color4f color) {
         return (Byte(color.x) << 24) | (Byte(color.y) << 16) | (Byte(color.z) << 8) | Byte(color.w);
     }

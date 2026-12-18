@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.ESVGDrawMode;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -8,6 +9,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -16,8 +18,9 @@ import java.util.List;
  * stretched heart faded, its stroke blended once), a dashed outline whose cross keeps its width in pixels, a row of
  * linear and radial gradients, clip paths and semi-transparent strokes crossing themselves, a robot posed by the
  * handles of its elements (an arm raised, a body recolored, a head turned, both copies of an eye looking aside, an eye
- * grown, its hidden alert shown) next to a robot tinted. Still: no help text, no animation. Do not change it without
- * generating its references again (tools/references.py --update).
+ * grown, its hidden alert shown) next to a robot tinted. With the argument texture, every file is drawn through its
+ * image in a texture (ESVGDrawMode.TEXTURE). Still: no help text, no animation. Do not change it without generating its
+ * references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
@@ -66,7 +69,12 @@ public class ReferenceSVG2D extends Scene {
         posed.element("alert").setVisible(true);
         file("robot", 66, 305).setSize(40, 47).element("robot").setTint(new Color4f(1f, 0.85f, 0.4f, 1f));
 
-        files.forEach(SVGRenderer::prepare);
+        boolean texture = args != null && Arrays.asList(args).contains("texture");
+        for (SVGRenderer file : files) {
+            if (texture)
+                file.setDrawMode(ESVGDrawMode.TEXTURE);
+            file.prepare();
+        }
     }
 
     private SVGRenderer file(String name, float x, float y) {

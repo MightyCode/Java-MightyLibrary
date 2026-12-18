@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTextureCache;
+import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawSortKeys;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.EBatch2DMode;
 import io.github.mightycode.mightylib.main.Views;
@@ -134,6 +136,41 @@ class Stress2DGLTest {
                 Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
             }
         }
+    }
+
+    // The SVG files in texture (T): batched = drawn alone in every mode; one call per page of the atlas (and texture of
+    // its own) unsorted, the quads of the images of a page following each other whatever their file
+    @Test
+    void theSVGFilesInTextureAreOneCallPerPage(SceneRunner runner) {
+        Stress2D scene = start(runner, 3, -1);
+        runner.key(GLFW_KEY_T, 1).frames(3);
+        runner.engine().loadUntilDone();
+        runner.frames(4);
+        try (Views.Scope ignored = Views.enter(scene)) {
+            SVGTextureCache textures = MainAccess.engine().svgTextures(Views.engine());
+            try {
+                Views.engine().setBatch2DMode(EBatch2DMode.OFF);
+                CapturedDrawing alone = runner.captureDrawing(scene::displayObjects);
+                assertTrue(alone.drawnPixels() > 50_000, alone.drawnPixels() + " pixels drawn");
+                assertEquals(0, textures.pendingRequests(), "every image made");
+                int images = textures.pageCount() + textures.ownTextureCount();
+                for (EBatch2DMode mode : BATCHED) {
+                    Views.engine().setBatch2DMode(mode);
+                    CapturedDrawing batched = runner.captureDrawing(scene::displayObjects);
+                    assertSamePicture(alone, batched, BATCHED_PICTURE, "svg in texture " + mode);
+                    assertEquals(500, scene.batch2D().lastFrameDraws(), mode.toString());
+                    assertTrue(scene.batch2D().lastFrameDrawCalls() <= Math.max(1, images),
+                            mode + ": " + scene.batch2D().lastFrameDrawCalls() + " calls for " + images
+                                    + " textures");
+                }
+                System.out.println("--SVG in texture: " + scene.batch2D().lastFrameDrawCalls() + " calls, "
+                        + textures.pageCount() + " pages, " + textures.ownTextureCount() + " textures of their own, "
+                        + textures.sharedCount() + " shared images");
+            } finally {
+                Views.engine().setBatch2DMode(EBatch2DMode.ORPHAN);
+            }
+        }
+        runner.key(GLFW_KEY_T, 1).frames(2);
     }
 
     // A frame of the SVG files (turning, choosing a geometry, writing its vertices) allocates nothing per file
