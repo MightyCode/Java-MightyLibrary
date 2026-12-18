@@ -92,17 +92,29 @@ public final class GamepadManager {
     // The sensors of every pad, present and future
     private boolean sensorsForAll;
 
-    // The real gamepads read as the configuration of the current engine says (SDL by default, GLFW when SDL cannot
-    // start); none for an engine of the test kit
+    // The real gamepads read as the configuration of the current engine says (see GamepadManager(Engine))
     public GamepadManager() {
-        this(CreateSource());
+        this(Engine.currentOrNull());
     }
 
-    private static IGamepadSource CreateSource() {
-        if (RealDevices.isIgnored())
+    /**
+     * The real gamepads read as the configuration of this engine says (SDL by default, GLFW when SDL cannot start);
+     * none for an engine of the test kit nor for an engine without window, which keeps its virtual gamepads (SDL and
+     * GLFW belong to the main thread). Without engine (null), SDL.
+     */
+    public GamepadManager(Engine engine) {
+        this(CreateSource(engine));
+    }
+
+    private static IGamepadSource CreateSource(Engine engine) {
+        if (engine != null && MainAccess.engine().isRealDevicesIgnored(engine))
             return new NoGamepadSource();
 
-        Engine engine = Engine.currentOrNull();
+        if (engine != null && MainAccess.engine().isHeadless(engine)) {
+            Logger.Info(Logger.CATEGORY_INPUT, "No real gamepad: the engine has no window");
+            return new NoGamepadSource();
+        }
+
         EGamepadBackend backend = engine == null ? EGamepadBackend.SDL : engine.config().getGamepadBackend();
         switch (backend) {
             case NONE:
