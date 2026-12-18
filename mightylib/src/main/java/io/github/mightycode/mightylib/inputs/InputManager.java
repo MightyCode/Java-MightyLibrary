@@ -403,9 +403,11 @@ public final class InputManager implements IInputManager {
             }
         }
         // Without engine every tick weighs 1
-        gameTicks += clock != null ? time.ticksMoved(clock) : 1.0;
-        // A press made while the game is paused (a key of the pause menu) is not kept for its return
-        if (clock != null && clock.isPaused())
+        double moved = clock != null ? time.ticksMoved(clock) : 1.0;
+        gameTicks += moved;
+        // A press made while the game is paused (a key of the pause menu) is not kept for its return, but one at a
+        // tick a step of the pause moves (Clock.step) is: the game sees that tick
+        if (clock != null && clock.isPaused() && !(moved > 0.0))
             return;
 
         for (InputAction action : actionConfigurations.keySet()) {
