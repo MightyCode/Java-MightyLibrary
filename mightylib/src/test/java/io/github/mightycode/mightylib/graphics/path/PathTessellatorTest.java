@@ -381,7 +381,8 @@ class PathTessellatorTest {
     }
 
     // A zigzag of 100 000 rows across the whole path: each row passes through every column of the 448 × 448 grid of
-    // the edges, 134 million entries (more than half a gigabyte) before the grid was bounded; no crossing to cut
+    // the edges, 134 million entries (more than half a gigabyte) before the grid was bounded; its closing edge along
+    // x = 0 overlaps the vertical steps, but the bound of the grid comes before any cut
     @Test
     void longEdgesAcrossTheGridAreNotFilledWithAWarning() {
         int rows = PathTessellator.MAX_POINTS / 2;
