@@ -347,6 +347,30 @@ class SVGInstanceGeometryTest {
         }, 200);
     }
 
+    // The stroke of a closed shape turned into a fill has a hole (two contours): the same known limit
+    @Test
+    @Disabled("PathTessellator allocates in Arrays.sort (limites.md, Chemins vectoriels): about 360 bytes by stroke"
+            + " of a closed shape built again (a fill with a hole)")
+    void anAnimatedRingBuiltAgainAllocatesNothingOnceGrown() {
+        SVGGeometry geometry = geometry("<circle cx='30' cy='30' r='4' fill='none' stroke='blue' stroke-width='3'>"
+                + "<animate attributeName='r' values='4;12;4' dur='1s' repeatCount='indefinite'/></circle>");
+        SVGTimelineState play = SVGTimeline.of(geometry.document()).newState();
+        states.setAnimation(play);
+        int[] frames = {0};
+        Runnable frame = () -> {
+            float time = 0.013f * ++frames[0];
+            play.advance(time);
+            play.evaluate(time);
+            states.animationChanged(true);
+            build(geometry);
+        };
+        frame.run();
+        Allocations.assertNoAllocationPerOperation(count -> {
+            for (int i = 0; i < count; i++)
+                frame.run();
+        }, 200);
+    }
+
     // ---- Its range of the shared geometry (SVGGeometryCache.buildInstance) ----
 
     // Ranges without buffers: a new one for a build without range held, the one held rewritten in place; or a failure

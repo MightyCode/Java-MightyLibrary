@@ -106,6 +106,8 @@ public final class SVGTimeline {
     private final SVGNode[] slotNodes;
     private final Map<SVGNode, Integer> slotOf = new IdentityHashMap<>();
     final int[][] sandwiches;
+    // By slot: the attributes its animations change (ordinals, increasing), the only sandwiches to look at
+    final int[][] slotAttributes;
     final float[] basePoses;
     private final float[] scaleBounds;
     private final Map<String, int[]> byId = new HashMap<>();
@@ -219,6 +221,18 @@ public final class SVGTimeline {
             sandwiches[i] = new int[indices.size()];
             for (int k = 0; k < indices.size(); k++)
                 sandwiches[i][k] = indices.get(k);
+        }
+        slotAttributes = new int[slotNodes.length][];
+        for (int s = 0; s < slotNodes.length; s++) {
+            int n = 0;
+            for (int k = 0; k < ATTRIBUTE_COUNT; k++)
+                n += sandwiches[s * ATTRIBUTE_COUNT + k].length > 0 ? 1 : 0;
+            slotAttributes[s] = new int[n];
+            n = 0;
+            for (int k = 0; k < ATTRIBUTE_COUNT; k++) {
+                if (sandwiches[s * ATTRIBUTE_COUNT + k].length > 0)
+                    slotAttributes[s][n++] = k;
+            }
         }
         basePoses = new float[slotNodes.length * POSE_STRIDE];
         scaleBounds = new float[slotNodes.length];

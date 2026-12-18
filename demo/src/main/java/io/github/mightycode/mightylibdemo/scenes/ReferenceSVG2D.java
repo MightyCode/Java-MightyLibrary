@@ -23,8 +23,10 @@ import java.util.List;
  * under the round clip path of a porthole. With the argument texture, every file is drawn through its
  * image in a texture (ESVGDrawMode.TEXTURE). With the argument smil, only the animated files of the demo instead, each
  * one stopped at three times by a seek of its animations (a spinner, a pulse, a pulse also swung by a handle of the
- * game, three dots lit in turn, a ship on its track). Still: no help text, no animation playing. Do not change it
- * without generating its references again (tools/references.py --update).
+ * game, three dots lit in turn, a ship on its track). With the argument smil-geometry, the files that animate their
+ * geometry and their gradients, stopped the same way (dots that bounce, rings that grow from nothing, a ring whose dash
+ * grows, a morphed shape, a gradient that turns and changes colors). Still: no help text, no animation playing. Do not
+ * change it without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
     private final List<SVGRenderer> files = new ArrayList<>();
@@ -37,13 +39,21 @@ public class ReferenceSVG2D extends Scene {
     // The times the animated files are stopped at (smil), in seconds: none at the end of an interval (rounded either
     // way)
     private static final float[] SMIL_TIMES = {0.3f, 1.0f, 1.7f};
+    private static final float[] SMIL_GEOMETRY_TIMES = {0.4f, 1.1f, 1.9f};
+    private static final String[] SMIL_FILES = {"smil-spinner", "smil-pulse", "smil-pulse", "smil-dots", "smil-orbit"};
+    private static final String[] SMIL_GEOMETRY_FILES = {"smil-bounce", "smil-rings", "smil-dashes", "smil-morph",
+            "smil-gradient"};
 
     @Override
     public void launch(String[] args) {
         DemoCamera.free(this);
         setClearColor(0.12f, 0.12f, 0.16f, 1f);
         if (args != null && Arrays.asList(args).contains("smil")) {
-            launchSMIL();
+            launchSMIL(SMIL_FILES, SMIL_TIMES);
+            return;
+        }
+        if (args != null && Arrays.asList(args).contains("smil-geometry")) {
+            launchSMIL(SMIL_GEOMETRY_FILES, SMIL_GEOMETRY_TIMES);
             return;
         }
 
@@ -96,17 +106,16 @@ public class ReferenceSVG2D extends Scene {
     }
 
     // A row by time, a column by file: each animation paused, then placed at the time of its row
-    private void launchSMIL() {
-        String[] names = {"smil-spinner", "smil-pulse", "smil-pulse", "smil-dots", "smil-orbit"};
-        for (int row = 0; row < SMIL_TIMES.length; ++row) {
+    private void launchSMIL(String[] names, float[] times) {
+        for (int row = 0; row < times.length; ++row) {
             for (int column = 0; column < names.length; ++column) {
                 SVGRenderer file = file(names[column], 20 + column * 120, 20 + row * 115);
                 file.setSize(100, names[column].equals("smil-dots") ? 50 : 100);
                 // The second pulse swung by a handle, over its animated scale
-                if (column == 2)
+                if (column == 2 && names[column].equals("smil-pulse"))
                     file.element("beat").setRotation(0.4f);
                 file.animation().pause();
-                file.animation().seek(SMIL_TIMES[row]);
+                file.animation().seek(times[row]);
                 file.prepare();
             }
         }

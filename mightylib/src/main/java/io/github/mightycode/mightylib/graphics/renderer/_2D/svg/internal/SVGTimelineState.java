@@ -517,10 +517,8 @@ public final class SVGTimelineState {
             int at = s * SVGTimeline.POSE_STRIDE;
             boolean motion = false;
             motions[s * 3] = motions[s * 3 + 1] = motions[s * 3 + 2] = 0;
-            for (int attribute = 0; attribute < SVGTimeline.ATTRIBUTE_COUNT; attribute++) {
+            for (int attribute : timeline.slotAttributes[s]) {
                 int[] list = timeline.sandwiches[s * SVGTimeline.ATTRIBUTE_COUNT + attribute];
-                if (list.length == 0)
-                    continue;
                 int n = contributions(list, time);
                 if (n == 0)
                     continue;
