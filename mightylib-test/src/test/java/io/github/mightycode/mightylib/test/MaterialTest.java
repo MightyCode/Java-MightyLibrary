@@ -158,6 +158,27 @@ class MaterialTest {
         runner.assertNoLeak(before);
     }
 
+    // The batch programs are taken with the material, not at its first batched draw: a material never drawn (a
+    // renderer out of view, an empty text) is counted the same, so a count of the references does not depend on the
+    // frames drawn
+    @Test
+    void theBatchProgramsAreTakenWithTheMaterial(SceneRunner runner) {
+        runner.frames(1);
+        Map<String, Integer> before = runner.leakSnapshot();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Material material = new Material(EngineResources.COLOR_SHAPE_2D);
+            material.retain();
+            Map<String, Integer> created = runner.leakSnapshot();
+            for (String batch : new String[]{EngineResources.SPRITE_2D, EngineResources.SPRITE_2D_INSTANCED}) {
+                String key = "Shader." + batch;
+                assertEquals(before.getOrDefault(key, 0) + 1, created.get(key), key + " before any draw");
+            }
+            material.release();
+            assertTrue(material.isFreed());
+        }
+        runner.assertNoLeak(before);
+    }
+
     @Test
     void theValuesOfTheRendererAreItsOwn(SceneRunner runner) {
         inScene(runner, () -> {

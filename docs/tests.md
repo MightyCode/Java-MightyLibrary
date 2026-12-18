@@ -161,7 +161,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - envoi des textures par groupe (`ETextureUploadTest` : mode, `null` = `DIRECT`, `describe`, un envoi par groupe, débit lissé)
 - `RefCount` (`RefCountTest`)
 - `Mesh` partagé (`SharedMeshTest`)
-- `Material` (`MaterialTest` : références, version, part de clé, surcharges, orphelins comptés par `gl`)
+- `Material` (`MaterialTest` : références, programmes de lot pris à la création sans dessin et rendus avec lui, version, part de clé, surcharges, orphelins comptés par `gl`)
 - valeurs envoyées par location (`UniformValuesTest`)
 - registre des objets vivants (`LiveObjectsTest`)
 - commande `gl materials` (`GLMaterialsComTest`)
