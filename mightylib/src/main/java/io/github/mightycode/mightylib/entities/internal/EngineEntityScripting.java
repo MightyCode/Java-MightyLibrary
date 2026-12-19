@@ -364,6 +364,19 @@ public final class EngineEntityScripting {
                                 throw new ScriptException("hitbox:setDamage: " + e.getMessage());
                             }
                         })
+                .function("setKnockback", ScriptSignature.of("The knockback of the hits, times the scale of the "
+                                + "hurtbox hit, set once on the body of the target: speed along the direction of the "
+                                + "hit and lift upward (units per second), time under it (seconds, at least 0)")
+                                .argument("speed", EScriptType.NUMBER).argument("lift", EScriptType.NUMBER)
+                                .argument("time", EScriptType.NUMBER),
+                        (hitbox, call) -> {
+                            try {
+                                hitbox.setKnockback((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("hitbox:setKnockback: " + e.getMessage());
+                            }
+                        })
                 .function("setAttack", ScriptSignature.of("The name of the attack of the hits")
                                 .argument("attack", EScriptType.SYMBOL),
                         (hitbox, call) -> hitbox.setAttack(Name(call, 0)));
