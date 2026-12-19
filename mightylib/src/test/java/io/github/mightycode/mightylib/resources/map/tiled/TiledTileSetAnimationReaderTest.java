@@ -8,6 +8,7 @@ import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
 import io.github.mightycode.mightylib.resources.animation.EAnimationDirection;
 import io.github.mightycode.mightylib.resources.animation.FrameData;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.TileSet;
 import io.github.mightycode.mightylib.resources.map.TileSetAnimations;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -111,6 +112,20 @@ class TiledTileSetAnimationReaderTest {
             assertEquals("tile40", TileSetAnimations.clipName(tileSet, 40), "out of the tile set");
         });
         assertTrue(problems.isEmpty(), "the warnings are those of the clips only: " + problems);
+    }
+
+    @Test
+    void theNamesDoNotDependOnTheNumberOfTiles() {
+        // Not counted (no texture): the names are those of the counted tile set of the same file
+        TileSet tileSet = new TileSet("uncounted", "uncounted");
+        tileSet.setTile(0, MapProperties.builder().string("clip", "tile40").build(), List.of());
+        tileSet.setTile(3, MapProperties.builder().string("clip", "open").build(), List.of());
+        tileSet.setTile(5, MapProperties.builder().string("clip", "open").build(), List.of());
+        assertEquals("tile0", TileSetAnimations.clipName(tileSet, 0),
+                "tile40 is the name of another tile, out of the set");
+        assertEquals("tile1", TileSetAnimations.clipName(tileSet, 1));
+        assertEquals("open", TileSetAnimations.clipName(tileSet, 3));
+        assertEquals("tile5", TileSetAnimations.clipName(tileSet, 5), "the second open");
     }
 
     @Test

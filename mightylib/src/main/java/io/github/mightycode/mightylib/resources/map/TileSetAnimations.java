@@ -7,9 +7,12 @@ import org.apiguardian.api.API;
 import org.joml.Vector2i;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 import static org.apiguardian.api.API.Status.EXPERIMENTAL;
@@ -46,14 +49,14 @@ public final class TileSetAnimations {
      * @param tileSet a tile set whose tiles are counted (read, its texture known)
      */
     public static List<AnimationClip> clips(TileSet tileSet) {
-        String[] names = names(tileSet, true);
+        Map<Integer, String> names = chosenNames(tileSet, Integer.MAX_VALUE, true);
         Vector2i size = tileSet.tileSize();
         int columns = Math.max(1, tileSet.tilesNumberAxis().x);
         int count = tileCount(tileSet);
         List<AnimationClip> clips = new ArrayList<>(count);
         for (int tile = 0; tile < count; ++tile) {
             MapProperties properties = tileSet.tileProperties(tile);
-            AnimationClip.Builder builder = AnimationClip.builder(names[tile])
+            AnimationClip.Builder builder = AnimationClip.builder(names.getOrDefault(tile, defaultName(tile)))
                     .repeat(repeat(tileSet, tile, properties))
                     .direction(direction(tileSet, tile, properties));
             TileSet.TileAnimation animation = tileSet.getAnimation(tileSet.getOrientedId(tile, 0));
@@ -75,8 +78,9 @@ public final class TileSetAnimations {
      * @param tile the tile without orientation ({@link TileSet#getConvertedId})
      */
     public static String clipName(TileSet tileSet, int tile) {
-        String[] names = names(tileSet, false);
-        return tile >= 0 && tile < names.length ? names[tile] : defaultName(tile);
+        if (tile < 0 || tileSet.tileProperties(tile).getString(CLIP_PROPERTY, "").trim().isEmpty())
+            return defaultName(tile);
+        return chosenNames(tileSet, tile, false).getOrDefault(tile, defaultName(tile));
     }
 
     private static String defaultName(int tile) {
@@ -90,34 +94,36 @@ public final class TileSetAnimations {
     }
 
     /*
-     * The name of the clip of each tile: a clip of another tile or the default name of another one is refused. Up to
-     * the last tile with properties too, so that the names are the same before the tiles are counted (a tile set of
-     * the resources counts them once its texture is loaded)
+     * The name chosen for each described tile up to last (property clip; the other tiles keep tile<id>), in the order
+     * of the ids: a clip of an earlier tile or the default name of another tile is refused. Only the described tiles
+     * count, never the number of tiles, so that the names are the same before the tiles are counted (a tile set of the
+     * resources counts them once its texture is loaded) and whatever the size of the sheet
      */
-    private static String[] names(TileSet tileSet, boolean warn) {
-        int count = tileCount(tileSet);
-        for (int described : tileSet.describedTiles())
-            count = Math.max(count, described + 1);
-        String[] names = new String[count];
+    private static Map<Integer, String> chosenNames(TileSet tileSet, int last, boolean warn) {
+        List<Integer> described = new ArrayList<>(tileSet.describedTiles());
+        Collections.sort(described);
+        Map<Integer, String> names = new HashMap<>();
         Set<String> taken = new HashSet<>();
-        for (int tile = 0; tile < names.length; ++tile) {
+        for (int tile : described) {
+            if (tile > last)
+                break;
             String chosen = tileSet.tileProperties(tile).getString(CLIP_PROPERTY, "").trim();
-            if (chosen.isEmpty()) {
-                chosen = defaultName(tile);
-            } else if (isDefaultOfAnother(chosen, tile, names.length) || taken.contains(chosen)) {
+            if (chosen.isEmpty())
+                continue;
+            if (isDefaultOfAnother(chosen, tile) || taken.contains(chosen)) {
                 if (warn)
                     Logger.Warn(Logger.CATEGORY_RESOURCES, tileSet.getDataName() + ", tile " + tile + ": the clip "
                             + chosen + " is already the name of another tile, named " + defaultName(tile));
-                chosen = defaultName(tile);
+                continue;
             }
             taken.add(chosen);
-            names[tile] = chosen;
+            names.put(tile, chosen);
         }
         return names;
     }
 
-    // tile<k> of another tile of the set
-    private static boolean isDefaultOfAnother(String name, int tile, int count) {
+    // tile<k> of another tile, in or out of the set
+    private static boolean isDefaultOfAnother(String name, int tile) {
         if (!name.startsWith("tile") || name.length() == 4)
             return false;
         String digits = name.substring(4);
@@ -127,7 +133,7 @@ public final class TileSetAnimations {
         }
         try {
             int other = Integer.parseInt(digits);
-            return other != tile && other < count && defaultName(other).equals(name);
+            return other != tile && defaultName(other).equals(name);
         } catch (NumberFormatException e) {
             return false;
         }
