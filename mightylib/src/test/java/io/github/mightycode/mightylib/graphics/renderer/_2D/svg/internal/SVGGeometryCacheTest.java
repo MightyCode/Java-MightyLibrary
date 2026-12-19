@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
@@ -76,6 +78,141 @@ class SVGGeometryCacheTest {
         assertEquals(5, entry.draw(4).level());
         assertEquals(2, cache.totalBuilds());
         assertArrayEquals(new int[]{3, 4, 5}, entry.levels());
+    }
+
+    // A renderer whose instance failed at a finer level: the nearest level at most its ceiling drawn while its level
+    // builds, any level built when none is
+    @Test
+    void aCeilingDrawsTheCoarserLevelWhileItsLevelBuilds() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(3);
+        entry.draw(6);
+        build();
+        assertEquals(6, entry.draw(5).level());
+        assertEquals(3, entry.draw(5, 5).level());
+        // None at most the ceiling: the nearest of all
+        assertEquals(3, entry.draw(2, 2).level());
+        build();
+        assertEquals(5, entry.draw(5, 5).level());
+    }
+
+    // The extent of a document: its viewBox, then the box of the levels built (a stroke past the viewBox)
+    @Test
+    void theExtentOfADocumentGrowsWithTheBoxBuilt() {
+        SVGGeometryCache.Entry entry = cache.entry(SVGTestAccess.data("wide.svg",
+                SVGTestAccess.read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 100 50'>"
+                        + "<circle cx='50' cy='50' r='40' fill='none' stroke='black' stroke-width='20'/></svg>")));
+        assertEquals(90f, entry.extent());
+        entry.draw(0);
+        build();
+        // The bottom of the stroke, 100, flattened at the level 0
+        assertTrue(entry.extent() > 99f && entry.extent() <= 100f, String.valueOf(entry.extent()));
+    }
+
+    // ---- Regions ----
+
+    private static final PathCrop CROP = new PathCrop(80, 40, 100, 60);
+    // A view inside CROP
+    private static final PathCrop VIEW = new PathCrop(85, 45, 95, 55);
+
+    @Test
+    void aRegionIsAskedOnceItsReferenceIsBuilt() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        // No level built: the fallback level asked first, nothing drawn
+        assertNull(entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null));
+        assertNull(entry.regionState(10, 3, 11, 6));
+        assertEquals("building", entry.state(2));
+        build();
+        // Drawn: the fallback level while the region builds, asked once
+        assertEquals(2, entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null).level());
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        assertEquals("building", entry.regionState(10, 3, 11, 6));
+        assertEquals(1, workers.size());
+        build();
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        assertTrue(region.isCropped());
+        assertEquals(10, region.level());
+        assertEquals(80f, region.crop().minX());
+        // Its own copy of the crop
+        assertNotSame(CROP, region.crop());
+        assertEquals(1, cache.regionCount());
+        assertArrayEquals(new int[]{2}, entry.levels());
+        cache.beginFrame();
+        assertEquals(1, cache.lastFrameRegionBuilds());
+
+        // Another cell: another entry, the previous region drawn while it builds
+        assertSame(region, entry.drawRegion(10, 3, 12, 6, new PathCrop(88, 40, 108, 60), VIEW, 2,
+                PathDetail.MAX_LEVEL, region));
+        build();
+        assertEquals(2, cache.regionCount());
+        assertNotSame(region, entry.drawRegion(10, 3, 12, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region));
+        assertEquals(List.of(), problems);
+    }
+
+    // A previous region that does not hold the whole view (a cell beside, a coarser cell) would leave a band empty
+    @Test
+    void aPreviousRegionIsDrawnOnlyWhileItCoversTheView() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(2);
+        build();
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        build();
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        assertTrue(region.isCropped());
+        // The view out of it by a half cell to the right: the fallback level while the next region builds
+        SVGGeometry drawn = entry.drawRegion(10, 3, 12, 6, new PathCrop(88, 40, 108, 60),
+                new PathCrop(94, 45, 104, 55), 2, PathDetail.MAX_LEVEL, region);
+        assertFalse(drawn.isCropped());
+        assertEquals(2, drawn.level());
+        // Zoomed out: a coarser cell, the view larger than the previous region
+        drawn = entry.drawRegion(9, 4, 5, 3, new PathCrop(64, 32, 112, 80), new PathCrop(70, 38, 102, 70), 2,
+                PathDetail.MAX_LEVEL, region);
+        assertFalse(drawn.isCropped());
+        assertEquals(List.of(), problems);
+    }
+
+    // A renderer that sees nothing of its document: any level built, nothing asked but its level while none is
+    @Test
+    void aViewOutOfTheDocumentAsksNothingOnceALevelIsBuilt() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        assertNull(entry.drawBuilt(6, PathDetail.MAX_LEVEL));
+        assertEquals("building", entry.state(6));
+        build();
+        assertEquals(6, entry.drawBuilt(2, PathDetail.MAX_LEVEL).level());
+        assertNull(entry.state(2));
+        assertEquals(0, workers.size());
+    }
+
+    @Test
+    void regionsAreDroppedByTheBudgetAndWithTheDocument() {
+        SVGData data = data("coin.svg");
+        SVGGeometryCache.Entry entry = cache.entry(data);
+        entry.draw(2);
+        build();
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        build();
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        assertNotNull(region);
+        long held = cache.bytes();
+        // Beyond the budget, the region drawn the longest ago is dropped, never one of the current frame
+        cache.setBudget(held - 1);
+        cache.beginFrame();
+        entry.draw(2);
+        entry.drawRegion(10, 3, 12, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        build();
+        assertNull(entry.regionState(10, 3, 11, 6));
+        assertEquals("built", entry.regionState(10, 3, 12, 6));
+        // A previous region no longer held is not drawn
+        cache.beginFrame();
+        assertEquals(2, entry.drawRegion(10, 3, 13, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region).level());
+        assertFalse(entry.drawRegion(10, 3, 13, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region).isCropped());
+
+        // The document replaced: its regions go with it
+        cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);
+        build();
+        SVGTestAccess.setDocument(data, SVGTestAccess.readBody(BODY));
+        assertNotSame(entry, cache.entry(data));
+        assertEquals(0, cache.regionCount());
     }
 
     @Test
@@ -376,10 +513,10 @@ class SVGGeometryCacheTest {
 
     @Test
     void failedBuildWarnsOnceAndIsNotBuiltAgain() {
-        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
+        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, crop, reference, name) -> {
             if (level == 6)
                 throw new IllegalStateException("too fine");
-            return builder.build(document, level, name);
+            return builder.build(document, level, crop, reference, name);
         });
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
         entry.draw(0);
@@ -402,7 +539,7 @@ class SVGGeometryCacheTest {
     // An Error (out of memory...) still publishes a failed level: nothing stays building, the Error goes on
     @Test
     void buildStoppedByAnErrorIsAFailedLevel() {
-        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, name) -> {
+        cache = new SVGGeometryCache(workers, mainThread, (builder, document, level, crop, reference, name) -> {
             throw new OutOfMemoryError("test: no memory for the level " + level);
         });
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));

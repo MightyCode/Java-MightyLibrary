@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.CropRegion;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGColors;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
@@ -172,6 +173,14 @@ public final class SVGRenderer extends Renderer {
     // change; warned once by renderer
     private boolean instanceSendFailed;
     private boolean instanceFailureWarned;
+    // The finest level asked: lowered below a level whose instance geometry dropped a fill
+    private final SVGLevelCeiling instanceCeiling = new SVGLevelCeiling();
+    // Zoomed deep: the region of the view chosen at each draw, the last region drawn (drawn while the next builds)
+    private final CropRegion regionChoice = new CropRegion();
+    private SVGGeometry previousRegion;
+    private final Matrix4f rootToClip = new Matrix4f();
+    private final Matrix4f innerMatrix = new Matrix4f();
+    private final float[] documentBox = new float[4];
     private SharedRange slicedLevel;
     private SharedRange[] levelSlices = new SharedRange[0];
     private int levelSliceCount;
@@ -257,6 +266,7 @@ public final class SVGRenderer extends Renderer {
             throw new IllegalArgumentException("The SVG data of a renderer can't be null");
         this.data = data;
         entry = null;
+        previousRegion = null;
         releaseImages();
         // The rows of its own of the gradients of the previous file: back to the table, even if it is not drawn again
         releaseOwnRows();
@@ -428,8 +438,14 @@ public final class SVGRenderer extends Renderer {
         followDocumentSize(current.document());
         if (states != null)
             states.prepare(current.document());
-        if (computeInner(current.document()))
-            current.prepare(level());
+        if (computeInner(current.document())) {
+            int level = level(current);
+            // Zoomed deep: the level drawn while the region of the first draw builds (never in texture mode, whose
+            // image is made from the whole level)
+            boolean whole = drawMode == ESVGDrawMode.TEXTURE
+                    || chooseRegion(current, level) == CropRegion.EKind.WHOLE;
+            current.prepare(whole ? level : regionChoice.fallback());
+        }
         return this;
     }
 
@@ -582,18 +598,18 @@ public final class SVGRenderer extends Renderer {
         followDocumentSize(current.document());
         if (!computeInner(current.document()))
             return;
-        askedLevel = level();
-        geometry = current.draw(askedLevel);
+        askedLevel = level(current);
+        geometry = drawAt(current, askedLevel);
         if (geometry == null)
             return;
         animate(current);
         if (states != null && states.update(geometry, current)) {
             // The handles changed the largest scale of an element: the level of that scale, asked in this frame (the
             // table of the nodes is the same at every level)
-            int scaled = level();
+            int scaled = level(current);
             if (scaled != askedLevel) {
                 askedLevel = scaled;
-                SVGGeometry finer = current.draw(askedLevel);
+                SVGGeometry finer = drawAt(current, askedLevel);
                 if (finer != null) {
                     geometry = finer;
                     states.update(geometry, current);
@@ -636,6 +652,48 @@ public final class SVGRenderer extends Renderer {
         useGradientTable();
         computeRows();
         super.display();
+    }
+
+    /*
+     * The geometry to draw at the level: the whole level, or zoomed deep into the document the region of the view
+     * (its previous region if it covers the view, else the fallback level, drawn while it builds; for a view out of the
+     * document, the level built nearest to the fallback one, nothing asked but the fallback level when none is built);
+     * always the whole level in texture mode (the image is of the whole document)
+     */
+    private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
+        int ceiling = instanceCeiling.of(current);
+        if (drawMode == ESVGDrawMode.TEXTURE)
+            return current.draw(level, ceiling);
+        switch (chooseRegion(current, level)) {
+            case REGION: {
+                SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
+                        regionChoice.cellY(), regionChoice.crop(), regionChoice.view(), regionChoice.fallback(),
+                        ceiling, previousRegion);
+                if (drawn != null && drawn.isCropped())
+                    previousRegion = drawn;
+                return drawn;
+            }
+            case OUTSIDE:
+                // Nothing of it seen (culled): any level built, the fallback one asked only when none is
+                return current.drawBuilt(regionChoice.fallback(), ceiling);
+            default:
+                return current.draw(level, ceiling);
+        }
+    }
+
+    // The choice of a region at the level for the view of the reference camera (or of the current view)
+    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
+        Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
+        Matrix4fc model = modelMatrix();
+        ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), rootToClip);
+        rootToClip.mul(model);
+        innerMatrix.identity();
+        innerMatrix.m00(inner.m00()).m01(inner.m01()).m10(inner.m10()).m11(inner.m11()).m30(inner.m20())
+                .m31(inner.m21());
+        rootToClip.mul(innerMatrix);
+        current.box(documentBox);
+        return regionChoice.choose(rootToClip, documentBox[0], documentBox[1], documentBox[2], documentBox[3],
+                level);
     }
 
     /*
@@ -733,6 +791,11 @@ public final class SVGRenderer extends Renderer {
             dropInstance();
             return;
         }
+        // Drawn whole above the ceiling (a coarser level builds): its instance geometry dropped a fill there
+        if (!instanceCeiling.allows(current, geometry.level())) {
+            dropInstance();
+            return;
+        }
         SVGInstanceOverrides overrides = states.overrides();
         if (instanceBuiltOn != geometry || instanceVersion != overrides.version()) {
             if (instance == null)
@@ -741,6 +804,8 @@ public final class SVGRenderer extends Renderer {
                     instance, instanceRange);
             instanceBuiltOn = geometry;
             instanceVersion = overrides.version();
+            if (instance.fillFailure() != null)
+                instanceCeiling.failed(current, geometry.level(), current.name(), instance.fillFailure());
             instanceSendFailed = instance.sendFailure() != null;
             if (instanceSendFailed) {
                 pieceCount = 0;
@@ -909,8 +974,12 @@ public final class SVGRenderer extends Renderer {
         return indices;
     }
 
-    // The level of the pixels on screen per user unit of the root, along its most stretched direction
-    private int level() {
+    /*
+     * The level of the pixels on screen per user unit of the root, along its most stretched direction, at most the
+     * finest level a float holds at the extent of the document (beyond it, that level drawn larger) and the ceiling
+     * of its instance geometry
+     */
+    private int level(SVGGeometryCache.Entry current) {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         float worldPerPixel = ScreenPixels.WorldPerPixel(camera, worldToClip);
         Matrix4fc model = modelMatrix();
@@ -920,7 +989,8 @@ public final class SVGRenderer extends Renderer {
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
         // An element scaled up by its handle stays smooth (the scale of the handles composed last)
         float handles = states == null ? 1f : states.largestScale();
-        return PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
+        int level = PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
+        return Math.min(level, Math.min(PathDetail.maxLevel(current.extent()), instanceCeiling.of(current)));
     }
 
     // The rows of the 2D affine model of each element: model x inner x the transformation of the element
@@ -1188,6 +1258,7 @@ public final class SVGRenderer extends Renderer {
     public void unload() {
         gradientTableBound = false;
         dropInstance();
+        previousRegion = null;
         releaseOwnRows();
         useMaterialOf(null);
         releaseImages();
@@ -1325,7 +1396,9 @@ public final class SVGRenderer extends Renderer {
         float scaleX = (roomX ? width - 2f * margin : width) / boxWidth;
         float scaleY = (roomY ? height - 2f * margin : height) / boxHeight;
         float marginX = roomX ? margin / scaleX : 0f, marginY = roomY ? margin / scaleY : 0f;
-        aimLevel = PathDetail.level(Math.max(scaleX, scaleY) * handlesScale);
+        // At most the finest level a float holds at the box (the image then made larger than its level)
+        float extent = Math.max(Math.max(Math.abs(minX), Math.abs(maxX)), Math.max(Math.abs(minY), Math.abs(maxY)));
+        aimLevel = Math.min(PathDetail.level(Math.max(scaleX, scaleY) * handlesScale), PathDetail.maxLevel(extent));
         aimBox[0] = minX - marginX;
         aimBox[1] = minY - marginY;
         aimBox[2] = maxX + marginX;

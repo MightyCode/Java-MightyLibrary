@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -18,6 +19,7 @@ import static io.github.mightycode.mightylib.graphics.path.FillChecks.covers;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -444,6 +446,47 @@ class PathTessellatorTest {
             bound.addPoint(huge.x(i), huge.y(i), false);
         bound.endSubpath(true);
         assertFalse(tessellator.fill(bound, EFillRule.NON_ZERO, 0.1f, "bound").isEmpty());
+    }
+
+    // A caller that reports the refusal itself: told by the result and the count, no WARNING
+    @Test
+    void aRefusalIsToldToTheCaller() {
+        Polylines huge = new Polylines();
+        huge.beginSubpath();
+        for (int i = 0; i <= PathTessellator.MAX_POINTS; i++) {
+            double angle = 2 * Math.PI * i / (PathTessellator.MAX_POINTS + 1);
+            huge.addPoint((float) Math.cos(angle) * 1000, (float) Math.sin(angle) * 1000, false);
+        }
+        huge.endSubpath(true);
+        FillGeometry out = new FillGeometry();
+        assertNull(tessellator.lastRefusal());
+        assertTrue(tessellator.fill(polylines(square(0, 0, 10, false)), EFillRule.NON_ZERO, 0.1f, "small", out));
+        assertEquals(0, tessellator.refusalCount());
+
+        List<LogEntry> entries = new CopyOnWriteArrayList<>();
+        ILogListener listener = entries::add;
+        Logger.AddListener(listener);
+        tessellator.setWarnRefusals(false);
+        boolean filled;
+        try {
+            filled = tessellator.fill(huge, EFillRule.NON_ZERO, 0.1f, "the huge test path", out);
+        } finally {
+            tessellator.setWarnRefusals(true);
+            Logger.RemoveListener(listener);
+        }
+        assertFalse(filled);
+        assertTrue(out.isEmpty());
+        assertEquals(1, tessellator.refusalCount());
+        assertTrue(tessellator.lastRefusal().contains("the huge test path"));
+        assertEquals(0, entries.stream().filter(entry -> entry.level().isProblem()).count());
+        // A fill that encloses nothing is not a refusal
+        Polylines open = new Polylines();
+        open.beginSubpath();
+        open.addPoint(0, 0, false);
+        open.addPoint(10, 0, false);
+        open.endSubpath(false);
+        assertTrue(tessellator.fillClipped(open, EFillRule.NON_ZERO, Collections.emptyList(), 0.1f, "open", out));
+        assertEquals(1, tessellator.refusalCount());
     }
 
     // A square with a hole and a star that crosses itself: the arrays of the tessellator and of the geometry grown by

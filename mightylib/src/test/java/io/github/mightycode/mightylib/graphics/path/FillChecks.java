@@ -115,7 +115,7 @@ public final class FillChecks {
                 - ((double) g.y(b) - g.y(a)) * ((double) g.x(c) - g.x(a));
     }
 
-    private static int winding(Polylines polylines, double x, double y) {
+    static int winding(Polylines polylines, double x, double y) {
         int winding = 0;
         for (int s = 0; s < polylines.subpathCount(); s++) {
             int first = polylines.start(s), count = polylines.pointCount(s);

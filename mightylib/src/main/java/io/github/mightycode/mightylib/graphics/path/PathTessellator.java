@@ -23,8 +23,8 @@ import java.util.List;
  * grid is exact: the result does not depend on the machine, never has a flipped or flat triangle, and is the same at
  * each call. Beyond {@link #MAX_POINTS} points, a million edges once cut at the crossings, or so many long edges
  * across the path that its search grid would hold more than sixteen million entries, nothing is filled and a WARNING
- * names the path; a WARNING also names a path whose crossings are not all resolved after a few passes of cuts
- * (its fill may then be wrong).
+ * names the path (the fill methods then return false, {@link #refusalCount()} counts it); a WARNING also names a
+ * path whose crossings are not all resolved after a few passes of cuts (its fill may then be wrong).
  * <p>
  * Reusable and allocation-free once its arrays have grown to the size of the paths (but for the cut of the edges at
  * their crossings); not thread-safe: one per thread or per renderer.
@@ -47,6 +47,11 @@ public final class PathTessellator {
 
     private final FillGeometry output = new FillGeometry();
     private final Earcut earcut = new Earcut();
+
+    // Fills dropped beyond a bound since its creation, why the last one was, and whether a refusal is warned
+    private int refusalCount;
+    private String lastRefusal;
+    private boolean warnRefusals = true;
 
     private double originX, originY, grid;
     private int subpathsLoaded;
@@ -139,11 +144,12 @@ public final class PathTessellator {
      * @param tolerance the flattening tolerance of the polylines (their points are rounded to a sixteenth of it), or
      *                  0 for a polygon given exactly
      * @param name      what the WARNINGs of the fill name, or {@code null}
+     * @return false when the fill was dropped beyond a bound ({@link #lastRefusal()}), {@code out} then empty
      */
-    public void fill(Polylines polylines, EFillRule rule, float tolerance, String name, FillGeometry out) {
+    public boolean fill(Polylines polylines, EFillRule rule, float tolerance, String name, FillGeometry out) {
         if (polylines == null || rule == null || out == null)
             throw new IllegalArgumentException("The polylines, the rule and the geometry of a fill can't be null");
-        run(polylines, rule, null, tolerance, name, out);
+        return run(polylines, rule, null, tolerance, name, out);
     }
 
     /**
@@ -156,8 +162,9 @@ public final class PathTessellator {
      * @param tolerance the flattening tolerance of the polylines and of the clips (their points are rounded to a
      *                  sixteenth of it), or 0 for polygons given exactly
      * @param name      what the WARNINGs of the fill name, or {@code null}
+     * @return false when the fill was dropped beyond a bound ({@link #lastRefusal()}), {@code out} then empty
      */
-    public void fillClipped(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
+    public boolean fillClipped(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
                             String name, FillGeometry out) {
         if (polylines == null || rule == null || clips == null || out == null)
             throw new IllegalArgumentException("The polylines, the rule, the clips and the geometry of a fill can't "
@@ -166,10 +173,40 @@ public final class PathTessellator {
             if (clips.get(c) == null)
                 throw new IllegalArgumentException("A clip of a fill can't be null");
         }
-        run(polylines, rule, clips, tolerance, name, out);
+        return run(polylines, rule, clips, tolerance, name, out);
     }
 
-    private void run(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
+    /**
+     * Whether a fill dropped beyond a bound gives a WARNING (the default); a caller that reports the refusal itself
+     * (once, rather than at each frame) turns it off and reads {@link #refusalCount()}.
+     */
+    public void setWarnRefusals(boolean warn) {
+        warnRefusals = warn;
+    }
+
+    /**
+     * Fills dropped beyond a bound since this tessellator was created ({@link #MAX_POINTS}, the edges once cut, the
+     * entries of the grid): a caller compares it before and after its fills, those made for it included.
+     */
+    public int refusalCount() {
+        return refusalCount;
+    }
+
+    /** Why the last fill dropped beyond a bound was, as its WARNING says; {@code null} when none was. */
+    public String lastRefusal() {
+        return lastRefusal;
+    }
+
+    // A fill dropped beyond a bound: counted, warned unless the caller reports it
+    private boolean refuse(String message) {
+        ++refusalCount;
+        lastRefusal = message;
+        if (warnRefusals)
+            Logger.Warn(Logger.CATEGORY_GL, message);
+        return false;
+    }
+
+    private boolean run(Polylines polylines, EFillRule rule, List<PathRegion> clips, float tolerance,
                      String name, FillGeometry out) {
         if (!(tolerance >= 0) || Float.isInfinite(tolerance))
             throw new IllegalArgumentException("The tolerance of a fill must be 0 or above and finite: " + tolerance);
@@ -178,11 +215,9 @@ public final class PathTessellator {
         int points = polylines.pointCount();
         for (int c = 0; c < clipCount; c++)
             points += clips.get(c).polylines().pointCount();
-        if (points > MAX_POINTS) {
-            Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " has " + points
+        if (points > MAX_POINTS)
+            return refuse("The fill of " + (name != null ? name : "a path") + " has " + points
                     + " points once flattened, more than " + MAX_POINTS + ": not filled");
-            return;
-        }
         sourceCount = 1 + clipCount;
         if (sourceRules.length < sourceCount) {
             sourceRules = new EFillRule[sourceCount];
@@ -192,44 +227,40 @@ public final class PathTessellator {
         for (int c = 0; c < clipCount; c++)
             sourceRules[c + 1] = clips.get(c).rule();
         if (!load(polylines, clips, tolerance))
-            return;
+            return true;
 
         // Cut until no edge crosses another; the cells of the grid are then those of the final edges (windingAt)
         boolean split = false;
         int passes = 0;
         while (findSplits()) {
-            if (cellsTooFull) {
-                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would put more "
-                        + "than " + MAX_CELL_ENTRIES + " edges in the cells of its grid (long edges across it): "
-                        + "not filled");
-                return;
-            }
+            if (cellsTooFull)
+                return refuse("The fill of " + (name != null ? name : "a path") + " would put more than "
+                        + MAX_CELL_ENTRIES + " edges in the cells of its grid (long edges across it): not filled");
             if (passes == MAX_SPLIT_PASSES) {
                 Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path")
                         + " still has crossings after " + MAX_SPLIT_PASSES + " passes of cuts: it may be wrong");
                 break;
             }
             // Each cut adds an edge: the search of a pass stops at the bound, whatever the passes before it made
-            if (tooManyCuts()) {
-                Logger.Warn(Logger.CATEGORY_GL, "The fill of " + (name != null ? name : "a path") + " would have "
-                        + "more than " + MAX_CUT_EDGES + " edges once cut at its crossings: not filled");
-                return;
-            }
+            if (tooManyCuts())
+                return refuse("The fill of " + (name != null ? name : "a path") + " would have more than "
+                        + MAX_CUT_EDGES + " edges once cut at its crossings: not filled");
             applySplits();
             split = true;
             passes++;
         }
 
         if (!split && sourceCount == 1 && subpathsLoaded == 1 && fillSimpleRing(out))
-            return;
+            return true;
         buildGraph();
         if (graphEdgeCount == 0)
-            return;
+            return true;
         traceFaces();
         windFaces();
         traceBoundary();
         assignHoles();
         triangulateRings(out);
+        return true;
     }
 
     // ---- Loading: the points rounded to the grid, an edge for each pair of different consecutive points ----

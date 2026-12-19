@@ -123,7 +123,10 @@ When a file has such parts, its loading writes one warning that lists them. In c
 - **Geometry**: the triangles of a file are built once per level of detail, shared by all its renderers. The level
   depends on the size of the drawing on screen: an icon zoomed in takes a finer level, built on the workers while the
   previous one is still drawn. The levels drawn the longest ago are dropped beyond a budget
-  ([[api:EngineConfig#setSVGGeometryBudget|setSVGGeometryBudget]], 64 MiB by default).
+  ([[api:EngineConfig#setSVGGeometryBudget|setSVGGeometryBudget]], 64 MiB by default). Zoomed far into a file, only
+  the part around the view is built, its curves out of it replaced by straight lines, again when the view moves by
+  about its size: the cost follows the view, not the zoom. Beyond the finest level the `float` coordinates of the
+  file can hold, that level is drawn larger, its edges still sharp. A `PathRenderer` does the same.
 - **Draw**: the renderers of one camera are drawn together, like sprites. A changed element costs when it changes,
   not at each frame: work at each frame comes from an animation playing or an element changed at each frame. A trim,
   dashes moved or a clip path moved build a geometry of the renderer's own, on the main thread, at each change. In

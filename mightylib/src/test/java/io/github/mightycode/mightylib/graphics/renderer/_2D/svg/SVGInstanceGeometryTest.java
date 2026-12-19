@@ -1,6 +1,9 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRangeTestAccess;
@@ -11,6 +14,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeom
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -510,5 +514,124 @@ class SVGInstanceGeometryTest {
         assertNotNull(buildIn(cache, geometry, null));
         assertNull(instance.sendFailure());
         assertEquals(1, cache.instanceRanges());
+    }
+
+    // A trimmed path of 60 curves at a level so fine that each is cut at the bound of the flattener: more points than
+    // the tessellator fills. The instance build says why, without a WARNING (its renderer warns once)
+    @Test
+    void aFillDroppedByTheInstanceIsToldWithoutAWarning() {
+        StringBuilder d = new StringBuilder("M0 0");
+        for (int i = 0; i < 60; ++i)
+            d.append(" c0 100 10 100 10 0");
+        String body = "<path id='p' d='" + d + "' fill='red' stroke='black' stroke-width='2'/>";
+        SVGGeometry[] fine = new SVGGeometry[1];
+        // The geometry of the file at that level warns for its own fills (expected here)
+        OutputCapture.errorsOf(() -> fine[0] = builder.build(SVGTestAccess.readBody(body), 30, "test"));
+        states.get("p").setTrim(0, 0.5f);
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            build(fine[0]);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(List.of(), problems);
+        assertNotNull(instance.fillFailure());
+        assertTrue(instance.fillFailure().contains("points once flattened"), instance.fillFailure());
+
+        // At the level 0, every fill made: nothing to tell
+        build(geometry(body));
+        assertNull(instance.fillFailure());
+        assertFalse(instance.isEmpty());
+    }
+
+    // The ceiling of a renderer: below the level whose instance failed, for its document only; one WARNING
+    @Test
+    void theCeilingOfARendererFallsBelowAFailedLevelOnce() {
+        SVGLevelCeiling ceiling = new SVGLevelCeiling();
+        Object document = new Object(), other = new Object();
+        assertEquals(PathDetail.MAX_LEVEL, ceiling.of(document));
+        assertTrue(ceiling.allows(document, 20));
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        try {
+            OutputCapture.errorsOf(() -> ceiling.failed(document, 20, "porthole.svg", "too many crossings"));
+            // Not built again at that level nor finer, the coarser one asked
+            assertFalse(ceiling.allows(document, 20));
+            assertFalse(ceiling.allows(document, 25));
+            assertTrue(ceiling.allows(document, 19));
+            assertEquals(19, ceiling.of(document));
+            // Failed again lower: lower, without another WARNING
+            ceiling.failed(document, 19, "porthole.svg", "too many crossings");
+            assertEquals(18, ceiling.of(document));
+            ceiling.failed(document, PathDetail.MIN_LEVEL, "porthole.svg", "too many crossings");
+            assertEquals(PathDetail.MIN_LEVEL, ceiling.of(document));
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(1, problems.size());
+        assertTrue(problems.get(0).message().contains("porthole.svg")
+                && problems.get(0).message().contains("level of detail 20"), problems.get(0).message());
+        // Another document (setSVG, a reload): no ceiling
+        assertEquals(PathDetail.MAX_LEVEL, ceiling.of(other));
+        assertTrue(ceiling.allows(other, 20));
+    }
+
+    // On a region, the instance is cropped where its handles show it: a circle moved by 100, seen on its right edge
+    @Test
+    void anInstanceOnARegionIsCroppedWhereItsHandlesShowIt() {
+        SVGDocument document = SVGTestAccess.readBody("<circle id='c' cx='50' cy='50' r='40' fill='red'"
+                + " stroke='black' stroke-width='2' stroke-linejoin='round'/>");
+        SVGGeometry reference = builder.build(document, 0, "test");
+        SVGGeometry whole = builder.build(document, 8, "test");
+        SVGGeometry region = builder.build(document, 8, new PathCrop(189, 49, 191, 51), reference, "test");
+        states.get("c").setPosition(100, 0).setTrim(0, 0.99f);
+        int onWhole = build(whole).vertexCount();
+        SVGInstanceGeometry cropped = build(region);
+        assertTrue(cropped.vertexCount() * 4 < onWhole, cropped.vertexCount() + " of " + onWhole);
+        // Its vertices where it is drawn: some of them in the view
+        float[] m = states.matrices();
+        ByteBuffer vertices = cropped.vertices();
+        int seen = 0;
+        for (int v = 0; v < cropped.vertexCount(); ++v) {
+            float x = vertices.getFloat(v * SVGGeometry.STATIC_VERTEX_BYTES);
+            float y = vertices.getFloat(v * SVGGeometry.STATIC_VERTEX_BYTES + 4);
+            float drawnX = m[0] * x + m[2] * y + m[4], drawnY = m[1] * x + m[3] * y + m[5];
+            if (drawnX >= 189 && drawnX <= 191 && drawnY >= 49 && drawnY <= 51)
+                ++seen;
+        }
+        assertTrue(seen > 10, "vertices seen: " + seen);
+    }
+
+    // Moved by a handle: drawn by its matrix on a whole level, by its own geometry on a region (made in the pose of
+    // the file), keyed by its composition
+    @Test
+    void aMovedElementOnARegionIsAnInstanceElement() {
+        SVGDocument document = SVGTestAccess.readBody("<circle id='c' cx='50' cy='50' r='40' fill='red'/>"
+                + "<rect width='5' height='5'/>");
+        SVGGeometry whole = builder.build(document, 4, "test");
+        SVGGeometry region = builder.build(document, 4, new PathCrop(80, 40, 100, 60), whole, "test");
+        SVGElementState c = states.get("c").setPosition(10, 0);
+        states.update(whole, null);
+        assertEquals(0, states.overrides().instanceCount());
+        states.update(region, null);
+        assertEquals(1, states.overrides().instanceCount());
+        assertTrue(states.overrides().isInstance(0));
+        int version = states.overrides().version();
+        c.setPosition(20, 0);
+        states.update(region, null);
+        assertNotEquals(version, states.overrides().version());
+        // Back to the pose of the file: nothing of its own
+        c.setPosition(0, 0);
+        states.update(region, null);
+        assertEquals(0, states.overrides().instanceCount());
     }
 }

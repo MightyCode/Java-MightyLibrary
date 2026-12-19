@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -29,6 +31,13 @@ import java.util.concurrent.Executor;
  * of the shared geometry of the 2D batch and its arrays of vertices dropped: its bytes are those of the GPU and what
  * stays on the CPU. The range is released when the level is dropped (reload, budget, close).
  *
+ * A renderer zoomed deep into a document asks a region instead of a level: the level cropped to 3 x 3 cells of a
+ * grid of the root (SVGGeometryBuilder.build with a crop), keyed by its level, the exponent of its cells and its cell;
+ * an entry of the cache as a level is (built on the workers, held by the budget, dropped with the document). Its
+ * reference is a level of the whole document already built (its box and its table of the nodes); while none is, the
+ * fallback level asked is built first. Until the region is built, the previous region of the renderer is drawn, else
+ * the nearest level built.
+ *
  * It also builds the instance geometries of the renderers (SVGInstanceGeometry: the elements their handles change), on
  * the main thread with one builder of its own, and sends each one in a range of its own that the renderer gives back
  * (buildInstance, releaseInstance); counted apart from the budget: ranges, bytes, builds and their time by frame.
@@ -39,6 +48,8 @@ public final class SVGGeometryCache {
     private static final byte BUILDING = 0;
     private static final byte BUILT = 1;
     private static final byte FAILED = 2;
+    // The exponent of the cells of a slot that holds a level of the whole document
+    private static final int WHOLE = Integer.MIN_VALUE;
 
     private final Executor workers;
     private final Executor mainThread;
@@ -58,8 +69,8 @@ public final class SVGGeometryCache {
     private volatile boolean closed;
 
     // Counters: of the frame being drawn, of the last complete frame, since the start
-    private int buildsThisFrame, nearestThisFrame;
-    private int lastFrameBuilds, lastFrameNearest;
+    private int buildsThisFrame, nearestThisFrame, regionBuildsThisFrame;
+    private int lastFrameBuilds, lastFrameNearest, lastFrameRegionBuilds;
     private long totalBuilds, totalFailures, totalDropped;
 
     // The instance geometries of the renderers: built on the main thread, their ranges held and bytes, the builds and
@@ -87,9 +98,10 @@ public final class SVGGeometryCache {
         this.build = build;
     }
 
-    // How a level is built, on a worker
+    // How a level (crop null) or a region (cropped, its reference a level built) is built, on a worker
     interface IBuild {
-        SVGGeometry build(SVGGeometryBuilder builder, SVGDocument document, int level, String name);
+        SVGGeometry build(SVGGeometryBuilder builder, SVGDocument document, int level, PathCrop crop,
+                          SVGGeometry reference, String name);
     }
 
     /*
@@ -116,7 +128,8 @@ public final class SVGGeometryCache {
         animations.beginFrame();
         lastFrameBuilds = buildsThisFrame;
         lastFrameNearest = nearestThisFrame;
-        buildsThisFrame = nearestThisFrame = 0;
+        lastFrameRegionBuilds = regionBuildsThisFrame;
+        buildsThisFrame = nearestThisFrame = regionBuildsThisFrame = 0;
         lastFrameInstanceBuilds = instanceBuildsThisFrame;
         lastFrameInstanceNanos = instanceNanosThisFrame;
         instanceBuildsThisFrame = 0;
@@ -176,12 +189,29 @@ public final class SVGGeometryCache {
         return entries.size();
     }
 
-    // Levels built, building or failed, of every entry
+    // Levels and regions built, building or failed, of every entry
     public int levelCount() {
         int count = 0;
         for (Entry entry : entries.values())
             count += entry.count;
         return count;
+    }
+
+    // Regions built, building or failed, of every entry
+    public int regionCount() {
+        int count = 0;
+        for (Entry entry : entries.values()) {
+            for (int slot = 0; slot < entry.count; ++slot) {
+                if (entry.exponents[slot] != WHOLE)
+                    ++count;
+            }
+        }
+        return count;
+    }
+
+    // Regions published during the last complete frame
+    public int lastFrameRegionBuilds() {
+        return lastFrameRegionBuilds;
     }
 
     // Geometries published during the last complete frame
@@ -288,7 +318,12 @@ public final class SVGGeometryCache {
     }
 
     private void request(Entry entry, int level) {
-        entry.add(level);
+        request(entry, level, WHOLE, 0L, null, null);
+    }
+
+    // A level (exponent WHOLE) or a region (its crop, its own copy, and its reference) built on a worker
+    private void request(Entry entry, int level, int exponent, long cell, PathCrop crop, SVGGeometry reference) {
+        entry.add(level, exponent, cell, crop);
         ++pendingBuilds;
         SVGDocument document = entry.document;
         String name = entry.name();
@@ -299,7 +334,7 @@ public final class SVGGeometryCache {
             SVGGeometry geometry = null;
             Throwable failure = null;
             try {
-                geometry = build.build(builder, document, level, name);
+                geometry = build.build(builder, document, level, crop, reference, name);
             } catch (RuntimeException | Error e) {
                 failure = e;
             }
@@ -309,30 +344,34 @@ public final class SVGGeometryCache {
             // Always published, a failure included: the level never stays building (the test kit waits for it)
             SVGGeometry built = geometry;
             Throwable failed = failure;
-            mainThread.execute(() -> publish(entry, level, built, failed));
+            mainThread.execute(() -> publish(entry, level, exponent, cell, built, failed));
             // The Error goes on to the workers, which report it
             if (failure instanceof Error)
                 throw (Error) failure;
         });
     }
 
-    private void publish(Entry entry, int level, SVGGeometry geometry, Throwable failure) {
+    private void publish(Entry entry, int level, int exponent, long cell, SVGGeometry geometry, Throwable failure) {
         --pendingBuilds;
         if (closed || entry.dropped)
             return;
-        int slot = entry.find(level);
+        int slot = entry.find(level, exponent, cell);
         if (slot < 0)
             return;
 
+        String what = exponent == WHOLE ? "geometry at the level of detail " + level
+                : "region " + entry.crops[slot] + " at the level of detail " + level;
         if (failure != null) {
             entry.states[slot] = FAILED;
             ++totalFailures;
-            Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": geometry at the level of detail "
-                    + level + " not built, not drawn at that level: " + failure);
+            Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": " + what + " not built, not drawn"
+                    + (exponent == WHOLE ? " at that level: " : ": ") + failure);
             return;
         }
         entry.states[slot] = BUILT;
         entry.geometries[slot] = geometry;
+        if (exponent == WHOLE)
+            entry.widenExtent(geometry);
         entry.rows[slot] = gradientRows.allocate(geometry, entry.name());
         // The table holds the only copy of the ramps (kept by the geometry when the table is full)
         if (entry.rows[slot] != null)
@@ -345,8 +384,8 @@ public final class SVGGeometryCache {
                 // Not on the GPU: a failed level, never drawn nor built again. Expected (IllegalStateException): no
                 // memory for the shared geometry, a table larger than this GL allows; anything else is a bug
                 if (e instanceof IllegalStateException)
-                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": geometry at the level of "
-                            + "detail " + level + " not sent to the GPU, not drawn at that level: " + e.getMessage());
+                    Logger.Warn(Logger.CATEGORY_RESOURCES, "SVG file " + entry.name() + ": " + what + " not sent to"
+                            + " the GPU, not drawn" + (exponent == WHOLE ? " at that level: " : ": ") + e.getMessage());
                 else
                     Logger.LogException(Logger.CATEGORY_RESOURCES, e);
                 gradientRows.release(entry.rows[slot]);
@@ -360,6 +399,8 @@ public final class SVGGeometryCache {
         entry.lastFrames[slot] = frame;
         bytes += geometry.bytes();
         ++buildsThisFrame;
+        if (exponent != WHOLE)
+            ++regionBuildsThisFrame;
         ++totalBuilds;
         trim();
     }
@@ -431,10 +472,21 @@ public final class SVGGeometryCache {
      * The levels of one document of a data. A renderer keeps its entry while isCurrent(), so that a draw needs no
      * look-up in the map.
      */
+    // True when the region holds the whole view (both in user units of the root)
+    private static boolean Covers(PathCrop region, PathCrop view) {
+        return region != null && region.minX() <= view.minX() && region.minY() <= view.minY()
+                && region.maxX() >= view.maxX() && region.maxY() >= view.maxY();
+    }
+
     public final class Entry {
         private final SVGData data;
         private final SVGDocument document;
         private int[] levels = new int[4];
+        // By slot: WHOLE for a level of the whole document, else the exponent of the cells of the region, its cell
+        // (x in the high 32 bits, y in the low ones) and its crop in user units of the root
+        private int[] exponents = new int[4];
+        private long[] cells = new long[4];
+        private PathCrop[] crops = new PathCrop[4];
         private SVGGeometry[] geometries = new SVGGeometry[4];
         // The rows of the gradient table of each level built, null without gradients or when the table is full
         private int[][] rows = new int[4][];
@@ -444,10 +496,18 @@ public final class SVGGeometryCache {
         private boolean dropped;
         // Built at its first use, shared by the renderers of the document
         private SVGTimeline timeline;
+        // The largest absolute coordinate of the document in user units of the root: its viewBox, then the box of
+        // every level built (the same box at every level)
+        private float extent;
 
         Entry(SVGData data, SVGDocument document) {
             this.data = data;
             this.document = document;
+            extent = Math.max(Math.max(Math.abs(document.viewBoxX()),
+                            Math.abs(document.viewBoxX() + document.viewBoxWidth())),
+                    Math.max(Math.abs(document.viewBoxY()), Math.abs(document.viewBoxY() + document.viewBoxHeight())));
+            if (!Float.isFinite(extent))
+                extent = 0f;
         }
 
         public SVGData data() {
@@ -482,9 +542,18 @@ public final class SVGGeometryCache {
          * this frame.
          */
         public SVGGeometry draw(int level) {
+            return draw(level, PathDetail.MAX_LEVEL);
+        }
+
+        /*
+         * As draw(level) for a level at most the ceiling, but while it builds the nearest level built at most the
+         * ceiling is drawn first (a renderer whose instance geometry failed at a finer level), any level built when
+         * none is
+         */
+        public SVGGeometry draw(int level, int ceiling) {
             if (dropped)
                 return null;
-            int exact = find(level);
+            int exact = find(level, WHOLE, 0L);
             if (exact < 0 && !closed)
                 request(this, level);
             else if (exact >= 0 && states[exact] == BUILT) {
@@ -492,7 +561,9 @@ public final class SVGGeometryCache {
                 return geometries[exact];
             }
 
-            int nearest = nearestBuilt(level);
+            int nearest = nearestBuilt(level, ceiling);
+            if (nearest < 0)
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL);
             if (nearest < 0)
                 return null;
             lastFrames[nearest] = frame;
@@ -500,32 +571,148 @@ public final class SVGGeometryCache {
             return geometries[nearest];
         }
 
+        /*
+         * The level built nearest to the level (at most the ceiling, else any), without asking it: for a renderer that
+         * sees nothing of the document (culled); the level is asked only when none is built
+         */
+        public SVGGeometry drawBuilt(int level, int ceiling) {
+            if (dropped)
+                return null;
+            int nearest = nearestBuilt(level, ceiling);
+            if (nearest < 0)
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL);
+            if (nearest < 0)
+                return draw(level, ceiling);
+            lastFrames[nearest] = frame;
+            return geometries[nearest];
+        }
+
         // Asks the level without drawing it (a renderer prepared before its first draw)
         public void prepare(int level) {
-            if (!dropped && !closed && find(level) < 0)
+            if (!dropped && !closed && find(level, WHOLE, 0L) < 0)
                 request(this, level);
+        }
+
+        /*
+         * The geometry to draw now for a region: the level cropped to crop (user units of the root), the 3 x 3 cells of
+         * 2^exponent units around the cell (cellX, cellY). Once built, the region itself; else, asked when missing
+         * (once a level of the whole document is built to be its reference, the fallback level asked first while none
+         * is), the previous region of the renderer while the cache holds it and it covers view (the box of the view,
+         * user units of the root), else draw(fallback, ceiling). Marks what it returns as drawn during this frame.
+         */
+        public SVGGeometry drawRegion(int level, int exponent, int cellX, int cellY, PathCrop crop, PathCrop view,
+                                      int fallback, int ceiling, SVGGeometry previous) {
+            if (dropped)
+                return null;
+            long cell = ((long) cellX << 32) | (cellY & 0xFFFFFFFFL);
+            int exact = find(level, exponent, cell);
+            if (exact >= 0 && states[exact] == BUILT) {
+                lastFrames[exact] = frame;
+                return geometries[exact];
+            }
+            if (exact < 0 && !closed) {
+                int reference = nearestBuilt(fallback, PathDetail.MAX_LEVEL);
+                if (reference >= 0)
+                    request(this, level, exponent, cell, new PathCrop().set(crop),
+                            geometries[reference]);
+            }
+            // A previous region that does not cover the view (a cell beside, a coarser cell when zoomed out) would
+            // leave a band of the view empty: the fallback level covers it all
+            if (previous != null && Covers(previous.crop(), view)) {
+                for (int slot = 0; slot < count; ++slot) {
+                    if (geometries[slot] == previous && states[slot] == BUILT) {
+                        lastFrames[slot] = frame;
+                        ++nearestThisFrame;
+                        return previous;
+                    }
+                }
+            }
+            return draw(fallback, ceiling);
+        }
+
+        // The state of a region ("built", "building", "failed"), null when not asked
+        public String regionState(int level, int exponent, int cellX, int cellY) {
+            int slot = find(level, exponent, ((long) cellX << 32) | (cellY & 0xFFFFFFFFL));
+            if (slot < 0)
+                return null;
+            return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
+        }
+
+        // Regions built, building or failed of this entry
+        public int regionCount() {
+            int regions = 0;
+            for (int slot = 0; slot < count; ++slot) {
+                if (exponents[slot] != WHOLE)
+                    ++regions;
+            }
+            return regions;
         }
 
         // At least one level is built: something can be drawn
         public boolean isReady() {
-            return nearestBuilt(0) >= 0;
+            return nearestBuilt(0, PathDetail.MAX_LEVEL) >= 0;
+        }
+
+        /*
+         * The largest absolute coordinate of the document in user units of the root (its viewBox, then the boxes of the
+         * levels built): PathDetail.maxLevel of it bounds the levels asked
+         */
+        public float extent() {
+            return extent;
+        }
+
+        /*
+         * The box of the document in user units of the root at out[0..3]: the box of a level built (the same at every
+         * level), its viewBox before any
+         */
+        public void box(float[] out) {
+            for (int slot = 0; slot < count; ++slot) {
+                if (states[slot] == BUILT && exponents[slot] == WHOLE && geometries[slot].hasBox()) {
+                    SVGGeometry geometry = geometries[slot];
+                    out[0] = geometry.minX();
+                    out[1] = geometry.minY();
+                    out[2] = geometry.maxX();
+                    out[3] = geometry.maxY();
+                    return;
+                }
+            }
+            out[0] = document.viewBoxX();
+            out[1] = document.viewBoxY();
+            out[2] = document.viewBoxX() + document.viewBoxWidth();
+            out[3] = document.viewBoxY() + document.viewBoxHeight();
+        }
+
+        // The box of a level built widens the extent
+        private void widenExtent(SVGGeometry geometry) {
+            if (!geometry.hasBox())
+                return;
+            float largest = Math.max(Math.max(Math.abs(geometry.minX()), Math.abs(geometry.maxX())),
+                    Math.max(Math.abs(geometry.minY()), Math.abs(geometry.maxY())));
+            if (Float.isFinite(largest))
+                extent = Math.max(extent, largest);
         }
 
         public boolean isBuilt(int level) {
-            int slot = find(level);
+            int slot = find(level, WHOLE, 0L);
             return slot >= 0 && states[slot] == BUILT;
         }
 
-        // The levels known (built, building or failed), sorted
+        // The levels of the whole document known (built, building or failed), sorted
         public int[] levels() {
-            int[] sorted = Arrays.copyOf(levels, count);
+            int[] sorted = new int[count];
+            int known = 0;
+            for (int slot = 0; slot < count; ++slot) {
+                if (exponents[slot] == WHOLE)
+                    sorted[known++] = levels[slot];
+            }
+            sorted = Arrays.copyOf(sorted, known);
             Arrays.sort(sorted);
             return sorted;
         }
 
         // "built", "building" or "failed"; null for a level not asked
         public String state(int level) {
-            int slot = find(level);
+            int slot = find(level, WHOLE, 0L);
             if (slot < 0)
                 return null;
             return states[slot] == BUILT ? "built" : states[slot] == BUILDING ? "building" : "failed";
@@ -546,7 +733,7 @@ public final class SVGGeometryCache {
 
         // The geometry built at the level, null when none
         public SVGGeometry built(int level) {
-            int slot = find(level);
+            int slot = find(level, WHOLE, 0L);
             return slot >= 0 && states[slot] == BUILT ? geometries[slot] : null;
         }
 
@@ -559,11 +746,12 @@ public final class SVGGeometryCache {
             return total;
         }
 
-        private int nearestBuilt(int level) {
+        // The nearest level built at most the ceiling, the finer one between two as near; -1 when none
+        private int nearestBuilt(int level, int ceiling) {
             int best = -1;
             long bestDistance = Long.MAX_VALUE;
             for (int slot = 0; slot < count; ++slot) {
-                if (states[slot] != BUILT)
+                if (states[slot] != BUILT || exponents[slot] != WHOLE || levels[slot] > ceiling)
                     continue;
                 long distance = Math.abs((long) levels[slot] - level);
                 if (distance < bestDistance || (distance == bestDistance && levels[slot] > levels[best])) {
@@ -574,24 +762,30 @@ public final class SVGGeometryCache {
             return best;
         }
 
-        private int find(int level) {
+        private int find(int level, int exponent, long cell) {
             for (int slot = 0; slot < count; ++slot) {
-                if (levels[slot] == level)
+                if (levels[slot] == level && exponents[slot] == exponent && cells[slot] == cell)
                     return slot;
             }
             return -1;
         }
 
-        private void add(int level) {
+        private void add(int level, int exponent, long cell, PathCrop crop) {
             if (count == levels.length) {
                 int capacity = count * 2;
                 levels = Arrays.copyOf(levels, capacity);
+                exponents = Arrays.copyOf(exponents, capacity);
+                cells = Arrays.copyOf(cells, capacity);
+                crops = Arrays.copyOf(crops, capacity);
                 geometries = Arrays.copyOf(geometries, capacity);
                 rows = Arrays.copyOf(rows, capacity);
                 lastFrames = Arrays.copyOf(lastFrames, capacity);
                 states = Arrays.copyOf(states, capacity);
             }
             levels[count] = level;
+            exponents[count] = exponent;
+            cells[count] = cell;
+            crops[count] = crop;
             geometries[count] = null;
             rows[count] = null;
             lastFrames[count] = frame;
@@ -602,16 +796,21 @@ public final class SVGGeometryCache {
         private void remove(int slot) {
             --count;
             levels[slot] = levels[count];
+            exponents[slot] = exponents[count];
+            cells[slot] = cells[count];
+            crops[slot] = crops[count];
             geometries[slot] = geometries[count];
             rows[slot] = rows[count];
             lastFrames[slot] = lastFrames[count];
             states[slot] = states[count];
             geometries[count] = null;
             rows[count] = null;
+            crops[count] = null;
         }
 
         private void clear() {
             Arrays.fill(geometries, 0, count, null);
+            Arrays.fill(crops, 0, count, null);
             Arrays.fill(rows, 0, count, null);
             count = 0;
         }

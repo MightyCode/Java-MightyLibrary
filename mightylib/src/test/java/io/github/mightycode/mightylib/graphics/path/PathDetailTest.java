@@ -48,4 +48,30 @@ class PathDetailTest {
         assertEquals(PathDetail.level(1.1f), PathDetail.level(1.9f));
         assertEquals(PathDetail.level(1.9f) + 1, PathDetail.level(3.8f));
     }
+
+    @Test
+    void theMaxLevelKeepsTheToleranceAtTwoGapsOfFloats() {
+        // 140: floats 2^-16 apart, a tolerance of 2^-15 at the level 13
+        assertEquals(13, PathDetail.maxLevel(140f));
+        assertEquals(13, PathDetail.maxLevel(-140f));
+        for (float extent : new float[]{1f, 1.5f, 70f, 128f, 1000f, 1e6f}) {
+            int level = PathDetail.maxLevel(extent);
+            assertTrue(PathDetail.tolerance(level) >= 2f * Math.ulp(extent), "extent " + extent);
+            assertTrue(PathDetail.tolerance(level + 1) < 2f * Math.ulp(extent), "extent " + extent);
+        }
+        // One level less each time the extent doubles past a power of 2
+        assertEquals(PathDetail.maxLevel(100f) - 1, PathDetail.maxLevel(200f));
+        assertEquals(PathDetail.maxLevel(64f), PathDetail.maxLevel(127.9f));
+    }
+
+    @Test
+    void theMaxLevelIsBounded() {
+        assertEquals(PathDetail.MAX_LEVEL, PathDetail.maxLevel(0f));
+        assertEquals(PathDetail.MAX_LEVEL, PathDetail.maxLevel(Float.MIN_VALUE));
+        assertEquals(PathDetail.MAX_LEVEL, PathDetail.maxLevel(1e-20f));
+        assertEquals(PathDetail.MIN_LEVEL, PathDetail.maxLevel(Float.POSITIVE_INFINITY));
+        assertEquals(PathDetail.MIN_LEVEL, PathDetail.maxLevel(Float.NEGATIVE_INFINITY));
+        assertEquals(PathDetail.MIN_LEVEL, PathDetail.maxLevel(Float.MAX_VALUE));
+        assertThrows(IllegalArgumentException.class, () -> PathDetail.maxLevel(Float.NaN));
+    }
 }

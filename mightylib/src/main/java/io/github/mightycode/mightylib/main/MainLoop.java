@@ -154,6 +154,8 @@ public final class MainLoop {
         MainUtilsAccess.stats().countSVGInstances(engine.stats(), svgGeometries.instanceRanges(),
                 svgGeometries.instanceBytes(), svgGeometries.lastFrameInstanceBuilds(),
                 svgGeometries.lastFrameInstanceMillis());
+        MainUtilsAccess.stats().countSVGRegions(engine.stats(), svgGeometries.regionCount(),
+                svgGeometries.lastFrameRegionBuilds());
         SVGAnimationRegistry svgAnimations = svgGeometries.animations();
         MainUtilsAccess.stats().countSVGAnimations(engine.stats(), svgAnimations.playerCount(),
                 svgAnimations.runningCount(), svgAnimations.lastFrameEvaluated());

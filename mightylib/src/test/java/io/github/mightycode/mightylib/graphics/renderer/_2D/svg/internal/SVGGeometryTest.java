@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -743,6 +745,141 @@ class SVGGeometryTest {
                 assertEquals(first.bytes(), geometry.bytes());
             }
         }
+    }
+
+    // The porthole of the demo zoomed in: at the finest level a float holds at its extent, its fill and the fill of
+    // its strokes cut at a sane number of crossings (beyond it, the points of the curves fell onto the same floats)
+    @Test
+    void thePortholeAtTheCeilingOfItsLevels() {
+        SVGDocument document = SVGTestAccess.readFile(
+                Paths.get("../demo/src/main/resources/assets/demo/svg/porthole.svg"));
+        int ceiling = PathDetail.maxLevel(140f);
+        assertEquals(13, ceiling);
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        SVGGeometry geometry;
+        try {
+            geometry = builder.build(document, ceiling, "porthole");
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(List.of(), problems);
+        assertConsistent(geometry);
+        assertTrue(geometry.vertexCount() < 400_000, geometry.toString());
+        // Every vertex of the edges of the outer disc (radius 60 and half its stroke, 2) within a pixel of the level
+        float pixel = Math.scalb(1f, -ceiling);
+        assertTrue(geometry.maxX() <= 70f + 62f + pixel + 1e-3f && geometry.maxX() >= 70f + 62f - pixel,
+                geometry.toString());
+    }
+
+    // ---- Cropped to a region ----
+
+    // The bases (in user units of the root: no transformation in these tests) of the parts of a kind inside a box
+    private static List<float[]> basesIn(SVGGeometry geometry, int kind, float minX, float minY, float maxX,
+                                         float maxY) {
+        List<float[]> found = new ArrayList<>();
+        float[] bases = geometry.bases();
+        for (int part = 0; part < geometry.partCount(); ++part) {
+            if (geometry.part(part, PART_KIND) != kind)
+                continue;
+            int first = geometry.part(part, PART_FIRST_VERTEX);
+            for (int v = first; v < first + geometry.part(part, PART_VERTEX_COUNT); ++v) {
+                float x = bases[v * 2], y = bases[v * 2 + 1];
+                if (x >= minX && x <= maxX && y >= minY && y <= maxY)
+                    found.add(new float[]{x, y});
+            }
+        }
+        return found;
+    }
+
+    // Every point of a within distance of a point of b
+    private static void assertNear(List<float[]> a, List<float[]> b, float distance, String what) {
+        for (float[] p : a) {
+            boolean near = false;
+            for (float[] q : b) {
+                if (Math.hypot(p[0] - q[0], p[1] - q[1]) <= distance) {
+                    near = true;
+                    break;
+                }
+            }
+            assertTrue(near, what + ": " + p[0] + ", " + p[1]);
+        }
+    }
+
+    @Test
+    void aRegionKeepsTheBoxAndTheNodesOfItsReference() {
+        String body = "<g id='g'><circle id='c' cx='50' cy='50' r='40' fill='url(#grad)' stroke='black'"
+                + " stroke-width='4' stroke-linejoin='round'/></g><defs><linearGradient id='grad'>"
+                + "<stop offset='0' stop-color='red'/><stop offset='1' stop-color='blue'/></linearGradient></defs>";
+        SVGDocument document = SVGTestAccess.readBody(body);
+        SVGGeometry reference = builder.build(document, 0, "test");
+        SVGGeometry whole = builder.build(document, 6, "test");
+        // The region widened by the reach of the stroke (2): 8 units, a fifth of a quarter of the circle
+        SVGGeometry region = builder.build(document, 6, new PathCrop(88, 49, 92, 51), reference, "test");
+        assertConsistent(region);
+        assertTrue(region.isCropped());
+        assertFalse(whole.isCropped());
+        assertEquals(88f, region.crop().minX());
+        assertEquals(reference.minX(), region.minX());
+        assertEquals(reference.maxY(), region.maxY());
+        assertSame(reference.node(0), region.node(0));
+        assertEquals(whole.elementCount(), region.elementCount());
+        // The box of the gradient: the exact box of the circle, the box of the whole polylines within the tolerance
+        for (int i = 0; i < 4; ++i)
+            assertEquals(whole.gradientBoxes()[i], region.gradientBoxes()[i], PathDetail.tolerance(6) * 2);
+        assertEquals(10f, region.gradientBoxes()[0], 1e-4f);
+        // Far fewer vertices, the same inside the region
+        assertTrue(region.vertexCount() * 3 < whole.vertexCount(), region + " / " + whole);
+        for (int kind : new int[]{KIND_FILL, KIND_STROKE_FILL}) {
+            List<float[]> inWhole = basesIn(whole, kind, 88, 49, 92, 51);
+            List<float[]> inRegion = basesIn(region, kind, 88, 49, 92, 51);
+            assertFalse(inRegion.isEmpty());
+            // The halves of the curves flattened apart: within the tolerance of the level
+            assertNear(inWhole, inRegion, 2 * PathDetail.tolerance(6), "kind " + kind);
+            assertNear(inRegion, inWhole, 2 * PathDetail.tolerance(6), "kind " + kind);
+        }
+        // A region needs a whole geometry of its document as its reference
+        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, new PathCrop(0, 0, 1, 1), null,
+                "test"));
+        assertThrows(IllegalArgumentException.class, () -> builder.build(document, 6, new PathCrop(0, 0, 1, 1),
+                region, "test"));
+    }
+
+    // The dashes of a circle seen in part: at the same places with or without the crop (the chords count the true
+    // lengths of their curves)
+    @Test
+    void dashesOfARegionAreThoseOfTheWholeFile() {
+        SVGDocument document = SVGTestAccess.readBody("<circle cx='50' cy='50' r='40' fill='none' stroke='black'"
+                + " stroke-width='2' stroke-dasharray='7 3'/>");
+        int level = 4;
+        SVGGeometry whole = builder.build(document, level, "test");
+        SVGGeometry region = builder.build(document, level, new PathCrop(40, 80, 60, 95), whole, "test");
+        List<float[]> inWhole = basesIn(whole, KIND_STROKE_FILL, 41, 81, 59, 94);
+        List<float[]> inRegion = basesIn(region, KIND_STROKE_FILL, 41, 81, 59, 94);
+        assertTrue(inRegion.size() > 10);
+        float near = 4 * PathDetail.tolerance(level);
+        assertNear(inWhole, inRegion, near, "whole");
+        assertNear(inRegion, inWhole, near, "region");
+    }
+
+    // The porthole at the ceiling of its levels, cropped to a view of 2 000 pixels on its rim: 28 178 vertices on
+    // 2026-12-19, 124 355 whole (the region widened by the reach of the stroke of the rim, 8 units with its miters)
+    @Test
+    void thePortholeCroppedToAViewOfItsRim() {
+        SVGDocument document = SVGTestAccess.readFile(
+                Paths.get("../demo/src/main/resources/assets/demo/svg/porthole.svg"));
+        int ceiling = PathDetail.maxLevel(140f);
+        SVGGeometry reference = builder.build(document, 0, "porthole");
+        float half = Math.scalb(1000f, -ceiling);
+        SVGGeometry region = builder.build(document, ceiling, new PathCrop(130f - half, 70f - half, 130f + half,
+                70f + half), reference, "porthole");
+        assertConsistent(region);
+        assertTrue(region.vertexCount() < 32_000, region.toString());
+        assertEquals(reference.maxX(), region.maxX());
     }
 
     @Test

@@ -36,6 +36,29 @@ public final class PathDetail {
     }
 
     /**
+     * The finest level whose tolerance a {@code float} still holds at this extent: the highest level whose tolerance
+     * is at least twice the gap between two {@code float}s at the extent ({@link Math#ulp(float)}), within
+     * [{@link #MIN_LEVEL}, {@link #MAX_LEVEL}]. A finer level would flatten curves into points the coordinates can't
+     * tell apart; beyond it, the geometry of this level is drawn larger (its edges stay sharp: their fringe is in
+     * pixels).
+     *
+     * @param extent the largest absolute coordinate of the path, in the units it is flattened in: {@link #MAX_LEVEL}
+     *               for 0, {@link #MIN_LEVEL} for an infinite extent
+     * @throws IllegalArgumentException for NaN
+     */
+    public static int maxLevel(float extent) {
+        if (Float.isNaN(extent))
+            throw new IllegalArgumentException("The extent of a path can't be NaN");
+        float gap = Math.ulp(Math.abs(extent));
+        if (Float.isInfinite(gap))
+            return MIN_LEVEL;
+        // tolerance(L) = 2^-2 x 2^-L >= 2 x gap = 2^(e + 1): L <= -e - 3, the gap being a power of 2 (the exponent of
+        // a subnormal gap, near 0, is below its true one: the level is MAX_LEVEL either way)
+        int level = -Math.getExponent(gap) - 3;
+        return Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
+    }
+
+    /**
      * The tolerance of a level in units of the path: {@link #PIXEL_TOLERANCE} divided by 2^level, a quarter of a
      * pixel or less at every scale of the level.
      */

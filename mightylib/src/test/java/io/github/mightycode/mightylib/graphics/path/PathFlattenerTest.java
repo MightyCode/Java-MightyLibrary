@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -178,5 +179,217 @@ class PathFlattenerTest {
         polylines.endSubpath(true);
         // A subpath without any point is dropped
         assertEquals(0, polylines.subpathCount());
+    }
+
+    // ---- Crop to view ----
+
+    // A circle of radius 50 around the origin, from (50, 0), four cubics of a quarter
+    private static VectorPath circle() {
+        return new VectorPath.Builder().moveTo(50, 0).arcTo(50, 50, 0, false, true, -50, 0)
+                .arcTo(50, 50, 0, false, true, 50, 0).close().build();
+    }
+
+    // The points of the polylines inside the crop, as "x,y" strings
+    private static java.util.List<String> pointsIn(Polylines polylines, PathCrop crop) {
+        java.util.List<String> points = new java.util.ArrayList<>();
+        for (int i = 0; i < polylines.pointCount(); i++) {
+            if (!crop.excludes(polylines.x(i), polylines.y(i), polylines.x(i), polylines.y(i)))
+                points.add(polylines.x(i) + "," + polylines.y(i));
+        }
+        return points;
+    }
+
+    @Test
+    void aCropKeepsThePointsItSeesAndChordsTheRest() {
+        PathCrop crop = new PathCrop(40, -10, 60, 10);
+        Polylines whole = new Polylines(), cropped = new Polylines();
+        flattener.flatten(circle(), 0.01f, whole);
+        flattener.flatten(circle(), 0.01f, crop, cropped);
+        assertEquals(pointsIn(whole, crop), pointsIn(cropped, crop));
+        assertFalse(pointsIn(cropped, crop).isEmpty());
+        // The two quarters on the left (x <= 0) are their chords: one point each
+        assertTrue(cropped.pointCount() < whole.pointCount() / 2 + 3,
+                cropped.pointCount() + " of " + whole.pointCount());
+        // Nothing out of the crop is farther than the control points of the curves
+        for (int i = 0; i < cropped.pointCount(); i++)
+            assertTrue(Math.abs(cropped.x(i)) <= 50.001f && Math.abs(cropped.y(i)) <= 50.001f);
+        // Without a crop, the same points
+        Polylines none = new Polylines();
+        flattener.flatten(circle(), 0.01f, null, none);
+        assertEquals(pointsIn(whole, new PathCrop(-1e9f, -1e9f, 1e9f, 1e9f)),
+                pointsIn(none, new PathCrop(-1e9f, -1e9f, 1e9f, 1e9f)));
+    }
+
+    // A curve replaced by its chord counts its true length along the subpath
+    @Test
+    void aChordKeepsTheTrueLengthOfItsCurve() {
+        VectorPath path = new VectorPath.Builder().moveTo(-100, 0).cubicTo(-100, 80, -30, 80, -20, 0)
+                .cubicTo(-10, -80, 60, 10, 50, 40).build();
+        Polylines cropped = new Polylines(), fine = new Polylines();
+        flattener.flatten(path, 0.01f, new PathCrop(30, 20, 60, 50), cropped);
+        // The first curve, out of the crop: one segment, at the true length of the curve
+        assertEquals(-20f, cropped.x(1));
+        double first = CurveLength.Cubic(-100, 0, -100, 80, -30, 80, -20, 0);
+        assertEquals(first, cropped.distance(1), 1e-6 * first);
+        // The true length is the limit of fine polylines
+        flattener.flatten(cubic(-100, 0, -100, 80, -30, 80, -20, 0), 1e-4f, fine);
+        assertEquals(fine.length(0), first, 1e-5 * first);
+        // Straight and parabolic curves: their exact lengths
+        assertEquals(3.0, CurveLength.Cubic(0, 0, 1, 0, 2, 0, 3, 0), 1e-12);
+        assertEquals(0.0, CurveLength.Cubic(5, 5, 5, 5, 5, 5, 5, 5));
+        // y = x^2 from 0 to 1 (P0 (0, 0), P1 (0.5, 0), P2 (1, 1)): (2 sqrt 5 + asinh 2) / 4
+        double parabola = (2 * Math.sqrt(5) + Math.log(2 + Math.sqrt(5))) / 4;
+        assertEquals(parabola, CurveLength.Quad(0, 0, 0.5, 0, 1, 1), 1e-12);
+        // A cusp: (0, 0) (1, 1) (0, 1) (1, 0), measured as fine polylines
+        flattener.flatten(cubic(0, 0, 1, 1, 0, 1, 1, 0), 1e-6f, fine);
+        assertEquals(fine.length(0), CurveLength.Cubic(0, 0, 1, 1, 0, 1, 1, 0), 1e-5);
+        // A closed subpath whose last curve is a chord back to its start: its length holds it
+        VectorPath loop = new VectorPath.Builder().moveTo(0, 0).lineTo(10, 0)
+                .cubicTo(10, -50, 0, -50, 0, 0).close().build();
+        flattener.flatten(loop, 0.01f, new PathCrop(2, 1, 8, 3), cropped);
+        assertEquals(10 + CurveLength.Cubic(10, 0, 10, -50, 0, -50, 0, 0), cropped.length(0), 1e-4);
+    }
+
+    // A curve seen, cut differently by two crops, ends at its true length in both: the dashes after it do not move
+    // with the region
+    @Test
+    void aCurveSeenEndsAtItsTrueLengthWhateverTheCrop() {
+        VectorPath path = new VectorPath.Builder().moveTo(0, 0).cubicTo(0, 600, 1000, 600, 1000, 0)
+                .lineTo(1000, -100).build();
+        double curve = CurveLength.Cubic(0, 0, 0, 600, 1000, 600, 1000, 0);
+        // Around its top (500, 450), around its point at t = 1/4 (156.25, 337.5)
+        PathCrop[] crops = {new PathCrop(490, 440, 510, 460), new PathCrop(140, 320, 180, 360)};
+        int[] points = new int[crops.length];
+        for (int i = 0; i < crops.length; ++i) {
+            Polylines cropped = new Polylines();
+            flattener.flatten(path, 0.01f, crops[i], cropped);
+            points[i] = cropped.pointCount();
+            int end = -1;
+            for (int point = 0; point < cropped.pointCount(); ++point) {
+                if (cropped.x(point) == 1000f && cropped.y(point) == 0f)
+                    end = point;
+            }
+            assertTrue(end > 0);
+            assertEquals(curve, cropped.distance(end), 1e-6 * curve, "crop " + i);
+            assertEquals(curve + 100, cropped.distance(cropped.pointCount() - 1), 1e-6 * curve, "crop " + i);
+        }
+        // Not the same cuts
+        assertNotEquals(points[0], points[1]);
+    }
+
+    // The winding inside the crop is the same with or without it (the chords stay out of it)
+    @Test
+    void aCropKeepsTheWindingInsideIt() {
+        java.util.Random random = new java.util.Random(7);
+        for (int round = 0; round < 20; round++) {
+            VectorPath.Builder builder = new VectorPath.Builder().moveTo(random.nextFloat() * 100,
+                    random.nextFloat() * 100);
+            for (int c = 0; c < 6; c++)
+                builder.cubicTo(random.nextFloat() * 100, random.nextFloat() * 100, random.nextFloat() * 100,
+                        random.nextFloat() * 100, random.nextFloat() * 100, random.nextFloat() * 100);
+            VectorPath path = builder.close().build();
+            float x = random.nextFloat() * 80, y = random.nextFloat() * 80;
+            PathCrop crop = new PathCrop(x, y, x + 20, y + 20);
+            Polylines whole = new Polylines(), cropped = new Polylines();
+            flattener.flatten(path, 0.05f, whole);
+            flattener.flatten(path, 0.05f, crop, cropped);
+            for (int i = 0; i <= 20; i++) {
+                for (int j = 0; j <= 20; j++) {
+                    double px = x + i + 0.013, py = y + j + 0.017;
+                    assertEquals(FillChecks.winding(whole, px, py), FillChecks.winding(cropped, px, py),
+                            "round " + round + " at " + px + ", " + py);
+                }
+            }
+        }
+    }
+
+    // A curve across a deep zoom: beyond the bound of the segments without a crop, within the tolerance in the crop
+    @Test
+    void aCurveAcrossTheCropStaysWithinTheToleranceThere() {
+        // Its apex at the origin (t = 1/2, a radius of curvature of 333); 12 248 segments at this tolerance. The crop
+        // around the middle of a segment cut at the bound without a crop (t = 1/2 + 1/8192): 9e-5 from the curve
+        double[] p = {-1000, -1500, -1000 / 3.0, 500, 1000 / 3.0, 500, 1000, -1500};
+        VectorPath path = cubic((float) p[0], (float) p[1], (float) p[2], (float) p[3], (float) p[4], (float) p[5],
+                (float) p[6], (float) p[7]);
+        float tolerance = 1e-5f;
+        double t0 = 0.5 + 0.5 / PathFlattener.MAX_CURVE_SEGMENTS;
+        float cx = (float) point(p, t0, 0), cy = (float) point(p, t0, 1);
+        PathCrop crop = new PathCrop(cx - 0.01f, cy - 0.01f, cx + 0.01f, cy + 0.01f);
+        Polylines whole = new Polylines(), cropped = new Polylines();
+        flattener.flatten(path, tolerance, whole);
+        flattener.flatten(path, tolerance, crop, cropped);
+        double wholeWorst = 0, croppedWorst = 0;
+        for (int k = -2000; k <= 2000; k++) {
+            double t = t0 + k * 3e-9;
+            double px = point(p, t, 0), py = point(p, t, 1);
+            if (crop.excludes(px, py, px, py))
+                continue;
+            wholeWorst = Math.max(wholeWorst, distanceToPolyline(px, py, whole));
+            croppedWorst = Math.max(croppedWorst, distanceToPolyline(px, py, cropped));
+        }
+        assertTrue(wholeWorst > tolerance, "without a crop " + wholeWorst);
+        assertTrue(croppedWorst <= tolerance * 1.01, "with a crop " + croppedWorst);
+        // Few points out of the crop: the halves there are chords
+        assertTrue(cropped.pointCount() < 4 * PathFlattener.MAX_CURVE_SEGMENTS, cropped.toString());
+        // The same length along it (chords at their true lengths)
+        assertEquals(CurveLength.Cubic(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]), cropped.length(0), 1e-3);
+    }
+
+    // A coordinate (0: x, 1: y) of the cubic of these 8 values at t
+    private static double point(double[] p, double t, int axis) {
+        double mt = 1 - t;
+        return mt * mt * mt * p[axis] + 3 * mt * mt * t * p[2 + axis] + 3 * mt * t * t * p[4 + axis]
+                + t * t * t * p[6 + axis];
+    }
+
+    // A crop over the whole curve at a tolerance far too fine: halved MAX_CROP_SPLITS times at most
+    @Test
+    void theHalvingsOfACurveAreBounded() {
+        VectorPath path = cubic(0, 0, 0, 100, 100, 100, 100, 0);
+        Polylines cropped = new Polylines();
+        flattener.flatten(path, 1e-12f, new PathCrop(-10, -10, 110, 110), cropped);
+        assertTrue(cropped.pointCount() > PathFlattener.MAX_CURVE_SEGMENTS);
+        assertTrue(cropped.pointCount() <= (PathFlattener.MAX_CROP_SPLITS + 1) * PathFlattener.MAX_CURVE_SEGMENTS + 1,
+                cropped.toString());
+        // Inside the curve every point is smooth, its end is not
+        for (int i = 1; i < cropped.pointCount() - 1; i++)
+            assertTrue(cropped.isSmooth(i), "point " + i);
+        assertFalse(cropped.isSmooth(cropped.pointCount() - 1));
+    }
+
+    // The dashes of a circle seen in part: the same with or without the crop, within the tolerance
+    @Test
+    void dashesInTheCropAreThoseOfTheWholePath() {
+        PathCrop crop = new PathCrop(40, -30, 60, 30);
+        float tolerance = 0.01f;
+        Polylines whole = new Polylines(), cropped = new Polylines();
+        flattener.flatten(circle(), tolerance, whole);
+        flattener.flatten(circle(), tolerance, crop, cropped);
+        PathDasher dasher = new PathDasher();
+        float[] pattern = {3, 2};
+        Polylines wholeDashes = new Polylines(), croppedDashes = new Polylines();
+        dasher.dash(whole, pattern, 0.5f, "whole", wholeDashes);
+        dasher.dash(cropped, pattern, 0.5f, "cropped", croppedDashes);
+        java.util.List<float[]> expected = dashStartsIn(wholeDashes, crop), actual = dashStartsIn(croppedDashes, crop);
+        assertEquals(expected.size(), actual.size());
+        assertTrue(expected.size() > 10);
+        // Past the two chords, the polylines of the whole circle are a little shorter than its curves
+        for (int d = 0; d < expected.size(); d++) {
+            assertEquals(expected.get(d)[0], actual.get(d)[0], 2 * tolerance, "dash " + d);
+            assertEquals(expected.get(d)[1], actual.get(d)[1], 2 * tolerance, "dash " + d);
+        }
+    }
+
+    // The first point of each dash inside the crop
+    private static java.util.List<float[]> dashStartsIn(Polylines dashes, PathCrop crop) {
+        java.util.List<float[]> starts = new java.util.ArrayList<>();
+        for (int s = 0; s < dashes.subpathCount(); s++) {
+            int first = dashes.start(s);
+            float x = dashes.x(first), y = dashes.y(first);
+            if (!crop.excludes(x, y, x, y))
+                starts.add(new float[]{x, y});
+        }
+        starts.sort((a, b) -> a[1] != b[1] ? Float.compare(a[1], b[1]) : Float.compare(a[0], b[0]));
+        return starts;
     }
 }

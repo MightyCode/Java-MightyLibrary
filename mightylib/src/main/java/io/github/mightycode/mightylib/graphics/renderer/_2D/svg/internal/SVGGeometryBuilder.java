@@ -2,6 +2,8 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
 import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
+import io.github.mightycode.mightylib.graphics.path.PathBounds;
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.PathFlattener;
 import io.github.mightycode.mightylib.graphics.path.PathRegion;
@@ -10,6 +12,7 @@ import io.github.mightycode.mightylib.graphics.path.PolylineTrim;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeCap;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.EStrokeJoin;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
@@ -208,6 +211,11 @@ public final class SVGGeometryBuilder {
     private final Matrix3x2f localMatrix = new Matrix3x2f();
     private final Matrix3x2f regionMatrix = new Matrix3x2f();
     private final float[] relativeValues = new float[6];
+    // The region built in user units of the root (a cropped level, or the instance on one), null for the whole
+    // document; the crop of the shape flattened now, in its units
+    private PathCrop rootCrop;
+    private final PathCrop shapeCrop = new PathCrop();
+    private final Matrix3x2f cropInverse = new Matrix3x2f();
     // By node of the table, for the trims in sequence: the build that measured it, the lengths before and in all
     private int[] sequenceBuilds = new int[0];
     private float[] sequenceBefore = new float[0];
@@ -219,8 +227,24 @@ public final class SVGGeometryBuilder {
      * the root); name: what a WARNING of the path geometry names (the file).
      */
     public SVGGeometry build(SVGDocument document, int level, String name) {
+        return build(document, level, null, null, name);
+    }
+
+    /*
+     * The geometry of the document at the level cropped to a region of the root (user units): each path flattened
+     * with the region brought into its units and widened by the reach of its stroke and a pixel of the level, its
+     * curves out of it replaced by their chords (PathFlattener), the fill and the strokes exact inside it. Its box and
+     * its table of the nodes (the default pivots of the handles) are those of the reference, a geometry of the whole
+     * document at any level (the vertices of a region would move them with it); the box of a gradient placed on the
+     * box of its fill is the exact box of the curves. A null crop builds the whole document (reference unused).
+     */
+    public SVGGeometry build(SVGDocument document, int level, PathCrop crop, SVGGeometry reference, String name) {
         if (document == null)
             throw new IllegalArgumentException("The document of an SVG geometry can't be null");
+        if (crop != null && (reference == null || reference.isCropped() || reference.document() != document))
+            throw new IllegalArgumentException("A cropped SVG geometry needs a whole geometry of its document as its"
+                    + " reference");
+        rootCrop = crop;
         this.level = level;
         this.name = name;
         vertexCount = extraCount = indexCount = partCount = elementCount = gradientCount = layerCount = 0;
@@ -237,14 +261,24 @@ public final class SVGGeometryBuilder {
         visit(document.root(), 0, IDENTITY, 1f, false, -1, -1);
         IdentityHashMap<SVGClipPath, Integer> clipNodes = addClipNodes();
 
+        SVGGeometry.Node[] nodes = nodeTable();
+        float[] builtBox = box.clone();
+        if (crop != null) {
+            if (reference.elementCount() != elementCount || reference.nodeCount() != nodes.length)
+                throw new IllegalStateException("The region of " + name + " does not have the elements of its"
+                        + " reference");
+            nodes = reference.nodeArray();
+            builtBox = reference.boxCopy();
+        }
         SVGGeometry geometry = new SVGGeometry(document, level, Arrays.copyOf(bases, vertexCount * 2),
                 Arrays.copyOf(extrusions, extraCount * 4), Arrays.copyOf(coverages, extraCount * 4),
                 Arrays.copyOf(indices, indexCount), Arrays.copyOf(parts, partCount * SVGGeometry.PART_STRIDE),
-                Arrays.copyOf(elements, elementCount), nodeTable(), Arrays.copyOf(innermostNodes, elementCount),
-                nodesById(), clipUseTable(clipNodes), layerTable(), box.clone(), pixelMargin,
+                Arrays.copyOf(elements, elementCount), nodes, Arrays.copyOf(innermostNodes, elementCount),
+                nodesById(), clipUseTable(clipNodes), layerTable(), builtBox, pixelMargin,
                 Arrays.copyOf(ramps, gradientCount * SVGGradientMath.RAMP_BYTES),
                 Arrays.copyOf(gradientParams, gradientCount * SVGGradientMath.PARAM_FLOATS),
-                Arrays.copyOf(gradientSources, gradientCount), Arrays.copyOf(gradientBoxes, gradientCount * 4));
+                Arrays.copyOf(gradientSources, gradientCount), Arrays.copyOf(gradientBoxes, gradientCount * 4), crop);
+        rootCrop = null;
         Arrays.fill(gradientSources, 0, gradientCount, null);
         Arrays.fill(elements, 0, elementCount, null);
         this.name = null;
@@ -557,7 +591,9 @@ public final class SVGGeometryBuilder {
         measureScales(shapeMatrix);
         if (!(largestScale > 0f) || !Float.isFinite(largestScale))
             return;
-        Polylines flat = flattener.flatten(shape.path(), PathDetail.tolerance(level) / largestScale);
+        // Cropped in a level only: the handles of an instance move the clip and its shapes
+        PathCrop crop = instanceOverrides == null ? cropIn(shapeMatrix, 0f, 0f) : null;
+        Polylines flat = flattener.flatten(shape.path(), PathDetail.tolerance(level) / largestScale, crop);
         AppendMoved(flat, shapeMatrix, into);
     }
 
@@ -670,7 +706,8 @@ public final class SVGGeometryBuilder {
             return;
 
         float tolerance = PathDetail.tolerance(level) / largestScale;
-        flattener.flatten(shape.path(), tolerance, lines);
+        flattener.flatten(shape.path(), tolerance, cropOf(transform, style,
+                strokeType == ESVGPaintType.NONE ? 0f : style.strokeWidth()), lines);
         if (lines.subpathCount() == 0 && !animatedPath)
             return;
         clipsOfShape(transform);
@@ -678,7 +715,7 @@ public final class SVGGeometryBuilder {
         // A gradient is placed on the box of the fill, for the stroke too; ignored on a box of no size in its units
         int fillGradientIndex = -1, strokeGradientIndex = -1;
         if (fillType == ESVGPaintType.GRADIENT || strokeType == ESVGPaintType.GRADIENT)
-            measureFillBox();
+            measureFillBox(shape);
         if (fillType == ESVGPaintType.GRADIENT) {
             fillGradientIndex = addGradient(fillGradient);
             if (fillGradientIndex < 0)
@@ -834,6 +871,7 @@ public final class SVGGeometryBuilder {
         level = geometry.level();
         this.name = name;
         document = geometry.document();
+        rootCrop = geometry.crop();
         vertexCount = extraCount = indexCount = partCount = 0;
         box[0] = box[1] = Float.POSITIVE_INFINITY;
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
@@ -843,6 +881,31 @@ public final class SVGGeometryBuilder {
         ++instanceBuild;
         ensureSequences(geometry.nodeCount());
         out.clear();
+        // A fill dropped is told to the renderer (once, not at each frame of an animation): not warned here
+        int refusals = tessellator.refusalCount();
+        tessellator.setWarnRefusals(false);
+        try {
+            addInstanceElements(geometry, overrides, elementMatrices, out);
+        } finally {
+            tessellator.setWarnRefusals(true);
+        }
+        if (tessellator.refusalCount() != refusals)
+            out.failFilling(tessellator.lastRefusal());
+
+        boxTransform = null;
+        rootCrop = null;
+        instanceGeometry = null;
+        instanceOverrides = null;
+        regionClipNode = -1;
+        rootClips.clear();
+        shapeClips.clear();
+        this.name = null;
+        document = null;
+    }
+
+    // The instance elements in the order of the document, the runs they replace, written into out
+    private void addInstanceElements(SVGGeometry geometry, SVGInstanceOverrides overrides, float[] elementMatrices,
+                                     SVGInstanceGeometry out) {
         float[] lengths = out.rootLengths(geometry);
         float[] widths = out.strokeWidths(geometry.elementCount());
 
@@ -874,15 +937,6 @@ public final class SVGGeometryBuilder {
                 vertexCount, indexCount);
         System.arraycopy(box, 0, out.box, 0, 4);
         out.pixelMargin = pixelMargin;
-
-        boxTransform = null;
-        instanceGeometry = null;
-        instanceOverrides = null;
-        regionClipNode = -1;
-        rootClips.clear();
-        shapeClips.clear();
-        this.name = null;
-        document = null;
     }
 
     /*
@@ -898,16 +952,21 @@ public final class SVGGeometryBuilder {
         if (!(largestScale > 0f) || !Float.isFinite(largestScale) || !(smallestScale > 0f))
             return;
         float tolerance = PathDetail.tolerance(level) / largestScale;
+        // On a cropped geometry: the region brought into the units of the element by its composed transformation
+        // (the handles move what is seen of it), widened by its stroke
+        float width = Float.isNaN(overrides.strokeWidth(e)) ? style.strokeWidth() : overrides.strokeWidth(e);
+        PathCrop crop = cropOf(boxTransform, style, element.strokeType() == ESVGPaintType.NONE ? 0f : width);
         byte[] pathCommands = overrides.pathCommands(e);
         if (pathCommands != null) {
-            flattener.flatten(pathCommands, pathCommands.length, overrides.pathCoordinates(e), tolerance, lines);
+            flattener.flatten(pathCommands, pathCommands.length, overrides.pathCoordinates(e), tolerance, crop,
+                    lines);
         } else if (overrides.shapeKind(e) != null) {
             animatedPath.clear();
             SVGBasicShape.AppendPath(overrides.shapeKind(e), overrides.shapeValues(e), overrides.shapeValueStart(e),
                     animatedPath);
-            flattener.flatten(animatedPath, tolerance, lines);
+            flattener.flatten(animatedPath, tolerance, crop, lines);
         } else {
-            flattener.flatten(element.shape().path(), tolerance, lines);
+            flattener.flatten(element.shape().path(), tolerance, crop, lines);
         }
         if (lines.subpathCount() == 0)
             return;
@@ -995,7 +1054,8 @@ public final class SVGGeometryBuilder {
         discValues[ESVGAnimatedAttribute.RY.geometryIndex()] = animatedRadius(overrides, e, 1) + half;
         animatedPath.clear();
         SVGBasicShape.AppendPath(ESVGBasicShape.ELLIPSE, discValues, 0, animatedPath);
-        flattener.flatten(animatedPath, tolerance, strokeArea);
+        flattener.flatten(animatedPath, tolerance,
+                cropOf(boxTransform, instanceGeometry.element(e).shape().style(), 0f), strokeArea);
         tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
         addFilled(e, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
     }
@@ -1116,7 +1176,12 @@ public final class SVGGeometryBuilder {
     }
 
     // The box of the flattened path, in the space of the shape (its fill: no stroke)
-    private void measureFillBox() {
+    private void measureFillBox(SVGShape shape) {
+        // Cropped: the exact box of the curves, which the polylines of the whole path tend to
+        if (rootCrop != null) {
+            PathBounds.Of(shape.path(), fillBox);
+            return;
+        }
         fillBox[0] = fillBox[1] = Float.POSITIVE_INFINITY;
         fillBox[2] = fillBox[3] = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < lines.pointCount(); ++i) {
@@ -1206,6 +1271,51 @@ public final class SVGGeometryBuilder {
     // How much the transformation of the shape stretches one axis more than the other (1 without)
     private float anisotropy() {
         return largestScale / smallestScale;
+    }
+
+    /*
+     * The crop of the shape whose units go to the root by m: the region widened by a pixel of the level (and by the
+     * width in pixels of a non-scaling stroke, times the miter limit for miter joins), brought into its units (the box
+     * of its corners), then widened by half the width of a stroke in its units (times the miter limit); null for the
+     * whole document or a transformation that can't be inverted (built whole)
+     */
+    private PathCrop cropOf(Matrix3x2fc m, SVGStyle style, float strokeWidth) {
+        if (rootCrop == null)
+            return null;
+        float reach = 0f, pixels = 0f;
+        if (strokeWidth > 0f) {
+            float miter = style.strokeLineJoin() == EStrokeJoin.MITER ? Math.max(1f, style.strokeMiterLimit()) : 1f;
+            if (style.nonScalingStroke())
+                pixels = strokeWidth * miter;
+            else
+                reach = 0.5f * strokeWidth * miter;
+        }
+        return cropIn(m, pixels, reach);
+    }
+
+    // The region widened by 1 + pixels pixels of the level, brought into the units of m, widened by reach there
+    private PathCrop cropIn(Matrix3x2fc m, float pixels, float reach) {
+        if (rootCrop == null)
+            return null;
+        float determinant = m.determinant();
+        if (determinant == 0f || !Float.isFinite(determinant))
+            return null;
+        m.invert(cropInverse);
+        float widen = Math.scalb(1f + pixels, -level);
+        float x0 = rootCrop.minX() - widen, y0 = rootCrop.minY() - widen;
+        float x1 = rootCrop.maxX() + widen, y1 = rootCrop.maxY() + widen;
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
+        for (int corner = 0; corner < 4; ++corner) {
+            float x = (corner & 1) == 0 ? x0 : x1, y = (corner & 2) == 0 ? y0 : y1;
+            float lx = cropInverse.m00() * x + cropInverse.m10() * y + cropInverse.m20();
+            float ly = cropInverse.m01() * x + cropInverse.m11() * y + cropInverse.m21();
+            minX = Math.min(minX, lx);
+            minY = Math.min(minY, ly);
+            maxX = Math.max(maxX, lx);
+            maxY = Math.max(maxY, ly);
+        }
+        return shapeCrop.set(minX, minY, maxX, maxY).widen(reach);
     }
 
     // The singular values of the linear part of the transformation

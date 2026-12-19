@@ -725,7 +725,29 @@ final class SVGElementStates {
                 widenBoxByHull(e);
         }
         overrideClips(nodeCount);
+        if (geometry.isCropped())
+            overrideMovedOnCrop(elementCount);
         overrides.end();
+    }
+
+    /*
+     * On a geometry cropped to a region (made in the pose of the file), an element its composition moves is drawn
+     * where the region did not keep it: its own geometry, cropped where it is drawn, keyed by its composition
+     */
+    private void overrideMovedOnCrop(int elementCount) {
+        for (int e = 0; e < elementCount; ++e) {
+            if (!drawn[e])
+                continue;
+            Matrix3x2fc t = geometry.element(e).transform();
+            int m = e * 6;
+            if (matrices[m] == t.m00() && matrices[m + 1] == t.m01() && matrices[m + 2] == t.m10()
+                    && matrices[m + 3] == t.m11() && matrices[m + 4] == t.m20() && matrices[m + 5] == t.m21())
+                continue;
+            overrides.markInstance(e);
+            overrides.key(e);
+            for (int k = 0; k < 6; ++k)
+                overrides.key(matrices[m + k]);
+        }
     }
 
     // A clip path or a shape of one: the transformation of its handle alone (identity without), no composition

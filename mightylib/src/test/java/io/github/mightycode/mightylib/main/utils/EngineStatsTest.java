@@ -78,6 +78,19 @@ class EngineStatsTest {
         assertEquals(2, instances.getInt("ranges"));
     }
 
+    // The regions of the SVG files zoomed deep: held now, their builds per frame
+    @Test
+    void theRegionsOfTheSVGFiles() {
+        MainUtilsAccess.stats().countSVGRegions(stats, 4, 3);
+        MainUtilsAccess.stats().countSVGRegions(stats, 5, 1);
+        MainUtilsAccess.stats().endSecond(stats, 2, 2, 0, 0);
+        JSONObject regions = stats.toJson().getJSONObject("svgRegions");
+        assertEquals(5, regions.getInt("held"));
+        assertEquals(2.0, regions.getDouble("buildsPerFrame"));
+        MainUtilsAccess.stats().endSecond(stats, 1, 1, 0, 0);
+        assertEquals(0.0, stats.toJson().getJSONObject("svgRegions").getDouble("buildsPerFrame"));
+    }
+
     // The gradient table of the SVG files: the rows held now (those of the levels and those of their own of the
     // renderers that animate gradients), its capacity and its memory
     @Test
@@ -177,8 +190,8 @@ class EngineStatsTest {
                 "viewCullTestedPerFrame", "tilesCulledPerFrame", "tilesDrawnPerFrame", "glStateChangesPerFrame",
                 "glStateChangesSkippedPerFrame", "bufferUploadBytesPerSecond", "usedMemoryMB", "maxMemoryMB",
                 "maxFrameMsSinceReset", "maxFrameIntervalMsSinceReset", "maxTickMsSinceReset", "maxSwapMsSinceReset",
-                "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes", "svgInstances", "svgAnimations",
-                "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
+                "svgBuildsPerFrame", "svgNearestDrawsPerFrame", "svgCacheBytes", "svgInstances", "svgRegions",
+                "svgAnimations", "scriptCallsPerTick", "hostCallsPerTick", "scriptMsPerTick"})
             assertTrue(keys.contains(key), key);
     }
 }
