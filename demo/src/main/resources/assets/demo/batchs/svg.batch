@@ -32,7 +32,12 @@
                 "spinners-pulse",
                 "spinners-3-dots-bounce",
                 "spinners-3-dots-scale",
-                "spinners-ring-resize"
+                "spinners-ring-resize",
+                "tango-document-new",
+                "tango-dialog-error",
+                "tango-face-smile",
+                "fluent-gem-stone",
+                "fluent-red-apple"
             ],
             "regex" : [
             ]

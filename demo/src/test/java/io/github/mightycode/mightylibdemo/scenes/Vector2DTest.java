@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.test.SceneRunner;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
 import io.github.mightycode.mightylibdemo.main.DemoTestConfig;
 import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.ExportsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.SMILZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.TextureZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
@@ -26,7 +27,8 @@ import static org.junit.jupiter.api.Assertions.*;
  * Vector2D with GL (tag gl, hidden window): the renderer named under the mouse in the zones of the shapes, the paths
  * and the SVG files, the tooltip at the mouse, the key of the anti-aliasing on an SVG file and on the shapes (each one
  * given back its own), the key of the unit of the strokes, the robots of the zone elements, the files of the zone
- * instances (a geometry of their own, given back with the scene); and the box of a moved
+ * instances (a geometry of their own, given back with the scene), the real exports of the zone exports (both modes,
+ * the key of the layer); and the box of a moved
  * Text. The free camera of the scene is covered by FreeCamera2DComponentTest.
  */
 @MightySceneTest(config = DemoTestConfig.class)
@@ -250,6 +252,34 @@ class Vector2DTest {
         });
         runner.key(TextureZone.MODE_KEY, 1).frames(3);
         textured.forEach(file -> assertEquals(ESVGDrawMode.TEXTURE, file.getDrawMode()));
+    }
+
+    // exports: the five real exports at two sizes in vector and in texture, H hides then shows the layer "new" of the
+    // Inkscape file in both modes
+    @Test
+    void theRealExportsAreDrawnInBothModesAndHHidesTheirLayer(SceneRunner runner) {
+        Vector2D scene = start(runner);
+        assertTrue(runner.execute("zone exports").isSuccess());
+        runner.frames(8);
+        ExportsZone exports = scene.exports();
+        assertEquals(10, exports.vectorFiles().size());
+        assertEquals(10, exports.texturedFiles().size());
+        exports.texturedFiles().forEach(file -> assertTrue(file.getTextureWidth() > 0, file.getSVG().getDataName()));
+        exports.vectorFiles().forEach(file -> assertEquals(0, file.getTextureWidth()));
+        List<SVGRenderer> layered = exports.layeredFiles();
+        assertEquals(4, layered.size());
+        layered.forEach(file -> {
+            assertTrue(file.element(ExportsZone.LAYER_ID).isResolved());
+            assertTrue(file.element(ExportsZone.LAYER_ID).isVisible());
+        });
+
+        runner.key(ExportsZone.LAYER_KEY, 1).frames(3);
+        assertFalse(exports.layerShown());
+        layered.forEach(file -> assertFalse(file.element(ExportsZone.LAYER_ID).isVisible()));
+        layered.stream().filter(file -> file.getDrawMode() == ESVGDrawMode.TEXTURE)
+                .forEach(file -> assertTrue(file.getTextureWidth() > 0, "drawn again without the layer"));
+        runner.key(ExportsZone.LAYER_KEY, 1).frames(3);
+        layered.forEach(file -> assertTrue(file.element(ExportsZone.LAYER_ID).isVisible()));
     }
 
     // Bug of VectorShapes2D: the hexagon drawn with sharp edges on purpose was smooth after two presses

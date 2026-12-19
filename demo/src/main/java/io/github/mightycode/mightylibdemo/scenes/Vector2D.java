@@ -10,6 +10,7 @@ import io.github.mightycode.mightylibdemo.scenes.vector.ClipsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.CurvesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.DashesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.ElementsZone;
+import io.github.mightycode.mightylibdemo.scenes.vector.ExportsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.GradientsZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.InstancesZone;
 import io.github.mightycode.mightylibdemo.scenes.vector.LinesZone;
@@ -29,7 +30,8 @@ import io.github.mightycode.mightylibdemo.scenes.vector.VectorStyle;
  * SVG files of the demo, their gradients, their clip paths, their elements changed by the game, files drawn into
  * textures next to the vector ones (T switches the textured column) and the geometry a renderer builds for itself (a
  * trim, a dash offset, a clip path that moves or stays), files that animate themselves (SMIL: P pauses them, V changes
- * their speed, B rings the alarm). X switches the unit
+ * their speed, B rings the alarm), real exports of Inkscape and Figma in both modes (H shows or hides a layer). X
+ * switches the unit
  * of the strokes of the shapes of the whole scene (world units or screen pixels), W the anti-aliasing of the shapes
  * and the files (VectorStyle); the mouse over a drawing names its renderer (VectorHover). The camera is the free camera of the demo, turned by the command
  * camera main2D rotation. ESCAPE goes back to the menu.
@@ -52,6 +54,7 @@ public class Vector2D extends Scene {
     private static final float[] INSTANCES = {3440, 90, 900, 300};
     private static final float[] TEXTURE = {3140, 1130, 720, 340};
     private static final float[] SMIL = {3780, 450, 860, 310};
+    private static final float[] EXPORTS = {3920, 820, 560, 780};
 
     private VectorHover hover;
     private VectorStyle style;
@@ -69,6 +72,7 @@ public class Vector2D extends Scene {
     private InstancesZone instances;
     private TextureZone texture;
     private SMILZone smil;
+    private ExportsZone exports;
 
     private DemoHelp demoHelp;
     private DemoZones zones;
@@ -93,6 +97,7 @@ public class Vector2D extends Scene {
                         demoHelp.key(SMILZone.PAUSE_KEY) + " pauses or plays the animations of smil, "
                                 + demoHelp.key(SMILZone.SPEED_KEY) + " changes their speed, "
                                 + demoHelp.key(SMILZone.BEGIN_KEY) + " rings the alarm",
+                        demoHelp.key(ExportsZone.LAYER_KEY) + " shows or hides the layer \"new\" of exports",
                         "The mouse over a drawing names its renderer")
                 .commands("camera main2D rotation 25 turns the camera");
         setClearColor(225, 225, 232, 1f);
@@ -116,6 +121,7 @@ public class Vector2D extends Scene {
         instances = new InstancesZone(INSTANCES, hover, style);
         texture = new TextureZone(TEXTURE, hover, style);
         smil = new SMILZone(SMIL, hover, style);
+        exports = new ExportsZone(EXPORTS, hover, style);
         place("shapes", SHAPES);
         place("strokes", STROKES);
         place("points", POINTS);
@@ -130,6 +136,7 @@ public class Vector2D extends Scene {
         place("svg-texture", TEXTURE);
         place("instances", INSTANCES);
         place("smil", SMIL);
+        place("exports", EXPORTS);
 
         shapes.launch();
         strokes.launch();
@@ -145,6 +152,7 @@ public class Vector2D extends Scene {
         instances.launch();
         texture.launch();
         smil.launch();
+        exports.launch();
     }
 
     private void place(String name, float[] rect) {
@@ -171,6 +179,7 @@ public class Vector2D extends Scene {
         instances.update(delta);
         texture.update(delta, context().getKeyboardManager());
         smil.update(delta, context().getKeyboardManager());
+        exports.update(context().getKeyboardManager());
     }
 
     @Override
@@ -192,6 +201,7 @@ public class Vector2D extends Scene {
         instances.display();
         texture.display();
         smil.display();
+        exports.display();
         zones.display();
 
         style.display();
@@ -221,6 +231,7 @@ public class Vector2D extends Scene {
             instances.unload();
             texture.unload();
             smil.unload();
+            exports.unload();
         }
         // Launched before the zones: unloaded even if a zone failed to be made
         if (style != null)
@@ -264,5 +275,9 @@ public class Vector2D extends Scene {
 
     SMILZone smil() {
         return smil;
+    }
+
+    ExportsZone exports() {
+        return exports;
     }
 }
