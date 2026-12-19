@@ -33,7 +33,9 @@ import java.util.List;
  * grows, a morphed shape, a gradient that turns and changes colors). With the argument gui, the drawings of the GUI
  * (IGUIDrawable.draw, no input): a row by drawing in each state (a rounded color, a pixel art frame in nine-slice, the
  * groups of an SVG button in nine-slice, an SVG row, an SVG icon), then the SVG button and the pixel art frame in
- * nine-slice at three sizes. Still: no help text, no animation playing. Do not
+ * nine-slice at three sizes. With the argument exports, the real exports of the editors (icons of Tango from Inkscape and
+ * of Fluent Emoji from Figma, copied as they are): a row by file, in vector then in texture, every layer shown. Still:
+ * no help text, no animation playing. Do not
  * change it without generating its references again (tools/references.py --update).
  */
 public class ReferenceSVG2D extends Scene {
@@ -54,6 +56,8 @@ public class ReferenceSVG2D extends Scene {
     private static final String[] SMIL_FILES = {"smil-spinner", "smil-pulse", "smil-pulse", "smil-dots", "smil-orbit"};
     private static final String[] SMIL_GEOMETRY_FILES = {"smil-bounce", "smil-rings", "smil-dashes", "smil-morph",
             "smil-gradient"};
+    private static final String[] EXPORT_FILES = {"tango-document-new", "tango-dialog-error", "tango-face-smile",
+            "fluent-gem-stone", "fluent-red-apple"};
 
     @Override
     public void launch(String[] args) {
@@ -65,6 +69,10 @@ public class ReferenceSVG2D extends Scene {
         }
         if (args != null && Arrays.asList(args).contains("smil-geometry")) {
             launchSMIL(SMIL_GEOMETRY_FILES, SMIL_GEOMETRY_TIMES);
+            return;
+        }
+        if (args != null && Arrays.asList(args).contains("exports")) {
+            launchExports();
             return;
         }
         if (args != null && Arrays.asList(args).contains("gui")) {
@@ -140,6 +148,19 @@ public class ReferenceSVG2D extends Scene {
                     file.element("beat").setRotation(0.4f);
                 file.animation().pause();
                 file.animation().seek(times[row]);
+                file.prepare();
+            }
+        }
+    }
+
+    // A row by file: in vector, then in texture
+    private void launchExports() {
+        for (int row = 0; row < EXPORT_FILES.length; ++row) {
+            ESVGDrawMode[] modes = {ESVGDrawMode.VECTOR, ESVGDrawMode.TEXTURE};
+            for (int column = 0; column < modes.length; ++column) {
+                SVGRenderer file = file(EXPORT_FILES[row], 20 + column * 84, 20 + row * 66);
+                file.setSize(60, 60);
+                file.setDrawMode(modes[column]);
                 file.prepare();
             }
         }
