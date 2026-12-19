@@ -62,6 +62,14 @@ A tile object (a crate placed as a tile) has its top-left corner as position, li
 [[api:MapProperties#getBool|getBool]], [[api:MapProperties#getInt|getInt]],
 [[api:MapProperties#getFloat|getFloat]] and [[api:MapProperties#getString|getString]] with a default value.
 
+A property of type list (Tiled 1.12) is a [[api:MapPropertyList]] ([[api:MapProperties#getList|getList]]): values
+without names, of any type, read by index with the same getters and a default for an index out of the list. Its
+elements may be classes of the project, completed by their defaults, or lists. A list of objects only links the
+entities of its objects ([Entities](entities.md#signals)).
+
+The set of animations of the tile set of each tile object is loaded with the map, so that its entity can be drawn by
+its tile ([Animations](animations.md#a-tile-set-of-tiled)).
+
 ## Project, classes and templates
 
 Tiled writes in a file only the values that differ from their class: a property left at its default is absent. Give

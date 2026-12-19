@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapLoader;
+import io.github.mightycode.mightylib.resources.map.TileSetLoader;
 import io.github.mightycode.mightylib.resources.map.tiled.Tiled;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
@@ -36,9 +37,9 @@ public final class LuaLevers {
     }
 
     // @start region=plugin
-    // The files of the game in its jar (src/main/resources/assets/scripted/), the loader of the maps and the classes
-    // of the project of Tiled, the callback onInteract, the key of the player. No entity factory: an object whose property LuaScript names a
-    // script is an entity
+    // The files of the game in its jar (src/main/resources/assets/scripted/), the loaders of the maps and of the tile
+    // sets, the classes of the project of Tiled, the callback onInteract, the key of the player. No entity factory: an
+    // object whose property LuaScript names a script is an entity
     private static final class ScriptedPlugin implements IPlugin {
         @Override
         public String namespace() {
@@ -47,7 +48,7 @@ public final class LuaLevers {
 
         @Override
         public void register(EngineRegistry registry) {
-            registry.resources().classpath().add(new TileMapLoader());
+            registry.resources().classpath().add(new TileSetLoader()).add(new TileMapLoader());
             Tiled.register(registry, "tiled/scripted.tiled-project");
             registry.scripting().callback("onInteract", ScriptSignature.of("The player uses the entity")
                     .argument("who", EScriptType.ENTITY).returns("done", EScriptType.BOOLEAN));

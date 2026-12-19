@@ -50,7 +50,7 @@ class LuaLeversTest {
                 EntityWorld world = LuaLevers.enter(map);
                 AtomicInteger announced = new AtomicInteger();
                 world.signals().subscribe("door", (topic, value, sender) -> announced.incrementAndGet());
-                assertEquals(5, world.size(), "an entity per object that names a script, by its class");
+                assertEquals(6, world.size(), "an entity per object that names a script, by its class");
                 assertNull(LuaLevers.failure(world.find("lever")));
                 assertFalse(LuaLevers.isOpen(world, "door"));
 
@@ -90,6 +90,39 @@ class LuaLeversTest {
                 second(world);
                 assertEquals(announces, announced.get(), "nothing announced: no reactivation");
                 assertFalse(LuaLevers.isOpen(world, "gate"), "without Saved, as at the start");
+                world.clear();
+                world.unregister();
+            });
+            assertTrue(engine.problems().isEmpty(), engine.problems().toString());
+        }
+    }
+
+    // The panel, drawn by the tile of its object: the clips of its tile set played once each way, the two doors of its
+    // list opened then closed
+    @Test
+    void thePanelDrawnByItsTileOpensTheDoorsOfItsList() {
+        try (TestEngine engine = MightyTest.headless(LuaLevers.config()
+                .setResourcesFolder(Paths.get("target", "no-game-folder").toString())).start()) {
+            TileMap map = engine.supply(() -> map(engine));
+            engine.run(() -> {
+                EntityWorld world = LuaLevers.enter(map);
+                Entity panel = world.find("panel");
+                assertNull(LuaLevers.failure(panel));
+                assertEquals("leverTiles", panel.mapObject().tileSet().getDataName(), "its tile set");
+                assertEquals("switchOn", clip(world, "panel"), "the clip of its tile, shown at its first frame");
+
+                Entity player = world.find("player");
+                player.setPosition(panel.x(), player.y());
+                assertTrue(LuaLevers.use(world), "the player reaches the panel");
+                second(world);
+                assertTrue(LuaLevers.isOpen(world, "door"));
+                assertTrue(LuaLevers.isOpen(world, "gate"), "every door of the list");
+
+                assertTrue(LuaLevers.use(world));
+                assertEquals("switchOff", clip(world, "panel"));
+                second(world);
+                assertFalse(LuaLevers.isOpen(world, "door"));
+                assertFalse(LuaLevers.isOpen(world, "gate"));
                 world.clear();
                 world.unregister();
             });

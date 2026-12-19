@@ -5,7 +5,7 @@
  "width": 10,
  "infinite": false,
  "nextlayerid": 2,
- "nextobjectid": 6,
+ "nextobjectid": 7,
  "orientation": "orthogonal",
  "properties": [
   {
@@ -18,7 +18,12 @@
  "tiledversion": "1.11.2",
  "tileheight": 16,
  "tilewidth": 16,
- "tilesets": [],
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "source": "leverTiles.tsj"
+  }
+ ],
  "type": "map",
  "version": "1.10",
  "layers": [
@@ -118,6 +123,34 @@
      "rotation": 0,
      "visible": true,
      "properties": []
+    },
+    {
+     "gid": 1,
+     "height": 16,
+     "id": 6,
+     "name": "panel",
+     "rotation": 0,
+     "type": "ScriptedPanel",
+     "visible": true,
+     "width": 16,
+     "x": 144,
+     "y": 48,
+     "properties": [
+      {
+       "name": "Doors",
+       "type": "list",
+       "value": [
+        {
+         "type": "object",
+         "value": 3
+        },
+        {
+         "type": "object",
+         "value": 4
+        }
+       ]
+      }
+     ]
     }
    ],
    "opacity": 1,

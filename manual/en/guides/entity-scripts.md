@@ -76,7 +76,9 @@ On `self`:
   [[api:ArcadeBodyComponent]], `nil` else: `self.body:setVelocity(4, 0)`;
 - **`self.props`**: the properties of the map object, read-only (a color is an integer `0xAARRGGBB`, a nested class a
   table). A property of type object gives the entity it links, read at each access, so it is `nil` once that entity
-  has left the world;
+  has left the world. A list of objects gives the table of the entities it links, in its order, read again at each
+  access (an entity that left is no longer in it); any other list is a table from 1 (`#`, `ipairs`), an object in it
+  its id;
 - **`self.saved`**: the persistent state of the entity ([Entities](entities.md#what-the-world-remembers)). Reading
   gives the value or `nil`, writing stores it at once (booleans, integers, numbers and strings; `nil` removes it).
   Only an entity of a map has one.
@@ -197,10 +199,10 @@ Java only places it, with what it must know as properties:
 
 | Field | What it sets |
 |---|---|
-| `set` | the name of the set (required) |
-| `clip` | the clip played at first: the first of the set by default |
+| `set` | the name of the set; without it, an entity of a tile object is drawn by its tile ([below](#an-entity-drawn-by-its-tile)) |
+| `clip` | the clip played at first: the first of the set by default, the clip of its tile without `set` |
 | `offset` | `{x, y}`: drawn at the top left corner of the entity plus this offset, in units |
-| `flipX` | mirrored left to right |
+| `flipX` | mirrored left to right; without `set`, as its tile object is |
 | `speed` | multiplies the time of every clip, 1 by default |
 | `signalEvents` | each event of a frame is also a signal to the entity itself |
 
@@ -246,6 +248,30 @@ that says so.
 of the entity; `self:cancel("method")` stops it. One wait per method: a new `after` replaces the old one, so starting
 a timer again needs no cancel. The time is that of the updates of the entity (it stops with the world), and a wait is
 lost when the entity leaves its world.
+
+## An entity drawn by its tile
+
+In Tiled, a lever is often a tile object: you place the tile, its animation plays in the editor. The script of such an
+entity declares its animation without `set`, and the engine draws it by its tile: the set is the tile set of the object,
+the clip the one of its tile. This panel opens every door of its list `Doors`:
+
+[[example:panel.lua]]
+
+The tile set (`.tsj`) is read as a [set of animations](animations.md#a-tile-set-of-tiled) of its name, a clip per
+tile. The properties `clip`, `repeat` and `direction` of a tile, set in Tiled, name its clip and tell how it plays:
+
+[[example:leverTiles.tsj]]
+
+- The clip shown at first is the one of the tile of the object, posed by `show` or played by `play`; the object
+  flipped horizontally in Tiled is drawn mirrored (`flipX`).
+- The set is loaded with the map: no batch names it, no script writes its name.
+- A tile set written in the map (not exported as `.tsj`) has no set of animations: the script fails and says so. A
+  rotated object, or one flipped vertically, is drawn without it (a warning).
+
+The list `Doors` is a property of type list whose elements are objects (Tiled 1.12). Each of its objects that made an
+entity is a link of the same name: `self:send("Doors", signal, value)` reaches all of them, in the order of the list,
+and `self.props.Doors` is the table of those still in the world. A list that mixes objects and other values stays
+data, without link.
 
 ## Scripts that call each other
 

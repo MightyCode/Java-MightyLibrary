@@ -91,6 +91,25 @@ Without Aseprite, write a `.anim` file by hand:
 `[x, y, width, height]` are in pixels from the origin, y downwards. `direction` is `forward`, `reverse`, `pingpong` or
 `pingpong_reverse`; `repeat` 0 or absent loops. An error names the file and the place (`clips.attack.frames[2].duration`).
 
+### A tile set of Tiled
+
+A tile set of Tiled (`.tsj`) is also a set of animations of its name, once [[api:Tiled#register|Tiled.register]]
+registered its readers: a clip per tile, so that an object placed as a tile is drawn by its tile
+([Entity scripts](entity-scripts.md#an-entity-drawn-by-its-tile)). A tile animated in Tiled gives its frames, each a
+tile, their durations in milliseconds read as seconds; a still tile gives a clip of itself alone. The origin of the
+frames is their top-left corner: the tile covers the box of its object.
+
+Three properties of a tile, set in Tiled, tell how its clip plays:
+
+| Property | Type | What it sets |
+|---|---|---|
+| `clip` | string | the name of the clip; `tile<id>` without it, or when another tile has that name (a warning) |
+| `repeat` | int | the turns before the clip ends, 0 (default) loops |
+| `direction` | string | `forward` (default), `backward` or `pingpong` |
+
+A tile set gives neither points, boxes nor events: write a `.anim` or export from Aseprite for those.
+[[api:TileSetAnimations]] makes the same clips from any [[api:TileSet]], whatever its format.
+
 ## Play
 
 [[api:Animator#play(String)|play]] starts a clip by its name; the clip already playing goes on unless you ask to

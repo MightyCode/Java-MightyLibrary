@@ -66,6 +66,11 @@ An entity never calls another one. It *emits* a signal along the links of its ma
 
 [[example:LeverRoom#signal]]
 
+A property of type list whose elements are all objects links each of their entities under its name, in the order of
+the list: a lever with a list `Doors` opens every door of it. [[api:Entity#link|link]] gives the first entity still
+in the world, [[api:Entity#links|links(name, out)]] all of them, and [[api:Entity#send|send]] reaches each of them.
+[[api:Entity#mapObject|mapObject()]] gives the object an entity was made from, its class, properties and tile.
+
 Why queued: the order of the updates no longer matters (the door sees the lever the same way whoever is first), a
 signal never reenters the sender, and a loop of signals is bounded: after a few rounds in one tick the engine stops it
 and warns, naming the entities that keep sending. A pressure plate that opens a gate publishes on a topic; the gate,
