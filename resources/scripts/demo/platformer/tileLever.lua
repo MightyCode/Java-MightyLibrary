@@ -10,8 +10,8 @@ TileLever.components = {
 
 function TileLever:init()
     self.on = false
-    -- The first frame of switchOn: the lever off, still
-    self.animation:show("switchOn", 0)
+    -- The end of switchOff: the lever off, still (the clip of its tile, switchOn, would play once)
+    self.animation:show("switchOff", -1)
 end
 
 function TileLever:onInteract(who)

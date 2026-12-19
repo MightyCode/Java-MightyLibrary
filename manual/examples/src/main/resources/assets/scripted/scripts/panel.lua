@@ -10,8 +10,8 @@ Panel.components = {
 
 function Panel:init()
     self.on = false
-    -- Its first frame, still: the lever off
-    self.animation:show("switchOn", 0)
+    -- The end of switchOff: the lever off, still (the clip of its tile, switchOn, would play once)
+    self.animation:show("switchOff", -1)
 end
 
 function Panel:onInteract(who)

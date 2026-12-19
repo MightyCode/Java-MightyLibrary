@@ -262,8 +262,9 @@ tile. The properties `clip`, `repeat` and `direction` of a tile, set in Tiled, n
 
 [[example:leverTiles.tsj]]
 
-- The clip shown at first is the one of the tile of the object, posed by `show` or played by `play`; the object
-  flipped horizontally in Tiled is drawn mirrored (`flipX`).
+- The clip of the tile of the object plays at first, as in Tiled; `show(clip, -1)` poses the end of a clip that does
+  not loop, still (the panel off, at the end of `switchOff`). The object flipped horizontally in Tiled is drawn
+  mirrored (`flipX`).
 - The set is loaded with the map: no batch names it, no script writes its name.
 - A tile set written in the map (not exported as `.tsj`) has no set of animations: the script fails and says so. A
   rotated object, or one flipped vertically, is drawn without it (a warning).

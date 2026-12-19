@@ -109,7 +109,10 @@ class LuaLeversTest {
                 Entity panel = world.find("panel");
                 assertNull(LuaLevers.failure(panel));
                 assertEquals("leverTiles", panel.mapObject().tileSet().getDataName(), "its tile set");
-                assertEquals("switchOn", clip(world, "panel"), "the clip of its tile, shown at its first frame");
+                second(world);
+                assertEquals("switchOff", clip(world, "panel"), "posed at the end of switchOff: off, still");
+                assertTrue(world.find("panel").component(AnimationComponent.class).animator().getCurrentAnimation()
+                        .isAnimationFinished());
 
                 Entity player = world.find("player");
                 player.setPosition(panel.x(), player.y());

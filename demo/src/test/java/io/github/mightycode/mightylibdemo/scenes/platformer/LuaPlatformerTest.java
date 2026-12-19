@@ -346,7 +346,10 @@ class LuaPlatformerTest {
     void theLeverDrawnByItsTileOpensTheDoorsOfItsList() {
         AnimationComponent animation = engine.supply(() -> entity("tileLever").component(AnimationComponent.class));
         assertNotNull(animation, "its animation declared without set");
-        assertEquals("switchOn", engine.supply(() -> animation.animator().getCurrentName()), "shown off: " + state());
+        steps(30);
+        assertEquals("switchOff", engine.supply(() -> animation.animator().getCurrentName()), "posed off: " + state());
+        assertTrue(engine.supply(() -> animation.animator().getCurrentAnimation().isAnimationFinished()),
+                "still at the end of switchOff: " + state());
 
         walkTo("tileLever");
         interact();
