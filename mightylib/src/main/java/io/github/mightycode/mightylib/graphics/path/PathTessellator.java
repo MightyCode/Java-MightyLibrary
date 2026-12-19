@@ -543,15 +543,33 @@ public final class PathTessellator {
             addSplit(f, a1x, a1y);
     }
 
-    // A point at most a unit of the grid from the segment, beside it between its ends (not one of them)
+    // A point beside the segment between its ends (not one of them) whose pixel the segment passes through: the open
+    // square of a unit of the grid around it (its hot pixel, as in snap rounding). A segment only grazing a corner of
+    // the square leaves it out: a wider reach, such as a unit around the point, cuts a diagonal through both
+    // neighbours across it, in zigzag, and the zigzags cut each other again at each pass
     private static boolean nearInside(long ax, long ay, long bx, long by, long px, long py) {
         long dx = bx - ax, dy = by - ay;
-        long lengthSquared = dx * dx + dy * dy;
         long along = (px - ax) * dx + (py - ay) * dy;
-        if (along <= 0 || along >= lengthSquared)
+        if (along <= 0 || along >= dx * dx + dy * dy)
             return false;
-        double cross = (double) (dx * (py - ay) - dy * (px - ax));
-        return cross * cross <= (double) lengthSquared;
+        // Doubled: the square is (2p - 1, 2p + 1) on each axis, the ends even
+        long x0 = 2 * ax, y0 = 2 * ay, x1 = 2 * bx, y1 = 2 * by;
+        long cx = 2 * px, cy = 2 * py;
+        if (Math.max(x0, x1) <= cx - 1 || Math.min(x0, x1) >= cx + 1
+                || Math.max(y0, y1) <= cy - 1 || Math.min(y0, y1) >= cy + 1)
+            return false;
+        // Separated by the line of the segment when no corner of the square is strictly on each side
+        int below = 0, above = 0;
+        for (int corner = 0; corner < 4; corner++) {
+            long qx = cx + ((corner & 1) == 0 ? -1 : 1);
+            long qy = cy + ((corner & 2) == 0 ? -1 : 1);
+            int side = orientation(x0, y0, x1, y1, qx, qy);
+            if (side < 0)
+                below++;
+            else if (side > 0)
+                above++;
+        }
+        return below > 0 && above > 0;
     }
 
     // base + numerator * delta / denominator (denominator above 0, result at 0 or above) rounded half up. The double

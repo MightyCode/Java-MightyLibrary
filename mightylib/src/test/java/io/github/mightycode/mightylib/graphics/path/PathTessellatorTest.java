@@ -489,6 +489,31 @@ class PathTessellatorTest {
         assertEquals(1, tessellator.refusalCount());
     }
 
+    // A path a few units of the grid wide (a coarse level, far from the camera): its points rounded side by side cut
+    // only the edges through their pixel, no zigzag that cuts itself again at each pass up to the bound of the edges
+    @Test
+    void aPathAFewUnitsOfTheGridWideIsFilledWithoutCascade() {
+        Polylines polylines = polylines(new float[]{6.24f, 22.34f, 13.14f, 14.6f, 25.26f, 10.73f, 21.63f, 38.06f,
+                53.36f, 51.83f, 24.85f, 32.96f, 43.7f, 22.33f, 31.18f, 3.4f});
+        FillGeometry out = new FillGeometry();
+        assertTrue(tessellator.fill(polylines, EFillRule.NON_ZERO, 256, "coarse", out));
+        assertEquals(0, tessellator.refusalCount());
+
+        Random random = new Random(7);
+        tessellator.setWarnRefusals(false);
+        for (int test = 0; test < 2000; test++) {
+            Polylines randomPolylines = new Polylines();
+            randomPolylines.beginSubpath();
+            int count = 3 + random.nextInt(8);
+            for (int i = 0; i < count; i++)
+                randomPolylines.addPoint(random.nextFloat() * 64, random.nextFloat() * 64, false);
+            randomPolylines.endSubpath(true);
+            float tolerance = (float) Math.pow(2, random.nextInt(14));
+            tessellator.fill(randomPolylines, EFillRule.NON_ZERO, tolerance, "coarse", out);
+            assertEquals(0, tessellator.refusalCount(), "test " + test + " at the tolerance " + tolerance);
+        }
+    }
+
     // A square with a hole and a star that crosses itself: the arrays of the tessellator and of the geometry grown by
     // the first fill, the next ones allocate nothing
     @Test
