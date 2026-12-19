@@ -339,6 +339,26 @@
      "value": "demo/platformer/dummy"
     }
    ]
+  },
+  {
+   "id": 22,
+   "name": "LuaTileLever",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "demo/platformer/tileLever"
+    },
+    {
+     "name": "Doors",
+     "type": "list",
+     "value": []
+    }
+   ]
   }
  ]
 }

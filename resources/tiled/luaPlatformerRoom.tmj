@@ -11,7 +11,7 @@
  "type": "map",
  "version": "1.10",
  "nextlayerid": 3,
- "nextobjectid": 12,
+ "nextobjectid": 13,
  "properties": [
   {
    "name": "Title",
@@ -28,6 +28,10 @@
   {
    "firstgid": 1,
    "source": "entitiesTiles.tsj"
+  },
+  {
+   "firstgid": 13,
+   "source": "leverTiles.tsj"
   }
  ],
  "layers": [
@@ -880,6 +884,34 @@
      "height": 16,
      "rotation": 0,
      "visible": true
+    },
+    {
+     "gid": 13,
+     "height": 16,
+     "id": 12,
+     "name": "tileLever",
+     "rotation": 0,
+     "type": "LuaTileLever",
+     "visible": true,
+     "width": 16,
+     "x": 64,
+     "y": 240,
+     "properties": [
+      {
+       "name": "Doors",
+       "type": "list",
+       "value": [
+        {
+         "type": "object",
+         "value": 4
+        },
+        {
+         "type": "object",
+         "value": 5
+        }
+       ]
+      }
+     ]
     }
    ]
   }

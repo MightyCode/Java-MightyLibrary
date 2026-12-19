@@ -340,6 +340,30 @@ class LuaPlatformerTest {
         assertNoProblem();
     }
 
+    // The lever drawn by the tile of its object (leverTiles.tsj): its clip of Tiled played once each way, both doors
+    // of its list Doors opened then closed
+    @Test
+    void theLeverDrawnByItsTileOpensTheDoorsOfItsList() {
+        AnimationComponent animation = engine.supply(() -> entity("tileLever").component(AnimationComponent.class));
+        assertNotNull(animation, "its animation declared without set");
+        assertEquals("switchOn", engine.supply(() -> animation.animator().getCurrentName()), "shown off: " + state());
+
+        walkTo("tileLever");
+        interact();
+        assertTrue(ask("tileLever", "isOn"), state());
+        waitUntil("both doors open", () -> level.ask("gate", "isOpen") && level.ask("shutter", "isOpen"),
+                TRANSITION_STEPS);
+        waitUntil("switchOn played once", () -> animation.animator().getCurrentAnimation().isAnimationFinished(),
+                TRANSITION_STEPS);
+
+        interact();
+        assertFalse(ask("tileLever", "isOn"), state());
+        assertEquals("switchOff", engine.supply(() -> animation.animator().getCurrentName()), state());
+        waitUntil("both doors closed", () -> !level.ask("gate", "isOpen") && !level.ask("shutter", "isOpen"),
+                TRANSITION_STEPS);
+        assertNoProblem();
+    }
+
     @Test
     void theLeverOpensTheGateAndTheEnemyPatrolsAtTheEndOfItsTransition() {
         walkTo("gateLever");
