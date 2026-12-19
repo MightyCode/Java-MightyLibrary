@@ -16,6 +16,10 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
  */
 @API(status = EXPERIMENTAL)
 public final class MapPropertyList {
+    /**
+     * The list without value, shared: what {@link MapProperties#getList} gives for a missing property or one of
+     * another type.
+     */
     public static final MapPropertyList EMPTY = new MapPropertyList(new PropertyValue[0]);
 
     private final PropertyValue[] values;
@@ -24,6 +28,7 @@ public final class MapPropertyList {
         this.values = values;
     }
 
+    /** A new builder of a list, empty. */
     public static Builder builder() {
         return new Builder();
     }
