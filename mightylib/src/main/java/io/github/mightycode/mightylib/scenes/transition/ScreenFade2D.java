@@ -204,7 +204,7 @@ public final class ScreenFade2D {
         }
         color.setA(alpha);
         colorValue.markChanged();
-        renderer.draw();
+        renderer.display();
     }
 
     /** Releases the GL resources draw made (main thread, the unload of the scene); a later draw makes them again. */
