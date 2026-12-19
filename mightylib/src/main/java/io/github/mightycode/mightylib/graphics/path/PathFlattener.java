@@ -1,9 +1,21 @@
 package io.github.mightycode.mightylib.graphics.path;
 
+import java.util.Arrays;
+
 /**
  * Flattens a {@link VectorPath} into {@link Polylines}: each curve becomes segments of equal parameter steps, their
  * number given by Wang's formula so that no point of the curve is farther than the tolerance from its polyline. The
  * count is known before any point is computed, without recursion. The points inside a curve are marked smooth.
+ * <p>
+ * <p>
+ * <b>Crop to view</b>: flattened with a crop rectangle (in the units of the path), a curve whose control points are
+ * all out of it on one side is replaced by its chord, which stays in their convex hull out of the rectangle, so that
+ * the fill inside the rectangle is the same; its distance along the subpath is its true length (computed in
+ * {@code double}, whatever the rectangle), so that the dashes and the trims inside it do not move when it does. A
+ * curve that reaches the rectangle and would need more than {@link #MAX_CURVE_SEGMENTS} segments is halved, its
+ * halves out of the rectangle replaced by their chords, until it holds the tolerance (at most
+ * {@link #MAX_CROP_SPLITS} halvings by curve): a curve across a deep zoom stays smooth where it is seen. A stroke
+ * needs the rectangle widened by its reach (half its width, times the miter limit for miter joins).
  * <p>
  * Reusable and allocation-free once its output has grown to the size of the paths; not thread-safe: one per thread
  * or per renderer. {@link PathDetail} gives the tolerance for a scale on screen.
@@ -11,8 +23,12 @@ package io.github.mightycode.mightylib.graphics.path;
 public final class PathFlattener {
     /** Most segments of one curve, whatever the tolerance. */
     public static final int MAX_CURVE_SEGMENTS = 4096;
+    /** Most halvings of one curve flattened with a crop rectangle; beyond them, its pieces are cut as without one. */
+    public static final int MAX_CROP_SPLITS = 256;
 
     private final Polylines output = new Polylines();
+    // The pieces of a curve left to flatten with a crop: 8 doubles each (its cubic), the next one on top
+    private double[] pieces = new double[8 * 32];
 
     /**
      * Flattens the path into the polylines of this flattener, valid until its next call.
@@ -50,6 +66,52 @@ public final class PathFlattener {
      * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
      */
     public void flatten(byte[] commands, int commandCount, float[] coordinates, float tolerance, Polylines out) {
+        flatten(commands, commandCount, coordinates, tolerance, null, out);
+    }
+
+    /**
+     * Flattens the path cropped to a rectangle into the polylines of this flattener, valid until its next call: the
+     * curves out of it replaced by their chords (see the class).
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     * @param crop      the rectangle seen, in the units of the path (widened by the reach of a stroke), or
+     *                  {@code null} for the whole path
+     */
+    public Polylines flatten(VectorPath path, float tolerance, PathCrop crop) {
+        flatten(path, tolerance, crop, output);
+        return output;
+    }
+
+    /**
+     * Flattens the path cropped to a rectangle into {@code out}, cleared first.
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     * @param crop      the rectangle seen, in the units of the path, or {@code null} for the whole path
+     */
+    public void flatten(VectorPath path, float tolerance, PathCrop crop, Polylines out) {
+        flatten(path.commandArray(), path.commandCount(), path.coordinateArray(), tolerance, crop, out);
+    }
+
+    /**
+     * Flattens the commands of a builder so far cropped to a rectangle into {@code out}, cleared first, without
+     * building the path.
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     * @param crop      the rectangle seen, in the units of the path, or {@code null} for the whole path
+     */
+    public void flatten(VectorPath.Builder path, float tolerance, PathCrop crop, Polylines out) {
+        flatten(path.commandArray(), path.builtCommandCount(), path.coordinateArray(), tolerance, crop, out);
+    }
+
+    /**
+     * Flattens the first {@code commandCount} commands of a path given as its arrays cropped to a rectangle into
+     * {@code out}, cleared first.
+     *
+     * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
+     * @param crop      the rectangle seen, in the units of the path, or {@code null} for the whole path
+     */
+    public void flatten(byte[] commands, int commandCount, float[] coordinates, float tolerance, PathCrop crop,
+                        Polylines out) {
         if (!(tolerance > 0) || Float.isInfinite(tolerance))
             throw new IllegalArgumentException("The tolerance must be above 0 and finite: " + tolerance);
         out.clear();
@@ -74,7 +136,10 @@ public final class PathFlattener {
                 case VectorPath.QUAD_TO: {
                     float x1 = coordinates[c], y1 = coordinates[c + 1];
                     float x2 = coordinates[c + 2], y2 = coordinates[c + 3];
-                    quad(out, x, y, x1, y1, x2, y2, quadSegments(x, y, x1, y1, x2, y2, tolerance));
+                    if (crop == null)
+                        quad(out, x, y, x1, y1, x2, y2, quadSegments(x, y, x1, y1, x2, y2, tolerance));
+                    else
+                        cropQuad(out, x, y, x1, y1, x2, y2, tolerance, crop);
                     x = x2;
                     y = y2;
                     break;
@@ -83,7 +148,11 @@ public final class PathFlattener {
                     float x1 = coordinates[c], y1 = coordinates[c + 1];
                     float x2 = coordinates[c + 2], y2 = coordinates[c + 3];
                     float x3 = coordinates[c + 4], y3 = coordinates[c + 5];
-                    cubic(out, x, y, x1, y1, x2, y2, x3, y3, cubicSegments(x, y, x1, y1, x2, y2, x3, y3, tolerance));
+                    if (crop == null)
+                        cubic(out, x, y, x1, y1, x2, y2, x3, y3, cubicSegments(x, y, x1, y1, x2, y2, x3, y3,
+                                tolerance), false);
+                    else
+                        cropCubic(out, x, y, x1, y1, x2, y2, x3, y3, tolerance, crop);
                     x = x3;
                     y = y3;
                     break;
@@ -129,6 +198,108 @@ public final class PathFlattener {
         return count >= MAX_CURVE_SEGMENTS ? MAX_CURVE_SEGMENTS : (int) count;
     }
 
+    // Wang's count of a cubic without its bound (more than MAX_CURVE_SEGMENTS: to halve)
+    private static double cubicCount(double x0, double y0, double x1, double y1, double x2, double y2, double x3,
+                                     double y3, double tolerance) {
+        double ax = x0 - 2.0 * x1 + x2, ay = y0 - 2.0 * y1 + y2;
+        double bx = x1 - 2.0 * x2 + x3, by = y1 - 2.0 * y2 + y3;
+        return Math.sqrt(0.75 * Math.sqrt(Math.max(ax * ax + ay * ay, bx * bx + by * by)) / tolerance);
+    }
+
+    // ---- Crop to view ----
+
+    // A quadratic curve with a crop: as without it when it reaches the rectangle and holds the tolerance in its
+    // bound, its chord at its true length when out of it, else halved as its cubic
+    private void cropQuad(Polylines out, float x0, float y0, float x1, float y1, float x2, float y2, float tolerance,
+                          PathCrop crop) {
+        if (crop.excludes(Math.min(x0, Math.min(x1, x2)), Math.min(y0, Math.min(y1, y2)),
+                Math.max(x0, Math.max(x1, x2)), Math.max(y0, Math.max(y1, y2)))) {
+            out.addPoint(x2, y2, false, CurveLength.Quad(x0, y0, x1, y1, x2, y2));
+            return;
+        }
+        double ddx = (double) x0 - 2.0 * x1 + x2, ddy = (double) y0 - 2.0 * y1 + y2;
+        if (Math.sqrt(0.25 * Math.sqrt(ddx * ddx + ddy * ddy) / tolerance) <= MAX_CURVE_SEGMENTS) {
+            quad(out, x0, y0, x1, y1, x2, y2, quadSegments(x0, y0, x1, y1, x2, y2, tolerance));
+            return;
+        }
+        // Its cubic: the same curve, the same count
+        double c1x = x0 + 2.0 / 3.0 * ((double) x1 - x0), c1y = y0 + 2.0 / 3.0 * ((double) y1 - y0);
+        double c2x = x2 + 2.0 / 3.0 * ((double) x1 - x2), c2y = y2 + 2.0 / 3.0 * ((double) y1 - y2);
+        halve(out, x0, y0, c1x, c1y, c2x, c2y, x2, y2, tolerance, crop);
+    }
+
+    private void cropCubic(Polylines out, float x0, float y0, float x1, float y1, float x2, float y2, float x3,
+                           float y3, float tolerance, PathCrop crop) {
+        if (crop.excludes(Math.min(Math.min(x0, x1), Math.min(x2, x3)), Math.min(Math.min(y0, y1), Math.min(y2, y3)),
+                Math.max(Math.max(x0, x1), Math.max(x2, x3)), Math.max(Math.max(y0, y1), Math.max(y2, y3)))) {
+            out.addPoint(x3, y3, false, CurveLength.Cubic(x0, y0, x1, y1, x2, y2, x3, y3));
+            return;
+        }
+        if (cubicCount(x0, y0, x1, y1, x2, y2, x3, y3, tolerance) <= MAX_CURVE_SEGMENTS) {
+            cubic(out, x0, y0, x1, y1, x2, y2, x3, y3, cubicSegments(x0, y0, x1, y1, x2, y2, x3, y3, tolerance),
+                    false);
+            return;
+        }
+        halve(out, x0, y0, x1, y1, x2, y2, x3, y3, tolerance, crop);
+    }
+
+    /*
+     * A cubic that reaches the rectangle and needs more segments than the bound: halved (t = 1/2, de Casteljau) on an
+     * explicit stack, in order along the curve; a piece out of the rectangle becomes its chord at its true length, a
+     * piece that holds the tolerance in the bound is cut as without a crop; beyond MAX_CROP_SPLITS halvings, the
+     * pieces left are cut at the bound. The points inside the curve are smooth.
+     */
+    private void halve(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2, double x3,
+                       double y3, float tolerance, PathCrop crop) {
+        int top = 0;
+        push(top++, x0, y0, x1, y1, x2, y2, x3, y3);
+        int splits = 0;
+        while (top > 0) {
+            int at = --top * 8;
+            double ax = pieces[at], ay = pieces[at + 1], bx = pieces[at + 2], by = pieces[at + 3];
+            double cx = pieces[at + 4], cy = pieces[at + 5], dx = pieces[at + 6], dy = pieces[at + 7];
+            // The last piece ends the curve (a real point), the others inside it
+            boolean endSmooth = top > 0;
+            if (crop.excludes(Math.min(Math.min(ax, bx), Math.min(cx, dx)), Math.min(Math.min(ay, by), Math.min(cy, dy)),
+                    Math.max(Math.max(ax, bx), Math.max(cx, dx)), Math.max(Math.max(ay, by), Math.max(cy, dy)))) {
+                out.addPoint((float) dx, (float) dy, endSmooth, CurveLength.Cubic(ax, ay, bx, by, cx, cy, dx, dy));
+                continue;
+            }
+            double count = cubicCount(ax, ay, bx, by, cx, cy, dx, dy, tolerance);
+            if (count <= MAX_CURVE_SEGMENTS || splits >= MAX_CROP_SPLITS) {
+                int segments = !(count >= 1) ? 1 : count >= MAX_CURVE_SEGMENTS ? MAX_CURVE_SEGMENTS
+                        : (int) Math.ceil(count);
+                cubic(out, ax, ay, bx, by, cx, cy, dx, dy, segments, endSmooth);
+                continue;
+            }
+            ++splits;
+            // De Casteljau at 1/2: the right half pushed first, the left one on top
+            double abx = 0.5 * (ax + bx), aby = 0.5 * (ay + by);
+            double bcx = 0.5 * (bx + cx), bcy = 0.5 * (by + cy);
+            double cdx = 0.5 * (cx + dx), cdy = 0.5 * (cy + dy);
+            double abcx = 0.5 * (abx + bcx), abcy = 0.5 * (aby + bcy);
+            double bcdx = 0.5 * (bcx + cdx), bcdy = 0.5 * (bcy + cdy);
+            double mx = 0.5 * (abcx + bcdx), my = 0.5 * (abcy + bcdy);
+            push(top++, mx, my, bcdx, bcdy, cdx, cdy, dx, dy);
+            push(top++, ax, ay, abx, aby, abcx, abcy, mx, my);
+        }
+    }
+
+    private void push(int piece, double x0, double y0, double x1, double y1, double x2, double y2, double x3,
+                      double y3) {
+        int at = piece * 8;
+        if (at + 8 > pieces.length)
+            pieces = Arrays.copyOf(pieces, pieces.length * 2);
+        pieces[at] = x0;
+        pieces[at + 1] = y0;
+        pieces[at + 2] = x1;
+        pieces[at + 3] = y1;
+        pieces[at + 4] = x2;
+        pieces[at + 5] = y2;
+        pieces[at + 6] = x3;
+        pieces[at + 7] = y3;
+    }
+
     private static void quad(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2,
                              int segments) {
         for (int i = 1; i < segments; i++) {
@@ -141,7 +312,7 @@ public final class PathFlattener {
     }
 
     private static void cubic(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2,
-                              double x3, double y3, int segments) {
+                              double x3, double y3, int segments, boolean endSmooth) {
         for (int i = 1; i < segments; i++) {
             double t = (double) i / segments;
             double mt = 1 - t;
@@ -149,6 +320,6 @@ public final class PathFlattener {
             out.addPoint((float) (a * x0 + b * x1 + d * x2 + e * x3), (float) (a * y0 + b * y1 + d * y2 + e * y3),
                     true);
         }
-        out.addPoint((float) x3, (float) y3, false);
+        out.addPoint((float) x3, (float) y3, endSmooth);
     }
 }

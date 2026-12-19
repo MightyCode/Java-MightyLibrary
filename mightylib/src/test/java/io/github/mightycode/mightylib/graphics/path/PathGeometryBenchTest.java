@@ -219,6 +219,35 @@ class PathGeometryBenchTest {
         });
     }
 
+    // A disk of radius 50 at the level 16 (a deep zoom), whole and cropped to a view of 2 000 pixels on its edge:
+    // flattened then filled
+    @Test
+    void croppedToTheView() {
+        VectorPath disk = new VectorPath.Builder().moveTo(50, 0).arcTo(50, 50, 0, false, true, -50, 0)
+                .arcTo(50, 50, 0, false, true, 50, 0).close().build();
+        int level = 16;
+        float tolerance = PathDetail.tolerance(level);
+        float half = 1000f / (1 << level);
+        PathCrop view = new PathCrop(50f - half, -half, 50f + half, half);
+        Polylines lines = new Polylines();
+        bench("disk at the level 16, whole", 5, 20, () -> {
+            flattener.flatten(disk, tolerance, lines);
+            tessellator.fill(lines, EFillRule.NON_ZERO, tolerance, "disk", fill);
+        });
+        bench("disk at the level 16, cropped to 2000 px", 5, 20, () -> {
+            flattener.flatten(disk, tolerance, view, lines);
+            tessellator.fill(lines, EFillRule.NON_ZERO, tolerance, "disk", fill);
+        });
+        // A quarter that crosses the view: past the bound of its segments at the level 20
+        float fine = PathDetail.tolerance(20);
+        float fineHalf = 1000f / (1 << 20);
+        PathCrop fineView = new PathCrop(-fineHalf, 50f - fineHalf, fineHalf, 50f + fineHalf);
+        bench("disk at the level 20, cropped to 2000 px", 5, 20, () -> {
+            flattener.flatten(disk, fine, fineView, lines);
+            tessellator.fill(lines, EFillRule.NON_ZERO, fine, "disk", fill);
+        });
+    }
+
     // A zigzag of 1 000 units cut into a hundred dashes, then stroked
     @Test
     void hundredDashes() {

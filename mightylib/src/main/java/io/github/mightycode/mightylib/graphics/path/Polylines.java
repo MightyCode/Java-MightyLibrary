@@ -27,6 +27,10 @@ public final class Polylines {
     private boolean open;
     private double startDistance;
     private double distance;
+    // A point of the open subpath was put farther than its straight distance (addPoint with a length): its length is
+    // then the distance reached, at the last point given, plus the closing segment
+    private boolean farther;
+    private float lastX, lastY;
 
     /** Removes every subpath; keeps the arrays. */
     public void clear() {
@@ -56,6 +60,7 @@ public final class Polylines {
         open = true;
         this.startDistance = startDistance;
         distance = startDistance;
+        farther = false;
         starts[subpathCount] = pointCount;
     }
 
@@ -67,17 +72,41 @@ public final class Polylines {
      * @throws IllegalStateException when no subpath is open
      */
     public void addPoint(float x, float y, boolean smooth) {
+        addPoint(x, y, smooth, Double.NaN);
+    }
+
+    /**
+     * Adds a point to the open subpath at {@code length} farther along it than the previous point, or at their
+     * straight distance when that is longer: a curve replaced by its chord keeps its true length, so that the dashes
+     * and the trims after it stay where they are on the curve ({@link PathDasher} walks such a segment at its length).
+     * A point equal to the previous one is dropped but its length still counts.
+     *
+     * @param smooth true inside a curve, where a stroke needs no real join
+     * @param length the distance along the subpath from the previous point, ignored for the first point
+     * @throws IllegalStateException when no subpath is open
+     */
+    public void addPoint(float x, float y, boolean smooth, double length) {
         if (!open)
             throw new IllegalStateException("No open subpath: begin one first");
         int first = starts[subpathCount];
         if (pointCount > first) {
             float previousX = coordinates[pointCount * 2 - 2];
             float previousY = coordinates[pointCount * 2 - 1];
+            double straight = Math.hypot(x - previousX, y - previousY);
+            if (length > straight) {
+                farther = true;
+                straight = length;
+            }
+            distance += straight;
+            lastX = x;
+            lastY = y;
             if (previousX == x && previousY == y) {
                 this.smooth[pointCount - 1] &= smooth;
                 return;
             }
-            distance += Math.hypot(x - previousX, y - previousY);
+        } else {
+            lastX = x;
+            lastY = y;
         }
         ensurePoints(pointCount + 1);
         coordinates[pointCount * 2] = x;
@@ -110,8 +139,11 @@ public final class Polylines {
                 pointCount--;
             }
             int last = pointCount - 1;
-            length = distances[last] - startDistance
-                    + Math.hypot(firstX - coordinates[last * 2], firstY - coordinates[last * 2 + 1]);
+            if (farther)
+                length = distance - startDistance + Math.hypot(firstX - lastX, firstY - lastY);
+            else
+                length = distances[last] - startDistance
+                        + Math.hypot(firstX - coordinates[last * 2], firstY - coordinates[last * 2 + 1]);
         }
         ensureSubpaths(subpathCount + 1);
         this.closed[subpathCount] = closed;

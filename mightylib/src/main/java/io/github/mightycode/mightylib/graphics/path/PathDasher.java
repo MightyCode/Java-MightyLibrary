@@ -175,6 +175,11 @@ public final class PathDasher {
     private void segment(float ax, float ay, float bx, float by, float aDistance, float bDistance, boolean bSmooth,
                          boolean openEnd) {
         double length = Math.hypot((double) bx - ax, (double) by - ay);
+        // A chord that stands for a longer curve out of a crop (Polylines.addPoint with a length): the pattern walks
+        // the length of the curve, so that the dashes after it stay where they are on the curve
+        double along = (double) bDistance - aDistance;
+        if (along - length > 2.0 * Math.ulp(Math.abs(bDistance)))
+            length = along;
         double t = 0;
         while (openEnd ? length - t > left : length - t >= left) {
             t += left;
