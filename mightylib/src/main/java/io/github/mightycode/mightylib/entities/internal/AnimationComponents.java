@@ -5,7 +5,6 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.Views;
-import io.github.mightycode.mightylib.main.internal.MainAccess;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.animation.Animator;
 import io.github.mightycode.mightylib.scripting.ScriptException;
@@ -18,7 +17,7 @@ public final class AnimationComponents {
     // Main thread; the clip to play is chosen after
     public static AnimationComponent Make(Animator animator) {
         // Without engine the choice can't be made: a mistake of the caller, not a component silently without drawing
-        if (MainAccess.engine().isHeadless(Engine.current()))
+        if (Engine.current().isHeadless())
             return new AnimationComponent(animator);
 
         // Its renderer reads the camera of the view: a view without one (the engine itself, out of the code of a

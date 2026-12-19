@@ -110,7 +110,7 @@ public final class GamepadManager {
         if (engine != null && MainAccess.engine().isRealDevicesIgnored(engine))
             return new NoGamepadSource();
 
-        if (engine != null && MainAccess.engine().isHeadless(engine)) {
+        if (engine != null && engine.isHeadless()) {
             Logger.Info(Logger.CATEGORY_INPUT, "No real gamepad: the engine has no window");
             return new NoGamepadSource();
         }

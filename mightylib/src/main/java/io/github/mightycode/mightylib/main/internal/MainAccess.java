@@ -66,8 +66,6 @@ public final class MainAccess {
         // folder of the player of the engine, read from any thread
         JSONObject describe(Engine engine);
 
-        // Started without window nor GL (setupHeadless): no scenes, stopped by its owner; read from any thread
-        boolean isHeadless(Engine engine);
 
         // Run by the test kit (silent sound, no standard input nor debug server, no Discord); any thread
         boolean isUnderTest(Engine engine);
