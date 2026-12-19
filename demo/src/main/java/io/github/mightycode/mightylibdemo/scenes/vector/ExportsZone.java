@@ -77,9 +77,15 @@ public final class ExportsZone {
             layered.add(file);
     }
 
+    // Shown: the visibility of the file back (the layer is shown in the file), so the renderers draw the file as it is
+    // and its copies in texture share the image of the file
     private void showLayer() {
-        for (SVGRenderer file : layered)
-            file.element(LAYER_ID).setVisible(layerShown);
+        for (SVGRenderer file : layered) {
+            if (layerShown)
+                file.element(LAYER_ID).clearVisible();
+            else
+                file.element(LAYER_ID).setVisible(false);
+        }
         layerText.setText("Layer \"new\" of " + LAYER_FILE + ": " + (layerShown ? "shown" : "hidden")
                 + " (H switches)");
     }
