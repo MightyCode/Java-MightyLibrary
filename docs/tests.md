@@ -164,7 +164,7 @@ Ce que les tests couvrent aujourd'hui, à relire quand une modification touche d
 - envoi des textures par groupe (`ETextureUploadTest` : mode, `null` = `DIRECT`, `describe`, un envoi par groupe, débit lissé)
 - `RefCount` (`RefCountTest`)
 - `Mesh` partagé (`SharedMeshTest`)
-- `Material` (`MaterialTest` : renderer refusé par une vue sans caméra (le moteur lui-même) sans rien garder (matériau rendu, maillage jamais fait), références, programmes de lot pris à la création sans dessin et rendus avec lui, version, part de clé, surcharges, orphelins comptés par `gl`)
+- `Material` (`MaterialTest` : renderer refusé par une vue sans caméra (le moteur lui-même) sans rien garder par chaque chemin de constructeur (forme qui fait son matériau, matériau donné retenu ou non par l'appelant ; matériau rendu, maillage jamais fait), références, programmes de lot pris à la création sans dessin et rendus avec lui, version, part de clé, surcharges, orphelins comptés par `gl`)
 - valeurs envoyées par location (`UniformValuesTest`)
 - registre des objets vivants (`LiveObjectsTest`)
 - commande `gl materials` (`GLMaterialsComTest`)
