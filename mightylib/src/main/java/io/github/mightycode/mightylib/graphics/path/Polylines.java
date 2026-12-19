@@ -75,6 +75,12 @@ public final class Polylines {
         addPoint(x, y, smooth, Double.NaN);
     }
 
+    // The distance along the subpaths reached by the last point added (PathFlattener: a piece of a curve ended at the
+    // true length of the curve)
+    double distance() {
+        return distance;
+    }
+
     /**
      * Adds a point to the open subpath at {@code length} farther along it than the previous point, or at their
      * straight distance when that is longer: a curve replaced by its chord keeps its true length, so that the dashes

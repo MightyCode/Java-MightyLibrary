@@ -10,7 +10,8 @@ import java.util.Arrays;
  * <b>Crop to view</b>: flattened with a crop rectangle (in the units of the path), a curve whose control points are
  * all out of it on one side is replaced by its chord, which stays in their convex hull out of the rectangle, so that
  * the fill inside the rectangle is the same; its distance along the subpath is its true length (computed in
- * {@code double}, whatever the rectangle), so that the dashes and the trims inside it do not move when it does. A
+ * {@code double}, whatever the rectangle), as at the end of each piece of a curve seen, so that the dashes and the
+ * trims inside it do not move when it does. A
  * curve that reaches the rectangle is halved, its halves out of the rectangle replaced by their chords, while it
  * would need more than {@link #MAX_CURVE_SEGMENTS} segments, or while its control points span more than
  * {@link #CROP_SPAN} times the rectangle on one axis with more than {@link #MIN_SPLIT_SEGMENTS} segments (at most
@@ -79,8 +80,8 @@ public final class PathFlattener {
      * curves out of it replaced by their chords (see the class).
      *
      * @param tolerance greatest distance between a curve and its polyline, in the units of the path, above 0
-     * @param crop      the rectangle seen, in the units of the path (widened by the reach of a stroke), or
-     *                  {@code null} for the whole path
+     * @param crop      the rectangle seen, in the units of the path (widened by the reach of a stroke); for the whole
+     *                  path, {@link #flatten(VectorPath, float)}
      */
     public Polylines flatten(VectorPath path, float tolerance, PathCrop crop) {
         flatten(path, tolerance, crop, output);
@@ -142,7 +143,7 @@ public final class PathFlattener {
                     float x1 = coordinates[c], y1 = coordinates[c + 1];
                     float x2 = coordinates[c + 2], y2 = coordinates[c + 3];
                     if (crop == null)
-                        quad(out, x, y, x1, y1, x2, y2, quadSegments(x, y, x1, y1, x2, y2, tolerance));
+                        quad(out, x, y, x1, y1, x2, y2, quadSegments(x, y, x1, y1, x2, y2, tolerance), Double.NaN);
                     else
                         cropQuad(out, x, y, x1, y1, x2, y2, tolerance, crop);
                     x = x2;
@@ -155,7 +156,7 @@ public final class PathFlattener {
                     float x3 = coordinates[c + 4], y3 = coordinates[c + 5];
                     if (crop == null)
                         cubic(out, x, y, x1, y1, x2, y2, x3, y3, cubicSegments(x, y, x1, y1, x2, y2, x3, y3,
-                                tolerance), false);
+                                tolerance), false, Double.NaN);
                     else
                         cropCubic(out, x, y, x1, y1, x2, y2, x3, y3, tolerance, crop);
                     x = x3;
@@ -214,7 +215,8 @@ public final class PathFlattener {
     // ---- Crop to view ----
 
     // A quadratic curve with a crop: as without it when it reaches the rectangle and holds the tolerance in its
-    // bound, its chord at its true length when out of it, else halved as its cubic
+    // bound (its last point at its true length), its chord at its true length when out of it, else halved as its
+    // cubic. The distance along the subpath after a curve is thus its true length whatever the rectangle.
     private void cropQuad(Polylines out, float x0, float y0, float x1, float y1, float x2, float y2, float tolerance,
                           PathCrop crop) {
         if (crop.excludes(Math.min(x0, Math.min(x1, x2)), Math.min(y0, Math.min(y1, y2)),
@@ -226,7 +228,8 @@ public final class PathFlattener {
         double count = Math.sqrt(0.25 * Math.sqrt(ddx * ddx + ddy * ddy) / tolerance);
         if (!toHalve(crop, count, Math.max(x0, Math.max(x1, x2)) - Math.min(x0, Math.min(x1, x2)),
                 Math.max(y0, Math.max(y1, y2)) - Math.min(y0, Math.min(y1, y2)))) {
-            quad(out, x0, y0, x1, y1, x2, y2, quadSegments(x0, y0, x1, y1, x2, y2, tolerance));
+            quad(out, x0, y0, x1, y1, x2, y2, quadSegments(x0, y0, x1, y1, x2, y2, tolerance),
+                    CurveLength.Quad(x0, y0, x1, y1, x2, y2));
             return;
         }
         // Its cubic: the same curve, the same count
@@ -246,7 +249,7 @@ public final class PathFlattener {
                 Math.max(Math.max(x0, x1), Math.max(x2, x3)) - Math.min(Math.min(x0, x1), Math.min(x2, x3)),
                 Math.max(Math.max(y0, y1), Math.max(y2, y3)) - Math.min(Math.min(y0, y1), Math.min(y2, y3)))) {
             cubic(out, x0, y0, x1, y1, x2, y2, x3, y3, cubicSegments(x0, y0, x1, y1, x2, y2, x3, y3, tolerance),
-                    false);
+                    false, CurveLength.Cubic(x0, y0, x1, y1, x2, y2, x3, y3));
             return;
         }
         halve(out, x0, y0, x1, y1, x2, y2, x3, y3, tolerance, crop);
@@ -261,10 +264,11 @@ public final class PathFlattener {
     }
 
     /*
-     * A cubic that reaches the rectangle and needs more segments than the bound, or spans far more than it: halved (t = 1/2, de Casteljau) on an
-     * explicit stack, in order along the curve; a piece out of the rectangle becomes its chord at its true length, a
-     * piece no longer to halve is cut as without a crop; beyond MAX_CROP_SPLITS halvings, the
-     * pieces left are cut at the bound. The points inside the curve are smooth.
+     * A cubic that reaches the rectangle and needs more segments than the bound, or spans far more than it: halved
+     * (t = 1/2, de Casteljau) on an explicit stack, in order along the curve; a piece out of the rectangle becomes its
+     * chord at its true length, a piece no longer to halve is cut as without a crop, its last point at its true
+     * length; beyond MAX_CROP_SPLITS halvings, the pieces left are cut at the bound. The points inside the curve are
+     * smooth.
      */
     private void halve(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2, double x3,
                        double y3, float tolerance, PathCrop crop) {
@@ -277,8 +281,9 @@ public final class PathFlattener {
             double cx = pieces[at + 4], cy = pieces[at + 5], dx = pieces[at + 6], dy = pieces[at + 7];
             // The last piece ends the curve (a real point), the others inside it
             boolean endSmooth = top > 0;
-            if (crop.excludes(Math.min(Math.min(ax, bx), Math.min(cx, dx)), Math.min(Math.min(ay, by), Math.min(cy, dy)),
-                    Math.max(Math.max(ax, bx), Math.max(cx, dx)), Math.max(Math.max(ay, by), Math.max(cy, dy)))) {
+            if (crop.excludes(Math.min(Math.min(ax, bx), Math.min(cx, dx)),
+                    Math.min(Math.min(ay, by), Math.min(cy, dy)), Math.max(Math.max(ax, bx), Math.max(cx, dx)),
+                    Math.max(Math.max(ay, by), Math.max(cy, dy)))) {
                 out.addPoint((float) dx, (float) dy, endSmooth, CurveLength.Cubic(ax, ay, bx, by, cx, cy, dx, dy));
                 continue;
             }
@@ -288,7 +293,8 @@ public final class PathFlattener {
                     Math.max(Math.max(ay, by), Math.max(cy, dy)) - Math.min(Math.min(ay, by), Math.min(cy, dy)))) {
                 int segments = !(count >= 1) ? 1 : count >= MAX_CURVE_SEGMENTS ? MAX_CURVE_SEGMENTS
                         : (int) Math.ceil(count);
-                cubic(out, ax, ay, bx, by, cx, cy, dx, dy, segments, endSmooth);
+                cubic(out, ax, ay, bx, by, cx, cy, dx, dy, segments, endSmooth,
+                        CurveLength.Cubic(ax, ay, bx, by, cx, cy, dx, dy));
                 continue;
             }
             ++splits;
@@ -319,19 +325,27 @@ public final class PathFlattener {
         pieces[at + 7] = y3;
     }
 
+    /*
+     * The segments of a quadratic curve; with a trueLength (not NaN: with a crop), its last point ends at the true
+     * length of the curve, so that the distance after it does not depend on how the curve was cut (the cuts of a
+     * curve seen change with the region)
+     */
     private static void quad(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2,
-                             int segments) {
+                             int segments, double trueLength) {
+        double from = out.distance();
         for (int i = 1; i < segments; i++) {
             double t = (double) i / segments;
             double mt = 1 - t;
             double a = mt * mt, b = 2 * mt * t, d = t * t;
             out.addPoint((float) (a * x0 + b * x1 + d * x2), (float) (a * y0 + b * y1 + d * y2), true);
         }
-        out.addPoint((float) x2, (float) y2, false);
+        out.addPoint((float) x2, (float) y2, false, from + trueLength - out.distance());
     }
 
+    // The segments of a cubic curve, its last point at its trueLength when it is not NaN (as quad)
     private static void cubic(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2,
-                              double x3, double y3, int segments, boolean endSmooth) {
+                              double x3, double y3, int segments, boolean endSmooth, double trueLength) {
+        double from = out.distance();
         for (int i = 1; i < segments; i++) {
             double t = (double) i / segments;
             double mt = 1 - t;
@@ -339,6 +353,6 @@ public final class PathFlattener {
             out.addPoint((float) (a * x0 + b * x1 + d * x2 + e * x3), (float) (a * y0 + b * y1 + d * y2 + e * y3),
                     true);
         }
-        out.addPoint((float) x3, (float) y3, endSmooth);
+        out.addPoint((float) x3, (float) y3, endSmooth, from + trueLength - out.distance());
     }
 }

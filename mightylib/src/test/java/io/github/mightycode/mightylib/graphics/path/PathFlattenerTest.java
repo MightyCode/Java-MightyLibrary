@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -247,6 +248,33 @@ class PathFlattenerTest {
                 .cubicTo(10, -50, 0, -50, 0, 0).close().build();
         flattener.flatten(loop, 0.01f, new PathCrop(2, 1, 8, 3), cropped);
         assertEquals(10 + CurveLength.Cubic(10, 0, 10, -50, 0, -50, 0, 0), cropped.length(0), 1e-4);
+    }
+
+    // A curve seen, cut differently by two crops, ends at its true length in both: the dashes after it do not move
+    // with the region
+    @Test
+    void aCurveSeenEndsAtItsTrueLengthWhateverTheCrop() {
+        VectorPath path = new VectorPath.Builder().moveTo(0, 0).cubicTo(0, 600, 1000, 600, 1000, 0)
+                .lineTo(1000, -100).build();
+        double curve = CurveLength.Cubic(0, 0, 0, 600, 1000, 600, 1000, 0);
+        // Around its top (500, 450), around its point at t = 1/4 (156.25, 337.5)
+        PathCrop[] crops = {new PathCrop(490, 440, 510, 460), new PathCrop(140, 320, 180, 360)};
+        int[] points = new int[crops.length];
+        for (int i = 0; i < crops.length; ++i) {
+            Polylines cropped = new Polylines();
+            flattener.flatten(path, 0.01f, crops[i], cropped);
+            points[i] = cropped.pointCount();
+            int end = -1;
+            for (int point = 0; point < cropped.pointCount(); ++point) {
+                if (cropped.x(point) == 1000f && cropped.y(point) == 0f)
+                    end = point;
+            }
+            assertTrue(end > 0);
+            assertEquals(curve, cropped.distance(end), 1e-6 * curve, "crop " + i);
+            assertEquals(curve + 100, cropped.distance(cropped.pointCount() - 1), 1e-6 * curve, "crop " + i);
+        }
+        // Not the same cuts
+        assertNotEquals(points[0], points[1]);
     }
 
     // The winding inside the crop is the same with or without it (the chords stay out of it)
