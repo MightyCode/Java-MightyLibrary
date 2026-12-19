@@ -1,5 +1,5 @@
 ---
-translation_of: 0e10bc301833
+translation_of: 3eb1778b80c8
 ---
 
 # Tester votre jeu
@@ -25,9 +25,10 @@ qui pilote le jeu :
 - `scene()` est la scène courante, ici votre `CoinScene`.
 
 Le temps du jeu est piloté par le test, pas par l'horloge de la machine : chaque tick dure autant, et le test donne le
-même résultat sur une machine rapide et sur une lente. Le test lit la position du joueur par `playerPosition()`, une
-méthode sans `public` : le test est dans le même package que la scène, il peut donc l'appeler, et le reste de votre
-jeu non.
+même résultat sur une machine rapide et sur une lente. Chaque test commence sur une scène vide, sans touche maintenue
+et avec le temps du jeu à sa vitesse normale, quoi qu'ait laissé le test précédent (une pause, un ralenti). Le test
+lit la position du joueur par `playerPosition()`, une méthode sans `public` : le test est dans le même package que la
+scène, il peut donc l'appeler, et le reste de votre jeu non.
 
 Le kit vérifie aussi le moteur pour vous : le test échoue quand le moteur écrit une erreur dans son journal, ou quand
 la scène laisse un objet OpenGL derrière elle une fois terminée (une fuite).
