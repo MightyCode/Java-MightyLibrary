@@ -667,7 +667,7 @@ public final class EntityWorld {
                 // The script of the object, after its factory unless the factory added one
                 if (!script.isEmpty() && entity.component(ScriptComponent.class) == null)
                     entity.add(new ScriptComponent(script, object.properties()));
-                entity.setId(new EntityId(name, object.id()));
+                entity.setId(new EntityId(name, object.id()), object);
                 entity.setLayer(layerIndex);
                 entity.setGroup(group);
                 group.addEntity(entity);

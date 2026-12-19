@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.entities;
 
 import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitySpatialHash;
+import io.github.mightycode.mightylib.resources.map.MapObject;
 import org.joml.Vector2f;
 
 import java.util.ArrayList;
@@ -40,6 +41,8 @@ public class Entity {
     static final int PENDING_REMOVE = 3;
 
     private EntityId id;
+    // The object of its map it was made from (spawnMap), null for an entity made by the code
+    private MapObject mapObject;
     private String name;
     private float x;
     private float y;
@@ -143,6 +146,15 @@ public class Entity {
     /** The identifier of an entity made from a map object, {@code null} for an entity made by the code. */
     public final EntityId id() {
         return id;
+    }
+
+    /**
+     * The map object the entity was made from ({@link EntityWorld#spawnMap}): its class, properties, tile;
+     * {@code null} for an entity made by the code. The object of the map as it was loaded: a map read again later
+     * does not change it.
+     */
+    public final MapObject mapObject() {
+        return mapObject;
     }
 
     /** The name of the entity, maybe empty. */
@@ -686,8 +698,9 @@ public class Entity {
 
     // Package access for the world
 
-    final void setId(EntityId id) {
+    final void setId(EntityId id, MapObject object) {
         this.id = id;
+        this.mapObject = object;
     }
 
     final void setGroup(EntityGroup group) {
