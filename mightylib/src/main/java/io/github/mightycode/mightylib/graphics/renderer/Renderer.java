@@ -140,8 +140,14 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         scale = new Vector3f(1f);
         rotation = new Vector3f();
 
-        // Generic matrices: sent at each draw when the current program uses them
-        viewCamera = in2D ? Views.current().camera2D() : Views.current().camera3D();
+        // Generic matrices: sent at each draw when the current program uses them. A view without camera (the engine
+        // itself, a scene before its launch) refuses the renderer: the material is given back first, nothing kept
+        try {
+            viewCamera = ViewCamera(in2D);
+        } catch (IllegalStateException e) {
+            material.release();
+            throw e;
+        }
         putOptionalValue(ShaderUniforms.PROJECTION, viewCamera.getProjection());
         putOptionalValue(ShaderUniforms.VIEW, viewCamera.getView());
 
@@ -195,6 +201,13 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     // The camera given to setReferenceCamera, null when the default camera of the view is used
     protected final Camera getReferenceCamera() {
         return referenceCamera;
+    }
+
+    // The camera of the current view a renderer of this dimension draws with by default; throws
+    // IllegalStateException when the view has none (the engine itself, a scene before its launch)
+    static Camera ViewCamera(boolean in2D) {
+        IView view = Views.current();
+        return in2D ? view.camera2D() : view.camera3D();
     }
 
     /** The camera this renderer draws with: the one given to setReferenceCamera, else the camera of its view. */

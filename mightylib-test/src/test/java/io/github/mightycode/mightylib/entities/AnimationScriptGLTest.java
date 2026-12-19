@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -128,6 +129,39 @@ class AnimationScriptGLTest {
                 world.clear();
                 Views.engine().resources().deleteResource(data);
             }
+        }
+    }
+
+    // A world filled out of the code of a view (the body of a test, the engine as view): the script refused with an
+    // error of its own, nothing of a renderer kept
+    @Test
+    void anAnimationDeclaredOutOfAViewIsAClearErrorWithoutLeak(SceneRunner runner) {
+        runner.frames(1);
+        AnimationSetData data = set();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().addPreLoadedResource(data);
+        }
+        runner.engine().loadUntilDone();
+
+        Map<String, Integer> before = runner.leakSnapshot();
+        try (Views.Scope ignored = Views.enter(runner.engine().engine())) {
+            EntityWorld world = new EntityWorld();
+            Entity entity = new Entity("declared").setBox(10, 20, 1, 1);
+            ScriptComponent script = entity.add(new ScriptComponent("declared"));
+            runner.engine().expectProblem(ELogLevel.ERROR, "an animated entity needs the 2D camera of a view");
+            world.add(entity);
+            try {
+                assertTrue(script.isDisabled());
+                assertTrue(script.failure().contains("needs the 2D camera of a view"), script.failure());
+                assertFalse(script.failure().contains("internal error"), script.failure());
+                assertNull(entity.component(AnimationComponent.class));
+            } finally {
+                world.clear();
+            }
+        }
+        runner.assertNoLeak(before);
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            Views.engine().resources().deleteResource(data);
         }
     }
 
