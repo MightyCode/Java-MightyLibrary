@@ -396,23 +396,31 @@ def change_scene(connection, reader, timeout, scene):
 
 # Polls of "svg cache" and "svg atlas" in a row with nothing left to build or make before a scene counts as drawn
 SVG_STABLE_POLLS = 3
+# The longest wait for them, in seconds: an image made again at each frame (a renderer in texture whose file plays or
+# whose handles change at each frame) is always asked, the scene is then counted as it is after this time
+SVG_WAIT_SECONDS = 5
 
 
 def wait_svg_made(connection, reader, timeout):
     # The SVG geometries asked by the scene built and its texture images made (a few per frame, by a budget of
     # pixels): the objects their making creates and keeps while the atlas has images (work textures, the quad of the
     # layers) then exist from the same round trip on, whatever the speed of the machine. Nothing to wait for in a game
-    # without SVG files (the commands answer nothing to wait for)
-    deadline = time.monotonic() + timeout
+    # without SVG files (the commands answer nothing to wait for). True once made, False (a note printed) when still
+    # asked at the end of the wait
+    deadline = time.monotonic() + min(timeout, SVG_WAIT_SECONDS)
     stable = 0
-    while stable < SVG_STABLE_POLLS and time.monotonic() < deadline:
+    while True:
         cache = mighty.send(connection, reader, "svg cache").get("data", {})
         atlas = mighty.send(connection, reader, "svg atlas").get("data", {})
-        busy = (cache.get("pendingBuilds", 0) > 0 or atlas.get("pendingRequests", 0) > 0
-                or atlas.get("lastFrameRasterized", 0) > 0)
+        busy = cache.get("pendingBuilds", 0) > 0 or atlas.get("pendingRequests", 0) > 0
         stable = 0 if busy else stable + 1
-        if stable < SVG_STABLE_POLLS:
-            time.sleep(0.1)
+        if stable >= SVG_STABLE_POLLS:
+            return True
+        if time.monotonic() > deadline:
+            print(f"  note: SVG images still asked after {min(timeout, SVG_WAIT_SECONDS):g} s (an image made again at"
+                  " each frame?): counted as they are")
+            return False
+        time.sleep(0.1)
 
 
 LEAK_CHECK_USAGE = "usage: leakcheck SCENE [N] [VIA] (a scene with its words between quotes: \"room prototype 0\")"
