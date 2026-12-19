@@ -269,6 +269,9 @@ class FakeGame:
                 if command.split()[0] == self.close_on:
                     return
                 data = {"errors": 0} if command == "problems" else self.answers.get(command, {})
+                # A list: its answers in turn, the last one kept
+                if isinstance(data, list):
+                    data = data.pop(0) if len(data) > 1 else data[0]
                 connection.sendall((json.dumps({"success": True, "message": "", "data": data}) + "\n").encode())
 
     def close(self):
@@ -328,6 +331,53 @@ class RunStepsTest(unittest.TestCase):
         self.assertEqual(2, len(counts))
         self.assertEqual(3, len([i for i in scenes if i < counts[0]]))
         self.assertEqual(2, len([i for i in scenes if counts[0] < i < counts[1]]))
+
+    def test_leakcheck_waits_for_the_svg_images_of_each_scene(self):
+        # The images of a scene are made a few per frame: the objects of their making exist from the same round trip
+        # on only if the scene stays until they are made
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck Vector2D 1"])
+        self.assertTrue(success)
+        scenes = [i for i, command in enumerate(game.commands) if command.startswith("scene ")]
+        for first, after in zip(scenes, scenes[1:] + [len(game.commands)]):
+            between = game.commands[first:after]
+            self.assertEqual(scenario.SVG_STABLE_POLLS, between.count("svg atlas"), between)
+
+    def test_svg_wait_ends_once_nothing_is_made_several_polls_in_a_row(self):
+        game = FakeGame(answers={"svg atlas": {"pendingRequests": 0, "lastFrameRasterized": 0}})
+        try:
+            connection = socket.create_connection(("127.0.0.1", game.port), 5)
+            with connection, connection.makefile("r", encoding="utf-8") as reader:
+                scenario.wait_svg_made(connection, reader, 5)
+        finally:
+            game.close()
+        self.assertEqual(["svg cache", "svg atlas"] * scenario.SVG_STABLE_POLLS, game.commands)
+
+    def wait_svg(self, game, timeout):
+        output = io.StringIO()
+        try:
+            connection = socket.create_connection(("127.0.0.1", game.port), 5)
+            with connection, connection.makefile("r", encoding="utf-8") as reader, \
+                    contextlib.redirect_stdout(output):
+                made = scenario.wait_svg_made(connection, reader, timeout)
+        finally:
+            game.close()
+        return made, output.getvalue()
+
+    def test_svg_wait_goes_on_while_images_are_asked(self):
+        busy = {"pendingRequests": 2}
+        game = FakeGame(answers={"svg atlas": [busy, busy, {"pendingRequests": 0}]})
+        made, output = self.wait_svg(game, 5)
+        self.assertTrue(made)
+        self.assertEqual("", output)
+        self.assertEqual(2 + scenario.SVG_STABLE_POLLS, game.commands.count("svg atlas"))
+
+    def test_svg_wait_ends_with_a_note_when_an_image_is_always_asked(self):
+        # A renderer in texture whose image is made again at each frame: never stable
+        game = FakeGame(answers={"svg atlas": {"pendingRequests": 1}})
+        made, output = self.wait_svg(game, 0.3)
+        self.assertFalse(made)
+        self.assertIn("note: SVG images still asked after 0.3 s", output)
 
     def test_leakcheck_closes_the_window_of_the_tweaks_during_the_check(self):
         # Its rows change with the order of the groups of the scene: its objects are not counted

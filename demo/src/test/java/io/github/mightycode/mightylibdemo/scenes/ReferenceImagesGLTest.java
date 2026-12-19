@@ -58,8 +58,12 @@ class ReferenceImagesGLTest {
             .withDifferentFraction(1 / 40.0).withReason("an SVG image made by another scene before: edges up to 18 levels"
                     + " apart"));
 
+    // The real exports of Inkscape and Figma, in vector then in texture (ReferenceSVG2D exports)
+    private static final View EXPORTS = new View("exports");
+
     static {
         TEXTURE.args = new String[]{"texture"};
+        EXPORTS.args = new String[]{"exports"};
         SMIL.args = new String[]{"smil"};
         SMIL_GEOMETRY.args = new String[]{"smil-geometry"};
         GUI.args = new String[]{"gui"};
@@ -124,7 +128,7 @@ class ReferenceImagesGLTest {
 
     @Test
     void svgFiles(SceneRunner runner) {
-        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY, GUI);
+        assertViews(runner, "ReferenceSVG2D", DEFAULT, ZOOM, ROTATION, TEXTURE, SMIL, SMIL_GEOMETRY, GUI, EXPORTS);
     }
 
     @Test

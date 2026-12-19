@@ -155,6 +155,7 @@ NAV = (
                                       "guides/entities.md", "guides/entity-scripts.md",
                                       "guides/combat.md", "guides/animations.md", "guides/game-time.md",
                                       "guides/tweak-values.md", "guides/world-units.md",
+                                      "guides/svg-drawings.md", "guides/svg-buttons.md",
                                       "guides/discord-presence.md", "guides/gamepads.md")),
     "extending/index.md",
     "recipes/index.md",

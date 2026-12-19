@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.resources.svg;
 
+import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.resources.ResourceException;
 
 import java.io.IOException;
@@ -52,7 +53,15 @@ public final class SVGTestAccess {
 
     // The icons of the demo (its folder from the folder of a module)
     public static List<Path> demoIcons() {
-        Path folder = Paths.get("../demo/src/main/resources/assets/demo/svg");
+        return svgFiles(Paths.get("../demo/src/main/resources/assets/demo/svg"));
+    }
+
+    // The real exports of the editors (src/test/resources/svg/exports)
+    public static List<Path> exports() {
+        return svgFiles(TestFiles.path("svg/exports"));
+    }
+
+    private static List<Path> svgFiles(Path folder) {
         try (Stream<Path> files = Files.list(folder)) {
             return files.filter(file -> file.toString().endsWith(".svg")).sorted().collect(Collectors.toList());
         } catch (IOException e) {

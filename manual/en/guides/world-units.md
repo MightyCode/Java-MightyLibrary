@@ -46,7 +46,8 @@ units of its camera. When the pixels per unit of the camera change, the text is 
 ## SVG drawings
 
 An [[api:SVGRenderer]] has the size of its document (its pixels at 96 dpi) divided by the pixels per unit of its
-camera, until you give it a size with [[api:SVGRenderer#setSize|setSize]], in units.
+camera, until you give it a size with [[api:SVGRenderer#setSize|setSize]], in units. The guide
+[SVG drawings](svg-drawings.md) shows the rest.
 
 ## Maps
 

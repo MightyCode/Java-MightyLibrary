@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
-import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.StrokeOutline;
 import io.github.mightycode.mightylib.resources.svg.ESVGPaintType;
@@ -775,11 +774,9 @@ class SVGGeometryTest {
     }
 
     private static List<Path> realFiles() {
-        List<Path> files = new ArrayList<>();
-        for (String editor : new String[]{"figma", "illustrator", "inkscape"})
-            files.add(TestFiles.path("svg/exports/example-" + editor + ".svg"));
+        List<Path> files = new ArrayList<>(SVGTestAccess.exports());
+        assertTrue(files.size() >= 8, files.toString());
         files.addAll(SVGTestAccess.demoIcons());
-        assertTrue(files.size() > 3);
         return files;
     }
 
