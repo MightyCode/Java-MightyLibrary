@@ -543,12 +543,14 @@ public final class PathTessellator {
             addSplit(f, a1x, a1y);
     }
 
-    // A point, not an end, whose pixel the segment passes through: the open square of a unit of the grid around it
-    // (its hot pixel, as in snap rounding). A segment only grazing a corner of the square leaves it out: a wider
-    // reach, such as a unit around the point, cuts a diagonal through both neighbours across it, in zigzag, and the
-    // zigzags cut each other again at each pass
+    // A point beside the segment between its ends (not one of them) whose pixel the segment passes through: the open
+    // square of a unit of the grid around it (its hot pixel, as in snap rounding). A segment only grazing a corner of
+    // the square leaves it out: a wider reach, such as a unit around the point, cuts a diagonal through both
+    // neighbours across it, in zigzag, and the zigzags cut each other again at each pass
     private static boolean nearInside(long ax, long ay, long bx, long by, long px, long py) {
-        if ((px == ax && py == ay) || (px == bx && py == by))
+        long dx = bx - ax, dy = by - ay;
+        long along = (px - ax) * dx + (py - ay) * dy;
+        if (along <= 0 || along >= dx * dx + dy * dy)
             return false;
         // Doubled: the square is (2p - 1, 2p + 1) on each axis, the ends even
         long x0 = 2 * ax, y0 = 2 * ay, x1 = 2 * bx, y1 = 2 * by;
