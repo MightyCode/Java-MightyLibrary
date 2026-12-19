@@ -62,6 +62,11 @@ public final class EngineStats {
         }
 
         @Override
+        public void countSVGRegions(EngineStats stats, int regions, int builds) {
+            stats.countSVGRegions(regions, builds);
+        }
+
+        @Override
         public void countSVGAnimations(EngineStats stats, int players, int running, int evaluated) {
             stats.countSVGAnimations(players, running, evaluated);
         }
@@ -115,6 +120,9 @@ public final class EngineStats {
     private long svgInstanceBytes;
     private long svgInstanceRebuilds;
     private double svgInstanceRebuildMs;
+    // The regions of the SVG files zoomed deep (levels cropped to a view): held, builds published
+    private int svgRegions;
+    private long svgRegionBuilds;
     // SVG images in textures: made, their pixels, draws in vector while waiting (by frame); pages, bytes (now)
     private long svgRasterized;
     private long svgRasterPixels;
@@ -161,6 +169,7 @@ public final class EngineStats {
     private double svgNearestDrawsPerFrame;
     private long svgCacheBytesRead;
     private double svgInstanceRebuildsPerFrame;
+    private double svgRegionBuildsPerFrame;
     private double svgInstanceRebuildMsPerFrame;
     private int svgAnimationPlayers;
     private int svgAnimationsRunning;
@@ -274,6 +283,12 @@ public final class EngineStats {
         svgInstanceRebuildMs += rebuildMs;
     }
 
+    // The regions of the SVG files: held now (built, building or failed), builds published during the previous frame
+    void countSVGRegions(int regions, int builds) {
+        svgRegions = regions;
+        svgRegionBuilds += builds;
+    }
+
     // The players of SVG animations: alive, running, animations evaluated during the previous frame
     void countSVGAnimations(int players, int running, int evaluated) {
         svgAnimationPlayers = players;
@@ -352,6 +367,8 @@ public final class EngineStats {
         svgInstanceRebuildMsPerFrame = svgInstanceRebuildMs / frameCount;
         svgInstanceRebuilds = 0;
         svgInstanceRebuildMs = 0;
+        svgRegionBuildsPerFrame = svgRegionBuilds / frameCount;
+        svgRegionBuilds = 0;
         svgAnimationsEvaluatedPerFrame = svgAnimationsEvaluated / frameCount;
         svgAnimationsEvaluated = 0;
         svgRasterizedPerFrame = svgRasterized / frameCount;
@@ -427,6 +444,8 @@ public final class EngineStats {
         json.put("svgInstances", new JSONObject().put("ranges", svgInstanceRanges).put("bytes", svgInstanceBytes)
                 .put("rebuilds", round(svgInstanceRebuildsPerFrame))
                 .put("rebuildMs", round(svgInstanceRebuildMsPerFrame)));
+        json.put("svgRegions", new JSONObject().put("held", svgRegions)
+                .put("buildsPerFrame", round(svgRegionBuildsPerFrame)));
         json.put("svgAnimations", new JSONObject().put("players", svgAnimationPlayers)
                 .put("active", svgAnimationsRunning).put("evaluated", round(svgAnimationsEvaluatedPerFrame)));
         json.put("svgTextures", new JSONObject().put("rasterizedPerFrame", round(svgRasterizedPerFrame))

@@ -610,4 +610,28 @@ class SVGInstanceGeometryTest {
         }
         assertTrue(seen > 10, "vertices seen: " + seen);
     }
+
+    // Moved by a handle: drawn by its matrix on a whole level, by its own geometry on a region (made in the pose of
+    // the file), keyed by its composition
+    @Test
+    void aMovedElementOnARegionIsAnInstanceElement() {
+        SVGDocument document = SVGTestAccess.readBody("<circle id='c' cx='50' cy='50' r='40' fill='red'/>"
+                + "<rect width='5' height='5'/>");
+        SVGGeometry whole = builder.build(document, 4, "test");
+        SVGGeometry region = builder.build(document, 4, new PathCrop(80, 40, 100, 60), whole, "test");
+        SVGElementState c = states.get("c").setPosition(10, 0);
+        states.update(whole, null);
+        assertEquals(0, states.overrides().instanceCount());
+        states.update(region, null);
+        assertEquals(1, states.overrides().instanceCount());
+        assertTrue(states.overrides().isInstance(0));
+        int version = states.overrides().version();
+        c.setPosition(20, 0);
+        states.update(region, null);
+        assertNotEquals(version, states.overrides().version());
+        // Back to the pose of the file: nothing of its own
+        c.setPosition(0, 0);
+        states.update(region, null);
+        assertEquals(0, states.overrides().instanceCount());
+    }
 }

@@ -64,6 +64,9 @@ public final class MainUtilsAccess {
         // milliseconds
         void countSVGInstances(EngineStats stats, int ranges, long bytes, int rebuilds, double rebuildMs);
 
+        // The regions of the SVG files zoomed deep: held (built, building or failed), published the previous frame
+        void countSVGRegions(EngineStats stats, int regions, int builds);
+
         // At the start of each frame: the players of SVG animations alive, those running, the animations evaluated
         // during the last frame
         void countSVGAnimations(EngineStats stats, int players, int running, int evaluated);

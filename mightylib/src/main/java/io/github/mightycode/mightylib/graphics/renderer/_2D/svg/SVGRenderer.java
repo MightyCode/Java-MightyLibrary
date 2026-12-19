@@ -174,6 +174,12 @@ public final class SVGRenderer extends Renderer {
     private boolean instanceFailureWarned;
     // The finest level asked: lowered below a level whose instance geometry dropped a fill
     private final SVGLevelCeiling instanceCeiling = new SVGLevelCeiling();
+    // Zoomed deep: the region of the view chosen at each draw, the last region drawn (drawn while the next builds)
+    private final SVGRegionChoice regionChoice = new SVGRegionChoice();
+    private SVGGeometry previousRegion;
+    private final Matrix4f rootToClip = new Matrix4f();
+    private final Matrix4f innerMatrix = new Matrix4f();
+    private final float[] documentBox = new float[4];
     private SharedRange slicedLevel;
     private SharedRange[] levelSlices = new SharedRange[0];
     private int levelSliceCount;
@@ -259,6 +265,7 @@ public final class SVGRenderer extends Renderer {
             throw new IllegalArgumentException("The SVG data of a renderer can't be null");
         this.data = data;
         entry = null;
+        previousRegion = null;
         releaseImages();
         // The rows of its own of the gradients of the previous file: back to the table, even if it is not drawn again
         releaseOwnRows();
@@ -430,8 +437,12 @@ public final class SVGRenderer extends Renderer {
         followDocumentSize(current.document());
         if (states != null)
             states.prepare(current.document());
-        if (computeInner(current.document()))
-            current.prepare(level(current));
+        if (computeInner(current.document())) {
+            int level = level(current);
+            // Zoomed deep: the level drawn while the region of the first draw builds
+            current.prepare(chooseRegion(current, level) == SVGRegionChoice.EKind.WHOLE ? level
+                    : regionChoice.fallback());
+        }
         return this;
     }
 
@@ -585,7 +596,7 @@ public final class SVGRenderer extends Renderer {
         if (!computeInner(current.document()))
             return;
         askedLevel = level(current);
-        geometry = current.draw(askedLevel, instanceCeiling.of(current));
+        geometry = drawAt(current, askedLevel);
         if (geometry == null)
             return;
         animate(current);
@@ -595,7 +606,7 @@ public final class SVGRenderer extends Renderer {
             int scaled = level(current);
             if (scaled != askedLevel) {
                 askedLevel = scaled;
-                SVGGeometry finer = current.draw(askedLevel, instanceCeiling.of(current));
+                SVGGeometry finer = drawAt(current, askedLevel);
                 if (finer != null) {
                     geometry = finer;
                     states.update(geometry, current);
@@ -638,6 +649,46 @@ public final class SVGRenderer extends Renderer {
         useGradientTable();
         computeRows();
         super.display();
+    }
+
+    /*
+     * The geometry to draw at the level: the whole level, or zoomed deep into the document the region of the view
+     * (its previous region, else the fallback level, drawn while it builds; for a view out of the document, the level
+     * built nearest to the fallback one, nothing asked but the fallback level when none is built); always the whole level in texture mode (the image is of the whole document)
+     */
+    private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
+        int ceiling = instanceCeiling.of(current);
+        if (drawMode == ESVGDrawMode.TEXTURE)
+            return current.draw(level, ceiling);
+        switch (chooseRegion(current, level)) {
+            case REGION: {
+                SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
+                        regionChoice.cellY(), regionChoice.crop(), regionChoice.fallback(), ceiling, previousRegion);
+                if (drawn != null && drawn.isCropped())
+                    previousRegion = drawn;
+                return drawn;
+            }
+            case OUTSIDE:
+                // Nothing of it seen (culled): any level built, the fallback one asked only when none is
+                return current.drawBuilt(regionChoice.fallback(), ceiling);
+            default:
+                return current.draw(level, ceiling);
+        }
+    }
+
+    // The choice of a region at the level for the view of the reference camera (or of the current view)
+    private SVGRegionChoice.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
+        Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
+        Matrix4fc model = modelMatrix();
+        ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), rootToClip);
+        rootToClip.mul(model);
+        innerMatrix.identity();
+        innerMatrix.m00(inner.m00()).m01(inner.m01()).m10(inner.m10()).m11(inner.m11()).m30(inner.m20())
+                .m31(inner.m21());
+        rootToClip.mul(innerMatrix);
+        current.box(documentBox);
+        return regionChoice.choose(rootToClip, documentBox[0], documentBox[1], documentBox[2], documentBox[3],
+                level);
     }
 
     /*
@@ -1202,6 +1253,7 @@ public final class SVGRenderer extends Renderer {
     public void unload() {
         gradientTableBound = false;
         dropInstance();
+        previousRegion = null;
         releaseOwnRows();
         useMaterialOf(null);
         releaseImages();
