@@ -569,7 +569,11 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         sendShaderValues();
     }
 
-    // Hook: draws the geometry, with the program in use and the values sent (one or several draw calls)
+    /**
+     * Hook: draws the geometry, with the program in use and the values sent (one or several draw calls). Called by
+     * display only: to draw a renderer yourself, call display; called alone, this hook skips the batch, the program,
+     * the values and the render state, and nothing visible is drawn.
+     */
     public abstract void draw();
 
     // A value of this renderer (wins over the one of its material); material().addShaderValue for a common one
