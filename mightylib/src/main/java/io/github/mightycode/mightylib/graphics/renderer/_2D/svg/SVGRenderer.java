@@ -654,8 +654,9 @@ public final class SVGRenderer extends Renderer {
 
     /*
      * The geometry to draw at the level: the whole level, or zoomed deep into the document the region of the view
-     * (its previous region, else the fallback level, drawn while it builds; for a view out of the document, the level
-     * built nearest to the fallback one, nothing asked but the fallback level when none is built); always the whole level in texture mode (the image is of the whole document)
+     * (its previous region if it covers the view, else the fallback level, drawn while it builds; for a view out of the
+     * document, the level built nearest to the fallback one, nothing asked but the fallback level when none is built);
+     * always the whole level in texture mode (the image is of the whole document)
      */
     private SVGGeometry drawAt(SVGGeometryCache.Entry current, int level) {
         int ceiling = instanceCeiling.of(current);
@@ -664,7 +665,8 @@ public final class SVGRenderer extends Renderer {
         switch (chooseRegion(current, level)) {
             case REGION: {
                 SVGGeometry drawn = current.drawRegion(level, regionChoice.exponent(), regionChoice.cellX(),
-                        regionChoice.cellY(), regionChoice.crop(), regionChoice.fallback(), ceiling, previousRegion);
+                        regionChoice.cellY(), regionChoice.crop(), regionChoice.view(), regionChoice.fallback(),
+                        ceiling, previousRegion);
                 if (drawn != null && drawn.isCropped())
                     previousRegion = drawn;
                 return drawn;

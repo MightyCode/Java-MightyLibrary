@@ -472,6 +472,12 @@ public final class SVGGeometryCache {
      * The levels of one document of a data. A renderer keeps its entry while isCurrent(), so that a draw needs no
      * look-up in the map.
      */
+    // True when the region holds the whole view (both in user units of the root)
+    private static boolean Covers(PathCrop region, PathCrop view) {
+        return region != null && region.minX() <= view.minX() && region.minY() <= view.minY()
+                && region.maxX() >= view.maxX() && region.maxY() >= view.maxY();
+    }
+
     public final class Entry {
         private final SVGData data;
         private final SVGDocument document;
@@ -591,11 +597,11 @@ public final class SVGGeometryCache {
          * The geometry to draw now for a region: the level cropped to crop (user units of the root), the 3 x 3 cells of
          * 2^exponent units around the cell (cellX, cellY). Once built, the region itself; else, asked when missing
          * (once a level of the whole document is built to be its reference, the fallback level asked first while none
-         * is), the previous region of the renderer while the cache holds it, else draw(fallback, ceiling). Marks what
-         * it returns as drawn during this frame.
+         * is), the previous region of the renderer while the cache holds it and it covers view (the box of the view,
+         * user units of the root), else draw(fallback, ceiling). Marks what it returns as drawn during this frame.
          */
-        public SVGGeometry drawRegion(int level, int exponent, int cellX, int cellY, PathCrop crop, int fallback,
-                                      int ceiling, SVGGeometry previous) {
+        public SVGGeometry drawRegion(int level, int exponent, int cellX, int cellY, PathCrop crop, PathCrop view,
+                                      int fallback, int ceiling, SVGGeometry previous) {
             if (dropped)
                 return null;
             long cell = ((long) cellX << 32) | (cellY & 0xFFFFFFFFL);
@@ -610,7 +616,9 @@ public final class SVGGeometryCache {
                     request(this, level, exponent, cell, new PathCrop().set(crop),
                             geometries[reference]);
             }
-            if (previous != null) {
+            // A previous region that does not cover the view (a cell beside, a coarser cell when zoomed out) would
+            // leave a band of the view empty: the fallback level covers it all
+            if (previous != null && Covers(previous.crop(), view)) {
                 for (int slot = 0; slot < count; ++slot) {
                     if (geometries[slot] == previous && states[slot] == BUILT) {
                         lastFrames[slot] = frame;

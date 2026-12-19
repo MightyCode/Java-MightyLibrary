@@ -112,22 +112,24 @@ class SVGGeometryCacheTest {
     // ---- Regions ----
 
     private static final PathCrop CROP = new PathCrop(80, 40, 100, 60);
+    // A view inside CROP
+    private static final PathCrop VIEW = new PathCrop(85, 45, 95, 55);
 
     @Test
     void aRegionIsAskedOnceItsReferenceIsBuilt() {
         SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
         // No level built: the fallback level asked first, nothing drawn
-        assertNull(entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null));
+        assertNull(entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null));
         assertNull(entry.regionState(10, 3, 11, 6));
         assertEquals("building", entry.state(2));
         build();
         // Drawn: the fallback level while the region builds, asked once
-        assertEquals(2, entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null).level());
-        entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null);
+        assertEquals(2, entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null).level());
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
         assertEquals("building", entry.regionState(10, 3, 11, 6));
         assertEquals(1, workers.size());
         build();
-        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null);
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
         assertTrue(region.isCropped());
         assertEquals(10, region.level());
         assertEquals(80f, region.crop().minX());
@@ -139,11 +141,33 @@ class SVGGeometryCacheTest {
         assertEquals(1, cache.lastFrameRegionBuilds());
 
         // Another cell: another entry, the previous region drawn while it builds
-        assertSame(region, entry.drawRegion(10, 3, 12, 6, new PathCrop(88, 40, 108, 60), 2, PathDetail.MAX_LEVEL,
-                region));
+        assertSame(region, entry.drawRegion(10, 3, 12, 6, new PathCrop(88, 40, 108, 60), VIEW, 2,
+                PathDetail.MAX_LEVEL, region));
         build();
         assertEquals(2, cache.regionCount());
-        assertNotSame(region, entry.drawRegion(10, 3, 12, 6, CROP, 2, PathDetail.MAX_LEVEL, region));
+        assertNotSame(region, entry.drawRegion(10, 3, 12, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region));
+        assertEquals(List.of(), problems);
+    }
+
+    // A previous region that does not hold the whole view (a cell beside, a coarser cell) would leave a band empty
+    @Test
+    void aPreviousRegionIsDrawnOnlyWhileItCoversTheView() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(2);
+        build();
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        build();
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
+        assertTrue(region.isCropped());
+        // The view out of it by a half cell to the right: the fallback level while the next region builds
+        SVGGeometry drawn = entry.drawRegion(10, 3, 12, 6, new PathCrop(88, 40, 108, 60),
+                new PathCrop(94, 45, 104, 55), 2, PathDetail.MAX_LEVEL, region);
+        assertFalse(drawn.isCropped());
+        assertEquals(2, drawn.level());
+        // Zoomed out: a coarser cell, the view larger than the previous region
+        drawn = entry.drawRegion(9, 4, 5, 3, new PathCrop(64, 32, 112, 80), new PathCrop(70, 38, 102, 70), 2,
+                PathDetail.MAX_LEVEL, region);
+        assertFalse(drawn.isCropped());
         assertEquals(List.of(), problems);
     }
 
@@ -165,23 +189,23 @@ class SVGGeometryCacheTest {
         SVGGeometryCache.Entry entry = cache.entry(data);
         entry.draw(2);
         build();
-        entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null);
+        entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
         build();
-        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, 2, PathDetail.MAX_LEVEL, null);
+        SVGGeometry region = entry.drawRegion(10, 3, 11, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
         assertNotNull(region);
         long held = cache.bytes();
         // Beyond the budget, the region drawn the longest ago is dropped, never one of the current frame
         cache.setBudget(held - 1);
         cache.beginFrame();
         entry.draw(2);
-        entry.drawRegion(10, 3, 12, 6, CROP, 2, PathDetail.MAX_LEVEL, null);
+        entry.drawRegion(10, 3, 12, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, null);
         build();
         assertNull(entry.regionState(10, 3, 11, 6));
         assertEquals("built", entry.regionState(10, 3, 12, 6));
         // A previous region no longer held is not drawn
         cache.beginFrame();
-        assertEquals(2, entry.drawRegion(10, 3, 13, 6, CROP, 2, PathDetail.MAX_LEVEL, region).level());
-        assertFalse(entry.drawRegion(10, 3, 13, 6, CROP, 2, PathDetail.MAX_LEVEL, region).isCropped());
+        assertEquals(2, entry.drawRegion(10, 3, 13, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region).level());
+        assertFalse(entry.drawRegion(10, 3, 13, 6, CROP, VIEW, 2, PathDetail.MAX_LEVEL, region).isCropped());
 
         // The document replaced: its regions go with it
         cache.setBudget(SVGGeometryCache.DEFAULT_BUDGET);

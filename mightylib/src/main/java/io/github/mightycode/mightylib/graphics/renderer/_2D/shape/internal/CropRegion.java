@@ -6,11 +6,11 @@ import org.joml.Matrix4fc;
 
 /*
  * What a renderer of a path or of an SVG file draws of it at a level, without GL: the whole level, or a region cropped
- * to the view (PathFlattener with a PathCrop) when the box of the document is more than twice the region on one axis. The view is the clip rectangle [-1, 1]^2
- * brought into user units of the root (its box: rotations included); a cell is the side of the view rounded up to a
- * power of 2 (at least 64 pixels of the level); the region is the 3 x 3 cells around the cell of the center of the
- * view, made again only when the center goes into another cell. A view out of the box of the document draws the
- * fallback level: the coarsest at which the whole document is at most twice a region.
+ * to the view (PathFlattener with a PathCrop) when the box of the document is more than twice the region on one axis.
+ * The view is the clip rectangle [-1, 1]^2 brought into user units of the root (its box: rotations included); a cell
+ * is the side of the view rounded up to a power of 2 (at least 64 pixels of the level); the region is the 3 x 3 cells
+ * around the cell of the center of the view, made again only when the center goes into another cell. A view out of
+ * the box of the document draws the fallback level: the coarsest at which the whole document is at most twice a region.
  */
 public final class CropRegion {
     public enum EKind {
@@ -31,6 +31,7 @@ public final class CropRegion {
     private EKind kind = EKind.WHOLE;
     private int exponent, cellX, cellY, fallback;
     private final PathCrop crop = new PathCrop();
+    private final PathCrop view = new PathCrop();
 
     /*
      * Chooses for a level, rootToClip: from the units of the document (user units of the root of an SVG file, the frame
@@ -57,6 +58,7 @@ public final class CropRegion {
             viewMaxX = Math.max(viewMaxX, x);
             viewMaxY = Math.max(viewMaxY, y);
         }
+        view.set(viewMinX, viewMinY, viewMaxX, viewMaxY);
         float side = Math.max(viewMaxX - viewMinX, viewMaxY - viewMinY);
         if (!(side > 0f) || !Float.isFinite(side))
             return kind;
@@ -115,6 +117,11 @@ public final class CropRegion {
     // The region in user units of the root (REGION); changed by the next choice
     public PathCrop crop() {
         return crop;
+    }
+
+    // The box of the view in user units of the root (REGION, OUTSIDE); changed by the next choice
+    public PathCrop view() {
+        return view;
     }
 
     // The level drawn while the region builds, or for a view out of the document (REGION, OUTSIDE)

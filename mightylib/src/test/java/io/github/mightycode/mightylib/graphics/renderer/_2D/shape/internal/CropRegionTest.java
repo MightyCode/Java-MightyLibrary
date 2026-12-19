@@ -36,6 +36,9 @@ class CropRegionTest {
         assertEquals(68f, choice.crop().minY());
         assertEquals(134f, choice.crop().maxX());
         assertEquals(74f, choice.crop().maxY());
+        // The box of the view itself
+        assertEquals(129.5f, choice.view().minX(), 1e-4f);
+        assertEquals(71.5f, choice.view().maxY(), 1e-4f);
         // The view moves within the cell: the same region
         choice.choose(view(131.9f, 70.1f, 1), 0, 0, 140, 140, 10);
         assertEquals(65, choice.cellX());
