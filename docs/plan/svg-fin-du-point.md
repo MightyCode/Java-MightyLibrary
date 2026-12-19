@@ -88,3 +88,31 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/svg-manual-exports`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+### Fait
+- Étape 1 : icônes Tango 0.8.90 (`document-new`, `dialog-error`, `face-smile`) et Fluent Emoji (`gem-stone`, `red-apple`), copiées telles quelles dans `assets/demo/svg/exports/` et `mightylib/src/test/resources/svg/exports/` (licence MIT de Fluent jointe) ; `SVGExportsTest` (un test par fichier), `SVGPathGeometryTest` et `SVGGeometryTest` sur tout le dossier `svg/exports` (`SVGTestAccess.exports()`) ; deux lignes de `licence.md`.
+- Étape 2 : `scenes/vector/ExportsZone` (petite et grande taille en vectoriel puis en texture, H cache ou montre le calque « new » de `tango-document-new`), zone `exports` dans `Vector2D` et `DemoScenes`, test dans `Vector2DTest`.
+- Étape 3 : variante `ReferenceSVG2D exports`, vue `exports` de `ReferenceImagesGLTest`, référence de la série `windows-nvidia`.
+- Étape 4 : exemple `SVGIcons` (régions `plugin`, `draw`, `texture`, `element`, `animation`, `update`), icône `assets/icons/svg/gem.svg` et son lot, `SVGIconsTest`.
+- Étapes 5 et 6 : guides `guides/svg-drawings.md` et `guides/svg-buttons.md`, index, navigation, lien depuis `world-units.md`, Javadoc de `SVGButtons`.
+- Étape 7 : `later.md` (point retiré, phrase de la feuille de route, guides à traduire), `limites.md`, `demo.md`, `tests.md`.
+
+### Écarts au plan et raisons
+- Les trois exports `example-*` (dessins de l'auteur, notés dans `licence.md`, seuls tests d'un export d'Illustrator et d'un dégradé maillé) sont **gardés** à côté des icônes, sur décision de l'utilisateur : le plan les croyait de source externe.
+- Fluent Emoji : deux icônes au lieu de deux ou trois sans filtre, 7 des 8 essayées ont des filtres ; `red-apple` est l'icône à filtre.
+- Icône de `SVGIcons` : le flash prévu en opacité animée est une pulsation (`animateTransform`) : un fichier dont une opacité est animée n'est jamais dessiné en texture. Les petites icônes de la région `texture` sont figées (`setAutoplay(false)`) pour partager une image.
+- Étapes 5 et 6 en un commit (la navigation nomme les deux pages).
+- Hors plan : `leakcheck Vector2D` signalait par moments une fuite (mesh et texture du rasteriseur SVG) : pas une fuite, des objets de fabrication créés à la demande et gardés tant que l'atlas a des images, faits après le tour de chauffe. `tools/scenario.py` attend désormais que chaque scène ait fait ses géométries et images SVG (`wait_svg_made`, testé dans `test_scenario.py`) ; `debug-tools.md` le dit.
+- Bugs relevés (`limites.md`) : objets de l'atlas libérés après le contrôle de fuite du kit (`SVGIconsTest` quitte la scène et attend deux frames) ; `leakcheck Vector2D` voit parfois une référence de police en moins (`Texture.engineSans`).
+
+### Vérifié
+- Tests du système à chaque étape, suite complète `mvn -o -q test` verte, `python tools/manual.py build` et `python -m unittest discover -s tools/tests` verts.
+- En jeu (`scenario.py`) : zone `exports`, touche H, aucune ERROR (4 WARNING attendus de `fluent-red-apple`), `scene ReferenceSVG2D exports` ; `leakcheck Vector2D` propre 6 fois sur 7 après la correction (la 7e : la police ci-dessus).
+- Capture de `ReferenceSVG2D exports` regardée : les cinq icônes identiques en vectoriel et en texture.
+
+### À vérifier à la main
+- Scène `Vector2D`, `zone exports` : les cinq icônes à deux tailles, en vectoriel à gauche et en texture à droite, sans écart visible ; H cache puis remontre l'étoile « new » de la feuille dans les quatre copies ; zoom (molette) : le vectoriel reste net, la texture se refait par paliers.
+- `scene ReferenceSVG2D exports` : deux colonnes identiques.
+- `python tools/manual.py serve` : les guides « SVG drawings » et « SVG buttons » (inclusions, liens vers l'API, lien depuis « Units of the world »).
+- CI : la vue `exports` n'a de référence que pour `windows-nvidia` ; la série Linux (`linux-mesa-llvmpipe`) se prend par `python tools/references.py --from-ci` après le premier passage rouge.
