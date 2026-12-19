@@ -440,9 +440,11 @@ public final class SVGRenderer extends Renderer {
             states.prepare(current.document());
         if (computeInner(current.document())) {
             int level = level(current);
-            // Zoomed deep: the level drawn while the region of the first draw builds
-            current.prepare(chooseRegion(current, level) == CropRegion.EKind.WHOLE ? level
-                    : regionChoice.fallback());
+            // Zoomed deep: the level drawn while the region of the first draw builds (never in texture mode, whose
+            // image is made from the whole level)
+            boolean whole = drawMode == ESVGDrawMode.TEXTURE
+                    || chooseRegion(current, level) == CropRegion.EKind.WHOLE;
+            current.prepare(whole ? level : regionChoice.fallback());
         }
         return this;
     }
