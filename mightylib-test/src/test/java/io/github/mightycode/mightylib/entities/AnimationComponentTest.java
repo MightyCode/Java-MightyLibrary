@@ -6,12 +6,21 @@ import io.github.mightycode.mightylib.resources.animation.AnimationClip;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.AnimationStateMachine;
 import io.github.mightycode.mightylib.resources.animation.Animator;
+import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileMap;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import io.github.mightycode.mightylib.resources.map.TileSetAnimations;
+import io.github.mightycode.mightylib.resources.texture.TextureData;
 import io.github.mightycode.mightylib.scripting.IScriptCall;
 import io.github.mightycode.mightylib.scripting.IScriptFunction;
 import io.github.mightycode.mightylib.test.MightyTest;
 import io.github.mightycode.mightylib.test.TestEngine;
 import io.github.mightycode.mightylib.utils.ELogLevel;
 import org.joml.Vector2f;
+import org.joml.Vector2i;
 import org.joml.Vector4f;
 import org.junit.jupiter.api.Test;
 
@@ -242,6 +251,100 @@ class AnimationComponentTest {
                     assertTrue(refused.isDisabled());
                     assertTrue(refused.failure().contains("no set of animations 'nope'"), refused.failure());
                     assertNull(unknown.component(AnimationComponent.class));
+                } finally {
+                    world.clear();
+                }
+            });
+        }
+    }
+
+    /*
+     * A tile set "tiles" of 2 x 1 tiles: tile 0 animated, its clip "switchOn" played once; tile 1 still. Its set of
+     * animations made by TileSetAnimations, as the reader of Tiled makes it
+     */
+    private static TileSet tiles(String name, TextureData texture) {
+        TileSet tileSet = new TileSet(name, null);
+        tileSet.setTileParameters(true, true);
+        tileSet.setTileSize(texture, new Vector2i(1, 1));
+        tileSet.setTilesNumberAxis(2, 1);
+        tileSet.setTile(0, MapProperties.builder().string("clip", "switchOn").integer("repeat", 1).build(),
+                List.of());
+        TileSet.TileAnimation animation = new TileSet.TileAnimation(0, 2);
+        animation.setFrame(0, 0, 0.25f);
+        animation.setFrame(1, 16, 0.25f);
+        tileSet.addAnimation(0, animation);
+        return tileSet;
+    }
+
+    private static MapObject tileObject(int id, TileSet tileSet, int tile, int orientation) {
+        return MapObject.builder(id).tile(16f * id, 0, 16, 16, tileSet, tile, orientation)
+                .properties(MapProperties.builder().string("LuaScript", "tiled").build()).build();
+    }
+
+    // The declarable without set: the set of the tile set of the object, the clip of its tile, its mirror
+    @Test
+    void anAnimationDrawnByTheTileOfItsObject() {
+        try (TestEngine engine = MightyTest.headless(config()).start()) {
+            engine.loadUntilDone();
+            engine.expectProblem(ELogLevel.ERROR, "components.animation: set: the name of a set of animations is "
+                    + "required");
+            engine.expectProblem(ELogLevel.ERROR, "export the tile set");
+            engine.run(() -> {
+                TextureData white = engine.resources().getResource(TextureData.class, EngineResources.WHITE_TEXTURE);
+                TileSet tileSet = tiles("tiles", white);
+                AnimationSetData data = new AnimationSetData("tiles", null)
+                        .setContent(EngineResources.WHITE_TEXTURE, TileSetAnimations.clips(tileSet));
+                data.setPreloaded();
+                engine.resources().addPreLoadedResource(data);
+            });
+            engine.loadUntilDone();
+            engine.run(() -> {
+                TextureData white = engine.resources().getResource(TextureData.class, EngineResources.WHITE_TEXTURE);
+                TileSet tileSet = tiles("tiles", white);
+                TileSet inline = tiles("room#inline", white);
+                TileMap map = new TileMap("room", "room.tmj");
+                map.setLayers(new Vector2i(8, 1), List.of(new ObjectLayer(new MapLayer.Attributes().id(1), List.of(
+                        tileObject(1, tileSet, 0, 0),
+                        // Flipped horizontally (flip 1 * 4)
+                        tileObject(2, tileSet, 1, 4),
+                        MapObject.builder(3).rectangle(48, 0, 16, 16)
+                                .properties(MapProperties.builder().string("LuaScript", "tiled").build()).build(),
+                        tileObject(4, inline, 0, 0),
+                        // Flipped vertically (flip 2 * 4)
+                        tileObject(5, tileSet, 1, 8)))));
+                EntityWorld world = new EntityWorld();
+                world.spawnMap(map, 0, 0);
+                try {
+                    Entity animated = world.find(new EntityId("room", 1));
+                    ScriptComponent script = animated.component(ScriptComponent.class);
+                    assertFalse(script.isDisabled(), script.failure());
+                    AnimationComponent animation = animated.component(AnimationComponent.class);
+                    assertNotNull(animation);
+                    assertEquals("switchOn", invoke(script, "playedClip", 1).string(0), "the clip of its tile");
+                    assertFalse(animation.isFlipX());
+                    world.update(0.3f);
+                    assertEquals(1, animation.animator().getCurrentAnimation().getCurrentFrame());
+                    world.update(0.3f);
+                    assertTrue(animation.animator().getCurrentAnimation().isAnimationFinished(),
+                            "repeat 1: played once");
+
+                    Entity still = world.find(new EntityId("room", 2));
+                    assertEquals("tile1", invoke(still.component(ScriptComponent.class), "playedClip", 1).string(0));
+                    assertTrue(still.component(AnimationComponent.class).isFlipX(), "as its object");
+
+                    ScriptComponent rectangle = world.find(new EntityId("room", 3)).component(ScriptComponent.class);
+                    assertTrue(rectangle.isDisabled());
+                    assertTrue(rectangle.failure().contains("set: the name of a set of animations is required"),
+                            rectangle.failure());
+                    ScriptComponent written = world.find(new EntityId("room", 4)).component(ScriptComponent.class);
+                    assertTrue(written.isDisabled());
+                    assertTrue(written.failure().contains("room#inline") && written.failure().contains(".tsj"),
+                            written.failure());
+
+                    Entity upsideDown = world.find(new EntityId("room", 5));
+                    assertNotNull(upsideDown.component(AnimationComponent.class), "drawn without its vertical flip");
+                    assertTrue(engine.problems().stream().anyMatch(entry -> entry.level() == ELogLevel.WARNING
+                            && entry.message().contains("rotated or flipped vertically")), engine.problems().toString());
                 } finally {
                     world.clear();
                 }

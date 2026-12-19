@@ -42,7 +42,7 @@ public final class ExitGenCom extends BaseCommand {
         JSONArray asked = new JSONArray();
         JSONArray headless = new JSONArray();
         for (Engine engine : MainAccess.engine().engines()) {
-            if (MainAccess.engine().isHeadless(engine)) {
+            if (engine.isHeadless()) {
                 headless.put(engine.name());
                 continue;
             }

@@ -254,10 +254,22 @@ public final class EntitiesGenCom extends BaseCommand {
         for (Entity held : entity.carried())
             carried.put(Label(held));
         data.put("carried", carried);
+        // A property: the label of its entity, null for none still linked, the labels of its entities for several (a
+        // list of objects)
         JSONObject links = new JSONObject();
+        List<Entity> targets = new ArrayList<>();
         for (String property : entity.linkNames()) {
-            Entity target = entity.link(property);
-            links.put(property, target == null ? JSONObject.NULL : Label(target));
+            entity.links(property, targets);
+            if (targets.isEmpty()) {
+                links.put(property, JSONObject.NULL);
+            } else if (targets.size() == 1) {
+                links.put(property, Label(targets.get(0)));
+            } else {
+                JSONArray labels = new JSONArray();
+                for (Entity target : targets)
+                    labels.put(Label(target));
+                links.put(property, labels);
+            }
         }
         data.put("links", links);
         if (entity.id() != null && entity.world().states().has(entity.id()))

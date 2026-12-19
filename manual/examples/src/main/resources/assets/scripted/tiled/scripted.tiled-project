@@ -69,6 +69,26 @@
      "value": "player"
     }
    ]
+  },
+  {
+   "id": 4,
+   "name": "ScriptedPanel",
+   "type": "class",
+   "useAs": [
+    "object"
+   ],
+   "members": [
+    {
+     "name": "LuaScript",
+     "type": "string",
+     "value": "panel"
+    },
+    {
+     "name": "Doors",
+     "type": "list",
+     "value": []
+    }
+   ]
   }
  ]
 }

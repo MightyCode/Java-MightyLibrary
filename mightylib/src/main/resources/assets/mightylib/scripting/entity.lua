@@ -27,7 +27,7 @@ local entity_handles, bridge_entities = entity_handles, bridge_entities
 local component_handles, bridge_components = component_handles, bridge_components
 
 local h_send, h_emit, h_publish = host.send, host.emit, host.publish
-local h_link, h_saved_get, h_saved_set = host.link, host.savedGet, host.savedSet
+local h_link, h_link_at, h_saved_get, h_saved_set = host.link, host.linkAt, host.savedGet, host.savedSet
 local h_class, h_fill_class = host.class, host.fillClass
 local h_component, h_fill_component = host.component, host.fillComponent
 local h_declare_value, h_declare_component = host.declareValue, host.declareComponent
@@ -35,7 +35,7 @@ local h_declare_value, h_declare_component = host.declareValue, host.declareComp
 local INDEX_MASK = 0xFFFFFFFF
 
 -- The kinds of the values that cross to Java, with an integer, a number and a text
-local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK = 0, 1, 2, 3, 4, 5, 6, 7
+local NIL, FALSE, TRUE, INTEGER, FLOAT, TEXT, ENTITY, LINK, LINKS = 0, 1, 2, 3, 4, 5, 6, 7, 8
 
 -- Table -> handle, while the entity is in its world: the table of the prelude, read by the functions of the engine
 -- that take entities
@@ -297,8 +297,11 @@ local saved_by = setmetatable({}, { __mode = "k" })
 -- The components each table declared last (glue.declare), compared at a reload (glue.componentsChanged)
 local declared_by = setmetatable({}, { __mode = "k" })
 
--- self.props: what the object of the map gives, read-only; a link (property of type object) read at each access
+-- self.props: what the object of the map gives, read-only; a link (property of type object) read at each access, a
+-- list of links too: its table of entities (made once with the props, a read-only view), filled again at each access
 local LINK_VALUE = {}
+-- A list of links of the props -> the table of its entities
+local link_lists = setmetatable({}, { __mode = "k" })
 
 local function props_of(owner, values)
     local proxy = {}
@@ -310,6 +313,23 @@ local function props_of(owner, values)
                 return nil
             end
             return entity_of(h_link(handle, intern(key)))
+        end
+        local entities = link_lists[value]
+        if entities ~= nil then
+            local count = 0
+            local handle = handles[owner]
+            if handle ~= nil then
+                local name = intern(key)
+                local found = h_link_at(handle, name, 1)
+                while found ~= 0 do
+                    count = count + 1
+                    entities[count] = entity_of(found)
+                    found = h_link_at(handle, name, count + 1)
+                end
+            end
+            for index = #entities, count + 1, -1 do
+                entities[index] = nil
+            end
         end
         return value
     end
@@ -529,19 +549,26 @@ function glue.props()
     return {}
 end
 
--- A value of self.props; a link (LINK) is read at each access
+-- A value of self.props, or of a list of values of it (name: its index from 1); a link (LINK) or a list of links
+-- (LINKS) is read at each access
 function glue.prop(values, name, kind, integer, number, text)
     if kind == LINK then
         rawset(values, name, LINK_VALUE)
+    elseif kind == LINKS then
+        local entities = {}
+        local view = readonly(entities, "self.props." .. name)
+        link_lists[view] = entities
+        rawset(values, name, view)
     else
         rawset(values, name, decode(kind, integer, number, text))
     end
 end
 
--- A nested class of self.props: its values, filled by Java, seen read-only
-function glue.nested(values, name)
+-- A nested class or a list of values of self.props (name: its index from 1 in a list): its values, filled by Java,
+-- seen read-only, named by what in the errors
+function glue.nested(values, name, what)
     local nested = {}
-    rawset(values, name, readonly(nested, "self.props." .. name))
+    rawset(values, name, readonly(nested, what))
     return nested
 end
 

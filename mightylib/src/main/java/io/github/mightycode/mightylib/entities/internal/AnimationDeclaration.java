@@ -7,6 +7,10 @@ import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.resources.Resources;
 import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.animation.Animator;
+import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.TileSet;
+import io.github.mightycode.mightylib.resources.map.TileSetAnimations;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.scripting.EScriptFieldType;
 import io.github.mightycode.mightylib.scripting.ScriptException;
 import io.github.mightycode.mightylib.scripting.ScriptFields;
@@ -20,11 +24,13 @@ public final class AnimationDeclaration {
     /** The fields of the declarable {@code animation}. */
     public static final ScriptFields FIELDS = ScriptFields.of("An animation of a set of the resources, drawn at the "
                     + "entity: self.animation, its events to onAnimationEvent")
-            .field("set", EScriptFieldType.STRING, "The name of the set of animations (required)")
-            .field("clip", EScriptFieldType.STRING, "The clip played at first: the first of the set by default")
+            .field("set", EScriptFieldType.STRING, "The name of the set of animations; without it, an entity of a "
+                    + "tile object is drawn by its tile (the set of its tile set, exported as .tsj)")
+            .field("clip", EScriptFieldType.STRING, "The clip played at first: the first of the set by default, the "
+                    + "clip of its tile without set")
             .field("offset", EScriptFieldType.NUMBERS, "{x, y}: drawn at the top left corner of the entity plus "
                     + "this offset, units; {0, 0} by default")
-            .field("flipX", EScriptFieldType.BOOLEAN, "Mirrored left to right")
+            .field("flipX", EScriptFieldType.BOOLEAN, "Mirrored left to right; without set, as its tile object is")
             .field("speed", EScriptFieldType.NUMBER, "Multiplies the time of every clip, negative: backwards; 1 by default")
             .field("signalEvents", EScriptFieldType.BOOLEAN, "Each event is also a signal to the entity itself");
 
@@ -49,16 +55,47 @@ public final class AnimationDeclaration {
     }
 
     /**
-     * The declaration of these fields.
+     * The declaration of these fields, the set required.
      * @throws ScriptException for a value refused: at the line of the components of the script
      */
     public static AnimationDeclaration Read(DeclaredFields fields) {
+        return Read(fields, null);
+    }
+
+    /**
+     * The declaration of these fields for an entity: without set, an entity made from a tile object is drawn by its
+     * tile (the set of animations of its tile set, the clip of its tile by default, mirrored as the object is).
+     * @param entity null: the set required
+     * @throws ScriptException for a value refused: at the line of the components of the script
+     */
+    public static AnimationDeclaration Read(DeclaredFields fields, Entity entity) {
         String set = fields.string("set", null);
-        if (set == null || set.isEmpty())
-            throw new ScriptException("set: the name of a set of animations is required");
         String clip = fields.string("clip", null);
         if (clip != null && clip.isEmpty())
             throw new ScriptException("clip: an empty name");
+        boolean flipX = fields.bool("flipX", false);
+        if (set == null) {
+            MapObject object = entity == null ? null : entity.mapObject();
+            if (object == null || object.tileSet() == null)
+                throw new ScriptException("set: the name of a set of animations is required (only an entity of a "
+                        + "tile object is drawn by its tile without it)");
+            TileSet tileSet = object.tileSet();
+            set = tileSet.getDataName();
+            if (set.indexOf('#') >= 0)
+                throw new ScriptException("set: the tile set of the object is written in its map (" + set + "): "
+                        + "export the tile set (.tsj) to draw the entity by its tile");
+            if (clip == null)
+                clip = TileSetAnimations.clipName(tileSet, object.tileId());
+            int orientation = object.tileOrientation();
+            int flip = (orientation / 4) % 4;
+            if (!fields.has("flipX"))
+                flipX = (flip & 1) != 0;
+            if ((flip & 2) != 0 || orientation % 4 != 0)
+                Logger.Warn(Logger.CATEGORY_ENTITIES, entity + ": its tile object is rotated or flipped vertically, "
+                        + "drawn without");
+        } else if (set.isEmpty()) {
+            throw new ScriptException("set: the name of a set of animations is required");
+        }
         double[] offset = fields.numbers("offset");
         if (offset != null && offset.length != 2)
             throw new ScriptException("offset: 2 numbers {x, y}, got " + offset.length);
@@ -66,8 +103,7 @@ public final class AnimationDeclaration {
         if (Double.isNaN(speed) || Double.isInfinite(speed))
             throw new ScriptException("speed: a finite number, got " + speed);
         return new AnimationDeclaration(set, clip, offset == null ? 0 : (float) offset[0],
-                offset == null ? 0 : (float) offset[1], fields.bool("flipX", false), (float) speed,
-                fields.bool("signalEvents", false));
+                offset == null ? 0 : (float) offset[1], flipX, (float) speed, fields.bool("signalEvents", false));
     }
 
     /**
@@ -76,7 +112,7 @@ public final class AnimationDeclaration {
      * @throws ScriptException for a value refused, a set or a clip unknown
      */
     public static EntityComponent Make(Entity entity, DeclaredFields fields) {
-        AnimationDeclaration declaration = Read(fields);
+        AnimationDeclaration declaration = Read(fields, entity);
         Resources resources = EntitiesAccess.scriptSpawns().resourcesOf(entity);
         if (resources == null || !resources.isExistingResource(AnimationSetData.class, declaration.set))
             throw new ScriptException("set: no set of animations '" + declaration.set + "'");

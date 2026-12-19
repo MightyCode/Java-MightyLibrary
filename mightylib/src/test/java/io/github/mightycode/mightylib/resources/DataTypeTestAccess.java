@@ -46,4 +46,9 @@ public final class DataTypeTestAccess {
     public static java.util.List<DataType> dependencies(DataType data) {
         return data.getDependencies();
     }
+
+    // The loose dependencies the data declared
+    public static java.util.List<DataType> looseDependencies(DataType data) {
+        return data.getLooseDependencies();
+    }
 }

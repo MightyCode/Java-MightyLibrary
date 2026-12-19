@@ -49,6 +49,8 @@ final class EntityScripts {
     static final int TEXT = 5;
     static final int ENTITY = 6;
     static final int LINK = 7;
+    // A list of objects of self.props: its entities, read at each access
+    static final int LINKS = 8;
 
     private final LuaScriptService service;
     private final ScriptHandles<Entity> handles = ScriptHandles.Entities();
@@ -804,14 +806,33 @@ final class EntityScripts {
         return call.ref(0);
     }
 
-    /** One value of self.props: a kind of {@link #NIL} to {@link #LINK} with its integer, number or text. */
+    /**
+     * One value of self.props: a kind of {@link #NIL} to {@link #LINKS} with its integer, number or text
+     * ({@link #LINK} and {@link #LINKS} at the top of self.props only).
+     */
     void prop(IScriptRef values, String name, int kind, long integer, double number, String text) {
         propFunction.call().arg(values).arg(name).arg((long) kind).arg(integer).arg(number).arg(text).invoke();
     }
 
-    /** The values of a nested class of self.props, released by the caller. */
-    IScriptRef nested(IScriptRef values, String name) {
-        IScriptCall call = nestedFunction.call().arg(values).arg(name);
+    /** One element of a list of values of self.props, its index from 1: a kind of {@link #NIL} to {@link #TEXT}. */
+    void element(IScriptRef list, int index, int kind, long integer, double number, String text) {
+        propFunction.call().arg(list).arg((long) index).arg((long) kind).arg(integer).arg(number).arg(text).invoke();
+    }
+
+    /**
+     * The values of a nested class or a list of values of self.props, seen read-only, named by what in the errors;
+     * released by the caller.
+     */
+    IScriptRef nested(IScriptRef values, String name, String what) {
+        IScriptCall call = nestedFunction.call().arg(values).arg(name).arg(what);
+        if (!call.invoke(1))
+            throw new IllegalStateException(service.lastError());
+        return call.ref(0);
+    }
+
+    /** The same, as the element of a list of values, its index from 1. */
+    IScriptRef nested(IScriptRef list, int index, String what) {
+        IScriptCall call = nestedFunction.call().arg(list).arg((long) index).arg(what);
         if (!call.invoke(1))
             throw new IllegalStateException(service.lastError());
         return call.ref(0);
@@ -1049,6 +1070,13 @@ final class EntityScripts {
                         .argument("property", EScriptType.INTEGER).returns("handle", EScriptType.INTEGER),
                 call -> {
                     Entity target = entityOf(call).link(nameOf(call, 1));
+                    call.result(target == null ? 0L : handle(target));
+                });
+        add(functions, "linkAt", withHandle("The handle of an entity of a list of links (from 1, the entities "
+                        + "still linked), 0 past its end").argument("property", EScriptType.INTEGER)
+                        .argument("index", EScriptType.INTEGER).returns("handle", EScriptType.INTEGER),
+                call -> {
+                    Entity target = entityOf(call).linkOf(nameOf(call, 1), call.intValue(2));
                     call.result(target == null ? 0L : handle(target));
                 });
         add(functions, "savedGet", withHandle("A value of the saved state").argument("key", EScriptType.INTEGER)

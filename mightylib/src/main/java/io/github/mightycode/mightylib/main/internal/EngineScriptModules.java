@@ -217,7 +217,7 @@ public final class EngineScriptModules {
         IView view = view();
         // An engine without window has no camera: a shake is only seen, so it does nothing there (a test of the
         // scripts of a game runs on)
-        if (view instanceof Engine && MainAccess.engine().isHeadless((Engine) view))
+        if (view instanceof Engine && ((Engine) view).isHeadless())
             return;
         Camera2D camera = camera(view);
         FollowCamera2DComponent follow = CameraFollowers.find(camera);

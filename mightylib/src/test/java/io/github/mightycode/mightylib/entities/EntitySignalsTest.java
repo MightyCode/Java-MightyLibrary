@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.utils.ELogLevel;
@@ -147,6 +148,69 @@ class EntitySignalsTest {
         assertEquals(0, lever.emit("toggle", null));
 
         assertThrows(IllegalStateException.class, () -> new Entity().emit("toggle", null));
+    }
+
+    /*
+     * A list of objects: the lever 1 opens the doors 2 and 3 (and 9, of no entity), its list "mixed" holds an object
+     * and a number (data, no link), "none" is empty
+     */
+    private static EntityWorld gallery(List<String> journal) {
+        TileMap map = new TileMap("gallery", "gallery.tmj");
+        MapProperties properties = MapProperties.builder()
+                .list("doors", MapPropertyList.builder().object(3).object(9).object(2).build())
+                .list("mixed", MapPropertyList.builder().object(2).integer(5).build())
+                .list("none", MapPropertyList.EMPTY)
+                .object("single", 2)
+                .build();
+        map.setLayers(new Vector2i(4, 4), List.of(new ObjectLayer(new MapLayer.Attributes().id(1), List.of(
+                MapObject.builder(1).className("Lever").point(0, 0).properties(properties).build(),
+                MapObject.builder(2).className("Door").name("a").point(0, 0).build(),
+                MapObject.builder(3).className("Door").name("b").point(0, 0).build()))));
+        EntityWorld world = new EntityWorld().setFactories(EntityFactories.builder()
+                .add("Lever", (object, context) -> context.place(new Journal("lever", journal)))
+                .add("Door", (object, context) -> context.place(new Journal(object.name(), journal)))
+                .build());
+        world.spawnMap(map, 0, 0);
+        return world;
+    }
+
+    @Test
+    void aListOfObjectsLinksEachOfItsEntities() {
+        List<String> journal = new ArrayList<>();
+        EntityWorld world = gallery(journal);
+        Entity lever = world.find(new EntityId("gallery", 1));
+        Entity a = world.find(new EntityId("gallery", 2));
+        Entity b = world.find(new EntityId("gallery", 3));
+
+        assertEquals(List.of("doors", "single"), lever.linkNames(), "each name once; a mixed or empty list: data");
+        assertSame(b, lever.link("doors"), "the first of the list");
+        List<Entity> out = new ArrayList<>(List.of(lever));
+        assertSame(out, lever.links("doors", out));
+        assertEquals(List.of(b, a), out, "in the order of the list, the object of no entity left out");
+        assertNull(lever.link("mixed"));
+        assertTrue(lever.links("mixed", out).isEmpty());
+
+        assertTrue(lever.send("doors", "open", null));
+        world.update(TICK);
+        assertEquals(List.of("b<open from lever", "a<open from lever"), journal);
+
+        journal.clear();
+        assertEquals(3, lever.emit("ping", null), "every link: the two of the list and the single one");
+        world.update(TICK);
+        assertEquals(List.of("b<ping from lever", "a<ping from lever", "a<ping from lever"), journal);
+
+        // The first one removed: the next one is the link, sent to the others only
+        journal.clear();
+        world.remove(b);
+        world.update(TICK);
+        assertSame(a, lever.link("doors"));
+        assertEquals(List.of(a), lever.links("doors", out));
+        assertTrue(lever.send("doors", "open", null));
+        world.remove(a);
+        world.update(TICK);
+        assertEquals(List.of(), journal, "queued to a then removed: not delivered");
+        assertFalse(lever.send("doors", "open", null), "none left");
+        assertNull(lever.link("doors"));
     }
 
     @Test

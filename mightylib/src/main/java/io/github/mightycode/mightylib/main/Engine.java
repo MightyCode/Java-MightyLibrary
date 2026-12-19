@@ -487,9 +487,6 @@ public final class Engine implements IView {
         public JSONObject describe(Engine engine) { return engine.describe(); }
 
         @Override
-        public boolean isHeadless(Engine engine) { return engine.headless; }
-
-        @Override
         public boolean isUnderTest(Engine engine) { return engine.underTest; }
 
         @Override
@@ -682,8 +679,11 @@ public final class Engine implements IView {
         }
     }
 
-    // Started without window (setupHeadless): no scene manager, the commands run for the engine
-    boolean isHeadless() { return headless; }
+    /**
+     * Whether this engine runs without window nor OpenGL (tests, servers): it has no scene manager nor GL resources,
+     * and its owner stops it. Readable from any thread.
+     */
+    public boolean isHeadless() { return headless; }
 
     // Reads again the refresh rate of the screen of the main window (main thread), 0 without window
     void readScreenRate() {

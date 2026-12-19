@@ -3,7 +3,9 @@ package io.github.mightycode.mightylib.resources.map.tiled;
 import io.github.mightycode.mightylib.resources.FileMethods;
 import io.github.mightycode.mightylib.resources.IResourceReader;
 import io.github.mightycode.mightylib.resources.Resources;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
+import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -20,9 +22,11 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.BitSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 
@@ -143,8 +147,31 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 TiledFormat.requiredInt(json, "tileheight", file, "the map"));
         map.setLayers(new Vector2i(width, height), reading.layers);
         map.setProperties(TiledProperties.read(json, TiledFormat.elementClass(json), file, classes));
+        addTileObjectAnimations(reading);
 
         warnings(reading);
+    }
+
+    // The set of animations of the tile set of each tile object (the same file read by TiledTileSetAnimationReader),
+    // loaded along with the map: an entity of the object drawn by its tile finds it ready. A tile set written in the
+    // map has none
+    private static void addTileObjectAnimations(Reading reading) {
+        Set<TileSet> seen = new HashSet<>();
+        for (MapLayer layer : reading.layers) {
+            if (!(layer instanceof ObjectLayer))
+                continue;
+            for (MapObject object : ((ObjectLayer) layer).objects()) {
+                TileSet tileSet = object.tileSet();
+                if (tileSet == null || !seen.add(tileSet)
+                        || !reading.resources.isExistingResource(AnimationSetData.class, tileSet.getDataName()))
+                    continue;
+                AnimationSetData animations = reading.resources.getResource(AnimationSetData.class,
+                        tileSet.getDataName());
+                // The same path: a set of animations of this tile set, not another file of the same name
+                if (animations != null && tileSet.path() != null && tileSet.path().equals(animations.path()))
+                    reading.map.addLooseDependency(animations);
+            }
+        }
     }
 
     private static void warnings(Reading reading) {
@@ -188,7 +215,7 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 tileSet = new TileSet(reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(i)),
                         reading.file);
                 TextureData texture = TiledTileSets.fill(tileSet, entry, reading.file, reading.resources,
-                        reading.classes, false);
+                        reading.classes, TiledTileSets.EUse.MAP);
                 // Read here: its path is the map's, the loader of tile sets has no file to read it from; outside the
                 // registry, but loaded by the Resources of the map (its texture read from them)
                 tileSet.attachTo(reading.resources);

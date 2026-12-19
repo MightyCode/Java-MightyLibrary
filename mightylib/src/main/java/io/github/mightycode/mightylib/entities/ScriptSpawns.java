@@ -54,7 +54,7 @@ final class ScriptSpawns implements EntitiesAccess.IScriptSpawns {
             for (int index = 0; index < props.entityCount(); ++index) {
                 Entity target = ScriptComponent.entity(call, props, index);
                 withLinks.object(props.entityName(index), 0);
-                entity.setLink(props.entityName(index), target);
+                entity.addLink(props.entityName(index), target);
             }
             properties = withLinks.build();
         }

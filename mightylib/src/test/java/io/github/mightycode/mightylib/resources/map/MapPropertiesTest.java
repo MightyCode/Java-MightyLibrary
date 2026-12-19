@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.map;
 
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
@@ -88,5 +89,64 @@ class MapPropertiesTest {
         assertEquals("Light", json.getString("class"));
         assertEquals("#80ff0000", json.getJSONObject("properties").getJSONObject("Tint").getString("value"));
         assertEquals("LightMode", json.getJSONObject("properties").getJSONObject("Mode").getString("customType"));
+    }
+
+    @Test
+    void listsReadByIndexWithDefaults() {
+        MapPropertyList inner = MapPropertyList.builder().integer(7).build();
+        MapPropertyList list = MapPropertyList.builder().integer(3).string("on", "Mode").bool(true).color(0x80ff0000)
+                .decimal(1.5).file("sounds/a.ogg").object(4)
+                .nested(MapProperties.builder().className("Shadow").integer("Blur", 2).build()).list(inner).build();
+        MapProperties properties = MapProperties.builder().list("Values", list).integer("Count", 1).build();
+
+        assertEquals(EPropertyType.LIST, properties.type("Values"));
+        MapPropertyList read = properties.getList("Values");
+        assertSame(list, read);
+        assertEquals(9, read.size());
+        assertEquals(EPropertyType.INT, read.type(0));
+        assertEquals(3, read.getInt(0, -1));
+        assertEquals(3f, read.getFloat(0, -1), "an integer read as a decimal");
+        assertEquals("on", read.getString(1, ""));
+        assertEquals("Mode", read.customType(1));
+        assertTrue(read.getBool(2, false));
+        assertEquals(0x80ff0000, read.getColorArgb(3, 0));
+        Color4f color = new Color4f();
+        assertTrue(read.getColor(3, color));
+        assertEquals(1.5, read.getDouble(4, 0));
+        assertEquals("sounds/a.ogg", read.getFile(5, ""));
+        assertEquals(4, read.getObject(6, 0));
+        assertEquals(2, read.getNested(7).getInt("Blur", 0));
+        assertEquals(7, read.getList(8).getInt(0, 0));
+
+        assertEquals(-1, read.getInt(1, -1), "another type: the default");
+        assertEquals(-1, read.getInt(9, -1), "out of the list: the default");
+        assertEquals(-1, read.getInt(-1, -1));
+        assertNull(read.type(9));
+        assertEquals("", read.customType(9));
+        assertSame(MapProperties.EMPTY, read.getNested(0));
+        assertSame(MapPropertyList.EMPTY, read.getList(0));
+        assertSame(MapPropertyList.EMPTY, properties.getList("Count"), "another type");
+        assertSame(MapPropertyList.EMPTY, properties.getList("Missing"));
+        assertSame(MapPropertyList.EMPTY, MapPropertyList.builder().build());
+        assertTrue(MapPropertyList.EMPTY.isEmpty());
+    }
+
+    @Test
+    void aListReplacedWholeAndWrittenAsAnArray() {
+        MapProperties merged = MapProperties.builder()
+                .putAll(MapProperties.builder().list("L", MapPropertyList.builder().integer(1).integer(2).build())
+                        .build())
+                .putAll(MapProperties.builder().list("L", MapPropertyList.builder().integer(3).build()).build())
+                .build();
+        assertEquals(1, merged.getList("L").size(), "a later list replaces the earlier one");
+
+        MapProperties properties = MapProperties.builder().list("L", MapPropertyList.builder().object(2)
+                .list(MapPropertyList.builder().string("x").build()).build()).build();
+        JSONObject json = properties.toJSON().getJSONObject("properties").getJSONObject("L");
+        assertEquals("list", json.getString("type"));
+        JSONArray values = json.getJSONArray("value");
+        assertEquals("object", values.getJSONObject(0).getString("type"));
+        assertEquals(2, values.getJSONObject(0).getInt("value"));
+        assertEquals("x", values.getJSONObject(1).getJSONArray("value").getJSONObject(0).getString("value"));
     }
 }

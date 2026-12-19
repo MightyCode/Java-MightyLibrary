@@ -124,6 +124,21 @@ class MapEntitiesTest {
     }
 
     @Test
+    void anEntityOfTheMapKeepsItsObject() {
+        EntityWorld world = new EntityWorld().setFactories(factories());
+        TileMap map = room();
+        world.spawnMap(map, 0, 0);
+        ObjectLayer logic = (ObjectLayer) map.layers().get(1);
+
+        assertSame(logic.objects().get(0), world.find(new EntityId("room", 1)).mapObject());
+        assertSame(logic.objects().get(1), world.find(new EntityId("room", 2)).mapObject());
+
+        Entity byCode = new Entity("free");
+        world.add(byCode);
+        assertNull(byCode.mapObject(), "made by the code");
+    }
+
+    @Test
     void linksResolvedBeforeOnAwake() {
         EntityWorld world = new EntityWorld().setFactories(factories());
         world.spawnMap(room(), 0, 0);
