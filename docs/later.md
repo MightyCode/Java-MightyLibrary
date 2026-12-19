@@ -14,6 +14,8 @@ Le but à court terme est le jeu **Historia — La Pierre de Vision** (`C:\Autre
 
 ### Petites demandes d'Historia (hors des points)
 Briques et outils que le jeu a demandés, trop petits pour un point : à prendre avec le point le plus proche ou entre deux points, chacune seule (une demande simple va directement à `/implement-next-objective`).
+- **Découpe d'une planche non alignée** (outil, `tools/`) : réduire une grande planche dont les images ne sont pas sur une grille exacte (image dessinée à plusieurs pixels d'écran par pixel d'art, colonnes et rangées de pas inégal) en cases de taille fixe, pieds au bas de la case, avec les boîtes des images pour le `.anim`. Historia en a un contournement (`tools/CutSheet.java` : coupes dans les bandes vides, couleur la plus fréquente de chaque bloc, boîtes opaques) ; utile avant ses planches de leviers et de portes.
+- **Corps d'une autre entité vu d'un script** (physique en Lua) : savoir si une entité d'une zone (`entities.findIn`) a un corps arcade dans la physique, même une entité Java sans `body` dans sa table, ou demander à la physique les corps d'une zone. Historia : une porte attend qu'aucun corps ne la chevauche avant de se fermer (contournement `room.occupied`) ; les plaques de pression en auront besoin.
 
 ## Éclairage 2D et ombres
 Absent : `graphics/lighting` est le Phong de la 3D. Historia : lumière ambiante faible, spots texturés sans ombre posés dans Tiled, lumières ponctuelles dynamiques (objet porté, torches, joueur) arrêtées par les tuiles opaques, lumières attachées aux entités et aux plateformes mouvantes, interface jamais assombrie.
