@@ -3,7 +3,10 @@ package io.github.mightycode.mightylib.resources.map.tiled;
 import io.github.mightycode.mightylib.main.BareEngineExtension;
 import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
+import io.github.mightycode.mightylib.resources.DataType;
 import io.github.mightycode.mightylib.resources.ResourceException;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetData;
+import io.github.mightycode.mightylib.resources.animation.AnimationSetLoader;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
@@ -171,6 +174,24 @@ class TiledMapReaderTest {
         assertTrue(map.tileProperties(0, 3, 2).getBool("Collision", false));
         assertTrue(DataTypeTestAccess.dependencies(map).contains(files.resources.getResource(TextureData.class,
                 "icons")), "its texture: a dependency of the map");
+    }
+
+    // The set of animations of the tile set of a tile object (icons): loaded along with the map; not those of the tile
+    // layers only (blocks)
+    @Test
+    void theAnimationsOfTheTileSetsOfTheTileObjectsLoadedWithTheMap() {
+        TiledTestResources withAnimations = new TiledTestResources(
+                List.of(new TiledProjectLoader(), new TiledTemplateLoader(), new AnimationSetLoader()),
+                new TiledTileSetReader(), new TiledTileSetAnimationReader(), new TiledMapReader());
+        TileMap room = withAnimations.resources.getResource(TileMap.class, "room");
+        withAnimations.tileMaps.initWithFile(room);
+
+        List<DataType> loose = DataTypeTestAccess.looseDependencies(room);
+        assertTrue(loose.contains(withAnimations.resources.getResource(AnimationSetData.class, "icons")),
+                loose.toString());
+        assertFalse(loose.contains(withAnimations.resources.getResource(AnimationSetData.class, "blocks")),
+                loose.toString());
+        assertTrue(DataTypeTestAccess.looseDependencies(read("room")).isEmpty(), "without the reader of animations");
     }
 
     // Lists of Tiled 1.12: elements typed one by one, objects, classes of the project, nested lists
