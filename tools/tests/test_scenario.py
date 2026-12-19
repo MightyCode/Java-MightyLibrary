@@ -329,6 +329,27 @@ class RunStepsTest(unittest.TestCase):
         self.assertEqual(3, len([i for i in scenes if i < counts[0]]))
         self.assertEqual(2, len([i for i in scenes if counts[0] < i < counts[1]]))
 
+    def test_leakcheck_waits_for_the_svg_images_of_each_scene(self):
+        # The images of a scene are made a few per frame: the objects of their making exist from the same round trip
+        # on only if the scene stays until they are made
+        game = FakeGame()
+        success, _ = self.run_steps(game, ["leakcheck Vector2D 1"])
+        self.assertTrue(success)
+        scenes = [i for i, command in enumerate(game.commands) if command.startswith("scene ")]
+        for first, after in zip(scenes, scenes[1:] + [len(game.commands)]):
+            between = game.commands[first:after]
+            self.assertEqual(scenario.SVG_STABLE_POLLS, between.count("svg atlas"), between)
+
+    def test_svg_wait_ends_once_nothing_is_made_several_polls_in_a_row(self):
+        game = FakeGame(answers={"svg atlas": {"pendingRequests": 0, "lastFrameRasterized": 0}})
+        try:
+            connection = socket.create_connection(("127.0.0.1", game.port), 5)
+            with connection, connection.makefile("r", encoding="utf-8") as reader:
+                scenario.wait_svg_made(connection, reader, 5)
+        finally:
+            game.close()
+        self.assertEqual(["svg cache", "svg atlas"] * scenario.SVG_STABLE_POLLS, game.commands)
+
     def test_leakcheck_closes_the_window_of_the_tweaks_during_the_check(self):
         # Its rows change with the order of the groups of the scene: its objects are not counted
         windows = {"contexts": [{"windows": [{"id": 1, "title": "Game"}, {"id": 2, "title": "Tweaks"}]}]}

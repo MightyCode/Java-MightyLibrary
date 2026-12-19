@@ -19,7 +19,8 @@ Steps are game commands (see `help` in the game) plus:
                                     print "no leak" or only the counters that changed (OpenGL objects,
                                     owned sound sources); a scene with its words between quotes:
                                     leakcheck 'room prototype 0' 3 menu
-                                    (the window of the tweaks is closed during the check, opened again after)
+                                    (the window of the tweaks is closed during the check, opened again after;
+                                    each scene stays until its SVG geometries and images are made)
     log PATTERN [N]                 last N lines (default 10) of the game log matching the regex PATTERN
                                     ("log level ..." and "log file" are the command log of the game)
     drag X1 Y1 X2 Y2 [--hold S]     press the left button at X1 Y1, move to X2 Y2 in steps during S seconds
@@ -388,7 +389,30 @@ def change_scene(connection, reader, timeout, scene):
     if not answer.get("success"):
         return answer, False
     answer, timed_out = wait_loaded(connection, reader, timeout)
+    if not timed_out:
+        wait_svg_made(connection, reader, timeout)
     return answer, not timed_out
+
+
+# Polls of "svg cache" and "svg atlas" in a row with nothing left to build or make before a scene counts as drawn
+SVG_STABLE_POLLS = 3
+
+
+def wait_svg_made(connection, reader, timeout):
+    # The SVG geometries asked by the scene built and its texture images made (a few per frame, by a budget of
+    # pixels): the objects their making creates and keeps while the atlas has images (work textures, the quad of the
+    # layers) then exist from the same round trip on, whatever the speed of the machine. Nothing to wait for in a game
+    # without SVG files (the commands answer nothing to wait for)
+    deadline = time.monotonic() + timeout
+    stable = 0
+    while stable < SVG_STABLE_POLLS and time.monotonic() < deadline:
+        cache = mighty.send(connection, reader, "svg cache").get("data", {})
+        atlas = mighty.send(connection, reader, "svg atlas").get("data", {})
+        busy = (cache.get("pendingBuilds", 0) > 0 or atlas.get("pendingRequests", 0) > 0
+                or atlas.get("lastFrameRasterized", 0) > 0)
+        stable = 0 if busy else stable + 1
+        if stable < SVG_STABLE_POLLS:
+            time.sleep(0.1)
 
 
 LEAK_CHECK_USAGE = "usage: leakcheck SCENE [N] [VIA] (a scene with its words between quotes: \"room prototype 0\")"
