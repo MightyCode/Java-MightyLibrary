@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.registry.Identifier;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
@@ -59,7 +60,8 @@ class EntitiesGenComTest {
         TileMap map = new TileMap("room", "room.tmj");
         map.setLayers(new Vector2i(4, 4), List.of(new ObjectLayer(new MapLayer.Attributes(), List.of(
                 MapObject.builder(1).className("Lever").name("lever").rectangle(0, 0, 16, 16)
-                        .properties(MapProperties.builder().object("target", 2).build()).build(),
+                        .properties(MapProperties.builder().object("target", 2)
+                                .list("both", MapPropertyList.builder().object(2).object(1).build()).build()).build(),
                 MapObject.builder(2).className("Door").name("door").rectangle(32, 0, 16, 32).build()))));
         return map;
     }
@@ -121,6 +123,8 @@ class EntitiesGenComTest {
         assertEquals("room#2", data.getJSONObject("links").getString("target"));
         assertEquals(0, data.getInt("layer"));
         assertTrue(result.getMessage().contains("link target -> room#2"), result.getMessage());
+        assertEquals(List.of("room#2", "room#1"), data.getJSONObject("links").getJSONArray("both").toList(),
+                "a list of objects: its entities");
         assertSame(lever, world.find(new EntityId("room", 1)));
         // By name
         assertEquals("room#2", run("entities info door").getData().getString("id"));

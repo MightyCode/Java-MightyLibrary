@@ -17,6 +17,7 @@ import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -243,8 +244,8 @@ public final class EntityWorld {
                 draw.cross(x, y, cellSize() / 16, entity.isActive() ? ACTIVE_COLOR : INACTIVE_COLOR);
             float centerX = x + entity.width() / 2;
             float centerY = y + entity.height() / 2;
-            for (int link = 0; link < entity.linkNames().size(); ++link) {
-                Entity target = entity.link(entity.linkNames().get(link));
+            for (int link = 0; link < entity.linkCount(); ++link) {
+                Entity target = entity.linkAt(link);
                 if (target != null) {
                     target.drawPosition(debugPosition);
                     draw.arrow(centerX, centerY, debugPosition.x + target.width() / 2,
@@ -676,16 +677,25 @@ public final class EntityWorld {
             }
         }
 
-        // Links among the entities of the group
+        // Links among the entities of the group: a property of type object, or a list of objects only (an entry by
+        // object, in order); an object of no entity of the group (0, another map, no factory) left out
         for (int i = 0; i < objects.size(); ++i) {
             MapProperties properties = objects.get(i).properties();
             Entity entity = group.entities().get(i);
             for (String property : properties.names()) {
-                if (properties.type(property) != EPropertyType.OBJECT)
-                    continue;
-                Entity target = byObject.get(properties.getObject(property, 0));
-                if (target != null)
-                    entity.setLink(property, target);
+                EPropertyType type = properties.type(property);
+                if (type == EPropertyType.OBJECT) {
+                    Entity target = byObject.get(properties.getObject(property, 0));
+                    if (target != null)
+                        entity.addLink(property, target);
+                } else if (type == EPropertyType.LIST && IsListOfObjects(properties.getList(property))) {
+                    MapPropertyList list = properties.getList(property);
+                    for (int element = 0; element < list.size(); ++element) {
+                        Entity target = byObject.get(list.getObject(element, 0));
+                        if (target != null)
+                            entity.addLink(property, target);
+                    }
+                }
             }
         }
 
@@ -701,6 +711,18 @@ public final class EntityWorld {
         if (!passing)
             applyChanges();
         return group;
+    }
+
+    // Whether a list holds objects only (a list of links): a list mixing objects and other values stays data, an empty
+    // one links nothing
+    static boolean IsListOfObjects(MapPropertyList list) {
+        if (list.isEmpty())
+            return false;
+        for (int i = 0; i < list.size(); ++i) {
+            if (list.type(i) != EPropertyType.OBJECT)
+                return false;
+        }
+        return true;
     }
 
     // The factory of an object of a class without factory that names a script: an entity named after its object

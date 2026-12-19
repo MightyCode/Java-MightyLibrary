@@ -69,8 +69,10 @@ public class Entity {
     private List<Entity> carried;
     private List<Entity> carriedView;
 
-    // The group of the map it was made for, and its links (object properties of its map object), null for none
+    // The group of the map it was made for, and its links (object properties of its map object, an entry by object of
+    // a list of objects), null for none: the property and the target of each link, and the properties once each
     private EntityGroup group;
+    private List<String> linkProperties;
     private List<String> linkNames;
     private List<String> linkNamesView;
     private List<Entity> linkTargets;
@@ -210,15 +212,43 @@ public class Entity {
 
     /**
      * The entity a property of type object of its map object points to (a lever to its door), resolved when the
-     * group of the map was spawned, before {@link #onAwake}: {@code null} when there is no such property, or the
-     * object pointed to made no entity (no factory, removed for good, in another map), or that entity is no longer
-     * in the world of this one.
+     * group of the map was spawned, before {@link #onAwake}; for a list of objects, the first of its entities still
+     * linked ({@link #links} gives them all). {@code null} when there is no such property, or the object pointed to
+     * made no entity (no factory, removed for good, in another map), or that entity is no longer in the world of this
+     * one.
      */
     public final Entity link(String property) {
-        if (linkNames == null)
+        if (linkProperties == null)
             return null;
-        int index = linkNames.indexOf(property);
-        return index < 0 ? null : linked(linkTargets.get(index));
+        for (int i = 0; i < linkProperties.size(); ++i) {
+            if (linkProperties.get(i).equals(property)) {
+                Entity target = linked(linkTargets.get(i));
+                if (target != null)
+                    return target;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Every entity linked by a property ({@link #link}): one for a property of type object, those of its objects in
+     * their order for a list of objects; an entity no longer in the world of this one left out. Allocates nothing.
+     *
+     * @param out cleared, then filled
+     * @return out
+     */
+    public final List<Entity> links(String property, List<Entity> out) {
+        out.clear();
+        if (linkProperties != null) {
+            for (int i = 0; i < linkProperties.size(); ++i) {
+                if (linkProperties.get(i).equals(property)) {
+                    Entity target = linked(linkTargets.get(i));
+                    if (target != null)
+                        out.add(target);
+                }
+            }
+        }
+        return out;
     }
 
     private Entity linked(Entity target) {
@@ -226,8 +256,8 @@ public class Entity {
     }
 
     /**
-     * The names of the properties of type object that point to an entity of its group (see {@link #link}), in the
-     * order of the properties; empty for an entity made by the code.
+     * The names of the properties that link an entity of its group (see {@link #link}), each once, in the order of
+     * the properties; empty for an entity made by the code.
      */
     public final List<String> linkNames() {
         return linkNamesView == null ? Collections.emptyList() : linkNamesView;
@@ -290,7 +320,8 @@ public class Entity {
     protected void onSignal(String signal, Object value, Entity sender) {}
 
     /**
-     * Queues a signal to every entity linked to this one ({@link #link}), in the order of the properties.
+     * Queues a signal to every entity linked to this one ({@link #links}), in the order of the properties, each
+     * entity of a list of objects in its order.
      *
      * @return the number of signals queued
      * @throws IllegalStateException when the entity is in no world
@@ -311,18 +342,27 @@ public class Entity {
     }
 
     /**
-     * Queues a signal to the entity linked by a property ({@link #link}).
+     * Queues a signal to every entity linked by a property ({@link #links}): one, or each of a list of objects in
+     * its order.
      *
      * @return false when no entity is linked by it (nothing queued)
      * @throws IllegalStateException when the entity is in no world
      */
     public final boolean send(String property, String signal, Object value) {
         EntitySignals signals = requireWorld().signals();
-        Entity target = link(property);
-        if (target == null)
-            return false;
-        signals.send(target, signal, value, this);
-        return true;
+        boolean sent = false;
+        if (linkProperties != null) {
+            for (int i = 0; i < linkProperties.size(); ++i) {
+                if (linkProperties.get(i).equals(property)) {
+                    Entity target = linked(linkTargets.get(i));
+                    if (target != null) {
+                        signals.send(target, signal, value, this);
+                        sent = true;
+                    }
+                }
+            }
+        }
+        return sent;
     }
 
     private EntityWorld requireWorld() {
@@ -707,19 +747,28 @@ public class Entity {
         this.group = group;
     }
 
-    final void setLink(String property, Entity target) {
-        if (linkNames == null) {
+    // One more link of this property: a list of objects gives several, in its order
+    final void addLink(String property, Entity target) {
+        if (linkProperties == null) {
+            linkProperties = new ArrayList<>(2);
             linkNames = new ArrayList<>(2);
             linkNamesView = Collections.unmodifiableList(linkNames);
             linkTargets = new ArrayList<>(2);
         }
-        linkNames.add(property);
+        linkProperties.add(property);
         linkTargets.add(target);
+        if (!linkNames.contains(property))
+            linkNames.add(property);
     }
 
-    // The raw target of a link, for the command (null for none)
-    final Entity linkTarget(int index) {
-        return linkTargets.get(index);
+    // The links, living or not, for the debug drawing
+    final int linkCount() {
+        return linkTargets == null ? 0 : linkTargets.size();
+    }
+
+    // The entity of a link still in the world of this one, null otherwise
+    final Entity linkAt(int index) {
+        return linked(linkTargets.get(index));
     }
 
     final void addTopic(String topic) {
