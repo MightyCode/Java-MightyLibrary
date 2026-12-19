@@ -35,18 +35,22 @@ public final class PathCrop {
         return set(minX - amount, minY - amount, maxX + amount, maxY + amount);
     }
 
+    /** Its left bound, in the units of the path. */
     public float minX() {
         return minX;
     }
 
+    /** Its top bound (smallest y), in the units of the path. */
     public float minY() {
         return minY;
     }
 
+    /** Its right bound, in the units of the path. */
     public float maxX() {
         return maxX;
     }
 
+    /** Its bottom bound (largest y), in the units of the path. */
     public float maxY() {
         return maxY;
     }

@@ -7,7 +7,6 @@ import java.util.Arrays;
  * number given by Wang's formula so that no point of the curve is farther than the tolerance from its polyline. The
  * count is known before any point is computed, without recursion. The points inside a curve are marked smooth.
  * <p>
- * <p>
  * <b>Crop to view</b>: flattened with a crop rectangle (in the units of the path), a curve whose control points are
  * all out of it on one side is replaced by its chord, which stays in their convex hull out of the rectangle, so that
  * the fill inside the rectangle is the same; its distance along the subpath is its true length (computed in

@@ -112,3 +112,31 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/crop-to-view`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan (discussion A, 2026-12-19)
+### Fait (un commit par étape)
+1. **Bornes** : `PathDetail.maxLevel` ; `SVGRenderer.level()` (étendue du document : `Entry.extent()`), `aim(...)` et `PathShape.level(...)` plafonnés ; `PathTessellator` rend `false` à un refus, `refusalCount()`, `lastRefusal()`, `setWarnRefusals` ; `SVGInstanceGeometry.fillFailure()` ; plafond par renderer `SVGLevelCeiling` (un WARNING, `Entry.draw(niveau, plafond)`).
+2. **Aplatisseur rogné** : `PathFlattener.flatten(…, PathCrop, out)`, `CurveLength` (Gauss-Legendre adaptative), `Polylines.addPoint(x, y, lisse, longueur)`, `PathDasher` qui marche une corde à sa longueur vraie ; banc `croppedToTheView`.
+3. **Construction SVG rognée** : `SVGGeometryBuilder.build(document, niveau, PathCrop, référence, nom)`, instance rognée par la transformation composée de chaque élément, `PathBounds`.
+4. **Régions** : clé de région dans `SVGGeometryCache` (`drawRegion`, `drawBuilt`, `box`), choix (`CropRegion`, déplacé en `shape/internal` à l'étape 5), éléments déplacés en instance sur une région, compteurs `svgRegions`.
+5. **`PathRenderer` rogné** : `PathShape.choose`/`build` avec portée du contour, repère de la forme (projection × vue × `model` / taille), texture sur la boîte exacte du chemin.
+6. **Docs** : `chemins-vectoriels.md`, `rendu-svg.md` (« Régions rognées »), `rendu-formes-2d.md`, `debug-tools.md`, `limites.md`, `tests.md`, `decisions.md`, manuel anglais (`svg-drawings.md`, « Cost »).
+
+### Écarts au plan et raisons
+- `PathCrop` (type du moteur) au lieu de `org.joml.Rectanglef` : JOML 1.10.3 ne l'a pas (décision de l'utilisateur).
+- Boîte, table des nœuds (pivots) d'une région reprises d'un **niveau entier de référence**, boîte des dégradés exacte (`PathBounds`) : elles venaient des sommets et auraient bougé avec la région (décision de l'utilisateur).
+- **Éléments déplacés** (poignée ou animation) sur une région : éléments d'instance rognés par leur composition, sinon leur partie visible pouvait être une corde (décision de l'utilisateur).
+- **Coupe des courbes vues aussi pour leur taille** (`CROP_SPAN` = 4, `MIN_SPLIT_SEGMENTS` = 8), pas seulement au-delà de 4 096 segments : sans elle, une courbe qui touche la vue restait entière (gain ×2 seulement) (décision de l'utilisateur).
+- **Vue hors du document** (`OUTSIDE`) : le niveau déjà construit le plus proche du repli, sans rien demander : des dizaines de renderers hors vue construisaient sinon des niveaux fins.
+- Les clips d'une géométrie d'instance ne sont pas rognés (inscrit dans `limites.md`).
+
+### Vérifié
+- Tests ajoutés (liste dans `docs/tests.md`) ; suite complète `mvn -o -q test` verte (références d'images comprises : `ReferenceImagesGLTest`, inchangées) ; `python -m unittest discover -s tools/tests` (184) ; `manual.py build` ; `leakcheck Vector2D` : no leak ; couverture 90,53 % (plancher 90 gardé).
+- En jeu (`scenario.py`) : zoom 1 000 sur le bord du hublot (`instances`) : `svgRegions.held` 1 à 2, ≈ 10 ms de rendu dont ≈ 8 ms de géométries d'instance animées (hors vue comprises), plus de WARNING répété ; zone `paths` au bord de l'anneau : 70 fps, 5,6 ms, bord juste (capture vérifiée après correction du repère `/ taille`).
+- Hublot au niveau plafond 13 : 124 355 sommets entier, 28 178 rogné sur 2 000 px de son bord ; banc : disque au niveau 16, 4,3 ms entier, 0,035 ms rogné.
+
+### Relevé hors sujet
+- *(bug relevé, `limites.md`)* mode texture au fort zoom : les renderers de `svg-texture` hors vue font des images de 32 768² à chaque frame (1,5 à 2 s par frame, « GL out of memory »).
+
+### À vérifier à la main (utilisateur)
+- Scène `Vector2D`, zones `instances`, `svg` et `paths` : zoom à la molette jusqu'au plus profond, déplacement de la caméra pendant le zoom (`D`, glisser) ; observer : pas de saccade ni de WARNING répété (hors les premières secondes dues au mode texture ci-dessus), courbes lisses jusqu'au plafond puis agrandies, tirets qui ne sautent pas quand la caméra bouge (zone `dashes` et anneau à tirets de la pièce), bras du hublot toujours dessiné, pivots des poignées immobiles (zone `elements`).
