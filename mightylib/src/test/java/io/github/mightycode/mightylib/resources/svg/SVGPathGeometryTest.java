@@ -1,6 +1,5 @@
 package io.github.mightycode.mightylib.resources.svg;
 
-import io.github.mightycode.mightylib.TestFiles;
 import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.FillChecks;
 import io.github.mightycode.mightylib.graphics.path.FillGeometry;
@@ -44,8 +43,10 @@ class SVGPathGeometryTest {
 
     @Test
     void exportsOfTheEditors() throws IOException {
-        for (String editor : new String[]{"figma", "illustrator", "inkscape"})
-            check("example-" + editor, TestFiles.path("svg/exports/example-" + editor + ".svg"));
+        List<Path> exports = SVGTestAccess.exports();
+        assertTrue(exports.size() >= 8, exports.toString());
+        for (Path export : exports)
+            check(export.getFileName().toString(), export);
     }
 
     @Test
