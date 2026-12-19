@@ -20,5 +20,7 @@ public enum EPropertyType {
     // The id of an object of the same map (TileMap.object), 0 for none
     OBJECT,
     // Nested properties (MapProperties of a class)
-    CLASS
+    CLASS,
+    // Values without names, in order, of any type (MapPropertyList)
+    LIST
 }

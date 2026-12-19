@@ -1,0 +1,88 @@
+{
+ "compressionlevel": -1,
+ "height": 2,
+ "infinite": false,
+ "layers": [
+  {
+   "draworder": "topdown",
+   "id": 1,
+   "name": "Logic",
+   "opacity": 1,
+   "type": "objectgroup",
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 1,
+     "name": "lever",
+     "type": "Lever",
+     "x": 0,
+     "y": 0,
+     "width": 16,
+     "height": 16,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "Activates",
+       "type": "list",
+       "value": [
+        {"type": "object", "value": 2},
+        {"type": "object", "value": 3},
+        {"type": "object", "value": 0}
+       ]
+      },
+      {
+       "name": "Nested",
+       "type": "list",
+       "value": [
+        {"type": "list", "value": [{"type": "int", "value": 7}]},
+        8
+       ]
+      },
+      {
+       "name": "Shades",
+       "type": "list",
+       "value": [
+        {"type": "class", "propertytype": "Shadow", "value": {"Blur": 5}}
+       ]
+      }
+     ]
+    },
+    {"id": 2, "name": "doorA", "type": "Door", "x": 16, "y": 0, "width": 16, "height": 16, "rotation": 0, "visible": true},
+    {"id": 3, "name": "doorB", "type": "Door", "x": 32, "y": 0, "width": 16, "height": 16, "rotation": 0, "visible": true}
+   ]
+  }
+ ],
+ "nextlayerid": 2,
+ "nextobjectid": 4,
+ "orientation": "orthogonal",
+ "properties": [
+  {
+   "name": "Mixed",
+   "type": "list",
+   "value": [
+    {"type": "int", "value": 3},
+    {"type": "string", "value": "a"},
+    {"type": "bool", "value": true},
+    {"type": "color", "value": "#ff00ff00"},
+    {"type": "color", "value": ""},
+    {"type": "float", "value": 1.5}
+   ]
+  },
+  {
+   "name": "None",
+   "type": "list",
+   "value": []
+  }
+ ],
+ "renderorder": "right-down",
+ "tiledversion": "1.12.0",
+ "tileheight": 16,
+ "tilesets": [],
+ "tilewidth": 16,
+ "type": "map",
+ "version": "1.10",
+ "width": 4
+}

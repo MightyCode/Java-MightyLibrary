@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.resources.map.tiled;
 
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -36,46 +37,123 @@ final class TiledProperties {
     }
 
     /**
-     * A value of a given Tiled type ("bool", "int", "float", "string", "color", "file", "object", "class"); a custom
-     * type (enum or class of the project) in customType.
+     * A value of a given Tiled type ("bool", "int", "float", "string", "color", "file", "object", "class", "list");
+     * a custom type (enum or class of the project) in customType.
      */
     static void put(MapProperties.Builder builder, String name, String type, String customType, Object value,
                     String file, TiledClasses classes) {
-        String what = "property " + name;
+        put(new NamedSink(builder, name), "property " + name, type, customType, value, file, classes);
+    }
+
+    // Where a value read goes: a property by its name, or the next element of a list
+    private interface ISink {
+        void bool(boolean value);
+
+        void integer(long value, String customType);
+
+        void decimal(double value);
+
+        void string(String value, String customType);
+
+        void color(int argb);
+
+        void file(String logicalPath);
+
+        void object(int objectId);
+
+        void nested(MapProperties nested);
+
+        void list(MapPropertyList list);
+
+        // An unset color or file (written ""): no value for a property, an empty text for an element (its index kept)
+        void unset();
+    }
+
+    private static final class NamedSink implements ISink {
+        private final MapProperties.Builder builder;
+        private final String name;
+
+        NamedSink(MapProperties.Builder builder, String name) {
+            this.builder = builder;
+            this.name = name;
+        }
+
+        @Override public void bool(boolean value) { builder.bool(name, value); }
+        @Override public void integer(long value, String customType) { builder.integer(name, value, customType); }
+        @Override public void decimal(double value) { builder.decimal(name, value); }
+        @Override public void string(String value, String customType) { builder.string(name, value, customType); }
+        @Override public void color(int argb) { builder.color(name, argb); }
+        @Override public void file(String logicalPath) { builder.file(name, logicalPath); }
+        @Override public void object(int objectId) { builder.object(name, objectId); }
+        @Override public void nested(MapProperties nested) { builder.nested(name, nested); }
+        @Override public void list(MapPropertyList list) { builder.list(name, list); }
+        @Override public void unset() {}
+    }
+
+    private static final class ListSink implements ISink {
+        private final MapPropertyList.Builder builder;
+
+        ListSink(MapPropertyList.Builder builder) {
+            this.builder = builder;
+        }
+
+        @Override public void bool(boolean value) { builder.bool(value); }
+        @Override public void integer(long value, String customType) { builder.integer(value, customType); }
+        @Override public void decimal(double value) { builder.decimal(value); }
+        @Override public void string(String value, String customType) { builder.string(value, customType); }
+        @Override public void color(int argb) { builder.color(argb); }
+        @Override public void file(String logicalPath) { builder.file(logicalPath); }
+        @Override public void object(int objectId) { builder.object(objectId); }
+        @Override public void nested(MapProperties nested) { builder.nested(nested); }
+        @Override public void list(MapPropertyList list) { builder.list(list); }
+        @Override public void unset() { builder.string(""); }
+    }
+
+    private static void put(ISink sink, String what, String type, String customType, Object value, String file,
+                            TiledClasses classes) {
         switch (type) {
             case "bool":
-                builder.bool(name, value instanceof Boolean ? (Boolean) value : Boolean.parseBoolean(String.valueOf(value)));
+                sink.bool(value instanceof Boolean ? (Boolean) value : Boolean.parseBoolean(String.valueOf(value)));
                 break;
             case "int":
-                builder.integer(name, number(value, file, what).longValue(), customType);
+                sink.integer(number(value, file, what).longValue(), customType);
                 break;
             case "float":
-                builder.decimal(name, number(value, file, what).doubleValue());
+                sink.decimal(number(value, file, what).doubleValue());
                 break;
             case "color": {
                 String text = value == null ? "" : String.valueOf(value);
                 // An unset color is written ""
-                if (!text.isEmpty())
-                    builder.color(name, TiledFormat.color(text, file, what));
+                if (text.isEmpty())
+                    sink.unset();
+                else
+                    sink.color(TiledFormat.color(text, file, what));
                 break;
             }
             case "file": {
                 String text = value == null ? "" : String.valueOf(value);
-                if (!text.isEmpty())
-                    builder.file(name, TiledFormat.path(file, text));
+                if (text.isEmpty())
+                    sink.unset();
+                else
+                    sink.file(TiledFormat.path(file, text));
                 break;
             }
             case "object":
-                builder.object(name, number(value, file, what).intValue());
+                sink.object(number(value, file, what).intValue());
                 break;
             case "class": {
                 JSONObject members = value instanceof JSONObject ? (JSONObject) value : new JSONObject();
-                builder.nested(name, classValue(customType, members, file, classes));
+                sink.nested(classValue(customType, members, file, classes));
                 break;
             }
+            case "list":
+                if (!(value instanceof JSONArray))
+                    throw TiledFormat.error(file, what + ": a list needs an array of values, not " + value);
+                sink.list(listValue((JSONArray) value, what, file, classes));
+                break;
             case "string":
             default:
-                builder.string(name, value == null ? "" : String.valueOf(value), customType);
+                sink.string(value == null ? "" : String.valueOf(value), customType);
                 break;
         }
     }
@@ -97,6 +175,27 @@ final class TiledProperties {
         return builder.build();
     }
 
+    /**
+     * The elements of a list, each {type, propertytype, value} (Tiled writes no name); an element without type is
+     * guessed from its JSON value, as an unknown class member.
+     */
+    private static MapPropertyList listValue(JSONArray elements, String what, String file, TiledClasses classes) {
+        MapPropertyList.Builder builder = MapPropertyList.builder();
+        ListSink sink = new ListSink(builder);
+        for (int i = 0; i < elements.length(); ++i) {
+            Object element = elements.get(i);
+            String whatElement = what + "[" + i + "]";
+            if (element instanceof JSONObject && ((JSONObject) element).has("type")) {
+                JSONObject typed = (JSONObject) element;
+                put(sink, whatElement, typed.optString("type", "string"), typed.optString("propertytype", ""),
+                        typed.opt("value"), file, classes);
+            } else {
+                put(sink, whatElement, guessedType(element), "", element, file, classes);
+            }
+        }
+        return builder.build();
+    }
+
     // The type of a value of an unknown class member, from its JSON value
     private static String guessedType(Object value) {
         if (value instanceof Boolean)
@@ -107,6 +206,8 @@ final class TiledProperties {
             return "float";
         if (value instanceof JSONObject)
             return "class";
+        if (value instanceof JSONArray)
+            return "list";
         return "string";
     }
 

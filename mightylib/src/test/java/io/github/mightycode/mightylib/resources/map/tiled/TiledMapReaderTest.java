@@ -5,8 +5,11 @@ import io.github.mightycode.mightylib.main.MainThreadTestAccess;
 import io.github.mightycode.mightylib.resources.DataTypeTestAccess;
 import io.github.mightycode.mightylib.resources.ResourceException;
 import io.github.mightycode.mightylib.resources.map.EMapObjectShape;
+import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
+import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
@@ -170,6 +173,48 @@ class TiledMapReaderTest {
                 "icons")), "its texture: a dependency of the map");
     }
 
+    // Lists of Tiled 1.12: elements typed one by one, objects, classes of the project, nested lists
+    @Test
+    void listProperties() {
+        TiledProjects projects = new TiledProjects(List.of("project/game.tiled-project"));
+        TiledTestResources withProject = new TiledTestResources(
+                List.of(new TiledProjectLoader(), new TiledTemplateLoader()), new TiledTileSetReader(projects),
+                new TiledMapReader(projects));
+        TileMap map = withProject.resources.getResource(TileMap.class, "lists");
+        assertNotNull(map);
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> withProject.tileMaps.initWithFile(map));
+        assertTrue(problems.isEmpty(), problems.toString());
+
+        MapPropertyList mixed = map.properties().getList("Mixed");
+        assertEquals(6, mixed.size());
+        assertEquals(3, mixed.getInt(0, 0));
+        assertEquals("a", mixed.getString(1, ""));
+        assertTrue(mixed.getBool(2, false));
+        assertEquals(0xff00ff00, mixed.getColorArgb(3, 0));
+        assertEquals(-1, mixed.getColorArgb(4, -1), "an unset color keeps its place, read with the default");
+        assertEquals(1.5, mixed.getDouble(5, 0));
+        assertSame(MapPropertyList.EMPTY, map.properties().getList("None"));
+        assertEquals(EPropertyType.LIST, map.properties().type("None"));
+
+        MapProperties lever = map.object(1).properties();
+        MapPropertyList activates = lever.getList("Activates");
+        assertEquals(3, activates.size());
+        assertEquals(EPropertyType.OBJECT, activates.type(0));
+        assertEquals(2, activates.getObject(0, -1));
+        assertEquals(3, activates.getObject(1, -1));
+        assertEquals(0, activates.getObject(2, -1), "no object");
+
+        MapPropertyList nested = lever.getList("Nested");
+        assertEquals(7, nested.getList(0).getInt(0, 0));
+        assertEquals(8, nested.getInt(1, 0), "an element without type: guessed");
+
+        MapProperties shade = lever.getList("Shades").getNested(0);
+        assertEquals("Shadow", shade.className());
+        assertEquals("Shadow", lever.getList("Shades").customType(0));
+        assertEquals(4f, shade.getFloat("Length", 0), "the default of its class");
+        assertEquals(5, shade.getInt("Blur", 0));
+    }
+
     @Test
     void drawingAttributesOfATileLayerWarned() {
         List<LogEntry> problems = TiledTestResources.problemsOf(() -> read("tinted"));
@@ -185,7 +230,8 @@ class TiledMapReaderTest {
             "zstd, compression zstd",
             "bomb, more data than the tiles",
             "short, has 11 tiles",
-            "unknown-gid, gid 50"
+            "unknown-gid, gid 50",
+            "list, property Broken: a list needs an array"
     })
     void refusedMaps(String name, String reason) {
         TileMap map = files.resources.getResource(TileMap.class, name);

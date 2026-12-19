@@ -22,31 +22,11 @@ import static org.apiguardian.api.API.Status.EXPERIMENTAL;
 public final class MapProperties {
     public static final MapProperties EMPTY = new MapProperties("", new LinkedHashMap<>());
 
-    // One value: its type, and the field of that type
-    private static final class Value {
-        final EPropertyType type;
-        // The enum or class of the editor the value comes from, "" if none
-        final String customType;
-        final long integer;
-        final double decimal;
-        final String text;
-        final MapProperties nested;
-
-        Value(EPropertyType type, String customType, long integer, double decimal, String text, MapProperties nested) {
-            this.type = type;
-            this.customType = customType == null ? "" : customType;
-            this.integer = integer;
-            this.decimal = decimal;
-            this.text = text;
-            this.nested = nested;
-        }
-    }
-
     // The class of the editor these properties are an instance of ("" if none)
     private final String className;
-    private final Map<String, Value> values;
+    private final Map<String, PropertyValue> values;
 
-    private MapProperties(String className, Map<String, Value> values) {
+    private MapProperties(String className, Map<String, PropertyValue> values) {
         this.className = className;
         this.values = values;
     }
@@ -61,7 +41,7 @@ public final class MapProperties {
      */
     public static final class Builder {
         private String className = "";
-        private final Map<String, Value> values = new LinkedHashMap<>();
+        private final Map<String, PropertyValue> values = new LinkedHashMap<>();
 
         private Builder() {}
 
@@ -71,7 +51,7 @@ public final class MapProperties {
         }
 
         public Builder bool(String name, boolean value) {
-            return put(name, new Value(EPropertyType.BOOL, "", value ? 1 : 0, value ? 1 : 0, null, null));
+            return put(name, PropertyValue.bool(value));
         }
 
         public Builder integer(String name, long value) {
@@ -80,11 +60,11 @@ public final class MapProperties {
 
         // An integer value of an enum of the editor
         public Builder integer(String name, long value, String customType) {
-            return put(name, new Value(EPropertyType.INT, customType, value, value, null, null));
+            return put(name, PropertyValue.integer(value, customType));
         }
 
         public Builder decimal(String name, double value) {
-            return put(name, new Value(EPropertyType.FLOAT, "", (long) value, value, null, null));
+            return put(name, PropertyValue.decimal(value));
         }
 
         public Builder string(String name, String value) {
@@ -93,45 +73,48 @@ public final class MapProperties {
 
         // A text value of an enum of the editor
         public Builder string(String name, String value, String customType) {
-            return put(name, new Value(EPropertyType.STRING, customType, 0, 0, Objects.requireNonNull(value, name),
-                    null));
+            return put(name, PropertyValue.string(value, customType, name));
         }
 
         // 0xAARRGGBB
         public Builder color(String name, int argb) {
-            return put(name, new Value(EPropertyType.COLOR, "", argb, argb, null, null));
+            return put(name, PropertyValue.color(argb));
         }
 
         // A logical path of the sources
         public Builder file(String name, String logicalPath) {
-            return put(name, new Value(EPropertyType.FILE, "", 0, 0, Objects.requireNonNull(logicalPath, name), null));
+            return put(name, PropertyValue.file(logicalPath, name));
         }
 
         // The id of an object of the same map, 0 for none
         public Builder object(String name, int objectId) {
-            return put(name, new Value(EPropertyType.OBJECT, "", objectId, objectId, null, null));
+            return put(name, PropertyValue.object(objectId));
         }
 
         // Nested properties, of their class (nested.className())
         public Builder nested(String name, MapProperties nested) {
-            Objects.requireNonNull(nested, name);
-            return put(name, new Value(EPropertyType.CLASS, nested.className, 0, 0, null, nested));
+            return put(name, PropertyValue.nested(nested, name));
+        }
+
+        // A list of values without names
+        public Builder list(String name, MapPropertyList list) {
+            return put(name, PropertyValue.list(list, name));
         }
 
         /**
          * Every value of these properties, each replacing the one of the same name; the class too when they have
-         * one. Two nested values of the same name are merged the same way.
+         * one. Two nested values of the same name are merged the same way; a list replaces the earlier one whole.
          */
         public Builder putAll(MapProperties properties) {
             if (!properties.className.isEmpty())
                 className = properties.className;
 
-            for (Map.Entry<String, Value> entry : properties.values.entrySet()) {
-                Value previous = values.get(entry.getKey());
-                Value value = entry.getValue();
+            for (Map.Entry<String, PropertyValue> entry : properties.values.entrySet()) {
+                PropertyValue previous = values.get(entry.getKey());
+                PropertyValue value = entry.getValue();
                 if (previous != null && previous.type == EPropertyType.CLASS && value.type == EPropertyType.CLASS) {
                     MapProperties merged = builder().putAll(previous.nested).putAll(value.nested).build();
-                    put(entry.getKey(), new Value(EPropertyType.CLASS, merged.className, 0, 0, null, merged));
+                    put(entry.getKey(), PropertyValue.nested(merged, entry.getKey()));
                 } else {
                     put(entry.getKey(), value);
                 }
@@ -140,7 +123,7 @@ public final class MapProperties {
             return this;
         }
 
-        private Builder put(String name, Value value) {
+        private Builder put(String name, PropertyValue value) {
             values.put(Objects.requireNonNull(name, "name"), value);
             return this;
         }
@@ -173,32 +156,28 @@ public final class MapProperties {
 
     // The type of this value, null if there is none
     public EPropertyType type(String name) {
-        Value value = values.get(name);
+        PropertyValue value = values.get(name);
         return value == null ? null : value.type;
     }
 
     // The enum or class of the editor this value comes from, "" if none or no value
     public String customType(String name) {
-        Value value = values.get(name);
+        PropertyValue value = values.get(name);
         return value == null ? "" : value.customType;
     }
 
     // A BOOL value, the default otherwise
     public boolean getBool(String name, boolean defaultValue) {
-        Value value = values.get(name);
-        return (value != null && value.type == EPropertyType.BOOL) ? value.integer != 0 : defaultValue;
+        return PropertyValue.getBool(values.get(name), defaultValue);
     }
 
     // An INT or OBJECT value, the default otherwise (a long value is cut to an int)
     public int getInt(String name, int defaultValue) {
-        Value value = values.get(name);
-        return value != null && (value.type == EPropertyType.INT || value.type == EPropertyType.OBJECT)
-                ? (int) value.integer : defaultValue;
+        return PropertyValue.getInt(values.get(name), defaultValue);
     }
 
     public long getLong(String name, long defaultValue) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.INT ? value.integer : defaultValue;
+        return PropertyValue.getLong(values.get(name), defaultValue);
     }
 
     // A FLOAT or INT value, the default otherwise
@@ -207,92 +186,55 @@ public final class MapProperties {
     }
 
     public double getDouble(String name, double defaultValue) {
-        Value value = values.get(name);
-        return value != null && (value.type == EPropertyType.FLOAT || value.type == EPropertyType.INT)
-                ? value.decimal : defaultValue;
+        return PropertyValue.getDouble(values.get(name), defaultValue);
     }
 
     // A STRING value (an enum included), the default otherwise
     public String getString(String name, String defaultValue) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.STRING ? value.text : defaultValue;
+        return PropertyValue.getString(values.get(name), defaultValue);
     }
 
     // A FILE value: the logical path of the sources, the default otherwise
     public String getFile(String name, String defaultValue) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.FILE ? value.text : defaultValue;
+        return PropertyValue.getFile(values.get(name), defaultValue);
     }
 
     // An OBJECT value: the id of an object of the same map (TileMap.object), 0 for none, the default otherwise
     public int getObject(String name, int defaultValue) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.OBJECT ? (int) value.integer : defaultValue;
+        return PropertyValue.getObject(values.get(name), defaultValue);
     }
 
     // A COLOR value, 0xAARRGGBB, the default otherwise
     public int getColorArgb(String name, int defaultValue) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.COLOR ? (int) value.integer : defaultValue;
+        return PropertyValue.getColorArgb(values.get(name), defaultValue);
     }
 
     /**
      * A COLOR value written in this color (components from 0 to 1): true, false without it (out unchanged).
      */
     public boolean getColor(String name, Color4f out) {
-        Value value = values.get(name);
-        if (value == null || value.type != EPropertyType.COLOR)
-            return false;
-
-        int argb = (int) value.integer;
-        out.set(((argb >> 16) & 0xFF) / 255f, ((argb >> 8) & 0xFF) / 255f, (argb & 0xFF) / 255f,
-                ((argb >>> 24) & 0xFF) / 255f);
-        return true;
+        return PropertyValue.getColor(values.get(name), out);
     }
 
     // A CLASS value: the nested properties, EMPTY otherwise
     public MapProperties getNested(String name) {
-        Value value = values.get(name);
-        return value != null && value.type == EPropertyType.CLASS ? value.nested : EMPTY;
+        return PropertyValue.getNested(values.get(name));
     }
 
-    // The values for the debug: name -> {type, value}
+    /** A LIST value, {@link MapPropertyList#EMPTY} when there is none or the value is of another type. */
+    public MapPropertyList getList(String name) {
+        return PropertyValue.getList(values.get(name));
+    }
+
+    // The values for the debug: name -> {type, value} (a list: an array of {type, value})
     public JSONObject toJSON() {
         JSONObject json = new JSONObject();
         if (!className.isEmpty())
             json.put("class", className);
 
         JSONObject all = new JSONObject();
-        for (Map.Entry<String, Value> entry : values.entrySet()) {
-            Value value = entry.getValue();
-            JSONObject one = new JSONObject().put("type", value.type.name().toLowerCase(java.util.Locale.ROOT));
-            if (!value.customType.isEmpty())
-                one.put("customType", value.customType);
-            switch (value.type) {
-                case BOOL:
-                    one.put("value", value.integer != 0);
-                    break;
-                case INT:
-                case OBJECT:
-                    one.put("value", value.integer);
-                    break;
-                case FLOAT:
-                    one.put("value", value.decimal);
-                    break;
-                case COLOR:
-                    one.put("value", String.format("#%08x", (int) value.integer));
-                    break;
-                case CLASS:
-                    one.put("value", value.nested.toJSON());
-                    break;
-                case STRING:
-                case FILE:
-                default:
-                    one.put("value", value.text);
-                    break;
-            }
-            all.put(entry.getKey(), one);
-        }
+        for (Map.Entry<String, PropertyValue> entry : values.entrySet())
+            all.put(entry.getKey(), entry.getValue().toJSON());
         json.put("properties", all);
         return json;
     }
