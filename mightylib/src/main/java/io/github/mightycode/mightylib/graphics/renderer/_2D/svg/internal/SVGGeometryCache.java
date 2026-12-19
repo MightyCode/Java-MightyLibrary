@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.resources.svg.SVGData;
 import io.github.mightycode.mightylib.resources.svg.SVGDocument;
@@ -333,6 +334,7 @@ public final class SVGGeometryCache {
         }
         entry.states[slot] = BUILT;
         entry.geometries[slot] = geometry;
+        entry.widenExtent(geometry);
         entry.rows[slot] = gradientRows.allocate(geometry, entry.name());
         // The table holds the only copy of the ramps (kept by the geometry when the table is full)
         if (entry.rows[slot] != null)
@@ -444,10 +446,18 @@ public final class SVGGeometryCache {
         private boolean dropped;
         // Built at its first use, shared by the renderers of the document
         private SVGTimeline timeline;
+        // The largest absolute coordinate of the document in user units of the root: its viewBox, then the box of
+        // every level built (the same box at every level)
+        private float extent;
 
         Entry(SVGData data, SVGDocument document) {
             this.data = data;
             this.document = document;
+            extent = Math.max(Math.max(Math.abs(document.viewBoxX()),
+                            Math.abs(document.viewBoxX() + document.viewBoxWidth())),
+                    Math.max(Math.abs(document.viewBoxY()), Math.abs(document.viewBoxY() + document.viewBoxHeight())));
+            if (!Float.isFinite(extent))
+                extent = 0f;
         }
 
         public SVGData data() {
@@ -482,6 +492,15 @@ public final class SVGGeometryCache {
          * this frame.
          */
         public SVGGeometry draw(int level) {
+            return draw(level, PathDetail.MAX_LEVEL);
+        }
+
+        /*
+         * As draw(level) for a level at most the ceiling, but while it builds the nearest level built at most the
+         * ceiling is drawn first (a renderer whose instance geometry failed at a finer level), any level built when
+         * none is
+         */
+        public SVGGeometry draw(int level, int ceiling) {
             if (dropped)
                 return null;
             int exact = find(level);
@@ -492,7 +511,9 @@ public final class SVGGeometryCache {
                 return geometries[exact];
             }
 
-            int nearest = nearestBuilt(level);
+            int nearest = nearestBuilt(level, ceiling);
+            if (nearest < 0)
+                nearest = nearestBuilt(level, PathDetail.MAX_LEVEL);
             if (nearest < 0)
                 return null;
             lastFrames[nearest] = frame;
@@ -508,7 +529,25 @@ public final class SVGGeometryCache {
 
         // At least one level is built: something can be drawn
         public boolean isReady() {
-            return nearestBuilt(0) >= 0;
+            return nearestBuilt(0, PathDetail.MAX_LEVEL) >= 0;
+        }
+
+        /*
+         * The largest absolute coordinate of the document in user units of the root (its viewBox, then the boxes of the
+         * levels built): PathDetail.maxLevel of it bounds the levels asked
+         */
+        public float extent() {
+            return extent;
+        }
+
+        // The box of a level built widens the extent
+        private void widenExtent(SVGGeometry geometry) {
+            if (!geometry.hasBox())
+                return;
+            float largest = Math.max(Math.max(Math.abs(geometry.minX()), Math.abs(geometry.maxX())),
+                    Math.max(Math.abs(geometry.minY()), Math.abs(geometry.maxY())));
+            if (Float.isFinite(largest))
+                extent = Math.max(extent, largest);
         }
 
         public boolean isBuilt(int level) {
@@ -559,11 +598,12 @@ public final class SVGGeometryCache {
             return total;
         }
 
-        private int nearestBuilt(int level) {
+        // The nearest level built at most the ceiling, the finer one between two as near; -1 when none
+        private int nearestBuilt(int level, int ceiling) {
             int best = -1;
             long bestDistance = Long.MAX_VALUE;
             for (int slot = 0; slot < count; ++slot) {
-                if (states[slot] != BUILT)
+                if (states[slot] != BUILT || levels[slot] > ceiling)
                     continue;
                 long distance = Math.abs((long) levels[slot] - level);
                 if (distance < bestDistance || (distance == bestDistance && levels[slot] > levels[best])) {

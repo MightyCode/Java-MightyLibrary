@@ -843,6 +843,30 @@ public final class SVGGeometryBuilder {
         ++instanceBuild;
         ensureSequences(geometry.nodeCount());
         out.clear();
+        // A fill dropped is told to the renderer (once, not at each frame of an animation): not warned here
+        int refusals = tessellator.refusalCount();
+        tessellator.setWarnRefusals(false);
+        try {
+            addInstanceElements(geometry, overrides, elementMatrices, out);
+        } finally {
+            tessellator.setWarnRefusals(true);
+        }
+        if (tessellator.refusalCount() != refusals)
+            out.failFilling(tessellator.lastRefusal());
+
+        boxTransform = null;
+        instanceGeometry = null;
+        instanceOverrides = null;
+        regionClipNode = -1;
+        rootClips.clear();
+        shapeClips.clear();
+        this.name = null;
+        document = null;
+    }
+
+    // The instance elements in the order of the document, the runs they replace, written into out
+    private void addInstanceElements(SVGGeometry geometry, SVGInstanceOverrides overrides, float[] elementMatrices,
+                                     SVGInstanceGeometry out) {
         float[] lengths = out.rootLengths(geometry);
         float[] widths = out.strokeWidths(geometry.elementCount());
 
@@ -874,15 +898,6 @@ public final class SVGGeometryBuilder {
                 vertexCount, indexCount);
         System.arraycopy(box, 0, out.box, 0, 4);
         out.pixelMargin = pixelMargin;
-
-        boxTransform = null;
-        instanceGeometry = null;
-        instanceOverrides = null;
-        regionClipNode = -1;
-        rootClips.clear();
-        shapeClips.clear();
-        this.name = null;
-        document = null;
     }
 
     /*

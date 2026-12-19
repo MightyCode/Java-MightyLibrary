@@ -83,7 +83,8 @@ public final class PathRenderer extends GeometricShape2DRenderer {
 
     // The level of detail of the next display: the size of a pixel of the camera, the box stretched onto the size
     private int currentLevel() {
-        return shape.level(worldPerPixel(), scale().x, scale().y);
+        Vector2f reference = getReferencePoint();
+        return shape.level(worldPerPixel(), scale().x, scale().y, reference.x, reference.y);
     }
 
     @Override

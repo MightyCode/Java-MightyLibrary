@@ -26,14 +26,27 @@ class PathShapeTest {
         PathShape shape = new PathShape();
         shape.setPath(circle());
         // The box of 100 drawn on 100 world units: one world unit per path unit
-        assertEquals(0, shape.level(1f, 100, 100));
-        assertEquals(1, shape.level(0.7f, 100, 100));
-        assertEquals(1, shape.level(0.5f, 100, 100));
-        assertEquals(2, shape.level(0.49f, 100, 100));
-        assertEquals(-1, shape.level(2f, 100, 100));
+        assertEquals(0, shape.level(1f, 100, 100, 0.5f, 0.5f));
+        assertEquals(1, shape.level(0.7f, 100, 100, 0.5f, 0.5f));
+        assertEquals(1, shape.level(0.5f, 100, 100, 0.5f, 0.5f));
+        assertEquals(2, shape.level(0.49f, 100, 100, 0.5f, 0.5f));
+        assertEquals(-1, shape.level(2f, 100, 100, 0.5f, 0.5f));
         // Stretched twice: one level more; the axis stretched the most counts
-        assertEquals(1, shape.level(1f, 200, 100));
-        assertEquals(1, shape.level(1f, 50, -200));
+        assertEquals(1, shape.level(1f, 200, 100, 0.5f, 0.5f));
+        assertEquals(1, shape.level(1f, 50, -200, 0.5f, 0.5f));
+    }
+
+    @Test
+    void theLevelStopsAtThePrecisionOfFloats() {
+        PathShape shape = new PathShape();
+        shape.setPath(circle());
+        // Path coordinates up to 100: the finest level a float holds there, whatever the zoom
+        int ceiling = PathDetail.maxLevel(100f);
+        assertEquals(ceiling, shape.level(1e-9f, 100, 100, 0.5f, 0.5f));
+        assertEquals(ceiling - 1, shape.level(Math.scalb(1f, -(ceiling - 1)), 100, 100, 0.5f, 0.5f));
+        // A frame of the shape far wider than the path (its reference point far away): the frame bounds it
+        int far = shape.level(1e-9f, 100, 100, 1000f, 0.5f);
+        assertEquals(PathDetail.maxLevel(1000f * 100f), far);
     }
 
     @Test
@@ -46,7 +59,7 @@ class PathShapeTest {
 
         // The same level: nothing to build, whatever the zoom inside the level
         for (float worldPerPixel : new float[]{1f, 1.2f, 1.5f, 1.99f})
-            assertFalse(shape.outdated(shape.level(worldPerPixel, 100, 100), 100, 100, 0.5f, 0.5f));
+            assertFalse(shape.outdated(shape.level(worldPerPixel, 100, 100, 0.5f, 0.5f), 100, 100, 0.5f, 0.5f));
         // Another level, size, reference point, rule or path
         assertTrue(shape.outdated(1, 100, 100, 0.5f, 0.5f));
         assertTrue(shape.outdated(0, 101, 100, 0.5f, 0.5f));

@@ -172,6 +172,8 @@ public final class SVGRenderer extends Renderer {
     // change; warned once by renderer
     private boolean instanceSendFailed;
     private boolean instanceFailureWarned;
+    // The finest level asked: lowered below a level whose instance geometry dropped a fill
+    private final SVGLevelCeiling instanceCeiling = new SVGLevelCeiling();
     private SharedRange slicedLevel;
     private SharedRange[] levelSlices = new SharedRange[0];
     private int levelSliceCount;
@@ -429,7 +431,7 @@ public final class SVGRenderer extends Renderer {
         if (states != null)
             states.prepare(current.document());
         if (computeInner(current.document()))
-            current.prepare(level());
+            current.prepare(level(current));
         return this;
     }
 
@@ -582,18 +584,18 @@ public final class SVGRenderer extends Renderer {
         followDocumentSize(current.document());
         if (!computeInner(current.document()))
             return;
-        askedLevel = level();
-        geometry = current.draw(askedLevel);
+        askedLevel = level(current);
+        geometry = current.draw(askedLevel, instanceCeiling.of(current));
         if (geometry == null)
             return;
         animate(current);
         if (states != null && states.update(geometry, current)) {
             // The handles changed the largest scale of an element: the level of that scale, asked in this frame (the
             // table of the nodes is the same at every level)
-            int scaled = level();
+            int scaled = level(current);
             if (scaled != askedLevel) {
                 askedLevel = scaled;
-                SVGGeometry finer = current.draw(askedLevel);
+                SVGGeometry finer = current.draw(askedLevel, instanceCeiling.of(current));
                 if (finer != null) {
                     geometry = finer;
                     states.update(geometry, current);
@@ -733,6 +735,11 @@ public final class SVGRenderer extends Renderer {
             dropInstance();
             return;
         }
+        // Drawn whole above the ceiling (a coarser level builds): its instance geometry dropped a fill there
+        if (!instanceCeiling.allows(current, geometry.level())) {
+            dropInstance();
+            return;
+        }
         SVGInstanceOverrides overrides = states.overrides();
         if (instanceBuiltOn != geometry || instanceVersion != overrides.version()) {
             if (instance == null)
@@ -741,6 +748,8 @@ public final class SVGRenderer extends Renderer {
                     instance, instanceRange);
             instanceBuiltOn = geometry;
             instanceVersion = overrides.version();
+            if (instance.fillFailure() != null)
+                instanceCeiling.failed(current, geometry.level(), current.name(), instance.fillFailure());
             instanceSendFailed = instance.sendFailure() != null;
             if (instanceSendFailed) {
                 pieceCount = 0;
@@ -909,8 +918,12 @@ public final class SVGRenderer extends Renderer {
         return indices;
     }
 
-    // The level of the pixels on screen per user unit of the root, along its most stretched direction
-    private int level() {
+    /*
+     * The level of the pixels on screen per user unit of the root, along its most stretched direction, at most the
+     * finest level a float holds at the extent of the document (beyond it, that level drawn larger) and the ceiling
+     * of its instance geometry
+     */
+    private int level(SVGGeometryCache.Entry current) {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         float worldPerPixel = ScreenPixels.WorldPerPixel(camera, worldToClip);
         Matrix4fc model = modelMatrix();
@@ -920,7 +933,8 @@ public final class SVGRenderer extends Renderer {
         float d = model.m01() * inner.m10() + model.m11() * inner.m11();
         // An element scaled up by its handle stays smooth (the scale of the handles composed last)
         float handles = states == null ? 1f : states.largestScale();
-        return PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
+        int level = PathDetail.level(LargestScale(a, b, c, d) * handles / worldPerPixel);
+        return Math.min(level, Math.min(PathDetail.maxLevel(current.extent()), instanceCeiling.of(current)));
     }
 
     // The rows of the 2D affine model of each element: model x inner x the transformation of the element
@@ -1325,7 +1339,9 @@ public final class SVGRenderer extends Renderer {
         float scaleX = (roomX ? width - 2f * margin : width) / boxWidth;
         float scaleY = (roomY ? height - 2f * margin : height) / boxHeight;
         float marginX = roomX ? margin / scaleX : 0f, marginY = roomY ? margin / scaleY : 0f;
-        aimLevel = PathDetail.level(Math.max(scaleX, scaleY) * handlesScale);
+        // At most the finest level a float holds at the box (the image then made larger than its level)
+        float extent = Math.max(Math.max(Math.abs(minX), Math.abs(maxX)), Math.max(Math.abs(minY), Math.abs(maxY)));
+        aimLevel = Math.min(PathDetail.level(Math.max(scaleX, scaleY) * handlesScale), PathDetail.maxLevel(extent));
         aimBox[0] = minX - marginX;
         aimBox[1] = minY - marginY;
         aimBox[2] = maxX + marginX;

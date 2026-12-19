@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
@@ -743,6 +744,34 @@ class SVGGeometryTest {
                 assertEquals(first.bytes(), geometry.bytes());
             }
         }
+    }
+
+    // The porthole of the demo zoomed in: at the finest level a float holds at its extent, its fill and the fill of
+    // its strokes cut at a sane number of crossings (beyond it, the points of the curves fell onto the same floats)
+    @Test
+    void thePortholeAtTheCeilingOfItsLevels() {
+        SVGDocument document = SVGTestAccess.readFile(Paths.get("../demo/src/main/resources/assets/demo/svg/porthole.svg"));
+        int ceiling = PathDetail.maxLevel(140f);
+        assertEquals(13, ceiling);
+        List<LogEntry> problems = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level().isProblem())
+                problems.add(entry);
+        };
+        Logger.AddListener(listener);
+        SVGGeometry geometry;
+        try {
+            geometry = builder.build(document, ceiling, "porthole");
+        } finally {
+            Logger.RemoveListener(listener);
+        }
+        assertEquals(List.of(), problems);
+        assertConsistent(geometry);
+        assertTrue(geometry.vertexCount() < 400_000, geometry.toString());
+        // Every vertex of the edges of the outer disc (radius 60 and half its stroke, 2) within a pixel of the level
+        float pixel = Math.scalb(1f, -ceiling);
+        assertTrue(geometry.maxX() <= 70f + 62f + pixel + 1e-3f && geometry.maxX() >= 70f + 62f - pixel,
+                geometry.toString());
     }
 
     @Test

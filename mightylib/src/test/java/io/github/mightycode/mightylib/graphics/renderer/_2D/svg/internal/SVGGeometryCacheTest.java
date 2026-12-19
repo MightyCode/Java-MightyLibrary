@@ -78,6 +78,35 @@ class SVGGeometryCacheTest {
         assertArrayEquals(new int[]{3, 4, 5}, entry.levels());
     }
 
+    // A renderer whose instance failed at a finer level: the nearest level at most its ceiling drawn while its level
+    // builds, any level built when none is
+    @Test
+    void aCeilingDrawsTheCoarserLevelWhileItsLevelBuilds() {
+        SVGGeometryCache.Entry entry = cache.entry(data("coin.svg"));
+        entry.draw(3);
+        entry.draw(6);
+        build();
+        assertEquals(6, entry.draw(5).level());
+        assertEquals(3, entry.draw(5, 5).level());
+        // None at most the ceiling: the nearest of all
+        assertEquals(3, entry.draw(2, 2).level());
+        build();
+        assertEquals(5, entry.draw(5, 5).level());
+    }
+
+    // The extent of a document: its viewBox, then the box of the levels built (a stroke past the viewBox)
+    @Test
+    void theExtentOfADocumentGrowsWithTheBoxBuilt() {
+        SVGGeometryCache.Entry entry = cache.entry(SVGTestAccess.data("wide.svg",
+                SVGTestAccess.read("<svg xmlns='http://www.w3.org/2000/svg' viewBox='-10 0 100 50'>"
+                        + "<circle cx='50' cy='50' r='40' fill='none' stroke='black' stroke-width='20'/></svg>")));
+        assertEquals(90f, entry.extent());
+        entry.draw(0);
+        build();
+        // The bottom of the stroke, 100, flattened at the level 0
+        assertTrue(entry.extent() > 99f && entry.extent() <= 100f, String.valueOf(entry.extent()));
+    }
+
     @Test
     void oneBuildPerLevelAndDocument() {
         SVGData data = data("coin.svg");

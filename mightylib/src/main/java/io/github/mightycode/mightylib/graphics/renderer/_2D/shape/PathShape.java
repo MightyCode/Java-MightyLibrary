@@ -64,9 +64,21 @@ final class PathShape {
         return Math.max(Math.abs(sizeX) / boxWidth(), Math.abs(sizeY) / boxHeight());
     }
 
-    // The level of detail when a pixel covers this many world units
-    int level(float worldPerPixel, float sizeX, float sizeY) {
-        return PathDetail.level(stretch(sizeX, sizeY) / worldPerPixel);
+    /*
+     * The level of detail when a pixel covers this many world units, at most the finest level a float holds at the
+     * extent of the path, in its units and in the frame of the shape (beyond it, that level drawn larger)
+     */
+    int level(float worldPerPixel, float sizeX, float sizeY, float referenceX, float referenceY) {
+        float stretch = stretch(sizeX, sizeY);
+        int level = PathDetail.level(stretch / worldPerPixel);
+        float pathExtent = Math.max(Math.max(Math.abs(path.minX()), Math.abs(path.maxX())),
+                Math.max(Math.abs(path.minY()), Math.abs(path.maxY())));
+        // The frame of the shape spans [-reference, 1 - reference] x size on each axis, in path units / stretch
+        float frameExtent = Math.max(
+                Math.max(Math.abs(referenceX), Math.abs(1f - referenceX)) * Math.abs(sizeX),
+                Math.max(Math.abs(referenceY), Math.abs(1f - referenceY)) * Math.abs(sizeY)) / stretch;
+        float extent = Float.isFinite(frameExtent) ? Math.max(pathExtent, frameExtent) : pathExtent;
+        return Math.min(level, PathDetail.maxLevel(extent));
     }
 
     boolean outdated(int level, float sizeX, float sizeY, float referenceX, float referenceY) {

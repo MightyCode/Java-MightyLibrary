@@ -34,6 +34,9 @@ public final class SVGInstanceGeometry {
     float pixelMargin;
     // Why the last build was not sent to the GPU (SVGGeometryCache.buildInstance), null when sent or not asked to
     private String sendFailure;
+    // Why a fill of the last build was dropped beyond a bound of the tessellator (PathTessellator.lastRefusal), null
+    // when every fill was made
+    private String fillFailure;
 
     // The root lengths of the elements of the geometry measured last (NaN: not measured), for the trims in sequence
     private SVGGeometry measured;
@@ -47,6 +50,7 @@ public final class SVGInstanceGeometry {
         box[2] = box[3] = Float.NEGATIVE_INFINITY;
         pixelMargin = 0f;
         sendFailure = null;
+        fillFailure = null;
     }
 
     // The widths of the build that starts, all NaN, for count elements
@@ -59,6 +63,18 @@ public final class SVGInstanceGeometry {
 
     void failSending(String reason) {
         sendFailure = reason;
+    }
+
+    void failFilling(String reason) {
+        fillFailure = reason;
+    }
+
+    /*
+     * Why a fill of the last build was dropped (too many points or crossings at its level: PathTessellator), null when
+     * every fill was made: its renderer takes the level as its ceiling
+     */
+    public String fillFailure() {
+        return fillFailure;
     }
 
     // Why the last build is not on the GPU (no memory for the shared geometry): its renderer draws the level whole
