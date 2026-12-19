@@ -105,6 +105,7 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
                 fillStrokeArea();
             strokeBuild.built();
             strokeMesh.writeBounds(bounds);
+            textureBounds(bounds);
             strokeMesh.upload(getMesh());
             batchBases = strokeMesh.bases();
             batchIndices = strokeMesh.indices();
@@ -121,6 +122,22 @@ abstract class GeometricShape2DRenderer extends VectorShape2DRenderer {
             return;
 
         super.display();
+    }
+
+    // The box the texture follows (min x, min y, width, height): the box of the bases built, changed by a geometry that
+    // holds a part of the shape only
+    void textureBounds(Vector4f bounds) {
+        // The bases of the whole shape: nothing to change
+    }
+
+    // How far the stroke goes from the line, in world units: half its width, times the miter limit for miter joins
+    final float strokeReach() {
+        float width = getStrokeWidth();
+        if (!(width > 0f))
+            return 0f;
+        float miter = join == EStrokeJoin.MITER ? Math.max(1f, miterLimit) : 1f;
+        float world = getStrokeUnit() == EStrokeUnit.SCREEN_PIXELS ? width * worldPerPixel() : width;
+        return 0.5f * world * miter;
     }
 
     /*

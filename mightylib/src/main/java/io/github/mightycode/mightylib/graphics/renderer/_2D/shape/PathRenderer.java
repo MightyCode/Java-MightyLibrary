@@ -7,7 +7,11 @@ import io.github.mightycode.mightylib.graphics.path.VectorPath;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.PathStrokes;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.utils.math.geometry.EDirection;
+import io.github.mightycode.mightylib.main.Views;
+import io.github.mightycode.mightylib.scenes.camera.Camera;
+import org.joml.Matrix4f;
 import org.joml.Vector2f;
+import org.joml.Vector4f;
 
 /**
  * A vector path (lines, curves, arcs, several subpaths, holes, crossings) filling the size of the shape: the box of
@@ -17,12 +21,16 @@ import org.joml.Vector2f;
  * a point of the box (0..1), at the center by default.
  * <p>
  * The curves are flattened at the level of detail of the size of the path on screen ({@link PathDetail}): when it
- * changes by a factor of 2, through the zoom or the size, the geometry is built again on the main thread.
+ * changes by a factor of 2, through the zoom or the size, the geometry is built again on the main thread. Zoomed deep
+ * into the path, only the part around the view is built (its curves out of it replaced by their chords), again when
+ * the view moves by about its size; beyond the finest level the {@code float} coordinates hold, that level is drawn
+ * larger.
  */
 public final class PathRenderer extends GeometricShape2DRenderer {
     private final PathShape shape = new PathShape();
     private EStrokeCap cap = EStrokeCap.BUTT;
     private StrokeGeometry.Builder fringe;
+    private final Matrix4f frameToClip = new Matrix4f();
 
     public PathRenderer(VectorPath path) {
         this(EngineResources.STROKE_2D, path);
@@ -81,10 +89,29 @@ public final class PathRenderer extends GeometricShape2DRenderer {
         return shape.fill().indexCount() / 3;
     }
 
-    // The level of detail of the next display: the size of a pixel of the camera, the box stretched onto the size
+    // The level of detail of the next display: the size of a pixel of the camera, the box stretched onto the size;
+    // what it draws of the path chosen for the view (whole, or cropped to it zoomed deep)
     private int currentLevel() {
         Vector2f reference = getReferencePoint();
-        return shape.level(worldPerPixel(), scale().x, scale().y, reference.x, reference.y);
+        int level = shape.level(worldPerPixel(), scale().x, scale().y, reference.x, reference.y);
+        Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
+        ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), frameToClip);
+        // The frame of the shape is divided by its size before the model (utils/stroke2DVertex.glsl)
+        frameToClip.mul(modelMatrix()).scale(1f / SafeSize(scale().x), 1f / SafeSize(scale().y), 1f);
+        shape.choose(frameToClip, level, scale().x, scale().y, reference.x, reference.y);
+        return level;
+    }
+
+    // Cropped to the view: the texture over the exact box of the path in the frame, not over the part built
+    @Override
+    void textureBounds(Vector4f bounds) {
+        if (shape.isCropped())
+            shape.frameBox(bounds);
+    }
+
+    // A size as the shader divides by it: at least 1e-6 in magnitude, its sign kept
+    private static float SafeSize(float size) {
+        return (size < 0f ? -1f : 1f) * Math.max(Math.abs(size), 1e-6f);
     }
 
     @Override
@@ -96,7 +123,8 @@ public final class PathRenderer extends GeometricShape2DRenderer {
     @Override
     void buildGeometry(StrokeMesh mesh, boolean withStroke) {
         Vector2f reference = getReferencePoint();
-        shape.build(currentLevel(), scale().x, scale().y, reference.x, reference.y, "a PathRenderer");
+        shape.build(currentLevel(), scale().x, scale().y, reference.x, reference.y, withStroke ? strokeReach() : 0f,
+                "a PathRenderer");
 
         // The fill, its fringe along the edges of the filled area (the area on the left of each edge)
         FillGeometry fill = shape.fill();

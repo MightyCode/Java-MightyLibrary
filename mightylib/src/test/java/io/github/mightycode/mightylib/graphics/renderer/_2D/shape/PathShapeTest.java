@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.graphics.path.EFillRule;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.path.Polylines;
 import io.github.mightycode.mightylib.graphics.path.VectorPath;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.CropRegion;
+import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -120,5 +122,50 @@ class PathShapeTest {
         shape.build(0, 10, 10, 0.5f, 0.5f, "empty");
         assertEquals(0, shape.lines().pointCount());
         assertTrue(shape.fill().isEmpty());
+    }
+
+    // From the frame of the shape to clip space: the view centered on (x, y), half of it this many units wide
+    private static Matrix4f view(float x, float y, float half) {
+        return new Matrix4f().scale(1f / half, 1f / half, 1f).translate(-x, -y, 0f);
+    }
+
+    // Zoomed deep on the edge of the circle: its region only, built again only when the view goes into another cell
+    @Test
+    void zoomedDeepTheRegionOfTheViewIsBuilt() {
+        PathShape whole = new PathShape(), cropped = new PathShape();
+        whole.setPath(circle());
+        cropped.setPath(circle());
+        int level = 14;
+        assertEquals(CropRegion.EKind.WHOLE, whole.choose(view(0, 0, 100), level, 100, 100, 0.5f, 0.5f));
+        whole.build(level, 100, 100, 0.5f, 0.5f, 0f, "circle");
+        assertEquals(CropRegion.EKind.REGION, cropped.choose(view(50, 0.3f, 0.05f), level, 100, 100, 0.5f, 0.5f));
+        assertTrue(cropped.outdated(level, 100, 100, 0.5f, 0.5f));
+        cropped.build(level, 100, 100, 0.5f, 0.5f, 1f, "circle");
+        assertEquals(1, cropped.builds());
+        assertTrue(cropped.fill().vertexCount() * 10 < whole.fill().vertexCount(),
+                cropped.fill().vertexCount() + " of " + whole.fill().vertexCount());
+        // The edge in the view: the points of the whole circle there, within the tolerance of the level
+        float tolerance = PathDetail.tolerance(level);
+        Polylines lines = cropped.lines();
+        int seen = 0;
+        for (int i = 0; i < lines.pointCount(); i++) {
+            float x = lines.x(i), y = lines.y(i);
+            // The region of 3 cells of 0.125 around the view
+            if (Math.abs(y - 0.3f) > 0.15f || Math.abs(x - 50f) > 0.15f)
+                continue;
+            assertEquals(50.0, Math.hypot(x, y), 4 * tolerance, "point " + i);
+            ++seen;
+        }
+        assertTrue(seen > 2, "points seen " + seen);
+
+        // The view moves within its cell: nothing to build; into the next cell: built again
+        cropped.choose(view(50, 0.31f, 0.05f), level, 100, 100, 0.5f, 0.5f);
+        assertFalse(cropped.outdated(level, 100, 100, 0.5f, 0.5f));
+        cropped.choose(view(50, 0.6f, 0.05f), level, 100, 100, 0.5f, 0.5f);
+        assertTrue(cropped.outdated(level, 100, 100, 0.5f, 0.5f));
+        // A view out of the path: the whole path at the fallback level
+        assertEquals(CropRegion.EKind.OUTSIDE, cropped.choose(view(500, 0, 0.05f), level, 100, 100, 0.5f, 0.5f));
+        cropped.build(level, 100, 100, 0.5f, 0.5f, 1f, "circle");
+        assertEquals(cropped.region().fallback(), cropped.builtLevel());
     }
 }

@@ -1,19 +1,19 @@
-package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
+package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
 import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import org.joml.Matrix4fc;
 
 /*
- * What a renderer draws of its document at a level, without GL: the whole level, or a region cropped to the view when
- * the box of the document is more than twice the region on one axis. The view is the clip rectangle [-1, 1]^2
+ * What a renderer of a path or of an SVG file draws of it at a level, without GL: the whole level, or a region cropped
+ * to the view (PathFlattener with a PathCrop) when the box of the document is more than twice the region on one axis. The view is the clip rectangle [-1, 1]^2
  * brought into user units of the root (its box: rotations included); a cell is the side of the view rounded up to a
  * power of 2 (at least 64 pixels of the level); the region is the 3 x 3 cells around the cell of the center of the
  * view, made again only when the center goes into another cell. A view out of the box of the document draws the
  * fallback level: the coarsest at which the whole document is at most twice a region.
  */
-final class SVGRegionChoice {
-    enum EKind {
+public final class CropRegion {
+    public enum EKind {
         // The whole document at the level
         WHOLE,
         // The region of the cell
@@ -33,10 +33,10 @@ final class SVGRegionChoice {
     private final PathCrop crop = new PathCrop();
 
     /*
-     * Chooses for a level, rootToClip: from user units of the root to clip space (projection x view x model x inner),
-     * the box of the document in user units of the root
+     * Chooses for a level, rootToClip: from the units of the document (user units of the root of an SVG file, the frame
+     * of a path) to clip space, the box of the document in those units
      */
-    EKind choose(Matrix4fc rootToClip, float minX, float minY, float maxX, float maxY, int level) {
+    public EKind choose(Matrix4fc rootToClip, float minX, float minY, float maxX, float maxY, int level) {
         kind = EKind.WHOLE;
         // Not a 2D affine transformation (a perspective): the whole level
         if (rootToClip.m03() != 0f || rootToClip.m13() != 0f || rootToClip.m33() != 1f || !(maxX >= minX)
@@ -85,7 +85,7 @@ final class SVGRegionChoice {
     }
 
     // The smallest e such that 2^e is at least the side (above 0)
-    static int CeilExponent(float side) {
+    public static int CeilExponent(float side) {
         int e = Math.getExponent(side);
         return side == Math.scalb(1f, e) ? e : e + 1;
     }
@@ -95,30 +95,30 @@ final class SVGRegionChoice {
         return (int) Math.max(Integer.MIN_VALUE + 2, Math.min(Integer.MAX_VALUE - 2, floor));
     }
 
-    EKind kind() {
+    public EKind kind() {
         return kind;
     }
 
     // The exponent of the cells and the cell of the center of the view (REGION)
-    int exponent() {
+    public int exponent() {
         return exponent;
     }
 
-    int cellX() {
+    public int cellX() {
         return cellX;
     }
 
-    int cellY() {
+    public int cellY() {
         return cellY;
     }
 
     // The region in user units of the root (REGION); changed by the next choice
-    PathCrop crop() {
+    public PathCrop crop() {
         return crop;
     }
 
     // The level drawn while the region builds, or for a view out of the document (REGION, OUTSIDE)
-    int fallback() {
+    public int fallback() {
         return fallback;
     }
 }

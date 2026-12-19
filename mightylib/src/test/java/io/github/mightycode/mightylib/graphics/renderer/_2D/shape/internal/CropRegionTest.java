@@ -1,4 +1,4 @@
-package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
+package io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal;
 
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 // The region a renderer draws at a deep zoom, without GL: the view in user units of the root, its cells, the fallback
-class SVGRegionChoiceTest {
-    private final SVGRegionChoice choice = new SVGRegionChoice();
+class CropRegionTest {
+    private final CropRegion choice = new CropRegion();
 
     // From user units of the root to clip space: the view centered on (x, y), half of it this many units wide
     private static Matrix4f view(float x, float y, float half) {
@@ -17,18 +17,18 @@ class SVGRegionChoiceTest {
     @Test
     void aDocumentSeenWholeIsDrawnWhole() {
         // 140 units seen on 200: the whole level
-        assertEquals(SVGRegionChoice.EKind.WHOLE, choice.choose(view(70, 70, 100), 0, 0, 140, 140, 2));
+        assertEquals(CropRegion.EKind.WHOLE, choice.choose(view(70, 70, 100), 0, 0, 140, 140, 2));
         // Zoomed in 10 times: the region (3 cells of 16) is under half of the document
-        assertEquals(SVGRegionChoice.EKind.REGION, choice.choose(view(70, 70, 7), 0, 0, 140, 140, 5));
+        assertEquals(CropRegion.EKind.REGION, choice.choose(view(70, 70, 7), 0, 0, 140, 140, 5));
         // A perspective: the whole level
         Matrix4f perspective = view(70, 70, 1).m03(0.5f);
-        assertEquals(SVGRegionChoice.EKind.WHOLE, choice.choose(perspective, 0, 0, 140, 140, 10));
+        assertEquals(CropRegion.EKind.WHOLE, choice.choose(perspective, 0, 0, 140, 140, 10));
     }
 
     @Test
     void theRegionIsTheThreeCellsAroundTheCenterOfTheView() {
         // A view of 2 units: cells of 2, the center (130.5, 70.5) in the cell (65, 35)
-        assertEquals(SVGRegionChoice.EKind.REGION, choice.choose(view(130.5f, 70.5f, 1), 0, 0, 140, 140, 10));
+        assertEquals(CropRegion.EKind.REGION, choice.choose(view(130.5f, 70.5f, 1), 0, 0, 140, 140, 10));
         assertEquals(1, choice.exponent());
         assertEquals(65, choice.cellX());
         assertEquals(35, choice.cellY());
@@ -57,7 +57,7 @@ class SVGRegionChoiceTest {
 
     @Test
     void aViewOutOfTheDocumentDrawsTheFallbackLevel() {
-        assertEquals(SVGRegionChoice.EKind.OUTSIDE, choice.choose(view(500, 70, 1), 0, 0, 140, 140, 10));
+        assertEquals(CropRegion.EKind.OUTSIDE, choice.choose(view(500, 70, 1), 0, 0, 140, 140, 10));
         // The region of 6 units, the document of 140: 140 / 12 = 11.7, four levels coarser
         assertEquals(6, choice.fallback());
         choice.choose(view(70, 70, 1), 0, 0, 140, 140, 10);
@@ -66,9 +66,9 @@ class SVGRegionChoiceTest {
 
     @Test
     void theExponentOfASide() {
-        assertEquals(0, SVGRegionChoice.CeilExponent(1f));
-        assertEquals(1, SVGRegionChoice.CeilExponent(1.5f));
-        assertEquals(-3, SVGRegionChoice.CeilExponent(0.125f));
-        assertEquals(-2, SVGRegionChoice.CeilExponent(0.13f));
+        assertEquals(0, CropRegion.CeilExponent(1f));
+        assertEquals(1, CropRegion.CeilExponent(1.5f));
+        assertEquals(-3, CropRegion.CeilExponent(0.125f));
+        assertEquals(-2, CropRegion.CeilExponent(0.13f));
     }
 }

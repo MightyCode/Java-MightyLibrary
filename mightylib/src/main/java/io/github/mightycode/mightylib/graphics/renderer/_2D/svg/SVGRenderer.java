@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.CropRegion;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.internal.ScreenPixels;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGColors;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeometry;
@@ -175,7 +176,7 @@ public final class SVGRenderer extends Renderer {
     // The finest level asked: lowered below a level whose instance geometry dropped a fill
     private final SVGLevelCeiling instanceCeiling = new SVGLevelCeiling();
     // Zoomed deep: the region of the view chosen at each draw, the last region drawn (drawn while the next builds)
-    private final SVGRegionChoice regionChoice = new SVGRegionChoice();
+    private final CropRegion regionChoice = new CropRegion();
     private SVGGeometry previousRegion;
     private final Matrix4f rootToClip = new Matrix4f();
     private final Matrix4f innerMatrix = new Matrix4f();
@@ -440,7 +441,7 @@ public final class SVGRenderer extends Renderer {
         if (computeInner(current.document())) {
             int level = level(current);
             // Zoomed deep: the level drawn while the region of the first draw builds
-            current.prepare(chooseRegion(current, level) == SVGRegionChoice.EKind.WHOLE ? level
+            current.prepare(chooseRegion(current, level) == CropRegion.EKind.WHOLE ? level
                     : regionChoice.fallback());
         }
         return this;
@@ -677,7 +678,7 @@ public final class SVGRenderer extends Renderer {
     }
 
     // The choice of a region at the level for the view of the reference camera (or of the current view)
-    private SVGRegionChoice.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
+    private CropRegion.EKind chooseRegion(SVGGeometryCache.Entry current, int level) {
         Camera camera = getReferenceCamera() != null ? getReferenceCamera() : Views.current().camera2D();
         Matrix4fc model = modelMatrix();
         ((Matrix4f) camera.getProjection().getObject()).mul((Matrix4f) camera.getView().getObject(), rootToClip);
