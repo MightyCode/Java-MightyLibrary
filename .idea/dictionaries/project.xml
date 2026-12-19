@@ -23,6 +23,7 @@
       <w>bahnschrift</w>
       <w>bfix</w>
       <w>blinn</w>
+      <w>casteljau</w>
       <w>cdefgh</w>
       <w>cdefghijklmnopqrstuv</w>
       <w>ceil</w>
@@ -66,6 +67,7 @@
       <w>freedreno</w>
       <w>gamecommand</w>
       <w>gametime</w>
+      <w>gauss</w>
       <w>gedik</w>
       <w>getrawpos</w>
       <w>getroot</w>
@@ -101,6 +103,7 @@
       <w>leakcheck</w>
       <w>leftdown</w>
       <w>leftup</w>
+      <w>legendre</w>
       <w>lerp</w>
       <w>libdecor</w>
       <w>lightpos</w>
@@ -134,6 +137,7 @@
       <w>ofwindow</w>
       <w>openal</w>
       <w>oppy</w>
+      <w>overzoomed</w>
       <w>panfrost</w>
       <w>partb</w>
       <w>partd</w>
