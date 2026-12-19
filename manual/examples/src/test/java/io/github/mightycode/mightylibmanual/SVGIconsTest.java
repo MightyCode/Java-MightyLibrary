@@ -4,6 +4,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.SVGRenderer;
 import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.test.MightySceneTest;
 import io.github.mightycode.mightylib.test.SceneRunner;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Paths;
@@ -14,7 +16,7 @@ import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE;
 
 // The example of the guide SVG drawings runs with its file (assets/icons of its jar): the large icon 6 units wide, the
-// small still ones drawn through images, the handles hide the sparkle and color the gem, SPACE begins the pulse, P
+// small still ones drawn through one shared image, the handles hide the sparkle and color the gem, SPACE begins the pulse, P
 // pauses; the kit fails the test on an ERROR or a leak
 @MightySceneTest(config = SVGIconsTest.Config.class)
 class SVGIconsTest {
@@ -43,6 +45,17 @@ class SVGIconsTest {
             assertEquals(0f, icon.animation().time(), "the pose of the file, never played");
         }
         assertEquals(0, scene.large().getTextureWidth());
+        // One image of the file for the six, none of their own
+        JSONArray images = runner.execute("svg atlas").getData().getJSONArray("images");
+        int gems = 0;
+        for (int i = 0; i < images.length(); ++i) {
+            JSONObject image = images.getJSONObject(i);
+            if (image.getString("key").startsWith("gem,")) {
+                ++gems;
+                assertFalse(image.getBoolean("own"), image.toString());
+            }
+        }
+        assertEquals(1, gems, images.toString());
 
         assertTrue(scene.changed().element("sparkle").isResolved());
         assertFalse(scene.changed().element("sparkle").isVisible());
