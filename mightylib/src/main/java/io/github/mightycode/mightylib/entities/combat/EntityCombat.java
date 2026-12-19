@@ -77,7 +77,9 @@ public final class EntityCombat {
     private boolean resolving;
     // Hits without attacker queued by simulateHit, delivered at the next resolution
     private final ArrayList<Entity> simulatedTargets = new ArrayList<>();
-    private float[] simulatedValues = new float[6];
+    // Per hit: damage, direction x and y, knockback speed, lift and time
+    private static final int SIMULATED_STRIDE = 6;
+    private float[] simulatedValues = new float[SIMULATED_STRIDE * 2];
     private final Vector4f debugBox = new Vector4f();
     // Where the entity of a box is drawn now (the boxes of debug follow the sprites)
     private final Vector2f debugDrawn = new Vector2f();
@@ -164,20 +166,44 @@ public final class EntityCombat {
      * @throws IllegalArgumentException for an entity of another world, or values that are not finite
      */
     public void simulateHit(Entity target, float damage, float directionX, float directionY) {
+        simulateHit(target, damage, directionX, directionY, 0, 0, 0);
+    }
+
+    /**
+     * Queues a hit without attacker as {@link #simulateHit(Entity, float, float, float)} does, with a knockback
+     * applied as the one of a hitbox ({@link Hitbox#setKnockback}): times the scale of the hurtbox, set once on the
+     * body of the target, its time given to the hurtbox.
+     *
+     * @param damage     the damage of the hit
+     * @param directionX the direction of the hit (made of length 1; 0, 0: none)
+     * @param directionY see directionX
+     * @param speed      speed of the knockback along the direction, units per second
+     * @param lift       speed of the knockback upward, units per second
+     * @param time       how long the target is under the knockback, seconds, at least 0
+     * @throws IllegalArgumentException for an entity of another world, values that are not finite or a negative time
+     */
+    public void simulateHit(Entity target, float damage, float directionX, float directionY, float speed, float lift,
+                            float time) {
         Objects.requireNonNull(target, "target");
         if (target.world() != world)
             throw new IllegalArgumentException(target + " is not in the world " + world.name());
-        if (!Float.isFinite(damage) || !Float.isFinite(directionX) || !Float.isFinite(directionY))
-            throw new IllegalArgumentException("Finite values are expected: " + damage + ", " + directionX + ", "
-                    + directionY);
+        if (!Float.isFinite(damage) || !Float.isFinite(directionX) || !Float.isFinite(directionY)
+                || !Float.isFinite(speed) || !Float.isFinite(lift) || !Float.isFinite(time) || time < 0)
+            throw new IllegalArgumentException("Finite values and a time of at least 0 are expected: " + damage + ", "
+                    + directionX + ", " + directionY + ", " + speed + ", " + lift + ", " + time);
         float length = (float) Math.sqrt(directionX * directionX + directionY * directionY);
         int index = simulatedTargets.size();
-        if (simulatedValues.length < (index + 1) * 3)
-            simulatedValues = Arrays.copyOf(simulatedValues, simulatedValues.length * 2);
+        if (simulatedValues.length < (index + 1) * SIMULATED_STRIDE)
+            simulatedValues = Arrays.copyOf(simulatedValues, Math.max(simulatedValues.length * 2,
+                    (index + 1) * SIMULATED_STRIDE));
         simulatedTargets.add(target);
-        simulatedValues[index * 3] = damage;
-        simulatedValues[index * 3 + 1] = length == 0 ? 0 : directionX / length;
-        simulatedValues[index * 3 + 2] = length == 0 ? 0 : directionY / length;
+        int at = index * SIMULATED_STRIDE;
+        simulatedValues[at] = damage;
+        simulatedValues[at + 1] = length == 0 ? 0 : directionX / length;
+        simulatedValues[at + 2] = length == 0 ? 0 : directionY / length;
+        simulatedValues[at + 3] = speed;
+        simulatedValues[at + 4] = lift;
+        simulatedValues[at + 5] = time;
     }
 
     /**
@@ -471,15 +497,16 @@ public final class EntityCombat {
                 Hurtbox hurtbox = hurtboxOf(target);
                 if (hurtbox == null || !target.isInWorld())
                     continue;
-                float directionX = simulatedValues[i * 3 + 1];
-                float directionY = simulatedValues[i * 3 + 2];
-                hit.set(null, target, null, hurtbox, simulatedValues[i * 3], "", directionX, directionY);
+                int at = i * SIMULATED_STRIDE;
+                float directionX = simulatedValues[at + 1];
+                float directionY = simulatedValues[at + 2];
+                hit.set(null, target, null, hurtbox, simulatedValues[at], "", directionX, directionY);
                 if (hurtbox.box(hurtBox))
                     hit.setContact(hurtBox.x + hurtBox.z * 0.5f, hurtBox.y + hurtBox.w * 0.5f);
                 else
                     hit.setContact(target.centerX(), target.centerY());
-                hit.setKnockback(0, 0);
-                hurtbox.received(directionX, directionY, 0);
+                knockBack(simulatedValues[at + 3], simulatedValues[at + 4], simulatedValues[at + 5], hurtbox, target,
+                        directionX, directionY);
                 try {
                     hooks.deliverHit(target, hit, false);
                 } finally {
@@ -489,7 +516,8 @@ public final class EntityCombat {
         } finally {
             int left = simulatedTargets.size() - count;
             if (left > 0)
-                System.arraycopy(simulatedValues, count * 3, simulatedValues, 0, left * 3);
+                System.arraycopy(simulatedValues, count * SIMULATED_STRIDE, simulatedValues, 0,
+                        left * SIMULATED_STRIDE);
             simulatedTargets.subList(0, count).clear();
         }
     }

@@ -64,6 +64,9 @@ public final class CombatGenCom extends BaseCommand {
                         this::list)
                 .then(literal("hit", "A hit without attacker on an entity, delivered at the next update of its world")
                         .level(ECommandLevel.DEV)
+                        .option(Option.of("knockback", "The knockback of the hit, as the one of a hitbox: speed "
+                                        + "along the direction and lift upward (units per second), time (seconds)")
+                                .value("speed", decimal()).value("lift", decimal()).value("time", decimal()))
                         .then(argument(ENTITY, suggest(this::entityNames), "Identifier (map#id) or name of an entity")
                                 .executes("A hit of damage 1 without direction", this::hit)
                                 .then(argument("damage", decimal(), "The damage of the hit")
@@ -183,11 +186,20 @@ public final class CombatGenCom extends BaseCommand {
         if (!Float.isFinite(damage) || !Float.isFinite(dx) || !Float.isFinite(dy))
             throw new CommandException("The damage and the direction are numbers of a float: " + damage + ", " + dx
                     + ", " + dy);
-        combat.simulateHit(entity, damage, dx, dy);
-        return CommandResult.ok("Hit of " + Number(damage) + " queued on " + Label(entity)
-                        + ", delivered at the next update of " + entity.world().name(),
+        List<Double> knockback = context.has("knockback") ? context.get("knockback") : null;
+        float speed = knockback != null ? knockback.get(0).floatValue() : 0;
+        float lift = knockback != null ? knockback.get(1).floatValue() : 0;
+        float time = knockback != null ? knockback.get(2).floatValue() : 0;
+        if (!Float.isFinite(speed) || !Float.isFinite(lift) || !Float.isFinite(time) || time < 0)
+            throw new CommandException("The knockback is made of numbers of a float, its time at least 0: " + speed
+                    + ", " + lift + ", " + time);
+        combat.simulateHit(entity, damage, dx, dy, speed, lift, time);
+        return CommandResult.ok("Hit of " + Number(damage) + (knockback != null ? " with knockback" : "")
+                        + " queued on " + Label(entity) + ", delivered at the next update of " + entity.world().name(),
                 new JSONObject().put("entity", Label(entity)).put("world", entity.world().name())
-                        .put("damage", damage).put("dx", dx).put("dy", dy).put("queued", combat.simulatedHits()));
+                        .put("damage", damage).put("dx", dx).put("dy", dy)
+                        .put("knockback", new JSONObject().put("speed", speed).put("lift", lift).put("time", time))
+                        .put("queued", combat.simulatedHits()));
     }
 
     private static EntityCombat CombatOf(EntityWorld world) {

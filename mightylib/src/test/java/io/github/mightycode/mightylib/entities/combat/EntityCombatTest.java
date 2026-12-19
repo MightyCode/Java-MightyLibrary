@@ -384,6 +384,37 @@ class EntityCombatTest {
     }
 
     @Test
+    void aSimulatedHitGivesItsKnockbackAsAHitboxDoes() {
+        ArcadeWorld2D physics = new ArcadeWorld2D();
+        Fighter target = target("target", 10);
+        Hurtbox hurtbox = target.component(Hurtbox.class).setKnockbackScale(0.5f);
+        target.add(new ArcadeBodyComponent(physics, EArcadeRole.ACTOR));
+        world.add(target);
+        EntityCombat combat = world.combat();
+
+        // Two hits queued, the second waits behind the first one with its own knockback
+        combat.simulateHit(target, 1, -3, 0, 100, 40, 0.5f);
+        combat.simulateHit(target, 2, 0, 0);
+        update(1);
+        assertEquals(2, target.received);
+        assertEquals(-50, target.velocityX, "the first hit, scaled by the hurtbox");
+        assertEquals(-20, target.velocityY, "the lift goes up");
+        assertEquals(0, target.knockbackX, "the second hit has none");
+        assertEquals(0.25f, hurtbox.knockbackRemaining(), "a hit without knockback keeps the one in progress");
+
+        update(2);
+        assertEquals(0, hurtbox.knockbackRemaining());
+        combat.simulateHit(target, 1, 1, 0, 100, 0, 0.5f);
+        update(1);
+        assertEquals(50, target.velocityX);
+        assertEquals(50, target.knockbackX);
+        assertEquals(0.25f, hurtbox.knockbackRemaining());
+
+        assertThrows(IllegalArgumentException.class, () -> combat.simulateHit(target, 1, 0, 0, 1, 1, -1));
+        assertEquals(0, combat.simulatedHits());
+    }
+
+    @Test
     void anAttackerBackInTheActiveAreaKeepsItsActivation() {
         Fighter attacker = attacker("attacker", 0);
         Fighter target = target("target", 10);
