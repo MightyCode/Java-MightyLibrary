@@ -101,13 +101,13 @@ Décisions prises :
 ### Écarts au plan et raisons
 - Les trois exports `example-*` (dessins de l'auteur, notés dans `licence.md`, seuls tests d'un export d'Illustrator et d'un dégradé maillé) sont **gardés** à côté des icônes, sur décision de l'utilisateur : le plan les croyait de source externe.
 - Fluent Emoji : deux icônes au lieu de deux ou trois sans filtre, 7 des 8 essayées ont des filtres ; `red-apple` est l'icône à filtre.
-- Icône de `SVGIcons` : le flash prévu en opacité animée est une pulsation (`animateTransform`) : un fichier dont une opacité est animée n'est jamais dessiné en texture. Les petites icônes de la région `texture` sont figées (`setAutoplay(false)`) pour partager une image.
+- Icône de `SVGIcons` : le flash prévu en opacité animée est une pulsation (`animateTransform`) : un fichier dont une opacité est animée n'a que des images propres, jamais partagées. Les petites icônes de la région `texture` sont figées (`setAutoplay(false)`) pour partager une image (vérifié par `SVGIconsTest` dans les données de `svg atlas`).
 - Étapes 5 et 6 en un commit (la navigation nomme les deux pages).
 - Hors plan : `leakcheck Vector2D` signalait par moments une fuite (mesh et texture du rasteriseur SVG) : pas une fuite, des objets de fabrication créés à la demande et gardés tant que l'atlas a des images, faits après le tour de chauffe. `tools/scenario.py` attend désormais que chaque scène ait fait ses géométries et images SVG (`wait_svg_made`, testé dans `test_scenario.py`) ; `debug-tools.md` le dit.
 - Bugs relevés (`limites.md`) : objets de l'atlas libérés après le contrôle de fuite du kit (`SVGIconsTest` quitte la scène et attend deux frames) ; `leakcheck Vector2D` voit parfois une référence de police en moins (`Texture.engineSans`).
 
 ### Vérifié
-- Tests du système à chaque étape, suite complète `mvn -o -q test` verte, `python tools/manual.py build` et `python -m unittest discover -s tools/tests` verts.
+- Tests du système à chaque étape, suite complète `mvn -o -q test` verte, couverture `python tools/coverage.py` à 90 % (plancher de 90 inchangé), `python tools/manual.py build` et `python -m unittest discover -s tools/tests` verts.
 - En jeu (`scenario.py`) : zone `exports`, touche H, aucune ERROR (4 WARNING attendus de `fluent-red-apple`), `scene ReferenceSVG2D exports` ; `leakcheck Vector2D` propre 6 fois sur 7 après la correction (la 7e : la police ci-dessus).
 - Capture de `ReferenceSVG2D exports` regardée : les cinq icônes identiques en vectoriel et en texture.
 
