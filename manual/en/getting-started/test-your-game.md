@@ -20,9 +20,10 @@ tests. It starts the engine with the settings that `config` gives (here those of
 - `scene()` is the current scene, here your `CoinScene`.
 
 The time of the game is driven by the test, not by the clock of the machine: each tick lasts the same, so the test
-gives the same result on a fast machine and on a slow one. The test reads the position of the player through
-`playerPosition()`, a method without `public`: the test is in the same package as the scene, so it can call it, and
-the rest of your game cannot.
+gives the same result on a fast machine and on a slow one. Each test starts on an empty scene, with no key held and
+the time of the game running at its normal speed, whatever the previous test left (a pause, a slow motion). The test
+reads the position of the player through `playerPosition()`, a method without `public`: the test is in the same
+package as the scene, so it can call it, and the rest of your game cannot.
 
 The kit also checks the engine for you: the test fails when the engine logs an error, or when the scene leaves an
 OpenGL object behind once it ends (a leak).

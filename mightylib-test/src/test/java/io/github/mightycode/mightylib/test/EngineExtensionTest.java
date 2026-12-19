@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.test;
 
 import io.github.mightycode.mightylib.main.EngineConfig;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -210,6 +211,41 @@ class EngineExtensionTest {
         }
     }
 
+    // A test that leaves the time of the game paused with steps left, frozen and slowed, then a test on the same
+    // engine: its game time runs at scale 1 from its start
+    @MightySceneTest(config = Config.class)
+    @EnabledIf(INNER_RUN)
+    @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
+    static class LeftGameTimeClass {
+        @Test
+        @Order(1)
+        void leavesTheGameTimeStopped(SceneRunner scenes) {
+            scenes.engine().run(() -> {
+                Clock game = scenes.engine().engine().time().game();
+                game.setScale(0.5f);
+                game.freeze(60f);
+                game.pause();
+                game.step(5);
+            });
+            scenes.frames(1);
+        }
+
+        @Test
+        @Order(2)
+        void startsWithTheGameTimeRunning(SceneRunner scenes) {
+            Clock game = scenes.engine().supply(() -> scenes.engine().engine().time().game());
+            double before = scenes.engine().supply(game::now);
+            scenes.frames(1);
+            scenes.engine().run(() -> {
+                assertFalse(game.isPaused(), "paused");
+                assertEquals(0, game.stepsLeft(), "steps left");
+                assertFalse(game.isFrozen(), "frozen");
+                assertEquals(1f, game.scale(), "scale");
+                assertTrue(game.now() > before, "the game time moves at the first tick");
+            });
+        }
+    }
+
     // A scene whose loading never ends: its loading scene waits for an element never loaded
     public static final class NeverLoadedScene extends Scene {
         @Override
@@ -354,6 +390,15 @@ class EngineExtensionTest {
         assertEquals(1, failures.size(), failures.toString());
         assertEquals("failed on purpose before its release", failures.get(0).getMessage());
         results.testEvents().assertStatistics(stats -> stats.started(2).failed(1).succeeded(1));
+    }
+
+    @Test
+    @Tag("gl")
+    void theGameTimeIsResetBeforeEachTest() {
+        EngineExecutionResults results = run(false, LeftGameTimeClass.class);
+        List<Throwable> failures = failures(results);
+        assertTrue(failures.isEmpty(), failures.toString());
+        results.testEvents().assertStatistics(stats -> stats.started(2).succeeded(2));
     }
 
     // An expired wait says what the loading waits for, and does not make the next tests wait for it

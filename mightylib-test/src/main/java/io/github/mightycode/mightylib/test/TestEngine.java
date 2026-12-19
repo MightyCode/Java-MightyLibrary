@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.main.EngineConfig;
 import io.github.mightycode.mightylib.main.KitEngineAccess;
 import io.github.mightycode.mightylib.main.ListError;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.KitTimeAccess;
 import io.github.mightycode.mightylib.registry.EngineRegistry;
 import io.github.mightycode.mightylib.registry.IPlugin;
@@ -495,6 +496,23 @@ public final class TestEngine implements AutoCloseable {
                 for (WindowContext window : context.getWindows())
                     window.getInputManager().simulateReleaseAll();
             }
+            return this;
+        } finally {
+            exit();
+        }
+    }
+
+    /**
+     * Gives back the time of the game as at the start (Engine.time().game()): resumed (the steps left dropped),
+     * unfrozen, at scale 1, from the next tick. The clocks a scene made with Clock.child keep their own settings.
+     */
+    public TestEngine resetGameTime() {
+        enter();
+        try {
+            Clock game = engine.time().game();
+            game.resume();
+            game.unfreeze();
+            game.setScale(1f);
             return this;
         } finally {
             exit();
