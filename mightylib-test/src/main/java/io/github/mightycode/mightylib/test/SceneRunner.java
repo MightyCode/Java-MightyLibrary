@@ -320,6 +320,15 @@ public final class SceneRunner {
     }
 
     /**
+     * Gives back the time of the game as at the start (resumed, unfrozen, scale 1) from the next tick: a pause or a
+     * freeze a test left never delays the next one. Called by the scene extension before each test.
+     */
+    public SceneRunner resetGameTime() {
+        engine.resetGameTime();
+        return this;
+    }
+
+    /**
      * Releases every simulated input of every window from the next tick (IInputManager.simulateReleaseAll): what a
      * test held (keyHold, mouseHold, hold) never reaches the next one. Called by the scene extension before each test.
      */

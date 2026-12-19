@@ -166,8 +166,9 @@ public final class MightySceneExtension implements BeforeAllCallback, BeforeEach
     public void beforeEach(ExtensionContext context) {
         RequireSequential(context);
         SceneRunner runner = runner(context);
-        // Applied by the ticks of the return to the empty scene: the test starts with nothing held
-        runner.releaseInputs().toEmptyScene();
+        // Applied by the ticks of the return to the empty scene: the test starts with nothing held, its game time
+        // running at scale 1 (a freeze or a pause left by the previous test would delay its first ticks)
+        runner.releaseInputs().resetGameTime().toEmptyScene();
         if (settings(context).checkLeaks())
             context.getStore(NAMESPACE).put(Map.class, runner.leakSnapshot());
         runner.engine().beginTest();
