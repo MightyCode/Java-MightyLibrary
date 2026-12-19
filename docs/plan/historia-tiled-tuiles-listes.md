@@ -98,3 +98,21 @@ Décisions prises :
 
 ### Discussion B — relecture, PR, fusion (`/pr-ml feature/historia-tiled-gaps`)
 - Le skill `/pr-ml` décrit tout le processus : relecture du diff par rapport à `dev` au regard de ce plan et de son « Bilan », discussion des erreurs, corrections, docs (dont la suppression de ce plan), PR vers `dev`, fusion, retour sur `dev` à jour. Rien à ajouter ici, sauf la liste des vérifications manuelles du « Bilan ».
+
+## Bilan
+**Fait** (branche `feature/historia-tiled-gaps`, un commit par étape) : `Engine.isHeadless()` public, l'accès interne retiré ; `Entity.mapObject()` ; type `LIST` et `MapPropertyList` (valeur partagée `PropertyValue`), lecture des listes de Tiled 1.12 ; liens multiples (`link` = premier vivant, `links`, `send` à tous, commande et `debugDraw`) ; listes de `self.props` en Lua (liste de liens relue à chaque accès, listes de valeurs) et `self:send` à tous ; `TileSetAnimations` et `TiledTileSetAnimationReader` inscrit par `Tiled.register` ; déclarable `animation` sans `set` pour un objet tuile ; levier `tileLever` de `LuaPlatformer2D`, panneau `panel` de l'exemple `LuaLevers`, pages anglaises (entity scripts, animations, Tiled maps, entities) ; documents ; note et manques d'Historia.
+
+**Écarts au plan et raison**
+- **Chargement du jeu d'animations d'un tileset par la carte** (décision de l'utilisateur pendant l'étape 8) : sans `set` écrit, le chargeur des scripts ne voyait aucun nom à charger ; avec des lots, l'entité restait dessinée par l'animation de secours. `TiledMapReader` fait du jeu d'animations du tileset (exporté) de chaque objet tuile une dépendance libre de la carte (commit à part, test dans `TiledMapReaderTest`, limite de coût dans `limites.md`).
+- **Noms des clips calculés jusqu'à la dernière tuile décrite** : un tileset du registre ne compte ses tuiles qu'une fois sa texture chargée ; sans cela `clipName` rendait `tile0` avant le chargement.
+- **Démo** : la liste du levier ouvre les deux portes existantes (`gate`, `shutter`) plutôt que deux nouvelles, qui auraient barré le parcours de `LuaPlatformerTest` ; levier placé à x = 4 unités, hors de portée du départ du joueur (le levier cassé de la commande y est tiré) et de `gateLever`.
+- **Pose d'un levier-tuile** : `show(clip, 0)` laisse jouer le clip ; les scripts posent la fin de `switchOff` (`show("switchOff", -1)`, levier éteint et immobile), écrit dans le manuel et la note d'Historia.
+- Petits choix : dans une liste, une couleur ou un fichier vide garde sa place en texte vide ; `direction` accepte aussi les noms de `EAnimationDirection.FromJson` ; la commande `entities info` montre un tableau quand une liste a plusieurs entités vivantes ; `Entity.setId(id, objet)` pose l'objet avec l'identifiant ; l'exemple `LuaLevers` inscrit `TileSetLoader` ; `isHeadless` décrit dans `architecture/demarrage.md` (où est `setupHeadless`), pas `moteur-et-vue.md`.
+
+**Vérifié**
+- Suite complète `mvn -o test` : 4 103 tests, aucun échec (puis tests de `LuaPlatformerTest` et `LuaLeversTest` après le dernier correctif).
+- `scenario.py` sur `LuaPlatformer2D` : `entities info tileLever` montre `Doors -> [luaPlatformerRoom#4, luaPlatformerRoom#5]`, `anim entity tileLever` le montre posé à la fin de `switchOff` (jeu `leverTiles`), `leakcheck LuaPlatformer2D` sans fuite, 0 erreur et 0 avertissement.
+- `python tools/manual.py build` sans erreur ; `python tools/install.py` fait.
+- Non lancés : `tools/coverage.py` (plancher non relevé), `tools/references.py` (aucune scène `Reference*` touchée), tests de `tools/` (inchangés).
+
+**À vérifier à la main** (`LuaPlatformer2D`) : le levier dessiné par sa tuile, entre le départ et `gateLever`, est éteint au départ ; E joue `switchOn` une fois et ouvre les deux portes de sa liste (`gate`, `shutter`) ; E de nouveau joue `switchOff` une fois et les referme (`shutter` se referme aussi seule après 4 s) ; `?entities info tileLever` montre ses deux liens ; `entities draw on` dessine les deux flèches.
