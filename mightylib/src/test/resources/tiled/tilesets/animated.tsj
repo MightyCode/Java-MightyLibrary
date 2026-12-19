@@ -1,0 +1,131 @@
+{
+ "columns": 4,
+ "image": "../textures/tilesets/blocks.png",
+ "imageheight": 32,
+ "imagewidth": 64,
+ "margin": 0,
+ "name": "animated",
+ "spacing": 0,
+ "tilecount": 8,
+ "tiledversion": "1.12.0",
+ "tileheight": 16,
+ "tilewidth": 16,
+ "type": "tileset",
+ "version": "1.10",
+ "tiles": [
+  {
+   "id": 0,
+   "properties": [
+    {
+     "name": "clip",
+     "type": "string",
+     "value": "switchOn"
+    },
+    {
+     "name": "repeat",
+     "type": "int",
+     "value": 1
+    }
+   ],
+   "animation": [
+    {
+     "tileid": 0,
+     "duration": 100
+    },
+    {
+     "tileid": 1,
+     "duration": 200
+    },
+    {
+     "tileid": 6,
+     "duration": 300
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "properties": [
+    {
+     "name": "clip",
+     "type": "string",
+     "value": "switchOn"
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "properties": [
+    {
+     "name": "clip",
+     "type": "string",
+     "value": "tile5"
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "properties": [
+    {
+     "name": "direction",
+     "type": "string",
+     "value": "pingpong"
+    }
+   ],
+   "animation": [
+    {
+     "tileid": 3,
+     "duration": 100
+    },
+    {
+     "tileid": 4,
+     "duration": 250
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "properties": [
+    {
+     "name": "direction",
+     "type": "string",
+     "value": "backward"
+    },
+    {
+     "name": "clip",
+     "type": "string",
+     "value": "tile4"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "properties": [
+    {
+     "name": "repeat",
+     "type": "string",
+     "value": "twice"
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "properties": [
+    {
+     "name": "direction",
+     "type": "string",
+     "value": "sideways"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "properties": [
+    {
+     "name": "repeat",
+     "type": "int",
+     "value": -1
+    }
+   ]
+  }
+ ]
+}
