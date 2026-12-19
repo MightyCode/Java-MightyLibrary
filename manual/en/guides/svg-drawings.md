@@ -42,8 +42,8 @@ whose first frame must show the drawing.
 
 ## Vector or texture
 
-A renderer draws in vector by default: its triangles are sharp at any zoom and follow every change of its elements
-at no extra cost. [[api:SVGRenderer#setDrawMode|setDrawMode]]([[api:ESVGDrawMode#TEXTURE|TEXTURE]]) draws it through an
+A renderer draws in vector by default: its triangles are sharp at any zoom and follow a change of its elements
+without building anything (a trim, dashes moved or a clip path moved aside: see below). [[api:SVGRenderer#setDrawMode|setDrawMode]]([[api:ESVGDrawMode#TEXTURE|TEXTURE]]) draws it through an
 image of the file made in a texture instead:
 
 [[example:SVGIcons#texture]]
@@ -55,9 +55,11 @@ what changes at each frame or grows on screen.
 
 - The image follows the size drawn on screen by steps, made again when the zoom crosses one;
   [[api:SVGRenderer#setTextureSize|setTextureSize]] fixes it instead.
-- A renderer whose elements are changed or whose file plays its animations gets an image of its own, made again when
-  its pose changes. A file whose animations change an opacity, a shape, a stroke or a gradient is drawn in vector: the
-  image would not show them. A trim, a dash offset or a moved clip path is drawn in vector while it is set.
+- Renderers whose elements are changed to the same values share an image too, made again when a value changes.
+- A renderer whose file plays its animations, or whose file animates an opacity, gets an image of its own, never
+  shared, made again when its pose changes.
+- A file whose animations change a shape, a stroke, its dashes or a gradient is drawn in vector: the image would not
+  show them. So is a renderer while a trim, a dash offset or a moved clip path is set.
 - Until its image is made, a renderer is drawn in vector: the first frame never waits.
 - The image can be drawn in nine parts, its corners kept: that is how [SVG buttons](svg-buttons.md) keep their corners
   at any size.
@@ -97,7 +99,8 @@ themselves from the first draw. [[api:SVGRenderer#animation()|animation()]] is t
 [[example:SVGIcons#update]]
 
 - [[api:SVGAnimationPlayer#setListener|setListener]] tells you when an animation begins, repeats or ends
-  ([[api:ISVGAnimationListener]]), on the main thread.
+  ([[api:ISVGAnimationListener]]), on the main thread. The events move on when the renderer is drawn: a renderer that
+  is not drawn (out of the screen, not displayed) tells nothing until it is again.
 - The handles of the elements act on top of the animation: an arm turned by the game while the file swings it.
 
 ## Export from your editor
@@ -121,8 +124,10 @@ When a file has such parts, its loading writes one warning that lists them. In c
   depends on the size of the drawing on screen: an icon zoomed in takes a finer level, built on the workers while the
   previous one is still drawn. The levels drawn the longest ago are dropped beyond a budget
   ([[api:EngineConfig#setSVGGeometryBudget|setSVGGeometryBudget]], 64 MiB by default).
-- **Draw**: the still renderers of one camera are drawn together, like sprites. A changed element, a trim or an
-  animation is work for each frame of that renderer.
+- **Draw**: the renderers of one camera are drawn together, like sprites. A changed element costs when it changes,
+  not at each frame: work at each frame comes from an animation playing or an element changed at each frame. A trim,
+  dashes moved or a clip path moved build a geometry of the renderer's own, on the main thread, at each change. In
+  texture, each change of the pose makes the image again.
 - **Texture**: the images take memory up to a budget
   ([[api:EngineConfig#setSVGTextureBudget|setSVGTextureBudget]], 64 MiB by default), and only a number of pixels is
   made per frame ([[api:EngineConfig#setSVGTextureRasterBudget|setSVGTextureRasterBudget]]); the images asked beyond
