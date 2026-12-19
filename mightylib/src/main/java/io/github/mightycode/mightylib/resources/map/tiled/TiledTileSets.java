@@ -19,15 +19,26 @@ final class TiledTileSets {
     // Ids of a tile set of Tiled: each tile takes 16 ids, its orientation (flip * 4 + rotation) in the low bits
     static final int IDS_PER_TILE = 16;
 
+    // What the tile set is read for
+    enum EUse {
+        // A tile set of the resources: it counts its tiles from its texture
+        RESOURCE,
+        // A tile set written in a map: its tiles counted from the file
+        MAP,
+        // The set of animations of a .tsj, also read as a RESOURCE: counted from the file, its warnings left to the
+        // tile set of the resources
+        ANIMATIONS
+    }
+
     private TiledTileSets() {}
 
     /**
-     * @param file     the file that writes the tile set (references relative to it)
-     * @param resource true for a tile set loaded as a resource (it counts its tiles from its texture)
+     * @param file the file that writes the tile set (references relative to it)
      * @return the texture of the tile set, its dependency
      */
     static TextureData fill(TileSet tileSet, JSONObject json, String file, Resources resources, TiledClasses classes,
-                            boolean resource) {
+                            EUse use) {
+        boolean warn = use != EUse.ANIMATIONS;
         String what = "tile set " + json.optString("name", tileSet.getDataName());
         if (!json.has("image"))
             throw TiledFormat.error(file, what + " is a collection of images: not read (one image per tile set)");
@@ -42,7 +53,7 @@ final class TiledTileSets {
         tileSet.setTileParameters(true, true);
         TextureData texture = texture(json.getString("image"), file, resources);
         tileSet.setTileSize(texture, new Vector2i(tileWidth, tileHeight));
-        if (!resource) {
+        if (use != EUse.RESOURCE) {
             int columns = Math.max(1, json.optInt("columns", 1));
             int count = json.optInt("tilecount", columns);
             tileSet.setTilesNumberAxis(columns, Math.max(1, (count + columns - 1) / columns));
@@ -68,8 +79,9 @@ final class TiledTileSets {
                 for (int o = 0; o < objects.length(); ++o) {
                     JSONObject object = objects.getJSONObject(o);
                     if (object.has("text") || object.has("gid")) {
-                        Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + tileWhat
-                                + " has a zone of text or of tile: ignored");
+                        if (warn)
+                            Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + tileWhat
+                                    + " has a zone of text or of tile: ignored");
                         continue;
                     }
                     if (TiledFormat.decimal(object, "rotation", 0, file, tileWhat) != 0)
@@ -95,7 +107,7 @@ final class TiledTileSets {
             }
         }
 
-        if (rotatedZones > 0)
+        if (warn && rotatedZones > 0)
             Logger.Warn(Logger.CATEGORY_RESOURCES, file + ": " + what + " has " + rotatedZones
                     + " rotated zones of tiles: their rotation is ignored");
         return texture;

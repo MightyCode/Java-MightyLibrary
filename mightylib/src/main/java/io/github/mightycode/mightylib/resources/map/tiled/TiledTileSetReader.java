@@ -41,6 +41,6 @@ public final class TiledTileSetReader implements IResourceReader<TileSet> {
         String path = tileSet.path();
         TiledClasses classes = projects.classes(tileSet, resources);
         TiledTileSets.fill(tileSet, FileMethods.readJSONObject(resources.sources(), path), path, resources, classes,
-                true);
+                TiledTileSets.EUse.RESOURCE);
     }
 }

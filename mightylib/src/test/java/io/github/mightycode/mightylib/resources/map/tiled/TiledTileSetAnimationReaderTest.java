@@ -115,6 +115,13 @@ class TiledTileSetAnimationReaderTest {
     }
 
     @Test
+    void theWarningsOfTheZonesAreThoseOfTheTileSet() {
+        // blocks.tsj has rotated zones: its tile set says so (TiledTileSetReaderTest), its set of animations not again
+        List<LogEntry> problems = TiledTestResources.problemsOf(() -> read(files, animations, "blocks"));
+        assertTrue(problems.isEmpty(), problems.toString());
+    }
+
+    @Test
     void theNamesDoNotDependOnTheNumberOfTiles() {
         // Not counted (no texture): the names are those of the counted tile set of the same file
         TileSet tileSet = new TileSet("uncounted", "uncounted");

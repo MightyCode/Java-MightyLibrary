@@ -215,7 +215,7 @@ public final class TiledMapReader implements IResourceReader<TileMap> {
                 tileSet = new TileSet(reading.map.getDataName() + "#" + entry.optString("name", String.valueOf(i)),
                         reading.file);
                 TextureData texture = TiledTileSets.fill(tileSet, entry, reading.file, reading.resources,
-                        reading.classes, false);
+                        reading.classes, TiledTileSets.EUse.MAP);
                 // Read here: its path is the map's, the loader of tile sets has no file to read it from; outside the
                 // registry, but loaded by the Resources of the map (its texture read from them)
                 tileSet.attachTo(reading.resources);

@@ -46,7 +46,7 @@ public final class TiledTileSetAnimationReader implements IResourceReader<Animat
         // Read outside the registry: its tiles counted from the file (columns, tilecount), not from its texture
         TileSet tileSet = new TileSet(data.getDataName(), path);
         TextureData texture = TiledTileSets.fill(tileSet, FileMethods.readJSONObject(resources.sources(), path), path,
-                resources, classes, false);
+                resources, classes, TiledTileSets.EUse.ANIMATIONS);
         data.setContent(texture.getDataName(), TileSetAnimations.clips(tileSet));
     }
 }
