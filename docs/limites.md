@@ -203,6 +203,7 @@ Ce que le socle (dont le rechargement à chaud, les réglables et les commandes 
 
 ## Rendu 3D et matériaux (`architecture/rendu-materiaux.md`)
 - **`Material` : ce qui reste** : attributs nommés du `Mesh` (en plus des canaux) si un besoin apparaît ; matériau complet par sous-mesh de `ModelRenderer` (aujourd'hui un matériau de base et des textures par sous-mesh, part de clé par sous-mesh) ; lumières en uniform block partagé (UBO) ; `SkyboxRenderer` lie encore son cubemap lui-même (hors du `Material` et de sa part de clé).
+- **Caméra lue à la construction d'un renderer** : `Renderer` prend la caméra de la vue courante dans son constructeur ; hors du code d'une vue (corps d'un test, monde rempli depuis le moteur), il est refusé (proprement, sans fuite) et une entité Lua animée y devient une erreur du script. Cible si un jeu le demande : une caméra lue au dessin (vue qui dessine), pour faire ses renderers n'importe où sur le thread principal ; touche tous les renderers et leurs unités (`imagePixelsPerUnit`).
 - `Mesh.updateVbo` réutilise le buffer à taille égale (`glBufferSubData`), sinon réalloue ; les `calculate*()` allouent un `float[]` à chaque appel.
 
 ## GUI (`architecture/gui.md`)
