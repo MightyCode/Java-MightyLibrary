@@ -88,6 +88,11 @@ Décisions prises :
 ## Questions restantes
 - Aucune.
 
+## Décisions prises en cours d'implémentation (2026-12-19)
+- **Rectangle** : JOML 1.10.3 n'a pas `Rectanglef` (artefact `joml-primitives`) : type du moteur `graphics/path/PathCrop` (mutable, réutilisé).
+- **Boîtes** : la boîte du document, celles des nœuds (pivots) et la boîte `objectBoundingBox` des dégradés viennent des sommets et des polylignes, pas du chemin. Une région est construite avec un **niveau partagé déjà construit du document comme référence** : elle reprend sa boîte et sa table des nœuds ; le cache construit d'abord le niveau partagé sous le seuil s'il n'y en a aucun. Boîte des dégradés en rogné : bornes exactes des courbes du chemin.
+- **Éléments déplacés** (poignée ou animation, composition `C` ≠ identité) sur une géométrie rognée : éléments d'instance (`SVGInstanceOverrides`), reconstruits rognés par l'inverse de leur transformation composée.
+
 ## Modèles recommandés
 - Discussion A, étapes 1 à 4 : Claude Opus 5.5, effort `high` (logique géométrique délicate, gros fichiers `SVGRenderer`, `SVGGeometryBuilder`, `SVGGeometryCache`).
 - Discussion A, étapes 5 et 6 : Claude Sonnet 5.5, effort `medium` (reprise du modèle des étapes précédentes, docs).

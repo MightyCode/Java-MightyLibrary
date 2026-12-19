@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal;
 
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.StrokeGeometry;
 import io.github.mightycode.mightylib.resources.svg.SVGGradient;
@@ -131,13 +132,16 @@ public final class SVGGeometry {
     // of its shape), from which an animated gradient is computed again
     private final SVGGradient[] gradientSources;
     private final float[] gradientBoxes;
+    // The region it is cropped to, in user units of the root (its own copy); null for the whole document
+    private final PathCrop crop;
     private long bytes;
 
     SVGGeometry(SVGDocument document, int level, float[] bases, float[] extrusions, float[] coverages, int[] indices,
                 int[] parts, Element[] elements, Node[] nodes, int[] innermostNodes, Map<String, int[]> nodesById,
                 ClipUse[] clipUses, Layer[] layers, float[] box, float pixelMargin, byte[] gradientRamps,
-                float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes) {
+                float[] gradientParams, SVGGradient[] gradientSources, float[] gradientBoxes, PathCrop crop) {
         this.layers = layers;
+        this.crop = crop == null ? null : new PathCrop().set(crop);
         this.document = document;
         this.level = level;
         this.bases = bases;
@@ -252,6 +256,26 @@ public final class SVGGeometry {
 
     public int level() {
         return level;
+    }
+
+    // True for a geometry cropped to a region of the root (its curves out of it replaced by their chords)
+    public boolean isCropped() {
+        return crop != null;
+    }
+
+    // The region of a cropped geometry in user units of the root, null for the whole document; never changed
+    public PathCrop crop() {
+        return crop;
+    }
+
+    // The table of the nodes, the same object for the region built with this geometry as its reference
+    Node[] nodeArray() {
+        return nodes;
+    }
+
+    // A copy of its box (min x, min y, max x, max y)
+    float[] boxCopy() {
+        return box.clone();
     }
 
     public int vertexCount() {

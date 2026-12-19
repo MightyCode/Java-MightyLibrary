@@ -12,9 +12,11 @@ import java.util.Arrays;
  * all out of it on one side is replaced by its chord, which stays in their convex hull out of the rectangle, so that
  * the fill inside the rectangle is the same; its distance along the subpath is its true length (computed in
  * {@code double}, whatever the rectangle), so that the dashes and the trims inside it do not move when it does. A
- * curve that reaches the rectangle and would need more than {@link #MAX_CURVE_SEGMENTS} segments is halved, its
- * halves out of the rectangle replaced by their chords, until it holds the tolerance (at most
- * {@link #MAX_CROP_SPLITS} halvings by curve): a curve across a deep zoom stays smooth where it is seen. A stroke
+ * curve that reaches the rectangle is halved, its halves out of the rectangle replaced by their chords, while it
+ * would need more than {@link #MAX_CURVE_SEGMENTS} segments, or while its control points span more than
+ * {@link #CROP_SPAN} times the rectangle on one axis with more than {@link #MIN_SPLIT_SEGMENTS} segments (at most
+ * {@link #MAX_CROP_SPLITS} halvings by curve): a curve across a deep zoom stays smooth where it is seen, and what is
+ * flattened grows with the rectangle, not with the curve. A stroke
  * needs the rectangle widened by its reach (half its width, times the miter limit for miter joins).
  * <p>
  * Reusable and allocation-free once its output has grown to the size of the paths; not thread-safe: one per thread
@@ -25,6 +27,10 @@ public final class PathFlattener {
     public static final int MAX_CURVE_SEGMENTS = 4096;
     /** Most halvings of one curve flattened with a crop rectangle; beyond them, its pieces are cut as without one. */
     public static final int MAX_CROP_SPLITS = 256;
+    /** A curve seen whose control points span more than this many times the crop rectangle on one axis is halved. */
+    public static final float CROP_SPAN = 4f;
+    /** A curve that holds the tolerance in this many segments or fewer is not halved for its span. */
+    public static final int MIN_SPLIT_SEGMENTS = 8;
 
     private final Polylines output = new Polylines();
     // The pieces of a curve left to flatten with a crop: 8 doubles each (its cubic), the next one on top
@@ -218,7 +224,9 @@ public final class PathFlattener {
             return;
         }
         double ddx = (double) x0 - 2.0 * x1 + x2, ddy = (double) y0 - 2.0 * y1 + y2;
-        if (Math.sqrt(0.25 * Math.sqrt(ddx * ddx + ddy * ddy) / tolerance) <= MAX_CURVE_SEGMENTS) {
+        double count = Math.sqrt(0.25 * Math.sqrt(ddx * ddx + ddy * ddy) / tolerance);
+        if (!toHalve(crop, count, Math.max(x0, Math.max(x1, x2)) - Math.min(x0, Math.min(x1, x2)),
+                Math.max(y0, Math.max(y1, y2)) - Math.min(y0, Math.min(y1, y2)))) {
             quad(out, x0, y0, x1, y1, x2, y2, quadSegments(x0, y0, x1, y1, x2, y2, tolerance));
             return;
         }
@@ -235,7 +243,9 @@ public final class PathFlattener {
             out.addPoint(x3, y3, false, CurveLength.Cubic(x0, y0, x1, y1, x2, y2, x3, y3));
             return;
         }
-        if (cubicCount(x0, y0, x1, y1, x2, y2, x3, y3, tolerance) <= MAX_CURVE_SEGMENTS) {
+        if (!toHalve(crop, cubicCount(x0, y0, x1, y1, x2, y2, x3, y3, tolerance),
+                Math.max(Math.max(x0, x1), Math.max(x2, x3)) - Math.min(Math.min(x0, x1), Math.min(x2, x3)),
+                Math.max(Math.max(y0, y1), Math.max(y2, y3)) - Math.min(Math.min(y0, y1), Math.min(y2, y3)))) {
             cubic(out, x0, y0, x1, y1, x2, y2, x3, y3, cubicSegments(x0, y0, x1, y1, x2, y2, x3, y3, tolerance),
                     false);
             return;
@@ -243,10 +253,18 @@ public final class PathFlattener {
         halve(out, x0, y0, x1, y1, x2, y2, x3, y3, tolerance, crop);
     }
 
+    // A curve seen is halved beyond the bound of its segments, or when it spans far more than the rectangle
+    private static boolean toHalve(PathCrop crop, double count, double spanX, double spanY) {
+        if (count > MAX_CURVE_SEGMENTS)
+            return true;
+        return count > MIN_SPLIT_SEGMENTS && (spanX > CROP_SPAN * ((double) crop.maxX() - crop.minX())
+                || spanY > CROP_SPAN * ((double) crop.maxY() - crop.minY()));
+    }
+
     /*
-     * A cubic that reaches the rectangle and needs more segments than the bound: halved (t = 1/2, de Casteljau) on an
+     * A cubic that reaches the rectangle and needs more segments than the bound, or spans far more than it: halved (t = 1/2, de Casteljau) on an
      * explicit stack, in order along the curve; a piece out of the rectangle becomes its chord at its true length, a
-     * piece that holds the tolerance in the bound is cut as without a crop; beyond MAX_CROP_SPLITS halvings, the
+     * piece no longer to halve is cut as without a crop; beyond MAX_CROP_SPLITS halvings, the
      * pieces left are cut at the bound. The points inside the curve are smooth.
      */
     private void halve(Polylines out, double x0, double y0, double x1, double y1, double x2, double y2, double x3,
@@ -266,7 +284,9 @@ public final class PathFlattener {
                 continue;
             }
             double count = cubicCount(ax, ay, bx, by, cx, cy, dx, dy, tolerance);
-            if (count <= MAX_CURVE_SEGMENTS || splits >= MAX_CROP_SPLITS) {
+            if (splits >= MAX_CROP_SPLITS || !toHalve(crop, count,
+                    Math.max(Math.max(ax, bx), Math.max(cx, dx)) - Math.min(Math.min(ax, bx), Math.min(cx, dx)),
+                    Math.max(Math.max(ay, by), Math.max(cy, dy)) - Math.min(Math.min(ay, by), Math.min(cy, dy)))) {
                 int segments = !(count >= 1) ? 1 : count >= MAX_CURVE_SEGMENTS ? MAX_CURVE_SEGMENTS
                         : (int) Math.ceil(count);
                 cubic(out, ax, ay, bx, by, cx, cy, dx, dy, segments, endSmooth);

@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.svg;
 
 import io.github.mightycode.mightylib.Allocations;
 import io.github.mightycode.mightylib.algorithms.OutputCapture;
+import io.github.mightycode.mightylib.graphics.path.PathCrop;
 import io.github.mightycode.mightylib.graphics.path.PathDetail;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
@@ -13,6 +14,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGGeom
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGInstanceGeometry;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimeline;
 import io.github.mightycode.mightylib.graphics.renderer._2D.svg.internal.SVGTimelineState;
+import io.github.mightycode.mightylib.resources.svg.SVGDocument;
 import io.github.mightycode.mightylib.resources.svg.SVGTestAccess;
 import io.github.mightycode.mightylib.utils.ILogListener;
 import io.github.mightycode.mightylib.utils.LogEntry;
@@ -581,5 +583,31 @@ class SVGInstanceGeometryTest {
         // Another document (setSVG, a reload): no ceiling
         assertEquals(PathDetail.MAX_LEVEL, ceiling.of(other));
         assertTrue(ceiling.allows(other, 20));
+    }
+
+    // On a region, the instance is cropped where its handles show it: a circle moved by 100, seen on its right edge
+    @Test
+    void anInstanceOnARegionIsCroppedWhereItsHandlesShowIt() {
+        SVGDocument document = SVGTestAccess.readBody("<circle id='c' cx='50' cy='50' r='40' fill='red'"
+                + " stroke='black' stroke-width='2' stroke-linejoin='round'/>");
+        SVGGeometry reference = builder.build(document, 0, "test");
+        SVGGeometry whole = builder.build(document, 8, "test");
+        SVGGeometry region = builder.build(document, 8, new PathCrop(189, 49, 191, 51), reference, "test");
+        states.get("c").setPosition(100, 0).setTrim(0, 0.99f);
+        int onWhole = build(whole).vertexCount();
+        SVGInstanceGeometry cropped = build(region);
+        assertTrue(cropped.vertexCount() * 4 < onWhole, cropped.vertexCount() + " of " + onWhole);
+        // Its vertices where it is drawn: some of them in the view
+        float[] m = states.matrices();
+        ByteBuffer vertices = cropped.vertices();
+        int seen = 0;
+        for (int v = 0; v < cropped.vertexCount(); ++v) {
+            float x = vertices.getFloat(v * SVGGeometry.STATIC_VERTEX_BYTES);
+            float y = vertices.getFloat(v * SVGGeometry.STATIC_VERTEX_BYTES + 4);
+            float drawnX = m[0] * x + m[2] * y + m[4], drawnY = m[1] * x + m[3] * y + m[5];
+            if (drawnX >= 189 && drawnX <= 191 && drawnY >= 49 && drawnY <= 51)
+                ++seen;
+        }
+        assertTrue(seen > 10, "vertices seen: " + seen);
     }
 }
