@@ -751,7 +751,8 @@ class SVGGeometryTest {
     // its strokes cut at a sane number of crossings (beyond it, the points of the curves fell onto the same floats)
     @Test
     void thePortholeAtTheCeilingOfItsLevels() {
-        SVGDocument document = SVGTestAccess.readFile(Paths.get("../demo/src/main/resources/assets/demo/svg/porthole.svg"));
+        SVGDocument document = SVGTestAccess.readFile(
+                Paths.get("../demo/src/main/resources/assets/demo/svg/porthole.svg"));
         int ceiling = PathDetail.maxLevel(140f);
         assertEquals(13, ceiling);
         List<LogEntry> problems = new CopyOnWriteArrayList<>();
@@ -812,8 +813,8 @@ class SVGGeometryTest {
     @Test
     void aRegionKeepsTheBoxAndTheNodesOfItsReference() {
         String body = "<g id='g'><circle id='c' cx='50' cy='50' r='40' fill='url(#grad)' stroke='black'"
-                + " stroke-width='4' stroke-linejoin='round'/></g><defs><linearGradient id='grad'><stop offset='0' stop-color='red'/>"
-                + "<stop offset='1' stop-color='blue'/></linearGradient></defs>";
+                + " stroke-width='4' stroke-linejoin='round'/></g><defs><linearGradient id='grad'>"
+                + "<stop offset='0' stop-color='red'/><stop offset='1' stop-color='blue'/></linearGradient></defs>";
         SVGDocument document = SVGTestAccess.readBody(body);
         SVGGeometry reference = builder.build(document, 0, "test");
         SVGGeometry whole = builder.build(document, 6, "test");

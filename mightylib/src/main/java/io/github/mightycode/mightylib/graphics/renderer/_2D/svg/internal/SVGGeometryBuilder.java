@@ -1054,8 +1054,8 @@ public final class SVGGeometryBuilder {
         discValues[ESVGAnimatedAttribute.RY.geometryIndex()] = animatedRadius(overrides, e, 1) + half;
         animatedPath.clear();
         SVGBasicShape.AppendPath(ESVGBasicShape.ELLIPSE, discValues, 0, animatedPath);
-        flattener.flatten(animatedPath, tolerance, cropOf(boxTransform, instanceGeometry.element(e).shape().style(), 0f),
-                strokeArea);
+        flattener.flatten(animatedPath, tolerance,
+                cropOf(boxTransform, instanceGeometry.element(e).shape().style(), 0f), strokeArea);
         tessellator.fillClipped(strokeArea, EFillRule.NON_ZERO, shapeClips, tolerance, name, fill);
         addFilled(e, SVGGeometry.KIND_STROKE_FILL, SVGGeometry.KIND_STROKE_FRINGE, transform);
     }
@@ -1273,7 +1273,6 @@ public final class SVGGeometryBuilder {
         return largestScale / smallestScale;
     }
 
-    // The singular values of the linear part of the transformation
     /*
      * The crop of the shape whose units go to the root by m: the region widened by a pixel of the level (and by the
      * width in pixels of a non-scaling stroke, times the miter limit for miter joins), brought into its units (the box
@@ -1319,6 +1318,7 @@ public final class SVGGeometryBuilder {
         return shapeCrop.set(minX, minY, maxX, maxY).widen(reach);
     }
 
+    // The singular values of the linear part of the transformation
     private void measureScales(Matrix3x2fc m) {
         double a = m.m00(), b = m.m10(), c = m.m01(), d = m.m11();
         double sum = a * a + b * b + c * c + d * d;

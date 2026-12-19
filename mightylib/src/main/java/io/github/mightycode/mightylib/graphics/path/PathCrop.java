@@ -2,8 +2,9 @@ package io.github.mightycode.mightylib.graphics.path;
 
 /**
  * The rectangle a path is cropped to when flattened ({@link PathFlattener}), in the units of the path: the part seen,
- * widened by the reach of a stroke. Mutable and reused (nothing allocated); not thread-safe. An empty rectangle (a
- * minimum above its maximum) crops every curve.
+ * widened by the reach of a stroke. Mutable and reused (nothing allocated); not thread-safe. A curve is replaced by
+ * its chord only when its box is out of the rectangle on one side ({@link #excludes}); its bounds are expected in
+ * order (each minimum at most its maximum).
  */
 public final class PathCrop {
     private float minX, minY, maxX, maxY;
