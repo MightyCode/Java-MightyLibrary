@@ -171,7 +171,7 @@ The boxes are sub-objects of `self`:
 | Function | Effect |
 |---|---|
 | `self.hitbox:activate()`, `deactivate()`, `isActive()` | a strike: deactivate then activate to hit again what was hit |
-| `self.hitbox:setDirection(x, y)`, `setDamage(n)`, `setAttack(name)` | change the blow while the game runs |
+| `self.hitbox:setDirection(x, y)`, `setDamage(n)`, `setKnockback(speed, lift, time)`, `setAttack(name)` | change the blow while the game runs |
 | `self.hitbox:setBox(x, y, width, height)` | moves the box, units from the top left corner of the entity (y down): a strike upward or downward |
 | `self.hurtbox:setInvincible(seconds)`, `isInvincible()` | an invincibility of your own, and whether one is in progress |
 | `self.hurtbox:knockbackRemaining()` | the seconds of push left: do not set the velocity of the body while it is above 0 |

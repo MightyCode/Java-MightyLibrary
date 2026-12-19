@@ -111,6 +111,15 @@ class CombatGenComTest {
         assertEquals(2, dummy.hits);
         assertEquals(1, dummy.damage);
         assertEquals(0, dummy.directionX);
+
+        // With a knockback, as the one of a hitbox
+        CommandResult pushed = run("combat hit dummy 1 1 0 --knockback 100 20 0.5 --world arena");
+        assertEquals(100, pushed.getData().getJSONObject("knockback").getDouble("speed"));
+        world.update(TICK);
+        assertEquals(3, dummy.hits);
+        assertEquals(0.5f, dummy.component(Hurtbox.class).knockbackRemaining());
+        assertFalse(commands.execute("combat hit dummy 1 1 0 --knockback 1 1 -1 --world arena").isSuccess(),
+                "a negative time");
     }
 
     @Test

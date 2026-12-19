@@ -32,12 +32,12 @@ public class MeshRenderer extends Renderer {
 
     // A renderer with a new empty mesh, to fill through getMesh()
     public MeshRenderer(String shaderName, boolean useEbo) {
-        this(new Mesh(useEbo), shaderName);
+        this(new Material(shaderName), useEbo);
     }
 
     // A renderer with a new empty mesh drawn with the material (retained until this renderer is unloaded)
     public MeshRenderer(Material material, boolean useEbo) {
-        this(new Mesh(useEbo), material);
+        this(NewMesh(material, useEbo), material);
     }
 
     // A renderer drawing the given mesh, retained until this renderer is unloaded (shared with its other users)
@@ -51,6 +51,20 @@ public class MeshRenderer extends Renderer {
 
         this.mesh = mesh;
         mesh.retain();
+    }
+
+    // The mesh of the renderer, made once the view has the camera of the material: a renderer the view refuses
+    // keeps no GL object. The material is given back as by a renderer made then unloaded (the same as Renderer): one
+    // without reference (made for it, or by the game without retaining it) is freed, the others keep their count
+    private static Mesh NewMesh(Material material, boolean useEbo) {
+        try {
+            ViewCamera(material.isDimension2D());
+        } catch (IllegalStateException e) {
+            material.retain();
+            material.release();
+            throw e;
+        }
+        return new Mesh(useEbo);
     }
 
     // Hook: binds the mesh and draws it (Mesh.draw is the hook of the draw call itself)

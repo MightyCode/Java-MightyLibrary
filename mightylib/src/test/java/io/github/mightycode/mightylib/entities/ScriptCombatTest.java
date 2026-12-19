@@ -180,6 +180,21 @@ class ScriptCombatTest {
     }
 
     @Test
+    void theKnockbackSetFromLuaReplacesTheDeclaredOne() {
+        Entity attacker = declared("attacker", 0, MapProperties.EMPTY);
+        Hitbox hitbox = attacker.component(Hitbox.class);
+        assertTrue(fixture.call(attacker, "pushHarder").arg(80.0).arg(20.0).arg(0.5).invoke(), fixture.errors());
+        assertEquals(80, hitbox.knockback());
+        assertEquals(20, hitbox.lift());
+        assertEquals(0.5f, hitbox.knockbackTime());
+
+        // A negative time: an error of the script, the knockback kept
+        assertFalse(fixture.call(attacker, "pushHarder").arg(1.0).arg(1.0).arg(-1.0).invoke());
+        assertTrue(fixture.errors().contains("hitbox:setKnockback"), fixture.errors());
+        assertEquals(80, hitbox.knockback());
+    }
+
+    @Test
     void aBoxMovedBySetBoxHitsAtItsNewPlaceOnly() {
         Entity attacker = declared("attacker", 20, MapProperties.EMPTY);
         Dummy right = new Dummy("right");
