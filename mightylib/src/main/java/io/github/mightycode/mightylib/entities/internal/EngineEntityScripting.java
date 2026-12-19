@@ -130,7 +130,8 @@ public final class EngineEntityScripting {
         scripting.docOnlyMethod(Entity.class, "isAlive", ScriptSignature.of("False once the entity left its world "
                         + "(every other method then fails)").returns("alive", EScriptType.BOOLEAN))
                 .docOnlyMethod(Entity.class, "send", ScriptSignature.of("Sends a signal to the entity of a link of "
-                                + "the map (after this update)").argument("property", EScriptType.SYMBOL)
+                                + "the map, or to each entity of a list of links (after this update); false when "
+                                + "none is linked").argument("property", EScriptType.SYMBOL)
                         .argument("signal", EScriptType.SYMBOL).optional("value", EScriptType.VALUE)
                         .returns("sent", EScriptType.BOOLEAN))
                 .docOnlyMethod(Entity.class, "emit", ScriptSignature.of("Sends a signal to the entity of every "
@@ -139,7 +140,8 @@ public final class EngineEntityScripting {
                 .docOnlyMethod(Entity.class, "publish", ScriptSignature.of("Publishes a topic of the bus")
                         .argument("topic", EScriptType.SYMBOL).optional("value", EScriptType.VALUE))
                 .docOnlyField(Entity.class, "props", "The properties of the object of the map, read-only (a link "
-                        + "is the entity it links)")
+                        + "is the entity it links, a list of objects the table of the entities it links, read again "
+                        + "at each access; another list a table from 1)")
                 .docOnlyField(Entity.class, "saved", "The state of the entity kept with its map id, written at once "
                         + "(nil removes a value)");
 

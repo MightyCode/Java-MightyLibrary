@@ -771,6 +771,21 @@ public class Entity {
         return linked(linkTargets.get(index));
     }
 
+    // The n-th (from 1) entity of a property still linked (links), null past them: a list read by a script
+    final Entity linkOf(String property, int n) {
+        if (linkProperties == null || n < 1)
+            return null;
+        int seen = 0;
+        for (int i = 0; i < linkProperties.size(); ++i) {
+            if (linkProperties.get(i).equals(property)) {
+                Entity target = linked(linkTargets.get(i));
+                if (target != null && ++seen == n)
+                    return target;
+            }
+        }
+        return null;
+    }
+
     final void addTopic(String topic) {
         if (topics == null)
             topics = new ArrayList<>(2);

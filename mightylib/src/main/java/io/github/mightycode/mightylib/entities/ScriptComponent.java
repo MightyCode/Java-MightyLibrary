@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.entities.combat.Hit;
 import io.github.mightycode.mightylib.entities.internal.EntitiesAccess;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
+import io.github.mightycode.mightylib.resources.map.MapPropertyList;
 import io.github.mightycode.mightylib.resources.script.ScriptData;
 import io.github.mightycode.mightylib.scripting.EScriptType;
 import io.github.mightycode.mightylib.scripting.IHostCall;
@@ -357,7 +358,7 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
     private String makeTable(Entity entity) {
         IScriptRef values = scripts.props();
         try {
-            Fill(scripts, values, properties, true);
+            Fill(scripts, values, properties, true, "self.props");
             self = scripts.instance(type.meta, entity, values, entity.id() != null);
         } finally {
             values.release();
@@ -975,8 +976,10 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
         return end < 0 ? message : message.substring(0, end).trim();
     }
 
-    // The values of self.props: those of the object; a link only at the top (Entity.link)
-    private static void Fill(EntityScripts scripts, IScriptRef values, MapProperties properties, boolean top) {
+    // The values of self.props: those of the object, named by path in the errors; a link, or a list of links (only
+    // objects: EntityWorld.IsListOfObjects), only at the top (Entity.link, Entity.links)
+    private static void Fill(EntityScripts scripts, IScriptRef values, MapProperties properties, boolean top,
+                             String path) {
         for (String name : properties.names()) {
             switch (properties.type(name)) {
                 case BOOL:
@@ -1007,9 +1010,77 @@ public final class ScriptComponent extends EntityComponent implements EntityScri
                         scripts.prop(values, name, EntityScripts.INTEGER, properties.getObject(name, 0), 0, null);
                     break;
                 case CLASS: {
-                    IScriptRef nested = scripts.nested(values, name);
+                    IScriptRef nested = scripts.nested(values, name, path + "." + name);
                     try {
-                        Fill(scripts, nested, properties.getNested(name), false);
+                        Fill(scripts, nested, properties.getNested(name), false, path + "." + name);
+                    } finally {
+                        nested.release();
+                    }
+                    break;
+                }
+                case LIST: {
+                    MapPropertyList list = properties.getList(name);
+                    if (top && EntityWorld.IsListOfObjects(list)) {
+                        scripts.prop(values, name, EntityScripts.LINKS, 0, 0, null);
+                        break;
+                    }
+                    IScriptRef nested = scripts.nested(values, name, path + "." + name);
+                    try {
+                        FillList(scripts, nested, list, path + "." + name);
+                    } finally {
+                        nested.release();
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        }
+    }
+
+    // The elements of a list of values of self.props, from 1 (an object: its id)
+    private static void FillList(EntityScripts scripts, IScriptRef values, MapPropertyList list, String path) {
+        for (int i = 0; i < list.size(); ++i) {
+            int index = i + 1;
+            switch (list.type(i)) {
+                case BOOL:
+                    scripts.element(values, index, list.getBool(i, false) ? EntityScripts.TRUE : EntityScripts.FALSE,
+                            0, 0, null);
+                    break;
+                case INT:
+                    scripts.element(values, index, EntityScripts.INTEGER, list.getLong(i, 0), 0, null);
+                    break;
+                case FLOAT:
+                    scripts.element(values, index, EntityScripts.FLOAT, 0, list.getDouble(i, 0), null);
+                    break;
+                case STRING:
+                    scripts.element(values, index, EntityScripts.TEXT, 0, 0, list.getString(i, ""));
+                    break;
+                case COLOR:
+                    scripts.element(values, index, EntityScripts.INTEGER, list.getColorArgb(i, 0) & 0xFFFFFFFFL, 0,
+                            null);
+                    break;
+                case FILE:
+                    scripts.element(values, index, EntityScripts.TEXT, 0, 0, list.getFile(i, ""));
+                    break;
+                case OBJECT:
+                    scripts.element(values, index, EntityScripts.INTEGER, list.getObject(i, 0), 0, null);
+                    break;
+                case CLASS: {
+                    String what = path + "[" + index + "]";
+                    IScriptRef nested = scripts.nested(values, index, what);
+                    try {
+                        Fill(scripts, nested, list.getNested(i), false, what);
+                    } finally {
+                        nested.release();
+                    }
+                    break;
+                }
+                case LIST: {
+                    String what = path + "[" + index + "]";
+                    IScriptRef nested = scripts.nested(values, index, what);
+                    try {
+                        FillList(scripts, nested, list.getList(i), what);
                     } finally {
                         nested.release();
                     }

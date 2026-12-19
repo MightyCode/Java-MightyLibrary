@@ -296,6 +296,37 @@ class ScriptComponentTest {
     }
 
     @Test
+    void theListsOfTheObject() {
+        world.spawnMap(map, 0, 0);
+        assertEquals("2:doorA,doorB", invoke(10, "doorNames").string(0),
+                "a list of links: its entities in order, the light made none");
+        assertTrue(invoke(10, "sameDoors").bool(0), "the same table at each access");
+        assertEquals("6|6|3|a|true|3|2|7|0", invoke(10, "listValues").string(0),
+                "a list of values: an object is its id, a class and a list are tables");
+
+        assertTrue(invoke(10, "openDoors", true).bool(0));
+        world.update(TICK);
+        assertTrue(isOpen(3));
+        assertTrue(isOpen(4), "sent to every entity of the list");
+
+        world.remove(entity(3));
+        world.update(TICK);
+        assertEquals("1:doorB", invoke(10, "doorNames").string(0), "an entity that left: no longer in the list");
+        world.remove(entity(4));
+        world.update(TICK);
+        assertEquals("0:", invoke(10, "doorNames").string(0));
+        assertFalse(invoke(10, "openDoors", false).bool(0), "nothing sent");
+
+        for (String write : List.of("writeList", "writeLinks")) {
+            IScriptCall call = EntityScriptsTest.CallOf(script(10), write);
+            assertFalse(call.invoke(), write);
+            String last = messages(ELogLevel.ERROR).get(messages(ELogLevel.ERROR).size() - 1);
+            assertTrue(last.contains(write.equals("writeList") ? "self.props.Values is read-only"
+                    : "self.props.Doors is read-only"), last);
+        }
+    }
+
+    @Test
     void theValuesOfTheSignalsForAScript() {
         world.spawnMap(map, 0, 0);
         Entity values = entity(10);

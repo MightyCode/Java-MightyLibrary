@@ -245,6 +245,66 @@
        "name": "door",
        "type": "object",
        "value": 3
+      },
+      {
+       "name": "Doors",
+       "type": "list",
+       "value": [
+        {
+         "type": "object",
+         "value": 3
+        },
+        {
+         "type": "object",
+         "value": 9
+        },
+        {
+         "type": "object",
+         "value": 4
+        }
+       ]
+      },
+      {
+       "name": "Values",
+       "type": "list",
+       "value": [
+        {
+         "type": "int",
+         "value": 3
+        },
+        {
+         "type": "string",
+         "value": "a"
+        },
+        {
+         "type": "bool",
+         "value": true
+        },
+        {
+         "type": "object",
+         "value": 3
+        },
+        {
+         "type": "class",
+         "value": {
+          "Blur": 2
+         }
+        },
+        {
+         "type": "list",
+         "value": [
+          {
+           "type": "int",
+           "value": 7
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "name": "Empty",
+       "type": "list",
+       "value": []
       }
      ]
     }
