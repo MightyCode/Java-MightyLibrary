@@ -6,6 +6,7 @@ import io.github.mightycode.mightylib.graphics.renderer.Mesh;
 import io.github.mightycode.mightylib.graphics.renderer.MeshRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.Animation2DRenderer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
 import io.github.mightycode.mightylib.graphics.shader.Shader;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
@@ -167,6 +168,14 @@ class MaterialTest {
         Map<String, Integer> before = runner.leakSnapshot();
         try (Views.Scope ignored = Views.enter(runner.engine().engine())) {
             assertThrows(IllegalStateException.class, () -> new Animation2DRenderer(EngineResources.TEXTURE_2D));
+            // A shape makes its material and gives it to MeshRenderer(Material, useEbo)
+            assertThrows(IllegalStateException.class, () -> new RectangleRenderer(EngineResources.COLOR_SHAPE_2D));
+
+            Material kept = new Material(EngineResources.COLOR_SHAPE_2D);
+            kept.retain();
+            assertThrows(IllegalStateException.class, () -> new MeshRenderer(kept, false));
+            assertEquals(1, kept.references(), "the reference of the caller only");
+            kept.release();
 
             Material given = new Material(EngineResources.COLOR_SHAPE_2D);
             given.retain();
