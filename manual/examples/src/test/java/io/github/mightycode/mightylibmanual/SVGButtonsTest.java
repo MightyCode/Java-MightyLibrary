@@ -12,7 +12,7 @@ import java.util.function.Supplier;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
-// The example of the page about the GUI: the mouse hovers and activates a button, never the disabled one
+// The example of the guide SVG buttons: the mouse hovers and activates a button, never the disabled one
 @MightySceneTest(config = SVGButtonsTest.Config.class)
 class SVGButtonsTest {
     static final class Config implements Supplier<EngineConfig> {

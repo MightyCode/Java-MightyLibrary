@@ -18,7 +18,7 @@ import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import static org.lwjgl.glfw.GLFW.GLFW_MOUSE_BUTTON_1;
 
 /**
- * The example of the page about the GUI: buttons drawn from one SVG file (assets/buttons/svg/menu-button.svg), a group
+ * The example of the guide SVG buttons: buttons drawn from one SVG file (assets/buttons/svg/menu-button.svg), a group
  * per state shown by an SVGDrawable, every button in nine-slice by the rectangle "slice" of the file (the corners kept
  * on the wide one too); one of them disabled. A click activates the button under the mouse.
  */
