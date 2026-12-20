@@ -135,6 +135,17 @@ class Lighting2DShadowGLTest {
     }
 
     @Test
+    void theDepthIsTheSameInDiagonal(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(16f));
+        Light light = new Light(scene.lighting);
+        assertEquals(1f, light.at(159, 100), 1e-3f, "16 pixels straight into the wall");
+        // A path at 45 degrees enters the wall at x 144: 11 texels of it are 15.3 pixels long, 12 are 16.7
+        assertEquals(1f, light.at(154, 46), 1e-3f, "within the depth along the path");
+        assertEquals(0f, light.at(155, 45), 1e-3f, "12 steps in diagonal are deeper than 16 pixels");
+        runner.toEmptyScene();
+    }
+
+    @Test
     void aLightInAWallLightsAround(SceneRunner runner) {
         ShadowScene scene = start(runner, s -> s.light.setPosition(150f, 100f));
         Light light = new Light(scene.lighting);

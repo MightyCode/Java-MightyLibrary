@@ -14,12 +14,15 @@ bool mlOccluded(ivec2 texel, ivec2 size) {
 // 1 when the light at light reaches the fragment, 0 in the shadow (hard shadows). The path is walked from the light
 // to the fragment one texel at a time along its longer axis: the run of opaque texels that holds the light is skipped
 // (a light inside a wall); then the fragment is lit when the opaque texels met form a single run that ends at the
-// fragment, no longer than depth texels (the face of a wall lit to that depth). A thin wall never lets light through.
+// fragment, no longer than depth texels along the path (its real length: the same depth straight or in diagonal; the
+// face of a wall lit to that depth). A thin wall never lets light through.
 float shadow2D(vec2 fragment, vec2 light, float depth) {
     ivec2 size = textureSize(mlOcclusion, 0);
     vec2 delta = fragment - light;
     int steps = int(ceil(max(abs(delta.x), abs(delta.y))));
     vec2 stepDelta = steps > 0 ? delta / float(steps) : vec2(0.0);
+    // Texels of the path per step: 1 along an axis, up to the square root of 2 in diagonal
+    float stepLength = length(stepDelta);
     bool leftLight = false;
     int wall = 0;
     for (int i = 0; i <= steps; ++i) {
@@ -30,7 +33,7 @@ float shadow2D(vec2 fragment, vec2 light, float depth) {
         }
         if (opaque) {
             ++wall;
-            if (float(wall) > depth)
+            if (float(wall) * stepLength > depth)
                 return 0.0;
         } else if (wall > 0) {
             // A wall crossed before the fragment
