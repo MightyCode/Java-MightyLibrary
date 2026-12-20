@@ -259,11 +259,12 @@ public final class Lighting2D {
         int count = lights.startDrawing();
         for (int i = 0; i < count; ++i) {
             Light2D light = lights.drawnAt(i);
-            if (light == null || !light.isEnabled() || light.getIntensity() == 0f)
+            if (light == null || !light.isEnabled())
                 continue;
 
+            // Placed even when it gives no light to the image: its glow in the air is drawn there (drawAir)
             Vector2fc at = light.placeForDrawing();
-            if (!culling.visible(light, at.x(), at.y()))
+            if (light.getIntensity() == 0f || !culling.visible(light, at.x(), at.y()))
                 continue;
 
             light.draw(this, batch, at.x(), at.y(), light.getIntensity());

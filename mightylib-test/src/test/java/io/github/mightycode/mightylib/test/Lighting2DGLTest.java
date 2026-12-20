@@ -5,6 +5,7 @@ import io.github.mightycode.mightylib.entities.EntityWorld;
 import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
@@ -269,6 +270,25 @@ class Lighting2DGLTest {
         runner.frames(1);
         int rgb = background(runner.capture(), scene);
         assertTrue(((rgb >> 16) & 0xFF) > 50, "brightened by the glow: " + Integer.toHexString(rgb));
+        assertEquals(1, scene.lighting.lastAirLights());
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void aLightOfTheAirOnlyFollowsItsAnchor(SceneRunner runner) {
+        float[] x = {10f};
+        LitScene scene = start(runner, s -> {
+            s.air = true;
+            PointLight2D light = new PointLight2D(8f, 8f);
+            light.setIntensity(0f).setAirIntensity(1f).setAnchor((l, out) -> out.set(x[0], 20f));
+            s.lighting.add(light);
+        });
+        Light2D light = scene.lighting.lights().get(0);
+        assertEquals(10f, light.getDrawnPosition().x(), 1e-6f);
+        x[0] = 30f;
+        runner.frames(1);
+        assertEquals(30f, light.getDrawnPosition().x(), 1e-6f, "placed again at each drawing of the image");
+        assertEquals(0, scene.lighting.lastDrawnLights(), "no light given to the image");
         assertEquals(1, scene.lighting.lastAirLights());
         runner.toEmptyScene();
     }
