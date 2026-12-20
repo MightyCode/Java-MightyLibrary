@@ -106,9 +106,14 @@ public final class SceneRunner {
         }
     }
 
-    /** Back to the empty scene, loaded: what the previous scene held is released. */
+    /**
+     * Back to the empty scene, loaded: what the previous scene held is released, the GPU objects whose deletion waits
+     * for frames the GPU may still draw (places of SVG images) deleted too.
+     */
     public SceneRunner toEmptyScene() {
-        return start(EmptyTestScene::new).untilLoaded();
+        start(EmptyTestScene::new).untilLoaded();
+        engine.stepUntilReleased();
+        return this;
     }
 
     public Scene scene() {
@@ -484,7 +489,12 @@ public final class SceneRunner {
                 .filter(key -> !before.getOrDefault(key, 0).equals(after.getOrDefault(key, 0)))
                 .map(key -> key + " " + before.getOrDefault(key, 0) + "->" + after.getOrDefault(key, 0))
                 .collect(Collectors.toList());
-        if (!changes.isEmpty())
-            throw new AssertionError("Leak: " + String.join(", ", changes));
+        if (!changes.isEmpty()) {
+            // The wait of toEmptyScene ended before the places given back were free: said, not taken for a leak alone
+            int pending = engine.pendingSVGReleases();
+            String waiting = pending == 0 ? ""
+                    : " (" + pending + " places of SVG images given back still not free after the wait of toEmptyScene)";
+            throw new AssertionError("Leak: " + String.join(", ", changes) + waiting);
+        }
     }
 }

@@ -73,8 +73,5 @@ class SVGIconsTest {
         assertTrue(scene.large().animation().isPaused());
         runner.key(GLFW_KEY_P, 1).frames(2);
         assertFalse(scene.large().animation().isPaused());
-        // The atlas of the images deletes its objects (page, frame buffer, programs) a frame after the scene left, later
-        // than the leak check of the kit (bug noted in the limits of the SVG rendering): left before the check
-        runner.toEmptyScene().frames(2);
     }
 }

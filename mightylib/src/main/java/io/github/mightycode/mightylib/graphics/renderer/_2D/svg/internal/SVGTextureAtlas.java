@@ -174,6 +174,11 @@ public final class SVGTextureAtlas implements ISVGTextureBackend {
         return ownTextures.size() + releasedOwn.size();
     }
 
+    @Override
+    public int pendingReleases() {
+        return packer.pendingRegions() + releasedOwn.size();
+    }
+
     // The slots of the pages (used or not: pageExists)
     public int pageSlots() {
         return pages.size();

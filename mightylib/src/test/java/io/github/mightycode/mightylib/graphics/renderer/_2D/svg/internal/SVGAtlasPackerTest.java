@@ -87,6 +87,22 @@ class SVGAtlasPackerTest {
     }
 
     @Test
+    void pendingRegionsUntilCollected() {
+        SVGAtlasPacker packer = new SVGAtlasPacker(256);
+        SVGAtlasPacker.Region first = packer.allocate(30, 10, 0);
+        SVGAtlasPacker.Region second = packer.allocate(30, 10, 0);
+        assertEquals(0, packer.pendingRegions());
+        packer.release(first, 5);
+        packer.release(second, 6);
+        assertEquals(2, packer.pendingRegions());
+        packer.collect(5 + FRAMES_BEFORE_REUSE);
+        assertEquals(1, packer.pendingRegions(), "the second given back a frame later");
+        packer.collect(6 + FRAMES_BEFORE_REUSE);
+        assertEquals(0, packer.pendingRegions());
+        assertEquals(0, packer.pageCount());
+    }
+
+    @Test
     void emptyShelfAndEmptyPageGivenBack() {
         SVGAtlasPacker packer = new SVGAtlasPacker(256);
         SVGAtlasPacker.Region small = packer.allocate(10, 10, 0);

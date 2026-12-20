@@ -309,6 +309,35 @@ class SVGTextureCacheTest {
         assertEquals(0L, cache.bytes());
     }
 
+    // What the test kit waits for before its leak check: the images of a document unloaded given back at the next
+    // frame, their places free later
+    @Test
+    void pendingReleasesUntilThePlacesAreFree() {
+        SVGTextureImage image = cache.shared(key(16, 16));
+        SVGTextureImage own = cache.newOwn(key(12, 12));
+        cache.request(image, new Source());
+        cache.request(own, new Source());
+        frame();
+        assertEquals(0, cache.pendingReleases(), "drawn: nothing to give back");
+        SVGTestAccess.setDocument(data, SVGTestAccess.readBody(BODY));
+        assertEquals(2, cache.pendingReleases(), "their document replaced, given back at the next frame");
+        frame();
+        assertTrue(image.isDropped());
+        assertEquals(2, cache.pendingReleases(), "given back, not free yet");
+        frame();
+        assertEquals(0, cache.pendingReleases());
+
+        // A shared image let go by its last renderer: given back at once
+        SVGTextureImage held = cache.shared(key(16, 16));
+        cache.retain(held);
+        cache.request(held, new Source());
+        frame();
+        cache.release(held);
+        assertEquals(1, cache.pendingReleases());
+        frame();
+        assertEquals(0, cache.pendingReleases());
+    }
+
     @Test
     void sharedImageFromItsFileAsksItsLevel() {
         SVGTextureImage image = cache.shared(key(16, 16));
@@ -347,6 +376,8 @@ class SVGTextureCacheTest {
     private static final class Backend implements ISVGTextureBackend {
         final List<SVGTextureImage> rasterized = new ArrayList<>();
         final List<Object> released = new ArrayList<>();
+        // The frames of the places given back and not free yet: free at the next frame (the atlas: frames later)
+        final List<Long> notFree = new ArrayList<>();
         int placed;
         boolean closed;
         // No room: every place refused
@@ -364,6 +395,7 @@ class SVGTextureCacheTest {
         @Override
         public void release(SVGTextureImage image, long frame) {
             released.add(image.placement());
+            notFree.add(frame);
         }
 
         int releasedCount() {
@@ -378,6 +410,7 @@ class SVGTextureCacheTest {
 
         @Override
         public void beginFrame(long frame) {
+            notFree.removeIf(given -> given < frame);
         }
 
         @Override
@@ -393,6 +426,11 @@ class SVGTextureCacheTest {
         @Override
         public int ownTextureCount() {
             return 0;
+        }
+
+        @Override
+        public int pendingReleases() {
+            return notFree.size();
         }
 
         @Override

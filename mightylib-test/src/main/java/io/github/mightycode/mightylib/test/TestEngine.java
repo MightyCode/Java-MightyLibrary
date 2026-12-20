@@ -89,6 +89,9 @@ public final class TestEngine implements AutoCloseable {
     static final String LOG_CATEGORY = "test";
     // The frames of each thread logged when a wait of the loading expires
     private static final int STACK_FRAMES_LOGGED = 30;
+    // Steps of stepUntilReleased: an image of an unloaded document given back at the next frame, its place free
+    // SVGAtlasPacker.FRAMES_BEFORE_REUSE (3) frames later, with room to spare
+    private static final int RELEASE_FRAMES_MAX = 16;
 
     // The rule of the engines with windows: GLFW keeps the windows and their events on one thread
     static final String SCENE_RULE = "scene tests run in series on one thread: keep @MightySceneTest classes"
@@ -324,6 +327,30 @@ public final class TestEngine implements AutoCloseable {
             exit();
         }
         return this;
+    }
+
+    /*
+     * Steps while places of SVG images given back are not free yet (deleted frames later, the frames the GPU may still
+     * draw with them), RELEASE_FRAMES_MAX steps at most: a scene that left has its objects deleted before a leak check
+     */
+    void stepUntilReleased() {
+        enter();
+        try {
+            for (int i = 0; i < RELEASE_FRAMES_MAX && pendingSVGReleases() > 0; ++i)
+                step();
+        } finally {
+            exit();
+        }
+    }
+
+    // Places of SVG images given back and not free yet: more than 0 after stepUntilReleased, its wait ended first
+    int pendingSVGReleases() {
+        enter();
+        try {
+            return KitEngineAccess.pendingSVGReleases(engine);
+        } finally {
+            exit();
+        }
     }
 
     // A wait that expired: what the loading still waits for in its message, the stacks of the threads in the log (a
