@@ -6,6 +6,8 @@ import io.github.mightycode.mightylib.graphics.GLResources;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.color.PictureSettings;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.CutoutAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
 import io.github.mightycode.mightylib.main.Engine;
@@ -58,6 +60,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
     private DrawBatch2D batch2D;
     // The 2D lighting, made by enableLighting2D (null: nothing lit)
     private Lighting2D lighting2D;
+    // The cutout image, made by enableCutout2D (null: nothing cut)
+    private Cutout2D cutout2D;
     private DebugDraw2D debugDraw;
     // Its debug drawings were drawn in the current display
     private boolean debugDrawn;
@@ -229,6 +233,30 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             BatchAccess.drawBatch().setLight(batch2D(), LightAccess.lighting().viewLight(lighting2D));
         }
         return lighting2D;
+    }
+
+    /**
+     * Enables the cutout image of the scene (from launch() on): the zones of its set are drawn into it at each frame
+     * when the scene starts drawing its surface (setVirtualScene), before the light image, and the draws whose
+     * material reads it (Material.setCutout) are seen only outside or only inside the zones. Called again: the same
+     * image. Deleted when the scene is left.
+     */
+    public final Cutout2D enableCutout2D() {
+        if (scRenderer == null)
+            throw new IllegalStateException("The cutout image of " + getClass().getSimpleName()
+                    + " exists from launch() on");
+
+        if (cutout2D == null) {
+            cutout2D = CutoutAccess.cutout().create(this, scRenderer.getFrameBuffer());
+            BatchAccess.drawBatch().setCutout(batch2D(), CutoutAccess.cutout().viewCutout(cutout2D));
+        }
+        return cutout2D;
+    }
+
+    /** The cutout image of the scene, null until enableCutout2D. */
+    @Override
+    public final Cutout2D cutout2D() {
+        return cutout2D;
     }
 
     /** The 2D lighting of the scene, null until enableLighting2D. */
@@ -542,7 +570,9 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
 
     // Draw on the virtual scene (createVirtualSceneBindable), at its resolution
     protected final void setVirtualScene(){
-        // The light image first, once per frame, read by the lit draws of the surface
+        // The cutout image, then the light image, once per frame, read by the draws of the surface
+        if (cutout2D != null)
+            CutoutAccess.cutout().frameStarted(cutout2D);
         if (lighting2D != null)
             LightAccess.lighting().frameStarted(lighting2D);
         scRenderer.bindFrameBuff();
@@ -554,6 +584,8 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
         // The debug views of the lighting over the whole surface (light show occlusion)
         if (lighting2D != null)
             LightAccess.lighting().surfaceEnding(lighting2D);
+        if (cutout2D != null)
+            CutoutAccess.cutout().surfaceEnding(cutout2D);
         scRenderer.unbindFrameBuff();
         // A scissor of the virtual scene left enabled would cut the final pass (the window has another size)
         clearScissor();
@@ -642,6 +674,11 @@ public abstract class Scene extends UUID implements IUpdatableDisplayable, IView
             BatchAccess.drawBatch().setLight(batch2D(), null);
             LightAccess.lighting().release(lighting2D);
             lighting2D = null;
+        }
+        if (cutout2D != null) {
+            BatchAccess.drawBatch().setCutout(batch2D(), null);
+            CutoutAccess.cutout().release(cutout2D);
+            cutout2D = null;
         }
         if (scRenderer != null)
             scRenderer.unload();

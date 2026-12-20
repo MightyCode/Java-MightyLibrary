@@ -13,6 +13,7 @@ import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.registry.Registrations;
 import io.github.mightycode.mightylib.resources.map.EPropertyType;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
@@ -101,6 +102,9 @@ public final class EntityWorld {
     private Lighting2D lighting2D;
     private final List<Light2DComponent> lightComponents = new ArrayList<>();
     private final List<Occluder2DComponent> occluderComponents = new ArrayList<>();
+    // The cutout zones of the scene, and the zones carried by the entities of the world (Cutout2DComponent)
+    private CutoutSet2D cutouts;
+    private final List<Cutout2DComponent> cutoutComponents = new ArrayList<>();
     // The types asked to the type queries, each with its entities in their order (subtypes included)
     private final Map<Class<?>, ArrayList<Entity>> byType;
     private final ArrayList<Class<?>> trackedTypes;
@@ -640,6 +644,35 @@ public final class EntityWorld {
         }
         lighting2D = lighting;
         return this;
+    }
+
+    /** The cutout set of the scene, {@code null} until set. */
+    public CutoutSet2D cutouts() {
+        return cutouts;
+    }
+
+    /**
+     * Gives the cutout set of the scene to the zones of the entities ({@link Cutout2DComponent}): those already in
+     * the world move to it, those added later join it; {@code null}: none (they wait, nothing is cut).
+     */
+    public EntityWorld setCutouts(CutoutSet2D set) {
+        if (set == cutouts)
+            return this;
+        cutouts = set;
+        for (Cutout2DComponent component : cutoutComponents)
+            component.joinSet(set);
+        return this;
+    }
+
+    // A zone carried by an entity joins the world (Cutout2DComponent.onAdded), and its set
+    void addCutout(Cutout2DComponent component) {
+        cutoutComponents.add(component);
+        component.joinSet(cutouts);
+    }
+
+    void removeCutout(Cutout2DComponent component) {
+        cutoutComponents.remove(component);
+        component.joinSet(null);
     }
 
     // A light carried by an entity joins the world (Light2DComponent.onAdded), and its lighting

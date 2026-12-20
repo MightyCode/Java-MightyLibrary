@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityComponent;
 import io.github.mightycode.mightylib.entities.EntityId;
 import io.github.mightycode.mightylib.entities.EntityWorld;
+import io.github.mightycode.mightylib.entities.Cutout2DComponent;
 import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.entities.ScriptComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
@@ -345,7 +346,9 @@ public final class EngineEntityScripting {
                         .field("oneWay", EScriptFieldType.BOOLEAN, "Blocks from above only; adds solid to its "
                                 + "categories unless categories is written")
                         .field("dropThrough", EScriptFieldType.BOOLEAN, "Always goes through the one-way cells of "
-                                + "the map"),
+                                + "the map")
+                        .field("stepHeight", EScriptFieldType.NUMBER, "Height of the steps an actor walks up and "
+                                + "down without leaving the ground, units; 0 by default"),
                 EngineEntityScripting::ReadBody);
 
         // A game or a test replaces it (replaceDeclarable) to make its own component of the same fields
@@ -359,6 +362,49 @@ public final class EngineEntityScripting {
                                 EScriptType.BOOLEAN),
                         (occluder, call) -> call.result(occluder.isEnabled()));
         scripting.declarable("occluder", OccluderDeclaration.FIELDS, OccluderDeclaration::Make);
+
+        scripting.component(Cutout2DComponent.class, "cutout")
+                .function("setEnabled", ScriptSignature.of("Whether it cuts the layers").argument("enabled",
+                                EScriptType.BOOLEAN),
+                        (cutout, call) -> cutout.setEnabled(call.bool(0)))
+                .function("isEnabled", ScriptSignature.of("It cuts the layers").returns("enabled",
+                                EScriptType.BOOLEAN),
+                        (cutout, call) -> call.result(cutout.isEnabled()))
+                .function("setRadius", ScriptSignature.of("A circle of this radius, units (more than 0)")
+                                .argument("radius", EScriptType.NUMBER),
+                        (cutout, call) -> {
+                            try {
+                                cutout.setRadius((float) call.number(0));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("cutout:setRadius: " + e.getMessage());
+                            }
+                        })
+                .function("radius", ScriptSignature.of("The radius of its circle, units; 0 for a rectangle")
+                                .returns("radius", EScriptType.NUMBER),
+                        (cutout, call) -> call.result((double) cutout.radius()))
+                .function("contains", ScriptSignature.of("Whether the point (units) is in the zone (false while "
+                                + "it is disabled)").argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER).returns("inside", EScriptType.BOOLEAN),
+                        (cutout, call) -> {
+                            try {
+                                call.result(cutout.contains((float) call.number(0), (float) call.number(1)));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("cutout:contains: " + e.getMessage());
+                            }
+                        })
+                .function("overlaps", ScriptSignature.of("Whether a box (units) overlaps the zone, rounded to the "
+                                + "pixels like body:fits").argument("x", EScriptType.NUMBER)
+                                .argument("y", EScriptType.NUMBER).argument("width", EScriptType.NUMBER)
+                                .argument("height", EScriptType.NUMBER).returns("overlaps", EScriptType.BOOLEAN),
+                        (cutout, call) -> {
+                            try {
+                                call.result(cutout.overlaps((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3)));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("cutout:overlaps: " + e.getMessage());
+                            }
+                        });
+        scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
 
         RegisterCombat(scripting);
     }
@@ -576,6 +622,13 @@ public final class EngineEntityScripting {
 
         if (fields.has("gravity"))
             body.setGravityScale((float) fields.number("gravity", 1));
+        if (fields.has("stepHeight")) {
+            try {
+                body.setStepHeight((float) fields.number("stepHeight", 0));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                throw new ScriptException("stepHeight: " + e.getMessage());
+            }
+        }
         body.setPushable(fields.bool("pushable", false))
                 .setOneWay(fields.bool("oneWay", false))
                 .setPassesOneWayCells(fields.bool("dropThrough", false));

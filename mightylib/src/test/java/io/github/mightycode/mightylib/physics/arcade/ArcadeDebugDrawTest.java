@@ -6,6 +6,10 @@ import io.github.mightycode.mightylib.graphics.debug.internal.DebugAccess;
 import io.github.mightycode.mightylib.main.Engine;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.main.WindowContext;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
 import io.github.mightycode.mightylib.scenes.camera.Camera3D;
 import org.junit.jupiter.api.Test;
@@ -89,5 +93,36 @@ class ArcadeDebugDrawTest {
         world.setDebugDrawEnabled(true).debugDraw(draw);
         // The solid: box and top; the actor: box, arrow to its ground, bottom in contact
         assertEquals(5, draw.size());
+    }
+
+    @Test
+    void zonesOfTheCutGridsDrawnByTheirBox() {
+        CutoutSet2D set = new CutoutSet2D(16);
+        set.add(new CutoutZone2D(CutoutShapes.circle(4)).setPosition(200, 200));
+        set.add(new CutoutZone2D(CutoutShapes.circle(4)).setPosition(300, 200).setEnabled(false));
+        ArrayArcadeGrid empty = new ArrayArcadeGrid(5, 5, 16);
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(new StackedArcadeGrid(empty,
+                new CutoutArcadeGrid(empty, set, ECutoutSide.OUTSIDE)));
+        world.setDebugDrawEnabled(true);
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        assertEquals(1, draw.size(), "the box of the enabled zone, without body");
+    }
+
+    @Test
+    void setSharedByTwoLayersDrawnOnce() {
+        // A hollow wall and a bridge cut by the same set: its zone drawn once
+        CutoutSet2D set = new CutoutSet2D(16);
+        set.add(new CutoutZone2D(CutoutShapes.circle(4)).setPosition(200, 200));
+        ArrayArcadeGrid empty = new ArrayArcadeGrid(5, 5, 16);
+        ArcadeWorld2D world = new ArcadeWorld2D().setPixelsPerUnit(16).setGrid(new StackedArcadeGrid(empty,
+                new CutoutArcadeGrid(empty, set, ECutoutSide.OUTSIDE),
+                new CutoutArcadeGrid(empty, set, ECutoutSide.INSIDE)));
+        world.setDebugDrawEnabled(true);
+        DebugDraw2D draw = draw(true);
+        world.debugDraw(draw);
+        assertEquals(1, draw.size());
+        world.debugDraw(draw);
+        assertEquals(2, draw.size(), "again at the next drawing");
     }
 }

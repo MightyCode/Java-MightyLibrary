@@ -25,6 +25,8 @@
 - `rendu-formes-2d.md` (`graphics/renderer/_2D/shape`) : sprites, formes vectorielles, tirets.
 - `rendu-lot-2d.md` (`graphics/renderer/_2D/batch`) : `DrawBatch2D`, ordre, régions, culling.
 - `eclairage-2d.md` (`graphics/renderer/_2D/light`) : image de lumière, lumières, réception par dessin, lumière dans l'air, ombres et occultants.
+- `decoupe-2d.md` (`physics/cutout`, `graphics/renderer/_2D/cutout`) : zones de découpe, règle de pixel, image de découpe lue par les dessins.
+- `decoupe-2d.md` (`physics/cutout`, `graphics/renderer/_2D/cutout`) : zones de découpe, règle de pixel, image de découpe lue par les dessins.
 - `rendu-debug.md` (`graphics/debug`) : `DebugDraw2D`.
 - `rendu-texte.md` (`graphics/text`) : `Text`, police, retour à la ligne, padding.
 - `camera-2d.md` (`scenes/camera`) : projection, unités, suivi, tremblement.

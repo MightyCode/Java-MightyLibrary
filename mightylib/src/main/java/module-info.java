@@ -25,6 +25,7 @@
  * <li>{@link io.github.mightycode.mightylib.graphics.lighting.materials}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.path}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.batch}</li>
+ * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.cutout}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.light}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._2D.svg}</li>
  * <li>{@link io.github.mightycode.mightylib.graphics.renderer._3D}</li>
@@ -36,6 +37,7 @@
  * <li>{@link io.github.mightycode.mightylib.physics}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.arcade}</li>
  * <li>{@link io.github.mightycode.mightylib.physics.collision}</li>
+ * <li>{@link io.github.mightycode.mightylib.physics.cutout}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.animation.aseprite}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.config}</li>
  * <li>{@link io.github.mightycode.mightylib.resources.cubemap}</li>
@@ -111,6 +113,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.graphics.renderer;
     exports io.github.mightycode.mightylib.graphics.renderer._2D;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.batch;
+    exports io.github.mightycode.mightylib.graphics.renderer._2D.cutout;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.light;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.shape;
     exports io.github.mightycode.mightylib.graphics.renderer._2D.svg;
@@ -134,6 +137,7 @@ module io.github.mightycode.mightylib {
     exports io.github.mightycode.mightylib.physics;
     exports io.github.mightycode.mightylib.physics.arcade;
     exports io.github.mightycode.mightylib.physics.collision;
+    exports io.github.mightycode.mightylib.physics.cutout;
     exports io.github.mightycode.mightylib.physics.tweenings;
     exports io.github.mightycode.mightylib.physics.tweenings.type;
     exports io.github.mightycode.mightylib.registry;

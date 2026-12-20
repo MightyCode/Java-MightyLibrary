@@ -1,5 +1,7 @@
 package io.github.mightycode.mightylibdemo.scenes;
 
+import io.github.mightycode.mightylib.entities.ArcadeBodyComponent;
+import io.github.mightycode.mightylib.entities.Cutout2DComponent;
 import io.github.mightycode.mightylib.entities.Entity;
 import io.github.mightycode.mightylib.entities.EntityFactories;
 import io.github.mightycode.mightylib.entities.EntityWorld;
@@ -8,8 +10,11 @@ import io.github.mightycode.mightylib.entities.MapLightFactory;
 import io.github.mightycode.mightylib.entities.Occluder2DComponent;
 import io.github.mightycode.mightylib.entities.SpriteComponent;
 import io.github.mightycode.mightylib.graphics.game.SlicedTileMapRenderer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.CutoutOccluderGrid;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Occluder2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.OccluderGrids;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.TileMapOccluderGrid;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
@@ -17,11 +22,16 @@ import io.github.mightycode.mightylib.graphics.text.ETextAlignment;
 import io.github.mightycode.mightylib.graphics.text.Text;
 import io.github.mightycode.mightylib.inputs.KeyboardManager;
 import io.github.mightycode.mightylib.main.utils.GameTime;
+import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
+import io.github.mightycode.mightylib.physics.arcade.TileMapArcadeGrid;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.resources.map.MapLayer;
 import io.github.mightycode.mightylib.resources.map.MapObject;
 import io.github.mightycode.mightylib.resources.map.MapProperties;
 import io.github.mightycode.mightylib.resources.map.ObjectLayer;
+import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
@@ -30,6 +40,7 @@ import io.github.mightycode.mightylibdemo.main.ActionId;
 import io.github.mightycode.mightylibdemo.main.DemoCamera;
 import io.github.mightycode.mightylibdemo.main.DemoHelp;
 import io.github.mightycode.mightylibdemo.main.DemoZones;
+import io.github.mightycode.mightylibdemo.scenes.lighting.CutoutRoom;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
 import org.joml.Vector3f;
@@ -40,18 +51,26 @@ import java.util.Locale;
 import java.util.Random;
 
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_B;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_C;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_G;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_H;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_J;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_L;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_N;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_O;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_P;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_R;
 import static org.lwjgl.glfw.GLFW.GLFW_KEY_T;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_U;
+import static org.lwjgl.glfw.GLFW.GLFW_KEY_Y;
 
 /**
  * The 2D lighting, zones of one world (DemoZones): an ambient and point lights (radial falloff, a textured pattern, an
  * intensity above 1, overlapping colors), the receptions side by side (FULL, AMBIENT, NONE) under a moving light and
  * a fixed text on the screen camera never darkened, the glow of lights in the air on black with the dither, and the
  * light objects of a map with a lamp carried by a moving platform, and the shadows of torches stopped by the walls of a
- * map (a door, a moving platform, a tile changed). ESCAPE goes back to the menu.
+ * map (a door, a moving platform, a tile changed), and a hollow wall and a bridge cut by a circle carried by an actor
+ * (CutoutRoom), the same pixels drawn, shadowed and solid. ESCAPE goes back to the menu.
  * Check: python tools/scenario.py "scene Lighting2D" wait-loaded "?light" "?gl summary" "input key hold D" "?camera"
  */
 public class Lighting2D extends Scene {
@@ -61,6 +80,13 @@ public class Lighting2D extends Scene {
     public static final int DOOR = GLFW_KEY_O;
     public static final int TILE_CHANGE = GLFW_KEY_B;
     public static final int MORE_TORCHES = GLFW_KEY_N;
+    public static final int ACTOR_LEFT = GLFW_KEY_H;
+    public static final int ACTOR_RIGHT = GLFW_KEY_J;
+    public static final int ACTOR_JUMP = GLFW_KEY_U;
+    public static final int STONE = GLFW_KEY_P;
+    public static final int RADIUS = GLFW_KEY_R;
+    public static final int EDGE = GLFW_KEY_Y;
+    public static final int SHAPE = GLFW_KEY_C;
 
     // The rectangles of the zones in the world: {left, top, width, height}
     private static final float[] POINTS = {40, 90, 600, 400};
@@ -70,6 +96,11 @@ public class Lighting2D extends Scene {
     // A map of several screens: 120 x 45 tiles of 16 pixels (shadowsRoom.tmj, at 1 pixel per unit like the scene)
     private static final float[] SHADOWS = {40, 1010, 1920, 720};
     private static final String SHADOWS_MAP = "shadowsRoom";
+    // A room of 40 x 20 tiles (cutoutRoom.tmj): a hollow wall and a bridge cut by a circle
+    private static final float[] CUTOUT = {40, 1790, CutoutRoom.COLUMNS * 16, CutoutRoom.ROWS * 16};
+    private static final String CUTOUT_MAP = "cutoutRoom";
+    private static final int[] RADII = {24, 40, 56};
+    private static final int[] EDGES = {0, 2, 4};
     private static final int TILE = 16;
     // The tile switched by TILE_CHANGE, in the middle room
     private static final int CHANGED_COLUMN = 60;
@@ -103,6 +134,16 @@ public class Lighting2D extends Scene {
     private final Random torchPlaces = new Random(7);
     private final Vector2f viewCenter = new Vector2f();
 
+    private SlicedTileMapRenderer cutoutLayers;
+    private CutoutRoom room;
+    private Cutout2D cutout;
+    private Cutout2DComponent carried;
+    private Cutout2DComponent dropped;
+    private Entity stone;
+    private int radius = 1;
+    private int edge;
+    private boolean rectangleShape;
+
     // The map of the shadows and its tile set
     @Override
     protected String[] getInvolvedBatch() {
@@ -119,9 +160,14 @@ public class Lighting2D extends Scene {
                         demoHelp.key(AIR) + " switches the glow of the lights in the air (glow)",
                         demoHelp.key(DOOR) + " opens and closes the door (shadows)",
                         demoHelp.key(TILE_CHANGE) + " adds or removes a wall tile (shadows)",
-                        demoHelp.key(MORE_TORCHES) + " adds 10 torches with shadows (shadows)")
+                        demoHelp.key(MORE_TORCHES) + " adds 10 torches with shadows (shadows)",
+                        demoHelp.key(ACTOR_LEFT) + " " + demoHelp.key(ACTOR_RIGHT) + " walk, " + demoHelp.key(ACTOR_JUMP)
+                                + " jumps (cutout)",
+                        demoHelp.key(STONE) + " drops or takes the stone, the left click moves it (cutout)",
+                        demoHelp.key(RADIUS) + " radius, " + demoHelp.key(SHAPE) + " circle or rectangle, "
+                                + demoHelp.key(EDGE) + " dithered edge (cutout)")
                 .commands("light", "light ambient 0.1 0.1 0.15", "light dither on", "light shadows off",
-                        "light show occlusion", "stats");
+                        "light show occlusion", "cutout", "cutout show", "physics", "stats");
         setClearColor(0.55f, 0.55f, 0.6f, 1f);
 
         lighting = enableLighting2D();
@@ -132,11 +178,13 @@ public class Lighting2D extends Scene {
         glowZone();
         mapZone();
         shadowsZone();
+        cutoutZone();
         place("points", POINTS);
         place("receptions", RECEPTIONS);
         place("glow", GLOW);
         place("map", MAP);
         place("shadows", SHADOWS);
+        place("cutout", CUTOUT);
 
         status = new Text();
         status.setReferenceCamera(screenCamera2D());
@@ -289,10 +337,102 @@ public class Lighting2D extends Scene {
         world.add(platform);
     }
 
+    // A room whose hollow wall exists outside the zones of a set and whose bridge exists only inside them, the same
+    // pixels in the drawing (slices of the map cut by the cutout image), the shadows (a torch behind the wall) and the
+    // collisions (an actor with a step height). The zone is carried by the actor, or dropped as a stone
+    private void cutoutZone() {
+        int x = (int) CUTOUT[0];
+        int y = (int) CUTOUT[1];
+        rectangle(x, y, CUTOUT[2], CUTOUT[3], new Color4f(0.5f, 0.47f, 0.42f, 1f));
+        TileMap map = resources().getResource(TileMap.class, CUTOUT_MAP);
+        TileMapArcadeGrid walls = layerGrid(map, 0).setOrigin(x, y);
+        TileMapArcadeGrid hollow = layerGrid(map, 1).setOrigin(x, y);
+        TileMapArcadeGrid bridge = layerGrid(map, 2).setOrigin(x, y);
+        ArcadeWorld2D physics = new ArcadeWorld2D("cutout").setPixelsPerUnit(1);
+        room = new CutoutRoom(walls, hollow, bridge, physics);
+        cutout = enableCutout2D().setSet(room.set());
+
+        // One slice per layer (object layers between them): the hollow wall outside the zones, the bridge inside
+        cutoutLayers = new SlicedTileMapRenderer(EngineResources.TEXTURE_2D, false);
+        cutoutLayers.setTileMap(map);
+        cutoutLayers.setPosition(new Vector3f(x, y, 0f));
+        cutoutLayers.setCutout(1, ECutoutSide.OUTSIDE);
+        cutoutLayers.setCutout(2, ECutoutSide.INSIDE);
+        lighting.addOccluderGrid(TileMapOccluderGrid.ofProperty(map, TILE, "Opaque", 0).setOrigin(x, y));
+        lighting.addOccluderGrid(new CutoutOccluderGrid(OccluderGrids.of(hollow, 1f), room.set(),
+                ECutoutSide.OUTSIDE));
+        torch(x + 21 * TILE + TILE * 0.5f, y + 9 * TILE + TILE * 0.5f);
+
+        // The zone carried by the actor, at the pixels of its body; the stone carries it once dropped
+        world.setCutouts(room.set());
+        Entity actor = new Entity("cutout actor");
+        actor.add(new ArcadeBodyComponent(room.actor()));
+        actor.add(new SpriteComponent(rectangleOf(CutoutRoom.ACTOR_WIDTH, CutoutRoom.ACTOR_HEIGHT,
+                new Color4f(0.85f, 0.85f, 0.95f, 1f)))).setOwnsRenderer(true);
+        carried = actor.add(new Cutout2DComponent(RADII[radius]));
+        stone = new Entity("stone").setSize(6, 6);
+        stone.setPosition(x + 6 * TILE, y + 10 * TILE);
+        stone.add(new SpriteComponent(rectangleOf(6, 6, new Color4f(0.6f, 0.9f, 1f, 1f)))).setOwnsRenderer(true);
+        dropped = stone.add(new Cutout2DComponent(RADII[radius]).setEnabled(false));
+        world.add(actor);
+        world.add(stone);
+    }
+
+    // A tile layer of the map as an arcade grid: any tile is solid
+    private static TileMapArcadeGrid layerGrid(TileMap map, int layer) {
+        return new TileMapArcadeGrid(map, TileLayer.DEFAULT_CATEGORY_NAME, layer, TILE,
+                number -> number >= 0 ? EArcadeCell.SOLID : EArcadeCell.EMPTY);
+    }
+
+    // The keys of the zone cutout: the actor, the stone, the shape of the zone, its edge
+    private void cutoutKeys(KeyboardManager keyboard) {
+        ArcadeWorld2D physics = room.world();
+        if (physics.willStep())
+            room.input(keyboard.getKeyState(ACTOR_LEFT), keyboard.getKeyState(ACTOR_RIGHT),
+                    keyboard.getKeyState(ACTOR_JUMP), CutoutRoom.STEP_HEIGHT.get());
+        physics.step();
+
+        if (keyboard.keyPressed(STONE)) {
+            boolean drop = carried.isEnabled();
+            carried.setEnabled(!drop);
+            dropped.setEnabled(drop);
+            if (drop)
+                stone.setPosition(room.actor().x() + 2, room.actor().y() + 4);
+        }
+        if (dropped.isEnabled() && context().getInputManager().getState(ActionId.LEFT_CLICK)) {
+            Vector2f mouse = camera2D().transformPosition(context().getMouseManager().pos());
+            stone.setPosition(mouse.x - 3, mouse.y - 3);
+        }
+        boolean shapeChanged = false;
+        if (keyboard.keyPressed(RADIUS)) {
+            radius = (radius + 1) % RADII.length;
+            shapeChanged = true;
+        }
+        if (keyboard.keyPressed(SHAPE)) {
+            rectangleShape = !rectangleShape;
+            shapeChanged = true;
+        }
+        if (shapeChanged) {
+            for (Cutout2DComponent zone : new Cutout2DComponent[]{carried, dropped}) {
+                if (rectangleShape)
+                    zone.setSize(2 * RADII[radius], 2 * RADII[radius]);
+                else
+                    zone.setRadius(RADII[radius]);
+            }
+        }
+        if (keyboard.keyPressed(EDGE)) {
+            edge = (edge + 1) % EDGES.length;
+            cutout.setEdge(EDGES[edge]);
+        }
+    }
+
     // A torch with shadows at the middle of a tile of the map, its flame drawn unlit
     private void torch(int column, int row) {
-        float centerX = SHADOWS[0] + column * TILE + TILE * 0.5f;
-        float centerY = SHADOWS[1] + row * TILE + TILE * 0.5f;
+        torch(SHADOWS[0] + column * TILE + TILE * 0.5f, SHADOWS[1] + row * TILE + TILE * 0.5f);
+    }
+
+    // A torch with shadows at this point of the world, its flame drawn unlit
+    private void torch(float centerX, float centerY) {
         lighting.add(new PointLight2D(220, 220).setColor(TORCH).setIntensity(1.3f).setShadows(true)
                 .setPosition(centerX, centerY));
         rectangle(centerX - 3, centerY - 3, 6, 6, new Color4f(1f, 0.85f, 0.5f, 1f))
@@ -382,17 +522,19 @@ public class Lighting2D extends Scene {
         }
         if (keyboard.keyPressed(MORE_TORCHES))
             moreTorches();
+        // The step of the physics before the update of the entities: the zone carried is the one of the step
+        cutoutKeys(keyboard);
 
-        // A dark ambient in the rooms of the shadows
+        // A dark ambient in the rooms of the shadows and of the cutout
         camera2D().getViewCenter(viewCenter);
-        boolean inShadows = viewCenter.x >= SHADOWS[0] && viewCenter.x <= SHADOWS[0] + SHADOWS[2]
-                && viewCenter.y >= SHADOWS[1] && viewCenter.y <= SHADOWS[1] + SHADOWS[3];
+        boolean inShadows = inside(SHADOWS, viewCenter) || inside(CUTOUT, viewCenter);
         if (inShadows != dark) {
             dark = inShadows;
             lighting.setAmbient(dark ? DARK : AMBIENT);
         }
 
         time += GameTime.DeltaTime();
+        cutoutLayers.update();
         moving.setPosition(RECEPTIONS[0] + 300 + 260 * (float) Math.sin(time * 0.8f), RECEPTIONS[1] + 200);
         world.update();
         walls.update();
@@ -408,6 +550,10 @@ public class Lighting2D extends Scene {
         }
     }
 
+    private static boolean inside(float[] rect, Vector2f point) {
+        return point.x >= rect[0] && point.x <= rect[0] + rect[2] && point.y >= rect[1] && point.y <= rect[1] + rect[3];
+    }
+
     @Override
     public void display() {
         setVirtualScene();
@@ -418,6 +564,7 @@ public class Lighting2D extends Scene {
         for (Text text : texts)
             text.display();
         walls.display();
+        cutoutLayers.display();
         if (door.isEnabled())
             doorRectangle.display();
         world.draw();
@@ -447,6 +594,10 @@ public class Lighting2D extends Scene {
             status.unload();
         if (walls != null)
             walls.unload();
+        if (cutoutLayers != null)
+            cutoutLayers.unload();
+        if (room != null)
+            room.world().unregister();
         if (doorRectangle != null)
             doorRectangle.unload();
     }

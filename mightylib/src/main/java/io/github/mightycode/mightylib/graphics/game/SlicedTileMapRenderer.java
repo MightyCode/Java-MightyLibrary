@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.graphics.game;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 import io.github.mightycode.mightylib.resources.map.TileMapSlice;
 import org.apiguardian.api.API;
@@ -8,9 +9,11 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Draws a tile map slice by slice (TileMap.slices()), one renderer per slice: the game draws the objects of an
@@ -28,6 +31,10 @@ public final class SlicedTileMapRenderer {
     // Reception of the 2D light of every slice, and those set for one slice (by index), kept when made again
     private ELightReception2D reception = ELightReception2D.INHERIT;
     private final Map<Integer, ELightReception2D> sliceReceptions = new HashMap<>();
+    // Side of the cutout zones where every slice is seen (null: everywhere), and those set for one slice
+    private ECutoutSide cutout;
+    private final Map<Integer, ECutoutSide> sliceCutouts = new HashMap<>();
+    private final Set<Integer> uncutSlices = new HashSet<>();
 
     /**
      * @param shader the shader of the tiles (EngineResources.TEXTURE_2D for instance)
@@ -57,6 +64,7 @@ public final class SlicedTileMapRenderer {
             renderer.setPosition(position);
             renderer.setScale(scale);
             renderer.setLightReception(sliceReceptions.getOrDefault(slice, reception));
+            renderer.setCutout(cutoutOf(slice));
             renderers.add(renderer);
         }
     }
@@ -86,6 +94,43 @@ public final class SlicedTileMapRenderer {
             sliceReceptions.put(slice, reception);
         if (slice >= 0 && slice < renderers.size())
             renderers.get(slice).setLightReception(sliceReceptions.getOrDefault(slice, this.reception));
+    }
+
+    /**
+     * Where every slice is seen against the zones of the cutout image of the view (Material.setCutout): OUTSIDE only
+     * outside them, INSIDE only inside them, null (the default) everywhere; the slices given their own keep it.
+     */
+    public void setCutout(ECutoutSide side) {
+        cutout = side;
+        for (int slice = 0; slice < renderers.size(); ++slice)
+            renderers.get(slice).setCutout(cutoutOf(slice));
+    }
+
+    /** Where one slice is seen against the cutout zones (null: everywhere), kept when the renderers are made again. */
+    public void setCutout(int slice, ECutoutSide side) {
+        if (side == null) {
+            sliceCutouts.remove(slice);
+            uncutSlices.add(slice);
+        } else {
+            uncutSlices.remove(slice);
+            sliceCutouts.put(slice, side);
+        }
+        if (slice >= 0 && slice < renderers.size())
+            renderers.get(slice).setCutout(cutoutOf(slice));
+    }
+
+    /** The slice takes again the side of every slice. */
+    public void resetCutout(int slice) {
+        sliceCutouts.remove(slice);
+        uncutSlices.remove(slice);
+        if (slice >= 0 && slice < renderers.size())
+            renderers.get(slice).setCutout(cutoutOf(slice));
+    }
+
+    private ECutoutSide cutoutOf(int slice) {
+        if (uncutSlices.contains(slice))
+            return null;
+        return sliceCutouts.getOrDefault(slice, cutout);
     }
 
     // The scale of the map for every slice

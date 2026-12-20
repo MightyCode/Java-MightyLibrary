@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import org.joml.Matrix4fc;
@@ -48,6 +49,8 @@ public final class BatchAccess {
         JSONObject describe(DrawBatch2D batch);
         // The lighting of the view of the batch (null: none), after its waiting draws are sent
         void setLight(DrawBatch2D batch, IViewLight light);
+        // The cutout image of the view of the batch (null: none), after its waiting draws are sent
+        void setCutout(DrawBatch2D batch, IViewCutout cutout);
     }
 
     public interface IViewCullBoundsAccess {

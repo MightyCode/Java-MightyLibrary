@@ -1,6 +1,8 @@
 package io.github.mightycode.mightylib.graphics.renderer;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.Cutout2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,5 +27,11 @@ class MeshRendererChannelTest {
     void unitOfTheBatchTableIsRefused() {
         assertThrows(IllegalArgumentException.class,
                 () -> MeshRenderer.checkTextureChannel(DrawBatch2D.TABLE_UNIT));
+    }
+
+    @Test
+    void unitsOfTheLightAndCutoutImagesAreRefused() {
+        assertThrows(IllegalArgumentException.class, () -> MeshRenderer.checkTextureChannel(Lighting2D.IMAGE_UNIT));
+        assertThrows(IllegalArgumentException.class, () -> MeshRenderer.checkTextureChannel(Cutout2D.IMAGE_UNIT));
     }
 }

@@ -1,5 +1,5 @@
 ---
-translation_of: 13201f343362
+translation_of: 2369ee5b3f4c
 ---
 
 # Scripts d'entité
@@ -123,6 +123,7 @@ Ses champs, tous facultatifs :
 | `pushable` | les acteurs le poussent (une caisse) |
 | `oneWay` | il ne bloque que par le dessus |
 | `dropThrough` | il traverse toujours les tuiles traversables |
+| `stepHeight` | un acteur monte et descend des marches de cette hauteur (unités) sans quitter le sol ; 0 par défaut |
 
 Les noms des catégories sont ceux de votre jeu, déclarés par son plugin (`registry.physics().category("enemy")`, voir
 la page de la physique arcade). `components` peut aussi être une fonction de `self.props` qui rend la table, pour lire

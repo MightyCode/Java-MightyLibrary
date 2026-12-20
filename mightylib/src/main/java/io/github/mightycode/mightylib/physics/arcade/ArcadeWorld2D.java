@@ -6,11 +6,14 @@ import io.github.mightycode.mightylib.main.utils.Clock;
 import io.github.mightycode.mightylib.main.utils.GameTime;
 import io.github.mightycode.mightylib.main.utils.IClock;
 import io.github.mightycode.mightylib.physics.CollisionCategories;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.physics.arcade.internal.ArcadeWorlds;
 import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -64,12 +67,15 @@ public final class ArcadeWorld2D {
     private static final Color4f CONTACT_COLOR = new Color4f(0.2f, 1f, 0.3f, 1f);
     private static final Color4f SOLID_CELL_COLOR = new Color4f(1f, 0.3f, 0.3f, 1f);
     private static final Color4f ONE_WAY_CELL_COLOR = new Color4f(1f, 0.85f, 0.2f, 1f);
+    private static final Color4f CUTOUT_ZONE_COLOR = new Color4f(0.2f, 0.9f, 0.9f, 1f);
 
     static {
         PhysicsAccess.setArcadeWorld(new Access());
     }
 
     private final String name;
+    // The grid whose cut layers were checked against the pixels per unit of the world (at its first step)
+    private IArcadeGrid checkedGrid;
     // The worlds of the command physics listing this one, null when not listed
     private ArcadeWorlds registry;
     private final List<ArcadeBody> bodies;
@@ -106,6 +112,8 @@ public final class ArcadeWorld2D {
     private final ArcadeSolver solver;
     // A box of a cell and a drawn position, for the debug drawing
     private final int[] debugBox = new int[4];
+    // The sets whose zones were drawn by debugDraw, each once
+    private final List<CutoutSet2D> debugSets = new ArrayList<>();
     private final Vector2f debugPosition = new Vector2f();
     // A box of a cell read by fits, and the last box in units rounded to the pixels (right and bottom excluded)
     private final int[] fitBox = new int[4];
@@ -251,13 +259,33 @@ public final class ArcadeWorld2D {
         return grid;
     }
 
-    /** Sets the grid that blocks the bodies ({@code null} for none), read at each step. */
+    /**
+     * Sets the grid that blocks the bodies ({@code null} for none), read at each step. A warning at the next step for
+     * a cut grid ({@link CutoutArcadeGrid}, stacked too) whose set counts other pixels per unit than the world: its
+     * zones would cut it elsewhere than in the drawing.
+     */
     public ArcadeWorld2D setGrid(IArcadeGrid grid) {
         if (grid != null && grid.cellSize() <= 0)
             throw new IllegalArgumentException("The size of a cell must be more than 0, got " + grid.cellSize());
 
         this.grid = grid;
         return this;
+    }
+
+    // The sets of the cut grids count their pixels like the world, the zones being placed in physics pixels
+    private void warnCutPixels(IArcadeGrid cells) {
+        if (cells instanceof StackedArcadeGrid) {
+            List<IArcadeGrid> layers = ((StackedArcadeGrid) cells).layers();
+            for (int i = 0; i < layers.size(); ++i)
+                warnCutPixels(layers.get(i));
+        } else if (cells instanceof CutoutArcadeGrid) {
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) cells;
+            if (cut.set().pixelsPerUnit() != pixelsPerUnit)
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Arcade world " + name + ": a cut grid has a set of "
+                        + cut.set().pixelsPerUnit() + " pixels per unit, the world " + pixelsPerUnit
+                        + ": its zones cut it elsewhere than in the drawing");
+            warnCutPixels(cut.base());
+        }
     }
 
     /**
@@ -372,7 +400,7 @@ public final class ArcadeWorld2D {
     }
 
     // Whether a box in pixels (right and bottom excluded, within the pixels of a body) overlaps no solid cell
-    private boolean fitsPixels(long left, long top, long right, long bottom) {
+    boolean fitsPixels(long left, long top, long right, long bottom) {
         IArcadeGrid cells = grid;
         if (cells == null)
             return true;
@@ -631,6 +659,10 @@ public final class ArcadeWorld2D {
                     bodies.get(i).keepPreviousPosition();
             }
             firstStepPending = false;
+            if (grid != checkedGrid) {
+                checkedGrid = grid;
+                warnCutPixels(grid);
+            }
             solver.step(seconds);
             events.dispatch(listener);
         } finally {
@@ -707,6 +739,10 @@ public final class ArcadeWorld2D {
 
         for (int i = 0; i < bodies.size(); ++i)
             debugDrawCells(draw, bodies.get(i));
+        if (grid != null) {
+            debugSets.clear();
+            debugDrawZones(draw, grid);
+        }
 
         for (int i = 0; i < bodies.size(); ++i) {
             ArcadeBody body = bodies.get(i);
@@ -753,6 +789,31 @@ public final class ArcadeWorld2D {
         box[1] = 0;
         box[2] = size;
         box[3] = size;
+    }
+
+    // The box of each enabled zone of the cut grids, once per set (the boxes of the cells they cut are drawn with
+    // the cells)
+    private void debugDrawZones(DebugDraw2D draw, IArcadeGrid cells) {
+        if (cells instanceof StackedArcadeGrid) {
+            List<IArcadeGrid> layers = ((StackedArcadeGrid) cells).layers();
+            for (int i = 0; i < layers.size(); ++i)
+                debugDrawZones(draw, layers.get(i));
+        } else if (cells instanceof CutoutArcadeGrid) {
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) cells;
+            debugDrawZones(draw, cut.base());
+            if (debugSets.contains(cut.set()))
+                return;
+            debugSets.add(cut.set());
+            List<CutoutZone2D> zones = cut.set().zones();
+            for (int i = 0; i < zones.size(); ++i) {
+                CutoutZone2D zone = zones.get(i);
+                if (!zone.isEnabled())
+                    continue;
+                zone.bounds(debugBox);
+                draw.rect(debugBox[0] / pixelsPerUnit, debugBox[1] / pixelsPerUnit, debugBox[2] / pixelsPerUnit,
+                        debugBox[3] / pixelsPerUnit, CUTOUT_ZONE_COLOR);
+            }
+        }
     }
 
     // The blocking cells (or their boxes) of the grid within one cell around the body
@@ -814,13 +875,30 @@ public final class ArcadeWorld2D {
                 .put("scale", clock != null ? clock.scale() : 1)
                 .put("stepCount", stepCount)
                 .put("draw", debugDrawEnabled);
-        if (grid != null) {
-            data.put("grid", new JSONObject()
-                    .put("type", grid.getClass().getSimpleName())
-                    .put("cellSize", grid.cellSize())
-                    .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
-                    .put("columns", grid.columns())
-                    .put("rows", grid.rows()));
+        if (grid != null)
+            data.put("grid", describeGrid(grid));
+        return data;
+    }
+
+    // A grid for the command physics: a cut grid tells its base, its kept side and its zones, a stacked one its layers
+    private static JSONObject describeGrid(IArcadeGrid grid) {
+        JSONObject data = new JSONObject()
+                .put("type", grid.getClass().getSimpleName())
+                .put("cellSize", grid.cellSize())
+                .put("origin", new JSONArray().put(grid.originX()).put(grid.originY()))
+                .put("columns", grid.columns())
+                .put("rows", grid.rows());
+        if (grid instanceof CutoutArcadeGrid) {
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) grid;
+            data.put("base", describeGrid(cut.base()))
+                    .put("kept", cut.kept().name())
+                    .put("zones", cut.set().zones().size())
+                    .put("enabledZones", cut.set().enabledCount());
+        } else if (grid instanceof StackedArcadeGrid) {
+            JSONArray layers = new JSONArray();
+            for (IArcadeGrid layer : ((StackedArcadeGrid) grid).layers())
+                layers.put(describeGrid(layer));
+            data.put("layers", layers);
         }
         return data;
     }
@@ -853,6 +931,7 @@ public final class ArcadeWorld2D {
                     .put("passesOneWayCells", body.passesOneWayCells)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
+                    .put("stepHeightPixels", body.stepHeight)
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold);
             if (body.name() != null)

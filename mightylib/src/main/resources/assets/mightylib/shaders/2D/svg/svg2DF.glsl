@@ -7,6 +7,7 @@
 // Replaceable by a higher source (game, mod): keep the names of the ins and of the samplers.
 #include "utils/strokeCoverage.glsl"
 #include "utils/light2D.glsl"
+#include "utils/cutout2D.glsl"
 
 // The row of the gradient + 1, 0 for a plain color
 flat in int svgGradient;
@@ -70,6 +71,7 @@ float svgRampPosition(vec2 p, int row) {
 }
 
 void main() {
+    cutout2D();
     vec4 color = shapeFill;
     if (svgGradient > 0) {
         int row = svgGradient - 1;

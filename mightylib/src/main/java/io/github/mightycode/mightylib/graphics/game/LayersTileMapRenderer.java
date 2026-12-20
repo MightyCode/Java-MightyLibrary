@@ -1,9 +1,11 @@
 package io.github.mightycode.mightylib.graphics.game;
 
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import io.github.mightycode.mightylib.resources.map.TileLayer;
 import io.github.mightycode.mightylib.resources.map.TileMap;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,6 +18,8 @@ public final class LayersTileMapRenderer {
     private final Map<String, TileMapRenderer> layerTileMapRenderer;
     private final String shader;
     private final boolean frequentlyUpdate;
+    // Side of the cutout zones where a category is seen, kept when the map changes
+    private final Map<String, ECutoutSide> cutouts = new HashMap<>();
 
     public LayersTileMapRenderer(String shader, boolean frequentlyUpdate) {
         layerTileMapRenderer = new LinkedHashMap<>();
@@ -30,8 +34,24 @@ public final class LayersTileMapRenderer {
         for (String category : tilemap.getLayersCategories()) {
             TileMapRenderer renderer = new TileMapRenderer(shader, frequentlyUpdate, category);
             renderer.setTilemap(tilemap);
+            renderer.setCutout(cutouts.get(category));
             layerTileMapRenderer.put(category, renderer);
         }
+    }
+
+    /**
+     * Where a category of layers is seen against the zones of the cutout image of the view (Material.setCutout):
+     * OUTSIDE only outside them (a hollow wall), INSIDE only inside them (a bridge), null (the default) everywhere;
+     * kept when the map changes.
+     */
+    public void setCutout(String category, ECutoutSide side) {
+        if (side == null)
+            cutouts.remove(category);
+        else
+            cutouts.put(category, side);
+        TileMapRenderer renderer = layerTileMapRenderer.get(category);
+        if (renderer != null)
+            renderer.setCutout(side);
     }
 
     public void update() {

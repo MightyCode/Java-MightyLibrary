@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.internal.IGLSharedState;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.cutout.internal.IViewCutout;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import org.joml.Matrix4f;
@@ -148,9 +149,9 @@ public final class BatchStateTable implements IGLSharedState {
     }
 
     /** Before the draws of a run: applies the state (material part, then camera, color and light modes). */
-    public void apply(int state, IViewLight light) {
+    public void apply(int state, IViewLight light, IViewCutout cutout) {
         int camera = cameraOf(state);
-        parts[materialPartOf(state)].apply(isLinear(state), lightOf(state), light, projections[camera],
+        parts[materialPartOf(state)].apply(isLinear(state), lightOf(state), light, cutout, projections[camera],
                 views[camera]);
     }
 
@@ -175,10 +176,10 @@ public final class BatchStateTable implements IGLSharedState {
     }
 
     /** Before the instanced draws of a run: the state with the instanced batch program. */
-    public void applyInstanced(int state, IViewLight light) {
+    public void applyInstanced(int state, IViewLight light, IViewCutout cutout) {
         int camera = cameraOf(state);
-        parts[materialPartOf(state)].applyInstanced(isLinear(state), lightOf(state), light, projections[camera],
-                views[camera]);
+        parts[materialPartOf(state)].applyInstanced(isLinear(state), lightOf(state), light, cutout,
+                projections[camera], views[camera]);
     }
 
     // ---- Material parts ----

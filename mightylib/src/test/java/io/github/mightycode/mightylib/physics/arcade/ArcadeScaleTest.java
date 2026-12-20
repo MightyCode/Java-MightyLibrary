@@ -1,6 +1,10 @@
 package io.github.mightycode.mightylib.physics.arcade;
 
 import io.github.mightycode.mightylib.Allocations;
+import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
+import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -221,10 +225,25 @@ class ArcadeScaleTest {
     // A closed scene that repeats itself: N actors running back and forth on the floor, crates, platforms going back
     // and forth with riders
     private static ArcadeWorld2D periodicScene(int bodies) {
+        return periodicScene(bodies, false);
+    }
+
+    // cut: the same scene with walls every 10 columns, each hollowed at the floor by a circle that the actors cross
+    private static ArcadeWorld2D periodicScene(int bodies, boolean cut) {
         int columns = Math.max(20, bodies / 2);
         ArrayArcadeGrid grid = new ArrayArcadeGrid(columns, 12, 16).setOutside(EArcadeCell.SOLID)
                 .fill(0, 10, columns, 2, EArcadeCell.SOLID);
-        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(grid);
+        IArcadeGrid cells = grid;
+        if (cut) {
+            ArrayArcadeGrid walls = new ArrayArcadeGrid(columns, 12, 16);
+            CutoutSet2D set = new CutoutSet2D(1);
+            for (int column = 5; column < columns; column += 10) {
+                walls.fill(column, 4, 1, 6, EArcadeCell.SOLID);
+                set.add(new CutoutZone2D(CutoutShapes.circle(28)).setPosition(column * 16 + 8, 150));
+            }
+            cells = new StackedArcadeGrid(grid, new CutoutArcadeGrid(walls, set, ECutoutSide.OUTSIDE));
+        }
+        ArcadeWorld2D world = new ArcadeWorld2D().setGravity(0, 1500).setGrid(cells);
         for (int i = 0; i < bodies; ++i) {
             float x = 16 + i * 8 % (columns * 16 - 48);
             switch (i % 4) {
@@ -299,5 +318,25 @@ class ArcadeScaleTest {
         long before = world.solver().hash().visits();
         periodicSteps(world, steps, 120);
         return (world.solver().hash().visits() - before) / (120.0 * bodies);
+    }
+    @Test
+    void cutGridCostsLittleMoreThanThePlainOne() {
+        double plain = nanosPerStep(periodicScene(200, false));
+        double cut = nanosPerStep(periodicScene(200, true));
+        // Measured on the machine of the project: about 1.1 times (physique-arcade.md); the bound leaves room
+        assertTrue(cut < plain * 4, "ns per step: " + plain + " plain, " + cut + " with the cut walls");
+    }
+
+    // The least time of a step of the scene over a few windows, after a warm-up
+    private static double nanosPerStep(ArcadeWorld2D world) {
+        int[] steps = new int[1];
+        periodicSteps(world, steps, 600);
+        long best = Long.MAX_VALUE;
+        for (int window = 0; window < 5; ++window) {
+            long start = System.nanoTime();
+            periodicSteps(world, steps, 120);
+            best = Math.min(best, System.nanoTime() - start);
+        }
+        return best / 120.0;
     }
 }
