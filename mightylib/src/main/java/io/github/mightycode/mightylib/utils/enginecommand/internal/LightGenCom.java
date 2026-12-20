@@ -108,13 +108,18 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, shadows %s (%d lights, %d occluders, %d cells%s), image %.3f ms CPU, %.3f ms GPU",
+                        + "dither %s, shadows %s (%d lights, %d occluders, %d cells%s), image %.3f ms CPU, %s",
                 lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
                 ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
                 lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
                 lighting.lastShadowLights(), lighting.lastOccluders(), lighting.lastOcclusionCells(),
                 lighting.isShowOcclusion() ? ", shown" : "", lighting.lastImageMillis(),
-                lighting.lastImageGpuMillis());
+                GpuTime(lighting.lastImageGpuMillis()));
+    }
+
+    // The GPU time of the image for the console: known a few frames after the first image (negative before)
+    static String GpuTime(double millis) {
+        return millis < 0 ? "GPU time not measured yet" : String.format(Locale.ROOT, "%.3f ms GPU", millis);
     }
 
     private static JSONObject data(Lighting2D lighting) {

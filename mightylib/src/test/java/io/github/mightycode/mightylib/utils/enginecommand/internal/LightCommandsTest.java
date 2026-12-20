@@ -40,6 +40,13 @@ class LightCommandsTest {
     }
 
     @Test
+    void theGpuTimeIsReadableBeforeItsFirstResult() {
+        assertEquals("0.167 ms GPU", LightGenCom.GpuTime(0.1669));
+        assertEquals("0.000 ms GPU", LightGenCom.GpuTime(0));
+        assertEquals("GPU time not measured yet", LightGenCom.GpuTime(-1));
+    }
+
+    @Test
     void theArgumentsAreChecked() {
         assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light ambient 2 0 0").getMessage(),
                 "refused by its syntax, from 0 to 1");
