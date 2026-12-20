@@ -12,6 +12,7 @@ import io.github.mightycode.mightylib.physics.arcade.internal.PhysicsAccess;
 import io.github.mightycode.mightylib.tweaks.TweakGroup;
 import io.github.mightycode.mightylib.tweaks.Tweaks;
 import io.github.mightycode.mightylib.tweaks.Vector2Tweak;
+import io.github.mightycode.mightylib.utils.Logger;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -72,6 +73,8 @@ public final class ArcadeWorld2D {
     }
 
     private final String name;
+    // The grid whose cut layers were checked against the pixels per unit of the world (at its first step)
+    private IArcadeGrid checkedGrid;
     // The worlds of the command physics listing this one, null when not listed
     private ArcadeWorlds registry;
     private final List<ArcadeBody> bodies;
@@ -253,13 +256,33 @@ public final class ArcadeWorld2D {
         return grid;
     }
 
-    /** Sets the grid that blocks the bodies ({@code null} for none), read at each step. */
+    /**
+     * Sets the grid that blocks the bodies ({@code null} for none), read at each step. A warning at the next step for
+     * a cut grid ({@link CutoutArcadeGrid}, stacked too) whose set counts other pixels per unit than the world: its
+     * zones would cut it elsewhere than in the drawing.
+     */
     public ArcadeWorld2D setGrid(IArcadeGrid grid) {
         if (grid != null && grid.cellSize() <= 0)
             throw new IllegalArgumentException("The size of a cell must be more than 0, got " + grid.cellSize());
 
         this.grid = grid;
         return this;
+    }
+
+    // The sets of the cut grids count their pixels like the world, the zones being placed in physics pixels
+    private void warnCutPixels(IArcadeGrid cells) {
+        if (cells instanceof StackedArcadeGrid) {
+            List<IArcadeGrid> layers = ((StackedArcadeGrid) cells).layers();
+            for (int i = 0; i < layers.size(); ++i)
+                warnCutPixels(layers.get(i));
+        } else if (cells instanceof CutoutArcadeGrid) {
+            CutoutArcadeGrid cut = (CutoutArcadeGrid) cells;
+            if (cut.set().pixelsPerUnit() != pixelsPerUnit)
+                Logger.Warn(Logger.CATEGORY_ENGINE, "Arcade world " + name + ": a cut grid has a set of "
+                        + cut.set().pixelsPerUnit() + " pixels per unit, the world " + pixelsPerUnit
+                        + ": its zones cut it elsewhere than in the drawing");
+            warnCutPixels(cut.base());
+        }
     }
 
     /**
@@ -633,6 +656,10 @@ public final class ArcadeWorld2D {
                     bodies.get(i).keepPreviousPosition();
             }
             firstStepPending = false;
+            if (grid != checkedGrid) {
+                checkedGrid = grid;
+                warnCutPixels(grid);
+            }
             solver.step(seconds);
             events.dispatch(listener);
         } finally {

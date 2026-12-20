@@ -5,9 +5,14 @@ import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
 import io.github.mightycode.mightylib.physics.cutout.ECutoutSide;
+import io.github.mightycode.mightylib.utils.ELogLevel;
+import io.github.mightycode.mightylib.utils.ILogListener;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.TICK;
 import static io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2DTest.steps;
@@ -327,5 +332,34 @@ class CutoutArcadeGridTest {
                 world.step(TICK);
             }
         }, 240);
+    }
+
+    @Test
+    void setOfOtherPixelsWarnedAtTheFirstStep() {
+        // Pixels per unit set after the grid: no warning; a set of other pixels, stacked: one at the next step
+        String name = "cutout ppu " + System.nanoTime();
+        List<String> warnings = new CopyOnWriteArrayList<>();
+        ILogListener listener = entry -> {
+            if (entry.level() == ELogLevel.WARNING && entry.message().contains(name))
+                warnings.add(entry.message());
+        };
+        Logger.AddListener(listener);
+        try {
+            ArrayArcadeGrid wall = new ArrayArcadeGrid(4, 4, 16);
+            ArcadeWorld2D world = new ArcadeWorld2D(name)
+                    .setGrid(new CutoutArcadeGrid(wall, new CutoutSet2D(16), ECutoutSide.OUTSIDE))
+                    .setPixelsPerUnit(16);
+            world.step(TICK);
+            world.step(TICK);
+            assertEquals(List.of(), warnings);
+
+            world.setGrid(new StackedArcadeGrid(wall, new CutoutArcadeGrid(wall, new CutoutSet2D(8),
+                    ECutoutSide.INSIDE)));
+            world.step(TICK);
+            world.step(TICK);
+            assertEquals(1, warnings.size(), "warned once: " + warnings);
+        } finally {
+            Logger.RemoveListener(listener);
+        }
     }
 }
