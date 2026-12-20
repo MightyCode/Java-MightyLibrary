@@ -14,5 +14,5 @@ Premier point de la feuille de route d'Historia : l'ambiance du jeu (lumière am
   - **Extension** : une lumière écrite par la démo (`Light2D` en cône, son matériau `EngineResources.LIGHT_2D`, ombres par `utils/shadow2D.glsl`), un occultant dessiné par `IOcclusionDrawer` (forme tournée), un dessin libre par `ILightImageDrawer`, un motif animé (`PointLight2D.setTextureRegion`), un shader de la démo éclairé par `lit2D` ; ce qui se révèle impossible ou pénible par les accroches est corrigé ou inscrit dans `limites.md`.
   - **Découpe** : les mêmes pixels au dessin, dans les ombres et en collision pour les deux côtés, et un usage du dessin seul (sans collision ni ombre).
   - **Manuel** : page du système en anglais (lumières, ombres, découpe, écrire sa lumière et son occultant ; exemples `LitRoom`, `ShadowedRoom`, `HollowWall`).
-  - **Javadoc** de `Cutout2DComponent` et `CutoutDeclaration` : exemple neutre à la place de la pierre et du mur creux.
+  - **Javadoc sans exemple tiré d'un jeu** : `Cutout2DComponent` et `CutoutDeclaration` (pierre, mur creux), `ScriptingSection`, `IEntityMethod` et `EntityMethod` (module `stone`, `Player:takeStone()`), commentaire de `TweakFile` (`historia:player.speed`) : exemples neutres.
   - **Projet tiers** (hors du critère de fin) : Historia branchée sur l'éclairage et la découpe du moteur.
