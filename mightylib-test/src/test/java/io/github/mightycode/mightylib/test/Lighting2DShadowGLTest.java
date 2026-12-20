@@ -135,13 +135,28 @@ class Lighting2DShadowGLTest {
     }
 
     @Test
-    void theDepthIsTheSameInDiagonal(SceneRunner runner) {
-        ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(16f));
+    void theDepthIsMeasuredFromTheFaceEntered(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> s.lighting.setShadowDepth(8f));
         Light light = new Light(scene.lighting);
-        assertEquals(1f, light.at(159, 100), 1e-3f, "16 pixels straight into the wall");
-        // A path at 45 degrees enters the wall at x 144: 11 texels of it are 15.3 pixels long, 12 are 16.7
-        assertEquals(1f, light.at(154, 46), 1e-3f, "within the depth along the path");
-        assertEquals(0f, light.at(155, 45), 1e-3f, "12 steps in diagonal are deeper than 16 pixels");
+        // A path at 45 degrees enters the wall by its left face (x 144): 8 pixels deep whatever its length inside
+        assertEquals(1f, light.at(151, 49), 1e-3f, "8 pixels from the face, 11 along the path");
+        assertEquals(0f, light.at(152, 48), 1e-3f, "9 pixels from the face");
+
+        // A floor (y from 128 to 143) under a grazing light: the path enters its top face far before the fragment
+        scene.grid.fill(9, 0, 1, 8, EArcadeCell.EMPTY).fill(2, 8, 10, 1, EArcadeCell.SOLID);
+        scene.light.setSize(400f, 400f).setPosition(40f, 100f);
+        runner.frames(1);
+        light = new Light(scene.lighting);
+        assertEquals(1f, light.at(150, 135), 1e-3f, "8 pixels under the face, 23 along the path");
+        assertEquals(0f, light.at(150, 136), 1e-3f, "9 pixels under the face");
+        assertEquals(0f, light.at(150, 150), 1e-3f, "under the floor: never crossed");
+
+        // A floor thinner than the depth is lit whole
+        scene.lighting.setShadowDepth(16f);
+        runner.frames(1);
+        light = new Light(scene.lighting);
+        assertEquals(1f, light.at(150, 143), 1e-3f, "its last row");
+        assertEquals(0f, light.at(150, 150), 1e-3f);
         runner.toEmptyScene();
     }
 
