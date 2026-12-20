@@ -135,6 +135,14 @@
 			],
 			"tags" : ["2D", "batch2D"]
 		},
+		"light2D": {
+			"files": [
+				"2D/light/light2DV.glsl",
+				"2D/light/light2DF.glsl"
+			],
+			"tags" : ["2D", "batch2D"],
+			"batch": "light2D"
+		},
 		"sprite2DInstanced": {
 			"files": [
 				"2D/batch/sprite2DInstancedV.glsl",

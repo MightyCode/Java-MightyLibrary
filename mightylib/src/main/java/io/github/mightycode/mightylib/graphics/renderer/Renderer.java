@@ -9,6 +9,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
 import io.github.mightycode.mightylib.main.IView;
@@ -96,6 +98,8 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
     private final ShaderValue linearColors;
     private final ShaderValue lightModeValue;
     private ELightReception2D lightReception = ELightReception2D.INHERIT;
+    // The light mode of the draw alone being drawn (applyRenderState)
+    private int drawnLightMode;
     // Size of the viewport of the draw, in pixels: sent with the other values
     private final Vector2f viewportSize = new Vector2f();
     // Tint of a program of texture (white: unchanged), sent by every renderer so that no draw keeps the tint of
@@ -332,6 +336,7 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
             GLContext.FlushCurrentDraws(getClass());
             applyRenderState();
             getShader().use();
+            sendLight();
             updateShader();
             draw();
         }
@@ -511,12 +516,23 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
         return sortDepth;
     }
 
+    // A lit draw alone (applyRenderState resolved its light mode): the light image and the ambient sent
+    private void sendLight() {
+        if (drawnLightMode == LightModes.NONE)
+            return;
+
+        Lighting2D lighting = Views.current().lighting2D();
+        if (lighting != null)
+            LightAccess.lighting().viewLight(lighting).send(getShader());
+    }
+
     // Hook: sets the OpenGL state of the draw (that of the material) before the program is used; call super
     protected void applyRenderState() {
         boolean linear = resolveColorSpace().isLinear();
         drawn().renderState().apply(linear);
         linearColors.setObject(linear ? 1 : 0);
-        lightModeValue.setObject(resolveLightMode());
+        drawnLightMode = resolveLightMode();
+        lightModeValue.setObject(drawnLightMode);
 
         GLContext context = GLContext.currentOrNull();
         if (context != null)
@@ -546,7 +562,13 @@ public abstract class Renderer extends UUID implements IDisplayable, IUniformTar
 
     // The light mode of the next draw (LightModes), from its reception and the lighting of the current view
     final int resolveLightMode() {
-        return LightModes.Resolve(lightReception, false, false);
+        Lighting2D lighting = Views.current().lighting2D();
+        if (lighting == null)
+            return LightModes.NONE;
+
+        if (overrides.version() != checkedOverridesVersion)
+            checkOverrides();
+        return LightAccess.lighting().viewLight(lighting).mode(lightReception, projectionValue, viewValue);
     }
 
     // INHERIT (the default) takes the mode of the view; LINEAR or GAMMA fixes the mode (of the material: shared)

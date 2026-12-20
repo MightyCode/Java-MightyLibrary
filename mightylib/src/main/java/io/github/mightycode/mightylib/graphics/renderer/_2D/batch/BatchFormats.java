@@ -114,6 +114,19 @@ public final class BatchFormats {
                 .instance("aParams1", 4, EBatchAttributeType.FLOAT);
     }
 
+    /**
+     * Program light2D (the lights of a 2D lighting, added into its light image): per vertex its position in world
+     * units, its place in the space of the light (-1 to 1 on each axis), its texture coordinates and region (as in
+     * SPRITE), and the light: linear color multiplied by the intensity, then the exponent of the falloff (0: none).
+     */
+    public static final BatchFormat LIGHT = BatchFormat.builder("light")
+            .vertex("aPos", 2, EBatchAttributeType.FLOAT)
+            .vertex("aLocal", 2, EBatchAttributeType.FLOAT)
+            .vertex("inTexCoords", 2, EBatchAttributeType.FLOAT)
+            .vertex("inTexRegion", 4, EBatchAttributeType.FLOAT)
+            .vertex("aLight", 4, EBatchAttributeType.FLOAT)
+            .build();
+
     private BatchFormats() {}
 
     /** The batch programs of the engine (shaders.json of the engine) and their formats, registered by the engine. */
@@ -125,6 +138,7 @@ public final class BatchFormats {
         formats.put(EngineResources.POINTS_2D_BATCH, POINT);
         formats.put(EngineResources.STROKE_2D_BATCH, STROKE);
         formats.put(EngineResources.SVG_2D_BATCH, SVG);
+        formats.put(EngineResources.LIGHT_2D, LIGHT);
         return formats;
     }
 }

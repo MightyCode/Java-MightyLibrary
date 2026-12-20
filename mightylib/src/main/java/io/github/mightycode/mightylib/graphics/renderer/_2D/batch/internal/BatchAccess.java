@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedGeometry2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.SharedRange;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.ViewCullBounds;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.utils.internal.AccessSlot;
 import org.joml.Matrix4fc;
 import org.joml.Vector4fc;
@@ -45,6 +46,8 @@ public final class BatchAccess {
 
         // The batch for the command batch
         JSONObject describe(DrawBatch2D batch);
+        // The lighting of the view of the batch (null: none), after its waiting draws are sent
+        void setLight(DrawBatch2D batch, IViewLight light);
     }
 
     public interface IViewCullBoundsAccess {

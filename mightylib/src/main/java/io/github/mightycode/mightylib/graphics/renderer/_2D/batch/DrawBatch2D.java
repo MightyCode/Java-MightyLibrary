@@ -8,6 +8,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatc
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchTarget;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.IBatchUploader;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.ViewCullTools;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.NineSlice;
 import io.github.mightycode.mightylib.graphics.renderer.internal.RendererAccess;
@@ -85,6 +87,8 @@ public final class DrawBatch2D {
 
     // The mode, and the target of the context current when the batch starts
     private final IBatchBackend backend;
+    // The lighting of the view of this batch, which sends its values to the programs of its lit runs (null: none)
+    private IViewLight light;
     // Set while the batch is started: from its first draw (or state) to its flush
     private IBatchTarget target;
     private BatchStateTable table;
@@ -230,6 +234,13 @@ public final class DrawBatch2D {
 
         @Override
         public JSONObject describe(DrawBatch2D batch) { return batch.describe(); }
+
+        @Override
+        public void setLight(DrawBatch2D batch, IViewLight light) {
+            // The draws asked before are sent with the lighting they were asked with
+            batch.flush();
+            batch.light = light;
+        }
     }
 
     /** A batch of a view (Scene, WindowView), with the mode and the targets of its engine. */
@@ -1051,7 +1062,7 @@ public final class DrawBatch2D {
 
     /**
      * The state of draws of this material seen through this camera, in the color mode of the material and the
-     * current view: -1 when the material can't be batched now (its shader or the batch shader still loading, or a
+     * current view, lit when the camera is the one of the 2D lighting of the view: -1 when the material can't be batched now (its shader or the batch shader still loading, or a
      * shader without batch equivalent, "batch" in shaders.json). Valid until the next barrier: asked again after.
      */
     public int state(Material material, Camera camera) {
@@ -1064,7 +1075,9 @@ public final class DrawBatch2D {
         // The values of the matrices of the camera themselves (the getters of matrices give copies), tracked
         IView current = Views.current();
         boolean linear = current.engine().colors().resolve(material.getColorSpace(), current.colorSpace()).isLinear();
-        return stateTable.state(part, stateTable.camera(camera.getProjection(), camera.getView()), linear);
+        int state = stateTable.state(part, stateTable.camera(camera.getProjection(), camera.getView()), linear);
+        return light == null ? state : BatchStateTable.withLight(state,
+                light.mode(ELightReception2D.INHERIT, camera.getProjection(), camera.getView()));
     }
 
     /**
@@ -1376,7 +1389,7 @@ public final class DrawBatch2D {
             int state = runStates[run];
             BatchFormat format = table.formatOf(state);
             if (converted && runInstanceFirsts[run] >= 0) {
-                table.applyInstanced(state);
+                table.applyInstanced(state, light);
                 applied = -1;
                 uploader.drawInstances(BatchFormats.SPRITE_INSTANCED, runInstanceFirsts[run], runCounts[run] / 6);
                 ++current.instancedDrawCalls;
@@ -1384,7 +1397,7 @@ public final class DrawBatch2D {
                 continue;
             }
             if (state != applied) {
-                table.apply(state);
+                table.apply(state, light);
                 applied = state;
             }
             SharedRange range = runRanges[run];

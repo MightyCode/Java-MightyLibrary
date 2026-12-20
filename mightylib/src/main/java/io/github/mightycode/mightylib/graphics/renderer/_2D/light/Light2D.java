@@ -1,0 +1,139 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.light;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
+import org.joml.Vector2fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
+/**
+ * A light of a 2D lighting (Lighting2D.add), drawn added into its light image at each frame: what is drawn after
+ * with the camera of the lighting is brightened by it. Position in world units, color given in sRGB, intensity
+ * multiplying it (above 1 allowed). Extensible: a subclass gives the box it lights (bounds, for the culling) and draws
+ * itself (draw); PointLight2D is the one of the engine. Main thread.
+ */
+public abstract class Light2D {
+    private final Vector2f position = new Vector2f();
+    private final Color4f color = new Color4f(1f, 1f, 1f, 1f);
+    private float intensity = 1f;
+    private boolean enabled = true;
+    private ILightAnchor2D anchor;
+    // The lights of the lighting it is in, null when none
+    private LightList list;
+    // Where it was drawn at the last drawing of the image: its anchor read once then
+    private final Vector2f drawnPosition = new Vector2f();
+
+    protected Light2D() {}
+
+    /** Its position in world units, used when it has no anchor. */
+    public final Light2D setPosition(float x, float y) {
+        position.set(x, y);
+        return this;
+    }
+
+    public final Vector2fc getPosition() {
+        return position;
+    }
+
+    /** Its color, given in sRGB (decoded to linear when drawn); the alpha is ignored. */
+    public final Light2D setColor(Color4f color) {
+        if (color == null)
+            throw new IllegalArgumentException("The color of a light is not null");
+        this.color.set(color.x, color.y, color.z, color.w);
+        return this;
+    }
+
+    /** A copy of its color, in sRGB. */
+    public final Color4f getColor() {
+        return new Color4f(color.x, color.y, color.z, color.w);
+    }
+
+    /** What its color is multiplied by: 0 or more, above 1 for a light brighter than its color. */
+    public final Light2D setIntensity(float intensity) {
+        if (!(intensity >= 0f) || Float.isInfinite(intensity))
+            throw new IllegalArgumentException("The intensity of a light is 0 or more: " + intensity);
+        this.intensity = intensity;
+        return this;
+    }
+
+    public final float getIntensity() {
+        return intensity;
+    }
+
+    /** A light turned off is not drawn, and stays in its lighting. */
+    public final Light2D setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        return this;
+    }
+
+    public final boolean isEnabled() {
+        return enabled;
+    }
+
+    /** What gives its position when the image is drawn (null: its own position). */
+    public final Light2D setAnchor(ILightAnchor2D anchor) {
+        this.anchor = anchor;
+        return this;
+    }
+
+    public final ILightAnchor2D getAnchor() {
+        return anchor;
+    }
+
+    /** The lighting it is in, null when none. */
+    public final Lighting2D getLighting() {
+        return list == null ? null : list.owner();
+    }
+
+    /** Where it was drawn at the last drawing of the image of its lighting, in world units. */
+    public final Vector2fc getDrawnPosition() {
+        return drawnPosition;
+    }
+
+    /** Writes its linear color multiplied by its intensity into out (the value added into the light image). */
+    protected final Vector3f linearLight(Vector3f out) {
+        return out.set(ToLinear(color.x), ToLinear(color.y), ToLinear(color.z)).mul(intensity);
+    }
+
+    // ---- Hooks ----
+
+    /**
+     * Hook: the box this light can brighten when drawn at (x, y), in world units, written into out as min x, min y,
+     * max x, max y; false for none (always drawn). Read when the image is drawn, to leave out a light out of the view.
+     */
+    protected abstract boolean bounds(float x, float y, Vector4f out);
+
+    /**
+     * Hook: draws the light into the light image of the lighting, bound, at (x, y) in world units: added draws
+     * (EBlendMode.ADDITIVE) of linear values through the camera of the lighting, by the batch of the view or alone.
+     */
+    protected abstract void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y);
+
+    // ---- Lighting ----
+
+    // The lights it is in: null when removed
+    final void setList(LightList list) {
+        this.list = list;
+    }
+
+    final LightList list() {
+        return list;
+    }
+
+    // Before it is culled and drawn: its anchor read once
+    final Vector2fc placeForDrawing() {
+        if (anchor != null)
+            anchor.position(this, drawnPosition);
+        else
+            drawnPosition.set(position);
+        return drawnPosition;
+    }
+
+    // Exact sRGB curve, as utils/colorSpace.glsl
+    static float ToLinear(float value) {
+        if (value <= 0.04045f)
+            return value / 12.92f;
+        return (float) Math.pow((value + 0.055f) / 1.055f, 2.4f);
+    }
+}

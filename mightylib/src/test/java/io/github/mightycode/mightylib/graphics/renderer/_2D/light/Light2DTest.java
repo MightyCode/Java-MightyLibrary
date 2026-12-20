@@ -1,0 +1,114 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.light;
+
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2fc;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The values of a light, its box, its anchor read when the image is drawn, the lights drawn while some are added or
+// removed; without GL
+class Light2DTest {
+    // A light with a fixed box, counting its draws
+    private static final class Probe extends Light2D {
+        int draws;
+
+        @Override
+        protected boolean bounds(float x, float y, Vector4f out) {
+            out.set(x - 1f, y - 1f, x + 1f, y + 1f);
+            return true;
+        }
+
+        @Override
+        protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y) {
+            ++draws;
+        }
+    }
+
+    @Test
+    void theValuesAreBounded() {
+        PointLight2D light = new PointLight2D();
+        assertThrows(IllegalArgumentException.class, () -> light.setIntensity(-0.5f));
+        assertThrows(IllegalArgumentException.class, () -> light.setIntensity(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> light.setIntensity(Float.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class, () -> light.setSize(0f, 2f));
+        assertThrows(IllegalArgumentException.class, () -> light.setFalloff(-1f));
+        assertThrows(IllegalArgumentException.class, () -> light.setColor(null));
+
+        light.setIntensity(3.5f).setColor(new Color4f(1f, 0.5f, 0f, 1f));
+        assertEquals(3.5f, light.getIntensity());
+        assertEquals(0.5f, light.getColor().y);
+        // sRGB given, linear multiplied by the intensity added into the image
+        Vector3f linear = new Vector3f();
+        assertEquals(new Vector3f(3.5f, 3.5f * Light2D.ToLinear(0.5f), 0f), light.linearLight(linear));
+        assertEquals(0.214f, Light2D.ToLinear(0.5f), 1e-3f);
+    }
+
+    @Test
+    void theBoxOfAPointLightCoversItsTurn() {
+        PointLight2D light = new PointLight2D(4f, 2f);
+        Vector4f box = new Vector4f();
+        assertTrue(light.bounds(10f, 20f, box));
+        assertEquals(new Vector4f(8f, 19f, 12f, 21f), box);
+
+        light.setRotation(0.7f);
+        light.bounds(10f, 20f, box);
+        float radius = (float) Math.sqrt(2f * 2f + 1f);
+        assertEquals(10f - radius, box.x, 1e-5f);
+        assertEquals(20f + radius, box.w, 1e-5f);
+    }
+
+    @Test
+    void theAnchorIsReadWhenTheImageIsDrawn() {
+        Probe light = new Probe();
+        light.setPosition(3f, 4f);
+        Vector2fc drawn = light.placeForDrawing();
+        assertEquals(3f, drawn.x());
+        assertEquals(4f, drawn.y());
+
+        int[] reads = {0};
+        light.setAnchor((l, out) -> out.set(10f + ++reads[0], 7f));
+        assertEquals(0, reads[0], "not read before the image is drawn");
+        light.placeForDrawing();
+        assertEquals(1, reads[0]);
+        assertEquals(11f, light.getDrawnPosition().x());
+        assertEquals(3f, light.getPosition().x(), "its own position kept");
+    }
+
+    @Test
+    void lightsAddedOrRemovedWhileDrawnWaitForTheNextDrawing() {
+        LightList list = new LightList(null);
+        Probe first = new Probe();
+        Probe second = new Probe();
+        Probe late = new Probe();
+        assertTrue(list.add(first));
+        assertFalse(list.add(first));
+        list.add(second);
+
+        int count = list.startDrawing();
+        assertEquals(2, count);
+        // While they are drawn: one removed, one added
+        list.remove(second);
+        list.add(late);
+        assertSame(first, list.drawnAt(0));
+        assertNull(list.drawnAt(1), "removed: skipped");
+        assertEquals(2, list.lights().size());
+
+        assertEquals(2, list.startDrawing());
+        assertSame(first, list.drawnAt(0));
+        assertSame(late, list.drawnAt(1));
+        assertThrows(UnsupportedOperationException.class, () -> list.lights().add(second));
+
+        // In one lighting at a time
+        LightList other = new LightList(null);
+        assertThrows(IllegalArgumentException.class, () -> other.add(first));
+        assertFalse(other.remove(first));
+        list.clear();
+        assertTrue(other.add(first));
+        assertEquals(0, list.startDrawing(), "emptied: nothing left to draw");
+        assertEquals(1, other.size());
+    }
+}

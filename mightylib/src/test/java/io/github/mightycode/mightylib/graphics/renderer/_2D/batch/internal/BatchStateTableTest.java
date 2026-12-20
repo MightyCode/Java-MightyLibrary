@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal;
 
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormat;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.BatchFormats;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import org.joml.Matrix4f;
@@ -30,7 +31,7 @@ class BatchStateTableTest {
         }
 
         @Override
-        public void apply(boolean linear, int lightMode, Matrix4f projection, Matrix4f view) {}
+        public void apply(boolean linear, int lightMode, IViewLight light, Matrix4f projection, Matrix4f view) {}
 
         @Override
         public boolean equals(Object other) {

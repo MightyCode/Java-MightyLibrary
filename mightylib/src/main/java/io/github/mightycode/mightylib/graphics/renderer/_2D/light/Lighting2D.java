@@ -1,0 +1,376 @@
+package io.github.mightycode.mightylib.graphics.renderer._2D.light;
+
+import io.github.mightycode.mightylib.graphics.internal.GLContext;
+import io.github.mightycode.mightylib.graphics.internal.GLStateCache;
+import io.github.mightycode.mightylib.graphics.renderer.EBlendMode;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.EFrameBufferFormat;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
+import io.github.mightycode.mightylib.graphics.renderer._2D.IRenderTextureBindable;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.Batches2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.IViewLight;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightAccess;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
+import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.shader.Shader;
+import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
+import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.main.IView;
+import io.github.mightycode.mightylib.main.Window;
+import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.joml.Vector2f;
+import org.joml.Vector2fc;
+import org.joml.Vector3f;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+import static org.lwjgl.opengl.GL30.GL_COLOR;
+import static org.lwjgl.opengl.GL30.glClearBufferfv;
+
+/**
+ * The 2D lighting of a view (Scene.enableLighting2D): its lights are drawn added into its light image, cleared to the
+ * ambient light, at the virtual size of the view, once per frame before the world (when the view starts drawing its
+ * surface). The 2D shaders read the image at the pixel of each fragment and multiply its color by it: a draw with the
+ * camera of the lighting is lit, a HUD on the screen camera is not (Renderer.setLightReception). The image is linear,
+ * in 16-bit floats: lights add up above 1, colors are given in sRGB. Its GL objects are deleted with the view.
+ * Main thread.
+ */
+public final class Lighting2D {
+    /** The texture unit of the light image while a lit draw is drawn: refused to the materials. */
+    public static final int IMAGE_UNIT = LightModes.IMAGE_UNIT;
+
+    static {
+        LightAccess.setLighting(new Access());
+    }
+
+    private final IView view;
+    // The surface of the view: draws into another target are never lit
+    private final FrameBuffer surface;
+    private final Window window;
+    private final FrameBuffer image;
+
+    private final Color4f ambient = new Color4f(1f, 1f, 1f, 1f);
+    // The ambient light decoded to linear: the clear value of the image, and the light of an AMBIENT draw
+    private final float[] ambientClear = {1f, 1f, 1f, 1f};
+    private final Vector3f ambientLinear = new Vector3f(1f, 1f, 1f);
+    private final ShaderValue ambientValue = new ShaderValue(ShaderUniforms.LIGHT_AMBIENT, Vector3f.class,
+            ambientLinear);
+    private final ShaderValue imageUnitValue = new ShaderValue(ShaderUniforms.LIGHT_IMAGE, Integer.class, IMAGE_UNIT);
+
+    private Camera2D camera;
+    private final LightList lights = new LightList(this);
+    private final List<ILightImageDrawer> drawers = new ArrayList<>();
+    private final LightCulling culling = new LightCulling();
+    private boolean enabled = true;
+    private boolean clearLit = true;
+
+    // Materials of the lights by texture (null: the white texture), added draws of light2D
+    private final Map<String, Material> materials = new HashMap<>();
+    // The clear color drawn again, lit (Scene.clear)
+    private RectangleRenderer clearRectangle;
+    private final Color4f clearColor = new Color4f();
+
+    // The frame of the engine the image was drawn in (drawn once per frame by the view)
+    private long drawnFrame = -1;
+    private int lastDrawnLights;
+    private long lastImageNanos;
+    private boolean released;
+
+    private final IViewLight viewLight = new ViewLight();
+
+    private Lighting2D(IView view, FrameBuffer surface, Window window) {
+        this.view = Objects.requireNonNull(view, "view");
+        this.surface = Objects.requireNonNull(surface, "surface");
+        this.window = Objects.requireNonNull(window, "window");
+        camera = view.camera2D();
+        image = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
+                surface.getWidth(), surface.getHeight(), EFrameBufferFormat.RGBA16F, false);
+    }
+
+    // ---- Ambient ----
+
+    /**
+     * The light of what no light reaches, given in sRGB (the alpha ignored): black for a dark room, white (the
+     * default) for no darkening.
+     */
+    public Lighting2D setAmbient(Color4f color) {
+        Objects.requireNonNull(color, "color");
+        ambient.set(color.x, color.y, color.z, color.w);
+        ambientLinear.set(Light2D.ToLinear(color.x), Light2D.ToLinear(color.y), Light2D.ToLinear(color.z));
+        ambientClear[0] = ambientLinear.x;
+        ambientClear[1] = ambientLinear.y;
+        ambientClear[2] = ambientLinear.z;
+        return this;
+    }
+
+    /** A copy of the ambient light, in sRGB. */
+    public Color4f getAmbient() {
+        return new Color4f(ambient.x, ambient.y, ambient.z, ambient.w);
+    }
+
+    // ---- Camera ----
+
+    /**
+     * The camera the lights are drawn through, and the one whose draws are lit by default (INHERIT): the 2D camera
+     * of the view at first.
+     */
+    public Lighting2D setCamera(Camera2D camera) {
+        this.camera = Objects.requireNonNull(camera, "camera");
+        return this;
+    }
+
+    public Camera2D getCamera() {
+        return camera;
+    }
+
+    // ---- Lights ----
+
+    /**
+     * Adds a light, drawn from the next drawing of the image on: false when it is already in this lighting.
+     * @throws IllegalArgumentException when it is in another lighting
+     */
+    public boolean add(Light2D light) {
+        return lights.add(light);
+    }
+
+    /** Removes a light: false when it is not in this lighting. */
+    public boolean remove(Light2D light) {
+        return lights.remove(light);
+    }
+
+    /** The lights of this lighting, read only: their data stay readable (shadows, normal maps). */
+    public List<Light2D> lights() {
+        return lights.lights();
+    }
+
+    /** A free drawing into the light image, after the lights, at each drawing of the image. */
+    public Lighting2D addImageDrawer(ILightImageDrawer drawer) {
+        drawers.add(Objects.requireNonNull(drawer, "drawer"));
+        return this;
+    }
+
+    public boolean removeImageDrawer(ILightImageDrawer drawer) {
+        return drawers.remove(drawer);
+    }
+
+    // ---- Reception ----
+
+    /** A lighting turned off lights nothing (every draw as without lighting); its image is still drawn. */
+    public Lighting2D setEnabled(boolean enabled) {
+        this.enabled = enabled;
+        return this;
+    }
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
+     * True (the default): the clear of the view (Scene.clear) is lit like the world, its color drawn again over the
+     * view; false: cleared as it is, in full light.
+     */
+    public Lighting2D setClearLit(boolean clearLit) {
+        this.clearLit = clearLit;
+        return this;
+    }
+
+    public boolean isClearLit() {
+        return clearLit;
+    }
+
+    // ---- Image ----
+
+    /**
+     * Draws the light image again, now: for a view that moves the camera of the lighting after it started drawing its
+     * surface (the image is otherwise drawn once per frame, before the world). The target bound, the viewport of the
+     * view and its scissor are given back.
+     */
+    public void render() {
+        checkAlive();
+        long start = System.nanoTime();
+        GLStateCache state = GLContext.currentState();
+        // The draws asked before go to their target
+        image.bindFrameBuffer();
+        boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
+        if (scissor)
+            state.capability(GLStateCache.SCISSOR_TEST, false);
+        GLContext.setViewport(0, 0, image.getWidth(), image.getHeight());
+        // The clear color of the view is a global state it keeps: not touched
+        glClearBufferfv(GL_COLOR, 0, ambientClear);
+
+        DrawBatch2D batch = view.batch2D();
+        lastDrawnLights = drawLights(batch);
+        for (int i = 0; i < drawers.size(); ++i)
+            drawers.get(i).drawLights(this, batch);
+
+        // The lights sent into the image
+        image.unbindFrameBuffer();
+        if (scissor)
+            state.capability(GLStateCache.SCISSOR_TEST, true);
+        window.setVirtualViewport();
+        lastImageNanos = System.nanoTime() - start;
+    }
+
+    private int drawLights(DrawBatch2D batch) {
+        culling.viewOf(camera);
+        int drawn = 0;
+        int count = lights.startDrawing();
+        for (int i = 0; i < count; ++i) {
+            Light2D light = lights.drawnAt(i);
+            if (light == null || !light.isEnabled() || light.getIntensity() == 0f)
+                continue;
+
+            Vector2fc at = light.placeForDrawing();
+            if (!culling.visible(light, at.x(), at.y()))
+                continue;
+
+            light.draw(this, batch, at.x(), at.y());
+            ++drawn;
+        }
+        return drawn;
+    }
+
+    /** The light image: linear, RGBA16F, at the size of the surface of the view. */
+    public IRenderTextureBindable getImage() {
+        return image;
+    }
+
+    /** Lights drawn into the image at its last drawing (the others turned off, or out of the view). */
+    public int lastDrawnLights() {
+        return lastDrawnLights;
+    }
+
+    /** CPU time of the last drawing of the image, in milliseconds (the GPU works later). */
+    public double lastImageMillis() {
+        return lastImageNanos / 1_000_000.0;
+    }
+
+    // The material of the lights of this texture (null: none), made at its first use, freed with the lighting
+    Material lightMaterial(String texture) {
+        Material material = materials.get(texture);
+        if (material == null) {
+            material = new Material(EngineResources.LIGHT_2D);
+            material.setMainTexture(texture == null ? EngineResources.WHITE_TEXTURE : texture);
+            material.setBlendMode(EBlendMode.ADDITIVE);
+            material.retain();
+            materials.put(texture, material);
+        }
+        return material;
+    }
+
+    private void checkAlive() {
+        if (released)
+            throw new IllegalStateException("The lighting of " + view.getClass().getSimpleName()
+                    + " was released with its view");
+    }
+
+    // ---- Engine ----
+
+    private void frameStarted() {
+        if (released)
+            return;
+
+        long frame = Batches2D.of(view.engine()).frame();
+        if (frame == drawnFrame)
+            return;
+
+        drawnFrame = frame;
+        render();
+    }
+
+    // The clear color drawn over the whole view, lit: the clear is no draw, it would stay in full light
+    private void cleared(float[] color) {
+        if (released || !enabled || !clearLit || !surface.isBound())
+            return;
+
+        if (clearRectangle == null) {
+            clearRectangle = new RectangleRenderer(EngineResources.COLOR_SHAPE_2D);
+            clearRectangle.setColorMode(clearColor);
+            clearRectangle.setReferenceCamera(view.screenCamera2D());
+            clearRectangle.setBlendMode(EBlendMode.NONE);
+            clearRectangle.setLightReception(ELightReception2D.FULL);
+            clearRectangle.setViewCulling(false);
+            clearRectangle.setPosition(new Vector2f(0f, 0f));
+        }
+        clearRectangle.setSizePix(surface.getWidth(), surface.getHeight());
+        clearColor.set(color[0], color[1], color[2], color[3]);
+        clearRectangle.display();
+    }
+
+    private void release() {
+        if (released)
+            return;
+
+        released = true;
+        lights.clear();
+        drawers.clear();
+        for (Material material : materials.values())
+            material.release();
+        materials.clear();
+        if (clearRectangle != null) {
+            clearRectangle.unload();
+            clearRectangle = null;
+        }
+        image.unload();
+    }
+
+    private final class ViewLight implements IViewLight {
+        @Override
+        public int mode(ELightReception2D reception, ShaderValue projection, ShaderValue viewValue) {
+            if (released || !enabled || !surface.isBound())
+                return LightModes.NONE;
+
+            boolean lightingCamera = projection == camera.getProjection() && viewValue == camera.getView();
+            return LightModes.Resolve(reception, true, lightingCamera);
+        }
+
+        @Override
+        public void send(Shader program) {
+            image.bindRenderTexture(IMAGE_UNIT);
+            SendIfPresent(program, imageUnitValue);
+            SendIfPresent(program, ambientValue);
+        }
+    }
+
+    private static void SendIfPresent(Shader program, ShaderValue value) {
+        int location = program.location(value.getName());
+        if (location != -1)
+            program.sendValue(location, value);
+    }
+
+    private static final class Access implements LightAccess.ILightingAccess {
+        @Override
+        public Lighting2D create(IView view, FrameBuffer surface, Window window) {
+            return new Lighting2D(view, surface, window);
+        }
+
+        @Override
+        public IViewLight viewLight(Lighting2D lighting) {
+            return lighting.viewLight;
+        }
+
+        @Override
+        public void frameStarted(Lighting2D lighting) {
+            lighting.frameStarted();
+        }
+
+        @Override
+        public void cleared(Lighting2D lighting, float[] clearColor) {
+            lighting.cleared(clearColor);
+        }
+
+        @Override
+        public void release(Lighting2D lighting) {
+            lighting.release();
+        }
+    }
+}
