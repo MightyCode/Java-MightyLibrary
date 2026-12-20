@@ -129,8 +129,9 @@ The world answers two questions about a box, between the steps or from the liste
 - [[api:ArcadeWorld2D#bodiesIn|bodiesIn(x, y, width, height, mask, exclude, out)]]: which bodies overlap the box? A
   body is found when its categories have a bit of the mask
   ([[api:CollisionCategories#ALL_BITS|CollisionCategories.ALL_BITS]] for all of them, a body without category never
-  is), `exclude` is never found (`null` for none); [[api:ArcadeWorld2D#bodiesOverlapping|bodiesOverlapping(body, mask,
-  out)]] takes the box of a body, the body itself left out.
+  is), `exclude` is never found (`null` for none);
+  [[api:ArcadeWorld2D#bodiesOverlapping|bodiesOverlapping(body, mask, out)]] takes the box of a body, the body itself
+  left out.
 
 The boxes are rounded to the pixels as a body would be, and a body that only touches the box is not in it. The bodies
 found go into a list of yours, cleared first, in the order of the world: kept by the game, it allocates nothing at
