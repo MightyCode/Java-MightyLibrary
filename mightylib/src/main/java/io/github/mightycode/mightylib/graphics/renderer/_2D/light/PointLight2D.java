@@ -2,6 +2,7 @@ package io.github.mightycode.mightylib.graphics.renderer._2D.light;
 
 import io.github.mightycode.mightylib.graphics.renderer.Material;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.joml.Vector4fc;
@@ -23,6 +24,8 @@ public final class PointLight2D extends Light2D {
     // Region of the texture read: left, right, top, bottom (no limit when right <= left)
     private final Vector4f region = new Vector4f(0f, 1f, 0f, 1f);
     private final Vector3f light = new Vector3f();
+    private final Vector4f shadow = new Vector4f();
+    private final Vector2f corner = new Vector2f();
 
     /** A light of 4 x 4 world units. */
     public PointLight2D() {
@@ -131,6 +134,8 @@ public final class PointLight2D extends Light2D {
         float halfHeight = height * 0.5f;
         // Corners of the region (min, max even when its coordinates were given in another order)
         float left = region.x, right = region.y, top = region.z, bottom = region.w;
+        boolean shadowed = lighting.shadowOf(this, x, y, shadow);
+        IOcclusion2D occlusion = lighting.occlusion();
 
         batch.beginDraw(state);
         for (int i = 0; i < 4; ++i) {
@@ -138,11 +143,19 @@ public final class PointLight2D extends Light2D {
             float localY = CORNERS[i * 2 + 1];
             float offsetX = localX * halfWidth;
             float offsetY = localY * halfHeight;
-            batch.put(x + offsetX * cos - offsetY * sin, y + offsetX * sin + offsetY * cos);
+            float cornerX = x + offsetX * cos - offsetY * sin;
+            float cornerY = y + offsetX * sin + offsetY * cos;
+            batch.put(cornerX, cornerY);
             batch.put(localX, localY);
             batch.put(localX < 0f ? left : right, localY < 0f ? top : bottom);
             batch.put(left, right, top, bottom);
             batch.put(light.x, light.y, light.z, falloff);
+            if (shadowed)
+                occlusion.toOcclusion(cornerX, cornerY, corner);
+            else
+                corner.set(0f, 0f);
+            batch.put(corner.x, corner.y);
+            batch.put(shadow.x, shadow.y, shadow.z, shadow.w);
         }
         batch.index(0);
         batch.index(1);

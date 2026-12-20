@@ -52,6 +52,11 @@ public final class Lighting2D {
     public static final int IMAGE_UNIT = LightModes.IMAGE_UNIT;
     /** The format of the light image: linear values in 16-bit floats, above 1 kept. */
     public static final EFrameBufferFormat IMAGE_FORMAT = EFrameBufferFormat.RGBA16F;
+    /**
+     * The texture unit of the occlusion image in the materials of the lights of the engine (named by the uniform
+     * mlOcclusion of utils/shadow2D.glsl).
+     */
+    public static final int OCCLUSION_UNIT = 1;
     /** The largest side of the occlusion image by default, in pixels (setOcclusionLimit). */
     public static final int DEFAULT_OCCLUSION_LIMIT = 4096;
 
@@ -109,6 +114,10 @@ public final class Lighting2D {
     private final OcclusionRect occlusionRect = new OcclusionRect();
     private final Vector4f lightBox = new Vector4f();
     private boolean shadowsEnabled = true;
+    private float shadowDepth;
+    private final ShaderValue occlusionUnitValue = new ShaderValue(ShaderUniforms.OCCLUSION, Integer.class,
+            OCCLUSION_UNIT);
+    private final Vector2f occlusionPoint = new Vector2f();
     private boolean occlusionCutWarned;
     private int lastShadowLights;
 
@@ -279,6 +288,36 @@ public final class Lighting2D {
 
     public boolean isShadowsEnabled() {
         return shadowsEnabled;
+    }
+
+    /**
+     * How deep the light of its lights with shadows goes into an occluder, in occlusion pixels, for the lights
+     * without their own (Light2D.setShadowDepth): 0 (the default) keeps the walls dark, 16 lights their face on a
+     * cell of 16 pixels.
+     */
+    public Lighting2D setShadowDepth(float depth) {
+        if (!(depth >= 0f) || Float.isInfinite(depth))
+            throw new IllegalArgumentException("The shadow depth of a lighting is 0 or more: " + depth);
+        shadowDepth = depth;
+        return this;
+    }
+
+    public float getShadowDepth() {
+        return shadowDepth;
+    }
+
+    /** The depth in occluders used for this light, in occlusion pixels: its own, or the one of this lighting. */
+    public float shadowDepthOf(Light2D light) {
+        float own = light.getShadowDepth();
+        return own >= 0f ? own : shadowDepth;
+    }
+
+    /**
+     * Whether this light is stopped by the occluders now: it has shadows, the shadows of this lighting are on and the
+     * occlusion image was drawn for this frame (a light with shadows in the view).
+     */
+    public boolean isShadowed(Light2D light) {
+        return light.castsShadows() && shadowsEnabled && occlusion.isDrawn();
     }
 
     /** The occlusion image, read only: its texture, rectangle and scale, for the shader of a light of a game. */
@@ -543,10 +582,27 @@ public final class Lighting2D {
             material = new Material(EngineResources.LIGHT_2D);
             material.setMainTexture(texture == null ? EngineResources.WHITE_TEXTURE : texture);
             material.setBlendMode(EBlendMode.ADDITIVE);
+            material.putOptionalValue(occlusionUnitValue);
             material.retain();
             materials.put(texture, material);
         }
+        // A larger occlusion image is another texture
+        IRenderTextureBindable occlusionTexture = occlusion.texture();
+        if (occlusionTexture != null && material.getTextureChannel(OCCLUSION_UNIT) != occlusionTexture)
+            material.setTextureChannel(occlusionTexture, OCCLUSION_UNIT);
         return material;
+    }
+
+    // The shadow of a light drawn at (x, y) now (BatchFormats.LIGHT): its center in texels of the occlusion image,
+    // its depth, 1; zeros and false when it is not shadowed
+    boolean shadowOf(Light2D light, float x, float y, Vector4f out) {
+        if (!isShadowed(light)) {
+            out.set(0f, 0f, 0f, 0f);
+            return false;
+        }
+        occlusion.toOcclusion(x, y, occlusionPoint);
+        out.set(occlusionPoint.x, occlusionPoint.y, shadowDepthOf(light), 1f);
+        return true;
     }
 
     private void checkAlive() {

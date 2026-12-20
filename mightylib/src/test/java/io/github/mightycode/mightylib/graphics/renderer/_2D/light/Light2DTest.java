@@ -51,6 +51,18 @@ class Light2DTest {
     }
 
     @Test
+    void shadowsOnDemand() {
+        PointLight2D light = new PointLight2D();
+        assertFalse(light.castsShadows(), "no shadows by default");
+        assertTrue(light.getShadowDepth() < 0f, "the depth of its lighting by default");
+        assertTrue(light.setShadows(true).castsShadows());
+        assertEquals(16f, light.setShadowDepth(16f).getShadowDepth());
+        assertEquals(-1f, light.setShadowDepth(-1f).getShadowDepth(), "back to the depth of the lighting");
+        assertThrows(IllegalArgumentException.class, () -> light.setShadowDepth(Float.NaN));
+        assertThrows(IllegalArgumentException.class, () -> light.setShadowDepth(Float.POSITIVE_INFINITY));
+    }
+
+    @Test
     void theBoxOfAPointLightCoversItsTurn() {
         PointLight2D light = new PointLight2D(4f, 2f);
         Vector4f box = new Vector4f();

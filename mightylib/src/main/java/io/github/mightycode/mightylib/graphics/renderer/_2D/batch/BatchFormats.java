@@ -117,7 +117,10 @@ public final class BatchFormats {
     /**
      * Program light2D (the lights of a 2D lighting, added into its light image): per vertex its position in world
      * units, its place in the space of the light (-1 to 1 on each axis), its texture coordinates and region (as in
-     * SPRITE), and the light: linear color multiplied by the intensity, then the exponent of the falloff (0: none).
+     * SPRITE), and the light: linear color multiplied by the intensity, then the exponent of the falloff (0: none);
+     * then its place in texels of the occlusion image (IOcclusion2D.toOcclusion), and the shadow of the light: its
+     * center in texels of the occlusion image, its depth in walls in texels, 1 for a light with shadows (0: none, the
+     * occlusion image not read).
      */
     public static final BatchFormat LIGHT = BatchFormat.builder("light")
             .vertex("aPos", 2, EBatchAttributeType.FLOAT)
@@ -125,6 +128,8 @@ public final class BatchFormats {
             .vertex("inTexCoords", 2, EBatchAttributeType.FLOAT)
             .vertex("inTexRegion", 4, EBatchAttributeType.FLOAT)
             .vertex("aLight", 4, EBatchAttributeType.FLOAT)
+            .vertex("aOcclusion", 2, EBatchAttributeType.FLOAT)
+            .vertex("aShadow", 4, EBatchAttributeType.FLOAT)
             .build();
 
     private BatchFormats() {}

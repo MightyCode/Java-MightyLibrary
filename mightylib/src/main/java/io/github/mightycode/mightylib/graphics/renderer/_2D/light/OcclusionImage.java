@@ -230,6 +230,6 @@ final class OcclusionImage implements IOcclusion2D {
 
     @Override
     public Vector2f toOcclusion(float worldX, float worldY, Vector2f out) {
-        return out.set(worldX * pixelsPerUnit, worldY * pixelsPerUnit);
+        return out.set(worldX * pixelsPerUnit - x, height - (worldY * pixelsPerUnit - y));
     }
 }

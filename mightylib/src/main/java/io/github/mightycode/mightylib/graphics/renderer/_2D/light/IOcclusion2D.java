@@ -33,6 +33,10 @@ public interface IOcclusion2D {
     /** Occlusion pixels in one world unit: those of the camera of the lighting at the last drawing. */
     float pixelsPerUnit();
 
-    /** Writes the occlusion pixel of a point of the world (units) into out and returns it. */
+    /**
+     * Writes where a point of the world (units) is in the texture into out and returns it: in texels, x right from its
+     * left column, y up from its bottom row (the coordinates of shadow2D in utils/shadow2D.glsl), for the image of the
+     * last drawing.
+     */
     Vector2f toOcclusion(float x, float y, Vector2f out);
 }
