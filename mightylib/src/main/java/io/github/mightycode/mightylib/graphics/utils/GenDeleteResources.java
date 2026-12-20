@@ -29,7 +29,8 @@ public final class GenDeleteResources {
         Texture,
         FramebufferObject,
         RenderBufferObject,
-        Program
+        Program,
+        QueryObject
     }
 
     // GL objects only exist in the contexts of the thread that made them current: a call from a worker fails or
@@ -139,5 +140,13 @@ public final class GenDeleteResources {
         int rbo = glGenRenderbuffers();
         context.addRenderbuffer(rbo);
         return rbo;
+    }
+
+    /** A query object (timer, occlusion), owned by the current context: deleted by its GLContext.deleteQuery. */
+    public static int GenQueries() {
+        GLContext context = Current("GenQueries");
+        int query = glGenQueries();
+        context.addQuery(query);
+        return query;
     }
 }

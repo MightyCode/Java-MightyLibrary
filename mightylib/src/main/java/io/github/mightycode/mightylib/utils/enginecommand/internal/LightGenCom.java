@@ -94,9 +94,10 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, image %.3f ms", lighting.isEnabled() ? "on" : "off", lighting.imageWidth(),
-                lighting.imageHeight(), ambient.x, ambient.y, ambient.z, lighting.lightCount(),
-                lighting.lastDrawnLights(), lighting.isDither() ? "on" : "off", lighting.lastImageMillis());
+                        + "dither %s, image %.3f ms CPU, %.3f ms GPU", lighting.isEnabled() ? "on" : "off",
+                lighting.imageWidth(), lighting.imageHeight(), ambient.x, ambient.y, ambient.z, lighting.lightCount(),
+                lighting.lastDrawnLights(), lighting.isDither() ? "on" : "off", lighting.lastImageMillis(),
+                lighting.lastImageGpuMillis());
     }
 
     private static JSONObject data(Lighting2D lighting) {
@@ -104,7 +105,8 @@ public final class LightGenCom extends BaseCommand {
         return new JSONObject()
                 .put("enabled", lighting.isEnabled())
                 .put("image", new JSONObject().put("width", lighting.imageWidth()).put("height", lighting.imageHeight())
-                        .put("format", Lighting2D.IMAGE_FORMAT.name()).put("cpuMs", lighting.lastImageMillis()))
+                        .put("format", Lighting2D.IMAGE_FORMAT.name()).put("cpuMs", lighting.lastImageMillis())
+                        .put("gpuMs", lighting.lastImageGpuMillis()))
                 .put("ambient", new JSONArray().put(ambient.x).put(ambient.y).put(ambient.z))
                 .put("lights", lighting.lightCount())
                 .put("drawnLights", lighting.lastDrawnLights())

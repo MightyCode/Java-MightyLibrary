@@ -42,7 +42,10 @@ public final class GLShareGroup {
         }
     }
 
-    /** Shared by the contexts of the group; the others (vertex arrays, framebuffers, renderbuffers) belong to one. */
+    /**
+     * Shared by the contexts of the group; the others (vertex arrays, framebuffers, renderbuffers, queries) belong to
+     * one.
+     */
     public static boolean isShared(EGraphicResources type) {
         switch (type) {
             case VertexBufferObject:
@@ -54,6 +57,7 @@ public final class GLShareGroup {
             case VertexArrayBuffer:
             case FramebufferObject:
             case RenderBufferObject:
+            case QueryObject:
             default:
                 return false;
         }
@@ -159,6 +163,8 @@ public final class GLShareGroup {
                 return perContext(GLContext::framebuffers);
             case RenderBufferObject:
                 return perContext(GLContext::renderbuffers);
+            case QueryObject:
+                return perContext(GLContext::queries);
             case VertexBufferObject:
             case ElementBufferObject:
             case PixelBufferObject:
@@ -200,6 +206,8 @@ public final class GLShareGroup {
                 return "FramebufferObjects (FBOs)";
             case RenderBufferObject:
                 return "RenderBufferObjects (RBOs)";
+            case QueryObject:
+                return "QueryObjects";
             case Program:
                 return "Programs";
             default:

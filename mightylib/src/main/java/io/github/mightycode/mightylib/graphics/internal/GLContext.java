@@ -33,9 +33,10 @@ import static org.lwjgl.system.MemoryUtil.NULL;
  * <p>
  * All the contexts of the engine share their objects with a hidden root context, in its share group (textures,
  * buffers and programs are created once, usable in every window and followed by the GLShareGroup), except the
- * vertex arrays, the framebuffers and the renderbuffers, which each context owns: they are tracked here, and deleted
- * in the context that owns them (immediately when it is current, at its next makeCurrent otherwise). The OpenGL state (capabilities, blend, depth mask, scissor, bound
- * program and textures) is a state of the context too, kept by its GLStateCache.
+ * vertex arrays, the framebuffers, the renderbuffers and the queries, which each context owns: they are tracked here,
+ * and deleted in the context that owns them (immediately when it is current, at its next makeCurrent otherwise). The
+ * OpenGL state (capabilities, blend, depth mask, scissor, bound program and textures) is a state of the context too,
+ * kept by its GLStateCache.
  * <p>
  * Main thread only. A context is current on the thread that called makeCurrent until another one is there.
  */
@@ -72,6 +73,9 @@ public final class GLContext {
     private final Set<Integer> vaos = new LinkedHashSet<>();
     private final Set<Integer> fbos = new LinkedHashSet<>();
     private final Set<Integer> rbos = new LinkedHashSet<>();
+    private final Set<Integer> queries = new LinkedHashSet<>();
+    // What measures GL_TIME_ELAPSED in this context now (one query of a target active at a time), null for nothing
+    private Object timeElapsedOwner;
     // Deletions asked while another context was current
     private final List<Runnable> deferred = new ArrayList<>();
     // Draws asked in this context and not sent yet (the 2D batches), null when nothing batches here
@@ -491,11 +495,22 @@ public final class GLContext {
 
     private void removeRenderbuffer(int rbo) { rbos.remove(rbo); }
 
+    public void addQuery(int query) { queries.add(query); }
+
+    private void removeQuery(int query) { queries.remove(query); }
+
     public Set<Integer> vertexArrays() { return vaos; }
 
     public Set<Integer> framebuffers() { return fbos; }
 
     public Set<Integer> renderbuffers() { return rbos; }
+
+    public Set<Integer> queries() { return queries; }
+
+    /** What measures GL_TIME_ELAPSED in this context now, null for nothing (GpuTimer). */
+    public Object timeElapsedOwner() { return timeElapsedOwner; }
+
+    public void setTimeElapsedOwner(Object owner) { timeElapsedOwner = owner; }
 
     /*
      * Deletion of an object of this context: at once when it is the current one, at its next makeCurrent otherwise;
@@ -520,6 +535,13 @@ public final class GLContext {
         deleteOwned("deleteRenderbuffer", () -> {
             removeRenderbuffer(rbo);
             GL30.glDeleteRenderbuffers(rbo);
+        });
+    }
+
+    public void deleteQuery(int query) {
+        deleteOwned("deleteQuery", () -> {
+            removeQuery(query);
+            GL30.glDeleteQueries(query);
         });
     }
 
@@ -573,6 +595,8 @@ public final class GLContext {
         fbos.clear();
         boundCount = 0;
         rbos.clear();
+        queries.clear();
+        timeElapsedOwner = null;
         deferred.clear();
     }
 

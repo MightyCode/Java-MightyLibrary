@@ -18,6 +18,7 @@ import io.github.mightycode.mightylib.graphics.shader.ShaderUniforms;
 import io.github.mightycode.mightylib.graphics.shader.ShaderValue;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
+import io.github.mightycode.mightylib.graphics.utils.GpuTimer;
 import io.github.mightycode.mightylib.main.IView;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.camera.Camera2D;
@@ -86,6 +87,8 @@ public final class Lighting2D {
     private int lastDrawnLights;
     private int lastAirLights;
     private long lastImageNanos;
+    // The GPU time of the image: its draws are sent when it is unbound
+    private final GpuTimer gpuTimer = new GpuTimer("light image");
     private boolean released;
 
     private final IViewLight viewLight = new ViewLight();
@@ -229,6 +232,7 @@ public final class Lighting2D {
         int viewportHeight = context.viewportHeight();
         // The draws asked before go to their target
         image.bindFrameBuffer();
+        gpuTimer.begin();
         boolean scissor = state.isEnabled(GLStateCache.SCISSOR_TEST);
         if (scissor)
             state.capability(GLStateCache.SCISSOR_TEST, false);
@@ -243,11 +247,12 @@ public final class Lighting2D {
 
         // The lights sent into the image
         image.unbindFrameBuffer();
+        gpuTimer.end();
         if (scissor)
             state.capability(GLStateCache.SCISSOR_TEST, true);
         GLContext.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
         lastImageNanos = System.nanoTime() - start;
-        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos);
+        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos, gpuTimer.lastNanos());
     }
 
     /** Lights in this lighting, turned off or not. */
@@ -334,6 +339,14 @@ public final class Lighting2D {
         return lastImageNanos / 1_000_000.0;
     }
 
+    /**
+     * GPU time of a recent drawing of the image, in milliseconds, known a few frames late (never waited for): -1
+     * before the first result.
+     */
+    public double lastImageGpuMillis() {
+        return gpuTimer.lastMillis();
+    }
+
     // The material of the lights of this texture (null: none), made at its first use, freed with the lighting
     Material lightMaterial(String texture) {
         Material material = materials.get(texture);
@@ -396,6 +409,7 @@ public final class Lighting2D {
             clearRectangle.unload();
             clearRectangle = null;
         }
+        gpuTimer.release();
         image.unload();
     }
 
