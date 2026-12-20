@@ -43,6 +43,7 @@ La PR est ouverte **après** l'analyse, les corrections et les docs, pas avant :
   - **Fixes** : les erreurs trouvées à l'analyse et corrigées ;
   - **Test plan** : ce qui a été exécuté (tests, scènes) avec cases cochées, et ce que l'utilisateur doit vérifier à la main (quelle scène, quoi observer) ;
   - se termine par la ligne d'attribution des pull requests demandée par le système.
+- **Fusionner seulement sur un CI vert** : `gh pr checks <n>` (le CI tourne à chaque push, environ 15 min) ; en cours, attendre sa fin (notification, pas de boucle de sondage) ; rouge, lire l'échec (`gh run view <run> --log-failed`, filtré) et le corriger sur la branche avant de fusionner (référence d'image d'un rendu voulu : `python tools/references.py --from-ci <run>`, images comparées à la série de la machine avant de les commiter) ; un échec qui vient déjà de `dev` se corrige sur sa propre branche, fusionnée d'abord. Jamais de fusion sur un CI rouge ou en cours sans l'accord de l'utilisateur.
 - Fusionner : `gh pr merge <n> --merge --delete-branch` (commit de fusion, pas de squash).
 - `git checkout dev`, `git pull origin dev`, `git branch -d <branche>` si elle existe encore en local ; `git status --short` propre.
 
