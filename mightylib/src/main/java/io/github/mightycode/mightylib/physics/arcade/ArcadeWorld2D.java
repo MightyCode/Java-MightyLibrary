@@ -920,7 +920,7 @@ public final class ArcadeWorld2D {
                     .put("passesOneWayCells", body.passesOneWayCells)
                     .put("incompressible", body.incompressible)
                     .put("gravityScale", body.gravityScale)
-                    .put("stepHeight", body.stepHeight)
+                    .put("stepHeightPixels", body.stepHeight)
                     .put("restitution", body.restitution)
                     .put("bounceThreshold", body.bounceThreshold);
             if (body.name() != null)
