@@ -7,7 +7,9 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.physics.arcade.ArrayArcadeGrid;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeCell;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.lwjgl.BufferUtils;
 
@@ -170,6 +172,39 @@ class Lighting2DShadowGLTest {
         assertEquals(1f, light.at(60, 104), 1e-3f, "through the opening");
         assertEquals(0f, light.at(60, 40), 1e-3f, "behind the wall");
         assertEquals(1f, light.at(5, 40), 1e-3f, "before the wall");
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theCommandLightShowsAndSwitchesTheShadows(SceneRunner runner) {
+        ShadowScene scene = start(runner, s -> {});
+        CommandResult shown = runner.execute("light");
+        assertTrue(shown.isSuccess(), shown.getMessage());
+        JSONObject data = shown.getData();
+        assertTrue(data.getBoolean("shadows"));
+        assertEquals(1, data.getInt("shadowLights"));
+        assertEquals(1, data.getInt("occluderGrids"));
+        assertEquals(8, data.getInt("occlusionCells"));
+        assertEquals(8, data.getInt("occlusionRects"), "a column: the runs are merged along a row only");
+        assertTrue(data.getJSONObject("occlusion").getBoolean("drawn"));
+        assertTrue(data.getJSONObject("image").has("gpuMs"));
+
+        assertTrue(runner.execute("light shadows off").isSuccess());
+        runner.frames(1);
+        assertFalse(scene.lighting.isShadowsEnabled());
+        assertEquals(1f, new Light(scene.lighting).at(170, 100), 1e-3f, "lit as without shadows");
+        assertTrue(runner.execute("light shadows on").isSuccess());
+
+        // The occlusion image over the view: red on the wall, nothing elsewhere
+        assertTrue(runner.execute("light show occlusion").isSuccess());
+        assertTrue(scene.lighting.isShowOcclusion());
+        runner.frames(1);
+        CapturedImage image = runner.capture();
+        int wall = image.rgb(150, 50);
+        assertTrue(((wall >> 16) & 0xFF) > 100 && (wall & 0xFF) < 60, "red on the wall: " + Integer.toHexString(wall));
+        assertEquals(0, image.rgb(60, 180) & 0xFFFFFF, "nothing where nothing occludes (black, unlit)");
+        assertTrue(runner.execute("light show occlusion off").isSuccess());
+        assertFalse(scene.lighting.isShowOcclusion());
         runner.toEmptyScene();
     }
 

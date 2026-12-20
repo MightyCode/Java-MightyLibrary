@@ -119,6 +119,7 @@ public final class Lighting2D {
             OCCLUSION_UNIT);
     private final Vector2f occlusionPoint = new Vector2f();
     private boolean occlusionCutWarned;
+    private boolean showOcclusion;
     private int lastShadowLights;
 
     private Lighting2D(IView view, FrameBuffer surface) {
@@ -323,6 +324,19 @@ public final class Lighting2D {
     /** The occlusion image, read only: its texture, rectangle and scale, for the shader of a light of a game. */
     public IOcclusion2D occlusion() {
         return occlusion;
+    }
+
+    /**
+     * A debug view: the occlusion image drawn in translucent red over the surface of the view, HUD included, at the
+     * end of its drawing (the command light show occlusion); off by default.
+     */
+    public Lighting2D setShowOcclusion(boolean showOcclusion) {
+        this.showOcclusion = showOcclusion;
+        return this;
+    }
+
+    public boolean isShowOcclusion() {
+        return showOcclusion;
     }
 
     /** Visible lights with shadows at the last drawing of the image (0: no occlusion image drawn). */
@@ -640,6 +654,12 @@ public final class Lighting2D {
         clearRectangle.display();
     }
 
+    private void surfaceEnding() {
+        if (released || !showOcclusion || !surface.isBound() || !occlusion.isDrawn())
+            return;
+        occlusion.drawOverlay(view.batch2D(), camera);
+    }
+
     private void release() {
         if (released)
             return;
@@ -706,6 +726,11 @@ public final class Lighting2D {
         @Override
         public void cleared(Lighting2D lighting, float[] clearColor) {
             lighting.cleared(clearColor);
+        }
+
+        @Override
+        public void surfaceEnding(Lighting2D lighting) {
+            lighting.surfaceEnding();
         }
 
         @Override

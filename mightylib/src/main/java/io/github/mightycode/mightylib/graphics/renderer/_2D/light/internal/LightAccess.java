@@ -22,6 +22,9 @@ public final class LightAccess {
         // The surface was just cleared to this color (Scene.clear): drawn again, lit, unless setClearLit(false)
         void cleared(Lighting2D lighting, float[] clearColor);
 
+        // The view ends drawing its surface, still bound (before its final pass): the debug views drawn over it
+        void surfaceEnding(Lighting2D lighting);
+
         // The view is left: its GL objects deleted
         void release(Lighting2D lighting);
     }

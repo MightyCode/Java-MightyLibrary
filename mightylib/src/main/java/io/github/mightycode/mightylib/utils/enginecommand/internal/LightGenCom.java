@@ -1,5 +1,6 @@
 package io.github.mightycode.mightylib.utils.enginecommand.internal;
 
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.IOcclusion2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.scenes.Scene;
 import io.github.mightycode.mightylib.utils.enginecommand.BaseCommand;
@@ -20,7 +21,8 @@ import static io.github.mightycode.mightylib.utils.enginecommand.syntax.Argument
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.argument;
 import static io.github.mightycode.mightylib.utils.enginecommand.syntax.CommandNode.literal;
 
-// The 2D lighting of the current scene of the targeted window: its state, its ambient, its dither, its reception
+// The 2D lighting of the current scene of the targeted window: its state, its ambient, its dither, its reception, its
+// shadows and the debug view of its occlusion image
 public final class LightGenCom extends BaseCommand {
     public static final String COMMAND_NAME = "light";
     static final String NO_LIGHTING = "The current scene has no 2D lighting (Scene.enableLighting2D)";
@@ -35,7 +37,7 @@ public final class LightGenCom extends BaseCommand {
     // The scene read when the command runs (tests give their own)
     LightGenCom(Supplier<Scene> view) {
         super(ListGeneralCommand.Id(COMMAND_NAME), ECommandLevel.DEV,
-                "2D lighting of the current scene: its light image, ambient, dither, and lit or not");
+                "2D lighting of the current scene: its light image, ambient, dither, shadows, and lit or not");
         this.view = Objects.requireNonNull(view, "view");
     }
 
@@ -55,6 +57,18 @@ public final class LightGenCom extends BaseCommand {
                         .then(argument("state", choice("on", "off"), "on or off")
                                 .executes(context -> change(lighting -> lighting.setDither(
                                         "on".equals(context.get("state")))))))
+                .then(literal("shadows", "The lights with shadows stopped by the occluders, or lit as without")
+                        .then(argument("state", choice("on", "off"), "on or off")
+                                .executes(context -> change(lighting -> lighting.setShadowsEnabled(
+                                        "on".equals(context.get("state")))))))
+                .then(literal("show", "A debug view drawn over the view, not saved")
+                        .then(literal("occlusion", "The occlusion image in translucent red over the view, HUD "
+                                + "included: switched on or off")
+                                .executes(context -> change(lighting -> lighting.setShowOcclusion(
+                                        !lighting.isShowOcclusion())))
+                                .then(argument("state", choice("on", "off"), "on or off")
+                                        .executes(context -> change(lighting -> lighting.setShowOcclusion(
+                                                "on".equals(context.get("state"))))))))
                 .then(literal("on", "Lit by the lighting (the default)")
                         .executes(context -> change(lighting -> lighting.setEnabled(true))))
                 .then(literal("off", "Nothing lit, to compare with the lit picture")
@@ -94,9 +108,12 @@ public final class LightGenCom extends BaseCommand {
     static String Describe(Lighting2D lighting) {
         Color4f ambient = lighting.getAmbient();
         return String.format(Locale.ROOT, "Lighting %s, image %d x %d, ambient %.2f %.2f %.2f, %d lights (%d drawn), "
-                        + "dither %s, image %.3f ms CPU, %.3f ms GPU", lighting.isEnabled() ? "on" : "off",
-                lighting.imageWidth(), lighting.imageHeight(), ambient.x, ambient.y, ambient.z, lighting.lightCount(),
-                lighting.lastDrawnLights(), lighting.isDither() ? "on" : "off", lighting.lastImageMillis(),
+                        + "dither %s, shadows %s (%d lights, %d occluders, %d cells%s), image %.3f ms CPU, %.3f ms GPU",
+                lighting.isEnabled() ? "on" : "off", lighting.imageWidth(), lighting.imageHeight(), ambient.x,
+                ambient.y, ambient.z, lighting.lightCount(), lighting.lastDrawnLights(),
+                lighting.isDither() ? "on" : "off", lighting.isShadowsEnabled() ? "on" : "off",
+                lighting.lastShadowLights(), lighting.lastOccluders(), lighting.lastOcclusionCells(),
+                lighting.isShowOcclusion() ? ", shown" : "", lighting.lastImageMillis(),
                 lighting.lastImageGpuMillis());
     }
 
@@ -113,7 +130,27 @@ public final class LightGenCom extends BaseCommand {
                 .put("airLights", lighting.lastAirLights())
                 .put("dither", lighting.isDither())
                 .put("clearLit", lighting.isClearLit())
+                .put("shadows", lighting.isShadowsEnabled())
+                .put("shadowLights", lighting.lastShadowLights())
+                .put("occluders", lighting.occluders().size())
+                .put("drawnOccluders", lighting.lastOccluders())
+                .put("occluderGrids", lighting.occluderGrids().size())
+                .put("occlusionCells", lighting.lastOcclusionCells())
+                .put("occlusionRects", lighting.lastOcclusionRects())
+                .put("occlusion", occlusion(lighting.occlusion()))
+                .put("showOcclusion", lighting.isShowOcclusion())
                 .put("camera", new JSONArray().put(lighting.getCamera().getCamPosRef().x)
                         .put(lighting.getCamera().getCamPosRef().y));
+    }
+
+    // The rectangle of the occlusion image (occlusion pixels) and the size of its texture
+    private static JSONObject occlusion(IOcclusion2D occlusion) {
+        JSONObject json = new JSONObject().put("drawn", occlusion.isDrawn()).put("x", occlusion.x())
+                .put("y", occlusion.y()).put("width", occlusion.width()).put("height", occlusion.height())
+                .put("pixelsPerUnit", occlusion.pixelsPerUnit());
+        if (occlusion.texture() != null)
+            json.put("texture", new JSONArray().put(occlusion.texture().getWidth())
+                    .put(occlusion.texture().getHeight()));
+        return json;
     }
 }

@@ -10,13 +10,19 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
 import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.resources.EngineResources;
+import io.github.mightycode.mightylib.scenes.camera.Camera2D;
+import io.github.mightycode.mightylib.utils.Logger;
 import org.joml.Vector2f;
 import org.joml.Vector2fc;
 
 import java.util.List;
 
 import static org.lwjgl.opengl.GL11.GL_MAX_TEXTURE_SIZE;
+import static org.lwjgl.opengl.GL11.GL_RED;
+import static org.lwjgl.opengl.GL11.GL_TEXTURE_2D;
 import static org.lwjgl.opengl.GL11.glGetInteger;
+import static org.lwjgl.opengl.GL11.glTexParameteri;
+import static org.lwjgl.opengl.GL33.GL_TEXTURE_SWIZZLE_A;
 import static org.lwjgl.opengl.GL30.GL_COLOR;
 import static org.lwjgl.opengl.GL30.glClearBufferfv;
 
@@ -36,6 +42,9 @@ final class OcclusionImage implements IOcclusion2D {
     private final OcclusionRuns runs = new OcclusionRuns();
     private FrameBuffer target;
     private Material material;
+    // The debug view over the surface (Lighting2D.setShowOcclusion), made at its first use
+    private Material overlay;
+    private static final int OVERLAY = 0xFF33339A;
     private int maxTextureSize;
 
     // The rectangle of the last drawing, in occlusion pixels, and its pixels per unit
@@ -161,6 +170,43 @@ final class OcclusionImage implements IOcclusion2D {
             target.unload();
         target = new FrameBuffer(new BasicBindableObject().setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS),
                 newWidth, newHeight, EFrameBufferFormat.R8, false);
+        // Its alpha is its red: the debug view is transparent where nothing occludes (the red read by the shadows
+        // is not changed)
+        GLContext.FlushCurrentDraws(GLContext.CAUSE_FRAMEBUFFER);
+        GLContext.currentState().bindTexture(GL_TEXTURE_2D, target.getRenderTextureId());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_RED);
+        Logger.CheckOpenGLError("Swizzle of the occlusion image : " + target.getRenderTextureId());
+        if (overlay != null)
+            overlay.setMainTexture(target);
+    }
+
+    // The image drawn in translucent red over the surface bound, through the camera of the lighting
+    void drawOverlay(DrawBatch2D batch, Camera2D lightingCamera) {
+        if (target == null)
+            return;
+        if (overlay == null) {
+            overlay = new Material(EngineResources.TEXTURE_2D);
+            overlay.setMainTexture(target);
+            overlay.setBlendMode(EBlendMode.ALPHA);
+            overlay.retain();
+        }
+        int overlayState = batch.state(overlay, lightingCamera, ELightReception2D.NONE);
+        if (overlayState < 0)
+            return;
+
+        float left = x / pixelsPerUnit;
+        float top = y / pixelsPerUnit;
+        float right = (x + width) / pixelsPerUnit;
+        float bottom = (y + height) / pixelsPerUnit;
+        // The top of the rectangle is the top row of its part of the texture
+        float u = width / (float) target.getWidth();
+        float v = height / (float) target.getHeight();
+        batch.quad(overlayState, 0, 0f,
+                left, top, 0f, v,
+                right, top, u, v,
+                right, bottom, u, 0f,
+                left, bottom, 0f, 0f,
+                OVERLAY);
     }
 
     private static int RoundUp(int size) {
@@ -187,6 +233,10 @@ final class OcclusionImage implements IOcclusion2D {
         if (material != null) {
             material.release();
             material = null;
+        }
+        if (overlay != null) {
+            overlay.release();
+            overlay = null;
         }
         drawn = false;
     }
