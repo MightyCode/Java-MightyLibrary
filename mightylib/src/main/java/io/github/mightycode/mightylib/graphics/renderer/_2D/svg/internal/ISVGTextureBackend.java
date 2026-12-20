@@ -32,6 +32,9 @@ public interface ISVGTextureBackend {
 
     int ownTextureCount();
 
+    // The places given back and not free yet (regions and textures of their own, deleted by a later beginFrame)
+    int pendingReleases();
+
     // The largest size of an image on an axis (GL_MAX_TEXTURE_SIZE)
     int maxTextureSize();
 

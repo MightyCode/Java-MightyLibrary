@@ -287,6 +287,32 @@ class SVGTextureGLTest {
         });
     }
 
+    // Back to the empty scene, the kit waits for the places given back by the renderers unloaded: free before its leak
+    // check (deleted frames later, the frames the GPU may still draw with them)
+    @Test
+    void theEmptySceneOfTheKitWaitsForThePlacesGivenBack(SceneRunner runner) {
+        inScene(runner, scene -> {
+            List<SVGRenderer> renderers = make(runner, scene, () -> {
+                SVGRenderer svg = new SVGRenderer(ROBOT);
+                svg.setX(80);
+                svg.setY(80);
+                svg.setDrawMode(ESVGDrawMode.TEXTURE);
+                List<SVGRenderer> made = new ArrayList<>();
+                made.add(svg);
+                return made;
+            });
+            untilMade(runner, scene, renderers);
+            try (Views.Scope ignored = Views.enter(scene)) {
+                renderers.forEach(Renderer::unload);
+                assertTrue(textures().pendingReleases() > 0, "given back, not free yet");
+            }
+        });
+        runner.toEmptyScene();
+        try (Views.Scope ignored = Views.enter(runner.scene())) {
+            assertEquals(0, textures().pendingReleases());
+        }
+    }
+
     // A handle changed by the game at every frame (a tween): one image per frame, its own (the shared image of values
     // already gone is not made), then the shared image of the last values once they hold
     @Test

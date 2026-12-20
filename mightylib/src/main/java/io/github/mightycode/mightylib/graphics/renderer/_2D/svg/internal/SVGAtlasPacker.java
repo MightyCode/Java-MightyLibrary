@@ -161,6 +161,11 @@ public final class SVGAtlasPacker {
         return regionCount;
     }
 
+    // The regions given back and not free yet (collect, FRAMES_BEFORE_REUSE frames later)
+    public int pendingRegions() {
+        return pending.size();
+    }
+
     // The texels of the shelves of a page (0 for a slot not used)
     public long usedTexels(int slot) {
         if (!pageUsed(slot))

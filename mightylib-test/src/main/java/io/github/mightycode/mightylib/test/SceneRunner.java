@@ -106,9 +106,14 @@ public final class SceneRunner {
         }
     }
 
-    /** Back to the empty scene, loaded: what the previous scene held is released. */
+    /**
+     * Back to the empty scene, loaded: what the previous scene held is released, the GPU objects whose deletion waits
+     * for frames the GPU may still draw (places of SVG images) deleted too.
+     */
     public SceneRunner toEmptyScene() {
-        return start(EmptyTestScene::new).untilLoaded();
+        start(EmptyTestScene::new).untilLoaded();
+        engine.stepUntilReleased();
+        return this;
     }
 
     public Scene scene() {

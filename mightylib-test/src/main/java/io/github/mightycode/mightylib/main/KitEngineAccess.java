@@ -81,6 +81,11 @@ public final class KitEngineAccess {
         return engine.svgGeometries().pendingBuilds();
     }
 
+    // Places of SVG images given back and not free yet (deleted frames later): the leak check waits for them
+    public static int pendingSVGReleases(Engine engine) {
+        return engine.svgTextures().pendingReleases();
+    }
+
     // Before the setup of an engine with windows: they are created hidden
     public static void setHiddenWindows(Engine engine, boolean hidden) {
         engine.setHiddenWindows(hidden);

@@ -165,8 +165,7 @@ public final class SVGTextureCache {
         Iterator<SVGTextureImage> iterator = shared.values().iterator();
         while (iterator.hasNext()) {
             SVGTextureImage image = iterator.next();
-            SVGTextureImage.Key key = image.key();
-            if (key.data().document() != key.document()) {
+            if (IsReplaced(image)) {
                 iterator.remove();
                 drop(image);
             }
@@ -175,8 +174,7 @@ public final class SVGTextureCache {
         Iterator<SVGTextureImage> owned = own.iterator();
         while (owned.hasNext()) {
             SVGTextureImage image = owned.next();
-            SVGTextureImage.Key key = image.key();
-            if (key.data() != null && key.data().document() != key.document()) {
+            if (IsReplaced(image)) {
                 owned.remove();
                 drop(image);
             }
@@ -255,6 +253,32 @@ public final class SVGTextureCache {
             shared.remove(oldest.key());
             drop(oldest);
         }
+    }
+
+    // Its document replaced (reload) or unloaded: dropped at the next frame
+    private static boolean IsReplaced(SVGTextureImage image) {
+        SVGTextureImage.Key key = image.key();
+        return key.data() != null && key.data().document() != key.document();
+    }
+
+    /*
+     * The places not free yet: those of the images of a document replaced or unloaded (given back at the next frame),
+     * and those given back to the backend (free frames later, the frames the GPU may still draw with them). 0 once a
+     * scene that left has nothing of its own left on the GPU.
+     */
+    public int pendingReleases() {
+        if (backend == null || closed)
+            return 0;
+        int count = backend.pendingReleases();
+        for (SVGTextureImage image : shared.values()) {
+            if (image.placement() != null && IsReplaced(image))
+                ++count;
+        }
+        for (SVGTextureImage image : own) {
+            if (image.placement() != null && IsReplaced(image))
+                ++count;
+        }
+        return count;
     }
 
     private void drop(SVGTextureImage image) {
