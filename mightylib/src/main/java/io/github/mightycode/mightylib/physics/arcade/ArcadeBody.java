@@ -233,6 +233,8 @@ public final class ArcadeBody {
         this.y = Math.round(pixelY);
         this.remainderX = pixelX - this.x;
         this.remainderY = pixelY - this.y;
+        if (inWorld)
+            world.solver().moved(this);
         return resetInterpolation();
     }
 
@@ -251,6 +253,8 @@ public final class ArcadeBody {
 
         this.width = pixelWidth;
         this.height = pixelHeight;
+        if (inWorld)
+            world.solver().moved(this);
         return this;
     }
 

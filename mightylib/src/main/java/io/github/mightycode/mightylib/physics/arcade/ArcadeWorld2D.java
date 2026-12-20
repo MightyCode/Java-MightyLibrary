@@ -291,6 +291,49 @@ public final class ArcadeWorld2D {
         return fitsPixels(body.x, body.y, (long) body.x + body.width, (long) body.y + body.height);
     }
 
+    /**
+     * The bodies of the world (actors and kinematic solids) overlapping a box: a body that only touches it is not
+     * found. Rounded to the pixels like {@link #fits(float, float, float, float)}, with the same refusals for the box
+     * itself (no cell of the grid is read). For a door that waits until nothing stands in it, a pressure plate, an
+     * explosion. Read on the thread of the steps, also from the listener (at the end of a step); a body moved by
+     * {@link ArcadeBody#setPosition} since the last step is found where it is now. Allocation free when {@code out}
+     * has the room.
+     * @param x       left side, in units
+     * @param y       top side, in units
+     * @param width   width in units (at least one pixel)
+     * @param height  height in units (at least one pixel)
+     * @param mask    the categories looked for ({@link CollisionCategories#mask}, {@link CollisionCategories#ALL_BITS}
+     *                for all): a body is found when its {@link ArcadeBody#categories()} have one of these bits (a body
+     *                without category never is)
+     * @param exclude a body never found (the one asking), {@code null} for none
+     * @param out     cleared, then filled with the bodies found, in the order of the world ({@link #bodies()})
+     * @return the number of bodies found
+     * @throws IllegalArgumentException if the position is not finite, a side is below one pixel or the box goes out
+     *                                  of the pixels a body can have (an {@code int})
+     */
+    public int bodiesIn(float x, float y, float width, float height, int mask, ArcadeBody exclude,
+                        List<ArcadeBody> out) {
+        Objects.requireNonNull(out, "out");
+        roundBox(x, y, width, height);
+        return solver.query((int) boxLeft, (int) boxTop, (int) boxRight, (int) boxBottom, mask, exclude, out);
+    }
+
+    /**
+     * The other bodies of the world overlapping a body where it is (its box in pixels), as {@link #bodiesIn}: also
+     * for a body out of the world (a carried object about to be put down), never the body itself.
+     * @param mask the categories looked for ({@link CollisionCategories#ALL_BITS} for all)
+     * @param out  cleared, then filled with the bodies found, in the order of the world
+     * @return the number of bodies found
+     * @throws IllegalArgumentException for a body of another world
+     */
+    public int bodiesOverlapping(ArcadeBody body, int mask, List<ArcadeBody> out) {
+        requireOwn(body);
+        Objects.requireNonNull(out, "out");
+        int right = (int) Math.min((long) body.x + body.width, Integer.MAX_VALUE);
+        int bottom = (int) Math.min((long) body.y + body.height, Integer.MAX_VALUE);
+        return solver.query(body.x, body.y, right, bottom, mask, body, out);
+    }
+
     private void requireOwn(ArcadeBody body) {
         Objects.requireNonNull(body, "body");
         if (body.world() != this)
@@ -445,6 +488,7 @@ public final class ArcadeWorld2D {
         body.inWorld = true;
         body.index = bodies.size();
         bodies.add(body);
+        solver.moved(body);
         // Drawn where it is put, not from where it was taken out
         body.resetInterpolation();
     }

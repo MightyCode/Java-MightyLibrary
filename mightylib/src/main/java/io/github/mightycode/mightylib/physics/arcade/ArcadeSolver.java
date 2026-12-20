@@ -72,16 +72,15 @@ final class ArcadeSolver {
         hash.remove(body);
     }
 
-    // The game moved or resized bodies between the steps (setPosition, setSize): the hash follows
-    private void syncHash() {
-        for (int i = 0; i < bodies.size(); ++i)
-            hash.update(bodies.get(i));
+    // The game put, moved or resized a body of the world (add, setPosition, setSize): the hash follows at once, the
+    // searches and the queries between the steps see it where it is
+    void moved(ArcadeBody body) {
+        hash.update(body);
     }
 
     void step(float seconds) {
         grid = world.grid();
         pixelsPerUnit = world.pixelsPerUnit();
-        syncHash();
 
         ++stepMark;
         for (int i = 0; i < bodies.size(); ++i)
@@ -250,7 +249,6 @@ final class ArcadeSolver {
     boolean move(ArcadeBody body, float dx, float dy) {
         grid = world.grid();
         pixelsPerUnit = world.pixelsPerUnit();
-        syncHash();
         body.remainderX += dx * pixelsPerUnit;
         int moveX = Math.round(body.remainderX);
         body.remainderX -= moveX;
@@ -543,6 +541,35 @@ final class ArcadeSolver {
         return start;
     }
 
+    // The bodies of the world overlapping the box (pixels, right and bottom excluded) whose categories have a bit of
+    // the mask, but the excluded one, in the order of the world: out cleared then filled. Through every body when the
+    // box covers more cells of the hash than there are bodies (same result).
+    int query(int left, int top, int right, int bottom, int mask, ArcadeBody exclude, List<ArcadeBody> out) {
+        out.clear();
+        long columns = ((right - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (left >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        long rows = ((bottom - 1) >> ArcadeSpatialHash.CELL_SHIFT) - (top >> ArcadeSpatialHash.CELL_SHIFT) + 1L;
+        if (exhaustive || columns * rows > bodies.size()) {
+            for (int i = 0; i < bodies.size(); ++i) {
+                ArcadeBody other = bodies.get(i);
+                if (other != exclude && (other.categories & mask) != 0 && overlaps(other, left, top, right, bottom))
+                    out.add(other);
+            }
+            return out.size();
+        }
+
+        int count = hash.query(left, top, right, bottom);
+        try {
+            for (int i = 0; i < count; ++i) {
+                ArcadeBody other = hash.result(i);
+                if (other != exclude && (other.categories & mask) != 0)
+                    out.add(other);
+            }
+        } finally {
+            hash.releaseResults();
+        }
+        return out.size();
+    }
+
     private static boolean overlaps(ArcadeBody body, int left, int top, int right, int bottom) {
         return body.x < right && body.x + body.width > left && body.y < bottom && body.y + body.height > top;
     }
@@ -625,7 +652,6 @@ final class ArcadeSolver {
 
     boolean startDropThrough(ArcadeBody body) {
         grid = world.grid();
-        syncHash();
         boolean dropping = false;
         if (oneWayCellUnder(body)) {
             body.dropGrid = true;
