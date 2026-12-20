@@ -11,6 +11,7 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRende
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
 import io.github.mightycode.mightylib.utils.math.color.Color4f;
 import org.joml.Vector2f;
 import org.joml.Vector2i;
@@ -322,6 +323,33 @@ class Lighting2DGLTest {
             assertTrue(scene.lighting.lights().isEmpty());
             world.clear();
         }
+        runner.toEmptyScene();
+    }
+
+    @Test
+    void theCommandLightReadsAndChangesTheLighting(SceneRunner runner) {
+        LitScene scene = start(runner, s -> s.lighting.add(wholeView(s, 1f)));
+        CommandResult shown = runner.execute("light");
+        assertTrue(shown.isSuccess(), shown.getMessage());
+        assertTrue(shown.getMessage().startsWith("Lighting on, image " + scene.width + " x " + scene.height),
+                shown.getMessage());
+        assertEquals(1, shown.getData().getInt("lights"));
+        assertEquals(1, shown.getData().getInt("drawnLights"));
+
+        assertTrue(runner.execute("light ambient 0.25 0.5 1").isSuccess());
+        assertEquals(0.5f, scene.lighting.getAmbient().y, 1e-6f);
+        assertTrue(runner.execute("light dither on").isSuccess());
+        assertTrue(scene.lighting.isDither());
+        CommandResult off = runner.execute("light off");
+        assertFalse(off.getData().getBoolean("enabled"));
+        assertFalse(scene.lighting.isEnabled());
+        runner.frames(1);
+        assertRgb(lit(COLOR, 1f), band(runner.capture(), scene, 1), "off: FULL unlit");
+        assertTrue(runner.execute("light on").isSuccess());
+        assertTrue(scene.lighting.isEnabled());
+
+        // The stats count the drawings of the image
+        assertTrue(runner.execute("stats").getData().has("lights2D"));
         runner.toEmptyScene();
     }
 

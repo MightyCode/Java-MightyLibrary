@@ -1,0 +1,53 @@
+package io.github.mightycode.mightylib.utils.enginecommand.internal;
+
+import io.github.mightycode.mightylib.main.BareEngineExtension;
+import io.github.mightycode.mightylib.main.MainThreadTestAccess;
+import io.github.mightycode.mightylib.registry.Identifier;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandOwner;
+import io.github.mightycode.mightylib.utils.enginecommand.CommandResult;
+import io.github.mightycode.mightylib.utils.enginecommand.Commands;
+import io.github.mightycode.mightylib.utils.enginecommand.ECommandLevel;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+// The command light (DEV) without a scene: its syntax, and every branch refused without a lighting (a lighting needs
+// GL: Lighting2DGLTest of the kit runs it on one)
+@ExtendWith(BareEngineExtension.class)
+class LightCommandsTest {
+    private Commands commands;
+
+    @BeforeEach
+    void setUp() {
+        MainThreadTestAccess.setCurrentAsMain();
+        commands = new Commands(ECommandLevel.DEV, ECommandLevel.DEV);
+        commands.register(new LightGenCom(() -> null), CommandOwner.Plugin(Identifier.ENGINE_NAMESPACE));
+    }
+
+    @Test
+    void withoutLightingEveryBranchIsRefused() {
+        for (String line : List.of("light", "light ambient 0.2 0.2 0.2", "light dither on", "light off", "light on")) {
+            CommandResult result = commands.execute(line);
+            assertFalse(result.isSuccess(), line);
+            assertEquals(LightGenCom.NO_LIGHTING, result.getMessage(), line);
+        }
+    }
+
+    @Test
+    void theArgumentsAreChecked() {
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light ambient 2 0 0").getMessage(),
+                "refused by its syntax, from 0 to 1");
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light dither maybe").getMessage());
+        assertNotEquals(LightGenCom.NO_LIGHTING, commands.execute("light ambient 0.5").getMessage(), "three values");
+    }
+
+    @Test
+    void completion() {
+        assertTrue(commands.complete("light ").getCandidates().containsAll(List.of("ambient", "dither", "on", "off")));
+        assertTrue(commands.complete("light dither ").getCandidates().containsAll(List.of("on", "off")));
+    }
+}

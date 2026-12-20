@@ -235,6 +235,22 @@ public final class Lighting2D {
             state.capability(GLStateCache.SCISSOR_TEST, true);
         window.setVirtualViewport();
         lastImageNanos = System.nanoTime() - start;
+        view.engine().stats().countLightImage(lights.size(), lastDrawnLights, lastImageNanos);
+    }
+
+    /** Lights in this lighting, turned off or not. */
+    public int lightCount() {
+        return lights.size();
+    }
+
+    /** The width of the light image in pixels: the virtual width of the view. */
+    public int imageWidth() {
+        return image.getWidth();
+    }
+
+    /** The height of the light image in pixels. */
+    public int imageHeight() {
+        return image.getHeight();
     }
 
     private int drawLights(DrawBatch2D batch) {

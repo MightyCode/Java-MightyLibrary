@@ -106,6 +106,11 @@ public final class EngineStats {
     private long batchBytes;
     private long tilesCulled;
     private long tilesDrawn;
+    // 2D lighting: drawings of the light images, their lights, those drawn, CPU time
+    private long lightImages;
+    private long lightsTotal;
+    private long lightsDrawn;
+    private long lightImageNanos;
     // SVG files: geometries built, draws of a level nearest to the one asked (it was building); bytes of the cache
     private long svgBuilds;
     private long svgNearestDraws;
@@ -165,6 +170,10 @@ public final class EngineStats {
     private double batchBytesPerCall;
     private double tilesCulledPerFrame;
     private double tilesDrawnPerFrame;
+    private double lightImagesPerFrame;
+    private double lightsPerFrame;
+    private double lightsDrawnPerFrame;
+    private double lightImageCpuMs;
     private double svgBuildsPerFrame;
     private double svgNearestDrawsPerFrame;
     private long svgCacheBytesRead;
@@ -260,6 +269,17 @@ public final class EngineStats {
         viewCullTested += tested;
         viewCulled += culled;
         viewCullNoBounds += noBounds;
+    }
+
+    /**
+     * A drawing of the light image of a 2D lighting: its lights, those drawn (the others off or out of the view), its
+     * CPU time in nanoseconds.
+     */
+    public void countLightImage(int lights, int drawn, long nanos) {
+        ++lightImages;
+        lightsTotal += lights;
+        lightsDrawn += drawn;
+        lightImageNanos += nanos;
     }
 
     /** The tiles of a map left out of its draw (outside the view), and those written. */
@@ -359,6 +379,11 @@ public final class EngineStats {
         batchBytesPerFrame = batchBytes / frameCount;
         tilesCulledPerFrame = tilesCulled / frameCount;
         tilesDrawnPerFrame = tilesDrawn / frameCount;
+        lightImagesPerFrame = lightImages / frameCount;
+        lightsPerFrame = lightsTotal / frameCount;
+        lightsDrawnPerFrame = lightsDrawn / frameCount;
+        lightImageCpuMs = lightImageNanos / 1e6 / frameCount;
+        lightImages = lightsTotal = lightsDrawn = lightImageNanos = 0;
         svgBuildsPerFrame = svgBuilds / frameCount;
         svgNearestDrawsPerFrame = svgNearestDraws / frameCount;
         svgCacheBytesRead = svgCacheBytes;
@@ -436,6 +461,9 @@ public final class EngineStats {
         json.put("viewCullNoBoundsPerFrame", round(viewCullNoBoundsPerFrame));
         json.put("tilesCulledPerFrame", round(tilesCulledPerFrame));
         json.put("tilesDrawnPerFrame", round(tilesDrawnPerFrame));
+        json.put("lights2D", new JSONObject().put("imagesPerFrame", round(lightImagesPerFrame))
+                .put("lightsPerFrame", round(lightsPerFrame)).put("drawnPerFrame", round(lightsDrawnPerFrame))
+                .put("imageCpuMs", round(lightImageCpuMs)));
         json.put("svgBuildsPerFrame", round(svgBuildsPerFrame));
         json.put("svgNearestDrawsPerFrame", round(svgNearestDrawsPerFrame));
         json.put("svgCacheBytes", svgCacheBytesRead);
