@@ -19,6 +19,7 @@ public abstract class Light2D {
     private float intensity = 1f;
     private float airIntensity;
     private boolean enabled = true;
+    private boolean shadows;
     private ILightAnchor2D anchor;
     // The lights of the lighting it is in, null when none
     private LightList list;
@@ -86,6 +87,20 @@ public abstract class Light2D {
 
     public final boolean isEnabled() {
         return enabled;
+    }
+
+    /**
+     * Whether its light is stopped by the occluders of its lighting (grids, Occluder2D, drawers); false by default
+     * (a light without shadows costs no occlusion image). A light with shadows draws the occlusion image around its
+     * box (bounds); without a box it is shadowed inside the view only.
+     */
+    public final Light2D setShadows(boolean shadows) {
+        this.shadows = shadows;
+        return this;
+    }
+
+    public final boolean castsShadows() {
+        return shadows;
     }
 
     /** What gives its position when the image is drawn (null: its own position). */
