@@ -18,7 +18,7 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
     private final CutoutSet2D set;
     private final ECutoutSide kept;
     private final CutoutCarver carver = new CutoutCarver();
-    private final int[] baseBox = new int[4];
+    private final CutoutCarver.IBaseBoxes baseBoxes;
 
     // The last cell read: its place, the version of the set then, its kind and whether its boxes are carved
     private int memoColumn;
@@ -38,6 +38,7 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
         this.base = Objects.requireNonNull(base, "base");
         this.set = Objects.requireNonNull(set, "set");
         this.kept = Objects.requireNonNull(kept, "kept");
+        baseBoxes = base::box;
     }
 
     public IArcadeGrid base() {
@@ -121,11 +122,7 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
         if (kind == EArcadeCell.EMPTY)
             return;
 
-        int size = base.cellSize();
-        long left = base.originX() + (long) column * size;
-        long top = base.originY() + (long) row * size;
-        if (left < Integer.MIN_VALUE || left + size > Integer.MAX_VALUE || top < Integer.MIN_VALUE
-                || top + size > Integer.MAX_VALUE || carver.begin(set, (int) left, (int) top, size) == 0) {
+        if (carver.beginCell(set, base.originX(), base.originY(), column, row, base.cellSize()) == 0) {
             // Far from the zones: the cell of the base outside them, nothing inside them
             if (kept == ECutoutSide.INSIDE)
                 memoKind = EArcadeCell.EMPTY;
@@ -133,11 +130,7 @@ public final class CutoutArcadeGrid implements IArcadeGrid {
         }
 
         int count = base.hasBoxes() ? base.boxCount(column, row) : 0;
-        int[] boxes = carver.baseBoxes(count);
-        for (int i = 0; i < count; ++i) {
-            base.box(column, row, i, baseBox);
-            System.arraycopy(baseBox, 0, boxes, i * 4, 4);
-        }
+        carver.copyBaseBoxes(baseBoxes, column, row, count);
 
         int state = carver.carve(kept, kind == EArcadeCell.ONE_WAY);
         if (state == CutoutCarver.EMPTY)

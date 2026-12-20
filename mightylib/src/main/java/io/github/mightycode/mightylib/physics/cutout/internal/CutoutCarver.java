@@ -24,6 +24,8 @@ public final class CutoutCarver {
 
     private final int[] span = new int[2];
     private final int[] bounds = new int[4];
+    // A box of the base read by copyBaseBoxes
+    private final int[] scratch = new int[4];
     private CutoutZone2D[] zones = new CutoutZone2D[4];
     private int zoneCount;
     private int cellLeft;
@@ -75,6 +77,40 @@ public final class CutoutCarver {
             }
         }
         return zoneCount;
+    }
+
+    /**
+     * Starts the cell {@code (column, row)} of a grid of square cells, as {@link #begin} at its pixels.
+     * @return the number of zones meeting the cell, 0 also for a cell out of the {@code int} pixels
+     */
+    public int beginCell(CutoutSet2D set, int originX, int originY, int column, int row, int size) {
+        long left = originX + (long) column * size;
+        long top = originY + (long) row * size;
+        if (left < Integer.MIN_VALUE || left + size > Integer.MAX_VALUE || top < Integer.MIN_VALUE
+                || top + size > Integer.MAX_VALUE) {
+            zoneCount = 0;
+            baseCount = 0;
+            return 0;
+        }
+        return begin(set, (int) left, (int) top, size);
+    }
+
+    /** The boxes of a cell of the grid cut, in its own terms (an arcade grid, an occluder grid). */
+    public interface IBaseBoxes {
+        /** Writes the box {@code index} of the cell into {@code out}: left, top, width, height in the cell. */
+        void box(int column, int row, int index, int[] out);
+    }
+
+    /**
+     * Copies the boxes of the base cell as {@link #baseBoxes} after {@link #begin}.
+     * @param count number of boxes of the cell, 0 for the whole cell
+     */
+    public void copyBaseBoxes(IBaseBoxes source, int column, int row, int count) {
+        int[] filled = baseBoxes(count);
+        for (int i = 0; i < count; ++i) {
+            source.box(column, row, i, scratch);
+            System.arraycopy(scratch, 0, filled, i * 4, 4);
+        }
     }
 
     /**

@@ -18,7 +18,7 @@ public final class CutoutOccluderGrid implements IOccluderGrid2D {
     private final CutoutSet2D set;
     private final ECutoutSide kept;
     private final CutoutCarver carver = new CutoutCarver();
-    private final int[] baseBox = new int[4];
+    private final CutoutCarver.IBaseBoxes baseBoxes;
     private boolean warned;
 
     // The last cell read: its place, the version of the set then, its kind and whether its boxes are carved
@@ -39,6 +39,7 @@ public final class CutoutOccluderGrid implements IOccluderGrid2D {
         this.base = Objects.requireNonNull(base, "base");
         this.set = Objects.requireNonNull(set, "set");
         this.kept = Objects.requireNonNull(kept, "kept");
+        baseBoxes = base::box;
         if (base.pixelsPerUnit() != set.pixelsPerUnit())
             throw new IllegalArgumentException("The grid has " + base.pixelsPerUnit() + " pixels per unit, the set "
                     + set.pixelsPerUnit());
@@ -133,21 +134,13 @@ public final class CutoutOccluderGrid implements IOccluderGrid2D {
             return;
         }
 
-        int size = base.cellSize();
-        long left = base.originX() + (long) column * size;
-        long top = base.originY() + (long) row * size;
-        if (left < Integer.MIN_VALUE || left + size > Integer.MAX_VALUE || top < Integer.MIN_VALUE
-                || top + size > Integer.MAX_VALUE || carver.begin(set, (int) left, (int) top, size) == 0) {
+        if (carver.beginCell(set, base.originX(), base.originY(), column, row, base.cellSize()) == 0) {
             if (kept == ECutoutSide.INSIDE)
                 memoKind = EOccluderCell.CLEAR;
             return;
         }
 
-        int[] boxes = carver.baseBoxes(count);
-        for (int i = 0; i < count; ++i) {
-            base.box(column, row, i, baseBox);
-            System.arraycopy(baseBox, 0, boxes, i * 4, 4);
-        }
+        carver.copyBaseBoxes(baseBoxes, column, row, count);
 
         int state = carver.carve(kept, false);
         if (state == CutoutCarver.EMPTY) {
