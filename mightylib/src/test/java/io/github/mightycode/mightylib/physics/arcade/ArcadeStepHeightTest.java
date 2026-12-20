@@ -166,6 +166,48 @@ class ArcadeStepHeightTest {
     }
 
     @Test
+    void moveUpByTheGameNotPutBackOnTheGround() {
+        // On the first step (2 pixels), moved off it to the left and up: no step down before the rise
+        ArcadeWorld2D world = world(stairs(), new Events());
+        ArcadeBody body = world.createActor(160, 146, 8, 12).setStepHeight(4);
+        steps(world, 5, TICK);
+        assertTrue(body.isOnGround());
+        assertEquals(146, body.pixelY());
+        body.move(-10, -5);
+        assertEquals(150, body.pixelX());
+        assertEquals(141, body.pixelY(), "risen by 5 from the step, not from the floor");
+    }
+
+    @Test
+    void jumpAgainstAStepDoesNotWalkUpIt() {
+        // Against the first step (2 pixels) and jumping: blocked along x this step, not lifted onto it
+        ArcadeWorld2D world = world(stairs(), new Events());
+        ArcadeBody body = world.createActor(152, 148, 8, 12).setStepHeight(4);
+        steps(world, 5, TICK);
+        body.setVelocity(90, -200);
+        world.step(TICK);
+        assertEquals(152, body.pixelX(), "blocked by the step");
+        assertTrue(body.pixelY() < 148, "rising: " + body.pixelY());
+    }
+
+    @Test
+    void carriedBySolidDoesNotWalkUp() {
+        // A rider of a kinematic platform (top at 130) carried against a ledge of 2 pixels on its level
+        // (x 144 .. 160, y 128 .. 130): pushed back, never lifted onto it
+        ArrayArcadeGrid grid = new ArrayArcadeGrid(30, 12, 16).fill(0, 10, 30, 2, EArcadeCell.SOLID)
+                .setBoxes(9, 8, EArcadeCell.SOLID, 0, 0, 16, 2);
+        ArcadeWorld2D world = world(grid, new Events());
+        ArcadeBody platform = world.createKinematic(100, 130, 50, 4);
+        ArcadeBody rider = world.createActor(130, 118, 8, 12).setStepHeight(4);
+        steps(world, 5, TICK);
+        assertSame(platform, rider.ground());
+        platform.setVelocityX(60);
+        steps(world, 30, TICK);
+        assertEquals(118, rider.pixelY(), "not walked up");
+        assertEquals(136, rider.pixelX(), "stopped by the ledge");
+    }
+
+    @Test
     void settings() {
         ArcadeWorld2D world = new ArcadeWorld2D();
         world.setPixelsPerUnit(16);

@@ -369,7 +369,8 @@ public final class ArcadeBody {
      * Sets the height of the steps an actor walks up and down along x, rounded to the physics pixels: blocked on the
      * ground by an edge of this height at most (a pixel stair, a low solid), it goes up onto it if the room above it
      * and the place beside it are free; walking off a step of this height at most, it stays on the ground. No hit
-     * and no ground event, its speed along x kept. Not when it jumps, drops through or is moved by a solid.
+     * and no ground event, its speed along x kept. Not when it rises (a jump, a {@link #move} upward), drops through
+     * or is moved by a solid.
      * @param height in units, 0 (the default) for none
      * @throws IllegalArgumentException for a height below 0 or not finite
      * @throws IllegalStateException for a kinematic solid

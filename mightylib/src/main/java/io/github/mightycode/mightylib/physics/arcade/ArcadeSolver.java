@@ -227,8 +227,8 @@ final class ArcadeSolver {
         body.remainderX += body.velocityX * pixelsPerUnit * seconds;
         int moveX = Math.round(body.remainderX);
         body.remainderX -= moveX;
-        // Steps walked up and down only from the ground at the start of the step
-        boolean steps = body.stepHeight > 0 && body.isOnGround();
+        // Steps walked up and down only from the ground at the start of the step, and not when it jumps
+        boolean steps = body.stepHeight > 0 && body.isOnGround() && body.startVelocityY >= 0;
         int startX = body.x;
         if (!moveActor(body, X, moveX, steps) && body.velocityX != 0) {
             // Against what blocks it after its move (arrived exactly there, or already there): a hit now, unless it
@@ -237,7 +237,7 @@ final class ArcadeSolver {
             if (isBlocked(body, X, sign) && !(steps && climbHeight(body, sign) > 0))
                 block(body, X, sign);
         }
-        if (steps && body.x != startX && body.startVelocityY >= 0)
+        if (steps && body.x != startX)
             stepDown(body);
 
         body.remainderY += body.velocityY * pixelsPerUnit * seconds;
@@ -259,13 +259,14 @@ final class ArcadeSolver {
         int moveX = Math.round(body.remainderX);
         body.remainderX -= moveX;
         boolean blocked = false;
-        boolean steps = body.stepHeight > 0 && body.isOnGround();
+        // Not when the game moves it up or it jumps
+        boolean steps = body.stepHeight > 0 && body.isOnGround() && dy >= 0 && body.velocityY >= 0;
         int startX = body.x;
         if (moveNow(body, X, moveX, steps)) {
             body.remainderX = 0;
             blocked = true;
         }
-        if (steps && body.x != startX && body.velocityY >= 0)
+        if (steps && body.x != startX)
             stepDown(body);
         body.remainderY += dy * pixelsPerUnit;
         int moveY = Math.round(body.remainderY);
