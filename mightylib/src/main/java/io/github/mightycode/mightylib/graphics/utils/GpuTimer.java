@@ -114,7 +114,10 @@ public final class GpuTimer {
         next = (next + 1) % RING;
     }
 
-    /** Reads the results the GPU finished, oldest first, without waiting: begin calls it too. */
+    /**
+     * Reads the results the GPU finished, oldest first, without waiting: begin calls it too. Nothing is read in
+     * another OpenGL context than the one of the timer.
+     */
     public void poll() {
         if (!created || released)
             return;
@@ -189,16 +192,23 @@ public final class GpuTimer {
                 return false;
             }
             glBeginQuery(GL_TIME_ELAPSED, query);
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("Begin the GPU timer " + name);
             return true;
         }
 
         @Override
         public void end() {
             glEndQuery(GL_TIME_ELAPSED);
+            if (Logger.isGLErrorCheck())
+                Logger.CheckOpenGLError("End the GPU timer " + name);
         }
 
+        // The queries exist in the context of the timer only: nothing is read from another one
         @Override
         public boolean available(int query) {
+            if (GLContext.currentOrNull() != owner)
+                return false;
             return glGetQueryObjecti(query, GL_QUERY_RESULT_AVAILABLE) != 0;
         }
 
