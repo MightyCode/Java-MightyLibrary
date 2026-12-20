@@ -6,7 +6,11 @@ import io.github.mightycode.mightylib.entities.Light2DComponent;
 import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
+import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
+import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.LightModes;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
@@ -48,6 +52,8 @@ class Lighting2DGLTest {
         int imageDrawings;
         boolean twice;
         boolean renderFirst;
+        // Run with the surface bound, before the bands
+        Consumer<LitScene> onSurface = scene -> {};
         boolean air;
         Color4f clearColor = BACKGROUND;
 
@@ -83,6 +89,7 @@ class Lighting2DGLTest {
             clear();
             if (twice)
                 setVirtualScene();
+            onSurface.accept(this);
             for (RectangleRenderer band : bands)
                 band.display();
             if (air)
@@ -286,6 +293,25 @@ class Lighting2DGLTest {
         assertTrue(((rgb >> 16) & 0xFF) > 50, "brightened by the glow: " + Integer.toHexString(rgb));
         assertEquals(1, scene.lighting.lastAirLights());
         runner.toEmptyScene();
+    }
+
+    @Test
+    void aDrawWithoutRendererReceivesTheLightAsAsked(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {});
+        Material material = new Material(EngineResources.COLOR_SHAPE_2D);
+        material.retain();
+        int[] modes = new int[3];
+        scene.onSurface = s -> {
+            DrawBatch2D batch = s.batch2D();
+            modes[0] = BatchStateTable.lightOf(batch.state(material, s.camera2D()));
+            modes[1] = BatchStateTable.lightOf(batch.state(material, s.camera2D(), ELightReception2D.NONE));
+            modes[2] = BatchStateTable.lightOf(batch.state(material, s.screenCamera2D()));
+        };
+        runner.frames(2);
+        assertArrayEquals(new int[]{LightModes.FULL, LightModes.NONE, LightModes.NONE}, modes,
+                "inherited: lit by the camera of the lighting; NONE asked; another camera");
+        runner.toEmptyScene();
+        material.release();
     }
 
     @Test

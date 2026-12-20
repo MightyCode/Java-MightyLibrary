@@ -118,7 +118,8 @@ public final class PointLight2D extends Light2D {
     @Override
     protected void draw(Lighting2D lighting, DrawBatch2D batch, float x, float y, float intensity) {
         Material material = lighting.lightMaterial(texture);
-        int state = batch.state(material, lighting.getCamera());
+        // A light receives no light: the image is not read while it is drawn in the air
+        int state = batch.state(material, lighting.getCamera(), ELightReception2D.NONE);
         // Its program or its texture still loading: drawn once loaded
         if (state < 0)
             return;
