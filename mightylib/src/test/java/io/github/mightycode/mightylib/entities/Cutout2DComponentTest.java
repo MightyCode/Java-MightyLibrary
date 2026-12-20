@@ -9,6 +9,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
 import io.github.mightycode.mightylib.physics.arcade.EArcadeRole;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
+import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import org.joml.Vector2f;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -127,5 +128,28 @@ class Cutout2DComponentTest {
         assertFalse(cutout.isEnabled());
         assertThrows(IllegalArgumentException.class, () -> cutout.setRadius(0));
         assertThrows(IllegalArgumentException.class, () -> cutout.setSize(1, Float.NaN));
+    }
+
+    @Test
+    void roundedLikeItsSet() {
+        // The same pixels and the same refusals as the set: a box below one pixel, a position not finite
+        CutoutSet2D set = new CutoutSet2D(16);
+        world.setCutouts(set);
+        Walker stone = new Walker("stone", 0, 0);
+        stone.setPosition(4, 4);
+        Cutout2DComponent cutout = stone.add(new Cutout2DComponent(1));
+        world.add(stone);
+        tick();
+        for (float x = 3.4f; x < 5.6f; x += 0.07f) {
+            assertEquals(set.overlaps(x, 4.2f, 0.4f, 0.3f), cutout.overlaps(x, 4.2f, 0.4f, 0.3f), "x " + x);
+            assertEquals(set.contains(x, 4.9f), cutout.contains(x, 4.9f), "x " + x);
+        }
+        assertThrows(IllegalArgumentException.class, () -> cutout.overlaps(4, 4, 0.01f, 1));
+        assertThrows(IllegalArgumentException.class, () -> cutout.overlaps(Float.NaN, 4, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> cutout.contains(Float.NaN, 4));
+
+        cutout.setRadius(1e12f);
+        assertEquals("circle " + CutoutShapes.MAX_RADIUS, cutout.zone().shape().toString(), "the largest circle");
+        assertTrue(cutout.contains(-1e6f, 1e6f));
     }
 }

@@ -385,14 +385,25 @@ public final class EngineEntityScripting {
                 .function("contains", ScriptSignature.of("Whether the point (units) is in the zone (false while "
                                 + "it is disabled)").argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER).returns("inside", EScriptType.BOOLEAN),
-                        (cutout, call) -> call.result(cutout.contains((float) call.number(0),
-                                (float) call.number(1))))
+                        (cutout, call) -> {
+                            try {
+                                call.result(cutout.contains((float) call.number(0), (float) call.number(1)));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("cutout:contains: " + e.getMessage());
+                            }
+                        })
                 .function("overlaps", ScriptSignature.of("Whether a box (units) overlaps the zone, rounded to the "
                                 + "pixels like body:fits").argument("x", EScriptType.NUMBER)
                                 .argument("y", EScriptType.NUMBER).argument("width", EScriptType.NUMBER)
                                 .argument("height", EScriptType.NUMBER).returns("overlaps", EScriptType.BOOLEAN),
-                        (cutout, call) -> call.result(cutout.overlaps((float) call.number(0),
-                                (float) call.number(1), (float) call.number(2), (float) call.number(3))));
+                        (cutout, call) -> {
+                            try {
+                                call.result(cutout.overlaps((float) call.number(0), (float) call.number(1),
+                                        (float) call.number(2), (float) call.number(3)));
+                            } catch (IllegalArgumentException e) {
+                                throw new ScriptException("cutout:overlaps: " + e.getMessage());
+                            }
+                        });
         scripting.declarable("cutout", CutoutDeclaration.FIELDS, CutoutDeclaration::Make);
 
         RegisterCombat(scripting);

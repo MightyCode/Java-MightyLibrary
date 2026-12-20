@@ -1,6 +1,7 @@
 package io.github.mightycode.mightylib.physics.cutout;
 
 import io.github.mightycode.mightylib.physics.arcade.ArcadeWorld2D;
+import io.github.mightycode.mightylib.physics.cutout.internal.CutoutPixels;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -166,7 +167,7 @@ public final class CutoutSet2D {
 
     /** Whether the point (in units of the game) is in an enabled zone: the pixel under it, rounded down. */
     public boolean contains(float x, float y) {
-        return contains(floorPixel(x), floorPixel(y));
+        return contains(CutoutPixels.FloorPixel(x, pixelsPerUnit), CutoutPixels.FloorPixel(y, pixelsPerUnit));
     }
 
     /**
@@ -176,7 +177,7 @@ public final class CutoutSet2D {
      *                                  of the pixels of a body (an {@code int})
      */
     public boolean overlaps(float x, float y, float width, float height) {
-        roundBox(x, y, width, height);
+        CutoutPixels.RoundBox(x, y, width, height, pixelsPerUnit, box);
         return overlaps(box[0], box[1], box[2], box[3]);
     }
 
@@ -186,42 +187,7 @@ public final class CutoutSet2D {
      * @throws IllegalArgumentException as {@link #overlaps(float, float, float, float)}
      */
     public boolean covers(float x, float y, float width, float height) {
-        roundBox(x, y, width, height);
+        CutoutPixels.RoundBox(x, y, width, height, pixelsPerUnit, box);
         return covers(box[0], box[1], box[2], box[3]);
-    }
-
-    private int floorPixel(float units) {
-        double pixel = Math.floor((double) (units * pixelsPerUnit));
-        if (!(pixel >= Integer.MIN_VALUE && pixel <= Integer.MAX_VALUE))
-            throw new IllegalArgumentException("Point out of the pixels: " + units + " units");
-        return (int) pixel;
-    }
-
-    // The rounding of ArcadeWorld2D.fits: position and size rounded each, at least one pixel
-    private void roundBox(float x, float y, float width, float height) {
-        // Multiplied in float as the world does: the same pixels for the same units
-        float pixelX = x * pixelsPerUnit;
-        float pixelY = y * pixelsPerUnit;
-        float pixelWidth = width * pixelsPerUnit;
-        float pixelHeight = height * pixelsPerUnit;
-        if (!Float.isFinite(pixelX) || !Float.isFinite(pixelY))
-            throw new IllegalArgumentException("Position not finite: " + x + ", " + y);
-        if (!(pixelWidth >= 0.5f) || !(pixelHeight >= 0.5f) || Float.isInfinite(pixelWidth)
-                || Float.isInfinite(pixelHeight))
-            throw new IllegalArgumentException("A box is at least one pixel wide and high, got " + width + " x "
-                    + height + " units (" + pixelsPerUnit + " pixels per unit)");
-
-        long left = Math.round((double) pixelX);
-        long top = Math.round((double) pixelY);
-        long right = left + Math.round((double) pixelWidth);
-        long bottom = top + Math.round((double) pixelHeight);
-        if (left < Integer.MIN_VALUE || top < Integer.MIN_VALUE || right > Integer.MAX_VALUE
-                || bottom > Integer.MAX_VALUE)
-            throw new IllegalArgumentException("Box out of the pixels of a body: " + x + ", " + y + ", " + width
-                    + " x " + height + " units (" + pixelsPerUnit + " pixels per unit)");
-        box[0] = (int) left;
-        box[1] = (int) top;
-        box[2] = (int) (right - left);
-        box[3] = (int) (bottom - top);
     }
 }

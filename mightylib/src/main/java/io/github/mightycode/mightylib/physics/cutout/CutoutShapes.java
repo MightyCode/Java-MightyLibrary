@@ -5,6 +5,9 @@ package io.github.mightycode.mightylib.physics.cutout;
  * zone.
  */
 public final class CutoutShapes {
+    /** The largest radius of a circle, in pixels: its width {@code 2 * radius} is an {@code int}. */
+    public static final int MAX_RADIUS = Integer.MAX_VALUE / 2;
+
     private CutoutShapes() {
     }
 
@@ -12,12 +15,13 @@ public final class CutoutShapes {
      * A circle centered on the corner of pixels at the position of the zone, {@code 2 * radius} pixels wide and high,
      * symmetric: the pixel {@code (px, py)} is inside when {@code (2 px + 1)² + (2 py + 1)² <= (2 radius)²}
      * (relative to the position). Shrunk by an inset, it is the circle of the radius minus the inset.
-     * @param radius in pixels, 1 or more
-     * @throws IllegalArgumentException for a radius below 1
+     * @param radius in pixels, from 1 to {@link #MAX_RADIUS}
+     * @throws IllegalArgumentException for a radius out of these bounds
      */
     public static ICutoutShape2D circle(int radius) {
-        if (radius < 1)
-            throw new IllegalArgumentException("The radius of a circle is at least one pixel, got " + radius);
+        if (radius < 1 || radius > MAX_RADIUS)
+            throw new IllegalArgumentException("The radius of a circle is from 1 to " + MAX_RADIUS + " pixels, got "
+                    + radius);
         return new Circle(radius);
     }
 
@@ -56,7 +60,8 @@ public final class CutoutShapes {
         @Override
         public boolean rowSpan(int row, int inset, int[] out) {
             long shrunk = (long) radius - Math.max(0, inset);
-            if (shrunk <= 0)
+            // Rows outside its height first: the squares below stay within a long
+            if (shrunk <= 0 || row < -shrunk || row >= shrunk)
                 return false;
 
             // (2 px + 1)² <= (2 r)² - (2 row + 1)²: the largest k with (2 k + 1)² <= room gives -k - 1 .. k

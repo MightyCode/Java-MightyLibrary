@@ -4,6 +4,7 @@ import io.github.mightycode.mightylib.physics.arcade.ArcadeBody;
 import io.github.mightycode.mightylib.physics.cutout.CutoutSet2D;
 import io.github.mightycode.mightylib.physics.cutout.CutoutShapes;
 import io.github.mightycode.mightylib.physics.cutout.CutoutZone2D;
+import io.github.mightycode.mightylib.physics.cutout.internal.CutoutPixels;
 
 import java.util.Objects;
 
@@ -17,6 +18,7 @@ import java.util.Objects;
  */
 public final class Cutout2DComponent extends EntityComponent {
     private final CutoutZone2D zone;
+    private final int[] box = new int[4];
     // The shape asked in units: a circle of this radius, or a rectangle (width, height) when rectangle
     private float radius;
     private float width;
@@ -43,7 +45,7 @@ public final class Cutout2DComponent extends EntityComponent {
     }
 
     /**
-     * A circle of this radius in units, rounded to the physics pixels (at least one).
+     * A circle of this radius in units, rounded to the physics pixels (from one to {@link CutoutShapes#MAX_RADIUS}).
      * @throws IllegalArgumentException for a radius not more than 0, or not finite
      */
     public Cutout2DComponent setRadius(float radius) {
@@ -101,24 +103,22 @@ public final class Cutout2DComponent extends EntityComponent {
         return zone.isEnabled();
     }
 
-    /** Whether the point (units) is in the zone: the pixel under it, rounded down. */
+    /**
+     * Whether the point (units) is in the zone: the pixel under it, rounded down.
+     * @throws IllegalArgumentException out of the pixels (not finite included)
+     */
     public boolean contains(float x, float y) {
         float ppu = pixelsPerUnit();
-        return zone.contains((int) Math.floor(x * ppu), (int) Math.floor(y * ppu));
+        return zone.contains(CutoutPixels.FloorPixel(x, ppu), CutoutPixels.FloorPixel(y, ppu));
     }
 
-    /** Whether a box in units overlaps the zone, rounded to the pixels like {@code ArcadeWorld2D.fits}. */
+    /**
+     * Whether a box in units overlaps the zone, rounded to the pixels like {@code ArcadeWorld2D.fits}.
+     * @throws IllegalArgumentException as {@link CutoutSet2D#overlaps(float, float, float, float)}
+     */
     public boolean overlaps(float x, float y, float width, float height) {
-        float ppu = pixelsPerUnit();
-        long left = Math.round((double) (x * ppu));
-        long top = Math.round((double) (y * ppu));
-        long right = left + Math.max(1, Math.round((double) (width * ppu)));
-        long bottom = top + Math.max(1, Math.round((double) (height * ppu)));
-        return zone.overlaps(Clamp(left), Clamp(top), Clamp(right - left), Clamp(bottom - top));
-    }
-
-    private static int Clamp(long value) {
-        return (int) Math.max(Integer.MIN_VALUE, Math.min(Integer.MAX_VALUE, value));
+        CutoutPixels.RoundBox(x, y, width, height, pixelsPerUnit(), box);
+        return zone.overlaps(box[0], box[1], box[2], box[3]);
     }
 
     /** Places the zone now at its entity (it is placed at each update). Nothing without entity. */
@@ -172,7 +172,8 @@ public final class Cutout2DComponent extends EntityComponent {
             zone.setShape(CutoutShapes.rectangle(Math.max(1, Math.round(width * ppu)),
                     Math.max(1, Math.round(height * ppu))));
         else
-            zone.setShape(CutoutShapes.circle(Math.max(1, Math.round(radius * ppu))));
+            zone.setShape(CutoutShapes.circle(Math.max(1, Math.min(CutoutShapes.MAX_RADIUS,
+                    Math.round(radius * ppu)))));
     }
 
     @Override

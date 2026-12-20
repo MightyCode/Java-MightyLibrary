@@ -99,11 +99,27 @@ class CutoutShapesTest {
     }
 
     @Test
-    void sizesBelowOnePixelAreRefused() {
+    void sizesOutOfBoundsAreRefused() {
         assertThrows(IllegalArgumentException.class, () -> CutoutShapes.circle(0));
+        assertThrows(IllegalArgumentException.class, () -> CutoutShapes.circle(CutoutShapes.MAX_RADIUS + 1));
         assertThrows(IllegalArgumentException.class, () -> CutoutShapes.rectangle(0, 3));
         assertThrows(IllegalArgumentException.class, () -> CutoutShapes.rectangle(3, -1));
         assertEquals(7, CutoutShapes.radiusOf(CutoutShapes.circle(7)));
         assertEquals(0, CutoutShapes.radiusOf(CutoutShapes.rectangle(2, 2)));
+    }
+
+    @Test
+    void largestCircleWithoutOverflow() {
+        ICutoutShape2D circle = CutoutShapes.circle(CutoutShapes.MAX_RADIUS);
+        int[] span = new int[2];
+        assertTrue(circle.rowSpan(0, 0, span));
+        assertArrayEquals(new int[]{-CutoutShapes.MAX_RADIUS, CutoutShapes.MAX_RADIUS - 1}, span);
+        assertTrue(circle.rowSpan(-CutoutShapes.MAX_RADIUS, 0, span));
+        assertFalse(circle.rowSpan(CutoutShapes.MAX_RADIUS, 0, span));
+        assertFalse(circle.rowSpan(Integer.MAX_VALUE, 0, span));
+        assertFalse(circle.rowSpan(Integer.MIN_VALUE, 0, span));
+        int[] bounds = new int[4];
+        circle.bounds(bounds);
+        assertEquals(2 * CutoutShapes.MAX_RADIUS, bounds[2]);
     }
 }
