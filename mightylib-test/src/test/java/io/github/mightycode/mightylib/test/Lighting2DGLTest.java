@@ -7,6 +7,7 @@ import io.github.mightycode.mightylib.graphics.color.ERenderColorSpace;
 import io.github.mightycode.mightylib.graphics.internal.GLContext;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.ELightReception2D;
 import io.github.mightycode.mightylib.graphics.renderer.Material;
+import io.github.mightycode.mightylib.graphics.renderer._2D.FrameBuffer;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.DrawBatch2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.batch.internal.BatchStateTable;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Light2D;
@@ -14,6 +15,8 @@ import io.github.mightycode.mightylib.graphics.renderer._2D.light.internal.Light
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.Lighting2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.light.PointLight2D;
 import io.github.mightycode.mightylib.graphics.renderer._2D.shape.RectangleRenderer;
+import io.github.mightycode.mightylib.graphics.surface.BasicBindableObject;
+import io.github.mightycode.mightylib.graphics.surface.TextureParameters;
 import io.github.mightycode.mightylib.main.Views;
 import io.github.mightycode.mightylib.resources.EngineResources;
 import io.github.mightycode.mightylib.scenes.Scene;
@@ -311,6 +314,33 @@ class Lighting2DGLTest {
         assertArrayEquals(new int[]{LightModes.FULL, LightModes.NONE, LightModes.NONE}, modes,
                 "inherited: lit by the camera of the lighting; NONE asked; another camera");
         runner.toEmptyScene();
+        material.release();
+    }
+
+    // The draws into another framebuffer bound over the surface, or with the lighting off, are never lit
+    @Test
+    void aDrawOutOfTheSurfaceOrWithTheLightingOffIsNotLit(SceneRunner runner) {
+        LitScene scene = start(runner, s -> {});
+        Material material = new Material(EngineResources.COLOR_SHAPE_2D);
+        material.retain();
+        FrameBuffer other = new FrameBuffer(new BasicBindableObject()
+                .setQualityTexture(TextureParameters.PIXEL_ART_PARAMETERS), 4, 4);
+        int[] modes = new int[3];
+        scene.onSurface = s -> {
+            DrawBatch2D batch = s.batch2D();
+            modes[0] = BatchStateTable.lightOf(batch.state(material, s.camera2D()));
+            other.bindFrameBuffer();
+            modes[1] = BatchStateTable.lightOf(batch.state(material, s.camera2D(), ELightReception2D.FULL));
+            other.unbindFrameBuffer();
+            s.lighting.setEnabled(false);
+            modes[2] = BatchStateTable.lightOf(batch.state(material, s.camera2D(), ELightReception2D.FULL));
+            s.lighting.setEnabled(true);
+        };
+        runner.frames(2);
+        assertArrayEquals(new int[]{LightModes.FULL, LightModes.NONE, LightModes.NONE}, modes,
+                "on the surface; in another framebuffer; lighting off");
+        runner.toEmptyScene();
+        other.unload();
         material.release();
     }
 
